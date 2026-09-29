@@ -4,8 +4,8 @@ from app.core import security
 from app.core.security import validate_production_security, encrypt
 from app.services import db
 
-VALID_SECRET_1 = "super-secret-key-1234567890-abcdef1234567890"
-VALID_SECRET_2 = "jwt-secret-key-0987654321-fedcba0987654321"
+VALID_SECRET_1 = "test-" + ("a" * 40)
+VALID_SECRET_2 = "test-" + ("b" * 40)
 
 def test_security_gate_dev_mode():
     os.environ["ENVIRONMENT"] = "development"
@@ -55,7 +55,7 @@ def test_security_gate_prod_plaintext_system_config(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "_DB_PATH", str(db_file))
     monkeypatch.setattr(db, "_available", True)
     db.init()
-    db.set_config("telegram_bot_token", "unencrypted_raw_token")
+    db.set_config("telegram_bot_token", "fixture-plaintext-value")
 
     with pytest.raises(RuntimeError, match="Secret in system_config for key 'telegram_bot_token' is not Fernet-encrypted"):
         validate_production_security()
@@ -88,7 +88,7 @@ def test_security_gate_prod_valid_fernet_credentials(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "_available", True)
     db.init()
 
-    encrypted_secret = encrypt("my_real_broker_secret")
+    encrypted_secret = encrypt("fixture-broker-credential")
     assert encrypted_secret.startswith("fernet:")
 
     with db._conn() as c:
