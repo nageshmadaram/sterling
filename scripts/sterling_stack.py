@@ -1242,6 +1242,13 @@ def main():
             if backend_missing:
                 print('Backend API not listening on 8000; recovering presentation '
                       'manager without stopping an existing trading backend.')
+        # If a replacement requires a disk-consuming bootstrap, preflight
+        # BEFORE stopping the old UI/tunnel. A nearly-full trading host should
+        # retain its currently running presentation manager, not lose it to
+        # an npm/pip installer that can never finish safely.
+        if (not (ROOT/'backend/.venv/bin/python').exists() or
+                not (ROOT/'frontend/node_modules').is_dir()):
+            require_release_headroom()
         # An old-version or unhealthy manager is stopped *gracefully*.
         # The manager's shutdown leaves the broker process alone. There
         # can never be a second concurrent 8000 trading engine.
