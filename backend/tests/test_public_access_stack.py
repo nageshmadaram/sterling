@@ -1541,3 +1541,29 @@ def test_disk_probe_failure_blocks_runtime_bootstrap(monkeypatch,tmp_path):
  with pytest.raises(stack.ReleaseStorageBlocked):
   stack.ensure_runtime(False)
  assert not (root/'backend/.venv').exists()
+
+
+def test_up_retains_old_presentation_manager_when_bootstrap_needs_low_disk(monkeypatch,tmp_path):
+ from types import SimpleNamespace
+ root=tmp_path/'repo'
+ root.mkdir()
+ monkeypatch.setattr(stack,'ROOT',root)
+ monkeypatch.setattr(stack,'STATE',tmp_path/'status')
+ monkeypatch.setenv('STERLING_PUBLISH_REF','origin/main')
+ monkeypatch.setenv('STERLING_PUBLISH_FETCH','1')
+ old={'manager_pid':554433,'manager_protocol':4,'mode':'quick','phase':'ready',
+      'web_port':5180,'dev_url':'http://127.0.0.1:5174',
+      'release_ref':'refs/heads/dev','release_auto_fetch':False}
+ monkeypatch.setattr(stack,'read_state',lambda:old)
+ monkeypatch.setattr(stack,'alive',lambda pid:True)
+ monkeypatch.setattr(stack,'_managed_web_owns_port',lambda state:True)
+ monkeypatch.setattr(stack,'_backend_listener_present',lambda:True)
+ monkeypatch.setattr(stack.shutil,'disk_usage',lambda path:SimpleNamespace(
+     free=stack.MIN_FRONTEND_RELEASE_FREE_BYTES-1))
+ def forbidden(*args,**kwargs):
+  raise AssertionError('The running presentation manager must stay online')
+ monkeypatch.setattr(stack,'_stop_old_managed_presentation',forbidden)
+ monkeypatch.setattr(stack.subprocess,'Popen',forbidden)
+ monkeypatch.setattr(stack.sys,'argv',['sterling_stack.py','up'])
+ with pytest.raises(stack.ReleaseStorageBlocked):
+  stack.main()
