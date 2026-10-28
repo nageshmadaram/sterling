@@ -1,0 +1,145 @@
+{
+  "at": "2026-10-28T22:36:56.162Z",
+  "release": null,
+  "release_provenance": "Not asserted; provide ADMIN_ACCEPTANCE_RELEASE when using immutable assets",
+  "scope": "Real browser -> actual production API handlers -> disposable SQLite; real JWT and policy; no production data or external network.",
+  "viewport": {
+    "width": 393,
+    "height": 844
+  },
+  "visibility": {
+    "kite": true,
+    "tv": false,
+    "radio": true
+  },
+  "visuals": [
+    {
+      "width": 393,
+      "theme": "light",
+      "section": "Users · 3",
+      "overflow": false
+    },
+    {
+      "width": 393,
+      "theme": "light",
+      "section": "Requests",
+      "overflow": false
+    },
+    {
+      "width": 393,
+      "theme": "light",
+      "section": "Brokers",
+      "overflow": false
+    },
+    {
+      "width": 393,
+      "theme": "light",
+      "section": "Login accounts",
+      "overflow": false
+    },
+    {
+      "width": 393,
+      "theme": "dark",
+      "section": "Users · 3",
+      "overflow": false
+    },
+    {
+      "width": 393,
+      "theme": "dark",
+      "section": "Requests",
+      "overflow": false
+    },
+    {
+      "width": 393,
+      "theme": "dark",
+      "section": "Brokers",
+      "overflow": false
+    },
+    {
+      "width": 393,
+      "theme": "dark",
+      "section": "Login accounts",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "section": "Users · 3",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "section": "Requests",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "section": "Brokers",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "light",
+      "section": "Login accounts",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "section": "Users · 3",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "section": "Requests",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "section": "Brokers",
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "theme": "dark",
+      "section": "Login accounts",
+      "overflow": false
+    }
+  ],
+  "features": {
+    "kite": true,
+    "tv": true,
+    "radio": true
+  },
+  "configuration": {
+    "brokers": {
+      "visible": true,
+      "actions": [
+        "create",
+        "update"
+      ]
+    },
+    "telegram": {
+      "visible": true,
+      "actions": [
+        "recipients",
+        "test"
+      ]
+    },
+    "integrations": {
+      "visible": true,
+      "actions": [
+        "create",
+        "test",
+        "update"
+      ]
+    }
+  },
+  "created_user_can_sign_in": true,
+  "runtime_errors": [],
+  "pass": true
+}

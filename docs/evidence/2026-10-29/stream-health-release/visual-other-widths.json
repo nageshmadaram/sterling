@@ -1,0 +1,7329 @@
+{
+  "results": [
+    {
+      "name": "kite-dashboard-320-light",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-320-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-320-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-320-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-320-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-320-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-320-light",
+      "overlay": "command-palette",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 36,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-320-light",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-320-light",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-320-light",
+      "overlay": "pcr-information",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-320-light",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-320-light",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-320-light",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-320-light",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-320-light",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-320-light",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-320-light",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-320-light",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-320-light",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-320-light",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-320-light",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-320-light",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 57,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-320-light",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-320-light",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-320-light",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 43,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-320-light",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-320-light",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-320-light",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 27,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-320-light",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-320-light",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-320-light",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-320-light",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-320-light",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-320-light",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-320-light",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-320-light",
+      "overlay": "workspace-selector",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-320-light",
+      "overlay": "profile",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-320-light",
+      "overlay": "broker-status",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-dashboard-320-dark",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-320-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-320-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-320-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-320-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-320-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-320-dark",
+      "overlay": "command-palette",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 37,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-320-dark",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 33,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-320-dark",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-320-dark",
+      "overlay": "pcr-information",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-320-dark",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-320-dark",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-320-dark",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-320-dark",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-320-dark",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-320-dark",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-320-dark",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 25,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-320-dark",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-320-dark",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-320-dark",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-320-dark",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-320-dark",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 59,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-320-dark",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-320-dark",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-320-dark",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 60,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-320-dark",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-320-dark",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-320-dark",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-320-dark",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 224,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-320-dark",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-320-dark",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-320-dark",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-320-dark",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-320-dark",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-320-dark",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-320-dark",
+      "overlay": "workspace-selector",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-320-dark",
+      "overlay": "profile",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-320-dark",
+      "overlay": "broker-status",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "radio-320-light",
+      "workspace": "radio",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-320-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-320-dark",
+      "workspace": "radio",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-320-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-320-light",
+      "workspace": "tv",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-320-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-320-dark",
+      "workspace": "tv",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-320-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-320-light",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-320-light",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-320-light",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-320-light",
+      "overlay": "assignment-confirm",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-320-light",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-320-light",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-320-light",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-320-light",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-320-light",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-320-light",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-320-light",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "light",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-320-dark",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-320-dark",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-320-dark",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-320-dark",
+      "overlay": "assignment-confirm",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-320-dark",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-320-dark",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-320-dark",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-320-dark",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-320-dark",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-320-dark",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-320-dark",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "dark",
+      "width": 320,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "sign-in-320",
+      "workspace": "sign-in",
+      "width": 320,
+      "height": 900,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 4,
+      "workspaceHeight": null
+    },
+    {
+      "name": "kite-dashboard-360-light",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-360-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-360-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-360-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-360-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-360-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-360-light",
+      "overlay": "command-palette",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 36,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-360-light",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-360-light",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-360-light",
+      "overlay": "pcr-information",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-360-light",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-360-light",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-360-light",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-360-light",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-360-light",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-360-light",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-360-light",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-360-light",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-360-light",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-360-light",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-360-light",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-360-light",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 57,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-360-light",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-360-light",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-360-light",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 43,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-360-light",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-360-light",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-360-light",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 27,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-360-light",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-360-light",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-360-light",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-360-light",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-360-light",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-360-light",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-360-light",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-360-light",
+      "overlay": "workspace-selector",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-360-light",
+      "overlay": "profile",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-360-light",
+      "overlay": "broker-status",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-dashboard-360-dark",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-360-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-360-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-360-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-360-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-360-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-360-dark",
+      "overlay": "command-palette",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 37,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-360-dark",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 33,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-360-dark",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-360-dark",
+      "overlay": "pcr-information",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-360-dark",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-360-dark",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-360-dark",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-360-dark",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-360-dark",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-360-dark",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 316,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-360-dark",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 25,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-360-dark",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-360-dark",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-360-dark",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-360-dark",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-360-dark",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 59,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-360-dark",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-360-dark",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-360-dark",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 60,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-360-dark",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-360-dark",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-360-dark",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-360-dark",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 224,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-360-dark",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-360-dark",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-360-dark",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-360-dark",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-360-dark",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-360-dark",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-360-dark",
+      "overlay": "workspace-selector",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-360-dark",
+      "overlay": "profile",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-360-dark",
+      "overlay": "broker-status",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "radio-360-light",
+      "workspace": "radio",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-360-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-360-dark",
+      "workspace": "radio",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-360-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-360-light",
+      "workspace": "tv",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-360-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-360-dark",
+      "workspace": "tv",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-360-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-360-light",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-360-light",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-360-light",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-360-light",
+      "overlay": "assignment-confirm",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-360-light",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-360-light",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-360-light",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-360-light",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-360-light",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-360-light",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-360-light",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "light",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-360-dark",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-360-dark",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-360-dark",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-360-dark",
+      "overlay": "assignment-confirm",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-360-dark",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-360-dark",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-360-dark",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-360-dark",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-360-dark",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-360-dark",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-360-dark",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "dark",
+      "width": 360,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "sign-in-360",
+      "workspace": "sign-in",
+      "width": 360,
+      "height": 900,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 4,
+      "workspaceHeight": null
+    },
+    {
+      "name": "kite-dashboard-412-light",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-412-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-412-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-412-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-412-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-412-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-412-light",
+      "overlay": "command-palette",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 36,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-412-light",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-412-light",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-412-light",
+      "overlay": "pcr-information",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-412-light",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-412-light",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-412-light",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-412-light",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-412-light",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-412-light",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-412-light",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-412-light",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-412-light",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-412-light",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-412-light",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-412-light",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 57,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-412-light",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-412-light",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-412-light",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 43,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-412-light",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-412-light",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-412-light",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 27,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-412-light",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-412-light",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-412-light",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-412-light",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-412-light",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-412-light",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-412-light",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-412-light",
+      "overlay": "workspace-selector",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-412-light",
+      "overlay": "profile",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-412-light",
+      "overlay": "broker-status",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-dashboard-412-dark",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-412-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-412-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-412-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-412-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-412-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-412-dark",
+      "overlay": "command-palette",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 37,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-412-dark",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 33,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-412-dark",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-412-dark",
+      "overlay": "pcr-information",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-412-dark",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-412-dark",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-412-dark",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-412-dark",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-412-dark",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-412-dark",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 316,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-412-dark",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 25,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-412-dark",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-412-dark",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-412-dark",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-412-dark",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-412-dark",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 59,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-412-dark",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-412-dark",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-412-dark",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 60,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-412-dark",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-412-dark",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-412-dark",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-412-dark",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 224,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-412-dark",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-412-dark",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-412-dark",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-412-dark",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-412-dark",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-412-dark",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-412-dark",
+      "overlay": "workspace-selector",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-412-dark",
+      "overlay": "profile",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-412-dark",
+      "overlay": "broker-status",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "radio-412-light",
+      "workspace": "radio",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-412-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-412-dark",
+      "workspace": "radio",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-412-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-412-light",
+      "workspace": "tv",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-412-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-412-dark",
+      "workspace": "tv",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-412-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-412-light",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-412-light",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-412-light",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-412-light",
+      "overlay": "assignment-confirm",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-412-light",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-412-light",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-412-light",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-412-light",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-412-light",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-412-light",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-412-light",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "light",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-412-dark",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-412-dark",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-412-dark",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-412-dark",
+      "overlay": "assignment-confirm",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-412-dark",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-412-dark",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-412-dark",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-412-dark",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-412-dark",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-412-dark",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-412-dark",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "dark",
+      "width": 412,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "sign-in-412",
+      "workspace": "sign-in",
+      "width": 412,
+      "height": 900,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 4,
+      "workspaceHeight": null
+    },
+    {
+      "name": "kite-dashboard-600-light",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-600-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-600-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-600-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-600-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-600-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-600-light",
+      "overlay": "command-palette",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 36,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-600-light",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-600-light",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-600-light",
+      "overlay": "pcr-information",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-600-light",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-600-light",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-600-light",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-600-light",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-600-light",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-600-light",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 316,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-600-light",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-600-light",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-600-light",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-600-light",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-600-light",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-600-light",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 57,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-600-light",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-600-light",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-600-light",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 43,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-600-light",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-600-light",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-600-light",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 27,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-600-light",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-600-light",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-600-light",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-600-light",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-600-light",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-600-light",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-600-light",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-600-light",
+      "overlay": "workspace-selector",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-600-light",
+      "overlay": "profile",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-600-light",
+      "overlay": "broker-status",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-dashboard-600-dark",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "signals-600-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-supertrend-2-600-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-gamma-unwind-600-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-snapback-600-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "signals-ema-trend-600-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "command-palette-600-dark",
+      "overlay": "command-palette",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 37,
+      "workspaceHeight": 733
+    },
+    {
+      "name": "kite-astrology-600-dark",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 33,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-pcr-600-dark",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "pcr-information-600-dark",
+      "overlay": "pcr-information",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-orders-600-dark",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-holdings-600-dark",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-positions-600-dark",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-journal-600-dark",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-markets-600-dark",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-data-600-dark",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 316,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-backtest-600-dark",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 25,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-settings-600-dark",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-account-600-dark",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-diagnostics-600-dark",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 38,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-feedTest-600-dark",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-mode-600-dark",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 59,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-manualRules-600-dark",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-autoRules-600-dark",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-engine-600-dark",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 60,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-gammaMove-600-dark",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-snapback-600-dark",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 41,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-emaTrend-600-dark",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-priceRules-600-dark",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 224,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-archived-600-dark",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-markets-600-dark",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-push-600-dark",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-experience-600-dark",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 353,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "settings-dataLake-600-dark",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "kite-help-600-dark",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "workspace-selector-600-dark",
+      "overlay": "workspace-selector",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "profile-600-dark",
+      "overlay": "profile",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "broker-status-600-dark",
+      "overlay": "broker-status",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 18,
+      "workspaceHeight": 727
+    },
+    {
+      "name": "radio-600-light",
+      "workspace": "radio",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-600-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-600-dark",
+      "workspace": "radio",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-600-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-600-light",
+      "workspace": "tv",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-600-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-600-dark",
+      "workspace": "tv",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-600-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-600-light",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-600-light",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-600-light",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-600-light",
+      "overlay": "assignment-confirm",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-600-light",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-600-light",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-600-light",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-600-light",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-600-light",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-600-light",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-600-light",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "light",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-600-dark",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-600-dark",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-600-dark",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-600-dark",
+      "overlay": "assignment-confirm",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 26,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-600-dark",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-600-dark",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-600-dark",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-600-dark",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-600-dark",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-600-dark",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-600-dark",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "dark",
+      "width": 600,
+      "height": 844,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "sign-in-600",
+      "workspace": "sign-in",
+      "width": 600,
+      "height": 900,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 4,
+      "workspaceHeight": null
+    },
+    {
+      "name": "kite-dashboard-844-light",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "signals-844-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 31,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-supertrend-2-844-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 31,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-gamma-unwind-844-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-snapback-844-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-ema-trend-844-light",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "command-palette-844-light",
+      "overlay": "command-palette",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 35,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "kite-astrology-844-light",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 31,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-pcr-844-light",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "pcr-information-844-light",
+      "overlay": "pcr-information",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-orders-844-light",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-holdings-844-light",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 16,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-positions-844-light",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-journal-844-light",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-markets-844-light",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-data-844-light",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 15,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-backtest-844-light",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-settings-844-light",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-account-844-light",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-diagnostics-844-light",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-feedTest-844-light",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 15,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-mode-844-light",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 56,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-manualRules-844-light",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-autoRules-844-light",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 36,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-engine-844-light",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 42,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-gammaMove-844-light",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 27,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-snapback-844-light",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 40,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-emaTrend-844-light",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 26,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-priceRules-844-light",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 15,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-archived-844-light",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-markets-844-light",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-push-844-light",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-experience-844-light",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 352,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-dataLake-844-light",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-help-844-light",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "workspace-selector-844-light",
+      "overlay": "workspace-selector",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 17,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "profile-844-light",
+      "overlay": "profile",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 19,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "broker-status-844-light",
+      "overlay": "broker-status",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 17,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-dashboard-844-dark",
+      "workspace": "kite",
+      "page": "Dashboard",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "signals-844-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-supertrend-2-844-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SUPERTREND\n2",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 31,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-gamma-unwind-844-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "GAMMA UNWIND",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 22,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-snapback-844-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "SNAPBACK",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "signals-ema-trend-844-dark",
+      "workspace": "kite",
+      "page": "Signals",
+      "engine": "EMA TREND",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "command-palette-844-dark",
+      "overlay": "command-palette",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Global Command Palette"
+      ],
+      "buttons": 36,
+      "workspaceHeight": 279
+    },
+    {
+      "name": "kite-astrology-844-dark",
+      "workspace": "kite",
+      "page": "Astrology",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 32,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-pcr-844-dark",
+      "workspace": "kite",
+      "page": "PCR",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "pcr-information-844-dark",
+      "overlay": "pcr-information",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "PCR data information"
+      ],
+      "buttons": 20,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-orders-844-dark",
+      "workspace": "kite",
+      "page": "Orders",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-holdings-844-dark",
+      "workspace": "kite",
+      "page": "Holdings",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 17,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-positions-844-dark",
+      "workspace": "kite",
+      "page": "Positions",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-journal-844-dark",
+      "workspace": "kite",
+      "page": "Journal",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-markets-844-dark",
+      "workspace": "kite",
+      "page": "Markets",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-data-844-dark",
+      "workspace": "kite",
+      "page": "Data",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 315,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-backtest-844-dark",
+      "workspace": "kite",
+      "page": "Backtest",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-settings-844-dark",
+      "workspace": "kite",
+      "page": "Settings",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-account-844-dark",
+      "workspace": "kite",
+      "settings": "account",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-diagnostics-844-dark",
+      "workspace": "kite",
+      "settings": "diagnostics",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 37,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-feedTest-844-dark",
+      "workspace": "kite",
+      "settings": "feedTest",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 15,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-mode-844-dark",
+      "workspace": "kite",
+      "settings": "mode",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 50,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-manualRules-844-dark",
+      "workspace": "kite",
+      "settings": "manualRules",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-autoRules-844-dark",
+      "workspace": "kite",
+      "settings": "autoRules",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 36,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-engine-844-dark",
+      "workspace": "kite",
+      "settings": "engine",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 59,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-gammaMove-844-dark",
+      "workspace": "kite",
+      "settings": "gammaMove",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 27,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-snapback-844-dark",
+      "workspace": "kite",
+      "settings": "snapback",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 40,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-emaTrend-844-dark",
+      "workspace": "kite",
+      "settings": "emaTrend",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-priceRules-844-dark",
+      "workspace": "kite",
+      "settings": "priceRules",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 223,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-archived-844-dark",
+      "workspace": "kite",
+      "settings": "archived",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-markets-844-dark",
+      "workspace": "kite",
+      "settings": "markets",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 19,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-push-844-dark",
+      "workspace": "kite",
+      "settings": "push",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 18,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-experience-844-dark",
+      "workspace": "kite",
+      "settings": "experience",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 352,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "settings-dataLake-844-dark",
+      "workspace": "kite",
+      "settings": "dataLake",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "kite-help-844-dark",
+      "workspace": "kite",
+      "page": "Help",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 13,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "workspace-selector-844-dark",
+      "overlay": "workspace-selector",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Choose your workspace"
+      ],
+      "buttons": 17,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "profile-844-dark",
+      "overlay": "profile",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Sterling profile"
+      ],
+      "buttons": 19,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "broker-status-844-dark",
+      "overlay": "broker-status",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Zerodha Kite Status"
+      ],
+      "buttons": 17,
+      "workspaceHeight": 273
+    },
+    {
+      "name": "radio-844-light",
+      "workspace": "radio",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-844-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-844-dark",
+      "workspace": "radio",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "radio-display-844-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-844-light",
+      "workspace": "tv",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-844-light",
+      "overlay": "media-display",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-844-dark",
+      "workspace": "tv",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 6,
+      "workspaceHeight": null
+    },
+    {
+      "name": "tv-display-844-dark",
+      "overlay": "media-display",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "Account and navigation"
+      ],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-844-light",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-844-light",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-844-light",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-844-light",
+      "overlay": "assignment-confirm",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 30,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-844-light",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-844-light",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-844-light",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-844-light",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-844-light",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-844-light",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-844-light",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "light",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-overview-844-dark",
+      "workspace": "administration",
+      "userTab": "Overview",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-access-844-dark",
+      "workspace": "administration",
+      "userTab": "Access",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 24,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-brokers-844-dark",
+      "workspace": "administration",
+      "userTab": "Brokers",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 28,
+      "workspaceHeight": null
+    },
+    {
+      "name": "assignment-confirm-844-dark",
+      "overlay": "assignment-confirm",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [
+        "cdlg-title"
+      ],
+      "buttons": 30,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-telegram-844-dark",
+      "workspace": "administration",
+      "userTab": "Telegram",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 21,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-user-activity-844-dark",
+      "workspace": "administration",
+      "userTab": "Activity",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 20,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-requests-844-dark",
+      "workspace": "administration",
+      "section": "Requests",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 10,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-brokers-844-dark",
+      "workspace": "administration",
+      "section": "Brokers",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 23,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-login accounts-844-dark",
+      "workspace": "administration",
+      "section": "Login accounts",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 11,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-user-844-dark",
+      "workspace": "administration",
+      "section": "create-user",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "admin-create-access-844-dark",
+      "workspace": "administration",
+      "section": "initial-access",
+      "theme": "dark",
+      "width": 844,
+      "height": 390,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 14,
+      "workspaceHeight": null
+    },
+    {
+      "name": "sign-in-844",
+      "workspace": "sign-in",
+      "width": 844,
+      "height": 900,
+      "overflow": false,
+      "dialogs": [],
+      "buttons": 4,
+      "workspaceHeight": null
+    }
+  ],
+  "blockedWrites": [
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/media/radio/health/catalogue"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/config/gamma-move/history/replay"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ema-trend/scan"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/kite/ticker/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/preferences"
+    }
+  ],
+  "runtimeErrors": []
+}

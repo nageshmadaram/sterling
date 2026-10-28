@@ -1,0 +1,21 @@
+{
+  "at": "2026-10-28T22:27:41.019Z",
+  "scope": "Disposable actual API and SQLite; actual worker, synthetic probe adapter; no production writes or public network",
+  "results": [
+    {
+      "kind": "radio",
+      "all_failed_sources_checked": true,
+      "review_persisted_after_reload": true,
+      "manual_restore_persisted": true,
+      "recovery_rechecked": true,
+      "total": 48,
+      "public_network_used": false
+    },
+    {
+      "kind": "tv",
+      "shared_health_ui": true,
+      "search_has_no_play_button": true
+    }
+  ],
+  "errors": []
+}

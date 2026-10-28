@@ -14,10 +14,10 @@
 
 ## Awaiting device evidence
 
-- [ ] Review the new screenshots the operator said they would attach: the latest
-  phone player appearance still "looks off." Do not mark the redesigned layout
-  accepted until the actual screenshots have been reviewed and corrections
-  retested. Retain the requested desktop layout rollback.
+- [x] Reviewed the supplied screenshots and corrected player spacing, clipping,
+  themes, header identity and controls. Automated visual/interaction evidence is
+  retained for seven widths. Physical-phone acceptance of the latest rendering
+  remains pending below. The requested desktop layout rollback is retained.
 - [ ] Record channel/station, browser, network and separate initial/switch timings
   for both players. Latest operator report: "takes almost 2/3 seconds," without
   naming a player, stream or switch. Earlier report: BBC Earth US 1080 took about
@@ -29,15 +29,15 @@
   play/pause centering, artwork/title spacing and both themes after screenshot
   corrections. Browser emulation cannot certify the physical video compositor.
 
-## Automated verification still running
+## Automated verification completed — 29 October
 
-- [ ] Collect `.runtime/acceptance-20261028/refinement-pytest-release.log` when the
-  full backend process finishes. Its sampler retry test failed before the test
-  was changed from a fixed sleep to an event-based recovery wait. The corrected
-  sampler module passes all 25 tests. Inspect the full traceback and any further
-  failures, rerun the corrected cases, and retain honest final receipts before
-  marking the complete backend suite passed. This item was not deferred by the
-  operator; it remains active verification work.
+- [x] Full backend rerun: 12,662 passed, 30 skipped. The earlier sampler timing
+  failure is resolved. Current HLS/publisher refinements have 170 focused passes.
+- [x] Full frontend rerun: 2,536 passed. Seven-width visual audit: 743 captures
+  without horizontal overflow or uncaught browser errors. User creation and
+  automatic browser refresh have separate actual API/browser receipts.
+- [ ] Complete the deferred physical-phone media and push checks above. These
+  remain distinct from automated evidence and are not marked certified.
 
 Automated browser/API evidence is recorded separately in the acceptance register.
 These TODOs are not a scheduled reminder or an assertion of complete certification.

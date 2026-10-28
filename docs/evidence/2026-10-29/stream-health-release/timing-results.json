@@ -1,0 +1,408 @@
+{
+  "recorded_at": "2026-10-28T22:36:20.057Z",
+  "scope": "Local controlled WAV playing event and HLS first decoded video frame in Chrome mobile emulation. No physical speaker, phone, broadcaster or 4G claim.",
+  "viewport": {
+    "width": 393,
+    "height": 844
+  },
+  "samples": [
+    {
+      "kind": "radio",
+      "switch": 0,
+      "elapsed_ms": 221.90000000596046,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 1,
+      "elapsed_ms": 69.09999999403954,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.022445,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 2,
+      "elapsed_ms": 70.59999999403954,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.021141,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 3,
+      "elapsed_ms": 60.69999998807907,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.021962,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 4,
+      "elapsed_ms": 68.5,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.016483,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 5,
+      "elapsed_ms": 53.79999998211861,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.017634,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 6,
+      "elapsed_ms": 58.20000001788139,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.021382,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 7,
+      "elapsed_ms": 65.40000000596046,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 8,
+      "elapsed_ms": 77,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.016065,
+      "videoWidth": null
+    },
+    {
+      "kind": "radio",
+      "switch": 9,
+      "elapsed_ms": 75.59999999403954,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.02322,
+      "videoWidth": null
+    },
+    {
+      "kind": "tv",
+      "switch": 0,
+      "elapsed_ms": 262.69999998807907,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.019303,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 1,
+      "elapsed_ms": 129.19999998807907,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 2,
+      "elapsed_ms": 238.09999999403954,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 3,
+      "elapsed_ms": 253.10000002384186,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.016487,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 4,
+      "elapsed_ms": 176.39999997615814,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 5,
+      "elapsed_ms": 242.2999999821186,
+      "readyState": 1,
+      "muted": false,
+      "currentTime": 0.1,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 6,
+      "elapsed_ms": 209.89999997615814,
+      "readyState": 1,
+      "muted": false,
+      "currentTime": 0,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 7,
+      "elapsed_ms": 245.5,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.1,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 8,
+      "elapsed_ms": 170.5,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0.010609,
+      "videoWidth": 320
+    },
+    {
+      "kind": "tv",
+      "switch": 9,
+      "elapsed_ms": 195.90000000596046,
+      "readyState": 4,
+      "muted": false,
+      "currentTime": 0,
+      "videoWidth": 320
+    }
+  ],
+  "summary": [
+    {
+      "kind": "radio",
+      "n": 10,
+      "median_ms": 69.09999999403954,
+      "p95_ms": 221.90000000596046
+    },
+    {
+      "kind": "tv",
+      "n": 10,
+      "median_ms": 238.09999999403954,
+      "p95_ms": 262.69999998807907
+    }
+  ],
+  "appearance": [
+    {
+      "kind": "radio",
+      "scheme": "light",
+      "background": "rgb(244, 247, 250)",
+      "backgroundImage": "linear-gradient(165deg, rgb(226, 238, 231) 0%, rgb(248, 250, 252) 53%, rgb(241, 244, 248) 100%)",
+      "color": "rgb(21, 33, 48)",
+      "width": 393,
+      "height": 844,
+      "videoFrame": null,
+      "scrolled": {
+        "scrollTop": 390,
+        "scrollHeight": 1234,
+        "clientHeight": 844,
+        "stripVisible": "false",
+        "titleBottom": 119.328125
+      }
+    },
+    {
+      "kind": "radio",
+      "scheme": "dark",
+      "background": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(rgb(32, 43, 49) 0%, rgb(32, 43, 49) 22%, rgb(18, 18, 18) 82%)",
+      "color": "rgb(255, 255, 255)",
+      "width": 393,
+      "height": 844,
+      "videoFrame": null,
+      "scrolled": {
+        "scrollTop": 390,
+        "scrollHeight": 1234,
+        "clientHeight": 844,
+        "stripVisible": "false",
+        "titleBottom": 119.328125
+      }
+    },
+    {
+      "kind": "tv",
+      "scheme": "light",
+      "background": "rgb(244, 247, 250)",
+      "backgroundImage": "linear-gradient(165deg, rgb(226, 238, 231) 0%, rgb(248, 250, 252) 53%, rgb(241, 244, 248) 100%)",
+      "color": "rgb(21, 33, 48)",
+      "width": 393,
+      "height": 844,
+      "videoFrame": [
+        {
+          "id": "video-player",
+          "background": "rgb(0, 0, 0)",
+          "radius": "8px",
+          "overflow": "clip",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "video-surface-card",
+          "background": "rgb(0, 0, 0)",
+          "radius": "8px",
+          "overflow": "hidden",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "mobile-sticky-player-wrap",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "left-watch-column",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "watch-columns",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "player-stage",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        }
+      ],
+      "scrolled": {
+        "scrollTop": 712,
+        "scrollHeight": 1556,
+        "clientHeight": 844,
+        "stripVisible": "true",
+        "titleBottom": -289.40625
+      }
+    },
+    {
+      "kind": "tv",
+      "scheme": "dark",
+      "background": "rgba(0, 0, 0, 0)",
+      "backgroundImage": "linear-gradient(165deg, rgb(77, 91, 37), rgb(20, 27, 23) 48%, rgb(16, 16, 16) 95%)",
+      "color": "rgb(255, 255, 255)",
+      "width": 393,
+      "height": 844,
+      "videoFrame": [
+        {
+          "id": "video-player",
+          "background": "rgb(0, 0, 0)",
+          "radius": "8px",
+          "overflow": "clip",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "video-surface-card",
+          "background": "rgb(0, 0, 0)",
+          "radius": "8px",
+          "overflow": "hidden",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "mobile-sticky-player-wrap",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "left-watch-column",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "watch-columns",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        },
+        {
+          "id": "player-stage",
+          "background": "rgba(0, 0, 0, 0)",
+          "radius": "0px",
+          "overflow": "visible",
+          "border": "0px",
+          "x": 15.71875,
+          "y": 170.296875,
+          "width": 361.5625,
+          "height": 203.375
+        }
+      ],
+      "scrolled": {
+        "scrollTop": 712,
+        "scrollHeight": 1556,
+        "clientHeight": 844,
+        "stripVisible": "true",
+        "titleBottom": -289.40625
+      }
+    }
+  ]
+}

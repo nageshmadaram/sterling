@@ -1,0 +1,20 @@
+{
+  "at": "2026-10-28T23:03:59.075Z",
+  "origin": "https://apparatus-italia-cult-accurate.trycloudflare.com",
+  "scope": "Actual public origin, authenticated reads and media-document admission; writes blocked",
+  "results": [
+    {
+      "width": 393,
+      "cycle": "Echo → Space → Kite → Echo",
+      "current_release_notice_absent": true,
+      "passed": true
+    },
+    {
+      "width": 1440,
+      "cycle": "Echo → Space → Kite → Echo",
+      "current_release_notice_absent": true,
+      "passed": true
+    }
+  ],
+  "errors": []
+}

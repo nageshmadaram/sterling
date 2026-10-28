@@ -1,0 +1,23 @@
+{
+  "at": "2026-10-28T22:51:14.233Z",
+  "build": "d338780e9ec17e8a64cc2747de9e610dbb136bce",
+  "scope": "Actual app, JWT, API and browser reload; synthetic release offer, controlled WAV, virtual clock; no production writes",
+  "results": [
+    {
+      "width": 393,
+      "auto_reload": true,
+      "reload_loop_prevented": true
+    },
+    {
+      "width": 1440,
+      "auto_reload": true,
+      "reload_loop_prevented": true
+    },
+    {
+      "width": 393,
+      "active_native_audio_preserved": true,
+      "paused_audio_auto_updates": true
+    }
+  ],
+  "errors": []
+}

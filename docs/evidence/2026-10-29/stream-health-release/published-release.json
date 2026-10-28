@@ -1,0 +1,17 @@
+{
+  "at": "2026-10-28T23:01:34.834715+00:00",
+  "results": [
+    {
+      "origin": "http://127.0.0.1:5180",
+      "http_status": 200,
+      "ready": true,
+      "release_commit": "d338780e9ec17e8a64cc2747de9e610dbb136bce"
+    },
+    {
+      "origin": "https://apparatus-italia-cult-accurate.trycloudflare.com",
+      "http_status": 200,
+      "ready": true,
+      "release_commit": "d338780e9ec17e8a64cc2747de9e610dbb136bce"
+    }
+  ]
+}

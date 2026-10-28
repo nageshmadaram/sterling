@@ -645,6 +645,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} scrolled player keeps li
  if(kind==='tv')await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
  else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
  const surface=frame.locator(kind==='radio'?'#mobile-player-sheet':'#tv-now-playing');
+ if(kind==='radio')await expect(surface).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
  const title=await frame.locator(kind==='radio'?'#sheet-title':'#tm-now-title').innerText();
  await expect(frame.getByRole('region',{name:kind==='radio'?'About this station':'About this channel'})).toBeAttached();
  await surface.evaluate(el=>el.scrollTo({top:innerHeight+150,behavior:'instant'}));

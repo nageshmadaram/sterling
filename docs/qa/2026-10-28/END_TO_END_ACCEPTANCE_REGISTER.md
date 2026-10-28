@@ -1,5 +1,16 @@
 # Sterling end-to-end acceptance register — 2026-10-28
 
+## Executed extension — 29 October 2026
+
+The [stream-health and automatic-update evidence bundle](../../evidence/2026-10-29/stream-health-release/README.md)
+records 12,662 passing backend tests (30 skipped), 170 current-source publisher/
+health/access checks, 2,536 passing frontend tests, a passing build, 743 visual
+captures across seven widths, real API user creation with initial permissions,
+and real-browser automatic refresh with active-audio protection. Phone push
+verification is still explicitly deferred; controlled browser media timings are
+not physical-phone measurements. See the bundle for exact scope and receipts.
+
+
 ## Media refinement — later executed update, 28 October 2026
 
 Application revision: `8e16afec4a53ec65f71c4e85602f1c08d07dadec`. The desktop

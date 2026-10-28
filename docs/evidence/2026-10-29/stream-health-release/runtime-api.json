@@ -1,0 +1,27 @@
+{
+  "at": "2026-10-28T22:52:24.258009+00:00",
+  "operations": "Authenticated GET only; no catalogue import or stream probes scheduled",
+  "results": [
+    {
+      "path": "/api/v1/auth/me",
+      "status": 200,
+      "features": {
+        "kite": true,
+        "tv": true,
+        "radio": true
+      }
+    },
+    {
+      "path": "/api/v1/media/radio/health",
+      "status": 200,
+      "saved_entries": 0,
+      "interval_days": 30
+    },
+    {
+      "path": "/api/v1/media/tv/health",
+      "status": 200,
+      "saved_entries": 0,
+      "interval_days": 30
+    }
+  ]
+}

@@ -31,7 +31,7 @@ try{
  await frame.locator('body').evaluate(()=>{const b=document.createElement('button');b.textContent='Play update fixture';b.style.cssText='position:fixed;inset:0 auto auto 0;z-index:999999';b.onclick=()=>{const a=document.getElementById('audio-engine');a.loop=true;window.startPlayback({id:'update-fixture',title:'Update fixture',kind:'radio',subtitle:'Controlled audio',streamUrl:'https://update-fixture.example/tone.wav',backupUrls:[]});};document.body.append(b);});
  await frame.getByRole('button',{name:'Play update fixture'}).click();await expect.poll(()=>frame.locator('#audio-engine').evaluate(a=>!a.paused)).toBe(true);
  await page.clock.runFor(30000);expect(state.navigations()).toBe(1);
- await frame.locator('#audio-engine').evaluate(a=>a.pause());await page.clock.runFor(21000);await expect.poll(state.navigations).toBe(2);
+ await frame.locator('body').press('k');await expect.poll(()=>frame.locator('#audio-engine').evaluate(a=>a.paused)).toBe(true);await page.clock.runFor(21000);await expect.poll(state.navigations).toBe(2);
  results.push({width:393,active_native_audio_preserved:true,paused_audio_auto_updates:true});await context.close();expect(errors).toEqual([]);
 }catch(error){results.push({pass:false,error:String(error)});process.exitCode=1;}
 finally{await browser.close();fs.writeFileSync(path.join(output,'results.json'),JSON.stringify({at:new Date().toISOString(),build:health.release_commit,scope:'Actual app, JWT, API and browser reload; synthetic release offer, controlled WAV, virtual clock; no production writes',results,errors},null,2)+'\n');}
