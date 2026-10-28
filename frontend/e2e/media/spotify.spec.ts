@@ -579,6 +579,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows
   for(const [width,height] of [[320,568],[320,844],[393,844],[600,844]]){
     await page.setViewportSize({width,height});
     if(kind==='radio')await expect(frame.locator('#mobile-player-sheet')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
+    else await frame.locator('.tm-now-copy').evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished)));
     const geometry=await frame.locator('body').evaluate((_,kind)=>{
       const box=(s:string)=>document.querySelector(s)!.getBoundingClientRect();
       const art=box(kind==='radio'?'.radio-mobile-art':'#video-surface-card');
@@ -588,7 +589,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows
     },kind);
     if(kind==='radio'){
       expect(geometry.width/width).toBeGreaterThan(.50);
-      expect(geometry.width/width).toBeLessThanOrEqual(.70);
+      expect(geometry.width/width).toBeLessThanOrEqual(.79);
       expect(geometry.height).toBeCloseTo(geometry.width,0);
       expect(geometry.left).toBeCloseTo((width-geometry.width)/2,0);
       await expect(frame.locator('#sheet-art-name')).toBeVisible();
@@ -598,7 +599,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows
       expect(geometry.width/geometry.height).toBeCloseTo(16/9,1);
     }
     expect(geometry.artTitleGap).toBeGreaterThanOrEqual(0);
-    expect(geometry.artTitleGap).toBeLessThan(kind==='radio'?40:220);
+    expect(geometry.artTitleGap).toBeLessThan(40);
     expect(geometry.titleControlsGap).toBeLessThan(130);
     for(const scheme of ['light','dark']){
       await frame.locator('html').evaluate((el,scheme)=>el.setAttribute('data-color-scheme',scheme),scheme);

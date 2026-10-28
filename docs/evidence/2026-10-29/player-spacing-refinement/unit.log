@@ -1,0 +1,9 @@
+
+ RUN  v5.0.3 /home/nageshmadaram/Sterling/frontend
+
+
+ Test Files  2 passed (2)
+      Tests  30 passed (30)
+   Start at  04:52:09
+   Duration  7.01s (tests 86%, environment 10%, transform 2%, setup 1%)
+

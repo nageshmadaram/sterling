@@ -230,19 +230,20 @@ body.mode-spotify #sp-np-art,body.mode-ytmusic #ytm-stage-art,body.mode-netflix 
 #mobile-player-sheet #sheet-play.fa-pause {transform:none;}
 @media(max-width:1023px) and (orientation:portrait) {
   html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .rnp-main {
-    display:grid;grid-template-rows:auto 1fr auto;gap:0;
-    min-height:calc(100dvh - 30px - env(safe-area-inset-bottom,0px));justify-content:stretch!important;
+    display:flex;flex-direction:column;gap:0;
+    min-height:calc(100dvh - 30px - env(safe-area-inset-bottom,0px));justify-content:flex-start!important;
   }
   html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-np-feature {
-    display:flex;flex-direction:column;gap:0;justify-content:flex-end;
-    align-items:stretch;padding:16px 0 20px!important;min-height:0;
+    display:flex;flex-direction:column;gap:0;flex:0 0 auto;
+    align-items:stretch;margin-top:auto!important;padding:16px 0 20px!important;min-height:0;
   }
   html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {
-    width:min(69vw,38dvh,420px)!important;
+    width:min(78vw,46dvh,max(120px,calc(100dvh - 350px)),420px)!important;
     height:auto!important;max-height:none!important;
     aspect-ratio:1;margin:0 auto 14px!important;
     flex:0 0 auto;
   }
+  #mobile-player-sheet .radio-np-playback{margin-bottom:auto;padding-bottom:16px;}
   #mobile-player-sheet .radio-np-feature>div:last-child {width:100%;margin:0!important;padding:0 2px;}
   #mobile-player-sheet #sheet-title {margin:0!important;line-height:1.28!important;}
   #mobile-player-sheet #sheet-sub {margin:7px 0 0!important;line-height:1.45!important;}

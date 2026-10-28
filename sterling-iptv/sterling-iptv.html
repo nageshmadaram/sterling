@@ -1168,7 +1168,7 @@
   .theme-spotify.tm-now-open #tv-now-playing { display:flex;flex-direction:column; }
   .tm-now-head { display:flex;align-items:center;justify-content:space-between;min-height:62px; }
   .tm-now-head>div { text-align:center;display:flex;flex-direction:column;gap:4px; }.tm-now-head small { font-size:9px;letter-spacing:1.5px;font-weight:600; }.tm-now-head strong { font-size:11px; }
-  .tm-now-spacer { flex:0 0 auto;min-height:calc(20dvh + (100vw - 32px)*.5625 - 62px); }
+  .tm-now-spacer { flex:0 0 auto;min-height:calc(20dvh + (100vw - 32px)* .5625 - 62px); }
   /* Now Playing scrolls like Spotify: the first screen is the player, then Up next and More like this. */
   .theme-spotify.tm-now-open #tv-now-playing { display:block; }
   .tm-now-main { min-height:calc(100dvh - 16px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));display:flex;flex-direction:column; }
@@ -1385,16 +1385,16 @@
   #tv-now-playing :is(button,input) {touch-action:manipulation;}
   .theme-spotify.tm-now-open #player-stage {
     left:clamp(12px,4vw,24px);right:clamp(12px,4vw,24px);
-    top:clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 240px) / 2),240px);width:auto;
+    top:clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 216px) / 2),240px);width:auto;
   }
   .theme-spotify.tm-now-open #video-surface-card {
     box-sizing:border-box;width:100%;max-width:100%;
     height:auto!important;max-height:none!important;
     aspect-ratio:16/9!important;object-fit:contain!important;
   }
-  /* Keep the wide video centered above the bottom-aligned details/controls. */
+  /* Reserve the native video footprint, then keep title and controls together. */
   .tm-now-spacer {
-    flex:1 0 auto;min-height:calc(clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 240px) / 2),240px) + (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - clamp(42px,7dvh,62px) + 24px);
+    flex:0 0 auto;min-height:calc(clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 216px) / 2),240px) + (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 62px + 24px);
   }
   .tm-now-head {min-height:clamp(42px,7dvh,62px);}
   .tm-now-copy,.tm-timeline,.tm-now-controls,.tm-now-footer {flex-shrink:0;}

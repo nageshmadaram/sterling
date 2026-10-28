@@ -1,5 +1,14 @@
 # Sterling end-to-end acceptance register — 2026-10-28
 
+## Compact player spacing — 29 October 2026
+
+The [latest compact-spacing evidence](../../evidence/2026-10-29/player-spacing-refinement/README.md)
+supersedes the initial portrait composition below. Larger radio covers and
+bounded TV video-to-title spacing remove the expanding blank gaps; six focused
+browser journeys, 30 runtime/export tests and the production build pass. Updated
+Light/Dark and short-screen captures are retained. Physical-phone approval is
+still pending.
+
 ## Portrait artwork refinement — 29 October 2026
 
 The [reference-layout evidence](../../evidence/2026-10-29/player-artwork-refinement/README.md)
