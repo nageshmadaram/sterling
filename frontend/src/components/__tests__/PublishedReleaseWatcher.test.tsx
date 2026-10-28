@@ -70,7 +70,7 @@ it('retries a suspended release probe instead of waiting forever',async()=>{
 });
 it('does not repeatedly reload the same target if the device keeps stale assets',async()=>{
  sessionStorage.setItem('sterling.release.reload.v1',JSON.stringify({sha:next,at:Date.now()}));const reload=vi.fn();render(<PublishedReleaseWatcher reload={reload}/>);
- await act(async()=>{await vi.advanceTimersByTimeAsync(40000);});expect(reload).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:'Update',exact:true})).toBeVisible();
+ await act(async()=>{await vi.advanceTimersByTimeAsync(40000);});expect(reload).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:/^Update$/})).toBeVisible();
 });
 it('allows paused media with no edits and still blocks an open player sheet',()=>{
  expect(canAutoRefreshPublishedRelease('/radio',false,false,false)).toBe(true);
