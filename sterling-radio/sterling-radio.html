@@ -1064,6 +1064,28 @@
 
 </script>
 <script>
+/* Minimal activity status for safe host updates; no station metadata crosses here. */
+(()=>{
+ let timer;
+ function send(interacted=false){
+  const media=document.querySelector('#video-player,#audio-engine');if(!media)return;
+  const kind=media.tagName==='VIDEO'?'tv':'radio';
+  const focused=document.activeElement;
+  const editing=Boolean(focused?.closest?.('input,textarea,select,[contenteditable=true]'));
+  const blocked=editing||[...document.querySelectorAll('dialog[open],[role=dialog][aria-modal=true]')].some(el=>el.getBoundingClientRect().width>0);
+  const playing=!media.paused&&!media.ended;
+
+  parent.postMessage({type:'sterling.media.activity',kind,playing,blocked,interacted},'*');
+ }
+ const boot=()=>{for(const type of ['play','pause','ended','focusin','focusout','close'])document.addEventListener(type,()=>setTimeout(()=>send(),0),true);
+  for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>send(true),{capture:true,passive:true});
+  timer=setInterval(()=>send(),2000);send();};
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
+ addEventListener('pagehide',()=>clearInterval(timer));
+})();
+
+</script>
+<script>
 /* Host-authenticated, database-backed catalogue checks. No bearer enters this frame. */
 (()=>{
  let config,revision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0},panel;
@@ -2262,7 +2284,7 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 }
 
 /* Expanded Radio and TV share the same below-the-fold rhythm. */
-.media-scroll-strip{position:sticky;top:0;height:62px;margin-bottom:-62px;z-index:100;visibility:hidden;pointer-events:none;}
+.media-scroll-strip{position:sticky;top:0;flex-shrink:0;min-height:62px;height:62px;margin-bottom:-62px;z-index:100;visibility:hidden;pointer-events:none;}
 .media-scroll-strip[data-visible=true]{visibility:visible;pointer-events:auto;}
 .media-scroll-strip>div{display:flex;align-items:center;gap:12px;height:62px;padding:7px 12px;background:#171c19;box-shadow:0 1px 0 #ffffff20;border-radius:0 0 12px 12px;}
 .media-scroll-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px;text-align:left;}
@@ -6332,6 +6354,7 @@ html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app mai
       const more=document.querySelector('#sheet-similar-block .rnp-show-more');if(more)more.hidden=rnpShown>=rnpPool.length;
     }
     (()=>{const sheet=document.getElementById('mobile-player-sheet');if(!sheet)return;
+      document.getElementById('radio-scroll-strip').addEventListener('pointerdown',event=>{const button=event.target.closest('button');if(button){event.preventDefault();button.focus({preventScroll:true});}});
       sheet.addEventListener('click',event=>{if(event.target.closest('[data-radio-scroll-top]')){sheet.scrollTo({top:0,behavior:'smooth'});return;}const row=event.target.closest('[data-rnp-play]');if(row){const ch=findStationById(row.dataset.rnpId)||rnpPool.find(c=>c.id===row.dataset.rnpId);if(ch){if(row.closest('#sheet-similar-list'))radioRowQueue=[...rnpPool];startPlayback(ch);sheet.scrollTo({top:0,behavior:'smooth'});}return;}
         if(event.target.closest('.rnp-show-more'))appendSheetMore();});
       sheet.addEventListener('scroll',()=>{document.getElementById('radio-scroll-strip').dataset.visible=String(sheet.querySelector('.radio-np-feature').getBoundingClientRect().bottom<sheet.getBoundingClientRect().top+62);if(sheet.scrollTop+sheet.clientHeight>sheet.scrollHeight-240&&rnpShown<rnpPool.length)appendSheetMore();},{passive:true});

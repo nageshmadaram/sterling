@@ -15,7 +15,7 @@ def export():
     html = re.sub(r'<link rel="stylesheet" href="(/(?:media|radio)/[^\"]+\.css)"\s*/?>', inline, html)
     hls = (PUBLIC / 'media/hls.min.js').read_text().replace('</script', '<\\/script')
     html = html.replace('<script src="/media/hls.min.js"></script>', '<script>\n' + hls + '\n</script>')
-    for name in ['keyboard.js', 'stream-health.js', 'mobile-no-zoom.js', 'color-scheme.js', 'radio-sources.js', 'radio-bands.js', 'radio-catalog.js', 'radio-directory.js', 'radio-home.js', 'spotify-shell.js', 'extras.js', 'nav-stack.js', 'sheet-swipe.js']:
+    for name in ['release-activity.js', 'keyboard.js', 'stream-health.js', 'mobile-no-zoom.js', 'color-scheme.js', 'radio-sources.js', 'radio-bands.js', 'radio-catalog.js', 'radio-directory.js', 'radio-home.js', 'spotify-shell.js', 'extras.js', 'nav-stack.js', 'sheet-swipe.js']:
         source = (PUBLIC / 'media' / name).read_text().replace('</script', '<\\/script')
         html = html.replace('<script src="/media/' + name + '"></script>', '<script>\n' + source + '\n</script>')
     comfort = (PUBLIC / 'media/comfort.js').read_text().replace('</script', '<\\/script')

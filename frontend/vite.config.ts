@@ -15,20 +15,23 @@ function retirePlayerDocuments(req: { url?: string }, res: { writeHead: (status:
   next();
 }
 
+const buildSha=resolveBuildSha(() => {
+      const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
+      // Archives inside another checkout must use their publisher's immutable SHA.
+      if (path.resolve(root, 'frontend') !== path.resolve(import.meta.dirname)) throw new Error('Archived frontend build');
+      return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
+    }, process.env.STERLING_BUILD_SHA);
+
 export default defineConfig({
   plugins: [react(), {
     name: 'private-player-document-boundary',
+    generateBundle(){this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha})});},
     configureServer(server) { server.middlewares.use(retirePlayerDocuments); },
     configurePreviewServer(server) { server.middlewares.use(retirePlayerDocuments); },
   }],
   // Every browser request uses the same origin; API_TARGET selects the local upstream.
   define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify(''),
-    'import.meta.env.VITE_BUILD_SHA': JSON.stringify(resolveBuildSha(() => {
-      const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim();
-      // Archives inside another checkout must use their publisher's immutable SHA.
-      if (path.resolve(root, 'frontend') !== path.resolve(import.meta.dirname)) throw new Error('Archived frontend build');
-      return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
-    }, process.env.STERLING_BUILD_SHA)),
+    'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildSha),
     'import.meta.env.VITE_API_CONTRACT': JSON.stringify('sterling-api-v1') },
   resolve: {
     alias: {

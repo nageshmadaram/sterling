@@ -9,11 +9,17 @@ import { VIEW_HEADER, getView } from '../store/useViewStore';
  * timed-out order POST may have reached the broker, and the screen must re-read
  * the book rather than assume nothing changed.
  */
+let pendingApiWrites=0;
+export const hasPendingApiWrites=()=>pendingApiWrites>0;
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const method = (options?.method || 'GET').toUpperCase();
+  const writing=!['GET','HEAD','OPTIONS'].includes(method);
+  if(writing)pendingApiWrites++;
   try {
     return await perform<T>(path, options);
   } finally {
+    if(writing)pendingApiWrites--;
     if (method !== 'GET') notifyWriteSettled(method, path);
   }
 }

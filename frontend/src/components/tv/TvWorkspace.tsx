@@ -1,3 +1,4 @@
+import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
 import { useTheme } from '../../store/useStore';
 import { useProtectedMediaDocument } from '../../hooks/useProtectedMediaDocument';
@@ -76,7 +77,7 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
     const onMessage = (event: MessageEvent) => {
       const frame = ref.current;
       if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return;
-      if(handleMediaHealth('tv',event.data,frame.contentWindow!))return;
+      if(handleMediaHealth('tv',event.data,frame.contentWindow!)||handleMediaActivity('tv',event.data))return;
       const data = event.data;
       if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
       if (data.type === MESSAGE_READY) {

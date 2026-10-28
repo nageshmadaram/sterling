@@ -1349,6 +1349,7 @@ ${v}
 );if(all&&te){all.after(te);let
 );if(box)box.value=place.query;
 );if(button)button.textContent=
+);if(button){event.preventDefault();button.focus({preventScroll:true});}});
 );if(context)context.textContent=activeStream.category===
 );if(embed&&!embed.classList.contains(
 );if(list.dataset.signature===signature)continue;list.replaceChildren();list.dataset.signature=signature;list.hidden=!items.length;
@@ -2094,6 +2095,7 @@ ${v}
 /media/radio-directory.js
 /media/radio-home.js
 /media/radio-sources.js
+/media/release-activity.js
 /media/sheet-swipe.js
 /media/spotify-shell.js
 /media/stream-health.js

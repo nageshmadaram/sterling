@@ -13,7 +13,7 @@ if(existsSync(path.join(templates,'tv.html'))) {
 }
 
 mkdirSync(output,{recursive:true});
-for(const file of ['keyboard.js','stream-health.js','experience.css','artwork.js','comfort.js','radio-sources.js','radio-bands.js','radio-catalog.js','radio-directory.js','radio-home.js','spotify-shell.js','extras.js','nav-stack.js','sheet-swipe.js'])copyFileSync(path.join(root,'media',file),path.join(output,file));
+for(const file of ['release-activity.js','keyboard.js','stream-health.js','experience.css','artwork.js','comfort.js','radio-sources.js','radio-bands.js','radio-catalog.js','radio-directory.js','radio-home.js','spotify-shell.js','extras.js','nav-stack.js','sheet-swipe.js'])copyFileSync(path.join(root,'media',file),path.join(output,file));
 execFileSync(process.execPath,[path.join(root,'node_modules/tailwindcss/lib/cli.js'),'-c','tailwind.media.config.mjs','-i','media/utilities.css','-o','public/media/interface.css','--minify'],{cwd:root,stdio:'inherit'});
 // Embed font files: opaque-origin media sandboxes cannot rely on same-origin
 // font CORS. Data URLs keep fonts available without widening iframe access.

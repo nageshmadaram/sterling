@@ -26,6 +26,7 @@ def test_remote_origin_main_is_default_without_touching_checkout(monkeypatch, tm
     monkeypatch.delenv("STERLING_PUBLISH_FETCH", raising=False)
     instance = manager(tmp_path, monkeypatch)
     assert instance.publisher.ref == "origin/main"
+    assert instance.release_poll_seconds == 15
     assert instance.auto_fetch is True
     assert instance.status["release_auto_fetch"] is True
     assert instance.backend_owned is False

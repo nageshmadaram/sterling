@@ -41,7 +41,8 @@ function servedReleaseHealth() {
   const ready = fs.existsSync(path.join(root,'index.html'));
   if (!ready) return {ready:false, release_commit:null};
   try {
-    const value = JSON.parse(fs.readFileSync(releaseFile, 'utf8'));
+    const ownManifest=path.join(root,'sterling-build.json');
+    const value = JSON.parse(fs.readFileSync(fs.existsSync(ownManifest)?ownManifest:releaseFile, 'utf8'));
     const sha = /^[a-f0-9]{40,64}$/.test(value.sha) ? value.sha : null;
     return {ready:true, release_commit:sha};
   } catch { return {ready:true, release_commit:null}; }

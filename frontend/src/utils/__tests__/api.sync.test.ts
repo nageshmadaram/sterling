@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../api';
+import { api,hasPendingApiWrites } from '../api';
 import { setAuthTokens } from '../auth';
 import { AUTH_EXPIRED_EVENT, __resetLiveSync, onResync } from '../liveSync';
 
@@ -99,4 +99,12 @@ describe('session expiry', () => {
     await expect(api.get('/api/v1/auth/login')).rejects.toMatchObject({ status: 401 });
     expect(expired).toBe(0);
   });
+});
+
+it('keeps automatic refresh blocked until every concurrent write settles',async()=>{
+ const finish:Array<(value:Response)=>void>=[];
+ vi.stubGlobal('fetch',vi.fn(()=>new Promise<Response>(resolve=>finish.push(resolve))));
+ const first=api.post('/api/v1/settings/example',{}),second=api.put('/api/v1/settings/other',{});
+ expect(hasPendingApiWrites()).toBe(true);finish[0](json(200));await first;expect(hasPendingApiWrites()).toBe(true);
+ finish[1](json(400,{detail:'Rejected'}));await expect(second).rejects.toThrow('Rejected');expect(hasPendingApiWrites()).toBe(false);
 });

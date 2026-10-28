@@ -843,8 +843,10 @@ class Stack:
                          (fetch_setting is None or fetch_setting.strip().lower()
                           in {'1','true','on','yes'}))
         self.last_release_check=0;self.last_fetch=0
+        self.release_poll_seconds=15
         self.status['release_ref']=self.publisher.ref
         self.status['release_auto_fetch']=self.auto_fetch
+        self.status['release_poll_seconds']=self.release_poll_seconds
         self.status['release_commit']=self.publisher.current()
         self.status['release_error']=''
         self.release_results=queue.Queue()
@@ -1038,8 +1040,8 @@ class Stack:
                     self.last_release_check=max(self.last_release_check,now+60)
                     print(f'Committed build failed ({revision}); retaining last good frontend.',flush=True)
             if now>=self.last_release_check and not self.release_running:
-                self.last_release_check=now+15
-                should_fetch=(self.auto_fetch and now-self.last_fetch>=60)
+                self.last_release_check=now+5
+                should_fetch=(self.auto_fetch and now-self.last_fetch>=self.release_poll_seconds)
                 if should_fetch:self.last_fetch=now
                 self.release_running=True
                 threading.Thread(target=self.refresh_committed_release,

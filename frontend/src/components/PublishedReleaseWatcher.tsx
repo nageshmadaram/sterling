@@ -1,123 +1,56 @@
-/** Detect published frontend changes on *this* Sterling gateway.
- *
- * The host serves local and Cloudflare from one atomically switched
- * release. Do not confuse GitHub main HEAD with what this device can load.
- * A hidden/returned, idle app may reload; active trading, media playback,
- * dialogs and unsaved settings always require a deliberate tap.
- */
-import { useEffect, useRef, useState } from 'react';
-import { hasUnsavedDraft } from './kite/config/unsavedDraftGuard';
-
-const RELEASE_RE = /^[a-f0-9]{40}$/i;
-const PERIOD_MS = 45_000;
-const RETURNED_AFTER_MS = 15_000;
-
-export function isNewPublishedRelease(current: string, offered: unknown): offered is string {
-  return RELEASE_RE.test(current) && typeof offered === 'string'
-    && RELEASE_RE.test(offered) && current.toLowerCase() !== offered.toLowerCase();
+/** Follow the build actually served by this origin, with a bounded idle refresh. */
+import {useEffect,useRef,useState} from 'react';
+import {hasUnsavedDraft} from './kite/config/unsavedDraftGuard';
+import {hasPendingApiWrites} from '../utils/api';
+const RELEASE_RE=/^[a-f0-9]{40}$/i;
+const PERIOD_MS=10_000,IDLE_MS=15_000;
+export function isNewPublishedRelease(current:string,offered:unknown):offered is string{
+ return RELEASE_RE.test(current)&&typeof offered==='string'&&RELEASE_RE.test(offered)&&current.toLowerCase()!==offered.toLowerCase();
 }
-
-export function canAutoRefreshPublishedRelease(
-  path: string,
-  unsaved: boolean,
-  blocked: boolean,
-): boolean {
-  // Never interrupt a TV programme, Radio audio, a trading draft or a modal.
-  return !unsaved && !blocked && path !== '/tv' && path !== '/radio';
+export function canAutoRefreshPublishedRelease(path:string,unsaved:boolean,blocked:boolean,mediaActive=true):boolean{
+ return !unsaved&&!blocked&&(!['/tv','/radio'].includes(path)||!mediaActive);
 }
-
-function interactionBlocksReload(): boolean {
-  const focused = document.activeElement;
-  const editing = focused instanceof HTMLElement &&
-    (focused.matches('input,textarea,select,[contenteditable="true"]')
-      || focused.closest('[contenteditable="true"]') !== null);
-  const modalOrBusy = document.querySelector(
-    'dialog[open], [role="dialog"][aria-modal="true"], [aria-busy="true"], [data-operation-pending="true"]',
-  ) !== null;
-  return editing || modalOrBusy;
+function interactionBlocksReload(){
+ const focused=document.activeElement;
+ return Boolean(focused?.closest('input,textarea,select,[contenteditable=true]'))||document.querySelector('dialog[open],[role=dialog][aria-modal=true],form[aria-busy=true],[data-operation-pending=true]')!==null;
 }
-
-export function PublishedReleaseWatcher() {
-  const built = String(import.meta.env.VITE_BUILD_SHA || '');
-  const [available, setAvailable] = useState('');
-  const availableRef = useRef('');
-  const dismissedRef = useRef('');
-  const lastHiddenAt = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (import.meta.env.DEV || !RELEASE_RE.test(built)) return;
-    let cancelled = false;
-    let checking = false;
-    async function check(reopened = false) {
-      if (checking) return;
-      checking = true;
-      try {
-        const response = await fetch('/__sterling_web_health', {
-          cache: 'no-store', credentials: 'same-origin',
-        });
-        if (!response.ok) return;
-        const data: unknown = await response.json();
-        if (!data || typeof data !== 'object') return;
-        const value = data as {
-          service?: unknown; ready?: unknown; release_commit?: unknown;
-        };
-        if (value.service !== 'sterling-web' || value.ready !== true
-            || !isNewPublishedRelease(built, value.release_commit)) return;
-        if (cancelled || dismissedRef.current === value.release_commit) return;
-        availableRef.current = value.release_commit;
-        setAvailable(value.release_commit);
-        if (reopened && canAutoRefreshPublishedRelease(
-          window.location.pathname, hasUnsavedDraft(), interactionBlocksReload(),
-        )) {
-          // Return from the background to a safely idle app: load the current
-          // published frontend without making the user refresh every device.
-          window.location.reload();
-        }
-      } catch {
-        // Loss of tunnel connectivity is NOT evidence of a new frontend.
-      } finally {
-        checking = false;
-      }
-    }
-
-    const interval = window.setInterval(() => {
-      if (!document.hidden) void check();
-    }, PERIOD_MS);
-    const onVisible = () => {
-      if (document.hidden) {
-        lastHiddenAt.current = Date.now();
-        return;
-      }
-      const wasAway = lastHiddenAt.current !== null
-        && Date.now() - lastHiddenAt.current >= RETURNED_AFTER_MS;
-      lastHiddenAt.current = null;
-      void check(wasAway);
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('online', onVisible);
-    void check();
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('online', onVisible);
-    };
-  }, [built]);
-
-  if (!available || !availableRef.current) return null;
-  return <aside data-testid="sterling-release-update"
-    role="status" aria-live="polite"
-    className="sterling-release-update">
-    <span>New Sterling version ready</span>
-    <button type="button" onClick={() => {
-      if (hasUnsavedDraft()) {
-        if (!window.confirm('You have unsaved settings changes. Reload Sterling and discard them?')) return;
-      }
-      window.location.reload();
-    }}>Update</button>
-    <button type="button" aria-label="Dismiss update notice" onClick={() => {
-      dismissedRef.current = available;
-      setAvailable('');
-    }}>×</button>
-  </aside>;
+export function PublishedReleaseWatcher({reload=()=>window.location.reload()}:{reload?:()=>void}={}){
+ const built=String(import.meta.env.VITE_BUILD_SHA||'');
+ const [available,setAvailable]=useState('');
+ const availableRef=useRef(''),dismissedRef=useRef('');
+ const reloadRef=useRef(reload);reloadRef.current=reload;
+ useEffect(()=>{
+  if(import.meta.env.DEV||!RELEASE_RE.test(built))return;
+  let cancelled=false,checking=false,reloaded=false,active:AbortController|undefined,lastInteraction=Date.now();
+  let media:{kind:string;playing:boolean;blocked:boolean;at:number}|null=null;
+  const interacted=()=>{lastInteraction=Date.now();};
+  const onMedia=(event:Event)=>{const data=(event as CustomEvent).detail;if(!data||!['tv','radio'].includes(data.kind)||typeof data.playing!=='boolean'||typeof data.blocked!=='boolean')return;media={...data,at:Date.now()};if(data.interacted)interacted();};
+  const refresh=()=>{
+   const path=window.location.pathname,feature=path.slice(1),mediaPath=['tv','radio'].includes(feature);
+   const mediaActive=mediaPath&&(!media||media.kind!==feature||Date.now()-media.at>10_000||media.playing||media.blocked);
+   if(cancelled||reloaded||document.hidden||!availableRef.current||Date.now()-lastInteraction<IDLE_MS||!canAutoRefreshPublishedRelease(path,hasUnsavedDraft(),interactionBlocksReload()||hasPendingApiWrites(),mediaActive))return;
+   // A stale CDN/client cache must not cause a repeating refresh loop.
+   try{const key='sterling.release.reload.v1',prior=JSON.parse(sessionStorage.getItem(key)||'null');if(prior?.sha===availableRef.current&&Date.now()-prior.at<300_000)return;sessionStorage.setItem(key,JSON.stringify({sha:availableRef.current,at:Date.now()}));}catch{/* Storage is optional. */}
+   reloaded=true;reloadRef.current();
+  };
+  async function check(){
+   if(cancelled||checking||document.hidden)return;checking=true;
+   const controller=new AbortController();active=controller;const timeout=setTimeout(()=>controller.abort(),5000);
+   try{
+    const response=await fetch('/__sterling_web_health',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)return;
+    const value=await response.json();
+    if(cancelled||value?.service!=='sterling-web'||value.ready!==true||!isNewPublishedRelease(built,value.release_commit))return;
+    availableRef.current=value.release_commit;if(dismissedRef.current!==value.release_commit)setAvailable(value.release_commit);refresh();
+   }catch{/* An outage is not a new release; the next interval reconnects. */}
+   finally{clearTimeout(timeout);checking=false;}
+  }
+  const visible=()=>{if(!document.hidden)void check();};
+  const interval=window.setInterval(()=>{refresh();void check();},PERIOD_MS);
+  for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,interacted,{passive:true});
+  document.addEventListener('visibilitychange',visible);window.addEventListener('focus',visible);window.addEventListener('pageshow',visible);window.addEventListener('online',visible);window.addEventListener('sterling-media-activity',onMedia);
+  void check();
+  return()=>{cancelled=true;active?.abort();window.clearInterval(interval);for(const type of ['pointerdown','keydown','input'])document.removeEventListener(type,interacted);document.removeEventListener('visibilitychange',visible);window.removeEventListener('focus',visible);window.removeEventListener('pageshow',visible);window.removeEventListener('online',visible);window.removeEventListener('sterling-media-activity',onMedia);};
+ },[built]);
+ if(!available)return null;
+ return <aside data-testid="sterling-release-update" role="status" aria-live="polite" className="sterling-release-update"><span>Update ready · refreshes when idle</span><button type="button" onClick={()=>{if(hasPendingApiWrites())return;if(hasUnsavedDraft()&&!window.confirm('You have unsaved settings changes. Reload Sterling and discard them?'))return;reloadRef.current();}}>Update</button><button type="button" aria-label="Dismiss update notice" onClick={()=>{dismissedRef.current=available;setAvailable('');}}>×</button></aside>;
 }

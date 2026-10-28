@@ -492,7 +492,7 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 }
 
 /* Expanded Radio and TV share the same below-the-fold rhythm. */
-.media-scroll-strip{position:sticky;top:0;height:62px;margin-bottom:-62px;z-index:100;visibility:hidden;pointer-events:none;}
+.media-scroll-strip{position:sticky;top:0;flex-shrink:0;min-height:62px;height:62px;margin-bottom:-62px;z-index:100;visibility:hidden;pointer-events:none;}
 .media-scroll-strip[data-visible=true]{visibility:visible;pointer-events:auto;}
 .media-scroll-strip>div{display:flex;align-items:center;gap:12px;height:62px;padding:7px 12px;background:#171c19;box-shadow:0 1px 0 #ffffff20;border-radius:0 0 12px 12px;}
 .media-scroll-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px;text-align:left;}
