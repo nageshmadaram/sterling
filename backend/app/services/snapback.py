@@ -2387,16 +2387,26 @@ def _today_priority_row(row: dict, *, day: date | None = None) -> bool:
         return False
     if event_day == day:
         return True
-    # Only the most recent *completed exchange session* may carry into a
-    # next-opening Swing view. An old still-'armed' row is not today's news.
-    from app.engines.gamma_move.selection import previous_trading_day
-    return (
-        event_day == previous_trading_day(day)
-        and (row.get("trading_mode") or "swing") == "swing"
-        and row.get("state") == "armed"
-        and not row.get("restored")
-        and not row.get("historical")
-    )
+    # Only the most recent *verified completed exchange session* may carry
+    # into a next-opening Swing view. Never guess a holiday for an unverified
+    # year, or treat a long-ago armed row as today's actionable news.
+    if (
+        (row.get("trading_mode") or "swing") != "swing"
+        or row.get("state") != "armed"
+        or row.get("restored")
+        or row.get("historical")
+    ):
+        return False
+    from app.core.session_calendar import CalendarUnavailable, is_trading_session
+    prior = day - timedelta(days=1)
+    try:
+        for _ in range(20):
+            if is_trading_session(prior, "NFO"):
+                return event_day == prior
+            prior -= timedelta(days=1)
+    except CalendarUnavailable:
+        return False
+    return False
 
 
 async def snapshot_async(uid: str, *, today_only: bool = False) -> dict:
