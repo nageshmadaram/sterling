@@ -719,8 +719,8 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
  with socket.socket() as sock:
   sock.bind(('127.0.0.1',0))
   port=sock.getsockname()[1]
- first=tmp_path/'releases/a'
- second=tmp_path/'releases/b'
+ first=tmp_path/'releases'/('a'*40)
+ second=tmp_path/'releases'/('b'*40)
  first.mkdir(parents=True)
  second.mkdir(parents=True)
  (first/'index.html').write_text('<html><div id="root">COMMIT A</div></html>')
@@ -749,13 +749,22 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
   temp=tmp_path/'published.next'
   temp.symlink_to(second,target_is_directory=True)
   temp.replace(pointer)
-  manifest.write_text(json.dumps({'sha':'b'*40,'ref':'HEAD'}))
+  # Simulate the dangerous boundary: gateway already serves COMMIT B, while
+  # published.json still contains COMMIT A (or its update may have failed).
   with urllib.request.urlopen(origin+'/',timeout=2) as response:
    assert 'COMMIT B' in response.read().decode()
+  assert json.loads(manifest.read_text())['sha']=='a'*40
   with urllib.request.urlopen(origin+'/__sterling_web_health',timeout=2) as response:
    health=json.load(response)
    assert health['ready'] is True
    assert health['release_commit']=='b'*40
+  # Missing/corrupt metadata must also not hide the actual served version.
+  manifest.write_text('{invalid')
+  with urllib.request.urlopen(origin+'/__sterling_web_health',timeout=2) as response:
+   assert json.load(response)['release_commit']=='b'*40
+  manifest.write_text(json.dumps({'sha':'b'*40,'ref':'HEAD'}))
+  with urllib.request.urlopen(origin+'/__sterling_web_health',timeout=2) as response:
+   assert json.load(response)['release_commit']=='b'*40
   assert process.poll() is None
  finally:
   process.terminate()
