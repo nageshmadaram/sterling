@@ -94,7 +94,7 @@ describe('cross-strategy today priority', () => {
     // smaller today-only response, not eagerly load closed/historical rows.
     expect(source.snapbackTodayOnlyCalls).toContain(true);
     expect(source.gammaTodayOnlyCalls).toContain(true);
-    await waitFor(() expect(screen.getByTestId('gate')).toHaveTextContent('older-unlocked'));
+    await waitFor(() => expect(screen.getByTestId('gate')).toHaveTextContent('older-unlocked'));
     expect(screen.getByRole('status')).toHaveTextContent('Today · 4/4 API responses · history ready');
     expect(screen.getByRole('status')).toHaveTextContent('EMA Trend: response received');
     expect(screen.getByRole('status')).toHaveTextContent('▾');
