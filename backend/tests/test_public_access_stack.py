@@ -1385,3 +1385,34 @@ def test_frontend_release_requires_two_gibibytes_free_before_build(monkeypatch,t
      (seen.append(path),SimpleNamespace(free=stack.MIN_FRONTEND_RELEASE_FREE_BYTES))[1])
  publisher._require_release_headroom()
  assert seen==[tmp_path]
+
+def test_frontend_dependency_disk_drop_keeps_prior_published_assets(monkeypatch,tmp_path):
+ from types import SimpleNamespace
+ monkeypatch.setattr(stack,'STATE',tmp_path)
+ publisher=stack.CommittedFrontend('main')
+ old='a'*40
+ next_sha='b'*40
+ previous=publisher.releases/old
+ previous.mkdir(parents=True)
+ (previous/'index.html').write_text('LAST WORKING RELEASE')
+ publisher.pointer.symlink_to(previous,target_is_directory=True)
+ publisher.manifest.write_text(json.dumps({'sha':old,'ref':'main'}))
+ monkeypatch.setattr(publisher,'resolve_commit',lambda:next_sha)
+ free={'value':stack.MIN_FRONTEND_RELEASE_FREE_BYTES + 1024}
+ monkeypatch.setattr(stack.shutil,'disk_usage',lambda path:
+     SimpleNamespace(free=free['value']))
+ def extract(sha):
+  publisher.frontend.mkdir(parents=True)
+  (publisher.frontend/'package-lock.json').write_text('{}')
+ monkeypatch.setattr(publisher,'_extract',extract)
+ def install():
+  free['value']=stack.MIN_FRONTEND_RELEASE_FREE_BYTES-1
+ monkeypatch.setattr(publisher,'_dependencies',install)
+ def no_build(*args,**kwargs):
+  raise AssertionError('npm build must not run after disk reserve is exhausted')
+ monkeypatch.setattr(stack.subprocess,'run',no_build)
+ with pytest.raises(stack.ReleaseStorageBlocked):
+  publisher.publish()
+ assert publisher.current()==old
+ assert (publisher.pointer/'index.html').read_text()=='LAST WORKING RELEASE'
+ assert not (publisher.releases/next_sha).exists()
