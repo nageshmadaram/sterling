@@ -118,6 +118,12 @@ const server = http.createServer((req,res) => {
     req.on('aborted',()=>upstream.destroy()); req.pipe(upstream); return;
   }
   if (!['GET','HEAD'].includes(req.method)) {res.writeHead(405);res.end();return;}
+  // Do not serve an unmanaged static symlink even when a stale manifest says
+  // an old release was ready. Keep API/proxy endpoints independent.
+  if (!servedReleaseHealth().ready) {
+    res.writeHead(503, {'Cache-Control':'no-store','Content-Type':'text/plain'});
+    res.end('Frontend release unavailable'); return;
+  }
   // All TV entry paths must resolve to the dedicated, opaque-origin
   // multimedia document. Never fall back to the trading SPA for /tv.
   if (['/tv/','/radio/'].includes(pathname)) {
