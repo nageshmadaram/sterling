@@ -2416,9 +2416,11 @@ async def snapshot_async(uid: str, *, today_only: bool = False) -> dict:
     view.rows = deepcopy(view.rows)
     view.preview_rows = deepcopy(view.preview_rows)
     view.failures = list(view.failures)
-    return await run_blocking(
-        _snapshot_readonly, uid, cfg, view, today_only=today_only
-    )
+    if today_only:
+        return await run_blocking(
+            _snapshot_readonly, uid, cfg, view, today_only=True
+        )
+    return await run_blocking(_snapshot_readonly, uid, cfg, view)
 
 
 def _snapshot_readonly(uid: str, cfg: SnapbackConfig, st: ScanState, *,
