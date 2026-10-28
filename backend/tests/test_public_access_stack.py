@@ -777,6 +777,9 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
    health=json.load(response)
    assert health['ready'] is False
    assert health['release_commit'] is None
+  with pytest.raises(urllib.error.HTTPError) as blocked:
+   urllib.request.urlopen(origin+'/',timeout=2)
+  assert blocked.value.code==503
   # Broken symlinks must also fail closed rather than using the old manifest.
   pointer.unlink()
   pointer.symlink_to(tmp_path/'missing',target_is_directory=True)
@@ -784,6 +787,9 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
    health=json.load(response)
    assert health['ready'] is False
    assert health['release_commit'] is None
+  with pytest.raises(urllib.error.HTTPError) as blocked:
+   urllib.request.urlopen(origin+'/',timeout=2)
+  assert blocked.value.code==503
   pointer.unlink()
   pointer.symlink_to(second,target_is_directory=True)
   with urllib.request.urlopen(origin+'/__sterling_web_health',timeout=2) as response:
