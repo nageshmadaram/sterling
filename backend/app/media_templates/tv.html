@@ -686,17 +686,19 @@
   #tv-now-playing :is(button,input) {touch-action:manipulation;}
   .theme-spotify.tm-now-open #player-stage {
     left:clamp(12px,4vw,24px);right:clamp(12px,4vw,24px);
-    top:clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 300px) / 2),180px);width:auto;
+    top:clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 240px) / 2),240px);width:auto;
   }
   .theme-spotify.tm-now-open #video-surface-card {
     box-sizing:border-box;width:100%;max-width:100%;
     height:auto!important;max-height:none!important;
     aspect-ratio:16/9!important;object-fit:contain!important;
   }
+  /* Keep the wide video centered above the bottom-aligned details/controls. */
   .tm-now-spacer {
-    min-height:calc(clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 300px) / 2),180px) + (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - clamp(42px,7dvh,62px) + 18px);
+    flex:1 0 auto;min-height:calc(clamp(70px,calc((100dvh - (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - 240px) / 2),240px) + (100vw - 2 * clamp(12px,4vw,24px)) * .5625 - clamp(42px,7dvh,62px) + 24px);
   }
   .tm-now-head {min-height:clamp(42px,7dvh,62px);}
+  .tm-now-copy,.tm-timeline,.tm-now-controls,.tm-now-footer {flex-shrink:0;}
   .tm-now-copy h2 {font-size:clamp(17px,5vw,25px);white-space:normal;
     overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;
     -webkit-box-orient:vertical;overflow:hidden;}

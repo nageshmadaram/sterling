@@ -1723,16 +1723,17 @@ body.mode-spotify #sp-np-art,body.mode-ytmusic #ytm-stage-art,body.mode-netflix 
 #mobile-player-sheet #sheet-play.fa-pause {transform:none;}
 @media(max-width:1023px) and (orientation:portrait) {
   html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .rnp-main {
-    gap:clamp(12px,2dvh,20px);justify-content:flex-start!important;
+    display:grid;grid-template-rows:auto 1fr auto;gap:0;
+    min-height:calc(100dvh - 30px - env(safe-area-inset-bottom,0px));justify-content:stretch!important;
   }
   html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-np-feature {
-    display:flex;flex-direction:column;gap:clamp(14px,2.4dvh,22px);
-    align-items:stretch;flex:0 0 auto;
+    display:flex;flex-direction:column;gap:0;justify-content:flex-end;
+    align-items:stretch;padding:16px 0 20px!important;min-height:0;
   }
   html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {
-    width:min(calc(100vw - 36px),clamp(180px,calc(100dvh - 290px),520px))!important;
+    width:min(69vw,38dvh,420px)!important;
     height:auto!important;max-height:none!important;
-    aspect-ratio:1;margin:4px auto 0!important;
+    aspect-ratio:1;margin:0 auto 14px!important;
     flex:0 0 auto;
   }
   #mobile-player-sheet .radio-np-feature>div:last-child {width:100%;margin:0!important;padding:0 2px;}
@@ -1757,6 +1758,8 @@ body.mode-spotify #sp-np-art,body.mode-ytmusic #ytm-stage-art,body.mode-netflix 
 .radio-mobile-art,#sp-np-art,#ytm-stage-art{border:0!important;box-shadow:none!important;filter:none!important;outline:0!important;}
 .radio-mobile-art{background:transparent!important;overflow:hidden;clip-path:inset(0 round 8px);border-radius:8px!important;}
 .radio-mobile-art>img{display:block;width:100%;height:100%;border:0;border-radius:inherit;box-shadow:none;}
+
+#mobile-player-sheet .radio-mobile-art img{object-fit:contain;background:#181818;}
 
 </style>
 
@@ -2306,6 +2309,12 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 @media(min-width:1025px){#player-stage{min-height:100dvh;box-sizing:border-box;}}
 @media(max-width:480px){.stream-health-dialog{padding:18px 14px;}.stream-health-dialog article{flex-wrap:wrap;}.stream-health-dialog article>div{flex-basis:100%;}}
 
+/* Reference portrait composition: centered cover, readable station identity,
+   and a complete control group before the discovery cards. */
+.radio-art-identity{position:absolute;inset:auto 0 0;padding:28px 16px 14px;background:linear-gradient(transparent,#000e);color:#fff;display:flex;flex-direction:column;gap:5px;pointer-events:none;text-align:left}
+.radio-art-identity strong{font-size:clamp(15px,4vw,22px);font-weight:750;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.radio-art-identity span{font-size:12px;line-height:1.4;color:#eee}
+
 </style>
   <script>
 /* Shared, session-only listening comfort. Never changes saved sound settings. */
@@ -2620,6 +2629,9 @@ html[data-color-scheme=light] body :is(.radio-play-glyph,.tm-big-play svg){color
    already-dark text when the host changes appearance. */
 html[data-color-scheme=light]:not(.radio-searching) body.mode-spotify #spotify-app main.sp-canvas-bg,
 html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app main.sp-canvas-bg{background:#f7f9fc!important;background-image:none!important;color:#151b26!important;transition:none!important;}
+
+/* Artwork captions sit over the image, in either application theme. */
+html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(strong,span){color:#fff!important;}
 
 </style>
 <script>
@@ -3382,6 +3394,7 @@ html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app mai
     <div class="radio-np-feature flex flex-col items-center">
       <div class="radio-mobile-art relative w-64 h-64 sm:w-72 sm:h-72 rounded-xl overflow-hidden shadow-2xl mb-6 bg-[#181818]">
         <img id="sheet-art" src="" class="w-full h-full object-cover" alt="Now-playing artwork" />
+        <div class="radio-art-identity"><strong id="sheet-art-name">Select a station</strong><span id="sheet-art-frequency">Live radio</span></div>
       </div>
 
       <div class="radio-np-copy w-full flex items-center justify-between gap-3">
@@ -5997,6 +6010,9 @@ html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app mai
 
     function syncPlayerUI(overrideArt = null, resetStationMetadata = false) {
       if (!activeStream) return;
+      document.getElementById('sheet-art-name').textContent = activeStream.title;
+      const frequency = activeStream.freqLabel || String(activeStream.subtitle || '').match(/\b\d+(?:\.\d+)?\s*(?:MHz|kHz|FM|AM)\b(?:\s*(?:FM|AM|SW))?/i)?.[0];
+      document.getElementById('sheet-art-frequency').textContent = frequency || 'Internet radio';
       const paused = audio.paused || audio.ended;
       const icon = paused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
       for(const id of ['sp-bar-play','sp-mini-play','ytm-bar-play','ytm-mini-play','sheet-play','sheet-scroll-play']) {

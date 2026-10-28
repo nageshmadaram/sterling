@@ -1,0 +1,32 @@
+
+> sterling-frontend@0.1.0 pree2e:media
+> npm run media:styles
+
+
+> sterling-frontend@0.1.0 media:styles
+> node scripts/build-media-styles.mjs
+
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+Rebuilding...
+
+Done in 714ms.
+
+> sterling-frontend@0.1.0 e2e:media
+> playwright test -c playwright.media.config.ts --grep portrait reference|clipped corners|landscape --output=../.runtime/artwork-refinement/final-focused
+
+[WebServer] (node:1024222) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 4 tests using 1 worker
+
+(node:1024230) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/media/spotify.spec.ts:271:1 › portrait TV has no video overlay controls while landscape keeps them (1.6s)
+  ✓  2 e2e/media/spotify.spec.ts:525:1 › TV expanded video shares its clipped corners and Surprise changes channel (2.6s)
+  ✓  3 e2e/media/spotify.spec.ts:575:43 › radio expanded artwork follows portrait reference proportions (4.7s)
+  ✓  4 e2e/media/spotify.spec.ts:575:43 › tv expanded artwork follows portrait reference proportions (3.3s)
+
+  4 passed (13.2s)

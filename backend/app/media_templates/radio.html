@@ -1035,6 +1035,7 @@
     <div class="radio-np-feature flex flex-col items-center">
       <div class="radio-mobile-art relative w-64 h-64 sm:w-72 sm:h-72 rounded-xl overflow-hidden shadow-2xl mb-6 bg-[#181818]">
         <img id="sheet-art" src="" class="w-full h-full object-cover" alt="Now-playing artwork" />
+        <div class="radio-art-identity"><strong id="sheet-art-name">Select a station</strong><span id="sheet-art-frequency">Live radio</span></div>
       </div>
 
       <div class="radio-np-copy w-full flex items-center justify-between gap-3">
@@ -3650,6 +3651,9 @@
 
     function syncPlayerUI(overrideArt = null, resetStationMetadata = false) {
       if (!activeStream) return;
+      document.getElementById('sheet-art-name').textContent = activeStream.title;
+      const frequency = activeStream.freqLabel || String(activeStream.subtitle || '').match(/\b\d+(?:\.\d+)?\s*(?:MHz|kHz|FM|AM)\b(?:\s*(?:FM|AM|SW))?/i)?.[0];
+      document.getElementById('sheet-art-frequency').textContent = frequency || 'Internet radio';
       const paused = audio.paused || audio.ended;
       const icon = paused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
       for(const id of ['sp-bar-play','sp-mini-play','ytm-bar-play','ytm-mini-play','sheet-play','sheet-scroll-play']) {

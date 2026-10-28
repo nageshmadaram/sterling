@@ -241,6 +241,21 @@ describe('Actual sandboxed media documents on mobile',()=>{
 });
 
 describe('Media audit regressions',()=>{
+ it('Radio artwork retains station identity through song updates and station switches',()=>{
+  const {w,errors}=boot('radio');
+  const label=(id:string)=>w.document.getElementById(id)!.textContent;
+  w.eval(`startPlayback({id:'fm-caption',title:'FM Rainbow Hyderabad',subtitle:'101.9 FM · Telugu Hits',kind:'radio',streamUrl:'https://fixture.test/radio.mp3',backupUrls:[]})`);
+  expect(label('sheet-art-name')).toBe('FM Rainbow Hyderabad');
+  expect(label('sheet-art-frequency')).toBe('101.9 FM');
+  w.document.getElementById('sheet-sub')!.textContent='Artist · Current song';
+  w.eval('syncPlayerUI()');
+  expect(label('sheet-art-frequency')).toBe('101.9 FM');
+  w.eval(`startPlayback({id:'web-caption',title:'Internet station',subtitle:'Telugu · India',kind:'radio',streamUrl:'https://fixture.test/web.mp3',backupUrls:[]})`);
+  expect(label('sheet-art-name')).toBe('Internet station');
+  expect(label('sheet-art-frequency')).toBe('Internet radio');
+  expect(errors).toEqual([]);
+ });
+
  it('Radio next and previous follow the active direct selection instead of an old index',()=>{
   const {w,errors}=boot('radio');
   w.eval(`catalogItems=[0,1,2].map(i=>({id:'audit'+i,title:'Audit '+i,subtitle:'Radio',kind:'radio',streamUrl:'https://fixture.test/'+i+'.mp3',backupUrls:[]}));activeIndex=0;startPlayback(catalogItems[1]);playNextChannel();`);

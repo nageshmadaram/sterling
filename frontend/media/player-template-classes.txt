@@ -1234,6 +1234,7 @@ ${v}
 ).map(g=
 ).map(s
 ).map(value=
+).match(/\b\d+(?:\.\d+)?\s*(?:MHz|kHz|FM|AM)\b(?:\s*(?:FM|AM|SW))?/i)?.[0];
 ).matches;
 ).muted;
 ).normalize(
@@ -2004,6 +2005,7 @@ ${v}
 .tm-mix:nth-child(2n)
 .tm-now-controls
 .tm-now-copy
+.tm-now-copy,.tm-timeline,.tm-now-controls,.tm-now-footer
 .tm-now-footer
 .tm-now-head
 .tm-now-head,.tm-now-copy,.tm-timeline,.tm-now-controls,.tm-now-footer
@@ -2519,7 +2521,6 @@ ${v}
 18h10
 18l8.5-6L6
 18px
-18px);
 18px;
 19
 19%),#080808
@@ -2552,8 +2553,8 @@ ${v}
 2%);
 2&&stationArtworkQueue.length){
 2)
-2),180px)
-2),180px);width:auto;
+2),240px)
+2),240px);width:auto;
 2);
 2){showToast(
 2,
@@ -2619,11 +2620,13 @@ ${v}
 24/7
 2400);
 240;
+240px)
 240px;
 248
 24;
 24px
 24px)!important;
+24px);
 24px;}
 24x7
 25
@@ -2698,7 +2701,6 @@ ${v}
 300);
 30000))return
 300px
-300px)
 30;
 30px
 30px;
@@ -3862,6 +3864,7 @@ Instrumental
 Inter
 Inter,
 Interactive
+Internet
 IntersectionObserver
 IntersectionObserver(entries=
 IntersectionObserver===
@@ -4581,6 +4584,7 @@ Streaming
 Streams
 Strictly
 String(Math.floor(offsetSec
+String(activeStream.subtitle
 String(e.target.result
 String(k
 String(name)
@@ -5022,6 +5026,7 @@ activePreviewHls.on(Hls.Events.MANIFEST_PARSED,
 activePreviewHls.stopLoad();
 activeStream
 activeStream.freqKhz
+activeStream.freqLabel
 activeStream.id);
 activeStream.id;
 activeStream.kind
@@ -5351,6 +5356,7 @@ auto;
 auto;display:flex;justify-content:space-between;z-index:60;background:linear-gradient(#0009,transparent);}
 auto;gap:10px;align-items:center;
 auto;min-height:calc(20dvh
+auto;min-height:calc(clamp(70px,calc((100dvh
 auto;}
 autoInfiniteScrollCatalog
 autocomplete=
@@ -5675,6 +5681,7 @@ bottom-32
 bottom-[56px]
 bottom-[60px]
 bottom-[72px]
+bottom-aligned
 bottom:
 bottom:calc(var(--mobile-nav)
 bottom;
@@ -5952,6 +5959,7 @@ cc-subtitle-overlay
 cc-subtitle-text
 ccTimer
 center
+centered
 centred
 cfg
 cgtn
@@ -6439,6 +6447,7 @@ depend
 depends
 desktop
 details
+details/controls.
 detectChannelLanguage(c.name,
 detectChannelLanguage(name
 detectChannelLanguage(name,
@@ -7064,6 +7073,7 @@ flex-shrink:
 flex-wrap
 flex:
 flex:0
+flex:1
 flex:1;min-width:0;
 flex:none;
 flex:none;font-size:12px;font-weight:600;background:#282828;color:white;border-radius:8px;padding:8px
@@ -8789,7 +8799,6 @@ min-height:45px;
 min-height:48px;padding:5px
 min-height:60px;
 min-height:calc(100dvh
-min-height:calc(clamp(70px,calc((100dvh
 min-w-0
 min-w-[220px]
 min-width:
@@ -9777,6 +9786,7 @@ radial-gradient(ellipse
 radialGradient
 radio
 radio-all-chip
+radio-art-identity
 radio-band-mark
 radio-browse-search
 radio-browse-tiles
@@ -10673,6 +10683,8 @@ sheet-about-broadcast
 sheet-about-meta
 sheet-about-title
 sheet-art
+sheet-art-frequency
+sheet-art-name
 sheet-context
 sheet-cur
 sheet-dur
@@ -12327,6 +12339,7 @@ white-space:nowrap;flex-shrink:0;
 whitespace-nowrap
 whole
 whose
+wide
 width
 width:
 width:100%!important;
@@ -12608,6 +12621,7 @@ zoom.
 {event.preventDefault();dialog.close();});}
 {favorites=value;}],
 {flex-basis:min(59vw,224px);}
+{flex-shrink:0;}
 {flex-wrap:wrap;gap:4px;}
 {flex:1;min-width:0;}
 {font-size:16px!important;min-height:44px;}

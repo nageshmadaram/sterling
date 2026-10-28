@@ -51,6 +51,8 @@ test('Radio standalone suggestions select a station and restore its collection',
   await expect(suggestion).toBeFocused();
   await suggestion.press('Enter');
   await expect(frame.locator('#sheet-title')).toHaveText('BBC World Service');
+  await expect(frame.locator('#sheet-art-name')).toHaveText('BBC World Service');
+  await expect(frame.locator('#sheet-art-frequency')).toHaveText('9410 kHz SW');
   await expect(frame.locator('.radio-search-suggestions')).toHaveCount(0);
 });
 
@@ -570,23 +572,39 @@ test('Radio first visible frame is Home even with a saved SW/AM section',async({
   expect(painted.length).toBeGreaterThan(0);expect([...new Set(painted)]).toEqual(['all']);
 });
 
-for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork uses width and keeps title near controls`,async({page})=>{
+for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows portrait reference proportions`,async({page})=>{
   const frame=kind==='tv'?await seededTv(page):await openPlayer(page,'radio');
   if(kind==='tv')await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
   else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
-  for(const width of [320,393,600]){
-    await page.setViewportSize({width,height:844});
+  for(const [width,height] of [[320,568],[320,844],[393,844],[600,844]]){
+    await page.setViewportSize({width,height});
+    if(kind==='radio')await expect(frame.locator('#mobile-player-sheet')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
     const geometry=await frame.locator('body').evaluate((_,kind)=>{
       const box=(s:string)=>document.querySelector(s)!.getBoundingClientRect();
       const art=box(kind==='radio'?'.radio-mobile-art':'#video-surface-card');
       const title=box(kind==='radio'?'#sheet-title':'#tm-now-title');
       const controls=box(kind==='radio'?'.radio-np-controls':'.tm-now-controls');
-      return {width:art.width,artTitleGap:title.top-art.bottom,titleControlsGap:controls.top-title.bottom};
+      return {width:art.width,height:art.height,left:art.left,artTitleGap:title.top-art.bottom,titleControlsGap:controls.top-title.bottom};
     },kind);
-    expect(geometry.width).toBeGreaterThanOrEqual(Math.min(width-50,844-380));
+    if(kind==='radio'){
+      expect(geometry.width/width).toBeGreaterThan(.50);
+      expect(geometry.width/width).toBeLessThanOrEqual(.70);
+      expect(geometry.height).toBeCloseTo(geometry.width,0);
+      expect(geometry.left).toBeCloseTo((width-geometry.width)/2,0);
+      await expect(frame.locator('#sheet-art-name')).toBeVisible();
+      await expect(frame.locator('#sheet-art-frequency')).toBeVisible();
+    }else{
+      expect(geometry.width/width).toBeGreaterThan(.90);
+      expect(geometry.width/geometry.height).toBeCloseTo(16/9,1);
+    }
     expect(geometry.artTitleGap).toBeGreaterThanOrEqual(0);
-    expect(geometry.artTitleGap).toBeLessThan(80);
+    expect(geometry.artTitleGap).toBeLessThan(kind==='radio'?40:220);
     expect(geometry.titleControlsGap).toBeLessThan(130);
+    for(const scheme of ['light','dark']){
+      await frame.locator('html').evaluate((el,scheme)=>el.setAttribute('data-color-scheme',scheme),scheme);
+      await expect(frame.locator(kind==='radio'?'.radio-np-controls [data-radio-click="56"]':'.tm-big-play')).toHaveCSS('background-color',scheme==='light'?'rgb(27, 48, 53)':'rgb(255, 255, 255)');
+      await page.screenshot({path:`../.runtime/artwork-refinement/${kind}-${width}x${height}-${scheme}.png`});
+    }
   }
 });
 

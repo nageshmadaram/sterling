@@ -1,5 +1,14 @@
 # Sterling end-to-end acceptance register — 2026-10-28
 
+## Portrait artwork refinement — 29 October 2026
+
+The [reference-layout evidence](../../evidence/2026-10-29/player-artwork-refinement/README.md)
+records centered radio covers, wide TV video, persistent station/frequency
+captions, Light/Dark screenshots down to 320×568, 41 passing media browser
+journeys, four final focused checks, 30 runtime/export tests and a production
+build. Existing controls and features are retained. Physical-phone and deferred
+push acceptance remain open.
+
 ## Executed extension — 29 October 2026
 
 The [stream-health and automatic-update evidence bundle](../../evidence/2026-10-29/stream-health-release/README.md)

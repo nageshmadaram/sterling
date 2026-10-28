@@ -177,3 +177,6 @@ html[data-color-scheme=light] body :is(.radio-play-glyph,.tm-big-play svg){color
    already-dark text when the host changes appearance. */
 html[data-color-scheme=light]:not(.radio-searching) body.mode-spotify #spotify-app main.sp-canvas-bg,
 html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app main.sp-canvas-bg{background:#f7f9fc!important;background-image:none!important;color:#151b26!important;transition:none!important;}
+
+/* Artwork captions sit over the image, in either application theme. */
+html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(strong,span){color:#fff!important;}
