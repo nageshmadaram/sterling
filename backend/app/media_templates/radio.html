@@ -22,6 +22,8 @@
   <script src="/media/radio-home.js"></script>
   <script src="/media/spotify-shell.js"></script>
   <script src="/media/extras.js"></script>
+<script src="/media/keyboard.js"></script>
+<script src="/media/stream-health.js"></script>
   <script src="/media/nav-stack.js"></script>
   <script src="/media/sheet-swipe.js"></script>
   <link rel="stylesheet" href="/media/icons.css" />
@@ -677,7 +679,6 @@
         </div>
 
         <div class="pt-3 mt-3 border-t border-[#222222]">
-          <canvas id="sp-spectrum" width="250" height="36" class="w-full h-9 opacity-75"></canvas>
         </div>
       </aside>
     </div>
@@ -1143,7 +1144,7 @@
       { bgTop: '#18192b', bgBot: '#0b0c14', accent: '#818cf8' }
     ];
 
-    const stationBadgeCache = {};
+    const stationBadgeCache = Object.create(null);
     const stationArtworkChecked = new Map();
     const stationArtworkQueue=[];
     const stationArtworkPending=new Set();
@@ -1196,19 +1197,22 @@
       stationArtworkChecked.set(key,Date.now());
       if(stationArtworkChecked.size>96)stationArtworkChecked.delete(stationArtworkChecked.keys().next().value);
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
-      return fetch(`${RADIO_MIRRORS[0]}/stations/byname/${encodeURIComponent(streamObj.title)}?limit=12&hidebroken=true`,
+      const uuid=String(streamObj.id||'').replace(/^directory-/,'');
+      const path=/^[a-f0-9-]{36}$/i.test(uuid)?'/stations/byuuid/'+uuid:'/stations/byname/'+encodeURIComponent(streamObj.title.replace(/\bHyd\b/gi,'Hyderabad'))+'?limit=20';
+      return fetch(`${RADIO_MIRRORS[0]}${path}`,
         {signal:controller.signal})
         .then(res=>res.ok?res.json():[])
         .then(async items=>{
           if(!Array.isArray(items))return;
           const norm=value=>String(value||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
           const title=norm(streamObj.title);
-          const row=items.find(item=>norm(item?.name)===title &&
-            typeof item.favicon==='string' && /^https:\/\//i.test(item.favicon));
+          const address=value=>{try{const u=new URL(value);return u.host+u.pathname+u.search;}catch{return '';}};
+          const row=items.find(item=>(item.stationuuid===uuid || norm(item?.name)===title || [item.url,item.url_resolved].some(url=>address(url)&&address(url)===address(streamObj.streamUrl))) && typeof item.favicon==='string' && /^https?:\/\//i.test(item.favicon));
           if(!row)return;
-          const cover=getStationIdentityThumbnail({...streamObj,artwork:row.favicon});
+          const cover=getStationIdentityThumbnail({...streamObj,artwork:row.favicon.replace(/^http:/i,'https:')});
           if(!cover.startsWith('https://')||!await validateImageUrl(cover))return;
           streamObj.artwork=cover;
+          const cache=appConfig.stationArtworkCache||{};if(cover.length<=600){cache[key]={url:cover,at:Date.now()};appConfig.stationArtworkCache=Object.fromEntries(Object.entries(cache).sort((a,b)=>b[1].at-a[1].at).slice(0,16));saveAppConfig();}
           for(const station of [...MASTER_POOL,...catalogItems,...recentsList,...likedStations])if(station.id===streamObj.id)station.artwork=cover;
           if(revision===playbackRevision&&activeStream===streamObj){
             syncPlayerUI(activeTrackArtwork||cover);
@@ -1228,73 +1232,14 @@
         catch (_) {}
       }
       const cacheKey = ch.id || ch.title;
+      const saved=typeof appConfig!=='undefined'&&appConfig.stationArtworkCache?.[cacheKey];
+      if(saved&&Date.now()-saved.at<7*86400000&&/^https:\/\//.test(saved.url)&&!/[<>\"'\x00-\x20]/.test(saved.url))return saved.url;
       if (stationBadgeCache[cacheKey]) return stationBadgeCache[cacheKey];
 
-      const canvas = document.createElement('canvas');
-      // 384 square is sufficient for mobile covers; scaling legacy drawing
-      // coordinates reduces repeated rasterization, memory and JPEG size.
-      canvas.width = 384;
-      canvas.height = 384;
-      const ctx = canvas.getContext('2d');
-      ctx.scale(384/600,384/600);
-
-      const h = hashString(cacheKey);
-      const theme = STUDIO_THEMES[h % STUDIO_THEMES.length];
-
-      // Matte Studio Surface
-      const grad = ctx.createLinearGradient(0, 0, 0, 600);
-      grad.addColorStop(0, theme.bgTop);
-      grad.addColorStop(1, theme.bgBot);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 600, 600);
-      ctx.globalAlpha=0.14;ctx.fillStyle=theme.accent;ctx.fillRect(0,0,600,600);ctx.globalAlpha=1;
-
-      // Deterministic visual families keep offline covers distinct without inventing album art.
-      ctx.save();ctx.globalAlpha=.28;ctx.strokeStyle=theme.accent;ctx.lineWidth=8;
-      const style=h%3;
-      if(style===0){for(let i=0;i<5;i++){ctx.beginPath();ctx.arc(460,125,65+i*38,0,Math.PI*2);ctx.stroke();}}
-      else if(style===1){for(let i=0;i<9;i++){ctx.fillStyle=theme.accent;ctx.fillRect(38+i*65,80+(i%3)*35,32,160+(i%4)*24);}}
-      else {ctx.translate(380,190);ctx.rotate(-.4);ctx.fillStyle=theme.accent;ctx.fillRect(-95,-95,230,230);}
-      ctx.restore();
-      // Frequency is printed once (large), not repeated above it.
-      // Minimal Horizontal Hairline Rule
-      ctx.fillStyle = 'rgba(255,255,255,0.10)';
-      ctx.fillRect(44, 92, 512, 1.5);
-
-      // Large Clean Frequency / Call-Sign Watermark
-      const heroFreq = ch.freqKhz ? `${ch.freqKhz}` : ch.title.split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase();
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.font = '800 124px "Inter", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(heroFreq, 40, 290);
-
-      // Bottom Left Editorial Station Title & Subtitle
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 42px "Inter", sans-serif';
-      const words = ch.title.split(' ');
-      let line1 = '';
-      let line2 = '';
-      for (const w of words) {
-        if ((line1 + ' ' + w).trim().length <= 15) line1 = (line1 + ' ' + w).trim();
-        else line2 = (line2 + ' ' + w).trim();
-      }
-      if (!line2) {
-        ctx.fillText(line1, 44, 490);
-      } else {
-        ctx.fillText(line1, 44, 442);
-        ctx.fillText(line2.slice(0, 17), 44, 492);
-      }
-
-      ctx.fillStyle = 'rgba(255,255,255,0.58)';
-      ctx.font = '500 22px "Inter", sans-serif';
-      ctx.fillText((ch.subtitle || 'Live Broadcast').slice(0, 30), 44, 540);
-
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.78);
-      stationBadgeCache[cacheKey] = dataUrl;
-      // Without a bound this cache grows with every remote search result.
-      const keys=Object.keys(stationBadgeCache);
-      if(keys.length>96)delete stationBadgeCache[keys[0]];
-      return dataUrl;
+      const initials=String(ch.title||'Radio').split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase().replace(/[<>&"']/g,'');
+      const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="#26343c"/><text x="200" y="218" text-anchor="middle" font-family="Arial,sans-serif" font-size="76" fill="#e8eef2">${initials}</text></svg>`;
+      const dataUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      stationBadgeCache[cacheKey]=dataUrl;const keys=Object.keys(stationBadgeCache);if(keys.length>96)delete stationBadgeCache[keys[0]];return dataUrl;
     }
 
     async function itunesJsonp(paramsObj) {
@@ -2283,7 +2228,7 @@
       if(cat==='featured')return MASTER_POOL.filter(station=>station.category!=='shortwave');
       return MASTER_POOL;
     }
-    function radioDirectoryFiltered(pool){return window.SterlingRadioDirectory?pool.filter(station=>window.SterlingRadioDirectory.match(station,appConfig.catalogFilters||{})):pool;}
+    function radioDirectoryFiltered(pool){pool=pool.filter(station=>window.SterlingStreamHealth?.isAvailable(station)!==false);return window.SterlingRadioDirectory?pool.filter(station=>window.SterlingRadioDirectory.match(station,appConfig.catalogFilters||{})):pool;}
     function updateRadioDirectoryCounts(){
       const keys={all:['all','All'],shortwave:['sw','Shortwave'],mediumwave:['mw','AM / MW'],longwave:['lw','Longwave'],ham:['ham','Ham'],akashvani:['air','Akashvani'],telugu:['te','Telugu'],'music-mixes':['mix','Music Mixes'],tamil:['ta','Tamil'],featured:['feat','World FM']};
       for(const [cat,[suffix,label]] of Object.entries(keys))for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){
@@ -2306,7 +2251,7 @@
       renderRadioHome();
       updateRadioDirectoryCounts();const base=radioDirectoryBase();
       if(appConfig.activeCategory==='all'&&!radioSearchQuery.trim())setHeadings(radioFilterTitle());
-      const filtered=radioDirectoryUi?.update(snapshot,base)||radioDirectoryFiltered(base);
+      const filtered=radioDirectoryFiltered(radioDirectoryUi?.update(snapshot,base)||base);
       if(appConfig.activeCategory==='podcasts'||document.documentElement.dataset.radioView==='library')return;
       if(radioSearchQuery.trim()){
         const seen=new Set(),pool=[...filtered,...catalogItems].filter(station=>{if(seen.has(station.streamUrl))return false;seen.add(station.streamUrl);return window.SterlingRadioDirectory.match(station,appConfig.catalogFilters||{});});
@@ -2362,7 +2307,7 @@
     function radioIsHome(){const f=appConfig.catalogFilters||{};return !radioListView&&appConfig.activeCategory!=='podcasts'&&!radioSearchQuery.trim()&&!Object.values(f).some(v=>Array.isArray(v)?v.length:Boolean(v))&&['home','collection'].includes(document.documentElement.dataset.radioView);}
     function openRadioSection(filters,cat=appConfig.activeCategory||'all'){rememberRadioPlace();appConfig.catalogFilters=filters;radioListView=true;saveAppConfig();loadCategory(cat,true);document.documentElement.dataset.radioView='collection';refreshRadioDirectory();document.getElementById('sp-grid-heading')?.scrollIntoView({block:'start'});}
     function buildRadioHome(){
-      const pool=MASTER_POOL,byPop=(a,b)=>(b.pop||0)-(a.pop||0),station=s=>({kind:'station',key:s.id,station:s});
+      const pool=MASTER_POOL.filter(station=>window.SterlingStreamHealth?.isAvailable(station)!==false),byPop=(a,b)=>(b.pop||0)-(a.pop||0),station=s=>({kind:'station',key:s.id,station:s});
       const shelf=(id,title,list,open)=>({id,title,items:list.slice(0,300).map(station),open});
       let colour=0;const tile=(key,title,subtitle,list,open,badge)=>({kind:'tile',key,title,subtitle,badge,open,color:HOME_COLORS[colour++%HOME_COLORS.length],art:list.slice(0,4).map(getStationIdentityThumbnail)});
       const presets=window.SterlingRadioPresets,groupList=id=>pool.filter(s=>(s.groups||[]).includes(id));
@@ -3557,6 +3502,7 @@
           userPaused=true;
           pendingPlayRecord=null;
           clearTimeout(watchdogTimer);
+          window.SterlingStreamHealth?.report(activeStream,false);
           showToast('Station is unavailable. Choose another station.');
         } else showToast('No additional backup available for this station');
       }
@@ -3797,7 +3743,7 @@
       const compactQuery=q.replace(/[^\p{L}\p{N}]+/gu,''),seen=new Set();
       const prefix=[],other=[],fallback=[];
       for(const station of pool) {
-        if(!station || typeof station!=='object' || seen.has(station.id))continue;
+        if(!station || typeof station!=='object' || seen.has(station.id)||window.SterlingStreamHealth?.isAvailable(station)===false)continue;
         seen.add(station.id);
         const fields=radioSearchFields(station);
         const compactHay=fields.compactHay;
@@ -4275,31 +4221,7 @@
       });
     }
 
-    function startSpectrumLoop() {
-      const c = document.getElementById('sp-spectrum');
-      if (!c) return;
-      const ctx = c.getContext('2d');
-      if (!ctx) return;
-      let p = 0, lastFrame = 0;
-      function loop(time) {
-        // Keep the visualizer near 10fps rather than occupying the main thread
-        // with a frame callback on every screen refresh.
-        setTimeout(()=>requestAnimationFrame(loop),90);
-        // Do not paint when the visualizer is off-screen or the tab is hidden.
-        if (document.hidden || time-lastFrame<90 || !c.getClientRects().length) return;
-        lastFrame=time;p+=0.18;
-        ctx.clearRect(0,0,c.width,c.height);
-        for (let i=0;i<32;i++) {
-          const amp=(isPlaying&&!audio.paused)
-            ? (Math.sin(p+i*.25)*.45+.55)*(Math.cos(p*.7-i*.3)*.35+.65)
-            : .08;
-          const h=Math.max(3,amp*c.height*.9);
-          ctx.fillStyle='#1ed760';
-          ctx.fillRect(i*(c.width/32),c.height-h,c.width/32-2,h);
-        }
-      }
-      requestAnimationFrame(loop);
-    }
+    function startSpectrumLoop() {}
 
     function formatSec(sec) {
       const m = Math.floor(sec / 60);
@@ -4441,5 +4363,11 @@
       });
     }
   </script>
+<script>
+window.SterlingStreamHealth.attach({kind:'radio',key:ch=>ch.id,name:ch=>ch.title,context:ch=>ch.country||ch.subtitle,
+ catalogue:()=>MASTER_POOL.filter(ch=>ch.kind==='radio'),sources:ch=>[ch.streamUrl,...(Array.isArray(ch.backupUrls)?ch.backupUrls:[])].filter(Boolean),
+ changed:()=>{radioHomeKey='';refreshRadioDirectory();}});
+document.getElementById('audio-engine').addEventListener('playing',()=>{if(activeStream?.kind==='radio')window.SterlingStreamHealth?.report(activeStream,true);});
+</script>
 </body>
 </html>

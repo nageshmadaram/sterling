@@ -110,3 +110,67 @@ async def document(feature: str, request: Request):
         'Content-Security-Policy': media_csp(feature, nonce), 'Referrer-Policy': 'no-referrer',
         'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()'})
     return response
+
+# Stream transport checks are owner-scoped; the player frame never receives a bearer.
+import asyncio
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.services import media_health
+
+class HealthStation(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    key: str = Field(min_length=1,max_length=2048)
+    name: str = Field(min_length=1,max_length=240)
+    sources: list[str] = Field(min_length=1,max_length=64)
+    @field_validator('sources')
+    @classmethod
+    def public_sources(cls, values):
+        for value in values:
+            if len(value)>4096: raise ValueError('Stream address too long')
+            media_health.public_url(value)
+        return values
+
+class HealthCatalogue(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    stations: list[HealthStation] = Field(max_length=100)
+    digest: str | None = Field(default=None,max_length=80,pattern=r'^[a-zA-Z0-9:._-]+$')
+    complete: bool = False
+
+class HealthAction(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    action: Literal['refresh','failed','playing','review','restore']
+    key: str | None = Field(default=None,min_length=1,max_length=2048)
+
+def _health_user(feature,user):
+    _feature(feature)
+    if user.view: raise HTTPException(403,'Open media from the feature launcher.')
+    require_feature(user,feature)
+
+@router.get('/{feature}/health')
+async def health_list(feature:str,response:Response,user:UserContext=Depends(get_current_user)):
+    _health_user(feature,user)
+    response.headers['Cache-Control']='no-store, private'
+    result=await asyncio.to_thread(media_health.listing,user.user_id,feature)
+    media_health.ensure_worker()
+    return result
+
+@router.post('/{feature}/health/catalogue')
+async def health_catalogue(feature:str,body:HealthCatalogue,user:UserContext=Depends(get_current_user)):
+    _health_user(feature,user)
+    if len(body.model_dump_json().encode())>512000: raise HTTPException(413,'Catalogue batch too large.')
+    try: result=await asyncio.to_thread(media_health.sync,user.user_id,feature,[row.model_dump() for row in body.stations],body.digest,body.complete)
+    except ValueError as error: raise HTTPException(422,str(error)) from error
+    media_health.ensure_worker()
+    return result
+
+@router.post('/{feature}/health')
+async def health_action(feature:str,body:HealthAction,user:UserContext=Depends(get_current_user)):
+    _health_user(feature,user)
+    try: result=await asyncio.to_thread(media_health.update,user.user_id,feature,body.key,body.action)
+    except ValueError as error: raise HTTPException(422,str(error)) from error
+    media_health.ensure_worker()
+    return result
+
+@router.on_event('shutdown')
+async def shutdown_health_worker():
+    await media_health.stop_worker()

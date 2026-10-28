@@ -17,13 +17,13 @@ admin=user_store.add('browser-admin','Synthetic-browser-admin-passphrase-123',ro
 member=user_store.add('health-member','Synthetic-browser-member-passphrase-123',user_id='member')
 account_policy.set_features(admin.id,member.id,{'kite':True,'tv':True,'radio':True},0)
 sessions={}
-for name,user in [('admin',admin),('sterling',member)]:sessions[name]={'token':tokens._mint(user.id,user.username,user.role,user.token_version,'access',7200)}
+for name,user in [('admin',admin),('sterling',member)]:sessions[name]={'token':tokens._mint(user.id,user.username,user.role,user.token_version,'access',28800)}
 nonce=secrets.token_hex(24);sessions.update(fixture_nonce=nonce,db=str(folder/'identity.db'))
 path=Path(os.environ.get('HEALTH_ACCEPTANCE_SESSION','/tmp/sterling-health-browser-session.json'));path.write_text(json.dumps(sessions));path.chmod(0o600)
-recovered=False;probes=[]
+recovered=False;probes=[];probe_events=[]
 async def probe(session,url,depth=0):
     if 'health-fixture.example' not in url:return None
-    probes.append(url.rsplit('/',1)[-1])
+    probes.append(url.rsplit('/',1)[-1]);probe_events.append({'source':url.rsplit('/',1)[-1],'recovered':recovered})
     return recovered or url.endswith('/backup-working')
 media_health.probe_source=probe
 # Keep real auth, routes, models, policy, SQLite and worker scheduling. No lifespan jobs.
@@ -34,7 +34,7 @@ async def fixture(request:Request):
     global recovered
     if request.headers.get('x-fixture-nonce')!=nonce:raise HTTPException(403)
     if request.method=='POST':recovered=True
-    return {'disposable':True,'fixture_nonce':nonce,'recovered':recovered,'probes':probes[-100:]}
+    return {'disposable':True,'fixture_nonce':nonce,'recovered':recovered,'probes':probes[-100:],'events':probe_events[-100:]}
 original=socket.socket.connect
 
 def connect(sock,address):

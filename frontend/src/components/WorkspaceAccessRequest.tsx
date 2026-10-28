@@ -9,7 +9,6 @@ export function WorkspaceAccessRequest({ feature, onBack }: { feature: Workspace
   const requested = request.isSuccess;
   return <main className="workspace-access-state">
     <button type="button" className="bac-btn workspace-access-back" onClick={onBack}>← Back to workspaces</button>
-    <span className="chooser-icon" aria-hidden>↗</span>
     <p className="workspace-eyebrow">WORKSPACE ACCESS</p>
     <h1>{WORKSPACE_NAMES[feature]} is not enabled for your account</h1>
     <p>Only an administrator can enable this workspace. You can ask for access if you need it.</p>

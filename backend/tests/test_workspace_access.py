@@ -383,3 +383,20 @@ def test_admin_broker_login_is_masked_owner_bound_and_audited(workspace,monkeypa
         assert raw.startswith('fernet:') and 'Synthetic-broker-password' not in raw
         audit=c.execute("SELECT after_json FROM auth_audit_events WHERE action='broker.login_credentials_updated'").fetchone()[0]
         assert 'Synthetic-broker-password' not in audit
+
+def test_health_http_protocol_is_strict_and_scoped(workspace,monkeypatch):
+    monkeypatch.setattr(media.media_health,'ensure_worker',lambda:None)
+    _,member=workspace;client=app_for_media(member)
+    assert client.get('/api/v1/media/radio/health').status_code==403
+    account_policy.set_features('default','member',{'radio':True,'tv':False,'kite':False},0)
+    body={'stations':[{'key':'station','name':'Broadcaster','sources':['https://example.com/main','https://example.com/backup']}],'digest':'test-v1','complete':True}
+    assert client.post('/api/v1/media/radio/health/catalogue',json=body).status_code==200
+    assert client.get('/api/v1/media/radio/health').json()['total']==1
+    assert client.get('/api/v1/media/tv/health').status_code==403
+    assert client.post('/api/v1/media/radio/health',json={'action':'review','key':'station'}).status_code==200
+    assert len(client.get('/api/v1/media/radio/health').json()['review'])==1
+    body['stations'][0]['sources']=['http://127.0.0.1/private']
+    assert client.post('/api/v1/media/radio/health/catalogue',json=body).status_code==422
+    assert client.post('/api/v1/media/radio/health',json={'action':'restore','key':'station','owner':'other'}).status_code==422
+    assert client.post('/api/v1/media/radio/health',json={'action':'restore'}).status_code==422
+    assert client.get('/api/v1/media/radio/health').headers['cache-control']=='no-store, private'

@@ -93,7 +93,7 @@ it('preserves a settings draft when selecting another UI is cancelled', async ()
   expect(screen.getByText('Kite runtime mounted')).toBeInTheDocument(); expect(window.location.pathname).toBe('/kite');
 });
 
-it('preserves a selected photo during a failed policy poll while closing the protected workspace', async () => {
+it('preserves a selected photo and mounted workspace through a transient policy poll failure', async () => {
   const policy = { ...base, features: { kite: true, tv: true, radio: true } };
   const client = show(policy);
   fireEvent.click(await screen.findByRole('button', { name: 'Open Kite' }));
@@ -105,8 +105,8 @@ it('preserves a selected photo during a failed policy poll while closing the pro
   expect(await screen.findByRole('dialog', { name: 'Crop profile picture' })).toBeInTheDocument();
   api.get.mockRejectedValue(new Error('Connection interrupted'));
   await act(async () => { await client.refetchQueries({ queryKey: ['sterling-session-policy'] }); });
-  await waitFor(() => expect(screen.queryByText('Kite runtime mounted')).toBeNull());
-  expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
+  expect(screen.getByText('Kite runtime mounted')).toBeInTheDocument();
+  expect(screen.queryByText('Access could not be verified')).toBeNull();
   expect(screen.getByRole('dialog', { name: 'Crop profile picture' })).toHaveTextContent('Selected photo crop preserved');
   api.get.mockResolvedValue(policy);
   await act(async () => { await client.refetchQueries({ queryKey: ['sterling-session-policy'] }); });
@@ -125,4 +125,12 @@ it('cycles Echo and Space only through permitted destinations while retaining th
   fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Space'}));
   await screen.findByText('radio runtime mounted');
   expect(window.location.pathname).toBe('/radio');
+});
+
+it.each([401,403])('closes the workspace immediately on authoritative denial %s',async status=>{
+ const client=show({...base,features:{kite:true,tv:true,radio:true}});
+ fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));await screen.findByText('radio runtime mounted');
+ api.get.mockRejectedValue(Object.assign(new Error('Access denied'),{status}));
+ await act(async()=>{await client.refetchQueries({queryKey:['sterling-session-policy']});});
+ await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
 });

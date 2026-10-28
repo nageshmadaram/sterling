@@ -8,7 +8,7 @@ async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,
     const url=new URL(route.request().url());
     return url.hostname==='127.0.0.1'||url.hostname==='localhost'?route.continue():route.abort();
   });
-  await page.route('**/__media_test_host__',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100vw;height:100dvh}</style><iframe id="player" src="/${kind}/index.html" sandbox="allow-scripts allow-forms" allow="autoplay"></iframe><script>
+  await page.route('**/__media_test_host__',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100vw;height:100dvh}</style><iframe id="player" src="/${kind}/index.html" sandbox="allow-scripts allow-forms" allow="autoplay; fullscreen" allowfullscreen></iframe><script>
     const frame=document.getElementById('player');
     addEventListener('message',event=>{if(event.source!==frame.contentWindow||event.origin!=='null')return;if(event.data?.type==='sterling.${kind}.ready'){frame.contentWindow.postMessage({type:'sterling.${kind}.hydrate',hostHeader:false,values:${JSON.stringify(kind==='radio'?{omnicast_v11_config:JSON.stringify({bootBehavior:'quiet',activeCategory:'all',catalogSources:[],...radioConfig})}:{streamos_theme_v14:'spotify'})}},'*');frame.contentWindow.postMessage({type:'sterling.${kind}.ack'},'*');}});
   </script>`}));
@@ -87,6 +87,11 @@ test('Radio plays a controlled audio stream and preserves user pause',async({pag
   expect(await frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
   await frame.locator('#spotify-app .solid-sp-miniplayer [data-radio-click="56"]').click();
   await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>!el.paused)).toBe(true);
+  // Real native audio state verifies capture-phase shortcuts and pause recovery guard.
+  await frame.locator('body').evaluate(()=>{(document.activeElement as HTMLElement)?.blur();document.body.tabIndex=-1;document.body.focus();});
+  await frame.locator('body').press('k');await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
+  await page.waitForTimeout(3800);expect(await frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
+  await frame.locator('body').press('Space');await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>!el.paused)).toBe(true);
   await frame.locator('#spotify-app .solid-sp-miniplayer').click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
   const sheetPlay=frame.locator('#sheet-play');
@@ -253,21 +258,12 @@ for(const theme of ['spotify','youtube','netflix']){
  });
 }
 
-test('TV availability filter hides exhausted failures, persists and restores recovered channels',async({page})=>{
- const frame=await seededTv(page);
- await frame.locator('body').evaluate(()=>{(window as any).eval(`activeChannel=allChannels[1];startBackupFallback(activeChannel,document.getElementById('video-player'),document.getElementById('player-spinner'),document.getElementById('server-badge'));`);});
- await frame.locator('#tv-mobile-shell .tm-avatar').click();
- await frame.locator('#tv-mobile-sheet [data-tm-action=filters]').click();
- await frame.locator('[data-tm-filter=availability]').selectOption('available');
- await expect(frame.locator('#catalog-genre-select option').first()).toHaveText('All Categories (83)');
- expect(await frame.locator('body').evaluate(()=>JSON.parse((window as any).eval('tvStorage.getItem("streamos_ui_v14")')).hideUnavailable)).toBe(true);
- expect(await frame.locator('body').evaluate(()=>(window as any).eval('getRankedSearchMatches("Channel 02").length'))).toBe(0);
- await frame.locator('#tv-mobile-shell .tm-avatar').click();
- await frame.locator('#tv-mobile-sheet [data-tm-action=filters]').click();
- await frame.locator('[data-tm-filter=availability]').selectOption('all');
- await expect(frame.locator('#catalog-genre-select option').first()).toHaveText('All Categories (84)');
- await frame.locator('body').evaluate(()=>{(window as any).eval(`activeChannel=allChannels[1];document.getElementById('video-player').dispatchEvent(new Event('playing'));`);});
- expect(await frame.locator('body').evaluate(()=>(window as any).eval('unavailableChannels.has(allChannels[1].url)'))).toBe(false);
+test('TV tools use persistent stream health instead of the old availability filter',async({page})=>{
+ const frame=await seededTv(page);await frame.locator('#tv-mobile-shell .tm-avatar').click();
+ await frame.locator('#tv-mobile-sheet [data-tm-action=filters]').click();await expect(frame.locator('[data-tm-filter=availability]')).toHaveCount(0);
+ await frame.locator('#tv-mobile-sheet [data-tm-action=close-sheet]').click();await frame.locator('#tv-mobile-shell .tm-avatar').click();
+ await frame.locator('#tv-mobile-sheet [data-tm-action=health]').click();const health=frame.getByRole('dialog',{name:'Stream health'});await expect(health).toBeVisible();
+ await expect(health.getByRole('button',{name:'Check all sources'})).toBeVisible();await expect(frame.locator('#tv-mobile-sheet')).toBeHidden();
 });
 
 test('portrait TV has no video overlay controls while landscape keeps them',async({page})=>{
@@ -282,21 +278,11 @@ test('portrait TV has no video overlay controls while landscape keeps them',asyn
  await expect(frame.locator('#custom-video-hud')).toBeVisible();
 });
 
-test('unavailable channels expire after three hours and can be retried immediately',async({page})=>{
- await page.clock.install();
- const frame=await seededTv(page);
- await frame.locator('body').evaluate(()=>{(window as any).eval('hideUnavailableChannels=true;markChannelUnavailable(allChannels[1]);');});
- await expect(frame.locator('#catalog-genre-select option').first()).toHaveText('All Categories (83)');
- await frame.locator('#tv-mobile-shell .tm-avatar').click();
- await frame.locator('#tv-mobile-sheet [data-tm-action=filters]').click();
- await frame.getByRole('button',{name:'Retry unavailable channels now',exact:true}).click();
- await expect(frame.locator('#catalog-genre-select option').first()).toHaveText('All Categories (84)');
- expect(await frame.locator('body').evaluate(()=>(window as any).eval('hideUnavailableChannels'))).toBe(true);
- await frame.locator('body').evaluate(()=>{(window as any).eval('markChannelUnavailable(allChannels[1]);');});
- await page.clock.fastForward(2*60*60*1000);
- await expect(frame.locator('#catalog-genre-select option').first()).toHaveText('All Categories (83)');
- await page.clock.fastForward(60*60*1000+60001);
- await expect(frame.locator('#catalog-genre-select option').first()).toHaveText('All Categories (84)');
+test('desktop TV discovery begins after the first watch viewport',async({page})=>{
+ const frame=await seededTv(page);await page.setViewportSize({width:1440,height:900});
+ await frame.locator('body').evaluate(()=>(window as any).switchTheme('youtube'));
+ await expect(frame.locator('body')).toHaveClass(/theme-youtube/);const bounds=await frame.locator('#catalog-section').boundingBox();expect(bounds!.y).toBeGreaterThanOrEqual(900);
+ await expect(frame.locator('#catalog-availability-select')).toHaveCount(0);await expect(frame.getByRole('button',{name:'Retry unavailable channels now'})).toHaveCount(0);
 });
 
 test('unchanged discovery views preserve existing cards and home shelves',async({page})=>{
@@ -345,9 +331,9 @@ test('standalone TV boots without a host, persists settings and tolerates damage
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  await page.goto('/__standalone_tv__');
  await expect(page.locator('#tm-now-title')).toHaveText('Audit standalone');
- await page.evaluate(()=>{(window as any).setChannelAvailabilityFilter('available');});
- expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sterling.tv.streamos_ui_v14')||'{}').hideUnavailable)).toBe(true);
- await page.reload();await expect(page.locator('#catalog-availability-select')).toHaveValue('available');
+ await expect(page.locator('#catalog-availability-select')).toHaveCount(0);
+
+ await page.reload();await expect(page.locator('body')).toHaveClass(/theme-spotify/);
  expect(errors).toEqual([]);
 });
 
@@ -505,6 +491,9 @@ test('Radio light discovery has transparent shelf headings and distinct selected
   `));
   await expect(frame.locator('#sp-mchip-all')).toHaveText('All 46');
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
+  await expect(frame.locator('#spotify-app main.sp-canvas-bg')).toHaveCSS('background-color','rgb(247, 249, 252)');
+  await expect(frame.locator('#spotify-app main.sp-canvas-bg')).toHaveCSS('background-image','none');
+  await expect(frame.locator('#spotify-app main.sp-canvas-bg')).toHaveCSS('transition-duration','0s');
   const all=frame.locator('#sp-mchip-all'),telugu=frame.locator('#sp-mchip-te');
   await expect(all).toHaveAttribute('aria-pressed','true');
   await expect(telugu).toHaveAttribute('aria-pressed','false');
@@ -664,4 +653,19 @@ for(const kind of ['radio','tv'] as const)test(`${kind} scrolled player keeps li
  await expect(bar.locator('strong')).toHaveText(title);
  await expect(bar.getByRole('button',{name:/^(Play|Pause)/})).toBeVisible();
  await bar.locator('.media-scroll-copy').click();await expect.poll(()=>surface.evaluate(el=>el.scrollTop)).toBeLessThan(10);
+});
+
+test('TV playback shortcuts use native fullscreen and respect a focused search field',async({page})=>{
+ const frame=await seededTv(page);await page.setViewportSize({width:1440,height:900});
+ await frame.locator('body').evaluate(()=>{(window as any).switchTheme('youtube');document.body.tabIndex=-1;document.body.focus();});
+ await frame.locator('body').press('f');
+ await expect.poll(()=>frame.locator('body').evaluate(()=>Boolean(document.fullscreenElement))).toBe(true);
+ await frame.locator('body').press('f');
+ await expect.poll(()=>frame.locator('body').evaluate(()=>Boolean(document.fullscreenElement))).toBe(false);
+ await frame.locator('#video-player').evaluate((el:HTMLVideoElement)=>{el.volume=.5;el.muted=false;});
+ await frame.locator('body').press('m');await expect.poll(()=>frame.locator('#video-player').evaluate((el:HTMLVideoElement)=>el.muted)).toBe(true);
+ await frame.locator('body').press('ArrowUp');expect(await frame.locator('#video-player').evaluate((el:HTMLVideoElement)=>el.volume)).toBeCloseTo(.55);
+ await frame.locator('body').evaluate(()=>{const input=document.createElement('input');input.id='shortcut-scope-test';input.type='search';input.style.cssText='position:fixed;inset:0 auto auto 0;z-index:10000';document.body.append(input);});
+ const search=frame.locator('#shortcut-scope-test');await search.focus();await search.press('m');await expect(search).toHaveValue('m');
+ expect(await frame.locator('#video-player').evaluate((el:HTMLVideoElement)=>el.muted)).toBe(true);
 });

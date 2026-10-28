@@ -2,11 +2,11 @@ import fs from 'node:fs';import path from 'node:path';import {createRequire} fro
 const require=createRequire(new URL('../../frontend/package.json',import.meta.url));
 const {chromium,expect}=require('@playwright/test');
 const session=JSON.parse(fs.readFileSync(process.env.ADMIN_ACCEPTANCE_SESSION||'/tmp/sterling-admin-browser-session.json'));
-const token=session.token;
+const token=session.token||session.admin?.token;
 const output=path.resolve(process.env.ADMIN_ACCEPTANCE_OUTPUT||'.runtime/admin-create-acceptance');fs.mkdirSync(output,{recursive:true});
 const base=process.env.ADMIN_ACCEPTANCE_URL||'http://127.0.0.1:5192';
 if(new URL(base).hostname!=='127.0.0.1'||new URL(base).protocol!=='http:')throw Error('Only the loopback HTTP fixture is permitted; refusing to transmit credentials.');
-const fixture=await (await fetch(base+'/api/v1/__acceptance_fixture__',{headers:{Authorization:'Bearer '+token}})).json();
+const fixture=await (await fetch(base+(process.env.ADMIN_ACCEPTANCE_MARKER||'/api/v1/__acceptance_fixture__'),{headers:{Authorization:'Bearer '+(session.sterling?.token||token),'x-fixture-nonce':session.fixture_nonce}})).json();
 if(new URL(base).hostname!=='127.0.0.1'||fixture.disposable!==true||!session.fixture_nonce||fixture.fixture_nonce!==session.fixture_nonce)throw Error('A matching disposable admin API fixture is required; refusing user creation.');
 const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true});
 const page=await browser.newPage({viewport:{width:393,height:844},hasTouch:true});
@@ -42,6 +42,20 @@ try{
  const capabilities=await (await page.request.get(base+'/api/v1/settings/capabilities',{headers:{Authorization:'Bearer '+auth.access_token}})).json();
  const grants=Object.fromEntries(Object.entries(capabilities.sections).map(([name,section])=>[name,{visible:section.visible,actions:section.grants.map(g=>g.action).sort()}]));
  expect(grants).toEqual({brokers:{visible:true,actions:['create','update']},telegram:{visible:true,actions:['recipients','test']},integrations:{visible:true,actions:['create','test','update']}});
+ const visuals=[];
+ for(const width of [393,1440]){
+  await page.setViewportSize({width,height:width<900?844:900});
+  for(const theme of ['light','dark']){
+   await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:theme==='light'?'☀ Light':'☾ Dark',exact:true}).click();await page.getByRole('button',{name:'Close menu'}).click();
+   const nav=page.getByRole('navigation',{name:'Administration sections'}),labels=await nav.getByRole('button').allTextContents();
+   for(let i=0;i<labels.length;i++){
+    await nav.getByRole('button').nth(i).click();await page.waitForTimeout(180);
+    const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);expect(overflow).toBe(false);
+    await page.screenshot({path:path.join(output,`admin-${width}-${theme}-${i}.png`),fullPage:true});visuals.push({width,theme,section:labels[i],overflow});
+   }
+  }
+ }
+ record.visuals=visuals;
  record.features=policy.features;record.configuration=grants;record.created_user_can_sign_in=true;record.runtime_errors=errors;record.pass=errors.length===0;
 }catch(e){record.pass=false;record.error=String(e);record.visible_excerpt=(await page.locator('body').innerText()).slice(-1800);}
 finally{await browser.close();fs.writeFileSync(path.join(output,'admin-create-browser.json'),JSON.stringify(record,null,2)+'\n');}

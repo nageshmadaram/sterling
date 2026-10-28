@@ -17,7 +17,6 @@ import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
 import { MobileExperienceMenu } from '../components/kite/MobileExperienceMenu';
-import { KiteSessionBar } from '../components/kite/board/KiteSessionBar';
 import { useMobileExperience } from '../store/useMobileExperience';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useSimStatus, isOwnerDenied } from '../hooks/useSim';
@@ -311,7 +310,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
               STERLING
             </span>
           </button>
-          {kiteOnly && <><button type="button" className="workspace-current workspace-cycle" aria-label="Switch workspace from Kite" title="Switch to the next permitted workspace" onClick={()=>window.dispatchEvent(new Event('sterling-cycle-workspace'))}>KITE <span aria-hidden="true">⌄</span></button><span id="kite-session-status" /></>}
+          {kiteOnly && <><button type="button" className="workspace-current workspace-cycle" aria-label="Switch workspace from Kite" title="Switch to the next permitted workspace" onClick={()=>window.dispatchEvent(new Event('sterling-cycle-workspace'))}>Kite</button></>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}
 
           <div style={{ flex: 1 }} />
@@ -422,7 +421,6 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           }
         }} />}
       {spectrum === 'kite' && <SimBanner />}
-      {spectrum === 'kite' && selectedView === 'live' && <KiteSessionBar />}
 
       {/* ── Content ──────────────────────────────────────────────── */}
       {spectrum === 'kite' && <div id="sterling-kite-surface" role="tabpanel" aria-label="KITE workspace"

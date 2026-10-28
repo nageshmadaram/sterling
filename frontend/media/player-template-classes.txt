@@ -17,7 +17,6 @@
 !audio.muted;
 !audio.paused)return;
 !bandView);
-!c.getClientRects().length)
 !ch.logo.includes(
 !ch.url)
 !control.matches(
@@ -25,11 +24,9 @@
 !drawer.classList.contains(
 !eqPop.classList.contains(
 !eqPop.contains(e.target))
-!failedAt
 !fetchedLanguageUrls.has(langObj.m3uUrl))
 !have.has(station.streamUrl))];}
 !hay.replace(/\s+/g,
-!hideUnavailableChannels
 !hls))
 !hostAcknowledged)
 !important;
@@ -155,6 +152,7 @@
 #261515
 #262113
 #262630;
+#26343c
 #27856a
 #282828;
 #29151d
@@ -214,6 +212,7 @@
 #e11d48
 #e50914;
 #e8115b
+#e8eef2
 #e91429
 #ea580c
 #f472b6
@@ -334,7 +333,6 @@
 #yt-studio-grid
 #ytm-queue-drawer
 ${
-${!hideUnavailableChannels?
 ${!isBuiltin
 ${((s.freqKhz-band.min)/(band.max-band.min)*100).toFixed(2)}%
 ${(hls.bandwidthEstimate
@@ -345,8 +343,8 @@ ${Math.round((level.bitrate||0)/1000)}
 ${Math.round(lvl.bitrate
 ${Number.isFinite(s.bitrate)?s.bitrate:128}kbps
 ${RADIO_BANDS?.BY_CATEGORY[cat]?.label
+${RADIO_MIRRORS[0]}${path}
 ${RADIO_MIRRORS[0]}/stations/bylanguageexact/${encodeURIComponent(lang)}?limit=20&order=clickcount&reverse=true&hidebroken=true
-${RADIO_MIRRORS[0]}/stations/byname/${encodeURIComponent(streamObj.title)}?limit=12&hidebroken=true
 ${String(s.country
 ${[
 ${action(
@@ -467,7 +465,6 @@ ${globalIdx}
 ${groupL}
 ${group}
 ${hasNativeHls(document.getElementById(
-${hideUnavailableChannels?
 ${hls.levels[levelIdx]?.height
 ${host}/stations/byname/${encodeURIComponent(q)}?limit=24&order=clickcount&reverse=true&hidebroken=true
 ${h}p
@@ -477,6 +474,7 @@ ${icons[name]
 ${icon}
 ${idx
 ${idx}
+${initials}
 ${iptvSources.length}
 ${isDef
 ${isPlaying
@@ -583,10 +581,9 @@ ${v}
 &&/^[a-zA-Z0-9-]{1,64}$/.test(requestId)?{requestId}:{}),items:items.map(ch=
 &&/^https?:\/\//i.test(e.streamUrl));
 &&[
+&&appConfig.stationArtworkCache?.[cacheKey];
 &&data.value.length
 &&e.clientY-drag.y
-&&entry[0].length
-&&entry[1]
 &&episodeList.some(ch=
 &&event.target.closest(
 &&expanded){setExpanded(false);view=
@@ -625,14 +622,12 @@ ${v}
 (!bar.classList.contains(
 (!box)
 (!btn)
-(!c)
 (!card
 (!catalogItems.length)
 (!ch
 (!ch)
 (!channel)
 (!closest)
-(!ctx)
 (!dock.classList.contains(
 (!document.getElementById(
 (!document.hidden)
@@ -655,7 +650,6 @@ ${v}
 (!item)
 (!langId
 (!line)
-(!line2)
 (!list.length)
 (!overrideUrl)
 (!p)
@@ -700,7 +694,6 @@ ${v}
 (()
 (()=
 ((h
-((line1
 ((nearBottom
 ()
 (.M3U)
@@ -749,7 +742,6 @@ ${v}
 (Live
 (M)
 (MOBILE)
-(Math.sin(p+i*.25)*.45+.55)*(Math.cos(p*.7-i*.3)*.35+.65)
 (NO
 (Never
 (News,
@@ -852,7 +844,6 @@ ${v}
 (document.exitFullscreen)
 (document.fullscreenElement
 (document.getElementById(
-(document.hidden
 (document.querySelector(
 (document.readyState
 (document.webkitExitFullscreen)
@@ -922,6 +913,7 @@ ${v}
 (isSyncingSources)
 (item.freqKhz)
 (item.kind
+(item.stationuuid===uuid
 (k
 (l.startsWith(
 (lang.keywords
@@ -932,12 +924,9 @@ ${v}
 (langL
 (langObj
 (langSelect)
-(large),
 (let
 (lg+)
 (line.startsWith(
-(line1
-(line2
 (list,
 (location.protocol
 (mainVideoEl.videoWidth
@@ -1136,16 +1125,16 @@ ${v}
 ))&&!hls?
 ))))));
 )));
+))+
 ))+(e.key===
 )).join(
 )).split(/\s+/).filter(Boolean);
 )):null;}).filter(Boolean);
 ));
-));closeSheet();}else
+));renderViewport();renderUpNextQueue();}});
 ));te.after(chip);}
 ));}
 ));});
-));});[
 ));},
 ))appendSheetMore();});
 ))closeSheet();
@@ -1191,6 +1180,7 @@ ${v}
 ),recents=document.getElementById(
 ),rootMargin:
 ),seen=new
+),sources:ch=
 ),surface=document.getElementById(
 ),te=document.getElementById(prefix+
 ),tokens:hay.split(/[^\p{L}\p{N}]+/gu).filter(Boolean)};
@@ -1260,6 +1250,7 @@ ${v}
 ).replace(
 ).replace(/[&
 ).replace(/[\u0300-\u036f]/g,
+).replace(/^directory-/,
 ).scrollTo({
 ).scrollTo({top:0,behavior:
 ).scrollTo({top:place.scroll,behavior:
@@ -1274,6 +1265,7 @@ ${v}
 ).slice(0,500));count+=favorites.length;try{tvStorage.setItem(
 ).slice(0,80)}
 ).sort(byPop),()=
+).split(/\s+/).filter(Boolean).slice(0,2).map(word=
 ).src
 ).src=getStationIdentityThumbnail(station);
 ).style.width
@@ -1297,8 +1289,8 @@ ${v}
 ).toLowerCase();
 ).toLowerCase()===group);
 ).toUpperCase());
+).toUpperCase().replace(/[
 ).toUpperCase().slice(0,24))}
-).toUpperCase();
 ).toUpperCase()];
 ).trim().slice(0,
 ).trim().slice(0,1)||
@@ -1355,7 +1347,6 @@ ${v}
 );if(!sw||document.getElementById(prefix+
 );if(activeChannel&&video?.paused&&!tvUserPaused)resumeTvPlayback();};
 );if(all&&te){all.after(te);let
-);if(availability)availability.value=hideUnavailableChannels?
 );if(box)box.value=place.query;
 );if(button)button.textContent=
 );if(context)context.textContent=activeStream.category===
@@ -1504,6 +1495,7 @@ ${v}
 )tvNav?.back();
 )updateSubscribeLikeUI();lastHomeKey=
 )updateSubscribeLikeUI();},
+)window.SterlingStreamHealth?.report(activeStream,true);});
 ){
 ){catalogItems=[...likedStations];renderCategoryGrids();}
 ){closeSwPlayer();return;}if(event.key===
@@ -1515,7 +1507,6 @@ ${v}
 ){event.preventDefault();event.stopImmediatePropagation();if(shellPage!==name)rememberTvPlace();tvShell.show(name);}
 ){event.preventDefault();input.parentElement.querySelector(
 ){for(const
-){hideUnavailableChannels=e.target.value===
 ){if(mobile.matches)showSheet();else
 ){if(sheet.classList.contains(
 ){langs.set(c.lang,(langs.get(c.lang)||0)+1);}
@@ -1533,6 +1524,7 @@ ${v}
 )}${action(
 )}${shelf(
 )}${shelf(seed?
+)});
 )},
 *
 *************************************************************************/
@@ -1561,6 +1553,8 @@ ${v}
 +cat,title:cat,items:list.map(item),open:()=
 +ch.subtitle;button.addEventListener(
 +country,title:
++encodeURIComponent(streamObj.title.replace(/\bHyd\b/gi,
++encodeURIComponent(svg);
 +encodeURIComponent(svg);artworkCache.set(ch.url,uri);if(artworkCache.size
 +g,s);if(s.category===
 +g.id,label:g.label,chip:
@@ -1578,6 +1572,7 @@ ${v}
 +tag,title:cap(tag),items:list.sort(byPop).map(station),open:()=
 +trackLabel);
 +upcoming.map(c=
++uuid:
 +zone,title:zones[zone]||cap(zone),items:list.sort(byPop).map(station),open:()=
 ,
 ,!!query.trim());}
@@ -1674,6 +1669,7 @@ ${v}
 ,key,title,subtitle,badge,open,color:HOME_COLORS[colour++%HOME_COLORS.length],art:list.slice(0,4).map(getStationIdentityThumbnail)});
 ,key,value:text},
 ,key:ch.url,station:{id:ch.url,title:ch.name,country:[ch.group,ch.lang].filter(Boolean).join(
+,key:ch=
 ,key:mix.url,title:mix.title,url:mix.url,badge:
 ,key:s.id,station:s});
 ,key=cat+
@@ -1871,7 +1867,6 @@ ${v}
 ...remoteMapped].filter(it
 ...sortedCats];
 ...subStyleConfig,
-.08;
 .12
 .12s
 .15s;pointer-events:none;}
@@ -2052,15 +2047,14 @@ ${v}
 //
 /^https:\/\//i.test(ch.artwork)
 /^https:\/\//i.test(ch.logo)
-/^https:\/\//i.test(item.favicon));
 /^https:\/\//i.test(s.favicon)
 /^https:\/\//i.test(s.url_resolved)
+/^https?:\/\//i.test(item.favicon));
 /^tag-(hyderabad|hyd)$/.test(row.id));if(h
 /aside
 /audio
 /body
 /button
-/canvas
 /defs
 /dialog
 /div
@@ -2092,6 +2086,7 @@ ${v}
 /media/hls.min.js
 /media/icons.css
 /media/interface.css
+/media/keyboard.js
 /media/mobile-no-zoom.js
 /media/nav-stack.js
 /media/radio-bands.js
@@ -2101,6 +2096,7 @@ ${v}
 /media/radio-sources.js
 /media/sheet-swipe.js
 /media/spotify-shell.js
+/media/stream-health.js
 /nav
 /option
 /p
@@ -2111,6 +2107,8 @@ ${v}
 /select
 /small
 /span
+/stations/byname/
+/stations/byuuid/
 /strong
 /style
 /svg
@@ -2192,7 +2190,6 @@ ${v}
 0.65)
 0.6s
 0.72,
-0.78);
 0.7s
 0.84);
 0.85
@@ -2284,7 +2281,6 @@ ${v}
 1.4-1.8-.4-1.2.5-2.2
 1.45
 1.5
-1.5);
 1.5-.67
 1.5-1.1
 1.5-1.5
@@ -2371,7 +2367,6 @@ ${v}
 10H10a7
 10H5V8h14v8z
 10a8
-10fps
 10h18c0-2-3-2-3-10M10
 10px
 10px;
@@ -2404,7 +2399,6 @@ ${v}
 12030,
 120;
 120px
-124px
 125
 125%
 125})
@@ -2457,7 +2451,6 @@ ${v}
 14px;white-space:nowrap;
 14v6
 15
-15)
 15,
 15.
 15.6c-1.98
@@ -2499,7 +2492,6 @@ ${v}
 16px;border-radius:24px;background:#fff;color:#111;box-shadow:0
 16v-2h8v-2h-8v-2h-2v6h2zM7
 17
-17),
 17.
 175
 17M13
@@ -2590,6 +2582,7 @@ ${v}
 20)
 20,
 20.
+200
 200)
 200);
 200;
@@ -2603,6 +2596,7 @@ ${v}
 210);
 210K
 2166136261;
+218
 21h4
 21h8M12
 21l-2.286-6.857L5
@@ -2615,7 +2609,6 @@ ${v}
 2200);
 220;lastApplySearch=now;
 220px,
-22px
 23
 230px;
 24
@@ -2660,13 +2653,11 @@ ${v}
 29,
 29.0K
 290
-290);
 292
 2:
 2;
 2;i++){const
 2M3
-2d
 2h14c1.1
 2px
 2px;
@@ -2696,7 +2687,6 @@ ${v}
 3.6z
 3.8
 30
-30),
 30);
 30*60*1000)continue;
 30*60*1000)continue;stationArtworkPending.add(key);stationArtworkQueue.push(station);}pumpStationArtworkQueue();
@@ -2715,7 +2705,6 @@ ${v}
 31m
 32
 320
-32;i++)
 32px
 32px))!important;height:min(calc(56vw
 32px))!important;max-height:none!important;aspect-ratio:1;margin:16px!important;border-radius:10px!important;box-shadow:0
@@ -2739,8 +2728,6 @@ ${v}
 36px;
 37
 38
-384
-384;
 39
 39,
 390px;
@@ -2787,7 +2774,7 @@ ${v}
 4.5a7.5
 40
 40)].filter((v,
-40,
+400
 4000
 4000);
 40px
@@ -2798,12 +2785,9 @@ ${v}
 420);
 420;
 420px),
-42px
 43
 44
 44%;align-items:start;
-44,
-442);
 45
 45,
 450
@@ -2817,8 +2801,6 @@ ${v}
 480
 49
 49.4K
-490);
-492);
 49m
 4;box=box.parentElement,depth++){
 4H5c-1.11
@@ -2863,7 +2845,6 @@ ${v}
 500000||new
 5000;
 51
-512,
 512x512
 52
 520px;
@@ -2872,7 +2853,6 @@ ${v}
 530,
 54
 54.0K
-540);
 54px;
 55
 55%
@@ -2886,7 +2866,6 @@ ${v}
 580px)
 59
 59.1K
-5;i++){ctx.beginPath();ctx.arc(460,125,65+i*38,0,Math.PI*2);ctx.stroke();}}
 5H3v1h18v-1zm0
 5V4L7
 5c5
@@ -2922,8 +2901,6 @@ ${v}
 60).padStart(2,
 60);
 60,
-600);
-600,
 6000
 6000,
 60000);
@@ -2963,6 +2940,7 @@ ${v}
 6v12h2V6h-2z
 6v12zM16
 7
+7*86400000&&/^https:\/\//.test(saved.url)&&!/[
 7-1
 7-11
 7-7
@@ -3017,7 +2995,6 @@ ${v}
 80
 80%
 80)
-80)unavailableChannels.delete(unavailableChannels.keys().next().value);
 800
 80;
 80px
@@ -3069,7 +3046,6 @@ ${v}
 90M0
 90v140m44-90v140m44-160v180m44-220v190m44-100v140m44-180v150m44-100v120
 92
-92,
 92.4K
 92vw);
 9410
@@ -3088,7 +3064,6 @@ ${v}
 9999px
 9999px;
 999px;
-9;i++){ctx.fillStyle=theme.accent;ctx.fillRect(38+i*65,80+(i%3)*35,32,160+(i%4)*24);}}
 9H3v6h3l5
 9H3v6h4l5
 9H3zm13.5
@@ -3115,7 +3090,7 @@ ${v}
 :category!==
 :ch.subtitle||
 :code===
-:currentFitMode,background:tvBackdropMode,hideUnavailable:hideUnavailableChannels,failedChannels:[...unavailableChannels].filter(([,time])=
+:currentFitMode,background:tvBackdropMode});
 :currentTheme===
 :focus-visible
 :hue%3===1?
@@ -3196,6 +3171,7 @@ ${v}
 ;publishRadioState();
 ;radioHome=window.SterlingRadioHome.mount({container:holder,artwork:getStationIdentityThumbnail,fallback:s=
 ;refreshRadioDirectory();document.getElementById(
+;refreshRadioDirectory();}});
 ;renderCatalogControls();renderViewport();sync();break;
 ;renderHome();if(typeof
 ;renderHome();return
@@ -3209,13 +3185,13 @@ ${v}
 ;sync();document.getElementById(
 ;try{Object.keys(sourceChannelCache).forEach(key=
 ;width:9px;height:9px;background:white;border-radius:50%;position:absolute;right:0;top:-2.5px;
-;window.dispatchEvent(new
 ;}
 ;}).join(
 ;});
 ;})});
 ;},
 ;};
+;}};
 =
 =0)ranked.splice(index,0,{ch,score});else
 =0){if(scored[duplicate].score
@@ -3229,7 +3205,6 @@ ${v}
 =200)applySearch(data.value);
 =200){searchInputEl.value=saved.query;document.getElementById(
 =2048
-=2048&&typeof
 =3&&catalogLanguage===
 =3)out.push([score,ch.pop||0,ch]);}
 =3)rows.push({id:
@@ -3240,6 +3215,7 @@ ${v}
 =4096)startupChannelConfig=parsed;
 =500000&&new
 =500000)
+=600){cache[key]={url:cover,at:Date.now()};appConfig.stationArtworkCache=Object.fromEntries(Object.entries(cache).sort((a,b)=
 =72;reset();if(!ready||refreshing)return;refreshing=true;indicator.textContent=
 =72?
 =80)catalogCategory=saved.category;
@@ -3249,8 +3225,6 @@ ${v}
 =================================================================
 =====================================================================
 =========================================================================
-=CHANNEL_FAILURE_TTL){unavailableChannels.delete(url);changed=true;}
-=Date.now()&&Date.now()-entry[1]
 =Math.min(limit,100))continue;
 =band.start)||pool[0])?.freqKhz||band.start;
 =bandListShown;more.textContent=
@@ -3289,6 +3263,7 @@ ${v}
 ?code===
 ?ep.title:
 ?getRankedSearchMatches(q,limit):allChannels.filter(c=
+?limit=20
 ?new
 ?now:null;
 ?recents:tools;if(anchor&&anchor.nextElementSibling!==holder)anchor.after(holder);
@@ -3494,10 +3469,6 @@ CENTER:
 CHANNEL
 CHANNEL-MATCHED
 CHANNELS
-CHANNEL_FAILURE_TTL)unavailableChannels.set(entry[0],entry[1]);}
-CHANNEL_FAILURE_TTL)});
-CHANNEL_FAILURE_TTL;
-CHANNEL_FAILURE_TTL=3*60*60*1000;
 CHILL
 CINEMA
 CINEMA,
@@ -3514,7 +3485,6 @@ CONTEXTUAL
 CONTROLLER
 CORE
 CURATED_RADIO_POOL=[...MASTER_POOL];
-Call-Sign
 Cancel
 Canvas
 Caption
@@ -3539,7 +3509,6 @@ Channels
 Chants
 Chartbusters
 Chaurasia
-Check
 Checked
 Checking
 Chennai
@@ -3584,7 +3553,6 @@ Contextual
 Controller
 Controls
 Controls:
-Copy
 Core
 Count
 Counts
@@ -3626,8 +3594,6 @@ Dance
 Darshan
 Data
 Date.now(),
-Date.now()-failedAt
-Date.now()-time
 Date.now();
 Debate
 Decoupled
@@ -3826,7 +3792,6 @@ HTTP
 HUD
 Habana
 Hacker
-Hairline
 Ham
 Handshake
 Hardware
@@ -3837,7 +3802,6 @@ Health
 Heavy
 Hidden
 Hide
-Hides
 High
 Highlights
 Hindi
@@ -3851,7 +3815,6 @@ Hls.isSupported())
 Hls.isSupported();
 Home
 Home:
-Horizontal
 Hover
 Hub
 Hussain
@@ -3905,7 +3868,6 @@ Isai
 Isolated
 J
 JAZZ
-JPEG
 JSON.parse(JSON.stringify(DEFAULT_IPTV_SOURCES));
 JSON.parse(radioStorage.getItem(key)
 JSON.stringify(appConfig));
@@ -4030,6 +3992,7 @@ MASTER_POOL
 MASTER_POOL){
 MASTER_POOL){for(const
 MASTER_POOL){if(ch.id===anchor.id)continue;let
+MASTER_POOL.filter(ch=
 MASTER_POOL.filter(station=
 MASTER_POOL.find(s
 MASTER_POOL.length=0;for(const
@@ -4113,7 +4076,6 @@ Math.round((1
 Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))));
 Math.round(band.min+(band.max-band.min)*i/n));ruler.replaceChildren(...labels.map((v,i)=
 Math.sign(direction)
-Matte
 Maximizer
 Mbps
 Measure
@@ -4131,7 +4093,6 @@ Mickey
 Micro-Animation
 Mid
 Midrange
-Minimal
 Miniplayer
 Mirchi
 Mismatched
@@ -4178,6 +4139,7 @@ National
 Native
 Natural
 Navigation
+Needs
 Nellai
 Nerds)
 Netflix
@@ -4206,6 +4168,7 @@ OPAQUE
 OS
 OVERLAY
 OVERLAYS
+Object.create(null);
 Object.entries(chipKeys).forEach(([k,
 Object.entries(keys))for(const
 Object.entries(map).forEach(([k,
@@ -4423,7 +4386,6 @@ Romanian
 Row
 Row:
 Rows
-Rule
 Ruler
 Runtime
 S
@@ -4474,8 +4436,6 @@ STRUCTURAL
 STUDIO
 STUDIO,
 STUDIO_THEMES
-STUDIO_THEMES.length];
-STUDIO_THEMES[h
 STYLE
 STYLE)
 STYLE:
@@ -4559,7 +4519,6 @@ Shemaroo
 Shortwave
 Shortwave,
 Show
-Show:
 Showing
 Sid
 Sidebar
@@ -4650,7 +4609,6 @@ Suggested
 Suggested!)
 Superhit
 Suprabhatam
-Surface
 Surprise
 Swipe
 Swiss
@@ -4720,7 +4678,6 @@ Timecode
 Timer:
 Tirunelveli
 Tirupati
-Title
 Toggle
 Toolbar
 Top
@@ -4746,6 +4703,7 @@ UPGRADED
 URL
 URL(ch.artwork);if(uri.protocol===
 URL(ch.logo);
+URL(value);return
 URLSearchParams(paramsObj),{signal:controller.signal});
 URLs.
 US
@@ -4754,7 +4712,6 @@ UTILITIES
 Ultra-clean
 Unavailable
 Unmute
-Untested
 Untitled
 Up
 Update
@@ -4802,7 +4759,6 @@ Warangal
 Wash
 Watch
 Watched
-Watermark
 WeakMap();
 WeakSet();
 Web
@@ -4814,9 +4770,7 @@ White
 Wide
 Widescreen
 Window
-Without
 Word
-Working
 World
 YOUTUBE
 YT
@@ -4869,6 +4823,8 @@ Zoom
 [cat,label,station]
 [cat,suffix,label]
 [category,allChannels.filter(channel=
+[ch.streamUrl,...(Array.isArray(ch.backupUrls)?ch.backupUrls:[])].filter(Boolean),
+[ch.url,ch.backupUrl,...(Array.isArray(ch.backupUrls)?ch.backupUrls:[])].filter(Boolean),
 [channel,
 [country,list]
 [data-band-label]
@@ -4887,6 +4843,7 @@ Zoom
 [data-tm-action],[data-tm-channel],[data-tm-category],[data-tm-eq],[data-tm-quality]
 [data-tm-channel]
 [data-tm-shelf]
+[item.url,item.url_resolved].some(url=
 [key,fallback,setter]
 [kind,value]=key.split(
 [lang,
@@ -4901,16 +4858,17 @@ Zoom
 [stationObj,
 [tag,list]
 [title=
-[url,time]
 [zone,list]
 [zoneOf(s)],1))rows.push({id:
 [{
 [{slot:
+\
 \n
 \x00-\x20\x7f]/.test(ch.artwork))
 \x00-\x20\x7f]/.test(ch.logo))
 \x00-\x20\x7f]/.test(s.favicon)
 \x00-\x20]/.test(ch.logo))return
+\x00-\x20]/.test(saved.url))return
 ]
 ])
 ]);
@@ -5014,7 +4972,6 @@ accent-white
 accent:
 accept=
 accessibility
-account
 accurate
 across
 action
@@ -5084,6 +5041,8 @@ adapter:
 add
 add,
 additional
+address(url)&&address(url)===address(streamObj.streamUrl)))
+address=value=
 adds
 adithya
 after
@@ -5127,6 +5086,7 @@ allChannels
 allChannels)
 allChannels){
 allChannels){if(!isChannelVisible(ch)||!ch.group)continue;const
+allChannels,sources:ch=
 allChannels.filter(c
 allChannels.filter(isChannelVisible).map(shellItem),
 allChannels.find(c
@@ -5158,7 +5118,6 @@ am_air_vja_mw
 am_wnyc_820
 ambient
 americas
-amp=(isPlaying&&!audio.paused)
 amrita
 an
 ananda
@@ -5192,13 +5151,13 @@ antialiased;
 any
 anyPop
 anything
-anytime.
 anywhere
 app-workspace
 app.
 app.inert=false);
 app.inert=true);configureBandTuner(appConfig.activeCategory);syncSwPlayer();panel.querySelector(
 appConfig
+appConfig!==
 appConfig,artwork:getStationIdentityThumbnail,onPlay:playStationById,
 appConfig.activeCategory
 appConfig.appMode
@@ -5294,7 +5253,6 @@ arirang
 arrive
 arrives
 art
-art.
 artQuery:
 artUrl,
 arte
@@ -5401,8 +5359,6 @@ autopictureinpicture
 autoplay
 autoplay,
 autoplay;
-availability
-availability=document.getElementById(
 available
 avatar:()=
 avoid
@@ -5425,6 +5381,7 @@ b=el.querySelector(
 b=event.target.closest(
 b[0]-a[0]||b[1]-a[1]).slice(0,300).map(x=
 b[1]-a[1]).slice(0,catalogCategory===
+b[1].at-a[1].at).slice(0,16));saveAppConfig();}
 b[1].length-a[1].length);};
 back
 backBufferLength:
@@ -5841,7 +5798,6 @@ by=new
 c
 c&&typeof
 c.className
-c.getContext(
 c.group
 c.group)
 c.group.toLowerCase()
@@ -5877,7 +5833,7 @@ c.url===url);if(i
 c.url===url)||favorites.find(c=
 c.url===url)||recentHistory.find(c=
 c.verified);
-cache
+cache=appConfig.stationArtworkCache||{};if(cover.length
 cacheKey
 cached;
 cached=radioSearchTextCache.get(station);
@@ -5891,7 +5847,6 @@ calc(20px
 calc(5px
 calcutta
 call
-callback
 callbacks.
 calls
 can
@@ -5902,11 +5857,6 @@ cancel=()=
 candidate=terms.every(term
 cannot
 canplay
-canvas
-canvas.getContext(
-canvas.height
-canvas.toDataURL(
-canvas.width
 cap!)
 cap=t=
 captain
@@ -5952,7 +5902,6 @@ catVal;
 catalog
 catalog(
 catalog(next,scope=
-catalog-availability-select
 catalog-genre-select
 catalog-lang-select
 catalog-section
@@ -5979,6 +5928,7 @@ catalogScope
 catalogScope=view===
 catalogSources
 catalogue.
+catalogue:()=
 catch
 categories
 categories){const
@@ -6008,7 +5958,7 @@ ch&&typeof
 ch.artwork.length
 ch.artwork===
 ch.backupUrl
-ch.freqKhz
+ch.country||ch.subtitle,
 ch.group
 ch.group,
 ch.group===
@@ -6016,6 +5966,7 @@ ch.group===cat),cat)).join(
 ch.id
 ch.id!==activeStream.id)];return
 ch.id).join(
+ch.id,name:ch=
 ch.id===activeStream.id);
 ch.id===activeStream?.id);
 ch.id===found.id);
@@ -6024,8 +5975,10 @@ ch.id===stationId)||findStationById(stationId)))||activeStream;
 ch.id===streamObj.id);
 ch.isIndian))
 ch.isIndian||INDIAN_LANG_IDS.includes(ch.lang)),
+ch.kind===
 ch.lang
 ch.lang);
+ch.lang,
 ch.lang.toLowerCase()
 ch.lang===
 ch.languages||[])if(langs.has(l)){score+=3;break;}for(const
@@ -6034,6 +5987,7 @@ ch.logo.length
 ch.logo;
 ch.logo===
 ch.name,
+ch.name,context:ch=
 ch.name===
 ch.playCount
 ch.subtitle)}
@@ -6041,15 +5995,15 @@ ch.subtitle)})
 ch.subtitle;
 ch.tags||[])if(anchorTags.has(tag))score+=4;
 ch.tags||[])if(tags.has(t))score+=2;
-ch.title.split(
-ch.title.split(/\s+/).filter(Boolean).slice(0,2).map(word=
+ch.title,context:ch=
 ch.title;
 ch.url)),ranked=[];
 ch.url),favorites.map(ch=
-ch.url),hideUnavailableChannels,[...unavailableChannels]]);
+ch.url),window.SterlingStreamHealth?.revision||0]);
 ch.url).join(
 ch.url);
 ch.url,
+ch.url,name:ch=
 ch.url;
 ch.url===
 ch.url===data.value);if(ch){playStream(ch,0);clearSelectionSearch();view=currentTheme===
@@ -6074,7 +6028,7 @@ chandana
 change
 change.
 changed
-changed=false;
+changed:()=
 changes
 channel
 channel).
@@ -6227,6 +6181,7 @@ closeSheet();if(expanded)setExpanded(false);toggleSidebarDrawer(true);break;
 closeSheet();openSourceManagerModal();break;
 closeSheet();openStartupChannelModal();break;
 closeSheet();requestNativeBrowserPip();break;
+closeSheet();window.SterlingStreamHealth?.open();break;
 closeSheet();window.tvExtras?.open();break;
 closeSourceManagerModal()
 closeSourceManagerModal());
@@ -6330,7 +6285,6 @@ controls.
 controls.forEach(control=
 controls=[...(root.matches?.(
 controls=document.createElement(
-coordinates
 copied
 copyStreamShareLink()
 copyStreamShareLink();break;
@@ -6351,10 +6305,9 @@ counts=new
 cover
 cover;
 cover=getStationIdentityThumbnail(station);if(img.src!==cover){delete
-cover=getStationIdentityThumbnail({...streamObj,artwork:row.favicon});
+cover=getStationIdentityThumbnail({...streamObj,artwork:row.favicon.replace(/^http:/i,
 covered
 covers
-covers;
 create:()=
 create:openRadioSources,createLabel:
 create=nav.querySelector(
@@ -6362,24 +6315,6 @@ creation
 cricket
 critical
 cross
-ctx
-ctx.clearRect(0,0,c.width,c.height);
-ctx.createLinearGradient(0,
-ctx.fillRect(0,
-ctx.fillRect(44,
-ctx.fillRect(i*(c.width/32),c.height-h,c.width/32-2,h);
-ctx.fillStyle
-ctx.fillStyle=
-ctx.fillText((ch.subtitle
-ctx.fillText(heroFreq,
-ctx.fillText(line1,
-ctx.fillText(line2.slice(0,
-ctx.font
-ctx.globalAlpha=0.14;ctx.fillStyle=theme.accent;ctx.fillRect(0,0,600,600);ctx.globalAlpha=1;
-ctx.restore();
-ctx.save();ctx.globalAlpha=.28;ctx.strokeStyle=theme.accent;ctx.lineWidth=8;
-ctx.scale(384/600,384/600);
-ctx.textAlign
 cubic-bezier(0.22,
 cubic-bezier(0.32,
 cur
@@ -6468,12 +6403,13 @@ data.items.length)
 data.items.map((ep,
 data.value===
 data:
+data:image/svg+xml;charset=utf-8,
 data:image/svg+xml;utf8,
 data:image/svg+xml;utf8,${encodeURIComponent(svg)}
 data=await
 data=event.data;
-dataUrl
 dataUrl;
+dataUrl=
 datasaver
 dblclick
 dd
@@ -6668,7 +6604,6 @@ drawerLangBox
 drawerLangBox.innerHTML
 drawerName
 drawerName.textContent
-drawing
 drawn
 drop
 drop.classList.remove(
@@ -6818,8 +6753,6 @@ entry.isIntersecting&&!entry.target.hidden&&document.activeElement!==entry.targe
 entry.isIntersecting)&&renderedItems
 entry.title===
 entry===
-entry[0]===
-entry[1]===
 env(safe-area-inset-bottom,
 env(safe-area-inset-bottom,0px))!important;
 env(safe-area-inset-bottom,0px))!important;}
@@ -6934,7 +6867,6 @@ expensive
 experience
 experience,
 experiences.
-expireUnavailableChannels()
 explicit
 explore
 exportData:()=
@@ -6992,10 +6924,8 @@ fa-volume-xmark
 fa-xmark
 fadeInPreview
 failed
-failedAt=unavailableChannels.get(channel.url);
 fails!
 failure:
-failures
 fakt
 fallback
 fallback)
@@ -7013,7 +6943,6 @@ false,
 false;
 false;seen.add(k);return
 false;seen.add(station.streamUrl);return
-families
 far
 fashion
 fast
@@ -7080,7 +7009,7 @@ filter)
 filter:
 filter;
 filtered
-filtered=radioDirectoryUi?.update(snapshot,base)||radioDirectoryFiltered(base);
+filtered=radioDirectoryFiltered(radioDirectoryUi?.update(snapshot,base)||base);
 filteredChannels
 filteredChannels.length
 filteredChannels.length)
@@ -7354,10 +7283,6 @@ gold
 golf
 good
 grab;
-grad
-grad.addColorStop(0,
-grad.addColorStop(1,
-grad;
 gradient
 grayscale;
 green
@@ -7454,7 +7379,6 @@ h1
 h2
 h3
 h4
-h=Math.max(3,amp*c.height*.9);
 h=hashString(String(idStr||
 h=rows.findIndex(row=
 hadath
@@ -7499,7 +7423,6 @@ hasMatch=getRankedSearchMatches(searchInputEl.value).length
 hasNativeHls
 hasNativeHls(video)
 hasTerms=normalizeRadioSearch(query).trim().length
-hashString(cacheKey);
 hashString(name);
 hashString(str)
 have
@@ -7524,6 +7447,7 @@ headerIndBtn.classList.add(
 headerIndBtn.classList.remove(
 headers
 heading=document.createElement(
+health
 heart
 height
 height)
@@ -7539,7 +7463,6 @@ height=Number(handle.getAttribute(
 help,
 here
 here.
-heroFreq
 hidden
 hidden,
 hidden.
@@ -7548,9 +7471,6 @@ hidden=anchor
 hide
 hide;
 hideScrubHover()
-hideUnavailableChannels=false;
-hideUnavailableChannels=saved.hideUnavailable===true;
-hideUnavailableChannels=value===
 hideWhenPlayable
 hideWhenPlayable();
 hideWhenPlayable,
@@ -7605,7 +7525,6 @@ host
 hostAcknowledged
 hosted=data.hostHeader===true;hydrated=true;document.documentElement.classList.toggle(
 hosted});
-hours.
 hover)
 hover-preview-checkbox
 hover:bg-[#181818]
@@ -7853,7 +7772,6 @@ if(!cached
 if(!candidate)continue;
 if(!catalogItems.includes(station)&&activeStream!==station&&appConfig.activeCategory!==
 if(!catalogItems.length)
-if(!channel
 if(!collections){collections=document.createElement(
 if(!cover.startsWith(
 if(!data.results?.length)return;
@@ -7929,7 +7847,6 @@ if(Array.isArray(data.sources)&&data.sources.length){iptvSources=data.sources.fi
 if(Array.isArray(data.sources)){appConfig.catalogSources=window.SterlingRadioCatalog.normalizeSources(data.sources);appConfig.catalogSourcesVersion=window.SterlingRadioPresets?.version||1;count+=appConfig.catalogSources.length;saveAppConfig();initRadioDirectory();}
 if(Array.isArray(fallback))return
 if(Array.isArray(parsed)&&parsed.length
-if(Array.isArray(saved.failedChannels))for(const
 if(BAND_CATEGORIES.includes(cat))return
 if(Boolean(value)===wasFloating)return;
 if(Date.now()
@@ -7965,7 +7882,7 @@ if(catalogScope===
 if(ch){if(shelfPool?.length){playbackQueue=[...shelfPool];playQueuedChannel(ch);}else
 if(ch.id===anchor.id)continue;
 if(ch.url===seed?.url||!isChannelVisible(ch))continue;
-if(changed)window.dispatchEvent(new
+if(channel&&navigator.onLine!==false)window.SterlingStreamHealth?.report(channel,false);
 if(clean.lastStationSnapshot&&!station(clean.lastStationSnapshot))delete
 if(code===
 if(compactQuery.length
@@ -8018,7 +7935,6 @@ if(isPlaying&&activeStream?.somaId)updateActivePlayerSongArtwork(activeStream);
 if(key!==nextKey){nextKey=key;document.getElementById(
 if(key===
 if(key===tvRowsKey)return;tvRowsKey=key;tvRows.render(buildTvRows(pool));
-if(keys.length
 if(kind===
 if(lastHomeCatalog===allChannels&&key===lastHomeKey)return;
 if(lastLandscape!==(innerWidth
@@ -8072,6 +7988,7 @@ if(revision!==podcastRevision)return;
 if(revision===playbackRevision&&activeStream===streamObj){
 if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=radioMoreLike(activeStream);rnpShown=0;
 if(ruler){const
+if(saved&&Date.now()-saved.at
 if(saved.background===
 if(savedStation){activeStream=savedStation;syncPlayerUI(getStationIdentityThumbnail(savedStation));}
 if(score
@@ -8093,8 +8010,6 @@ if(start+radioQueueCount
 if(station.artwork===img.src)delete
 if(stationArtworkChecked.size
 if(stationArtworkQueue.length)setTimeout(pumpStationArtworkQueue,120);
-if(style===0){for(let
-if(style===1){for(let
 if(surface){
 if(target
 if(te&&!document.getElementById(prefix+
@@ -8155,7 +8070,6 @@ in
 in,
 in-flow
 in-pane
-including
 indPool
 indPool.filter(c
 indPool;
@@ -8195,6 +8109,7 @@ initWebAudioEqualizer();
 initial
 initial-scale=1,
 initials
+initials=String(ch.title||
 initials=ch.name.split(/\s+/).slice(0,2).map(w=
 inline
 inline-block
@@ -8240,7 +8155,6 @@ interpolated
 interrupted
 into
 invalidates
-inventing
 iptv-sources-list
 iptvSources
 iptvSources.filter(s
@@ -8400,7 +8314,7 @@ keyboard
 keyboard.
 keydown
 keys
-keys=Object.keys(stationBadgeCache);
+keys=Object.keys(stationBadgeCache);if(keys.length
 keys={all:[
 keystroke
 keystroke.
@@ -8484,8 +8398,6 @@ lastArtworkTrackKey=trackKey;lastArtworkTrackCheck=Date.now();
 lastCatalogRenderActive===(activeChannel?.url||
 lastCatalogRenderTheme=
 lastCatalogRenderTheme=currentTheme;lastCatalogRenderActive=activeChannel?.url||
-lastFrame
-lastFrame=time;p+=0.18;
 lastFullscreenGestureAt
 lastHomeCatalog=allChannels;lastHomeKey=key;
 lastHomeCatalog=null,lastHomeKey=
@@ -8523,7 +8435,6 @@ left:auto;width:calc(50%
 left:clamp(12px,4vw,24px);right:clamp(12px,4vw,24px);
 leftCol
 leftCol.classList.toggle(
-legacy
 let
 letter
 letter-spacing:
@@ -8582,8 +8493,6 @@ line.lastIndexOf(
 line.match(/group-title=
 line.match(/tvg-logo=
 line.slice(comma
-line1
-line2
 line;
 linear-gradient(180deg,
 linearGradient
@@ -8674,7 +8583,6 @@ longer
 longwave
 longwave:
 lookups
-loop(time)
 loops
 lostpointercapture
 lounge
@@ -8857,7 +8765,6 @@ mediaone
 mediumwave
 mediumwave:
 melody
-memory
 memory.set(key,text);
 memory.set(key,values[key]);
 memory=new
@@ -9045,12 +8952,10 @@ navigator.clipboard?.writeText(
 navigator.maxTouchPoints
 navigator.mediaSession.metadata
 navigator.mediaSession.setActionHandler(
-navigator.onLine===false)return;
 navigator.share({title:activeStream.title,text});return;}await
 navigator.vibrate(ms);
 nbc
 ndtv
-near
 nearBottom
 nearRight
 nearRight)
@@ -9118,7 +9023,6 @@ not.
 nothing.
 now
 now-playing
-now.
 now.addEventListener(
 now.getBoundingClientRect().top+62);document.body.style.setProperty(
 now.has(station.streamUrl)),have=new
@@ -9146,14 +9050,12 @@ object-cover
 object-fit:
 observeArtwork(document);
 observeArtwork=root=
-occupying
 odia
 of
 off
 off,
 off-screen
 off.
-offline
 offset=
 offset=0;
 offset=radioGridRendered,next=catalogItems.slice(offset,60);spCards.insertAdjacentHTML(
@@ -9212,7 +9114,6 @@ onmousemove=
 opacity
 opacity-0
 opacity-100
-opacity-75
 opacity-90
 opacity:
 opacity:.85
@@ -9376,7 +9277,6 @@ page.
 page;
 pagehide
 pages
-paint
 paint;
 painted
 paints
@@ -9419,6 +9319,7 @@ passive:
 path
 path.
 path;
+path=/^[a-f0-9-]{36}$/i.test(uuid)?
 pattern
 pattern=hue%3===0?
 pause
@@ -9660,7 +9561,7 @@ pool.length?pool:SHORTWAVE_AM_STATIONS.filter(s=
 pool.map(ch
 pool:()=
 pool;
-pool=MASTER_POOL,byPop=(a,b)=
+pool=MASTER_POOL.filter(station=
 pool=MASTER_POOL.some(s=
 pool=allChannels;
 pool=bandStations().filter(s=
@@ -9758,7 +9659,6 @@ previous
 previoustrack
 prime
 prime9
-printed
 pro-slider
 profile;
 programme
@@ -9935,7 +9835,7 @@ radioCatalog=null,radioDirectoryUi=null,radioDirectorySnapshot=null,radioRefresh
 radioCatalog=window.SterlingRadioCatalog.create({seeds:CURATED_RADIO_POOL,sources:appConfig.catalogSources,onUpdate:snapshot=
 radioCatalogObserver=typeof
 radioDirectoryBase(cat=appConfig.activeCategory)
-radioDirectoryFiltered(pool){return
+radioDirectoryFiltered(pool){pool=pool.filter(station=
 radioDirectoryIndexed=new
 radioDirectorySnapshot=snapshot;radioHomeKey=
 radioDirectoryUi=window.SterlingRadioDirectory.mount({catalog:radioCatalog,getConfig:()=
@@ -10021,7 +9921,6 @@ rank
 ranked.length&&ranked[index].score
 ranked.map(item=
 ranked=[];
-rasterization,
 rather
 ratio
 ratio.toFixed(5));
@@ -10101,11 +10000,9 @@ red
 redraw
 redrawing.
 redraws
-reduces
 referrer
 referrerpolicy=
 refresh
-refresh.
 refreshNowPlayingArtwork()
 refreshNowPlayingArtwork();
 refreshRadioDirectory();requestAnimationFrame(()=
@@ -10139,7 +10036,6 @@ reliability
 reliable
 religious
 reload
-remain
 remaining
 remaining)
 remaining);
@@ -10237,8 +10133,6 @@ request,
 request.
 requestAnimationFrame(()
 requestAnimationFrame(()=
-requestAnimationFrame(loop),90);
-requestAnimationFrame(loop);
 requestId)
 requestId,
 requestId===
@@ -10291,10 +10185,8 @@ restoreTvPlace(place){
 restoreUi()
 restoreUi();schedule();return;
 restored
-restored.
 restoring
 result
-result.
 results
 results.
 resumeOnNextGesture()
@@ -10304,16 +10196,14 @@ retain
 retains
 retro
 retry
-retry-unavailable
 retry=document.createElement(
-retryUnavailableChannelsNow()
-retryUnavailableChannelsNow();closeSheet();break;
 return
 return.
 return;
 returns
 revealControls(){if(!hud)return;hud.classList.remove(
 reverse
+review
 revision=++playbackRevision;
 revision=++podcastRevision;podcastAbort?.abort();const
 revision=++searchRevision;
@@ -10334,12 +10224,9 @@ rgba(255,255,255,.12);
 rgba(255,255,255,0.04)
 rgba(255,255,255,0.07)
 rgba(255,255,255,0.08)
-rgba(255,255,255,0.10)
 rgba(255,255,255,0.15)
 rgba(255,255,255,0.28)
 rgba(255,255,255,0.5)
-rgba(255,255,255,0.58)
-rgba(255,255,255,0.85)
 rgba(29,
 rgba(33,
 rgba(var(--ambient-rgb),
@@ -10532,12 +10419,13 @@ saved
 saved!==
 saved,
 saved.category===
-saved.failedChannels.slice(-80)){if(Array.isArray(entry)&&typeof
 saved.language===
 saved.query===
+saved.url;
 saved.volume===
 saved=JSON.parse(uiStorage().getItem(
 saved=favorites.some(c=
+saved=typeof
 savedId=appConfig.bootBehavior===
 savedSources
 savedSources.push({
@@ -10550,7 +10438,6 @@ scale(1);
 scale(1.035)
 scaleY(0.25);
 scaleY(1);
-scaling
 schedule
 schedule()
 schedule();
@@ -10668,7 +10555,7 @@ seen.add(ch.url);items.push(ch);if(items.length===8)break;
 seen.add(it.streamUrl);
 seen.add(s.url_resolved);
 seen.add(station.id);
-seen.has(station.id))continue;
+seen.has(station.id)||window.SterlingStreamHealth?.isAvailable(station)===false)continue;
 seen=new
 seenMasterIds
 seenMasterIds.add(ch.id);
@@ -10714,8 +10601,6 @@ setAudioVolume(this.value);
 setAudioVolume(v)
 setBootBehavior(
 setBootBehavior(mode)
-setChannelAvailabilityFilter(this.value)
-setChannelAvailabilityFilter(value)
 setCurrentPlayingAsStartup()
 setExpanded(false);break;
 setExpanded(true);break;
@@ -10726,7 +10611,6 @@ setHlsQualityLevel(${idx})
 setHlsQualityLevel(-1)
 setHlsQualityLevel(levelIdx)
 setInterval(()
-setInterval(expireUnavailableChannels,60000);
 setInterval(tryResumeBackgroundAudio,3500);
 setInterval(updateClosedCaptionText,
 setItem(key,
@@ -10914,7 +10798,6 @@ sit
 sit,
 sits
 six
-size.
 size:
 sizes:
 skip
@@ -11130,7 +11013,6 @@ sp-recents-carousel
 sp-recents-section
 sp-search-desktop
 sp-search-mobile
-sp-spectrum
 sp-suggested-carousel
 sp-suggested-heading
 sp-suggested-section
@@ -11346,9 +11228,9 @@ stationArtworkPending=new
 stationArtworkQueue.push(station);
 stationArtworkQueue=[];
 stationBadgeCache
-stationBadgeCache[cacheKey]
 stationBadgeCache[cacheKey];
-stationBadgeCache[keys[0]];
+stationBadgeCache[cacheKey]=dataUrl;const
+stationBadgeCache[keys[0]];return
 stationEmblem
 stationId;
 stationId=img.dataset.radioStation||img.closest(
@@ -11383,8 +11265,8 @@ stepping,
 sterling-artwork-update
 sterling-media-sleep
 sterling-radio-mobile-recovery
-sterling-tv-availability
 sterling-tv-dynamic-background
+sterling-tv-health
 sterling-tv-playback-intent
 sterling.radio.ack
 sterling.radio.command
@@ -11462,7 +11344,6 @@ style
 style)
 style;}
 style=
-style=h%3;
 stylesheet
 sub
 subBtn
@@ -11474,7 +11355,6 @@ subText
 subscribed
 subtitle-settings-popover
 subtitle:
-sufficient
 suffix)?.setAttribute(
 suffix])
 suggest
@@ -11758,8 +11638,6 @@ theme);
 theme-${theme}
 theme-color
 theme-spotify
-theme.bgBot);
-theme.bgTop);
 theme;
 themes
 then
@@ -11771,7 +11649,6 @@ this,
 this.
 this.blur();
 those
-thread
 through
 throw
 thumbBox
@@ -11786,7 +11663,6 @@ tile=(key,title,subtitle,list,open,badge)=
 tiles
 tiles,
 time
-time-lastFrame
 time.
 timeline,
 timeout=setTimeout(()=
@@ -12094,15 +11970,13 @@ typing;
 typo,
 typographic
 typos
+u.host+u.pathname+u.search;}catch{return
+u=new
 udaya
 ui-monospace,
 uiStorage=()=
 unavailable
 unavailable.
-unavailableChannels)if(Date.now()-time
-unavailableChannels.clear();
-unavailableChannels.set(channel.url,Date.now());
-unavailableChannels=new
 unbounded;
 unchanged
 unchanged=lastCatalogRenderTheme===currentTheme
@@ -12210,6 +12084,7 @@ userPaused
 userPaused=true;
 uses
 using
+uuid=String(streamObj.id||
 v
 v.pause();
 v.play().catch(()
@@ -12352,8 +12227,6 @@ visible=computeFilteredCatalogPool();
 visible=radioGridRows;
 visit
 visit:
-visual
-visualizer
 vocal
 vocal:
 voice
@@ -12363,9 +12236,6 @@ volume
 volume:
 volumechange
 vtv
-w
-w).trim().length
-w).trim();
 w-1.5
 w-10
 w-11
@@ -12449,7 +12319,6 @@ while
 while(i
 while(position
 while(stationArtworkInflight
-while(unavailableChannels.size
 white
 white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 white-space:nowrap;flex-shrink:0;
@@ -12505,10 +12374,14 @@ window.SterlingRadioPresets?.groupLabel?.(f.group)||cap(f.group);
 window.SterlingSheetSwipe?.register(
 window.SterlingSpotifyShell.pullToRefresh?.(document.querySelector(
 window.SterlingSpotifyShell?.pullToRefresh?.(document.getElementById(
+window.SterlingStreamHealth.attach({kind:
+window.SterlingStreamHealth?.isAvailable(channel)!==false;
+window.SterlingStreamHealth?.isAvailable(station)!==false),byPop=(a,b)=
+window.SterlingStreamHealth?.isAvailable(station)!==false);return
+window.SterlingStreamHealth?.report(activeStream,false);
 window.__toastTimer
 window.addEventListener(
 window.clearInterval(readyRetry);
-window.dispatchEvent(new
 window.innerHeight
 window.innerWidth
 window.localStorage;
@@ -12527,8 +12400,6 @@ window.webkitAudioContext;
 with
 without
 word[0]).join(
-words
-words)
 work
 workers.
 works
@@ -12719,7 +12590,6 @@ zoom.
 {contain:layout
 {content:
 {counts.set(key,(counts.get(key)||0)+1);const
-{ctx.translate(380,190);ctx.rotate(-.4);ctx.fillStyle=theme.accent;ctx.fillRect(-95,-95,230,230);}
 {display:block;color:#aaa;font-size:11px;margin-top:4px;}
 {display:block;padding:14px
 {display:block;}.tm-queue-current
@@ -12752,15 +12622,15 @@ zoom.
 {height:var(--tm-sheet-height,72dvh);max-height:95dvh;overscroll-behavior:contain;}
 {id:
 {id:s.id,title:s.title,subtitle:s.subtitle,art:getStationIdentityThumbnail(s),type:
-{if(!document.hidden)expireUnavailableChannels();});
 {if(!document.hidden)pumpStationArtworkQueue();});
 {if(!event.persisted)radioCatalog.pause();});
 {if(!hud.querySelector(
 {if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
 {if(!radioAutoLoadArmed||radioAppendPending||!entries.some(entry=
 {if([
-{if(activeChannel&&unavailableChannels.delete(activeChannel.url))window.dispatchEvent(new
+{if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});[
 {if(activeChannel){rejectedArtwork.add(event.target.src);event.target.src=artwork({...activeChannel,logo:
+{if(activeStream?.kind===
 {if(control.dataset.radioClick
 {if(drag&&name===
 {if(drag)resize((drag.height+drag.y-e.clientY)/innerHeight*100);});
@@ -12809,6 +12679,7 @@ zoom.
 {position:fixed;top:0;left:50%;transform:translate(-50%,-70px);z-index:124;padding:10px
 {radioAppendPending=false;if(view===radioGridView)appendRadioCatalogBatch();});},{rootMargin:
 {radioAutoLoadArmed=true;},{passive:true});
+{radioHomeKey=
 {radioPlayerNav=null;closeMobileSheet();})||null;}
 {radioQueueCount+=100;renderYtmDrawerList();};box.append(more);}
 {radioRefreshAt=performance.now();refreshRadioDirectory(radioDirectorySnapshot);},2500-(now-radioRefreshAt));
@@ -12843,6 +12714,7 @@ zoom.
 {toggleLikeCurrent();showToast?.(likedStations.some(s=
 {touch-action:manipulation;}
 {transition-property:transform,opacity,background-color,border-color;transition-duration:.16s;}
+{try{const
 {view,list:tvListView,scope:catalogScope,category:catalogCategory,language:catalogLanguage,query:searchInputEl.value,shell:shellPage,scroll:document.getElementById(
 {visibility:hidden;}
 {visibility:visible;}
@@ -12854,6 +12726,7 @@ zoom.
 {width:64px;height:24px;margin:0
 {width:clamp(30px,8vw,40px);flex:0
 {width:clamp(48px,9dvh,68px);
+{window.dispatchEvent(new
 {window.parent.postMessage({type:
 {x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
 {}

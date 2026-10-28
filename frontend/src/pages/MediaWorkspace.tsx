@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useCallback, useState, useLayoutEffect } from 'react';
+import { useCallback, useState, useLayoutEffect, useEffect } from 'react';
 import { TvWorkspace } from '../components/tv/TvWorkspace';
 import { RadioWorkspace } from '../components/radio/RadioWorkspace';
 import { MediaHeaderControls, type MediaTheme } from '../components/media/MediaHeaderControls';
@@ -37,6 +37,13 @@ export default function MediaWorkspace({ feature }: { feature: 'tv' | 'radio' })
     };
   }, [feature]);
   const command = (action: string, value?: string) => window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`, { detail: { action, value } }));
+  useEffect(()=>{const onKey=(event:KeyboardEvent)=>{
+    const target=event.target as Element;if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||target.closest?.('input,textarea,select,[contenteditable=true],dialog[open],[role=dialog]'))return;
+    const key=event.key.toLowerCase();if(key===' '&&target.closest?.('button,a,[role=button]'))return;
+    if(!['k',' ','f','m','j','l','arrowleft','arrowright','arrowup','arrowdown','home','end','<','>',',','.','c','t','i','/','0','1','2','3','4','5','6','7','8','9'].includes(key)&&!(['n','p'].includes(key)&&event.shiftKey))return;
+    event.preventDefault();if(key==='f'){const frame=document.querySelector<HTMLIFrameElement>('.workspace-media iframe');if(document.fullscreenElement)void document.exitFullscreen();else void frame?.requestFullscreen?.();return;}
+    window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`,{detail:{action:'shortcut',value:(event.shiftKey&&['n','p'].includes(key)?'shift+':'')+key}}));
+  };document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);},[feature]);
   return <main className="workspace-media" aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
     {toolbar && createPortal(
       <MediaHeaderControls kind={feature} theme={state.theme} query={state.query} onTheme={value => command('theme', value)} onQuery={value => command('search', value)} onFeatures={() => command('more')} settingsInAccountMenu={!!menuHost} />,

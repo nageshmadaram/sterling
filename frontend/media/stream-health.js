@@ -12,19 +12,21 @@
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
  function catalogue(){
   const items=config.catalogue()||[],groups=new Map();entries=new Map();
-  for(const station of items){const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&url.length<=4096)urls.add(url);}catch{}}entries.set(k,{key:k,name:title.slice(0,240),group});}
+  for(const station of items){const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}entries.set(k,{key:k,name:title.slice(0,240),group});}
   const out=[];let digest=2166136261;
-  for(const entry of entries.values()){const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
+  for(const entry of entries.values()){const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}render();}
  async function synchronize(force=false){
   if(busy||!config||(!force&&Date.now()-lastSync<120000))return;busy=true;
   try{
-   const data=catalogue();if(!data.stations.length)return;
+   const data=catalogue();
    const status=await request('list');accept(status);
    if(status.digest!==data.digest){
-    for(let start=0;start<data.stations.length;start+=100){await request('sync',{stations:data.stations.slice(start,start+100),digest:data.digest});await new Promise(resolve=>setTimeout(resolve,100));}
+    let batch=[],bytes=0;
+    const flush=async()=>{if(!batch.length)return;await request('sync',{stations:batch,digest:data.digest});batch=[];bytes=0;await new Promise(resolve=>setTimeout(resolve,100));};
+    for(const station of data.stations){const size=new TextEncoder().encode(JSON.stringify(station)).length;if(batch.length>=100||bytes+size>440000)await flush();batch.push(station);bytes+=size;}await flush();
     await request('sync',{stations:[],digest:data.digest,complete:true});accept(await request('list'));
    }
    lastSync=Date.now();note('Checks run gradually, every 30 days. All known sources are tried.');

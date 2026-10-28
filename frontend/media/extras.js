@@ -20,6 +20,7 @@
   // ── Panel ───────────────────────────────────────────────────────────────
   const dialog=el('dialog','mx-dialog');dialog.setAttribute('aria-label',`${a.kind==='tv'?'TV':'Radio'} extras`);
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras">✕</button></header>
+  <section><button type="button" data-mx-health class="mx-secondary">Stream health · Needs review</button></section>
   <section data-mx-part="settings" hidden><h3>Settings</h3><div class="mx-settings"></div></section>
   <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random ${noun} from this list</small></span></button></section>
   <section data-mx-part="sleep" hidden><h3>Sleep timer</h3><p class="mx-note">${a.kind==='tv'?'Video':'Sound'} fades out over the last 30 seconds, then stops.</p><div class="mx-chips" data-mx-sleep></div><p class="mx-status" data-mx-sleep-status role="status"></p></section>
@@ -31,6 +32,7 @@
   <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
+  $('[data-mx-health]').onclick=()=>{dialog.close();window.SterlingStreamHealth?.open();};
   for(const part of ['sleep','alarm','stats'])$(`[data-mx-part="${part}"]`).hidden=!f[part];
   // App settings that used to sit on every page (sources, equalizer, startup) live here.
   if(a.settings?.length){$('[data-mx-part="settings"]').hidden=false;$('.mx-settings').replaceChildren(...a.settings.map(([label,detail,run])=>{const b=el('button','mx-setting');b.type='button';b.append(el('span','',label),el('small','',detail));b.addEventListener('click',()=>{close();run();});return b;}));}
@@ -113,14 +115,14 @@
   });
 
   // ── Keyboard ────────────────────────────────────────────────────────────
-  const own=[['Space / K','Play or pause',()=>a.toggle()],['N','Next '+noun,()=>a.next?.()],['B','Previous '+noun,()=>a.prev?.()],['R','Surprise me',surprise],['L','Like or save',()=>a.like?.()],['S','Sleep timer',()=>open('sleep')],['?','Extras and shortcuts',()=>open('keys')]];
+  const own=[['Space / K','Play or pause',()=>a.toggle()],['N','Next '+noun,()=>a.next?.()],['B','Previous '+noun,()=>a.prev?.()],['R','Surprise me',surprise],['V','Like or save',()=>a.like?.()],['S','Sleep timer',()=>open('sleep')],['?','Extras and shortcuts',()=>open('keys')]];
   if(a.mute)own.push(['M','Mute',()=>a.mute()]);if(a.focusSearch)own.push(['/','Search',()=>a.focusSearch()]);
   const handled=new Set((a.handledKeys||[]).map(k=>k.toLowerCase()));
   document.addEventListener('keydown',e=>{
    if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||typing(e.target)||dialog.open)return;
    const key=e.key===' '?' ':e.key.toLowerCase();if(handled.has(key))return;
    if((key===' '||key==='k')&&e.target.closest?.('button,[role="button"],a,summary'))return;
-   const run={' ':own[0][2],k:own[0][2],n:own[1][2],b:own[2][2],r:own[3][2],l:own[4][2],s:f.sleep?own[5][2]:null,'?':own[6][2],m:a.mute,'/':a.focusSearch}[key];
+   const run={' ':own[0][2],k:own[0][2],n:own[1][2],b:own[2][2],r:own[3][2],v:own[4][2],s:f.sleep?own[5][2]:null,'?':own[6][2],m:a.mute,'/':a.focusSearch}[key];
    if(!run)return;e.preventDefault();run();
   });
 
@@ -145,7 +147,8 @@
    $('[data-mx-alarm-status]').textContent=saved.alarm.id?(saved.alarm.on?`${saved.alarm.title} · next ${nextAlarm().toLocaleString([], {weekday:'short',hour:'2-digit',minute:'2-digit'})}`:`${saved.alarm.title} · off`):`Choose a ${noun}: play one, then tap below.`;
    if(f.stats)renderStats();
    const keys=$('[data-mx-keys]');keys.replaceChildren();
-   for(const [k,label] of [...own.filter(([k])=>k!=='S'||f.sleep).map(([k,l])=>[k,l]),...(a.extraShortcuts||[])].filter(([k])=>!handled.has(k.toLowerCase())||(a.extraShortcuts||[]).some(([x])=>x===k))){keys.append(el('dt','',k),el('dd','',label));}
+   const playbackKeys=[['F','Full screen'],['Shift + N / P','Next / previous '+noun],['J / L','Back / forward 10 seconds when seekable'],['← / →','Back / forward 5 seconds when seekable'],['↑ / ↓','Volume'],['0–9','Jump within recorded media'],['< / >','Playback speed for recorded media']];
+   for(const [k,label] of [...playbackKeys,...own.filter(([k])=>k!=='S'||f.sleep).map(([k,l])=>[k,l]),...(a.extraShortcuts||[])].filter(([k])=>!handled.has(k.toLowerCase())||(a.extraShortcuts||[]).some(([x])=>x===k))){keys.append(el('dt','',k),el('dd','',label));}
   }
   $('[data-mx-alarm-time]').addEventListener('change',e=>{saved.alarm.time=e.target.value||'07:00';saved.alarm.fired='';persist();render();});
   $('[data-mx-alarm-on]').addEventListener('change',e=>{saved.alarm.on=e.target.checked;if(saved.alarm.on&&!saved.alarm.id){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;}}persist();render();});

@@ -172,3 +172,8 @@ html[data-color-scheme=light] body #video-surface-card #custom-video-hud :is(but
 html[data-color-scheme=light] body :is(.rnp-more,.tm-now-more){background:#e8eef4!important;color:#152130!important;border-color:#d4dee7!important;}
 html[data-color-scheme=light] body .media-scroll-strip>div{background:#f8fafc;color:#152130;box-shadow:0 1px 0 #ccd5df;}
 html[data-color-scheme=light] body :is(.radio-play-glyph,.tm-big-play svg){color:inherit;}
+
+/* Match the home-canvas selector, including its search state, and switch instantly to avoid dark-to-light interpolation beneath
+   already-dark text when the host changes appearance. */
+html[data-color-scheme=light]:not(.radio-searching) body.mode-spotify #spotify-app main.sp-canvas-bg,
+html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app main.sp-canvas-bg{background:#f7f9fc!important;background-image:none!important;color:#151b26!important;transition:none!important;}

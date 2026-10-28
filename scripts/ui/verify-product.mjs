@@ -33,7 +33,7 @@ async function menu(page){await page.getByRole('button',{name:'Menu',exact:true}
 try{
   for(const width of (process.env.UI_WIDTHS||'390,1440').split(',').map(Number)){
     const context=await contextFor('sterling',width),page=await context.newPage();
-    await page.goto(base+'/kite');await page.getByRole('button',{name:'Menu',exact:true}).waitFor({timeout:45000});
+    await page.goto(base+'/kite');await page.locator('[data-testid=kite-workspace]').waitFor({timeout:45000});await page.getByRole('button',{name:'Menu',exact:true}).waitFor({timeout:45000});
     for(const theme of ['light','dark']){
       await menu(page);await page.getByRole('button',{name:theme==='light'?'☀ Light':'☾ Dark',exact:true}).click();
       const pages=await page.getByRole('navigation',{name:'Workspace pages'}).getByRole('button').allTextContents();await page.getByRole('button',{name:'Close menu'}).click();

@@ -19,7 +19,7 @@
   if(key==='c'&&tv&&typeof toggleClosedCaptions==='function'){toggleClosedCaptions();return true;}
   if(key==='t'&&tv&&typeof toggleTheatreMode==='function'){toggleTheatreMode();return true;}
   if(key==='i'&&tv){if(typeof requestNativeBrowserPip==='function')void requestNativeBrowserPip();return true;}
-  if(key==='/'){parent.postMessage({type:tv?'sterling.tv.focus-search':'sterling.radio.focus-search'},'*');return true;}
+  if(key==='/'){if(parent===window)return false;parent.postMessage({type:tv?'sterling.tv.focus-search':'sterling.radio.focus-search'},'*');return true;}
   return false;
  }
  document.addEventListener('keydown',event=>{if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||typing(event.target))return;const key=event.key.toLowerCase();if(key===' '&&event.target.closest?.('button,[role=button],a'))return;if(run(key,event.shiftKey)){event.preventDefault();event.stopImmediatePropagation();}},true);

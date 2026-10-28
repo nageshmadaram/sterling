@@ -19,7 +19,7 @@ export function AccountMenu({children,mediaKind}:{children?:ReactNode;mediaKind?
   return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" onClick={()=>{
       dialog.current?.showModal();
       if (mediaKind) window.dispatchEvent(new Event('sterling-media-menu-open'));
-    }}>☰</button>
+    }}>{profile.data?.photo?<img alt="" src={profile.data.photo}/>:<span aria-hidden="true">{(profile.data?.display_name||profile.data?.username||'S').slice(0,1).toUpperCase()}</span>}</button>
     <dialog ref={dialog} className="account-menu" aria-label="Account and navigation" onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <div className="account-menu-content"><header><button className="account-identity" onClick={()=>action('sterling-open-profile')}>
         {profile.data?.photo?<img alt="" src={profile.data.photo}/>:<span className="account-avatar">{(profile.data?.display_name||profile.data?.username||'S').slice(0,2).toUpperCase()}</span>}

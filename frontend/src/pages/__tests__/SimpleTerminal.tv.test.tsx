@@ -226,12 +226,12 @@ describe('live-account notification and session visibility', () => {
     render(<SimpleTerminal />);
     expect(screen.getByRole('tabpanel', {name: 'KITE workspace'})).toBeVisible();
     expect(screen.queryByRole('tabpanel', {name: /TV workspace|Radio workspace/})).toBeNull();
-    expect(screen.getByTestId('global-kite-session')).toBeVisible();
+    expect(screen.queryByTestId('global-kite-session')).toBeNull();
     expect(useViewStore.getState().view).toBe('live');
   });
-  it('shows the session notice in live KITE independently of sidebar visibility', () => {
+  it('keeps the removed header session badge absent in every workspace', () => {
     render(<SimpleTerminal />);
-    expect(screen.getByTestId('global-kite-session')).toBeVisible();
+    expect(screen.queryByTestId('global-kite-session')).toBeNull();
     fireEvent.click(screen.getByTestId('spectrum-cycle-switch'));
     expect(screen.queryByTestId('global-kite-session')).toBeNull();
   });

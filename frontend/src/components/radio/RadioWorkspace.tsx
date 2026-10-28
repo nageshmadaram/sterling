@@ -1,3 +1,4 @@
+import {handleMediaHealth} from '../media/mediaHealthBridge';
 import { useTheme } from '../../store/useStore';
 import { useProtectedMediaDocument } from '../../hooks/useProtectedMediaDocument';
 import { readMediaCommand, readMediaSuggestionResponse, type MediaCommand } from '../media/mediaBridge';
@@ -63,6 +64,7 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
     const onMessage = (event:MessageEvent) => {
       const frame = frameRef.current;
       if (!frame || event.source !== frame.contentWindow || event.origin !== 'null') return;
+      if(handleMediaHealth('radio',event.data,frame.contentWindow!))return;
       const message = event.data;
       if (!message || typeof message !== 'object') return;
       if (message.type === READY) {

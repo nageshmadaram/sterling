@@ -142,8 +142,8 @@ export const api = {
   // navigation) — a normal fetch is cancelled by the unload and the body never
   // leaves. Used by the chart-state unload flush. Routing it through the same
   // request() keeps the URL and headers identical to a regular save.
-  post: <T>(path: string, body?: unknown, opts?: { keepalive?: boolean }) =>
-    request<T>(path, { method: 'POST', ...json(body), ...(opts?.keepalive ? { keepalive: true } : {}) }),
+  post: <T>(path: string, body?: unknown, opts?: { keepalive?: boolean; signal?: AbortSignal }) =>
+    request<T>(path, { method: 'POST', ...json(body), ...(opts?.signal ? {signal:opts.signal} : {}), ...(opts?.keepalive ? { keepalive: true } : {}) }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: 'PUT', ...json(body) }),
   patch: <T>(path: string, body?: unknown) =>

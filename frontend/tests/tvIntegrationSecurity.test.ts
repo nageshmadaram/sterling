@@ -20,7 +20,7 @@ describe('Sterling TV static integration safety', () => {
     expect(page).toContain('aria-label="Close page and return to configured home"');
     expect(page).toContain('onClick={goHome}');
     expect(page).toContain("useKiteSettings.getState().defaultSection || 'dashboard'");
-    expect(page).toContain('id="kite-session-status"');
+    expect(page).not.toContain('id="kite-session-status"');
     expect(page).toContain('id="sterling-mobile-header-actions"');
     expect(spectrumSpacingCss).not.toContain('.workspace-market-strip:not([data-page="dashboard"]) { display:none; }');
     expect(spectrumSpacingCss).not.toContain('.mobile-pane-host .kite-ticker-strip { display:none; }');

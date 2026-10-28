@@ -118,3 +118,31 @@ async def test_redirect_cannot_reach_private_service():
 async def test_probe_distinguishes_media_absence_and_inconclusive_errors(status,mime,body,expected):
     session=Session({'https://example.com/stream':Response(status,mime,body)})
     assert await health.probe_source(session,'https://example.com/stream') is expected
+
+def test_completed_catalogue_removes_absent_sources_from_active_checks(store):
+    store.sync('a','radio',[item('a'),item('b')],digest='one',complete=True)
+    store.update('a','radio','b','review')
+    store.sync('a','radio',[item('a')],digest='two',complete=True)
+    assert store.listing('a','radio')['total']==1
+    assert store.listing('a','radio')['review']==[]
+    store.sync('a','radio',[item('a'),item('b')],digest='three',complete=True)
+    assert store.listing('a','radio')['review'][0]['key']=='b'
+
+def test_quota_failure_rolls_back_whole_batch(store,monkeypatch):
+    monkeypatch.setattr(store,'MAX_CATALOGUE_BYTES',100)
+    with pytest.raises(ValueError,match='storage limit'):
+        store.sync('a','radio',[item('one'),item('two')])
+    assert store.listing('a','radio')['total']==0
+
+@pytest.mark.asyncio
+async def test_master_playlist_tries_healthy_alternative_after_broken_variant():
+    manifest=Response(200,'application/vnd.apple.mpegurl',b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=100\nold.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=200\nworking.m3u8\n')
+    session=Session({'https://example.com/master.m3u8':manifest,'https://example.com/old.m3u8':Response(404,'text/html'), 'https://example.com/working.m3u8':Response(200,'video/mp2t',b'G'+b'X'*200)})
+    assert await health.probe_source(session,'https://example.com/master.m3u8') is True
+    assert len(session.calls)==3
+
+@pytest.mark.asyncio
+async def test_live_playlist_prefers_current_segment_to_expired_history():
+    session=Session({'https://example.com/live.m3u8':Response(200,'application/vnd.apple.mpegurl',b'#EXTM3U\n#EXTINF:4\nexpired.ts\n#EXTINF:4\ncurrent.ts\n'), 'https://example.com/current.ts':Response(200,'video/mp2t',b'G'+b'X'*200)})
+    assert await health.probe_source(session,'https://example.com/live.m3u8') is True
+    assert session.calls[-1].endswith('/current.ts')

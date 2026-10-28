@@ -162,3 +162,9 @@ button,a{-webkit-tap-highlight-color:transparent}
 @media(max-width:760px) {
   .workspace-header button.workspace-cycle {max-width:30vw;padding:6px;}
 }
+
+.workspace-cycle{display:inline-flex;align-items:center;border:0;background:transparent;color:inherit;cursor:pointer;user-select:none;-webkit-user-select:none;}
+.account-menu-trigger{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;padding:0;overflow:hidden;font-size:15px;font-weight:600;}
+.account-menu-trigger>img{width:100%;height:100%;object-fit:cover;}.account-menu-trigger>span{display:grid;place-items:center;width:100%;height:100%;background:var(--k-surface-2);color:var(--k-text);}
+
+.workspace-shell .account-menu-trigger{padding:0!important;font-size:15px!important;border-radius:50%;}.workspace-shell .account-menu-trigger>span{border-radius:50%;}

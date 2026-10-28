@@ -10,6 +10,7 @@ import hashlib
 import ipaddress
 import json
 import socket
+import threading
 import time
 from urllib.parse import urljoin, urlsplit
 import aiohttp
@@ -21,9 +22,14 @@ MAX_TOTAL_BYTES = 512 * 1024 * 1024
 _worker: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _idle = False
+_schema_lock = threading.Lock()
 
 
 def schema(c):
+    with _schema_lock:
+        _schema(c)
+
+def _schema(c):
     c.execute('''CREATE TABLE IF NOT EXISTS media_stream_health (
       owner TEXT NOT NULL,feature TEXT NOT NULL,station_key TEXT NOT NULL,
       name TEXT NOT NULL,sources TEXT NOT NULL,signature TEXT NOT NULL,
@@ -141,12 +147,21 @@ async def probe_source(session, url, depth=0):
             response.release()
             if not body: return False
             text=body.decode('utf-8',errors='replace').strip()
-            if text.startswith('#EXTM3U'):
-                entries=[line.strip() for line in text.splitlines() if line.strip() and not line.startswith('#')]
-                return await probe_source(session,urljoin(url,entries[0]),depth+1) if entries else False
-            if text.startswith('[playlist]'):
-                entries=[line.split('=',1)[1].strip() for line in text.splitlines() if line.lower().startswith('file') and '=' in line]
-                return await probe_source(session,urljoin(url,entries[0]),depth+1) if entries else False
+            if text.startswith('#EXTM3U') or text.startswith('[playlist]'):
+                if text.startswith('#EXTM3U'):
+                    entries=[line.strip() for line in text.splitlines() if line.strip() and not line.startswith('#')]
+                    # A live manifest may still list expired early segments. Prefer the latest.
+                    if '#EXT-X-STREAM-INF' not in text: entries.reverse()
+                else:
+                    entries=[line.split('=',1)[1].strip() for line in text.splitlines() if line.lower().startswith('file') and '=' in line]
+                if not entries: return False
+                outcomes=[]
+                for entry in entries[:16]:
+                    result=await probe_source(session,urljoin(url,entry),depth+1)
+                    if result is True: return True
+                    outcomes.append(result)
+                # Unchecked branches or an uncertain response cannot prove absence.
+                return False if len(entries)<=16 and all(result is False for result in outcomes) else None
             if 'text/html' in mime or text.lower().startswith(('<!doctype html','<html')): return False
             if any(x in mime for x in ('audio/','video/','application/ogg')) or body[:3]==b'ID3' or body[:4]==b'OggS' or (len(body)>188 and body[0]==0x47): return True
             return None  # Unknown format is inconclusive, never a deletion signal.
