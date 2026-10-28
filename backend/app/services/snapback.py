@@ -2380,14 +2380,19 @@ def _today_priority_row(row: dict, *, day: date | None = None) -> bool:
     day = day or _wall_now().date()
     stamp = row.get("signal_close_ms") or row.get("timestamp_ms")
     try:
-        if stamp is not None and datetime.fromtimestamp(
+        event_day = datetime.fromtimestamp(
             float(stamp) / 1000.0, tz=_IST
-        ).date() == day:
-            return True
+        ).date()
     except (TypeError, ValueError, OverflowError, OSError):
-        pass
+        return False
+    if event_day == day:
+        return True
+    # Only the most recent *completed exchange session* may carry into a
+    # next-opening Swing view. An old still-'armed' row is not today's news.
+    from app.engines.gamma_move.selection import previous_trading_day
     return (
-        (row.get("trading_mode") or "swing") == "swing"
+        event_day == previous_trading_day(day)
+        and (row.get("trading_mode") or "swing") == "swing"
         and row.get("state") == "armed"
         and not row.get("restored")
         and not row.get("historical")
@@ -2409,9 +2414,14 @@ async def snapshot_async(uid: str, *, today_only: bool = False) -> dict:
     if today_only:
         # Filter before deepcopy and expensive row aging. This is an additive
         # read-only endpoint; normal snapshots and scan state remain intact.
-        view.rows = [row for row in view.rows if _today_priority_row(row)]
+        session_day = _wall_now().date()
+        view.rows = [
+            row for row in view.rows
+            if _today_priority_row(row, day=session_day)
+        ]
         view.preview_rows = [
-            row for row in view.preview_rows if _today_priority_row(row)
+            row for row in view.preview_rows
+            if _today_priority_row(row, day=session_day)
         ]
     view.rows = deepcopy(view.rows)
     view.preview_rows = deepcopy(view.preview_rows)
