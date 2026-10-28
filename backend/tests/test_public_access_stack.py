@@ -1576,3 +1576,39 @@ def test_up_retains_old_presentation_manager_when_bootstrap_needs_low_disk(monke
  monkeypatch.setattr(stack.sys,'argv',['sterling_stack.py','up'])
  with pytest.raises(stack.ReleaseStorageBlocked):
   stack.main()
+
+
+def test_publisher_current_uses_served_release_when_manifest_is_stale(tmp_path,monkeypatch):
+ monkeypatch.setattr(stack,'STATE',tmp_path)
+ publisher=stack.CommittedFrontend()
+ old='a'*40
+ new='b'*40
+ for sha in (old,new):
+  release=publisher.releases/sha
+  release.mkdir(parents=True)
+  (release/'index.html').write_text('RELEASE '+sha)
+ publisher.pointer.symlink_to(publisher.releases/new,target_is_directory=True)
+ publisher.manifest.write_text(json.dumps({'sha':old,'ref':'origin/main'}))
+ assert publisher.current()==new
+ publisher.manifest.write_text('{not json')
+ assert publisher.current()==new
+ publisher.manifest.unlink()
+ assert publisher.current()==new
+
+
+def test_publisher_current_rejects_untrusted_or_incomplete_symlink_target(tmp_path,monkeypatch):
+ monkeypatch.setattr(stack,'STATE',tmp_path)
+ publisher=stack.CommittedFrontend()
+ outside=tmp_path/'outside'/('a'*40)
+ outside.mkdir(parents=True)
+ (outside/'index.html').write_text('NOT MANAGED')
+ publisher.pointer.symlink_to(outside,target_is_directory=True)
+ publisher.manifest.write_text(json.dumps({'sha':'a'*40,'ref':'origin/main'}))
+ assert publisher.current()==''
+ publisher.pointer.unlink()
+ incomplete=publisher.releases/('b'*40)
+ incomplete.mkdir(parents=True)
+ publisher.pointer.symlink_to(incomplete,target_is_directory=True)
+ assert publisher.current()==''
+ (incomplete/'index.html').write_text('MANAGED')
+ assert publisher.current()=='b'*40
