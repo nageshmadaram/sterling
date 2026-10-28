@@ -90,6 +90,11 @@ export function useDeleteKiteAccount() {
     onSuccess: () => {
       // Deleting the active account may switch the backend to another one.
       void resetBrokerAccountQueries(qc);
+      // The deleted identity must not remain labelled active while the
+      // server determines which, if any, Kite account is selected next.
+      qc.setQueryData<KiteStatus>(['kite-status'], (previous) => previous ? {
+        ...previous, account_id: null, connected: false, validated: false,
+      } : previous);
       qc.invalidateQueries({ queryKey: ['kite-accounts'] });
       qc.invalidateQueries({ queryKey: ['kite-status'] });
       notifyOrder({ kind: 'info', title: 'Account removed', message: 'Kite account removed.' });
@@ -174,7 +179,7 @@ export function useGenerateKiteSession() {
       // A broker login/refresh can also select a different active account.
       // Never carry the previous account's already-loaded signals across it.
       const previousAccount = qc.getQueryData<KiteStatus>(['kite-status'])?.account_id;
-      if (data.account_id && previousAccount && data.account_id !== previousAccount) {
+      if (data.account_id && data.account_id !== previousAccount) {
         void resetBrokerAccountQueries(qc);
       }
       qc.setQueryData<KiteStatus>(['kite-status'], (prev) => prev ? {
@@ -205,7 +210,7 @@ export function useRefreshKiteSession() {
       // A broker login/refresh can also select a different active account.
       // Never carry the previous account's already-loaded signals across it.
       const previousAccount = qc.getQueryData<KiteStatus>(['kite-status'])?.account_id;
-      if (data.account_id && previousAccount && data.account_id !== previousAccount) {
+      if (data.account_id && data.account_id !== previousAccount) {
         void resetBrokerAccountQueries(qc);
       }
       qc.setQueryData<KiteStatus>(['kite-status'], (prev) => prev ? {
