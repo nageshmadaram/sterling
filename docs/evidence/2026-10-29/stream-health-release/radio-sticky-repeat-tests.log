@@ -1,0 +1,54 @@
+
+> sterling-frontend@0.1.0 pree2e:media
+> npm run media:styles
+
+
+> sterling-frontend@0.1.0 media:styles
+> node scripts/build-media-styles.mjs
+
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+Rebuilding...
+
+Done in 535ms.
+
+> sterling-frontend@0.1.0 e2e:media
+> playwright test -c playwright.media.config.ts --grep radio scrolled player --repeat-each=10 --output=../.runtime/acceptance-20261028/radio-stable-results
+
+
+Running 10 tests using 1 worker
+
+(node:989649) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.1s)
+(node:989886) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   2 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.0s)
+(node:990117) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   3 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.1s)
+(node:990336) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   4 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.2s)
+(node:990579) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   5 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (1.9s)
+(node:990792) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   6 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.1s)
+(node:991116) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   7 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.1s)
+(node:991329) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   8 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.1s)
+(node:991549) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   9 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.0s)
+(node:991770) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  10 e2e/media/spotify.spec.ts:643:43 › radio scrolled player keeps live identity and playback reachable (2.2s)
+
+  10 passed (28.2s)

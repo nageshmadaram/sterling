@@ -1,0 +1,28 @@
+
+> sterling-frontend@0.1.0 pree2e:media
+> npm run media:styles
+
+
+> sterling-frontend@0.1.0 media:styles
+> node scripts/build-media-styles.mjs
+
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+Rebuilding...
+
+Done in 1236ms.
+
+> sterling-frontend@0.1.0 e2e:media
+> playwright test -c playwright.media.config.ts --grep TV playback shortcuts|Radio light discovery --output=../.runtime/acceptance-20261028/continued-shortcut-final
+
+
+Running 2 tests using 1 worker
+
+(node:889761) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/media/spotify.spec.ts:479:1 › Radio light discovery has transparent shelf headings and distinct selected pills (3.3s)
+  ✓  2 e2e/media/spotify.spec.ts:658:1 › TV playback shortcuts use native fullscreen and respect a focused search field (2.6s)
+
+  2 passed (7.4s)
