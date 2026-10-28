@@ -75,26 +75,7 @@
     });
     dialog.addEventListener('keydown',event=>event.stopPropagation());
     dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
-    let drag = null;
-    dialog.addEventListener('pointerdown',event=>{
-      if(event.pointerType==='mouse' || event.target.closest('button') || !event.target.closest('header,.media-comfort-handle'))return;
-      drag={id:event.pointerId,y:event.clientY,distance:0};
-      dialog.setPointerCapture(event.pointerId);
-    });
-    dialog.addEventListener('pointermove',event=>{
-      if(!drag || event.pointerId!==drag.id)return;
-      drag.distance=Math.max(0,event.clientY-drag.y);
-      if(!reduced.matches)dialog.style.transform=`translateY(${Math.min(180,drag.distance)}px)`;
-    });
-    function endDrag(event) {
-      if(!drag || event.pointerId!==drag.id)return;
-      const dismiss=event.type==='pointerup' && drag.distance>85;
-      drag=null;dialog.style.transform='';
-      if(dismiss)close();
-    }
-    dialog.addEventListener('pointerup',endDrag);
-    dialog.addEventListener('pointercancel',endDrag);
-    dialog.addEventListener('lostpointercapture',endDrag);
+    dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});});
     function attach(container) {
       if(!container || container.querySelector('.media-timer-trigger'))return;
       const button=document.createElement('button');button.type='button';button.className='media-timer-trigger';button.title='Sleep timer';
