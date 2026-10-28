@@ -24,9 +24,11 @@ def test_today_priority_row_includes_today_and_next_open_swing_candidate():
                   "state": "armed", "trading_mode": "scalp"}
     restored = {**last_close, "restored": True}
     historical = {**last_close, "historical": True}
+    old_armed = {**last_close, "timestamp_ms": stamp(22)}
     assert snapback._today_priority_row(fresh, day=today)
     assert snapback._today_priority_row(last_close, day=today)
     assert not snapback._today_priority_row(old, day=today)
+    assert not snapback._today_priority_row(old_armed, day=today)
     assert not snapback._today_priority_row(old_minute, day=today)
     assert not snapback._today_priority_row(restored, day=today)
     assert not snapback._today_priority_row(historical, day=today)
