@@ -4918,7 +4918,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     document.getElementById('tm-now-related').insertAdjacentHTML('beforeend',batch.map(ch=>relatedRow(ch,'data-tm-related="true"')).join(''));
     now.querySelector('[data-tm-action="related-more"]').hidden=relatedShown>=relatedPool.length;
   }
-  now.addEventListener('scroll',()=>{document.getElementById('tv-scroll-strip').dataset.visible=String(document.getElementById('tm-now-title').getBoundingClientRect().bottom<now.getBoundingClientRect().top+62);document.body.style.setProperty('--tm-now-scroll',`${now.scrollTop}px`);if(now.scrollTop+now.clientHeight>now.scrollHeight-200&&relatedShown<relatedPool.length)appendRelated();},{passive:true});
+  now.addEventListener('scroll',()=>{document.getElementById('tv-scroll-strip').dataset.visible='false';document.body.style.setProperty('--tm-now-scroll',`${now.scrollTop}px`);if(now.scrollTop+now.clientHeight>now.scrollHeight-200&&relatedShown<relatedPool.length)appendRelated();},{passive:true});
   function schedule() { if(!scheduled){scheduled=true;requestAnimationFrame(sync);} }
   let sheetReturnFocus=null;
   let sheetNav=null;
@@ -5276,47 +5276,19 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     }
     if(data.action==='more'){if(mobile.matches)showSheet();else toggleSidebarDrawer(true);}
   });
-  function setScrollPip(value) {
-    const surface=document.getElementById('video-surface-card');
+  function setScrollPip() {
+    // Defensive reset for a mobile player left floating by an older build.
+    document.body.classList.remove('tm-scroll-pip');
     const wrap=document.getElementById('mobile-sticky-player-wrap');
-    if(!surface||!wrap)return;
-    const wasFloating=document.body.classList.contains('tm-scroll-pip');
-    if(Boolean(value)===wasFloating)return;
-    if(value)wrap.style.minHeight=surface.offsetHeight+'px';
-    document.body.classList.toggle('tm-scroll-pip',Boolean(value));
-    if(!value)wrap.style.minHeight='';
+    if(wrap)wrap.style.minHeight='';
   }
   function installPlaybackContinuity() {
-    const main=document.getElementById('main-scroll'),surface=document.getElementById('video-surface-card');
-    if(!main||!surface)return;
-    const controls=document.createElement('div');controls.className='tm-pip-controls';controls.innerHTML=action('pip-return','Return to playing channel','screen')+action('pip-dismiss','Dismiss floating player','close');surface.append(controls);
-    const onScroll=()=>{
-      // Scroll must not change the height of headers or filter rows. Collapsing
-      // them changes scrollTop and feeds back into the direction detector.
-      if(!mobile.matches)return;
-      // Measure the in-flow anchor, not the floating video or sticky stage:
-      // those move when PiP activates and would cause visible oscillation.
-      const anchor=document.getElementById('mobile-sticky-player-wrap');
-      const atTop=main.scrollTop<=24;
-      // Returning to the top always restores the normal player, even when a
-      // fixed video layer makes the wrapper's bounding box appear offscreen.
-      if(atTop){setScrollPip(false);return;}
-      const bottom=anchor?.getBoundingClientRect().bottom??0;
-      const edge=main.getBoundingClientRect().top;
-      const wasFloating=document.body.classList.contains('tm-scroll-pip');
-      const hidden=anchor&&bottom < edge+(wasFloating?64:16);
-      const travelled=main.scrollTop>Math.max(100,Math.min(240,main.clientHeight*.22));
-      setScrollPip(Boolean(mobile.matches&&!expanded&&currentTheme!=='spotify'&&!pipDismissed&&!video.paused&&video.readyState>=2&&travelled&&hidden));
-    };
-    let scrollFramePending=false;
-    main.addEventListener('scroll',()=>{
-      if(scrollFramePending)return;
-      scrollFramePending=true;
-      requestAnimationFrame(()=>{scrollFramePending=false;onScroll();});
-    },{passive:true});
-    video.addEventListener('pause',()=>setScrollPip(false));
-    video.addEventListener('playing',onScroll);
-    window.addEventListener('resize',()=>{setScrollPip(false);onScroll();});
+    const main=document.getElementById('main-scroll');
+    if(!main)return;
+    // No scroll-triggered PiP, compact controls or floating player on mobile.
+    // Explicit native Picture-in-Picture remains controlled by its player icon.
+    setScrollPip();
+    window.addEventListener('resize',setScrollPip);
     let startY=null,startX=0,pull=0,refreshing=false;
     const indicator=document.createElement('div');indicator.id='tm-pull-refresh';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Pull to refresh TV');indicator.textContent='↻';document.body.append(indicator);
     const reset=()=>{startY=null;pull=0;indicator.style.transform='translate(-50%,-70px)';};

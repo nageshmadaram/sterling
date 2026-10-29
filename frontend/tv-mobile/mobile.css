@@ -348,3 +348,22 @@
     margin-left:56%!important;
   }
 }
+
+
+/* Disable legacy scroll-triggered PiP entirely on phones. These overrides
+   protect older backend TV HTML while frontend-only deployments catch up. */
+@media (max-width:767px), (max-width:1024px) and (max-height:600px) {
+  #tv-scroll-strip {display:none!important;}
+  body.tm-scroll-pip #video-surface-card:not(:fullscreen) {
+    position:relative!important;
+    inset:auto!important;
+    width:100%!important;
+    height:auto!important;
+    max-height:36dvh!important;
+    aspect-ratio:16/9!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    z-index:auto!important;
+  }
+  body.tm-scroll-pip .tm-pip-controls{display:none!important;}
+}
