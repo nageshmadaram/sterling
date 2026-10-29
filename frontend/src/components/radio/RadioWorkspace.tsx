@@ -58,7 +58,9 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('radio', version);
 
-  useStartupPending(active&&!loaded&&!failed&&!documentAccess.error,true);
+  // The authenticated host is interactive while this optional media iframe loads.
+  // A slow/broken player must never re-lock all Sterling touch controls.
+  useStartupPending(false);
 
   const hydrate = useCallback(() => {
     const frame = frameRef.current;
@@ -128,7 +130,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
 
   return <section aria-label="Sterling Radio workspace" data-testid="sterling-radio-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
     style={{position:'relative',display:'flex',flex:1,minWidth:0,minHeight:0,overflow:'hidden',background:lightPlayerShell ? '#f7f9fc' : '#101923'}}>
-    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11" stroke="currentColor" strokeWidth="2" strokeDasharray="48 22"><animateTransform attributeName="transform" type="rotate" from="0 14 14" to="360 14 14" dur="0.8s" repeatCount="indefinite"/></circle></svg></div>}
+    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11" stroke="currentColor" strokeWidth="2" strokeDasharray="48 22"><animateTransform attributeName="transform" type="rotate" from="0 14 14" to="360 14 14" dur="0.8s" repeatCount="indefinite"/></circle></svg></div>}
     {(failed || documentAccess.error) && <div role="alert" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:1,background:lightPlayerShell ? '#f7f9fc' : '#101923',color:lightPlayerShell ? '#151b26' : '#fff'}}>
       <div><p>{documentAccess.error || 'Radio could not load. Check network access or retry.'}</p>
         <button type="button" onClick={() => {hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);}}>Retry Radio</button>
