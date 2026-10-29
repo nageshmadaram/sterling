@@ -36,7 +36,14 @@ _schema_lock = threading.Lock()
 
 def schema(c):
     with _schema_lock:
+        entered_in_transaction=c.in_transaction
         _schema(c)
+        # A first-run migration may write import metadata. Finish *only*
+        # schema-owned work before callers acquire BEGIN IMMEDIATE, otherwise
+        # schema-lock / SQLite-writer lock-order inversion could deadlock.
+        # Never commit a transaction started by the caller.
+        if not entered_in_transaction and c.in_transaction:
+            c.commit()
 
 def _schema(c):
     c.execute('''CREATE TABLE IF NOT EXISTS media_stream_health (
@@ -83,10 +90,8 @@ def _schema(c):
 def sync(owner, feature, stations, digest=None, complete=False):
     now = int(time.time())
     with db._conn() as c:
-        # Acquire SQLite write ownership before a first-run schema migration.
-        # _schema may import historic reports; don't start a second transaction.
-        c.execute('BEGIN IMMEDIATE')
         schema(c)
+        c.execute('BEGIN IMMEDIATE')
         c.execute('INSERT OR IGNORE INTO media_health_catalogues(owner,feature,digest) VALUES(?,?,NULL)',(owner,feature))
         used=c.execute('SELECT byte_count FROM media_health_catalogues WHERE owner=? AND feature=?',(owner,feature)).fetchone()[0]
         total=c.execute('SELECT COALESCE(SUM(byte_count),0) FROM media_health_catalogues').fetchone()[0]
@@ -146,9 +151,9 @@ def listing(owner, feature):
 def update(owner, feature, key, action, interval_days=None):
     now = int(time.time())
     with db._conn() as c:
-        # Shared delist status and owner-scoped updates must commit together.
-        c.execute('BEGIN IMMEDIATE')
         schema(c)
+        # Shared delist status and owner-scoped updates commit atomically.
+        c.execute('BEGIN IMMEDIATE')
         if action == 'interval':
             if key is not None or interval_days not in ALLOWED_INTERVAL_DAYS:
                 raise ValueError('Choose a valid refresh interval.')
@@ -312,8 +317,8 @@ async def run_worker():
         while True:
             try:
                 with db._conn() as c:
-                    c.execute('BEGIN IMMEDIATE')
                     schema(c)
+                    c.execute('BEGIN IMMEDIATE')
                     row=c.execute('SELECT h.* FROM media_stream_health h JOIN users u ON u.id=h.owner AND u.is_active=1 JOIN user_feature_grants g ON g.user_id=h.owner AND g.feature=h.feature AND g.enabled=1 WHERE h.listed=1 AND h.next_check<=? ORDER BY h.next_check,h.checked_at LIMIT 1',(int(time.time()),)).fetchone()
                     if row:
                         row=dict(row);lease=int(time.time())+180
