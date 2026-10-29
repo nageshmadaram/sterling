@@ -92,8 +92,36 @@
     if(!panel){
       panel=el('dialog',null,'media-settings-dialog stream-health-dialog');
       panel.setAttribute('aria-label','Delisted streams');
-      panel.innerHTML='<header class="health-head"><div><small>CATALOGUE</small><h2 data-health-title></h2></div><button type="button" class="health-close" aria-label="Close delisted streams">×</button></header><p class="health-subline" data-health-summary role="status"></p><div class="health-tabs" role="tablist" aria-label="Stream status"><button type="button" role="tab" data-health-mode="delisted" aria-selected="true">Delisted</button><button type="button" role="tab" data-health-mode="available" aria-selected="false">Available</button></div><input data-health-search type="search" aria-label="Find channel or station" placeholder="Find channel or station"><div class="health-list" data-health-list></div><footer class="health-footer"><button type="button" data-health-refresh>↻ Check all</button><details><summary>Automatic checks</summary><label>Repeat every <select data-health-interval aria-label="Automatic check interval"><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><p>All known sources are checked before automatic delisting. Uncertain results do not automatically change status.</p></details></footer><p class="health-message" data-health-note role="status" aria-live="polite"></p>';
+      panel.innerHTML='<div class="media-health-handle" data-no-swipe role="slider" tabindex="0" aria-label="Delisted window height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header class="health-head"><div><small>CATALOGUE</small><h2 data-health-title></h2></div><button type="button" class="health-close" aria-label="Close delisted streams">×</button></header><p class="health-subline" data-health-summary role="status"></p><div class="health-tabs" role="tablist" aria-label="Stream status"><button type="button" role="tab" data-health-mode="delisted" aria-selected="true">Delisted</button><button type="button" role="tab" data-health-mode="available" aria-selected="false">Available</button></div><input data-health-search type="search" aria-label="Find channel or station" placeholder="Find channel or station"><div class="health-list" data-health-list></div><footer class="health-footer"><button type="button" data-health-refresh>↻ Check all</button><details><summary>Automatic checks</summary><label>Repeat every <select data-health-interval aria-label="Automatic check interval"><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><p>All known sources are checked before automatic delisting. Uncertain results do not automatically change status.</p></details></footer><p class="health-message" data-health-note role="status" aria-live="polite"></p>';
       document.body.append(panel);
+      const handle=panel.querySelector('.media-health-handle');
+      let drag=null,frame=0,height=72;
+      const resize=value=>{
+        height=Math.max(40,Math.min(95,Math.round(value)));
+        if(frame)return;
+        frame=requestAnimationFrame(()=>{
+          frame=0;panel.style.setProperty('--media-sheet-height',height+'dvh');
+          handle.setAttribute('aria-valuenow',String(height));
+        });
+      };
+      const reset=()=>{height=72;panel.style.setProperty('--media-sheet-height','72dvh');handle.setAttribute('aria-valuenow','72');};
+      handle.addEventListener('pointerdown',e=>{
+        if(e.pointerType==='mouse'&&e.button!==0)return;
+        drag={id:e.pointerId,y:e.clientY,height};
+        handle.setPointerCapture(e.pointerId);
+      });
+      handle.addEventListener('pointermove',e=>{
+        if(drag?.id===e.pointerId)resize(drag.height+(drag.y-e.clientY)/innerHeight*100);
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])
+        handle.addEventListener(type,()=>{drag=null;});
+      handle.addEventListener('keydown',e=>{
+        if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+        e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:height+(e.key==='ArrowUp'?10:-10));
+      });
+      handle.addEventListener('dblclick',()=>resize(height<90?95:72));
+      panel.addEventListener('close',reset);
+      panel._resetSheet=reset;
       panel.querySelector('[aria-label="Close delisted streams"]').onclick=()=>panel.close();
       panel.querySelector('[data-health-refresh]').onclick=async()=>{await action('refresh');setTimeout(()=>void synchronize(),200);};
       panel.querySelector('[data-health-search]').oninput=render;
@@ -107,7 +135,7 @@
       panel.addEventListener('click',e=>{if(e.target===panel)panel.close();});
       window.SterlingSheetSwipe?.register('.stream-health-dialog[open]',()=>panel.close());
     }
-    if(!panel.open)panel.showModal();
+    if(!panel.open){panel._resetSheet?.();panel.showModal();}
     panel.dataset.displayFingerprint='';render();
     void request('list').then(accept).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
