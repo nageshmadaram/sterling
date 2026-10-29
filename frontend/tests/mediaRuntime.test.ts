@@ -519,3 +519,45 @@ describe('primary mobile Delist settings are available without a backend restart
     expect(errors).toEqual([]);
   });
 });
+
+describe('short downward gestures never minimize mobile TV or Radio',()=>{
+  function touch(w:any,node:Element,type:string,y:number){
+    const e=new w.Event(type,{bubbles:true,cancelable:true});
+    const point={clientX:30,clientY:y};
+    Object.defineProperty(e,'touches',{value:type==='touchend'?[]:[point]});
+    Object.defineProperty(e,'changedTouches',{value:[point]});
+    node.dispatchEvent(e);
+  }
+  it('TV ignores a 100px flick but allows a deliberate 220px swipe from the top',()=>{
+    const {w,errors}=boot('tv');
+    const panel=w.document.getElementById('tv-now-playing')!;
+    const target=panel.querySelector('.tm-now-head > div')!;
+    panel.scrollTop=0;
+    let accepted=0;
+    panel.addEventListener('touchend',()=>accepted++);
+    touch(w,target,'touchstart',100);touch(w,target,'touchend',200);
+    expect(accepted).toBe(0);
+    touch(w,target,'touchstart',100);touch(w,target,'touchend',330);
+    expect(accepted).toBe(1);
+    panel.scrollTop=100;
+    touch(w,target,'touchstart',100);touch(w,target,'touchend',330);
+    expect(accepted).toBe(1);
+    expect(errors).toEqual([]);
+  });
+  it('Radio only dismisses on a long drag originating in the player header',()=>{
+    const {w,errors}=boot('radio');
+    const panel=w.document.getElementById('mobile-player-sheet')!;
+    panel.classList.add('drawer-visible');panel.classList.remove('drawer-hidden');
+    let minimized=0;
+    (w as any).SterlingSheetSwipe.register('#mobile-player-sheet.drawer-visible',()=>{minimized++;});
+    const header=panel.querySelector('.radio-playing-context')!;
+    const artwork=panel.querySelector('.radio-mobile-art')!;
+    touch(w,artwork,'touchstart',100);touch(w,artwork,'touchmove',340);touch(w,artwork,'touchend',340);
+    expect(minimized).toBe(0);
+    touch(w,header,'touchstart',100);touch(w,header,'touchmove',180);touch(w,header,'touchend',180);
+    expect(minimized).toBe(0);
+    touch(w,header,'touchstart',100);touch(w,header,'touchmove',340);touch(w,header,'touchend',340);
+    expect(minimized).toBe(1);
+    expect(errors).toEqual([]);
+  });
+});
