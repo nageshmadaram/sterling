@@ -5235,7 +5235,15 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(data.action==='search'&&typeof data.value==='string'&&data.value.length<=200)applySearch(data.value);
     if(data.action==='suggest'&&typeof data.value==='string')publishSuggestions(data.value.slice(0,200),data.requestId);
     if(data.action==='select-suggestion'&&typeof data.value==='string'){const ch=allChannels.find(ch=>ch.url===data.value)||tvSuggestions('').find(ch=>ch.url===data.value);if(ch){playStream(ch,0);clearSelectionSearch();view=currentTheme==='youtube'?'watch':'home';if(currentTheme==='spotify')setExpanded(true);sync();}}
-    if(data.action==='back')tvNav?.back();
+    if(data.action==='back'&&!tvNav?.back()){
+      // Root Back stays in Space, even when the browser previously visited
+      // Echo. Only explicit workspace navigation can switch media modes.
+      closeSheet();
+      if(expanded)setExpanded(false);
+      if(currentTheme==='spotify'&&tvShell)tvShell.show('home');
+      else run('home');
+      document.getElementById('main-scroll')?.scrollTo({top:0,behavior:'auto'});
+    }
     if(data.action==='startup')openStartupChannelModal();
     if(data.action==='sources')openSourceManagerModal();
     if(data.action==='play-search'){

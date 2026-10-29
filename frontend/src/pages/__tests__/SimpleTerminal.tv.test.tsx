@@ -208,6 +208,26 @@ describe('Sterling Spectrum navigation and Home', () => {
     vi.unstubAllGlobals();
   });
 
+  it('phone Back stays in TV after switching from Echo in Spectrum mode',()=>{
+    vi.stubGlobal('innerWidth',390);
+    useExperienceOptions.getState().update({spectrumLayout:'separate',spectrumHome:'radio'});
+    render(<SimpleTerminal/>);
+    expect(screen.getByTestId('fake-radio-content')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('spectrum-tv-tab'));
+    expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
+    const back=vi.fn();window.addEventListener('sterling-tv-command',back);
+    act(()=>{
+      window.history.replaceState({sterlingMediaBoundary:'radio:previous'},'','/radio');
+      fireEvent.popState(window);
+    });
+    expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
+    expect(screen.queryByTestId('fake-radio-content')).toBeNull();
+    expect(window.location.pathname).toBe('/');
+    expect(back).toHaveBeenCalledTimes(1);
+    window.removeEventListener('sterling-tv-command',back);
+    vi.unstubAllGlobals();
+  });
+
   it('routes mobile Home events to the same setting', () => {
     useExperienceOptions.getState().update({spectrumHome:'tv',spectrumLayout:'separate'});
     render(<SimpleTerminal />);
