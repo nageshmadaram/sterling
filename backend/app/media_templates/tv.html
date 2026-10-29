@@ -5387,6 +5387,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 <!-- TV MOBILE SCRIPT END -->
 <script>
 window.SterlingStreamHealth.attach({kind:'tv',key:ch=>ch.url,name:ch=>ch.name,context:ch=>ch.lang,
+ active:()=>activeChannel,
  catalogue:()=>allChannels,sources:ch=>[ch.url,ch.backupUrl,...(Array.isArray(ch.backupUrls)?ch.backupUrls:[])].filter(Boolean),
  changed:()=>{window.dispatchEvent(new Event('sterling-tv-health'));renderViewport();renderUpNextQueue();}});
 </script>
