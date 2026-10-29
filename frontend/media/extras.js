@@ -3,6 +3,7 @@
    lock-screen controls. Each app passes an adapter; features it does not ask for stay off. */
 (()=>{
  const DAY=86400000;
+ const mounts=new Map();
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const dayKey=t=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
  const clock=ms=>{const s=Math.max(0,Math.round(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
@@ -186,7 +187,9 @@
   dialog.addEventListener('click',e=>{const action=e.target.closest('[data-mx]')?.dataset.mx;
    if(action==='close')close();else if(action==='surprise'){surprise();close();}else if(action==='export')exportBackup();else if(action==='import')$('[data-mx-file]').click();
    else if(action==='alarm-use'){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;saved.alarm.on=true;persist();render();}}});
-  return Object.freeze({open,close,surprise,setSleep,getShowDelistBesideQueue:()=>saved.showDelistBesideQueue===true,setShowDelistBesideQueue});
+  const api=Object.freeze({open,close,surprise,setSleep,getShowDelistBesideQueue:()=>saved.showDelistBesideQueue===true,setShowDelistBesideQueue});
+  if(['tv','radio'].includes(a.kind))mounts.set(a.kind,api);
+  return api;
  }
- window.SterlingMediaExtras=Object.freeze({mount});
+ window.SterlingMediaExtras=Object.freeze({mount,forKind:kind=>mounts.get(kind)||null});
 })();
