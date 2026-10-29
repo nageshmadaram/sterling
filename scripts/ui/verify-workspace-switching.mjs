@@ -25,6 +25,7 @@ try{for(const width of [393,1440]){
    if(kind==='radio'){await page.getByRole('button',{name:'Switch workspace from Space',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:45000});choice=page.getByRole('button',{name:'Switch workspace from Kite',exact:true});}
    else choice=page.getByRole('button',{name:'Switch workspace from Echo',exact:true});
   }else{await page.getByRole('button',{name:'Choose workspace',exact:true}).click();choice=page.getByRole('button',{name:kind==='tv'?'Open Space':'Open Echo',exact:true});}
+  await page.evaluate(()=>{window.__fullMasks=0;window.__maskObserver?.disconnect();window.__maskObserver=new MutationObserver(()=>{if(document.documentElement.dataset.startup==='loading')window.__fullMasks++;});window.__maskObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-startup']});});
   const at=Date.now();await choice.click();
   await expect(page).toHaveURL(new RegExp('/'+kind));await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
   await expect(page.getByTestId('sterling-'+kind+'-workspace')).toHaveAttribute('aria-busy','false');
@@ -33,11 +34,11 @@ try{for(const width of [393,1440]){
    const other=page.frameLocator('[data-testid=sterling-'+(kind==='tv'?'radio':'tv')+'-frame]');
    const media=other.locator(kind==='tv'?'audio':'#video-player').first();await expect.poll(()=>media.evaluate(v=>v.paused)).toBe(true);
   }
-  switches.push({kind,ready_ms:readyMs,within_two_seconds:readyMs<=2000});
+  const fullMasks=await page.evaluate(()=>window.__fullMasks);if(!before)expect(fullMasks).toBe(0);switches.push({kind,ready_ms:readyMs,within_two_seconds:readyMs<=2000,full_page_masks:fullMasks});
   if(!before&&process.env.SWITCH_SCREENSHOTS==='1'&&switches.length<=2)await page.screenshot({path:'.runtime/startup-refinement/switch-'+kind+'-'+width+'.png'});
  }
  if(!before&&width<900){await page.evaluate(()=>history.back());await expect(page).toHaveURL(/\/radio/);await expect(page.getByTestId('sterling-radio-workspace')).toHaveAttribute('aria-busy','false');}
  let retained=null;if(!before){retained=await initialRadio.evaluate(el=>el.isConnected);expect(retained).toBe(true);expect(documents.length).toBe(2);}
  expect(errors).toEqual([]);results.push({width,switches,documents,retained,errors,overflow:await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)});
  await context.close();
-}}finally{await browser.close();const output=path.resolve(process.env.SWITCH_OUTPUT||'.runtime/startup-refinement/workspace-switching.json');fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify({at:new Date().toISOString(),origin:base,scope:'Actual chooser clicks after initial workspace ready. Public writes blocked except authenticated media admission; external streams blocked. Measures UI switch, not first audio/video frame or a physical phone.',before,results},null,2)+'\n');}console.log(JSON.stringify(results));
+}}finally{await browser.close();const output=path.resolve(process.env.SWITCH_OUTPUT||'.runtime/startup-refinement/workspace-switching.json');fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify({at:new Date().toISOString(),origin:base,trigger:process.env.SWITCH_CYCLE==='1'?'header cycle including Kite':'workspace chooser',scope:'Actual workspace control clicks after initial workspace ready. Public writes blocked except authenticated media admission; external streams blocked. Measures UI switch, not first audio/video frame or a physical phone.',before,results},null,2)+'\n');}console.log(JSON.stringify(results));

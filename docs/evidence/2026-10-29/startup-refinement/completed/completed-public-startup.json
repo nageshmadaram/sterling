@@ -1,0 +1,95 @@
+{
+  "at": "2026-10-29T08:48:18.087Z",
+  "origin": "https://apparatus-italia-cult-accurate.trycloudflare.com",
+  "scope": "Public origin, actual authenticated API reads/media admission; all other writes blocked, preference writes fulfilled locally. Each workspace/width starts in a fresh browser context, followed by one repeat with its browser cache. Network/browser elapsed times are observations, not a controlled phone benchmark.",
+  "results": [
+    {
+      "width": 393,
+      "kind": "radio",
+      "mode": "fresh-browser",
+      "ready_ms": 2806,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "width": 393,
+      "kind": "radio",
+      "mode": "repeat",
+      "ready_ms": 1596.300000011921,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": true,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "width": 393,
+      "kind": "tv",
+      "mode": "fresh-browser",
+      "ready_ms": 3641.600000023842,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "width": 393,
+      "kind": "tv",
+      "mode": "repeat",
+      "ready_ms": 1695.5,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": true,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "width": 1440,
+      "kind": "radio",
+      "mode": "fresh-browser",
+      "ready_ms": 3689.7000000178814,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "width": 1440,
+      "kind": "radio",
+      "mode": "repeat",
+      "ready_ms": 1781.3999999761581,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": true,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "width": 1440,
+      "kind": "tv",
+      "mode": "fresh-browser",
+      "ready_ms": 2063.699999988079,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": false,
+      "errors": [],
+      "passed": true
+    },
+    {
+      "width": 1440,
+      "kind": "tv",
+      "mode": "repeat",
+      "ready_ms": 1399,
+      "icon_count": 1,
+      "overflow": false,
+      "within_two_seconds": true,
+      "errors": [],
+      "passed": true
+    }
+  ]
+}

@@ -29,7 +29,7 @@ Top-level screens: **6** on each platform. These are containers, not six additio
 
 | ID | Screen / task | Entry | Source |
 |---|---|---|---|
-| shared.sign-in | Sterling sign-in | Session missing/expired or ?sterling_login=1 | [LoginGate.tsx:99](../../../frontend/src/components/auth/LoginGate.tsx#L99) |
+| shared.sign-in | Sterling sign-in | Session missing/expired or ?sterling_login=1 | [LoginGate.tsx:100](../../../frontend/src/components/auth/LoginGate.tsx#L100) |
 | shared.chooser | Workspace home / chooser | / or workspace chooser | [WorkspaceChooser.tsx:15](../../../frontend/src/components/WorkspaceChooser.tsx#L15) |
 | shared.request-access | Workspace access request | Open a visible but ungranted workspace | [WorkspaceAccessRequest.tsx:5](../../../frontend/src/components/WorkspaceAccessRequest.tsx#L5) |
 | shared.profile | Profile & account security | Account menu → Profile & security | [ProfileMenu.tsx:32](../../../frontend/src/components/kite/ProfileMenu.tsx#L32) |
@@ -100,11 +100,11 @@ Top-level screens: **6** on each platform. These are containers, not six additio
 | admin.user.activity | User activity | Select user → User activity | [Administration.tsx:101](../../../frontend/src/pages/Administration.tsx#L101) |
 | admin.create | Create user with initial permissions | Administration → Add user | [SterlingUsersPanel.tsx:151](../../../frontend/src/components/kite/SterlingUsersPanel.tsx#L151) |
 | radio.home | Radio Home | Echo → Radio Home | [radio-home.js:60](../../../frontend/media/radio-home.js#L60) |
-| radio.browse | Station / category results | Echo → Station / category results | [radio.html:2285](../../../backend/app/media_templates/radio.html#L2285) |
+| radio.browse | Station / category results | Echo → Station / category results | [radio.html:2309](../../../backend/app/media_templates/radio.html#L2309) |
 | radio.search | Radio search | Echo → Radio search | [spotify-shell.js:7](../../../frontend/media/spotify-shell.js#L7) |
 | radio.library | Radio library | Echo → Radio library | [spotify-shell.js:29](../../../frontend/media/spotify-shell.js#L29) |
-| radio.playing | Radio Now Playing | Mobile: expanded player / desktop: Now Playing rail | [radio.html:238](../../../backend/app/media_templates/radio.html#L238) |
-| radio.receiver | Shortwave & AM receiver | Echo → Shortwave & AM receiver | [radio.html:2747](../../../backend/app/media_templates/radio.html#L2747) |
+| radio.playing | Radio Now Playing | Mobile: expanded player / desktop: Now Playing rail | [radio.html:262](../../../backend/app/media_templates/radio.html#L262) |
+| radio.receiver | Shortwave & AM receiver | Echo → Shortwave & AM receiver | [radio.html:2802](../../../backend/app/media_templates/radio.html#L2802) |
 | tv.home | TV Home | Space → TV Home | [mobile.js:26](../../../frontend/tv-mobile/mobile.js#L26) |
 | tv.browse | Channel / category results | Space → Channel / category results | [mobile.js:23](../../../frontend/tv-mobile/mobile.js#L23) |
 | tv.search | TV search | Space → TV search | [mobile.js:24](../../../frontend/tv-mobile/mobile.js#L24) |

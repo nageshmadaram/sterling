@@ -1,0 +1,13 @@
+{
+  "frontend/index.html": "952fd16dd9e0a6e417cfba549a09c3bc6ea5b61bf2a9799c7c6e9ffd866ca0b7",
+  "frontend/nginx.conf": "a5aa2e2b04600d8d811a9b1e2997d188ddf39386386577c7271fef1abd72287d",
+  "frontend/src/components/StartupCurtain.tsx": "8fa7175da19335fc4aae050e74ef541ba89b7910df8f0c5ff6bb23f97b4a3bc8",
+  "frontend/src/utils/startupPreparation.ts": "0e02fd5ce6d06c16d90427ace87dd51d051e4215ce09780acbe5aa5b9b7ba709",
+  "frontend/src/components/auth/LoginGate.tsx": "e9674df422f0c6a9ecb9cc3c10871870c929ded228ffdc63e88573c4a60627ef",
+  "frontend/src/components/auth/PreferenceGate.tsx": "c419996bb83b03446333de051df8f240cba70b8fceb4f48aaaa8e954f80a8c5b",
+  "frontend/src/pages/WorkspaceRouter.tsx": "f9e512ada6b11b9465ffbe2c467d51f6a67723992bf870aa54a3f3d6be607beb",
+  "frontend/src/components/radio/RadioWorkspace.tsx": "37c50b9f7b5d66ee2f7d80c9a8ce531767bff3e4618a7b6dd6352cad4291a93f",
+  "frontend/src/components/tv/TvWorkspace.tsx": "0d4a98a6d84cf3b1d5993ae385c9c36fdee59865f5711b87dfd8f9c948f059c8",
+  "backend/app/media_templates/radio.html": "503c158531965eb48c61af435a0605a84b932368023f4b10ad7a271455290430",
+  "backend/app/media_templates/tv.html": "d7e3f26805fc887f21a510cfc082817fddfe5b5f97b4e7325c7df0a2eab4c4f9"
+}

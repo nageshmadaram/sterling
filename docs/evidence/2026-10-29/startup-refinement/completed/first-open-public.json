@@ -1,0 +1,39 @@
+{
+  "at": "2026-10-29T08:51:04.505Z",
+  "origin": "https://apparatus-italia-cult-accurate.trycloudflare.com",
+  "scope": "Fresh browser home/chooser; immediately click first Radio/TV choice after chooser ready, without waiting for standby. External streams blocked; actual public API/HTML downloads; not a physical phone.",
+  "results": [
+    {
+      "width": 393,
+      "kind": "radio",
+      "full_page_masks": 0,
+      "click_to_ready_ms": 2885,
+      "within_two_seconds": false,
+      "errors": []
+    },
+    {
+      "width": 393,
+      "kind": "tv",
+      "full_page_masks": 0,
+      "click_to_ready_ms": 2374,
+      "within_two_seconds": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "kind": "radio",
+      "full_page_masks": 0,
+      "click_to_ready_ms": 2383,
+      "within_two_seconds": false,
+      "errors": []
+    },
+    {
+      "width": 1440,
+      "kind": "tv",
+      "full_page_masks": 0,
+      "click_to_ready_ms": 1874,
+      "within_two_seconds": true,
+      "errors": []
+    }
+  ]
+}

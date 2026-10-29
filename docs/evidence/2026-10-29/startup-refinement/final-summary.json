@@ -1,0 +1,124 @@
+{
+  "scope": "Final merged application including b7b32eae0 inline EPG/Delisted/PiP updates. Same controlled 80ms API / 500ms old blocking Telegram conditions as baseline; final repeat overlapped regression work on this host. 32 starts in this final repeat, 96 total retained across baseline/initial/final batches.",
+  "measurements": [
+    {
+      "width": 393,
+      "workspace": "radio",
+      "before_median_ms": 2056.0,
+      "after_median_ms": 1080.5,
+      "after_max_ms": 1334.1,
+      "improvement_percent": 47.4,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 393,
+      "workspace": "tv",
+      "before_median_ms": 1981.3,
+      "after_median_ms": 1346.8,
+      "after_max_ms": 1631.5,
+      "improvement_percent": 32.0,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 393,
+      "workspace": "administration",
+      "before_median_ms": 1387.6,
+      "after_median_ms": 945.6,
+      "after_max_ms": 986.4,
+      "improvement_percent": 31.9,
+      "before_me_calls": [
+        2
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 393,
+      "workspace": "kite",
+      "before_median_ms": 1484.4,
+      "after_median_ms": 1059.4,
+      "after_max_ms": 1125.4,
+      "improvement_percent": 28.6,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "radio",
+      "before_median_ms": 2028.4,
+      "after_median_ms": 1197.9,
+      "after_max_ms": 1774.3,
+      "improvement_percent": 40.9,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "tv",
+      "before_median_ms": 1911.6,
+      "after_median_ms": 1463.8,
+      "after_max_ms": 1704.9,
+      "improvement_percent": 23.4,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "administration",
+      "before_median_ms": 1396.3,
+      "after_median_ms": 965.2,
+      "after_max_ms": 1010.2,
+      "improvement_percent": 30.9,
+      "before_me_calls": [
+        2
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "kite",
+      "before_median_ms": 1505.0,
+      "after_median_ms": 1012.8,
+      "after_max_ms": 1145.6,
+      "improvement_percent": 32.7,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    }
+  ],
+  "final_samples": 32,
+  "final_max_ms": 1774.3,
+  "final_runtime_errors": 0,
+  "final_horizontal_overflows": 0,
+  "final_icon_instances": [
+    1
+  ]
+}

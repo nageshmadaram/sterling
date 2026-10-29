@@ -1,0 +1,81 @@
+{
+  "at": "2026-10-29T08:50:47.883Z",
+  "origin": "https://apparatus-italia-cult-accurate.trycloudflare.com",
+  "trigger": "header cycle including Kite",
+  "scope": "Actual workspace control clicks after initial workspace ready. Public writes blocked except authenticated media admission; external streams blocked. Measures UI switch, not first audio/video frame or a physical phone.",
+  "before": false,
+  "results": [
+    {
+      "width": 393,
+      "switches": [
+        {
+          "kind": "tv",
+          "ready_ms": 74,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        },
+        {
+          "kind": "radio",
+          "ready_ms": 93,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        },
+        {
+          "kind": "tv",
+          "ready_ms": 64,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        },
+        {
+          "kind": "radio",
+          "ready_ms": 83,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        }
+      ],
+      "documents": [
+        "/api/v1/media/radio/document",
+        "/api/v1/media/tv/document"
+      ],
+      "retained": true,
+      "errors": [],
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "switches": [
+        {
+          "kind": "tv",
+          "ready_ms": 78,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        },
+        {
+          "kind": "radio",
+          "ready_ms": 100,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        },
+        {
+          "kind": "tv",
+          "ready_ms": 50,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        },
+        {
+          "kind": "radio",
+          "ready_ms": 80,
+          "within_two_seconds": true,
+          "full_page_masks": 0
+        }
+      ],
+      "documents": [
+        "/api/v1/media/radio/document",
+        "/api/v1/media/tv/document"
+      ],
+      "retained": true,
+      "errors": [],
+      "overflow": false
+    }
+  ]
+}

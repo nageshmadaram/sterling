@@ -1,0 +1,82 @@
+
+> sterling-frontend@0.1.0 pree2e:media
+> npm run media:styles
+
+
+> sterling-frontend@0.1.0 media:styles
+> node scripts/build-media-styles.mjs
+
+Browserslist: caniuse-lite is outdated. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+
+Rebuilding...
+
+Done in 724ms.
+
+> sterling-frontend@0.1.0 e2e:media
+> playwright test -c playwright.media.config.ts --output=../.runtime/startup-refinement/completed-playwright
+
+[WebServer] (node:2208870) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 54 tests using 1 worker
+
+(node:2208911) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/media/spotify.spec.ts:21:1 › Radio categories suppress home shelves and SW/AM is a separate shared player (2.5s)
+  ✓   2 e2e/media/spotify.spec.ts:43:1 › Radio standalone suggestions select a station and restore its collection (1.9s)
+  ✓   3 e2e/media/spotify.spec.ts:59:1 › Spotify TV categories and mobile widths keep the home experience separate (1.6s)
+  ✓   4 e2e/media/spotify.spec.ts:73:1 › Radio plays a controlled audio stream and preserves user pause (10.4s)
+  ✓   5 e2e/media/spotify.spec.ts:120:2 › radio sleep timer is accessible, cancellable and pauses on expiry (2.3s)
+  ✓   6 e2e/media/spotify.spec.ts:120:2 › tv sleep timer is accessible, cancellable and pauses on expiry (2.3s)
+  ✓   7 e2e/media/spotify.spec.ts:158:1 › TV queue order matches next, previous and explicit queued selection (2.8s)
+  ✓   8 e2e/media/spotify.spec.ts:177:1 › TV Live and Indian badge counts agree with all loadable channels (2.4s)
+  ✓   9 e2e/media/spotify.spec.ts:194:1 › TV renders authenticated programme results inline above About without changing playback (1.4s)
+  ✓  10 e2e/media/spotify.spec.ts:219:1 › TV programme guide exposes a retry after a failed request and recovers without changing playback (1.5s)
+  ✓  11 e2e/media/spotify.spec.ts:248:1 › TV menu resizes and player exposes honest programme info and instant PiP (2.4s)
+  ✓  12 e2e/media/spotify.spec.ts:285:2 › spotify bottom scrolling keeps filter rows stable and preserves loaded cards (2.2s)
+  ✓  13 e2e/media/spotify.spec.ts:285:2 › youtube bottom scrolling keeps filter rows stable and preserves loaded cards (1.9s)
+  ✓  14 e2e/media/spotify.spec.ts:285:2 › netflix bottom scrolling keeps filter rows stable and preserves loaded cards (2.0s)
+  ✓  15 e2e/media/spotify.spec.ts:318:1 › TV keeps stream health in Your Library, not player tools (2.0s)
+  ✓  16 e2e/media/spotify.spec.ts:333:1 › portrait TV has no video overlay controls while landscape keeps them (1.6s)
+  ✓  17 e2e/media/spotify.spec.ts:345:1 › desktop TV discovery begins after the first watch viewport (1.5s)
+  ✓  18 e2e/media/spotify.spec.ts:352:1 › unchanged discovery views preserve existing cards and home shelves (1.3s)
+  ✓  19 e2e/media/spotify.spec.ts:367:1 › feature menus restore focus to the player instead of their removed controls (1.8s)
+  ✓  20 e2e/media/spotify.spec.ts:376:1 › comfort sheet padding is not treated as a backdrop dismissal (1.7s)
+  ✓  21 e2e/media/spotify.spec.ts:385:1 › standalone TV boots without a host, persists settings and tolerates damaged libraries (1.6s)
+  ✓  22 e2e/media/spotify.spec.ts:404:43 › tv offline notices support touch dismissal and reconnect (1.3s)
+  ✓  23 e2e/media/spotify.spec.ts:404:43 › radio offline notices support touch dismissal and reconnect (1.2s)
+  ✓  24 e2e/media/spotify.spec.ts:422:43 › tv echoes bounded search request IDs through the real player (886ms)
+  ✓  25 e2e/media/spotify.spec.ts:422:43 › radio echoes bounded search request IDs through the real player (986ms)
+  ✓  26 e2e/media/spotify.spec.ts:453:1 › Radio exposes all loaded stations, matching category counts and append-only pagination (2.9s)
+  ✓  27 e2e/media/spotify.spec.ts:483:1 › Radio source manager adds, edits, disables and deletes URL feeds without changing playback (2.8s)
+  ✓  28 e2e/media/spotify.spec.ts:506:1 › Spotify TV browse tiles use channel artwork and exact category counts (2.3s)
+  ✓  29 e2e/media/spotify.spec.ts:523:1 › standalone Radio keeps edited source URLs across a reload (2.2s)
+  ✓  30 e2e/media/spotify.spec.ts:543:1 › Radio light discovery has transparent shelf headings and distinct selected pills (2.6s)
+  ✓  31 e2e/media/spotify.spec.ts:587:1 › TV expanded video shares its clipped corners and Surprise changes channel (3.4s)
+  ✓  32 e2e/media/spotify.spec.ts:611:1 › Radio expanded player replaces device copy with Surprise station (1.5s)
+  ✓  33 e2e/media/spotify.spec.ts:622:1 › frontend media compatibility updates old TV control markup without backend restart (1.7s)
+  ✓  34 e2e/media/spotify.spec.ts:644:1 › frontend media compatibility updates old Radio player buttons (1.5s)
+  ✓  35 e2e/media/spotify.spec.ts:663:1 › TV Queue retains expandable sheet while Guide is an inline section ahead of About (2.3s)
+  ✓  36 e2e/media/spotify.spec.ts:684:1 › Wind down uses the matching expandable mobile sheet and resets its size on reopen (2.2s)
+  ✓  37 e2e/media/spotify.spec.ts:700:1 › Delisted follows Queue/Guide sheet sizing and remains closable after expansion (2.2s)
+  ✓  38 e2e/media/spotify.spec.ts:717:1 › TV now playing has PiP, saved-heart, and no Volume or Delisted shortcut (1.7s)
+  ✓  39 e2e/media/spotify.spec.ts:729:1 › Radio now playing uses mini-player and saved-heart, with Delisted in Library (1.8s)
+  ✓  40 e2e/media/spotify.spec.ts:745:1 › About channel shows the only Delist toggle, updates on channel switch and reports failures (3.2s)
+  ✓  41 e2e/media/spotify.spec.ts:784:1 › TV has only the browser refresh indicator, without the duplicate Release to refresh pill (1.5s)
+  ✓  42 e2e/media/spotify.spec.ts:806:1 › TV never creates floating video when scrolling down and back on mobile (1.7s)
+  ✓  43 e2e/media/spotify.spec.ts:824:1 › radio player removes information button and matches TV PiP icon shape (1.0s)
+  ✓  44 e2e/media/spotify.spec.ts:831:1 › Radio first visible frame is Home even with a saved SW/AM section (1.0s)
+  ✓  45 e2e/media/spotify.spec.ts:846:43 › radio expanded artwork follows portrait reference proportions (4.0s)
+  ✓  46 e2e/media/spotify.spec.ts:846:43 › tv expanded artwork follows portrait reference proportions (3.8s)
+  ✓  47 e2e/media/spotify.spec.ts:893:43 › radio Wind down follows Light theme and touch drag expands then dismisses (2.5s)
+  ✓  48 e2e/media/spotify.spec.ts:893:43 › tv Wind down follows Light theme and touch drag expands then dismisses (2.3s)
+  ✓  49 e2e/media/spotify.spec.ts:907:1 › Radio equalizer is a stable native sheet and swipes closed (2.5s)
+  ✓  50 e2e/media/spotify.spec.ts:920:43 › radio expanded recommendations require scrolling and glyph stays centered (859ms)
+  ✓  51 e2e/media/spotify.spec.ts:920:43 › tv expanded recommendations require scrolling and glyph stays centered (1.5s)
+  ✓  52 e2e/media/spotify.spec.ts:934:43 › radio mobile Now Playing scroll never opens compact mini controls (1.3s)
+  ✓  53 e2e/media/spotify.spec.ts:934:43 › tv mobile Now Playing scroll never opens compact mini controls (1.9s)
+  ✓  54 e2e/media/spotify.spec.ts:950:1 › TV playback shortcuts use native fullscreen and respect a focused search field (2.3s)
+
+  54 passed (2.0m)

@@ -1,0 +1,12 @@
+{
+  "date": "2026-10-29",
+  "source_commit": "7a32eca91128d03d8291332aa518335e0c31e4e0",
+  "operator_phone": {
+    "before": "Both media workspaces showed the full-page loader for 3\u20134 seconds.",
+    "intermediate": "Almost 2 seconds every time; user explicitly identified the full-page Sterling loader.",
+    "latest": "Full-page loader is gone",
+    "control": "Echo/Space text beside STERLING",
+    "scope": "User observation after refresh, not a recorded multi-sample phone media benchmark."
+  },
+  "security": "Media-only finite cookies and fresh /auth/me grants; no orders or pushes sent."
+}

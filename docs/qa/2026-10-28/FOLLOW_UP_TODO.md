@@ -64,3 +64,13 @@
 
 Automated browser/API evidence is recorded separately in the acceptance register.
 These TODOs are not a scheduled reminder or an assertion of complete certification.
+
+## Startup follow-up — 29 October
+
+- [x] Operator confirmed the full-page Sterling loader is gone when switching via Echo/Space.
+- [x] Retain granted media frames; pause inactive players; prevent media preparation from re-covering the verified shell; preload player dependencies.
+- [ ] Finish the universal cold-start budget: immediate first Radio and public cold navigation still sometimes exceed two seconds. Keep raw failed-budget receipts.
+- [ ] Record repeated phone timings with named radio station / TV channel and distinguish UI readiness from first audio/video.
+- [ ] Include the remaining low-contrast Light-mode radio rail in the later 164-target UI/UX redesign.
+
+See the [startup report](../2026-10-29/STARTUP_BEFORE_AFTER_REPORT.md). Current-origin push remains deferred; no reminders or push tests were scheduled.

@@ -80,7 +80,7 @@
       "mobile": true,
       "desktop": true,
       "source": "frontend/src/components/auth/LoginGate.tsx",
-      "line": 99,
+      "line": 100,
       "entry": "Session missing/expired or ?sterling_login=1"
     },
     {
@@ -790,7 +790,7 @@
       "mobile": true,
       "desktop": true,
       "source": "backend/app/media_templates/radio.html",
-      "line": 2285,
+      "line": 2309,
       "entry": "Echo → Station / category results"
     },
     {
@@ -820,7 +820,7 @@
       "mobile": true,
       "desktop": true,
       "source": "backend/app/media_templates/radio.html",
-      "line": 238,
+      "line": 262,
       "entry": "Mobile: expanded player / desktop: Now Playing rail"
     },
     {
@@ -830,7 +830,7 @@
       "mobile": true,
       "desktop": true,
       "source": "backend/app/media_templates/radio.html",
-      "line": 2747,
+      "line": 2802,
       "entry": "Echo → Shortwave & AM receiver"
     },
     {

@@ -1,0 +1,20 @@
+{
+  "scope": "Real disposable API; delayed session validation and invalid-token rejection. No production writes.",
+  "results": [
+    {
+      "mode": "pending-radio",
+      "protected_requests_before_verified": 0,
+      "passed": true
+    },
+    {
+      "mode": "pending-kite",
+      "protected_requests_before_verified": 0,
+      "passed": true
+    },
+    {
+      "mode": "revoked",
+      "protected_requests_before_verified": 0,
+      "passed": true
+    }
+  ]
+}

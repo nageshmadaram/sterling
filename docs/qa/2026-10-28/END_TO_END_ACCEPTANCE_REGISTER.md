@@ -1,23 +1,14 @@
 # Sterling end-to-end acceptance register — 2026-10-28
 
-## Startup waterfall removal — 29 October 2026
+## Startup and media-switch verification — 29 October 2026
 
-The [startup report](../2026-10-29/STARTUP_BEFORE_AFTER_REPORT.md) and
-[execution evidence](../../evidence/2026-10-29/startup-refinement/README.md)
-record 2,540 passing frontend tests, 50 media browser journeys, 35 backend
-access/CSP tests and a successful production build. Thirty-two baseline and
-32 final controlled starts cover radio, TV, administration and Kite at mobile
-and desktop widths. Every final start was below two seconds (maximum 1.63s),
-with one session check, one persistent icon, no uncaught browser exception and
-no horizontal overflow. Third-party delay and API-latency assumptions are
-explicit in the report; these are not physical-phone or universal network
-latency guarantees. Existing permissions and media sandbox isolation remain.
+[Detailed before/after report](../2026-10-29/STARTUP_BEFORE_AFTER_REPORT.md) · [execution evidence](../../evidence/2026-10-29/startup-refinement/README.md).
 
-The [screen register](../2026-10-29/SCREEN_INVENTORY.md) identifies six top-level
-screens and 82 task views/panes per platform, 164 review targets and 82 distinct
-functional views. The complete end-to-end UI/UX upgrade is a later TODO on a
-new branch; its execution is not claimed here. Deferred phone push stays deferred.
+Operator confirmed the **full-page loader is gone** when cycling Echo/Space. Public header-cycle browser checks retain both sandboxed frames, stop inactive audio, keep mobile Back local and show zero full-page masks on media switches. Full frontend: **2,566 passed / 286 files**; media browser journeys: **54 passed**; backend access/CSP: **35 passed**; production build passed.
 
+The one-to-two-second universal cold-start target remains **PARTIAL**: public cold downloads and some immediate first Radio opens exceed it. The report records those failures separately from fast prepared switches. Final real-phone broadcaster timing, current-origin push (deferred), fresh Kite connection and complete page-by-page visual certification are **not certified** here.
+
+Inventory: six top-level containers per platform; 82 functional views/panes per platform, 164 mobile+desktop targets, 82 deduplicated functions. Full redesign is recorded as a later branch TODO.
 
 ## Compact player spacing — 29 October 2026
 

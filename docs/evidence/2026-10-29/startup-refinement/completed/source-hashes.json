@@ -1,0 +1,20 @@
+{
+  "frontend/src/components/StartupCurtain.tsx": "7524194ffde5ec8a9b2b2eccf032addf06cf107abf0a2b5ba6e0c808f8974ec0",
+  "frontend/src/pages/MediaDeck.tsx": "2cd1fa80f49d54853aa8120ab5f09e1446d9d436491915d3e1992eb7b165c421",
+  "frontend/src/pages/MediaWorkspace.tsx": "bfb5d992da5e9b1dc5d6e683f44c04a06ab737c18b3892eec3f7fc58eec29178",
+  "frontend/src/pages/WorkspaceRouter.tsx": "0ba06bf1677aebb379d214d4b5ec1491493bb002dbc065ec0622c64e9e50f850",
+  "frontend/src/utils/startupPreparation.ts": "c340102f08fbad8dfb4258fd17810604f7c513203c83e461baf66cd10352d3cc",
+  "frontend/src/utils/earlyStartup.ts": "7225e3f2cc6e22e5ad1452b2637e79ad1065a36d0f8013e437bdb887864bfb93",
+  "frontend/src/components/radio/RadioWorkspace.tsx": "6d4e30ef2fe954d0ddfc597c542521be1a52cbb2a52a85b828e04499024e76a6",
+  "frontend/src/components/tv/TvWorkspace.tsx": "d4d0328a5d9a3799e00eb13869cd23b4bdeebd66c450ff4aea2c10e4c9cdd744",
+  "frontend/src/hooks/useProtectedMediaDocument.ts": "084f02d6c208b95a2a4758badae68181b0c0bbc59aee4d5c13d7f4477f0af1d2",
+  "frontend/src/appearance/preferences.ts": "0e066620a9afeaf957edc70f9e4e04bed6cb75bd3d3627afdca14487d83c61d6",
+  "frontend/src/main.tsx": "f09a654485856dba2b8f265aa283e05ab742b9782796d6db0e3458038388a0e3",
+  "frontend/src/pages/KiteRuntime.tsx": "c4aaf16e943c0fd865996b66e541d8ed0918af206f6776186ab8604d765497df",
+  "frontend/index.html": "a28ca4dd18e218fe8e6e58ee4c864ba29f9ab3af7623e7d30276b2bfdf797b5e",
+  "frontend/vite.config.ts": "807ed49dd215ca9248f6e61dc5f3d42261c0c3733c0beaa4ad8e0bcdc4f05d33",
+  "backend/app/media_templates/radio.html": "fa77b4eb36ba661d0bf195bee50555a79ebc4f8b3ac771e0cb17850ddef8046a",
+  "backend/app/media_templates/tv.html": "da521596e97cce45054fcfa3f4b9b908fa80e7c0e4b867e8c77d3350d5f6f89c",
+  "frontend/media/extras.js": "2e24ad8605130fbb90ea515158490681ac9fc3aeeb91ed01fb9345f35bfc63e2",
+  "frontend/tv-mobile/mobile.js": "6399ba7b232ab39434b78ca1ef5856f96b1e58eedd0127bbe5e148732a44f839"
+}
