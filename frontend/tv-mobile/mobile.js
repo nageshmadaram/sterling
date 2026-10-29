@@ -167,7 +167,7 @@
     document.getElementById('tm-now-related').insertAdjacentHTML('beforeend',batch.map(ch=>relatedRow(ch,'data-tm-related="true"')).join(''));
     now.querySelector('[data-tm-action="related-more"]').hidden=relatedShown>=relatedPool.length;
   }
-  now.addEventListener('scroll',()=>{document.getElementById('tv-scroll-strip').dataset.visible=String(document.getElementById('tm-now-title').getBoundingClientRect().bottom<now.getBoundingClientRect().top+62);document.body.style.setProperty('--tm-now-scroll',`${now.scrollTop}px`);if(now.scrollTop+now.clientHeight>now.scrollHeight-200&&relatedShown<relatedPool.length)appendRelated();},{passive:true});
+  now.addEventListener('scroll',()=>{document.getElementById('tv-scroll-strip').dataset.visible='false';document.body.style.setProperty('--tm-now-scroll',`${now.scrollTop}px`);if(now.scrollTop+now.clientHeight>now.scrollHeight-200&&relatedShown<relatedPool.length)appendRelated();},{passive:true});
   function schedule() { if(!scheduled){scheduled=true;requestAnimationFrame(sync);} }
   let sheetReturnFocus=null;
   let sheetNav=null;
@@ -545,27 +545,13 @@
       if(!mobile.matches)return;
       // Measure the in-flow anchor, not the floating video or sticky stage:
       // those move when PiP activates and would cause visible oscillation.
-      const anchor=document.getElementById('mobile-sticky-player-wrap');
-      const atTop=main.scrollTop<=24;
-      // Returning to the top always restores the normal player, even when a
-      // fixed video layer makes the wrapper's bounding box appear offscreen.
-      if(atTop){setScrollPip(false);return;}
-      const bottom=anchor?.getBoundingClientRect().bottom??0;
-      const edge=main.getBoundingClientRect().top;
-      const wasFloating=document.body.classList.contains('tm-scroll-pip');
-      const hidden=anchor&&bottom < edge+(wasFloating?64:16);
-      const travelled=main.scrollTop>Math.max(100,Math.min(240,main.clientHeight*.22));
-      setScrollPip(Boolean(mobile.matches&&!expanded&&currentTheme!=='spotify'&&!pipDismissed&&!video.paused&&video.readyState>=2&&travelled&&hidden));
+      // Scrolling must NEVER turn playback into an automatic floating window.
+      // Only a user-initiated PiP control can request native PiP.
+      setScrollPip(false);
     };
-    let scrollFramePending=false;
-    main.addEventListener('scroll',()=>{
-      if(scrollFramePending)return;
-      scrollFramePending=true;
-      requestAnimationFrame(()=>{scrollFramePending=false;onScroll();});
-    },{passive:true});
-    video.addEventListener('pause',()=>setScrollPip(false));
-    video.addEventListener('playing',onScroll);
-    window.addEventListener('resize',()=>{setScrollPip(false);onScroll();});
+    // Remove any scroll-created floating player state from older sessions.
+    setScrollPip(false);
+    window.addEventListener('resize',()=>setScrollPip(false));
     let startY=null,startX=0,pull=0,refreshing=false;
     const indicator=document.createElement('div');indicator.id='tm-pull-refresh';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Pull to refresh TV');indicator.textContent='↻';document.body.append(indicator);
     const reset=()=>{startY=null;pull=0;indicator.style.transform='translate(-50%,-70px)';};
