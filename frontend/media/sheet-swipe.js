@@ -1,6 +1,6 @@
-/* One gesture owner for native settings sheets and the shared media players.
-   A grabber/header uses pointer capture, including mouse; content keeps normal
-   scrolling and starts a dismiss gesture only when its scroll position is zero. */
+/* One gesture owner for dismissible settings dialogs only.
+   TV and Radio full-screen players must never minimize on a downward swipe.
+   Their native scrolling and dedicated close/minimize buttons stay intact. */
 (()=>{
  const entries=[{selector:'dialog[open]',close:panel=>panel.close()}];
  const register=(selector,close)=>entries.push({selector,close});
@@ -9,21 +9,19 @@
  const match=target=>{for(let i=entries.length-1;i>=0;i--){const panel=target.closest(entries[i].selector);if(panel)return {panel,close:entries[i].close};}return null;};
  const reset=panel=>{panel.style.transition='';panel.style.transform='';panel.style.willChange='';};
  const paint=()=>{raf=0;if(gesture?.on)gesture.panel.style.transform=`translate3d(0,${Math.max(-Math.max(0,gesture.top-12),gesture.dy)}px,0)`;};
- const fullPlayer=panel=>panel.id==='mobile-player-sheet'||panel.id==='sw-player-window';
- const playerStartTarget=target=>Boolean(target.closest('#mobile-player-sheet .radio-np-head,#sw-player-window>header'));
  function begin(target,x,y,pointer){
   if(!(target instanceof Element)||target.closest('input,select,textarea,button,a,[data-no-swipe]'))return;
+  // Protected backend Radio documents may still register the full player as
+  // dismissible. Refuse those registrations without needing a backend restart.
+  if(target.closest('#mobile-player-sheet,#sw-player-window'))return;
   const owner=match(target);if(!owner||scrolled(target,owner.panel))return;
-  // Only an intentional drag from the Radio player's upper header may
-  // minimize it. Artwork and the scrolling station list remain native.
-  if(fullPlayer(owner.panel)&&!playerStartTarget(target))return;
+  if(owner.panel.id==='mobile-player-sheet'||owner.panel.id==='sw-player-window')return;
   gesture={...owner,x,y,dy:0,t:performance.now(),top:owner.panel.getBoundingClientRect().top,on:false,pointer};
  }
  function move(x,y,event){
   const g=gesture;if(!g)return;const dy=y-g.y,dx=x-g.x;
   if(!g.on){
-   const threshold=fullPlayer(g.panel)?72:8;
-   if(Math.abs(dy)<threshold&&Math.abs(dx)<threshold)return;
+   if(Math.abs(dy)<8&&Math.abs(dx)<8)return;
    if(Math.abs(dx)>Math.abs(dy)||(g.pointer==null&&dy<0)){gesture=null;return;}
    g.on=true;g.panel.style.transition='none';g.panel.style.willChange='transform';
   }
@@ -33,12 +31,8 @@
   const g=gesture;gesture=null;if(!g)return;
   if(raf){cancelAnimationFrame(raf);raf=0;}
   if(!g.on){reset(g.panel);return;}
-  // Never minimize a full-screen player on a short fast flick. Dialog
-  // sheets retain their existing swipe behavior.
-  const player=fullPlayer(g.panel);
-  const distance=Math.max(180,Math.min(260,innerHeight*.24));
-  const dismiss=!cancelled&&(player?g.dy>=distance:
-    (g.dy>90||(g.dy>36&&g.dy/Math.max(1,performance.now()-g.t)>.55)));
+  // Only auxiliary settings dialogs retain swipe-to-close.
+  const dismiss=!cancelled&&(g.dy>90||(g.dy>36&&g.dy/Math.max(1,performance.now()-g.t)>.55));
   if(dismiss){try{g.close(g.panel);}finally{reset(g.panel);}}
   else{if(!cancelled&&g.pointer&&g.dy<-55&&g.panel.matches('dialog'))g.panel.dataset.sheetExpanded='true';reset(g.panel);}
  }
