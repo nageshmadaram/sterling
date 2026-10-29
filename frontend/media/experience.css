@@ -519,3 +519,154 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 .radio-art-identity{position:absolute;inset:auto 0 0;padding:28px 16px 14px;background:linear-gradient(transparent,#000e);color:#fff;display:flex;flex-direction:column;gap:5px;pointer-events:none;text-align:left}
 .radio-art-identity strong{font-size:clamp(15px,4vw,22px);font-weight:750;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .radio-art-identity span{font-size:12px;line-height:1.4;color:#eee}
+
+
+/* Geometry-only reference alignment (TV + Radio, 2026-10-29).
+ * The supplied HTML is a guide to positions and dimensions only.
+ * Intentionally no colors, backgrounds, icons, themes, transparency,
+ * backdrop modes, host header or playback behavior are changed here.
+ * Preserve both existing player buttons: left minimize and right options.
+ */
+@media (max-width:767px) and (orientation:portrait) {
+  /* Equal outer cells keep "PLAYING FROM" genuinely centered while both
+     existing buttons remain visible, reachable and unchanged. */
+  #tv-now-playing .tm-now-head,
+  #mobile-player-sheet .radio-np-head {
+    display:grid;
+    grid-template-columns:44px minmax(0,1fr) 44px;
+    align-items:center;
+    column-gap:8px;
+    min-height:56px;
+  }
+  #tv-now-playing .tm-now-head > :first-child,
+  #mobile-player-sheet .radio-np-head > :first-child {
+    grid-column:1;
+    justify-self:start;
+    width:44px;
+    height:44px;
+    min-width:44px;
+    min-height:44px;
+  }
+  #tv-now-playing .tm-now-head > :last-child,
+  #mobile-player-sheet .radio-np-head > :last-child {
+    grid-column:3;
+    justify-self:end;
+    width:44px;
+    height:44px;
+    min-width:44px;
+    min-height:44px;
+  }
+  #tv-now-playing .tm-now-head > div,
+  #mobile-player-sheet .radio-np-head .radio-playing-context {
+    grid-column:2;
+    grid-row:1;
+    justify-self:center;
+    min-width:0;
+    max-width:100%;
+    text-align:center;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+
+  /* TV keeps the original live video element and its responsive 16:9
+     positioning. Adjust only the adjacent information/transport rhythm. */
+  #tv-now-playing .tm-now-copy {
+    align-items:center;
+    column-gap:12px;
+    margin-top:clamp(10px,1.6dvh,16px);
+  }
+  #tv-now-playing .tm-now-copy h2 {
+    font-size:clamp(18px,5.2vw,22px);
+    line-height:1.25;
+  }
+  #tv-now-playing .tm-now-copy p {
+    margin-top:4px;
+    font-size:12px;
+    line-height:1.4;
+  }
+  #tv-now-playing .tm-timeline {
+    margin-top:clamp(14px,2dvh,20px);
+  }
+  #tv-now-playing .tm-timeline-label {
+    margin-top:8px;
+  }
+
+  /* Radio cover follows the reference's square stage but continues
+     displaying the current broadcaster artwork rather than mock content. */
+  html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix)
+    #mobile-player-sheet .radio-mobile-art {
+    width:min(calc(100vw - 48px),calc(100dvh - 395px),356px)!important;
+    height:auto!important;
+    max-width:100%!important;
+    aspect-ratio:1;
+    margin:0 auto clamp(12px,2.2dvh,20px)!important;
+  }
+  #mobile-player-sheet .radio-np-feature {
+    align-items:stretch;
+  }
+  #mobile-player-sheet .radio-np-copy {
+    align-items:center;
+    column-gap:12px;
+  }
+  #mobile-player-sheet #sheet-title {
+    font-size:clamp(18px,5.2vw,22px)!important;
+    line-height:1.25;
+  }
+  #mobile-player-sheet #sheet-sub {
+    margin-top:4px!important;
+    font-size:12px!important;
+    line-height:1.4;
+  }
+  #mobile-player-sheet .radio-np-playback {
+    padding-top:8px;
+  }
+  #mobile-player-sheet .radio-np-timeline {
+    margin-top:8px;
+  }
+
+  /* Same five-button geometry in both players; keep their original
+     SVGs, button actions, fill, themes and contrast styles untouched. */
+  #tv-now-playing .tm-now-controls,
+  #mobile-player-sheet .radio-np-controls {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    column-gap:clamp(4px,1.5vw,12px);
+    margin-top:clamp(12px,1.7dvh,18px);
+    margin-bottom:clamp(12px,1.7dvh,18px);
+  }
+  #tv-now-playing .tm-now-controls > .tm-icon:not(.tm-big-play),
+  #mobile-player-sheet .radio-np-controls > button:not([data-radio-click="56"]) {
+    flex:0 1 44px;
+    width:44px;
+    height:44px;
+    min-width:40px;
+    min-height:44px;
+    padding:0;
+  }
+  #tv-now-playing .tm-now-controls > .tm-big-play,
+  #mobile-player-sheet .radio-np-controls > [data-radio-click="56"] {
+    flex:0 0 64px;
+    width:64px!important;
+    height:64px!important;
+    min-width:64px!important;
+    min-height:64px!important;
+    padding:0;
+  }
+  #tv-now-playing .tm-now-footer,
+  #mobile-player-sheet .radio-np-actions {
+    width:100%;
+    min-height:52px;
+    padding:8px clamp(8px,3vw,18px);
+    align-items:center;
+    justify-content:space-between;
+    column-gap:12px;
+  }
+  #tv-now-playing .tm-now-footer button,
+  #mobile-player-sheet .radio-np-actions button {
+    min-width:40px;
+    min-height:40px;
+  }
+}
+/* Existing landscape layouts and tablet/desktop player structures are
+ * deliberately unchanged; their media controls and spacing still work. */
