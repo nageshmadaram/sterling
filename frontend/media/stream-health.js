@@ -12,19 +12,23 @@
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const key=station=>String(config.key(station));
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
- function catalogue(){
-  const items=config.catalogue()||[],groups=new Map();entries=new Map();
-  for(const station of items){const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}entries.set(k,{key:k,name:title.slice(0,240),group});}
+ async function catalogue(){
+  const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
+  const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});}
   const out=[];let digest=2166136261;
-  for(const entry of entries.values()){const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
+  processed=0;
+  for(const entry of nextEntries.values()){if(++processed%150===0)await yieldUI();const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
+  entries=nextEntries;
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}render();}
  async function synchronize(force=false){
-  if(busy||!config||(!force&&Date.now()-lastSync<120000))return;busy=true;
+  if(busy||!config||(!force&&Date.now()-lastSync<900000))return;busy=true;
   try{
-   const data=catalogue();
    const status=await request('list');accept(status);
+   if(!force && document.hidden)return;
+   const data=await catalogue();
    if(status.digest!==data.digest){
     let batch=[],bytes=0;
     const flush=async()=>{if(!batch.length)return;await request('sync',{stations:batch,digest:data.digest});batch=[];bytes=0;await new Promise(resolve=>setTimeout(resolve,100));};
@@ -34,7 +38,7 @@
    lastSync=Date.now();note('Catalogue synchronized. Checks run in the background, one stream at a time.');
   }catch(error){note(error.message);}finally{busy=false;render();}
  }
- function note(text){panel?.querySelector('[data-health-note]')?.replaceChildren(document.createTextNode(text));}
+ function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
  async function action(operation,key=null,interval_days=null){
     try{
       accept(await request('action',{action:operation,key,interval_days}));
@@ -89,7 +93,7 @@
       panel.innerHTML='<header class="health-head"><div><small>CATALOGUE</small><h2 data-health-title></h2></div><button type="button" class="health-close" aria-label="Close delisted streams">×</button></header><p class="health-subline" data-health-summary role="status"></p><div class="health-tabs" role="tablist" aria-label="Stream status"><button type="button" role="tab" data-health-mode="delisted" aria-selected="true">Delisted</button><button type="button" role="tab" data-health-mode="available" aria-selected="false">Available</button></div><input data-health-search type="search" aria-label="Find channel or station" placeholder="Find channel or station"><div class="health-list" data-health-list></div><footer class="health-footer"><button type="button" data-health-refresh>↻ Check all</button><details><summary>Automatic checks</summary><label>Repeat every <select data-health-interval aria-label="Automatic check interval"><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><p>All known sources are checked before automatic delisting. Uncertain results do not automatically change status.</p></details></footer><p class="health-message" data-health-note role="status" aria-live="polite"></p>';
       document.body.append(panel);
       panel.querySelector('[aria-label="Close delisted streams"]').onclick=()=>panel.close();
-      panel.querySelector('[data-health-refresh]').onclick=async()=>{await synchronize(true);await action('refresh');};
+      panel.querySelector('[data-health-refresh]').onclick=async()=>{await action('refresh');setTimeout(()=>void synchronize(),200);};
       panel.querySelector('[data-health-search]').oninput=render;
       for(const button of panel.querySelectorAll('[data-health-mode]')){
         button.onclick=()=>{
@@ -102,7 +106,9 @@
       window.SterlingSheetSwipe?.register('.stream-health-dialog[open]',()=>panel.close());
     }
     if(!panel.open)panel.showModal();
-    panel.dataset.displayFingerprint='';render();void synchronize(true);
+    panel.dataset.displayFingerprint='';render();
+    void request('list').then(accept).catch(error=>note(error.message));
+    setTimeout(()=>void synchronize(),250);
   }
   function installShortcut(){
     if(!config)return;
@@ -152,10 +158,11 @@
       }
       const title=(document.getElementById('tv-about-title')?.textContent||
                   document.getElementById('tm-now-title')?.textContent||'').trim();
-      const possible=(config.catalogue()||[]).filter(ch=>config.name(ch)===title);
-      // Exact known tvg-id wins; ambiguous duplicate names must never be guessed.
-      const distinct=new Set(possible.map(ch=>String(ch.channelId||'').trim()).filter(Boolean));
-      const channelId=distinct.size===1?[...distinct][0]:'';
+      // Reading the current channel must be O(1); traversing thousands of channels
+      // synchronously here freezes some mobile WebKit players.
+      const selected=typeof config.active==='function'?config.active():null;
+      const channelId=selected&&String(config.name(selected))===title?
+        String(selected.channelId||'').slice(0,160):'';
       guide.querySelector('[data-guide-name]').textContent=title||'Live channel';
       guide.querySelector('[data-guide-detail]').textContent=
         document.getElementById('tv-about-meta')?.textContent||'Live television';
