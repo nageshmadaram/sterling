@@ -4740,7 +4740,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     delist:'M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5',
     next:'m5 5 11 7-11 7zM19 5v14', prev:'m19 5-11 7 11 7zM5 5v14', plus:'M12 5v14M5 12h14',
     check:'m5 12 4 4L19 6', down:'m6 9 6 6 6-6', close:'m6 6 12 12M6 18 18 6', more:'M5 12h.01M12 12h.01M19 12h.01',
-    pip:'M3 4h18v16H3zM11 8h7v6h-7z',info:'M12 8h.01M11 11h1v6m0-15a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
+    heart:'M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z',pip:'M3 4h18v16H3zM11 8h7v6h-7z',info:'M12 8h.01M11 11h1v6m0-15a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
     queue:'M4 5h16M4 11h16M4 17h9m4-2 4 3-4 3z', screen:'M3 4h18v13H3zM8 21h8M12 17v4',
     settings:'M4 7h16M4 17h16M8 4v6M16 14v6', share:'m14 3 7 7-7 7M21 10H10a7 7 0 0 0-7 7v4',
     globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18',
@@ -4765,7 +4765,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   const mini=document.createElement('div');mini.id='tv-mobile-mini';mini.setAttribute('aria-label','Now playing');
   mini.innerHTML=`<button class="tm-mini-open" data-tm-action="expand" aria-label="Open Now Playing"><img alt=""/><span class="tm-mini-copy"><strong></strong><small class="tm-live-dot">Live</small></span></button>${action('save','Save channel to your library','plus')}${action('play','Play or pause live TV','play')}<div class="tm-mini-live" aria-hidden="true"></div>`;
   const now=document.createElement('section');now.id='tv-now-playing';now.setAttribute('aria-label','Now Playing');now.setAttribute('role','dialog');now.setAttribute('aria-modal','true');now.hidden=true;
-  now.innerHTML=`<div class="media-scroll-strip" id="tv-scroll-strip" data-visible="false"><div><button type="button" data-tm-action="scroll-top" class="media-scroll-copy"><strong id="tv-scroll-title"></strong><small id="tv-scroll-sub"></small></button>${action('play','Play live TV','play')}</div></div><div class="tm-now-main"><div class="tm-now-head">${action('collapse','Close Now Playing','down')}<div><small>PLAYING FROM</small><strong id="tm-now-group">Your television, everywhere</strong></div>${action('more','Now Playing options','more')}</div><div class="tm-now-spacer" aria-hidden="true"></div><div class="tm-now-copy"><div><h2 id="tm-now-title"></h2><p id="tm-now-subtitle"></p></div>${action('save','Save channel to your library','plus')}</div><div class="tm-timeline"><div class="tm-timeline-track" aria-hidden="true"></div><div class="tm-timeline-label"><span>Live broadcast</span><span class="tm-live-dot">LIVE</span></div></div><div class="tm-now-controls">${action('mute','Mute or unmute TV','volume')}${action('previous','Previous channel','prev')}${action('play','Play or pause live TV','play','tm-big-play')}${action('next','Next channel','next')}${action('pip','Picture in picture','pip')}</div><div class="tm-now-footer"><div class="tm-now-shortcuts">${action('surprise','Surprise channel','surprise')}${action('delisted','Delisted channels','delist')}</div><div>${action('epg','Channel information and programme guide','info')}${action('queue','Open channel queue','queue')}</div></div></div><section class="tm-now-more media-about" aria-label="About this channel"><div class="tm-now-more-head"><h3>About this channel</h3></div><strong id="tv-about-title"></strong><p id="tv-about-meta"></p><p>Live broadcast · Programme information depends on the broadcaster</p></section><section class="tm-now-more" aria-label="Up next"><div class="tm-now-more-head"><h3>Up next</h3><button data-tm-action="queue">Open queue</button></div><div id="tm-now-next"></div></section><section class="tm-now-more" aria-labelledby="tm-now-related-title"><div class="tm-now-more-head"><h3 id="tm-now-related-title">More like this</h3></div><div id="tm-now-related"></div><button class="tm-now-show-more" data-tm-action="related-more" hidden>Show more</button></section>`;
+  now.innerHTML=`<div class="media-scroll-strip" id="tv-scroll-strip" data-visible="false"><div><button type="button" data-tm-action="scroll-top" class="media-scroll-copy"><strong id="tv-scroll-title"></strong><small id="tv-scroll-sub"></small></button>${action('play','Play live TV','play')}</div></div><div class="tm-now-main"><div class="tm-now-head">${action('collapse','Close Now Playing','down')}<div><small>PLAYING FROM</small><strong id="tm-now-group">Your television, everywhere</strong></div>${action('more','Now Playing options','more')}</div><div class="tm-now-spacer" aria-hidden="true"></div><div class="tm-now-copy"><div><h2 id="tm-now-title"></h2><p id="tm-now-subtitle"></p></div>${action('save','Save channel to your library','plus')}</div><div class="tm-timeline"><div class="tm-timeline-track" aria-hidden="true"></div><div class="tm-timeline-label"><span>Live broadcast</span><span class="tm-live-dot">LIVE</span></div></div><div class="tm-now-controls">${action('pip','Picture in picture','pip')}${action('previous','Previous channel','prev')}${action('play','Play or pause live TV','play','tm-big-play')}${action('next','Next channel','next')}${action('subscribed-list','Subscribed Channels','heart')}</div><div class="tm-now-footer"><div class="tm-now-shortcuts">${action('surprise','Surprise channel','surprise')}</div><div>${action('epg','Channel information and programme guide','info')}${action('queue','Open channel queue','queue')}</div></div></div><section class="tm-now-more media-about" aria-label="About this channel"><div class="tm-now-more-head"><h3>About this channel</h3></div><strong id="tv-about-title"></strong><p id="tv-about-meta"></p><p>Live broadcast · Programme information depends on the broadcaster</p></section><section class="tm-now-more" aria-label="Up next"><div class="tm-now-more-head"><h3>Up next</h3><button data-tm-action="queue">Open queue</button></div><div id="tm-now-next"></div></section><section class="tm-now-more" aria-labelledby="tm-now-related-title"><div class="tm-now-more-head"><h3 id="tm-now-related-title">More like this</h3></div><div id="tm-now-related"></div><button class="tm-now-show-more" data-tm-action="related-more" hidden>Show more</button></section>`;
   const sheet=document.createElement('div');sheet.id='tv-mobile-sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','TV features');sheet.setAttribute('aria-modal','true');
   document.body.append(nav,mini,now,sheet);
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
@@ -4856,6 +4856,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     nav.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tmAction===view;b.toggleAttribute('aria-current',selected);if(selected)b.setAttribute('aria-current','page');});markShellNav();
     shell.querySelectorAll('.tm-tabs button,.tm-context button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tmAction===view)));
     if(activeChannel) {
+      window.SterlingStreamHealth?.channelChanged(activeChannel);
       const source=artwork(activeChannel),miniArt=mini.querySelector('img');if(miniArt.getAttribute('src')!==source)miniArt.src=source;
       setPlayerText(mini.querySelector('strong'),activeChannel.name);
       setPlayerText(document.getElementById('tm-now-title'),activeChannel.name);
@@ -4874,9 +4875,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     {const more=nav.querySelector('[data-tm-action="more"]'),glyph=currentTheme==='spotify'?'plus':'more';if(more.dataset.glyph!==glyph){more.querySelector('svg')?.remove();more.insertAdjacentHTML('afterbegin',icon(glyph));more.dataset.glyph=glyph;more.setAttribute('aria-label',currentTheme==='spotify'?'Create: add a playlist source':'More');}}
     const player=document.getElementById('video-player');
     const paused=player.classList.contains('hidden')?tvUserPaused:player.paused;
-    const mute=now.querySelector('[data-tm-action="mute"]');
-    const muted=document.getElementById('video-player').muted;
-    setPlayerGlyph(mute,muted?'muted':'volume');mute.setAttribute('aria-label',muted?'Unmute TV':'Mute TV');
     [mini,now].forEach(el=>el.querySelectorAll('[data-tm-action="play"]').forEach(b=>{setPlayerGlyph(b,paused?'play':'pause');b.setAttribute('aria-label',paused?'Play live TV':'Pause live TV');b.setAttribute('aria-pressed',String(!paused));}));
     if(typeof renderTvRows==='function')renderTvRows();
   }
@@ -4920,7 +4918,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(!sheet.classList.contains('tm-sheet-open'))sheetNav=tvNav?.push(()=>closeSheet())||null;
     if(!sheet.classList.contains('tm-sheet-open'))sheetReturnFocus=document.activeElement;
     let title='Your TV, your way';
-    let items=[['sources','Playlist sources','library'],['startup','Default startup channel','screen'],['indian','Indian TV & languages','globe'],['filters','Languages & categories','search'],['health','Delisted channels','delist'],['queue','Playing queue','queue'],['epg','Channel information & programme guide','info'],['equalizer','Sound equalizer','settings'],['sleep','Sleep timer','clock'],['backdrop','Player background: black / auto','screen'],['quality','Quality, captions & fit','screen'],['share','Share current channel','share'],['pip','Picture in picture','screen'],['multiview','Four-channel multiview','screen'],['extras','Extras: Surprise me, backup, shortcuts','settings'],['tools','All TV tools & themes','settings']];
+    let items=[['sources','Playlist sources','library'],['startup','Default startup channel','screen'],['indian','Indian TV & languages','globe'],['filters','Languages & categories','search'],['queue','Playing queue','queue'],['epg','Channel information & programme guide','info'],['equalizer','Sound equalizer','settings'],['sleep','Sleep timer','clock'],['backdrop','Player background: black / auto','screen'],['quality','Quality, captions & fit','screen'],['share','Share current channel','share'],['pip','Picture in picture','screen'],['multiview','Four-channel multiview','screen'],['extras','Extras: Surprise me, backup, shortcuts','settings'],['tools','All TV tools & themes','settings']];
     if(['filters','equalizer','quality','epg'].includes(kind)) {
       title={filters:'Languages & categories',equalizer:'Sound equalizer',quality:'Playback settings',epg:'Programme guide'}[kind];
       let content='';
@@ -5031,7 +5029,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       case 'play': { const video=document.getElementById('video-player'); if(video.classList.contains('hidden'))togglePlayPause();else if(video.paused && video.readyState===0)resumeTvPlayback();else togglePlayPause();schedule();break; }
       case 'save': toggleSubscribeAndFavorite();renderHome();sync();break;
       case 'surprise': window.tvExtras?.surprise();schedule();break;
-      case 'delisted': window.SterlingStreamHealth?.open();break;
       case 'next': playNextChannel();schedule();break;
       case 'previous': playPrevChannel();schedule();break;
       case 'mute': toggleMuteAudio();break;
@@ -5057,6 +5054,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       case 'quality': showSheet('quality');break;
       case 'fit': cycleVideoFitMode();break;
       case 'pip': closeSheet();requestNativeBrowserPip();break;
+      case 'subscribed-list': closeSheet();if(expanded)setExpanded(false);tvShell?.show('library',{collection:'__liked'});break;
       case 'multiview': closeSheet();if(currentTheme==='spotify')setExpanded(true);toggleMultiviewQuad();break;
       case 'filters': showSheet('filters');break;
       case 'epg': showSheet('epg');break;
@@ -5092,6 +5090,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   });
   const tvShell=window.SterlingSpotifyShell?.mount({kind:'tv',noun:'channels',itemType:'Channel',likedTitle:'Subscribed Channels',placeholder:'What do you want to watch?',
     avatar:()=>'S',openSettings:()=>showSheet('more'),openExtras:()=>window.tvExtras?.open(),
+    delistedTitle:'Delisted Channels',openDelisted:()=>window.SterlingStreamHealth?.open(),
     items:()=>allChannels.filter(isChannelVisible).map(shellItem),
     fallbackArt:url=>{const ch=findChannel(url);if(!ch)return '';for(let i=0;i<2;i++){const src=artwork(ch);if(src.startsWith('data:'))return src;rejectedArtwork.add(src);}return artwork(ch);},
     search:(q,limit)=>(typeof getRankedSearchMatches==='function'?getRankedSearchMatches(q,limit):allChannels.filter(c=>isChannelVisible(c)&&`${c.name} ${c.group||''}`.toLowerCase().includes(q)).slice(0,limit)).map(shellItem),
@@ -5387,6 +5386,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 <!-- TV MOBILE SCRIPT END -->
 <script>
 window.SterlingStreamHealth.attach({kind:'tv',key:ch=>ch.url,name:ch=>ch.name,context:ch=>ch.lang,
+ active:()=>activeChannel,
  catalogue:()=>allChannels,sources:ch=>[ch.url,ch.backupUrl,...(Array.isArray(ch.backupUrls)?ch.backupUrls:[])].filter(Boolean),
  changed:()=>{window.dispatchEvent(new Event('sterling-tv-health'));renderViewport();renderUpNextQueue();}});
 </script>

@@ -12,19 +12,23 @@
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const key=station=>String(config.key(station));
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
- function catalogue(){
-  const items=config.catalogue()||[],groups=new Map();entries=new Map();
-  for(const station of items){const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}entries.set(k,{key:k,name:title.slice(0,240),group});}
+ async function catalogue(){
+  const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
+  const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});}
   const out=[];let digest=2166136261;
-  for(const entry of entries.values()){const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
+  processed=0;
+  for(const entry of nextEntries.values()){if(++processed%150===0)await yieldUI();const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
+  entries=nextEntries;
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}render();}
  async function synchronize(force=false){
-  if(busy||!config||(!force&&Date.now()-lastSync<120000))return;busy=true;
+  if(busy||!config||(!force&&Date.now()-lastSync<900000))return;busy=true;
   try{
-   const data=catalogue();
    const status=await request('list');accept(status);
+   if(!force && document.hidden)return;
+   const data=await catalogue();
    if(status.digest!==data.digest){
     let batch=[],bytes=0;
     const flush=async()=>{if(!batch.length)return;await request('sync',{stations:batch,digest:data.digest});batch=[];bytes=0;await new Promise(resolve=>setTimeout(resolve,100));};
@@ -34,7 +38,7 @@
    lastSync=Date.now();note('Catalogue synchronized. Checks run in the background, one stream at a time.');
   }catch(error){note(error.message);}finally{busy=false;render();}
  }
- function note(text){panel?.querySelector('[data-health-note]')?.replaceChildren(document.createTextNode(text));}
+ function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
  async function action(operation,key=null,interval_days=null){
     try{
       accept(await request('action',{action:operation,key,interval_days}));
@@ -89,7 +93,7 @@
       panel.innerHTML='<header class="health-head"><div><small>CATALOGUE</small><h2 data-health-title></h2></div><button type="button" class="health-close" aria-label="Close delisted streams">×</button></header><p class="health-subline" data-health-summary role="status"></p><div class="health-tabs" role="tablist" aria-label="Stream status"><button type="button" role="tab" data-health-mode="delisted" aria-selected="true">Delisted</button><button type="button" role="tab" data-health-mode="available" aria-selected="false">Available</button></div><input data-health-search type="search" aria-label="Find channel or station" placeholder="Find channel or station"><div class="health-list" data-health-list></div><footer class="health-footer"><button type="button" data-health-refresh>↻ Check all</button><details><summary>Automatic checks</summary><label>Repeat every <select data-health-interval aria-label="Automatic check interval"><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><p>All known sources are checked before automatic delisting. Uncertain results do not automatically change status.</p></details></footer><p class="health-message" data-health-note role="status" aria-live="polite"></p>';
       document.body.append(panel);
       panel.querySelector('[aria-label="Close delisted streams"]').onclick=()=>panel.close();
-      panel.querySelector('[data-health-refresh]').onclick=async()=>{await synchronize(true);await action('refresh');};
+      panel.querySelector('[data-health-refresh]').onclick=async()=>{await action('refresh');setTimeout(()=>void synchronize(),200);};
       panel.querySelector('[data-health-search]').oninput=render;
       for(const button of panel.querySelectorAll('[data-health-mode]')){
         button.onclick=()=>{
@@ -102,32 +106,41 @@
       window.SterlingSheetSwipe?.register('.stream-health-dialog[open]',()=>panel.close());
     }
     if(!panel.open)panel.showModal();
-    panel.dataset.displayFingerprint='';render();void synchronize(true);
+    panel.dataset.displayFingerprint='';render();
+    void request('list').then(accept).catch(error=>note(error.message));
+    setTimeout(()=>void synchronize(),250);
   }
-  function installShortcut(){
-    if(!config)return;
-    const radio=config.kind==='radio',surprise=radio?document.getElementById('sheet-surprise'):
-      document.querySelector('#tv-now-playing .tm-now-footer [data-tm-action="surprise"]');
-    if(!surprise)return;
-    const id=radio?'sheet-delisted':'tm-delisted-shortcut';
-    let button=document.getElementById(id)||(!radio?document.querySelector('#tv-now-playing .tm-now-footer [data-tm-action="delisted"]'):null);
-    if(button&&!button.id)button.id=id;
-    if(!button){
-      button=el('button','☷','media-delisted-shortcut');
-      button.id=id;button.type='button';
-      button.title=radio?'Delisted stations':'Delisted channels';
-      button.setAttribute('aria-label',button.title);
-      if(radio){button.className+=' w-11 h-11 btn-circle text-white text-lg';surprise.insertAdjacentElement('afterend',button);}
-      else {
-        button.dataset.tmAction='delisted';
-        surprise.insertAdjacentElement('afterend',button);
-        button.className+=' tm-icon';
-      }
+  function enforcePlayerLayout(){
+    // Old backend HTML can outlive frontend publication. Always remove the
+    // obsolete player shortcut even while the backend template is stale.
+    document.querySelectorAll('#sheet-delisted,#tm-delisted-shortcut,#tv-now-playing [data-tm-action="delisted"]').forEach(button=>button.remove());
+    if(config?.kind!=='radio')return;
+    const controls=document.querySelector('.radio-np-controls');
+    if(!controls)return;
+    const first=controls.querySelector('button:first-child'),last=controls.querySelector('button:last-child');
+    if(first?.getAttribute('data-radio-click')==='60'){
+      first.removeAttribute('data-radio-click');first.removeAttribute('id');
+      first.id='sheet-mini';first.setAttribute('aria-label','Mini player');first.title='Mini player';
+      first.innerHTML='<i class="fa-solid fa-clone" aria-hidden="true"></i>';
+      first.addEventListener('click',()=>{
+        document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
+      });
     }
-    if(button.dataset.delistedBound==='true')return;
-    button.dataset.delistedBound='true';
-    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();open();});
+    if(last?.getAttribute('data-radio-click')==='29'){
+      last.removeAttribute('data-radio-click');
+      last.setAttribute('aria-label','Liked Stations');last.title='Liked Stations';
+      last.innerHTML='<i class="fa-regular fa-heart" aria-hidden="true"></i>';
+      last.addEventListener('click',()=>{
+        document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
+        const library=document.querySelector('nav.solid-sp-mob-nav [data-radio-click="64"]');
+        if(library){
+          library.click();
+          document.querySelector('.sps-lib-row')?.click();
+        }
+      });
+    }
   }
+  let guideRefresh=null,lastChannelKey=null;
   function installTvGuide(){
     if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
     document.documentElement.dataset.sterlingGuideBound='true';
@@ -137,26 +150,43 @@
       row.append(el(tag,title),el('small',sub));holder.append(row);
       return row;
     };
-    document.addEventListener('click',event=>{
-      const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
-      if(!trigger)return;
+    function showGuide(){
       // Browser-native guide, detached from HLS playback and heavy queue rendering.
-      event.preventDefault();event.stopImmediatePropagation();
       if(!guide){
         guide=el('dialog',null,'media-guide-dialog');
         guide.setAttribute('aria-label','Programme guide');
-        guide.innerHTML='<header><h2>Programme guide</h2><button type="button" aria-label="Close programme guide">×</button></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
+        guide.innerHTML='<header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
         document.body.append(guide);
-        guide.querySelector('button').onclick=()=>guide.close();
+        guide.querySelector('[aria-label="Close programme guide"]').onclick=()=>guide.close();
+        guide.querySelector('[data-guide-toggle]').onclick=async()=>{
+          const selected=typeof config.active==='function'?config.active():null;
+          if(!selected)return;
+          const toggle=guide.querySelector('[data-guide-toggle]');
+          toggle.disabled=true;
+          try{
+            const k=key(selected),isDelisted=review.has(k);
+            if(!entries.has(k)){
+              const sources=config.sources(selected).filter(Boolean);
+              if(!sources.length)throw Error('No sources for this channel.');
+              await request('sync',{stations:[{key:k,name:String(config.name(selected)).slice(0,240),sources}]});
+              entries.set(k,{key:k,name:config.name(selected)});
+            }
+            const result=await request('action',{action:isDelisted?'restore':'review',key:k});
+            accept(result);updateGuideToggle();
+          }catch(error){guide.querySelector('[data-guide-detail]').textContent=error.message||'Could not update this channel.';}
+          finally{toggle.disabled=false;}
+        };
         guide.addEventListener('click',e=>{if(e.target===guide)guide.close();});
       }
-      const title=(document.getElementById('tv-about-title')?.textContent||
-                  document.getElementById('tm-now-title')?.textContent||'').trim();
-      const possible=(config.catalogue()||[]).filter(ch=>config.name(ch)===title);
-      // Exact known tvg-id wins; ambiguous duplicate names must never be guessed.
-      const distinct=new Set(possible.map(ch=>String(ch.channelId||'').trim()).filter(Boolean));
-      const channelId=distinct.size===1?[...distinct][0]:'';
+      const selected=typeof config.active==='function'?config.active():null;
+      const title=(selected?String(config.name(selected)||''):
+                  (document.getElementById('tv-about-title')?.textContent||document.getElementById('tm-now-title')?.textContent||'')).trim();
+      // Reading the current channel must be O(1); traversing thousands of channels
+      // synchronously here freezes some mobile WebKit players.
+      const channelId=selected&&String(config.name(selected))===title?
+        String(selected.channelId||'').slice(0,160):'';
       guide.querySelector('[data-guide-name]').textContent=title||'Live channel';
+      updateGuideToggle();
       guide.querySelector('[data-guide-detail]').textContent=
         document.getElementById('tv-about-meta')?.textContent||'Live television';
       const holder=guide.querySelector('[data-guide-items]');
@@ -191,6 +221,22 @@
       }).catch(error=>{
         if(ticket===serial&&guide.open)holder.replaceChildren(el('p',error.message||'Programme guide unavailable.','media-guide-empty'));
       });
+    }
+    function updateGuideToggle(){
+      const button=guide?.querySelector('[data-guide-toggle]');if(!button)return;
+      const station=typeof config.active==='function'?config.active():null;
+      const listed=Boolean(station&&review.has(key(station)));
+      button.hidden=!station;
+      button.setAttribute('aria-pressed',String(listed));
+      const label=(listed?'Restore':'Delist')+' current channel';
+      button.setAttribute('aria-label',label);button.title=label;
+      button.textContent=listed?'↺':'⊖';
+    }
+    guideRefresh=()=>{if(guide?.open)showGuide();};
+    document.addEventListener('click',event=>{
+      const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
+      if(!trigger)return;
+      event.preventDefault();event.stopImmediatePropagation();showGuide();
     },true);
   }
       function report(station,success){
@@ -208,10 +254,15 @@
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;installShortcut();installTvGuide();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();installTvGuide();if(attached)return;attached=true;
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
     setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
-  },open,report,isAvailable(station){return !config||!review.has(key(station));}});
+  },open,report,channelChanged(station){
+    if(!config||config.kind!=='tv'||!station)return;
+    const current=key(station);
+    if(current===lastChannelKey)return;
+    lastChannelKey=current;guideRefresh?.();
+  },isAvailable(station){return !config||!review.has(key(station));}});
 })();

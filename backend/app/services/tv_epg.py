@@ -30,7 +30,7 @@ _LOCK = None
 
 def configured_source() -> str:
     # Only an operator-controlled URL, never an arbitrary user-supplied address.
-    value = os.getenv("STERLING_TV_EPG_URL", "https://iptv-epg.org/files/epg-in.xml.gz").strip()
+    value = os.getenv("STERLING_TV_EPG_URL", "https://m3u-edit.com/epg-source.php?file=IN1.xml.gz").strip()
     return "" if value.lower() in ("off", "none", "disabled") else value
 
 def normalize(value: str) -> str:
@@ -73,7 +73,11 @@ def parse_xmltv(xml: bytes, now=None):
     latest = now + timedelta(hours=72)
     channels, programmes = {}, defaultdict(list)
     seen = 0
-    for _, element in ET.iterparse(io.BytesIO(xml), events=("end",)):
+    root = None
+    for event, element in ET.iterparse(io.BytesIO(xml), events=("start", "end")):
+        if event == "start":
+            if root is None: root = element
+            continue
         tag = element.tag
         if tag == "channel":
             channel_id = (element.get("id") or "").strip()[:160]
@@ -81,6 +85,7 @@ def parse_xmltv(xml: bytes, now=None):
                 names = [(node.text or "").strip()[:160] for node in element.findall("display-name")]
                 channels[channel_id.casefold()] = [name for name in names if name]
             element.clear()
+            if root is not None: root.clear()
         elif tag == "programme":
             seen += 1
             if seen > MAX_PROGRAMMES:
@@ -96,6 +101,7 @@ def parse_xmltv(xml: bytes, now=None):
                         "start": start.isoformat(), "stop": stop.isoformat()
                     })
             element.clear()
+            if root is not None: root.clear()
     for rows in programmes.values():
         rows.sort(key=lambda row: row["start"])
     return channels, dict(programmes)
@@ -141,8 +147,8 @@ async def fetch_guide(url: str):
                     raise ValueError("EPG source exceeds download limit")
     raw = bytes(data)
     if raw.startswith(b"\x1f\x8b"):
-        raw = _expand_gzip(raw)
-    return parse_xmltv(raw)
+        raw = await asyncio.to_thread(_expand_gzip, raw)
+    return await asyncio.to_thread(parse_xmltv, raw)
 
 async def snapshot():
     global _LOCK
@@ -162,7 +168,7 @@ async def snapshot():
             channels, programmes = await fetch_guide(url)
             _GUIDE.update(url=url, at=time.time(), channels=channels,
                           programmes=programmes, error="", retry_after=0.0)
-        except (ValueError, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, OSError) as exc:
+        except (ValueError, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, OSError, zlib.error) as exc:
             # Bounded stale-while-error avoids an empty guide during short outages.
             if _GUIDE["url"] == url and now - _GUIDE["at"] < MAX_STALE_SECONDS and _GUIDE["at"]:
                 _GUIDE["retry_after"] = now + 300
