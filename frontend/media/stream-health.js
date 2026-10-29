@@ -270,7 +270,7 @@
     }
     const line=section.querySelector('[data-guide-status]'),list=section.querySelector('[data-guide-items]'),
       more=section.querySelector('[data-guide-more]'),cache=new Map();
-    let guideKey='',guideData=null,guideTicket=0,shown=8,feedbackKey='',busyKey='';
+    let guideKey='',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
     function updateToggle(){
       const ch=selectedChannel(),k=ch?key(ch):'';
       if(!toggle)return;
@@ -338,10 +338,10 @@
       const ch=selectedChannel();
       if(!ch||player.hidden||!player.getClientRects().length)return;
       const k=key(ch);
-      if(k===guideKey)return;
-      guideKey=k;guideData=null;shown=8;
+      if(k===guideKey&&Date.now()<guideExpires)return;
+      guideKey=k;guideData=null;shown=8;guideExpires=Date.now()+300000;
       const previous=cache.get(k);
-      if(previous&&previous.expires>Date.now()){guideData=previous.data;paint(guideData);return;}
+      if(previous&&previous.expires>Date.now()){guideData=previous.data;guideExpires=previous.expires;paint(guideData);return;}
       const ticket=++guideTicket;
       line.textContent='Loading programme schedule…';
       list.replaceChildren();more.hidden=true;
@@ -355,7 +355,8 @@
         }).catch(error=>{
           if(ticket!==guideTicket||guideKey!==k)return;
           guideData={items:[],message:error?.message||'Programme guide unavailable.'};
-          cache.set(k,{data:guideData,expires:Date.now()+30000});
+          guideExpires=Date.now()+30000;
+          cache.set(k,{data:guideData,expires:guideExpires});
           paint(guideData);
         });
     };
