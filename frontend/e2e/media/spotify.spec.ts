@@ -675,6 +675,23 @@ test('Wind down uses the matching expandable mobile sheet and resets its size on
  await wind.getByRole('button',{name:'Close sleep timer'}).click();
 });
 
+test('Delisted follows Queue/Guide sheet sizing and remains closable after expansion',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.locator('#tv-mobile-nav [data-tm-action=library]').click();
+ await frame.locator('.sps-lib-row').nth(1).click();
+ const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
+ await expect(dialog).toBeVisible();
+ const grip=dialog.getByRole('slider',{name:'Delisted window height'});
+ await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await grip.focus();await grip.press('End');
+ await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await dialog.getByRole('button',{name:'Close delisted streams'}).click();
+ await expect(dialog).toBeHidden();
+ await frame.locator('.sps-lib-row').nth(1).click();
+ await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await dialog.getByRole('button',{name:'Close delisted streams'}).click();
+});
+
 test('TV now playing has PiP, saved-heart, and no Volume or Delisted shortcut',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
