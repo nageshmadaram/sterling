@@ -7,7 +7,14 @@ export function handleMediaHealth(kind:MediaKind,message:unknown,frame:Window):b
   const data=message as Record<string,unknown>;
   if(data.type!=='sterling.media.health')return false;
   if(data.kind!==kind||typeof data.requestId!=='string'||!/^health-[0-9]+$/.test(data.requestId)||!['list','sync','action','epg'].includes(String(data.op)))return true;
-  if((inflight.get(frame)||0)>=4)return true;
+  // Reserve capacity for an explicit user action when background catalogue,
+  // status polling and guide requests already occupy normal frame slots.
+  const active=inflight.get(frame)||0;
+  if(active>=(data.op==='action'?6:4)){
+    frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,
+      error:'Media service is busy. Retry the action.'},'*');
+    return true;
+  }
   let size:number;try{size=JSON.stringify(data).length;}catch{return true;}
   if(size>512000)return true;
   inflight.set(frame,(inflight.get(frame)||0)+1);
