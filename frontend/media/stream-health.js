@@ -317,6 +317,19 @@
       button.textContent=listed?'↺':'⊖';
     }
     guideRefresh=()=>{if(guide?.open)showGuide();};
+    // The YouTube/Netflix rail uses an older onclick handler instead of
+    // data-tm-action=epg. Send both entry points through the same lightweight guide.
+    const legacyRail=window.openRightRailEpg;
+    if(typeof legacyRail==='function'&&!legacyRail.sterlingGuideWrapped){
+      const openRail=function(...args){
+        if(matchMedia('(max-width:767px), (max-width:1024px) and (max-height:600px)').matches){
+          showGuide();return;
+        }
+        return legacyRail.apply(this,args);
+      };
+      openRail.sterlingGuideWrapped=true;
+      window.openRightRailEpg=openRail;
+    }
     document.addEventListener('click',event=>{
       const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
       if(!trigger)return;
