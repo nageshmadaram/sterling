@@ -8,7 +8,7 @@
     delist:'M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5',
     next:'m5 5 11 7-11 7zM19 5v14', prev:'m19 5-11 7 11 7zM5 5v14', plus:'M12 5v14M5 12h14',
     check:'m5 12 4 4L19 6', down:'m6 9 6 6 6-6', close:'m6 6 12 12M6 18 18 6', more:'M5 12h.01M12 12h.01M19 12h.01',
-    heart:'M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z',pip:'M3 4h18v16H3zM11 8h7v6h-7z',info:'M12 8h.01M11 11h1v6m0-15a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
+    heart:'M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z',pip:'M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z',info:'M12 8h.01M11 11h1v6m0-15a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
     queue:'M4 5h16M4 11h16M4 17h9m4-2 4 3-4 3z', screen:'M3 4h18v13H3zM8 21h8M12 17v4',
     settings:'M4 7h16M4 17h16M8 4v6M16 14v6', share:'m14 3 7 7-7 7M21 10H10a7 7 0 0 0-7 7v4',
     globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18',
@@ -17,7 +17,7 @@
     youtube:'M22 8c0-3-1-4-4-4H6C3 4 2 5 2 8v8c0 3 1 4 4 4h12c3 0 4-1 4-4zM10 8l6 4-6 4z',
     spotify:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 9c4-2 9-1 12 1M7 12c4-1 7-1 10 1M8 15c3-1 5-1 8 1'
   };
-  const icon = name => name==='pip'?'<i class="fa-solid fa-clone" aria-hidden="true"></i>':`<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['play','pause'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name] || icons.screen}"/></svg>`;
+  const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['play','pause'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name] || icons.screen}"/></svg>`;
   const action = (name,label,glyph,cls='tm-icon') => `<button type="button" class="${cls}" data-tm-action="${name}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
   const shell = document.createElement('div');
   shell.id='tv-mobile-shell';
