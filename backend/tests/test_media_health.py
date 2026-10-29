@@ -74,7 +74,7 @@ def test_restore_is_shared_and_retains_durable_history(store):
     with db._conn() as c:
         row=c.execute('SELECT active,report_count,restored_at FROM media_shared_delists WHERE feature=? AND station_key=?',
                       ('radio','station')).fetchone()
-    assert row['active']==1 and row['report_count']==3 and row['restored_at']==0
+    assert row['active']==1 and row['report_count']==3 and row['restored_at']>0
 
 
 def test_shared_delists_only_expose_stations_in_requesters_own_catalogue(store):
@@ -246,3 +246,21 @@ def test_interval_rejects_invalid_setting_and_key(store):
     with pytest.raises(ValueError,match='no longer'):
         store.update('a','radio','missing','review')
     assert store.listing('a','radio')['interval_days']==30
+
+def test_shared_delist_quota_failure_is_atomic(store,monkeypatch):
+    store.sync('a','tv',[item('one'),item('two')])
+    monkeypatch.setattr(store,'MAX_SHARED_DELISTS',1)
+    store.update('a','tv','one','review')
+    with pytest.raises(ValueError,match='storage limit'):
+        store.update('a','tv','two','review')
+    assert store.listing('a','tv')['review'][0]['key']=='one'
+    with db._conn() as c:
+        assert c.execute("SELECT status FROM media_stream_health WHERE owner='a' AND station_key='two'").fetchone()['status']=='available'
+
+
+def test_removed_catalogue_item_cannot_globally_delist(store):
+    store.sync('a','tv',[item('one'),item('two')],digest='one',complete=True)
+    store.sync('a','tv',[item('one')],digest='two',complete=True)
+    with pytest.raises(ValueError,match='no longer'):
+        store.update('a','tv','two','review')
+    assert store.listing('a','tv')['review']==[]
