@@ -72,7 +72,10 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
     // A suspended mobile request can otherwise keep a query fetching forever.
     // Bound reads only; an order timeout must not imply the broker rejected it.
     const controller = !options?.signal && (!options?.method || options.method.toUpperCase() === 'GET') ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), 20_000) : null;
+    // XMLTV may require a bounded remote feed download plus parsing (35s server fetch budget).
+    // Only this read-only media route gets a longer deadline; all trading reads remain at 20s.
+    const timeoutMs = path.startsWith('/api/v1/media/tv/epg?') ? 50_000 : 20_000;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
     try {
       return await fetch(`${API_BASE_URL}${path}`, { ...options, headers, ...(controller ? { signal: controller.signal } : {}) });
     } finally { if (timer != null) clearTimeout(timer); }

@@ -728,11 +728,12 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 #tv-now-playing .media-inline-programme small{display:block;font-size:10px;line-height:1.5;color:#c5d0cb;margin-top:3px;}
 #tv-now-playing .media-inline-programme p{font-size:11px;line-height:1.45;color:#adbbb4;margin:5px 0 0;}
 #tv-now-playing .media-inline-programme.media-inline-current{border-left:3px solid var(--accent,#1ed760);padding-left:10px;background:#ffffff08;}
-#tv-now-playing .media-programme-section [data-guide-more]{
+#tv-now-playing .media-programme-section :is([data-guide-more],[data-guide-retry]){
   min-height:40px;margin-top:8px;border:1px solid #ffffff30;border-radius:10px;
   font-size:12px;font-weight:650;color:inherit;background:#ffffff0a;padding:9px 14px;
 }
-#tv-now-playing .media-programme-section [data-guide-more][hidden]{display:none!important;}
+#tv-now-playing .media-programme-section :is([data-guide-more],[data-guide-retry])[hidden]{display:none!important;}
+#tv-now-playing .media-programme-section [data-guide-retry]{margin:0 0 8px 3px;}
 #tv-now-playing .media-about .media-about-delist{
   min-width:40px;height:40px;display:inline-grid;place-items:center;flex:none;
   border:1px solid #ffffff32;border-radius:11px;padding:0!important;
@@ -800,3 +801,6 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   body.tm-scroll-pip #custom-video-hud {display:revert!important;}
   body.tm-scroll-pip .tm-pip-controls {display:none!important;}
 }
+
+/* Frontend-only fallback: older backend HTML may still create this obsolete loader. */
+#tm-pull-refresh { display:none!important; }

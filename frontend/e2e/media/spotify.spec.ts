@@ -216,6 +216,35 @@ test('TV renders authenticated programme results inline above About without chan
  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 01');
 });
 
+test('TV programme guide exposes a retry after a failed request and recovers without changing playback',async({page})=>{
+ const frame=await seededTv(page);
+ await page.evaluate(()=>{
+   (window as any).__epgRetryCount=0;
+   window.addEventListener('message',event=>{
+     if(event.data?.type!=='sterling.media.health'||event.data.op!=='epg')return;
+     const attempts=++(window as any).__epgRetryCount;
+     const now=new Date(),later=new Date(now.getTime()+60*60000);
+     (document.querySelector('#player') as HTMLIFrameElement).contentWindow?.postMessage({
+       type:'sterling.media.health.result',requestId:event.data.requestId,
+       ...(attempts===1?{error:'EPG provider temporarily unavailable'}:{
+         result:{status:'ready',items:[{title:'Recovered verified schedule',description:'Fixture only',
+           start:now.toISOString(),stop:later.toISOString()}],message:''}
+       })
+     },'*');
+   });
+ });
+ await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+ const guide=frame.locator('#tv-now-playing .media-programme-section');
+ await expect(guide.getByRole('status')).toContainText('EPG provider temporarily unavailable');
+ const retry=guide.getByRole('button',{name:'Retry schedule'});
+ await expect(retry).toBeVisible();
+ await retry.click();
+ await expect(guide.getByText('Recovered verified schedule')).toBeVisible();
+ await expect(retry).toBeHidden();
+ await expect(frame.locator('#tm-now-title')).toHaveText('Channel 01');
+ expect(await page.evaluate(()=>(window as any).__epgRetryCount)).toBe(2);
+});
+
 test('TV menu resizes and player exposes honest programme info and instant PiP',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
@@ -750,6 +779,28 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
  await expect(toggle).toHaveAttribute('aria-pressed','false');
  await expect(about.locator('[data-about-feedback]')).toContainText('restored to available channels');
  await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('restored to available channels');
+});
+
+test('TV has only the browser refresh indicator, without the duplicate Release to refresh pill',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const frame=await seededTv(page);
+ const scroll=frame.locator('#main-scroll');
+ await expect(scroll).toBeVisible();
+ await expect(frame.locator('#tm-pull-refresh')).toHaveCount(0);
+ // Pulling the scrollable mobile canvas down must not create a second
+ // overlay, announce "Release to refresh", or block native touch refresh.
+ await scroll.evaluate(node=>{
+   const start=new Touch({identifier:1,target:node,clientX:150,clientY:120});
+   const end=new Touch({identifier:1,target:node,clientX:150,clientY:240});
+   node.dispatchEvent(new TouchEvent('touchstart',{touches:[start],targetTouches:[start],changedTouches:[start],bubbles:true,cancelable:true}));
+   const move=new TouchEvent('touchmove',{touches:[end],targetTouches:[end],changedTouches:[end],bubbles:true,cancelable:true});
+   node.dispatchEvent(move);
+   if(move.defaultPrevented)throw new Error('TV touchmove blocked the browser refresh gesture');
+   node.dispatchEvent(new TouchEvent('touchend',{touches:[],targetTouches:[],changedTouches:[end],bubbles:true,cancelable:true}));
+ });
+ await expect(frame.locator('#tm-pull-refresh')).toHaveCount(0);
+ await expect(frame.getByText('Release to refresh')).toHaveCount(0);
+ await expect(frame.getByText('Refreshing TV…')).toHaveCount(0);
 });
 
 test('TV never creates floating video when scrolling down and back on mobile',async({page})=>{

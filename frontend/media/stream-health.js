@@ -5,7 +5,8 @@
   const delistedName=()=>config?.kind==='tv'?'Delisted channels':'Delisted stations';
  const request=(op,body)=>new Promise((resolve,reject)=>{
   if(parent===window)return reject(Error('Open this player in Sterling to use database checks.'));
-  const requestId='health-'+(++sequence),timer=setTimeout(()=>{pending.delete(requestId);reject(Error('Stream checks are reconnecting. Try again.'));},25000);
+  const requestId='health-'+(++sequence),timeout=op==='epg'?55000:25000,
+    timer=setTimeout(()=>{pending.delete(requestId);reject(Error(op==='epg'?'Programme guide timed out. Retry the schedule.':'Stream checks are reconnecting. Try again.'));},timeout);
   pending.set(requestId,{resolve,reject,timer});parent.postMessage({type:'sterling.media.health',kind:config.kind,requestId,op,body},'*');
  });
  addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='sterling.media.health.result')return;const p=pending.get(e.data.requestId);if(!p)return;clearTimeout(p.timer);pending.delete(e.data.requestId);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.result);});
@@ -254,7 +255,7 @@
     if(!section){
       section=el('section',null,'tm-now-more media-programme-section');
       section.setAttribute('aria-labelledby','tv-inline-guide-title');
-      section.innerHTML='<div class="tm-now-more-head"><h3 id="tv-inline-guide-title">Programme guide</h3><small>Local times</small></div><p data-guide-status role="status" aria-live="polite">Select a channel to view its schedule.</p><div data-guide-items></div><button type="button" data-guide-more hidden>Show more programmes</button>';
+      section.innerHTML='<div class="tm-now-more-head"><h3 id="tv-inline-guide-title">Programme guide</h3><small>Local times</small></div><p data-guide-status role="status" aria-live="polite">Select a channel to view its schedule.</p><button type="button" data-guide-retry hidden>Retry schedule</button><div data-guide-items></div><button type="button" data-guide-more hidden>Show more programmes</button>';
       about.before(section);
     }
     player.querySelectorAll('.tm-now-footer [data-tm-action="epg"]').forEach(button=>button.remove());
@@ -273,7 +274,7 @@
       about.append(feedback);
     }
     const line=section.querySelector('[data-guide-status]'),list=section.querySelector('[data-guide-items]'),
-      more=section.querySelector('[data-guide-more]'),cache=new Map();
+      retry=section.querySelector('[data-guide-retry]'),more=section.querySelector('[data-guide-more]'),cache=new Map();
     let guideKey='',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
     function updateToggle(){
       const ch=selectedChannel(),k=ch?key(ch):'';
@@ -333,27 +334,37 @@
         list.append(row);
       }
       more.hidden=shown>=items.length;
+      retry.hidden=items.length>0;retry.disabled=false;
       line.textContent=items.length?items.length+' upcoming programmes':
         (typeof data?.message==='string'&&data.message?data.message:'No verified programme schedule available.');
     }
     more.onclick=()=>{shown=Math.min(40,shown+8);paint(guideData);};
-    guideRefresh=()=>{
+    retry.onclick=()=>guideRefresh?.(true);
+    guideRefresh=(force=false)=>{
       updateToggle();
       const ch=selectedChannel();
-      if(!ch||player.hidden||!player.getClientRects().length)return;
+      if(!ch){
+        if(guideKey){guideTicket++;guideKey='';guideData=null;}
+        line.textContent='Select a channel to view its schedule.';
+        list.replaceChildren();more.hidden=true;retry.hidden=true;
+        return;
+      }
+      if(player.hidden||!player.getClientRects().length)return;
       const k=key(ch);
-      if(k===guideKey&&Date.now()<guideExpires)return;
+      if(!force&&k===guideKey&&Date.now()<guideExpires)return;
       guideKey=k;guideData=null;shown=8;guideExpires=Date.now()+300000;
-      const previous=cache.get(k);
+      // Invalidate any previous in-flight response, including a different channel.
+      const ticket=++guideTicket,previous=force?null:cache.get(k);
       if(previous&&previous.expires>Date.now()){guideData=previous.data;guideExpires=previous.expires;paint(guideData);return;}
-      const ticket=++guideTicket;
       line.textContent='Loading programme schedule…';
-      list.replaceChildren();more.hidden=true;
+      list.replaceChildren();more.hidden=true;retry.hidden=true;retry.disabled=true;
       void request('epg',{channel_id:String(ch.channelId||'').slice(0,160),name:String(config.name(ch)||'').slice(0,160)})
         .then(data=>{
           if(ticket!==guideTicket||guideKey!==k)return;
-          guideData=data||{items:[],message:'Schedule unavailable.'};
-          cache.set(k,{data:guideData,expires:Date.now()+300000});
+          guideData=data&&Array.isArray(data.items)?data:{items:[],message:'Programme service returned an invalid response.'};
+          // A missing or failed schedule should never be cached as long as valid listings.
+          guideExpires=Date.now()+(guideData.items.length?300000:30000);
+          cache.set(k,{data:guideData,expires:guideExpires});
           if(cache.size>12)cache.delete(cache.keys().next().value);
           paint(guideData);
         }).catch(error=>{
@@ -411,7 +422,7 @@
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
     setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
-  },open,report,refreshProgrammeGuide(){guideRefresh?.();},channelChanged(station){
+  },open,report,refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);
     if(current===lastChannelKey)return;
