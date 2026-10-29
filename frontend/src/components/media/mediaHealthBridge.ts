@@ -1,6 +1,67 @@
 import {api} from '../../utils/api';
 import type {MediaKind} from './mediaBridge';
 const inflight=new WeakMap<Window,number>();
+
+/** Old backend workers reject compact/station with HTTP 422 extra_forbidden.
+ * Only this precise schema mismatch permits a compatibility retry. Never
+ * retry on a timeout, auth failure, ambiguous network error or a generic 422. */
+function unsupportedManualActionFields(error:unknown):boolean {
+  const failure=error as {status?:number;message?:string}|null;
+  if(failure?.status!==422)return false;
+  try{
+    const detail=JSON.parse(failure.message||'');
+    return Array.isArray(detail)&&detail.some((row:unknown)=>{
+      const item=row as {type?:string;loc?:unknown}|null;
+      return item?.type==='extra_forbidden'&&Array.isArray(item.loc)&&
+        item.loc[0]==='body'&&['station','compact'].includes(String(item.loc[1]));
+    });
+  }catch{return false;}
+}
+
+function stationNotImported(error:unknown):boolean {
+  const failure=error as {status?:number;message?:string}|null;
+  return failure?.status===422&&/station is no longer in the catalogue/i.test(failure.message||'');
+}
+
+/** Preserve old server's tenant-scoped persistence instead of waiting for a
+ * backend restart. A legacy acknowledgement is a full health listing, so
+ * convert it to the compact row expected by current TV/Radio players. */
+async function legacyManualAction(path:string,body:Record<string,unknown>):Promise<unknown>{
+  const action=body.action;
+  const key=body.key;
+  if(!['review','restore'].includes(String(action))||typeof key!=='string'||!key)
+    throw new Error('Invalid stream selection.');
+  const raw=body.station;
+  const station=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,unknown>:null;
+  if(station&&station.key!==key)throw new Error('Stream identity does not match the requested action.');
+  const payload={action,key};
+  let response:unknown;
+  try{
+    response=await api.post(path,payload);
+  }catch(error){
+    if(!stationNotImported(error)||!station)throw error;
+    // Import only the selected stream, never an entire catalogue. The
+    // authenticated endpoint validates sources, quotas and ownership.
+    await api.post(path+'/catalogue',{stations:[station]});
+    response=await api.post(path,payload);
+  }
+  if(!response||typeof response!=='object'||!Array.isArray((response as {review?:unknown}).review))
+    throw new Error('Stream change could not be confirmed. Try again.');
+  const listing=response as {review:Array<{key?:string;name?:string;reason?:string}>;shared_pool_version?:number};
+  const entry=listing.review.find(row=>row.key===key);
+  return {key,name:entry?.name||station?.name||'Channel',status:entry?'review':'available',
+    reason:entry?.reason||(entry?'Moved manually':'Restored by Sterling user'),
+    shared_pool_version:listing.shared_pool_version};
+}
+
+/** UI never needs internal validation JSON (which can contain stream URLs). */
+function safeHealthError(error:unknown):string{
+  const failure=error as {status?:number;message?:string}|null;
+  if(failure?.status===422)return 'Delist request was rejected by the server. Retry or update the Sterling backend.';
+  const message=failure?.message||'Stream checks could not be reached.';
+  return message.length>240||message.includes('https://')||message.includes('http://')?
+    'Stream request failed. Please retry.':message;
+}
 /** Caller must first verify event.source is its frame and origin is opaque. */
 export function handleMediaHealth(kind:MediaKind,message:unknown,frame:Window):boolean {
   if(!message||typeof message!=='object')return false;
@@ -38,8 +99,14 @@ export function handleMediaHealth(kind:MediaKind,message:unknown,frame:Window):b
     return true;
   }
   const job=data.op==='list'?api.get(path):api.post(path+(data.op==='sync'?'/catalogue':''),data.body);
-  void job.then(result=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,result},'*'))
-    .catch(error=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,error:error.message||'Stream checks could not be reached.'},'*'))
+  const compatibleJob=data.op==='action'&&data.body&&typeof data.body==='object'&&!Array.isArray(data.body)
+    ?job.catch(async error=>{
+        if(!unsupportedManualActionFields(error))throw error;
+        return legacyManualAction(path,data.body as Record<string,unknown>);
+      })
+    :job;
+  void compatibleJob.then(result=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,result},'*'))
+    .catch(error=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,error:safeHealthError(error)},'*'))
     .finally(()=>inflight.set(frame,Math.max(0,(inflight.get(frame)||1)-1)));
   return true;
 }
