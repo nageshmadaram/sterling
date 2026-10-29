@@ -2386,7 +2386,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
             lowLatencyMode: true,
             maxBufferLength: 4,
             backBufferLength: 0,
-            manifestLoadingTimeOut: 4000
+            manifestLoadingTimeOut: 8000
           });
           activePreviewHls.loadSource(targetUrl);
           activePreviewHls.attachMedia(vid);
@@ -3169,19 +3169,32 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     function watchTvStartup(channel, video, onTimeout) {
       clearTimeout(tvStartupTimer);
       tvStartupCleanup();
-      const generation = playbackGeneration;
+      const generation = playbackGeneration, startedAt = Date.now();
+      let complete = false;
       const ready = () => {
         if (generation !== playbackGeneration) return;
+        complete = true;
         clearTimeout(tvStartupTimer);
         document.getElementById('player-spinner')?.classList.add('hidden');
         tvStartupCleanup();
       };
+      const progress = () => {
+        if (complete || generation !== playbackGeneration) return;
+        clearTimeout(tvStartupTimer);
+        tvStartupTimer = setTimeout(() => {
+          tvStartupCleanup();
+          if (generation === playbackGeneration && activeChannel === channel && !tvUserPaused && video.readyState < 2) onTimeout();
+        }, Math.max(0, Math.min(8000, 20000 - (Date.now() - startedAt))));
+      };
       video.addEventListener('playing', ready);
-      tvStartupCleanup = () => video.removeEventListener('playing', ready);
-      tvStartupTimer = setTimeout(() => {
-        tvStartupCleanup();
-        if (generation === playbackGeneration && activeChannel === channel && !tvUserPaused && video.readyState < 2) onTimeout();
-      }, 8000);
+      video.addEventListener('loadedmetadata', progress);
+      tvStartupCleanup = () => {
+        complete = true;
+        video.removeEventListener('playing', ready);
+        video.removeEventListener('loadedmetadata', progress);
+      };
+      progress();
+      return progress;
     }
     function resetVideoInstance() {
       clearTimeout(tvStartupTimer);
@@ -3293,7 +3306,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
     function startHlsPlayback(channel, video, spinner) {
       const generation=playbackGeneration;
-      watchTvStartup(channel, video, () => escalateStage(channel));
+      const startupProgress = watchTvStartup(channel, video, () => escalateStage(channel));
       // Mobile WebKit has better reliability with native HLS than MSE workers.
       if (preferNativeHls(video)) {
         startNativeHlsPlayback(channel, video, spinner);
@@ -3306,11 +3319,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
           maxBufferLength: IS_MOBILE_VIEW() ? 10 : 20,
           startFragPrefetch: true,
           startLevel: 0,
-          manifestLoadingTimeOut: 4000,
+          manifestLoadingTimeOut: 8000,
           manifestLoadingMaxRetry: 0,
-          levelLoadingTimeOut: 4000,
+          levelLoadingTimeOut: 8000,
           levelLoadingMaxRetry: 0,
-          fragLoadingTimeOut: 5000,
+          fragLoadingTimeOut: 8000,
           fragLoadingMaxRetry: 0
         };
 
@@ -3321,6 +3334,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
           if(playbackGeneration!==generation)return;
           parsed = true;
+          startupProgress();
           // A parsed playlist is not decoded video. Keep the loading overlay
           // until the first frame is playable or a tap-to-play prompt appears.
           const hideWhenPlayable = () => {
@@ -3332,6 +3346,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
           safeAutoplayVideo(video);
         });
 
+        hls.on(Hls.Events.LEVEL_LOADED, startupProgress);
         hls.on(Hls.Events.FRAG_LOADED, () => {
           if(playbackGeneration!==generation)return;
           if (video.videoHeight) {
@@ -3397,6 +3412,8 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     }
 
     function showTvPlaybackPrompt(label = 'Tap to play live TV') {
+      clearTimeout(tvStartupTimer);
+      tvStartupCleanup();
       const button = document.getElementById('tv-mobile-play');
       if (button) {
         button.textContent = label;
@@ -3519,7 +3536,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     function startBackupFallback(channel, video, spinner, badge) {
       if(tvUserPaused)return;
       const generation=playbackGeneration;
-      watchTvStartup(channel, video, () => {
+      const startupProgress = watchTvStartup(channel, video, () => {
         try { hls?.destroy(); } catch (_) {}
         hls = null;
         video.removeAttribute('src');
@@ -3548,14 +3565,15 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         if (hasHlsJs() && !preferNativeHls(video)) {
           hls = new Hls({ enableWorker: true, startLevel: 0, startFragPrefetch: true,
             maxBufferLength: 10, backBufferLength: 7,
-            manifestLoadingTimeOut: 4000, manifestLoadingMaxRetry: 0,
-            levelLoadingTimeOut: 4000, levelLoadingMaxRetry: 0,
-            fragLoadingTimeOut: 5000, fragLoadingMaxRetry: 0 });
+            manifestLoadingTimeOut: 8000, manifestLoadingMaxRetry: 0,
+            levelLoadingTimeOut: 8000, levelLoadingMaxRetry: 0,
+            fragLoadingTimeOut: 8000, fragLoadingMaxRetry: 0 });
           hls.loadSource(fallbackUrl);
           hls.attachMedia(video);
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
-            if(playbackGeneration===generation)safeAutoplayVideo(video);
+            if(playbackGeneration===generation){startupProgress();safeAutoplayVideo(video);}
           });
+          hls.on(Hls.Events.LEVEL_LOADED, startupProgress);
           hls.on(Hls.Events.ERROR,(_,data)=>{
             if(playbackGeneration!==generation||!data.fatal)return;
             markChannelUnavailable(channel);

@@ -3509,6 +3509,15 @@
         });
       };
 
+      const startupAt = Date.now();
+      const armStartupDeadline = () => {
+        if (playbackRevision !== revision || userPaused) return;
+        clearTimeout(watchdogTimer);
+        watchdogTimer = setTimeout(() => {
+          if (playbackRevision===revision && (audio.paused || audio.readyState < 2) && activeStream===streamObj && !userPaused) switchBackupServer();
+        }, Math.max(0, Math.min(8000, 20000 - (Date.now() - startupAt))));
+      };
+      armStartupDeadline();
       if (isHls && isAppleNative && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)) {
         audio.src = url;
         handlePlayPromise(audio.play());
@@ -3522,15 +3531,16 @@
           enableWorker: true, backBufferLength: bufferSec,
           maxBufferLength: bufferSec, startFragPrefetch: true,
           liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5,
-          manifestLoadingTimeOut: 4000, manifestLoadingMaxRetry: 0,
-          levelLoadingTimeOut: 4000, levelLoadingMaxRetry: 0,
-          fragLoadingTimeOut: 5000, fragLoadingMaxRetry: 0,
+          manifestLoadingTimeOut: 8000, manifestLoadingMaxRetry: 0,
+          levelLoadingTimeOut: 8000, levelLoadingMaxRetry: 0,
+          fragLoadingTimeOut: 8000, fragLoadingMaxRetry: 0,
         });
         hlsInstance.loadSource(url);
         hlsInstance.attachMedia(audio);
         hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
-          if(playbackRevision===revision&&!userPaused)handlePlayPromise(audio.play());
+          if(playbackRevision===revision&&!userPaused){armStartupDeadline();handlePlayPromise(audio.play());}
         });
+        hlsInstance.on(Hls.Events.LEVEL_LOADED, armStartupDeadline);
         hlsInstance.on(Hls.Events.ERROR, (_, d) => {
           if(playbackRevision===revision&&!userPaused&&d.fatal)switchBackupServer();
         });
@@ -3538,12 +3548,6 @@
         audio.src = url;
         handlePlayPromise(audio.play());
       }
-
-      watchdogTimer = setTimeout(() => {
-        if (playbackRevision===revision && (audio.paused || audio.readyState < 2) && activeStream === streamObj && !userPaused && !pendingBootStation) {
-          switchBackupServer();
-        }
-      }, 6500);
 
       applyAcousticContourToAudio();
       updateAmbientColorFromId(streamObj.id);
@@ -3563,6 +3567,7 @@
 
     function switchBackupServer() {
       if (!activeStream) return;
+      if (radioWorkingStreams.get(activeStream.id) === radioAttemptUrl) radioWorkingStreams.delete(activeStream.id);
       const backups = [activeStream.streamUrl, ...(Array.isArray(activeStream.backupUrls)?activeStream.backupUrls:[])];
       const nextUrl = backups.find(url => url && !radioAttemptedStreams.has(url));
       if (nextUrl) {
@@ -3573,6 +3578,9 @@
           userPaused=true;
           pendingPlayRecord=null;
           clearTimeout(watchdogTimer);
+          audio.pause();
+          if(hlsInstance){hlsInstance.destroy();hlsInstance=null;}
+          audio.removeAttribute('src');audio.load();
           window.SterlingStreamHealth?.report(activeStream,false);
           showToast('Station is unavailable. Choose another station.');
         } else showToast('No additional backup available for this station');

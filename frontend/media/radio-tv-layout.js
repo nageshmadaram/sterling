@@ -36,7 +36,7 @@
     if(inputs===queueInputs)return;queueInputs=inputs;
     const anchor=activeStream||starterStations[0];
     const pool=queueKind==='recent'?recentsList:queueKind==='liked'?likedStations:[...(radioRowQueue||[]),...computeSimilarChannels(anchor),...starterStations,...catalogItems.slice(0,24)];
-    const seen=new Set();const stations=pool.filter(s=>s&&s.id!==activeStream?.id&&!seen.has(s.id)&&seen.add(s.id)).slice(0,24);
+    const seen=new Set();const stations=pool.filter(s=>s&&(queueKind!=='suggested'||s.id!==activeStream?.id)&&!seen.has(s.id)&&seen.add(s.id)).slice(0,24);
     for(const b of queueTabs.children)b.setAttribute('aria-pressed',String(b.dataset.queueKind===queueKind));
     const signature=queueKind+'|'+stations.map(s=>s.id+'|'+s.title+'|'+s.artwork).join(';');if(signature===queueSignature)return;queueSignature=signature;
     queueCount.textContent=String(stations.length)+' stations';

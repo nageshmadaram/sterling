@@ -69,7 +69,7 @@ function boot(kind:'tv'|'radio') {
   w.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/png;base64,iVBORw0KGgo=';
   w.fetch=(async()=>({ok:true,text:async()=> '#EXTM3U',json:async()=>[]})) as any;
   w.addEventListener('error',event=>errors.push(event.message));
-  for(const file of kind==='radio'?['extras.js','radio-sources.js','radio-bands.js','radio-catalog.js','radio-directory.js','sheet-swipe.js','stream-health.js','keyboard.js']:['sheet-swipe.js','stream-health.js','keyboard.js'])new Script(readFileSync(resolve(process.cwd(),'media',file),'utf8')).runInContext(dom.getInternalVMContext());
+  for(const file of kind==='radio'?['extras.js','radio-sources.js','radio-bands.js','radio-catalog.js','radio-directory.js','sheet-swipe.js','stream-health.js','keyboard.js']:['extras.js','sheet-swipe.js','stream-health.js','keyboard.js'])new Script(readFileSync(resolve(process.cwd(),'media',file),'utf8')).runInContext(dom.getInternalVMContext());
   for(const script of [...w.document.querySelectorAll('script:not([src])')]) {
     // Direct-navigation redirect is deliberately excluded from an embedded-frame boot.
     if(script.textContent?.includes('window.top === window.self'))continue;
@@ -146,8 +146,9 @@ describe('Actual sandboxed media documents on mobile',()=>{
     await new Promise(resolve=>setTimeout(resolve,0));
     expect(video.muted).toBe(false);
     expect(w.eval('preferredTvMuted')).toBe(false);
-    // No 'Tap to play' overlay; the next gesture anywhere resumes with sound.
-    expect(w.document.getElementById('tv-mobile-play')?.classList.contains('hidden')).toBe(true);
+    // A visible action explains the gesture requirement while retaining sound.
+    expect(w.document.getElementById('tv-mobile-play')?.classList.contains('hidden')).toBe(false);
+    expect(w.document.getElementById('tv-mobile-play')?.textContent).toBe('Tap to play live TV');
     w.HTMLMediaElement.prototype.play=()=>Promise.resolve();
     w.eval('resumeTvPlayback()');await Promise.resolve();
     expect(video.muted).toBe(false);

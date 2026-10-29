@@ -292,7 +292,7 @@ export function KiteSearchBar({
         @keyframes kitePositionsSpin { to { transform: rotate(360deg); } }
       `}</style>
       <div style={{ padding: outerPad, background: t.bg, display: 'flex', alignItems: 'center', height }}>
-        <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
+        <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>
           <span style={{
             position: 'absolute', left: compact ? 7 : 0, color: t.dim,
             display: 'flex', alignItems: 'center',
@@ -307,14 +307,14 @@ export function KiteSearchBar({
               flex: 1, minWidth: 0, height: 22, background: t.bg, color: t.text,
               border: `1px solid ${t.border}`, borderRadius: 4,
               padding: '0 6px 0 24px', fontFamily: 'inherit', fontSize: 10, outline: 'none',
-            } : { flex: 1, background: 'transparent', color: t.text, border: 'none', padding: '8px 8px 8px 32px', fontFamily: 'inherit', fontSize: 13, outline: 'none' }}
+            } : { flex: 1, minWidth: 0, background: 'transparent', color: t.text, border: 'none', padding: '8px 8px 8px 32px', fontFamily: 'inherit', fontSize: 13, outline: 'none' }}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
             autoFocus={!compact && window.innerWidth > 900}
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {watchCount !== undefined && <span style={{ color: t.dim, fontSize: 12 }}>{watchCount} / 50</span>}
+            {watchCount !== undefined && <span style={{ color: t.dim, fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>{watchCount} / 50</span>}
             {onSyncPositions && (
               <button
                 type="button"

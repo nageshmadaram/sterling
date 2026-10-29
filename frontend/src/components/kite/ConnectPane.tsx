@@ -1129,7 +1129,8 @@ export function ConnectPane() {
   const visibleSections = SECTION_DEFS.filter(item =>
     (item.id !== 'notifications' || telegramSettings) &&
     (item.id !== 'truedata' || integrationSettings));
-  const { data, isLoading } = useKiteAccounts();
+  const accountsQuery = useKiteAccounts();
+  const { data, isLoading } = accountsQuery;
   const { data: kiteStatus } = useKiteStatus();
   // The Simulation view cannot touch the broker session, accounts, alerts or the live loss limit.
   const sim = useIsSimulation();
@@ -1279,7 +1280,8 @@ export function ConnectPane() {
 
                 {isLoading && <div style={S.hint}>Loading accounts…</div>}
                 {data?.accounts.map((account) => <AccountCard key={account.id} acc={account} />)}
-                {data && data.count === 0 && <div style={{ ...S.hint, marginBottom: 10 }}>No broker account is assigned. Contact your Sterling administrator.</div>}
+                {accountsQuery.isError && <div role="alert" style={S.hint}>Broker accounts could not be loaded. <button type="button" onClick={() => void accountsQuery.refetch()}>Retry accounts</button></div>}
+                {data && data.accounts.length === 0 && <div style={{ ...S.hint, marginBottom: 10 }}>No broker account is assigned. Contact your Sterling administrator.</div>}
                 {configurationAllowed(configuration, 'brokers', 'create') && <AddAccount />}
                 </div>
               </>

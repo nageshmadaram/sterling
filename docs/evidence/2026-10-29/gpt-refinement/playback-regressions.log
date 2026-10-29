@@ -1,0 +1,15 @@
+[WebServer] (node:109766) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 6 tests using 1 worker
+
+(node:109778) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/media/spotify.spec.ts:73:1 › Radio plays a controlled audio stream and preserves user pause (10.7s)
+  ✓  2 e2e/media/spotify.spec.ts:158:1 › TV queue order matches next, previous and explicit queued selection (3.3s)
+  ✓  3 e2e/media/spotify.spec.ts:950:1 › TV playback shortcuts use native fullscreen and respect a focused search field (3.0s)
+  ✓  4 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in spotify without losing queue playback (3.0s)
+  ✓  5 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in ytmusic without losing queue playback (2.8s)
+  ✓  6 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in netflix without losing queue playback (3.3s)
+
+  6 passed (27.5s)

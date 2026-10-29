@@ -51,7 +51,6 @@
 !j.songs[0].title)return;
 !navigatingPlaybackQueue
 !navigator.userActivation.hasBeenActive)
-!pendingBootStation)
 !plain.test(t)&&!langs.has(t))).slice(0,5))rows.push({id:
 !preferNativeHls(video))
 !q);
@@ -69,7 +68,7 @@
 !streamUrl
 !tvHostActive)
 !tvUserPaused
-!userPaused
+!userPaused)
 !v.paused
 !vid.muted;
 !video)
@@ -826,6 +825,7 @@ ${v}
 (cleaned
 (close,
 (compactQuery.length
+(complete
 (const
 (control)
 (countBadge)
@@ -993,6 +993,7 @@ ${v}
 (playButton)
 (playbackGeneration
 (playbackGeneration===generation)
+(playbackRevision
 (playbackRevision===revision
 (playlistFilterMode
 (pointer:
@@ -1008,6 +1009,7 @@ ${v}
 (radioHostActive
 (radioHosted)
 (radioSearchQuery.trim())
+(radioWorkingStreams.get(activeStream.id)
 (railSim)
 (railTitleEl)
 (re)loading
@@ -1192,6 +1194,7 @@ ${v}
 ).before(browse);
 ).before(shell);
 ).classList.add(
+).classList.contains(
 ).classList.remove(
 ).classList.toggle(
 ).className
@@ -2601,6 +2604,7 @@ ${v}
 200
 200)
 200);
+20000
 200;
 207
 20px
@@ -2804,9 +2808,7 @@ ${v}
 40
 40)].filter((v,
 400
-4000
 4000);
-4000,
 40px
 41
 41m
@@ -2869,7 +2871,6 @@ ${v}
 500
 5000);
 5000)renderRadioHome();}
-5000,
 50000)
 500000)return;
 500000||new
@@ -2949,7 +2950,6 @@ ${v}
 65
 65%
 65)
-6500);
 66
 67
 67.5K
@@ -3031,7 +3031,8 @@ ${v}
 80%
 80)
 800
-8000);
+8000
+8000,
 80;
 80px
 80px);max-width:calc(100vw
@@ -4106,6 +4107,7 @@ Math.min(100,
 Math.min(2.35,
 Math.min(60,catalogItems.length)){const
 Math.min(640,
+Math.min(8000,
 Math.min(PAGE_BATCH,
 Math.min(band.max,
 Math.min(maxLeft,
@@ -5081,6 +5083,7 @@ activeStream.kind
 activeStream.subtitle;
 activeStream.title;
 activeStream;
+activeStream===streamObj
 activeStream?.band
 activeStream?.freqKhz
 activeStream?.id){recordStationPlay(pendingPlayRecord);pendingPlayRecord=null;}
@@ -5302,6 +5305,9 @@ aria-valuemax
 aria-valuemin
 aria-valuenow
 arirang
+armStartupDeadline
+armStartupDeadline();
+armStartupDeadline);
 arrive
 arrives
 art
@@ -6231,6 +6237,7 @@ close-search
 close-sheet
 close:
 closeDspModal()
+closeDspModal());
 closeDspModal();
 closeMobileSheet()
 closeMobileSheet());
@@ -6262,6 +6269,7 @@ closeStartupChannelModal()
 closeStartupChannelModal());
 closeStartupChannelModal();
 closeStartupModal()
+closeStartupModal());
 closeStartupModal();
 closeSwPlayer()
 closeSwPlayer());
@@ -6510,6 +6518,7 @@ deleteIptvSource(id)
 deleted
 deleted.
 delist:
+delisted
 delistedTitle:
 depend
 dependencies
@@ -7584,6 +7593,7 @@ hls.loadSource(fallbackUrl);
 hls.on(Hls.Events.ERROR,
 hls.on(Hls.Events.ERROR,(_,data)=
 hls.on(Hls.Events.FRAG_LOADED,
+hls.on(Hls.Events.LEVEL_LOADED,
 hls.on(Hls.Events.MANIFEST_PARSED,
 hls.recoverMediaError();
 hls.stopLoad();
@@ -7594,6 +7604,7 @@ hlsInstance.attachMedia(audio);
 hlsInstance.destroy();
 hlsInstance.loadSource(url);
 hlsInstance.on(Hls.Events.ERROR,
+hlsInstance.on(Hls.Events.LEVEL_LOADED,
 hlsInstance.on(Hls.Events.MANIFEST_PARSED,
 hmtv
 holder=document.createElement(
@@ -8064,9 +8075,10 @@ if(playbackGeneration!==generation)return;
 if(playbackGeneration!==generation||!data.fatal)return;
 if(playbackGeneration===generation)safeAutoplayVideo(video);
 if(playbackGeneration===generation){markChannelUnavailable(channel);showTvPlaybackPrompt(
+if(playbackGeneration===generation){startupProgress();safeAutoplayVideo(video);}
 if(playbackRevision!==revision||userPaused)return;
 if(playbackRevision===revision&&!userPaused&&d.fatal)switchBackupServer();
-if(playbackRevision===revision&&!userPaused)handlePlayPromise(audio.play());
+if(playbackRevision===revision&&!userPaused){armStartupDeadline();handlePlayPromise(audio.play());}
 if(playbackRevision===revision)updateActivePlayerSongArtwork(streamObj);
 if(position
 if(query.trim()&&burst){publishSuggestions(query);applySearchTimer=setTimeout(()=
@@ -9609,6 +9621,7 @@ playback.
 playbackGeneration
 playbackGeneration)
 playbackGeneration++;
+playbackGeneration,
 playbackGeneration;
 playbackGeneration||tvUserPaused){if(tvUserPaused)video.pause();return;}
 playbackQueue
@@ -9782,6 +9795,10 @@ prime9
 pro-slider
 profile;
 programming
+progress
+progress();
+progress);
+progress;
 promise
 prompt
 properties
@@ -10031,6 +10048,7 @@ radioSuggestionItems(query)
 radioSuggestionRequest
 radioWasPlaying=!audio.paused||(!userPaused&&!!pendingBootStation);
 radioWorkingStreams
+radioWorkingStreams.delete(activeStream.id);
 radioWorkingStreams.get(streamObj.id)
 radioWorkingStreams.set(activeStream.id,
 radio|\(.*?\)/gi,
@@ -10347,6 +10365,7 @@ returned
 returns
 revealControls(){if(!hud)return;hud.classList.remove(
 reverse
+revision
 revision=++playbackRevision;
 revision=++podcastRevision;podcastAbort?.abort();const
 revision=++searchRevision;
@@ -10818,6 +10837,7 @@ sheet-art-frequency
 sheet-art-name
 sheet-context
 sheet-cur
+sheet-delisted
 sheet-dur
 sheet-like
 sheet-mini
@@ -11311,6 +11331,8 @@ startPlayback(streamObj,
 startSpectrumLoop()
 startSpectrumLoop();
 started.
+startedAt
+startedAt))));
 starterStations;
 starterStations=[TELUGU_STATIONS[0],SHORTWAVE_AM_STATIONS[6],AKASHVANI_NATIONAL[0],TELUGU_STATIONS[1],TAMIL_STATIONS[1],ELITE_GLOBAL_STATIONS[0]];
 starts
@@ -11320,10 +11342,15 @@ startup-channel-select
 startup-channels-list
 startup-modal
 startup-search-input
+startupAt
+startupAt))));
 startupChannelConfig
 startupChannelConfig.url)
 startupChannelConfig.url);
 startupChannelConfig;
+startupProgress
+startupProgress();
+startupProgress);
 startupStationId:
 stat
 stat-aspect
@@ -11456,7 +11483,6 @@ str.length;
 stream
 stream.
 stream...
-streamObj
 streamObj.artQuery
 streamObj.artwork=cover;
 streamObj.streamUrl)!==
@@ -12245,6 +12271,7 @@ user-tap/startup
 userHasInteracted
 userHasInteractedWithAudio
 userPaused
+userPaused)
 userPaused=true;
 uses
 using
@@ -12544,7 +12571,9 @@ window.SterlingStreamHealth?.channelChanged(activeChannel);
 window.SterlingStreamHealth?.isAvailable(channel)!==false;
 window.SterlingStreamHealth?.isAvailable(station)!==false),byPop=(a,b)=
 window.SterlingStreamHealth?.isAvailable(station)!==false);return
+window.SterlingStreamHealth?.open());
 window.SterlingStreamHealth?.open(),
+window.SterlingStreamHealth?.open();break;
 window.SterlingStreamHealth?.report(activeStream,false);
 window.__toastTimer
 window.addEventListener(

@@ -1,0 +1,16 @@
+[WebServer] (node:98112) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - import "./buildIdentity" without a file extension (vite.config.ts:3:33). Add the file extension
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 4 tests using 1 worker
+
+(node:98225) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/gpt-theme.spec.ts:3:66 › GPT KITE light appearance and workspace isolation at 390px (15.6s)
+  ✓  2 e2e/gpt-theme.spec.ts:3:66 › GPT KITE dark appearance and workspace isolation at 390px (13.0s)
+  ✓  3 e2e/gpt-theme.spec.ts:3:66 › GPT KITE light appearance and workspace isolation at 1440px (18.7s)
+  ✓  4 e2e/gpt-theme.spec.ts:3:66 › GPT KITE dark appearance and workspace isolation at 1440px (16.4s)
+
+  4 passed (1.1m)

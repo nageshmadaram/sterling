@@ -1,0 +1,13 @@
+[WebServer] (node:77120) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 4 tests using 1 worker
+
+(node:77158) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in spotify without losing queue playback (3.8s)
+  ✓  2 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in ytmusic without losing queue playback (4.4s)
+  ✓  3 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in netflix without losing queue playback (5.9s)
+  ✓  4 e2e/media/spotify.spec.ts:1014:1 › Radio feature menu follows TV sizing, opens children in front and restores its height (5.7s)
+
+  4 passed (21.5s)

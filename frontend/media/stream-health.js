@@ -344,7 +344,6 @@
     clearTimeout(noticeTimer);
     noticeTimer=setTimeout(()=>{node.hidden=true;},4500);
   }
-  let guideRefresh=null,lastChannelKey=null;
   function installTvGuide(){
     if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
     const player=document.getElementById('tv-now-playing'),about=player?.querySelector('.media-about');
