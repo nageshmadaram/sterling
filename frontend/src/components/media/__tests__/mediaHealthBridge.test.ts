@@ -20,3 +20,16 @@ it('sends catalogue batches to a fixed route, not an iframe-selected URL',async(
  expect(api.post).toHaveBeenCalledWith('/api/v1/media/tv/health/catalogue',body);
  await vi.waitFor(()=>expect(frame.postMessage).toHaveBeenCalled());
 });
+
+it('EPG requests stay on the fixed read-only route and report a missing backend endpoint',async()=>{
+ const frame={postMessage:vi.fn()} as unknown as Window;
+ const missing=Object.assign(new Error('Not Found'),{status:404});
+ vi.mocked(api.get).mockRejectedValue(missing);
+ expect(handleMediaHealth('tv',{type:'sterling.media.health',kind:'tv',requestId:'health-9',
+   op:'epg',body:{channel_id:'TV9Telugu.in',name:'TV9 Telugu',url:'https://untrusted.invalid/epg.xml'}},frame)).toBe(true);
+ expect(api.get).toHaveBeenCalledWith('/api/v1/media/tv/epg?channel_id=TV9Telugu.in&name=TV9%20Telugu');
+ await vi.waitFor(()=>expect(frame.postMessage).toHaveBeenCalledWith({
+   type:'sterling.media.health.result',requestId:'health-9',
+   error:'Programme guide API is not installed on this Sterling host. Backend update required.'
+ },'*'));
+});
