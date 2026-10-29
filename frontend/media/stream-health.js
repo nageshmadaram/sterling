@@ -25,7 +25,7 @@
   if(guideRefresh)guideRefresh();
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
- function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}aboutRefresh?.();render();}
+ function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}aboutRefresh?.();radioRefresh?.();render();}
  async function synchronize(force=false){
   if(busy||!config||(!force&&Date.now()-lastSync<900000))return;busy=true;
   try{
@@ -156,6 +156,104 @@
     const title=document.getElementById('tm-now-title')?.textContent?.trim();
     const candidate=title?indexedNames.get(title):null;
     return candidate&&candidate!==false?candidate:null;
+  }
+  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{};
+  // This preference adds a shortcut. About remains the always-available
+  // default placement, including when the Queue shortcut is turned off.
+  function refreshQueueShortcut(){
+    const kind=config?.kind;
+    const queue=kind==='tv'
+      ?document.querySelector('#tv-now-playing .tm-now-footer [data-tm-action="queue"]')
+      :document.querySelector('#mobile-player-sheet #sheet-queue');
+    if(!queue)return;
+    let shortcut=queue.parentElement.querySelector('[data-queue-delist]');
+    if(!shortcut){
+      shortcut=el('button','⊖','media-delisted-shortcut media-queue-delist');
+      shortcut.type='button';shortcut.dataset.queueDelist='true';
+      shortcut.addEventListener('click',()=>{
+        document.querySelector(kind==='tv'
+          ?'#tv-now-playing [data-about-delist]'
+          :'#mobile-player-sheet [data-about-delist]')?.click();
+      });
+      queue.before(shortcut);
+    }
+    const about=document.querySelector(kind==='tv'
+      ?'#tv-now-playing [data-about-delist]'
+      :'#mobile-player-sheet [data-about-delist]');
+    shortcut.hidden=!showDelistBesideQueue||!about||about.hidden;
+    shortcut.disabled=Boolean(about?.disabled);
+    shortcut.textContent=about?.textContent||'⊖';
+    shortcut.title=about?.title||'Delist';
+    shortcut.setAttribute('aria-label',about?.getAttribute('aria-label')||'Delist current '+(kind==='tv'?'channel':'station'));
+    shortcut.setAttribute('aria-pressed',about?.getAttribute('aria-pressed')||'false');
+  }
+  function selectedRadioStation(){
+    if(config?.kind!=='radio')return null;
+    if(typeof config.active==='function')return config.active()||null;
+    // Legacy backend HTML does not yet expose an active adapter. Resolve the
+    // visible current title only when unique; never delist an ambiguous station.
+    const title=document.getElementById('sheet-about-title')?.textContent?.trim();
+    if(!title||title==='Select a station')return null;
+    let found=null;
+    for(const station of config.catalogue()||[]){
+      if(config.name(station)!==title)continue;
+      if(found)return null;
+      found=station;
+    }
+    return found;
+  }
+  function installRadioDelist(){
+    if(config?.kind!=='radio')return;
+    const about=document.querySelector('#mobile-player-sheet .media-about');
+    if(!about||about.dataset.delistBound==='true')return;
+    about.dataset.delistBound='true';
+    const heading=about.querySelector('header');
+    if(!heading)return;
+    const toggle=el('button','⊖','media-about-delist');
+    toggle.type='button';toggle.dataset.aboutDelist='true';heading.append(toggle);
+    const feedback=el('p',null,'media-about-feedback');
+    feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
+    feedback.dataset.aboutFeedback='true';about.append(feedback);
+    let previousKey='';
+    radioRefresh=()=>{
+      const station=selectedRadioStation(),k=station?key(station):'';
+      const delisted=Boolean(k&&review.has(k));
+      toggle.hidden=!k;toggle.disabled=Boolean(radioBusy);
+      toggle.setAttribute('aria-pressed',String(delisted));
+      toggle.textContent=delisted?'↺':'⊖';
+      toggle.title=delisted?'Restore station':'Delist station';
+      toggle.setAttribute('aria-label',(delisted?'Restore ':'Delist ')+(station?String(config.name(station)).slice(0,90):'current station'));
+      if(previousKey!==k)feedback.textContent='';
+      previousKey=k;
+      queueRefresh();
+    };
+    toggle.addEventListener('click',async()=>{
+      const station=selectedRadioStation();
+      if(!station||radioBusy)return;
+      const k=key(station),name=String(config.name(station)||'Station').slice(0,90);
+      const wasDelisted=review.has(k);
+      radioBusy=k;radioRefresh();feedback.textContent=(wasDelisted?'Restoring ':'Delisting ')+name+'…';
+      try{
+        if(!entries.has(k)){
+          const sources=(config.sources(station)||[]).filter(Boolean).slice(0,64);
+          if(!sources.length)throw Error('No valid sources saved for this station.');
+          await request('sync',{stations:[{key:k,name,sources}]});
+          entries.set(k,{key:k,name});
+        }
+        accept(await request('action',{action:wasDelisted?'restore':'review',key:k}));
+        if(review.has(k)===wasDelisted)throw Error('The change was not confirmed. Try again.');
+        const message=name+(review.has(k)?' moved to Delisted Stations.':' restored to available stations.');
+        if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
+        notify(message);
+      }catch(error){
+        const message=(wasDelisted?'Restore':'Delist')+' failed: '+(error?.message||'Service unavailable.');
+        if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
+        notify(message,true);
+      }finally{radioBusy='';radioRefresh();}
+    });
+    const title=document.getElementById('sheet-about-title');
+    if(title)new MutationObserver(radioRefresh).observe(title,{childList:true,characterData:true,subtree:true});
+    radioRefresh();
   }
   function enforcePlayerLayout(){
     // A frontend publication precedes (and must not restart) backend TV/Radio
@@ -288,6 +386,7 @@
       toggle.textContent=delisted?'↺':'⊖';
       if(feedbackKey!==k)feedback.textContent='';
       feedbackKey=k;
+      queueRefresh();
     }
     aboutRefresh=updateToggle;
     toggle?.addEventListener('click',async()=>{
@@ -409,7 +508,7 @@
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();installTvGuide();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
@@ -422,7 +521,10 @@
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
     setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
-  },open,report,refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
+  },open,report,setQueueDelistVisibility(kind,enabled){
+    if(kind!==config?.kind||typeof enabled!=='boolean')return;
+    showDelistBesideQueue=enabled;refreshQueueShortcut();
+  },refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);
     if(current===lastChannelKey)return;
