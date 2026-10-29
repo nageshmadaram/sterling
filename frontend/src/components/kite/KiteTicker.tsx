@@ -196,22 +196,27 @@ export function KiteTicker({ onOpenChart, compact = false }: { onOpenChart?: (sy
     const outer = outerRef.current;
     const copy = copyRef.current;
     if (!outer || !copy) return;
-    const measure = () => {
-      const copyW = copy.scrollWidth;
-      const padding=getComputedStyle(outer);
-      const avail = outer.clientWidth - parseFloat(padding.paddingLeft || '0') - parseFloat(padding.paddingRight || '0');
-      const over = copyW > 0 && copyW > avail;
-      setOverflow(over);
-      setShift(over || tileStyleRef.current === 'tape' ? copyW + 10 : 0);
+    // Read once on mount. Subsequent deliveries already contain content-box
+    // dimensions; querying scrollWidth/computed styles there forces another layout.
+    const padding=getComputedStyle(outer);
+    let copyW=copy.scrollWidth;
+    let avail=outer.clientWidth-parseFloat(padding.paddingLeft||'0')-parseFloat(padding.paddingRight||'0');
+    const apply=()=>{
+      const over=copyW>0&&copyW>avail;
+      setOverflow(over);setShift(over||tileStyleRef.current==='tape'?copyW+10:0);
     };
-    measure();
-    if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(measure);
-      ro.observe(outer);
-      ro.observe(copy);
-      return () => ro.disconnect();
+    apply();
+    if(typeof ResizeObserver!=='undefined'){
+      const ro=new ResizeObserver(entries=>{
+        for(const entry of entries){
+          if(entry.target===outer)avail=Math.round(entry.contentRect.width);
+          else if(entry.target===copy)copyW=Math.ceil(entry.contentRect.width);
+        }
+        apply();
+      });
+      ro.observe(outer);ro.observe(copy);return()=>ro.disconnect();
     }
-  }, [items.length, tileScale, tileStyle]);
+  }, [items.length, tileScale, tileStyle, stripEnabled]);
 
   // Off means gone, not empty: the whole point of the switch is the space.
   if (!stripEnabled) return null;

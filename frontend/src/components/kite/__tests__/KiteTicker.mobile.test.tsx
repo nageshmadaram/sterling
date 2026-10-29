@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, fireEvent, cleanup } from '@testing-library/react';
+import { render, fireEvent, cleanup, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { KiteTicker } from '../KiteTicker';
 import { useTickerPins } from '../../../store/useTickerPins';
@@ -80,4 +80,25 @@ describe('KiteTicker mobile search behavior', () => {
     expect(container.querySelector('.ticker-search-pull')).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/swipe to search/i);
   });
+});
+
+it('uses observer sizes without re-reading layout as live ticker content changes',()=>{
+ const observers:{callback:ResizeObserverCallback;targets:Element[]}[]=[];
+ vi.stubGlobal('ResizeObserver',class{
+  state:{callback:ResizeObserverCallback;targets:Element[]};
+  constructor(callback:ResizeObserverCallback){this.state={callback,targets:[]};observers.push(this.state);}
+  observe(target:Element){this.state.targets.push(target);}unobserve(){}disconnect(){}
+ });
+ try{
+  useTickerPins.setState({pins:['NSE:NIFTY 50'],stripEnabled:true,tileScale:1,tileStyle:'card'});
+  const {container}=renderWithClient(<KiteTicker/>);
+  const outer=container.querySelector('.kite-ticker-strip')!,copy=container.querySelector('.ticker-copy')!;
+  const observer=observers.find(o=>o.targets.includes(copy))!;
+  Object.defineProperty(copy,'scrollWidth',{configurable:true,get:()=>{throw new Error('Forced ticker scroll-width read');}});
+  Object.defineProperty(outer,'clientWidth',{configurable:true,get:()=>{throw new Error('Forced ticker client-width read');}});
+  act(()=>observer.callback([{target:outer,contentRect:{width:300}},{target:copy,contentRect:{width:600}}] as ResizeObserverEntry[],{} as ResizeObserver));
+  expect(container.querySelector('.ticker-marquee')).not.toBeNull();
+  act(()=>observer.callback([{target:copy,contentRect:{width:200}}] as ResizeObserverEntry[],{} as ResizeObserver));
+  expect(container.querySelector('.ticker-marquee')).toBeNull();
+ }finally{cleanup();vi.unstubAllGlobals();}
 });
