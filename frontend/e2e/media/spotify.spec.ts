@@ -592,6 +592,47 @@ test('Radio expanded player replaces device copy with Surprise station',async({p
 });
 
 
+test('frontend media compatibility updates old TV control markup without backend restart',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
+ await frame.locator('#tv-now-playing .tm-now-controls').evaluate(root=>{
+   const buttons=root.querySelectorAll('button');
+   buttons[0].setAttribute('data-tm-action','mute');
+   buttons[0].setAttribute('aria-label','Mute or unmute TV');
+   buttons[4].setAttribute('data-tm-action','pip');
+   buttons[4].setAttribute('aria-label','Picture in picture');
+   (window as any).SterlingStreamHealth.attach({
+      kind:'tv',key:(ch:any)=>ch.url,name:(ch:any)=>ch.name,
+      context:(ch:any)=>ch.lang,catalogue:()=>[],
+      sources:(ch:any)=>[ch.url],changed:()=>{}
+   });
+ });
+ const buttons=frame.locator('#tv-now-playing .tm-now-controls button');
+ await expect(buttons.first()).toHaveAttribute('data-tm-action','pip');
+ await expect(buttons.last()).toHaveAttribute('data-tm-action','subscribed-list');
+ await buttons.last().click();
+ await expect(frame.locator('.sps-drill-title')).toHaveText('Subscribed Channels');
+});
+
+test('frontend media compatibility updates old Radio player buttons',async({page})=>{
+ const frame=await openPlayer(page,'radio');
+ await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+ await frame.locator('.radio-np-controls').evaluate(root=>{
+   const buttons=root.querySelectorAll('button');
+   buttons[0].id='sheet-mute';buttons[0].setAttribute('data-radio-click','60');
+   buttons[4].setAttribute('data-radio-click','29');
+   (window as any).SterlingStreamHealth.attach({
+      kind:'radio',key:(ch:any)=>ch.id,name:(ch:any)=>ch.title,
+      context:(ch:any)=>ch.country,catalogue:()=>[],sources:(ch:any)=>[ch.streamUrl],changed:()=>{}
+   });
+ });
+ const buttons=frame.locator('.radio-np-controls button');
+ await expect(buttons.first()).toHaveAttribute('id','sheet-mini');
+ await expect(buttons.last()).toHaveAttribute('aria-label','Liked Stations');
+ await buttons.last().click();
+ await expect(frame.locator('.sps-drill-title')).toHaveText('Liked Stations');
+});
+
 test('TV now playing has PiP, saved-heart, and no Volume or Delisted shortcut',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
