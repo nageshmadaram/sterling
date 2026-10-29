@@ -1,3 +1,4 @@
+import {StartupCurtain} from './components/StartupCurtain';
 import { useAppearance, applyAppearance } from './appearance/store';
 import { useLayoutEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -33,6 +34,7 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <ConfirmProvider>
           <ThemedApp />
+          <StartupCurtain />
           <PublishedReleaseWatcher />
         </ConfirmProvider>
       </QueryClientProvider>

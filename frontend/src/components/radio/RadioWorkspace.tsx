@@ -1,3 +1,4 @@
+import {useStartupPending} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
 import { useTheme } from '../../store/useStore';
@@ -44,6 +45,7 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
   const frameRef = useRef<HTMLIFrameElement>(null);
   const hydratedRef = useRef(false);
   const readyRef = useRef(false);
+  const paintedRef = useRef(false);
   const [version,setVersion] = useState(0);
   const [failed,setFailed] = useState(false);
   const [loaded,setLoaded] = useState(false);
@@ -54,9 +56,11 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
   useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('radio', version);
 
+  useStartupPending(!loaded&&!failed&&!documentAccess.error);
+
   const hydrate = useCallback(() => {
     const frame = frameRef.current;
-    if (!frame?.contentWindow) return;
+    if (!frame?.contentWindow || hydratedRef.current) return;
     frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,appearance:appearanceRef.current,values:readRadioPrefs()}, '*');
     hydratedRef.current = true;
   },[]);
@@ -70,11 +74,12 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
       if (!message || typeof message !== 'object') return;
       if (message.type === READY) {
         readyRef.current = true;
-        setLoaded(true);
         setFailed(false);
         hydrate();
         frame.contentWindow?.postMessage({type:'sterling.radio.ack'}, '*');
         commandsRef.current.splice(0).forEach(command => frame.contentWindow?.postMessage({type:'sterling.radio.command',...command},'*'));
+      } else if (message.type === 'sterling.radio.painted') {
+        paintedRef.current=true;setLoaded(true);setFailed(false);
       } else if (message.type === 'sterling.radio.suggestions') {
         const response=readMediaSuggestionResponse(message);
         if(response)window.dispatchEvent(new CustomEvent('sterling-radio-suggestions',{detail:response}));
@@ -99,16 +104,16 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
       }
     };
     window.addEventListener('message',onMessage);
-    const refreshPreferences=()=>{hydratedRef.current=false;readyRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);};
+    const refreshPreferences=()=>{hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);};
     window.addEventListener('sterling-preferences-hydrated',refreshPreferences);
     const watchdog = window.setTimeout(() => {
-      if (!readyRef.current) setFailed(true);
+      if (!paintedRef.current) setFailed(true);
     }, 15000);
     return () => {window.clearTimeout(watchdog);window.removeEventListener('message',onMessage);window.removeEventListener('sterling-preferences-hydrated',refreshPreferences);};
   },[version,hydrate]);
 
   useEffect(() => {
-    const reload=() => {hydratedRef.current=false;readyRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);};
+    const reload=() => {hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);};
     const command=(event:Event) => {
       const message=readMediaCommand('radio',(event as CustomEvent).detail);
       if(!message)return;
@@ -120,12 +125,11 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
     return () => {window.removeEventListener('sterling-radio-reload',reload);window.removeEventListener('sterling-radio-command',command);};
   },[]);
 
-  return <section aria-label="Sterling Radio workspace" data-testid="sterling-radio-workspace"
+  return <section aria-label="Sterling Radio workspace" data-testid="sterling-radio-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
     style={{position:'relative',display:'flex',flex:1,minWidth:0,minHeight:0,overflow:'hidden',background:lightPlayerShell ? '#f7f9fc' : '#101923'}}>
-    {!loaded && !failed && <div role="status" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',color:lightPlayerShell ? '#151b26' : '#fff',pointerEvents:'none'}}>Loading Radio…</div>}
     {(failed || documentAccess.error) && <div role="alert" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:1,background:lightPlayerShell ? '#f7f9fc' : '#101923',color:lightPlayerShell ? '#151b26' : '#fff'}}>
       <div><p>{documentAccess.error || 'Radio could not load. Check network access or retry.'}</p>
-        <button type="button" onClick={() => {hydratedRef.current=false;readyRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);}}>Retry Radio</button>
+        <button type="button" onClick={() => {hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);}}>Retry Radio</button>
       </div>
     </div>}
     {documentAccess.url && <iframe key={version} ref={frameRef}

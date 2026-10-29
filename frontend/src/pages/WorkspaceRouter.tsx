@@ -1,3 +1,4 @@
+import {StartupPending} from '../components/StartupCurtain';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../utils/api';
@@ -19,7 +20,7 @@ const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
 function readDestination(): Destination { const path = window.location.pathname; return path === '/administration' ? 'administration' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
-  const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: () => api.get<SessionPolicy>('/api/v1/auth/me'), staleTime: 0, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
+  const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: () => api.get<SessionPolicy>('/api/v1/auth/me'), staleTime: 5000, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   // Administrators land in management; feature grants never determine management authority.
@@ -59,11 +60,11 @@ export function WorkspaceRouter() {
         {WORKSPACE_NAMES[current as Feature]}
       </button> : <span className="workspace-current">{current === 'administration' ? 'Administration' : current === 'home' ? '' : WORKSPACE_NAMES[current as Feature]}</span>}
       <div id="workspace-toolbar" className="workspace-personal" /><AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/></header>}
-    {policy.isLoading ? <main className="workspace-state" role="status">Opening your workspace…</main> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
+    {policy.isLoading ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>Administrator access required</h1><button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
-      current === 'home' ? <main className="workspace-launcher">{chooser}</main> : <Suspense fallback={<main className="workspace-state" role="status">Opening workspace…</main>}>
-        {current === 'administration' ? <Administration /> : current === 'kite' ? <PreferenceGate><KiteRuntime /></PreferenceGate> : <PreferenceGate><MediaWorkspace key={current} feature={current} /></PreferenceGate>}
+      current === 'home' ? <PreferenceGate userId={session.user_id}><main className="workspace-launcher">{chooser}</main></PreferenceGate> : <Suspense fallback={<StartupPending/>}>
+        <PreferenceGate userId={session.user_id}>{current === 'administration' ? <Administration /> : current === 'kite' ? <KiteRuntime /> : <MediaWorkspace key={current} feature={current} />}</PreferenceGate>
       </Suspense>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above

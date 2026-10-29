@@ -1,3 +1,4 @@
+import {useStartupPending} from '../components/StartupCurtain';
 import {useState,useEffect} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {api} from '../utils/api';
@@ -29,6 +30,7 @@ export default function Administration(){
   const allowed=!!capabilities.data?.administrator&&!!capabilities.data?.active&&!capabilities.isError;
   const directory=useQuery({queryKey:['admin-directory'],queryFn:()=>api.get<Directory>('/api/v1/admin/directory'),refetchInterval:10000,enabled:allowed});
   const inbox=useQuery({queryKey:['admin-access-requests'],queryFn:()=>api.get<{requests:AccessRequest[]}>('/api/v1/admin/access-requests'),refetchInterval:10000,enabled:allowed});
+  useStartupPending(capabilities.isLoading||(allowed&&directory.isLoading));
   const [selected,setSelected]=useState(''),[checked,setChecked]=useState<string[]>([]);
   const [ascending,setAscending]=useState(true);
   const [search,setSearch]=useState(''),[status,setStatus]=useState('all'),[creating,setCreating]=useState(false),[createKey,setCreateKey]=useState(0);
@@ -53,7 +55,7 @@ export default function Administration(){
     if(!enabled&&!await confirm({title:`Revoke ${names[feature]} access?`,body:selectedUsers.map(user=>user.username).join(', '),confirmLabel:'Revoke access',danger:true}))return;
     bulk.mutate({feature,enabled});
   }
-  if(capabilities.isLoading)return <main className="administration" role="status">Loading administration…</main>;
+  if(capabilities.isLoading)return null;
   if(capabilities.isError)return <main className="administration"><p role="alert">Administration unavailable.</p><button className="bac-btn" onClick={()=>void capabilities.refetch()}>Retry</button></main>;
   if(!allowed)return <main className="administration"><p role="alert">Administrator access required.</p></main>;
   return <main className="administration admin-directory" data-person-open={personOpen}>
@@ -65,7 +67,6 @@ export default function Administration(){
     <div className="admin-content">
     <section className="admin-summary" aria-label="Administration overview"><div><strong>{users.length}</strong><span>Total users</span></div><div><strong>{users.filter(u=>u.active).length}</strong><span>Active logins</span></div><div><strong>{users.filter(u=>u.online).length}</strong><span>Online now</span></div><button onClick={()=>void chooseSection('requests')}><strong>{pending.length}</strong><span>Pending requests</span></button></section>
 
-    {directory.isLoading&&<p role="status">Loading users…</p>}
     {directory.error&&<p role="alert">{directory.error.message} <button onClick={()=>void directory.refetch()}>Retry</button></p>}
     {section==='people'&&selectedUsers.length>0&&<section className="directory-bulk" aria-label="Bulk access"><header><h2>{selectedUsers.length} selected</h2><button type="button" onClick={()=>setChecked([])}>Clear</button></header>{features.map(feature=><div key={feature}><strong>{names[feature]}</strong><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,true)}>Enable</button><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,false)}>Revoke</button></div>)}{bulk.error&&<p role="alert">{bulk.error.message}</p>}{bulk.isSuccess&&<p role="status">Access updated for {bulk.data.updated} users.</p>}</section>}
     {section==='requests'?<AccessRequests requests={inbox.data?.requests||[]}/>:section==='brokers'?<CentralConnections users={users}/>:section==='accounts'?<SterlingUsersPanel key={createKey} standalone initialCreate={creating} onCreated={async id=>{await directory.refetch();setSelected(id);setSection('people');setPersonOpen(true);setDetail('overview');setCreating(false);}}/>:

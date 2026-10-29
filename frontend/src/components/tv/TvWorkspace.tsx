@@ -1,3 +1,4 @@
+import {useStartupPending} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
 import { useTheme } from '../../store/useStore';
@@ -52,6 +53,7 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
   const stateCallback = useRef(onState); stateCallback.current = onState;
   const playerCallback = useRef(onPlayerState); playerCallback.current = onPlayerState;
   const readyRef = useRef(false);
+  const paintedRef = useRef(false);
   const pendingCommands=useRef(new Map<string,Record<string,unknown>>());
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -62,6 +64,8 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
   const appearanceRef = useRef(appearance); appearanceRef.current=appearance;
   useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('tv', reloadKey);
+
+  useStartupPending(!loaded&&!failed&&!documentAccess.error);
 
   const onLoad = useCallback(() => {
     // Mobile WebKit can finish frame navigation before its one-shot "ready"
@@ -82,7 +86,6 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
       if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
       if (data.type === MESSAGE_READY) {
         readyRef.current = true;
-        setLoaded(true);
         setFailed(false);
         frame.contentWindow?.postMessage({
           type: MESSAGE_HYDRATE,
@@ -90,6 +93,8 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
         }, '*'); // opaque-origin sandbox requires "*" for targetOrigin
         for(const command of pendingCommands.current.values())frame.contentWindow?.postMessage(command,'*');
         pendingCommands.current.clear();
+      } else if(data.type === 'sterling.tv.painted') {
+        paintedRef.current=true;setLoaded(true);setFailed(false);
       } else if(data.type === 'sterling.tv.focus-search') {
         window.dispatchEvent(new Event('sterling-tv-focus-search'));
       } else if(data.type === 'sterling.tv.suggestions') {
@@ -116,10 +121,10 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
     // A loaded iframe is not proof its scripts started. Make a blocked CDN
     // or mobile WebKit failure visible, with a TV-only retry path.
     const watchdog = window.setTimeout(() => {
-      if (!readyRef.current) setFailed(true);
+      if (!paintedRef.current) setFailed(true);
     }, 15000);
     window.addEventListener('message', onMessage);
-    const refreshPreferences=()=>{readyRef.current=false;setLoaded(false);setFailed(false);setReloadKey(n=>n+1);};
+    const refreshPreferences=()=>{readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setReloadKey(n=>n+1);};
     window.addEventListener('sterling-preferences-hydrated',refreshPreferences);
     const command=(event:Event)=>{
       const data=readMediaCommand('tv',(event as CustomEvent).detail);
@@ -135,16 +140,10 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
   return (
     <section
       aria-label="Sterling TV workspace"
-      data-testid="sterling-tv-workspace"
+      data-testid="sterling-tv-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0,
         display: 'flex', overflow: 'hidden', background: lightPlayerShell ? '#f7f9fc' : '#0f0f0f' }}
     >
-      {!loaded && !failed && (
-        <div role="status" style={{ position: 'absolute', inset: 0, display: 'grid',
-          placeItems: 'center', color: lightPlayerShell ? '#151b26' : '#ededed', fontSize: 13, pointerEvents:'none' }}>
-          Loading TV…
-        </div>
-      )}
       {(failed || documentAccess.error) && (
         <div role="alert" style={{ position: 'absolute', inset: 0, display: 'grid',
           placeItems: 'center', color: lightPlayerShell ? '#151b26' : '#ededed', fontSize: 13 }}>
@@ -152,7 +151,7 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
             <p>{documentAccess.error || 'TV did not initialize. Check the network or retry this player.'}</p>
             <button type="button" onClick={() => {
               readyRef.current = false;
-              setLoaded(false);
+              paintedRef.current=false;setLoaded(false);
               setFailed(false);
               setReloadKey(n => n + 1);
             }} style={{ cursor: 'pointer', marginTop: 12, padding: '8px 16px',

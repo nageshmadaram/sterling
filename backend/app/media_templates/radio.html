@@ -2556,6 +2556,7 @@
       initSpotifyShell();
       initRadioExtras();
       document.documentElement.dataset.radioReady='true';
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{if(window.parent!==window)window.parent.postMessage({type:'sterling.radio.painted'},'*');}));
       radioNav=window.SterlingNav?.create({kind:'radio',hosted:()=>radioHosted});
       bindAudioEvents();
       bindBackgroundPlayGuard();

@@ -1,9 +1,10 @@
+import {useStartupPending} from '../StartupCurtain';
 import React from 'react';
 import { useKitePositions, useKiteQuote } from '../../hooks/useKite';
 import { useEngineConfig, useEngineSignals } from '../../hooks/useSterlingKiteEngine';
 import { useTickerPins } from '../../store/useTickerPins';
 import { k } from '../../styles/kiteUI';
-import { MacBootOverlay, MacSkeleton } from './MacLoadingSurface';
+import { MacSkeleton } from './MacLoadingSurface';
 
 interface StartupCoordinatorProps {
   statusLoading: boolean;
@@ -66,38 +67,11 @@ function StartupBoundary({
 }: StartupBoundaryProps) {
   const visible = useInitialBusy(busy, minVisibleMs, maxVisibleMs);
 
-  return (
-    <div
-      aria-busy={visible}
-      style={{ position: 'relative', height: '100%', minHeight, background: k.bg }}
-    >
-      <div
-        aria-hidden={visible ? 'true' : undefined}
-        style={{
-          height: '100%',
-          opacity: visible ? 0 : 1,
-          transform: visible ? 'translate3d(0, 3px, 0)' : 'translate3d(0, 0, 0)',
-          pointerEvents: visible ? 'none' : 'auto',
-          transition: 'opacity 180ms ease-out, transform 220ms cubic-bezier(.16, 1, .3, 1)',
-        }}
-      >
-        {children}
-      </div>
-
-      {visible && (
-        <div
-          data-testid={testId}
-          aria-hidden="true"
-          style={{
-            position: 'absolute', inset: 0, zIndex: 30,
-            overflow: 'hidden', background: k.bg,
-          }}
-        >
-          {fallback}
-        </div>
-      )}
-    </div>
-  );
+  useStartupPending(visible);
+  // Build the real surface behind the single application curtain. Panel-level
+  // skeleton replacements and staggered reveal animations caused repeated paint.
+  return <div aria-busy={visible} data-startup-surface={testId}
+    style={{position:'relative',height:'100%',minHeight,background:k.bg}}>{children}</div>;
 }
 
 function WatchlistSkeleton() {
@@ -193,26 +167,9 @@ function TickerSkeleton({ count }: { count: number }) {
 }
 
 export function KiteStartupCoordinator({ statusLoading, hasStatus }: StartupCoordinatorProps) {
-  const visible = useInitialBusy(statusLoading && !hasStatus, 0, 300);
-  const [phase, setPhase] = React.useState(0);
-
-  React.useEffect(() => {
-    if (!visible) return;
-    const workspaceTimer = window.setTimeout(() => setPhase(1), 280);
-    const marketTimer = window.setTimeout(() => setPhase(2), 720);
-    return () => {
-      window.clearTimeout(workspaceTimer);
-      window.clearTimeout(marketTimer);
-    };
-  }, [visible]);
-
-  const copy = [
-    ['Checking Kite session', 'Restoring your secure broker connection'],
-    ['Restoring workspace', 'Loading watchlists, layout and portfolio surfaces'],
-    ['Starting live market surfaces', 'Preparing quotes, signals and chart services'],
-  ][phase] || ['Preparing Sterling Kite', 'Starting your trading workspace'];
-
-  return <MacBootOverlay active={visible} title={copy[0]} detail={copy[1]} />;
+  const visible = useInitialBusy(statusLoading && !hasStatus, 0, 2000);
+  useStartupPending(visible);
+  return null;
 }
 
 export function WatchlistStartupBoundary({ children }: BoundaryProps) {

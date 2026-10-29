@@ -56,7 +56,8 @@ describe('LoginGate session expiry', () => {
     );
     expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument();
     expect(mounted).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Verifying Sterling session');
+    expect(document.documentElement).toHaveAttribute('data-startup','loading');
+    expect(screen.queryByText('Verifying Sterling session…')).toBeNull();
     await act(async () => complete({id:'u1'}));
     await waitFor(() => expect(screen.getByTestId('dashboard')).toBeInTheDocument());
     expect(mounted).toHaveBeenCalledTimes(1);

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-startup="loading">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
@@ -90,6 +90,14 @@
         line-height: 1.5;
       }
 
+      /* One pre-paint icon; fast starts never flash a staged loading card. */
+      #sterling-startup {position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;background:var(--bg);color:var(--text-primary);}
+      #sterling-startup svg {width:30px;height:30px;animation:startup-spin .8s linear infinite;opacity:0;animation-delay:.15s;animation-fill-mode:forwards;}
+      #sterling-startup circle {fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:54 22;}
+      html[data-startup=loading] #root {pointer-events:none;}
+      html[data-startup=ready] #sterling-startup {display:none;}
+      @keyframes startup-spin {from{transform:rotate(0);opacity:1}to{transform:rotate(360deg);opacity:1}}
+      @media(prefers-reduced-motion:reduce){#sterling-startup svg{animation:none;opacity:1}}
       /* Scrollbar — theme-aware */
       ::-webkit-scrollbar { width: 5px; height: 5px; }
       ::-webkit-scrollbar-track { background: var(--bg); }
@@ -125,23 +133,26 @@
         var s = localStorage.getItem('app.font.stack');
         if (s) document.documentElement.style.setProperty('--app-font', s);
       } catch (e) { /* private mode / SSR */ }
-      // Non-render-blocking font CSS (script-inserted stylesheets never block paint).
-      var fonts = document.createElement('link');
-      fonts.rel = 'stylesheet';
-      fonts.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Geist:wght@400;600;700&family=DM+Sans:wght@400;600;700&family=Manrope:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700&family=Outfit:wght@400;600;700&family=Poppins:wght@400;600;700&family=Roboto:wght@400;500;700&family=Open+Sans:wght@400;600;700&family=Source+Sans+3:wght@400;600;700&family=Lato:wght@400;700&family=Work+Sans:wght@400;600;700&family=Nunito+Sans:wght@400;600;700&display=swap';
-      document.head.appendChild(fonts);
-    </script>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <script>
-      try {
-        if (window.Telegram && window.Telegram.WebApp) {
-          window.Telegram.WebApp.ready();
-          window.Telegram.WebApp.expand();
-        }
-      } catch (e) {}
+      // Load only the chosen remote family, after startup, rather than fetching
+      // fourteen unused families on every visit. System/local faces need no CDN.
+      window.addEventListener('sterling-startup-ready',function(){
+        var family=(s||'').split(',')[0].replace(/["']/g,'').trim();
+        if(!family||/^(system-ui|Inter|Roboto|IBM Plex Sans|JetBrains Mono)$/i.test(family))return;
+        var fonts=document.createElement('link');fonts.rel='stylesheet';
+        fonts.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(family)+':wght@400;600;700&display=optional';
+        document.head.appendChild(fonts);
+      },{once:true});
+      // Ordinary browser visits must not wait for Telegram's external server.
+      if(location.search.includes('tgWebApp')||location.hash.includes('tgWebApp')){
+        var telegram=document.createElement('script');telegram.async=true;
+        telegram.src='https://telegram.org/js/telegram-web-app.js';
+        telegram.onload=function(){try{window.Telegram.WebApp.ready();window.Telegram.WebApp.expand();}catch(e){}};
+        document.head.appendChild(telegram);
+      }
     </script>
   </head>
   <body>
+    <div id="sterling-startup" role="status" aria-label="Loading Sterling"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/></svg></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

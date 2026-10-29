@@ -1,3 +1,4 @@
+import {StartupPending} from '../StartupCurtain';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -101,7 +102,7 @@ function MorePane({ activeTab, onTabChange }: { activeTab: MoreTab; onTabChange:
         })}
       </div>
       <div style={{ flex: 1, overflow: 'auto' }}>
-        <Suspense fallback={<div style={{ padding: 20, color: 'var(--k-dim)' }}>Loading...</div>}>
+        <Suspense fallback={<StartupPending/>}>
           {activeTab === 'bids' && <BidsPane />}
           {activeTab === 'funds' && <FundsPane />}
           {activeTab === 'mf' && <MutualFundsPane />}
@@ -279,7 +280,7 @@ export function KiteTab() {
               <KiteTicker onOpenChart={(symbol) => handleOpenInstrument(symbol, 'chart')} />
             </TickerStartupBoundary></div>
           ) : null}
-          content={<Suspense fallback={<div style={{ padding: 20, color: 'var(--k-dim)' }}>Loading...</div>}>{content}</Suspense>}
+          content={<Suspense fallback={<StartupPending/>}>{content}</Suspense>}
           onBasketClick={() => setBasketOpen(true)}
           basketCount={basketCount}
         />
@@ -287,7 +288,7 @@ export function KiteTab() {
         <PendingGttProtectionWatcher />
         <KiteSessionGuard onOpenAccountSettings={() => openSettingsSection('account')} />
         <KiteAuthOverlay />
-        <Suspense fallback={<div role="status">Loading order controls…</div>}>
+        <Suspense fallback={<StartupPending/>}>
         {isOpen && options && <OrderWindow options={options} onClose={closeOrderWindow} />}
         {basketOpen && <BasketPane onClose={() => setBasketOpen(false)} />}
         </Suspense>
