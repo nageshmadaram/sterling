@@ -16,6 +16,14 @@
  * as zero: on a stop column, a fabricated 0 is a trade-destroying lie.
  */
 import type { Stat } from './StatCard';
+function formatBoardDate(formatter:Intl.DateTimeFormat,date:Date){return Number.isNaN(date.getTime())?'Invalid Date':formatter.format(date);}
+// Shared by every engine's rows; constructing a formatter per cell blocks input.
+const SESSION_DATE = new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',timeZone:'UTC'});
+const SESSION_DATE_YEAR = new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const SESSION_WEEKDAY = new Intl.DateTimeFormat('en-IN',{weekday:'short',timeZone:'UTC'});
+const SIGNAL_CLOCK = new Intl.DateTimeFormat('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Asia/Kolkata'});
+const PARENT_TIMESTAMP = new Intl.DateTimeFormat('en-IN',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Kolkata'});
+
 
 export type EngineId =
   | 'supertrend' | 'navigator' | 'adaptive_edge' | 'gamma_move' | 'intraday'
@@ -435,10 +443,7 @@ export function sessionDayDate(key: string, nowMs: number): string {
   const [y, m, d] = key.split('-').map(Number);
   if (!y || !m || !d) return '';
   const thisYear = Number(sessionDayKey(nowMs).slice(0, 4));
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', {
-    day: 'numeric', month: 'short', timeZone: 'UTC',
-    ...(y === thisYear ? {} : { year: 'numeric' }),
-  });
+  return formatBoardDate(y === thisYear ? SESSION_DATE : SESSION_DATE_YEAR,new Date(Date.UTC(y,m-1,d)));
 }
 
 /** The bucket live positions float into, ahead of every dated one. */
@@ -506,8 +511,7 @@ export function sessionDayLabel(key: string, nowMs?: number, isHistoricalSim: bo
     }
   }
   const [y, m, d] = key.split('-').map(Number);
-  const weekday = new Date(Date.UTC(y, m - 1, d))
-    .toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' });
+  const weekday = formatBoardDate(SESSION_WEEKDAY,new Date(Date.UTC(y,m-1,d)));
   return `${weekday}, ${sessionDayDate(key, nowMs ?? Date.now())}`;
 }
 
@@ -671,10 +675,7 @@ export function trailBreached(signal: BoardSignal): boolean {
  * "Tue 25 Aug 14:15:03" for the same signal.
  */
 export const hhmmss = (ms: number) =>
-  new Date(ms).toLocaleTimeString('en-IN', {
-    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
-    timeZone: 'Asia/Kolkata',
-  });
+  formatBoardDate(SIGNAL_CLOCK,new Date(ms));
 
 /**
  * The time a signal fired, carrying its date whenever that is not today.
@@ -744,12 +745,7 @@ export interface ParentStamp {
 export function parentStamp(atMs: number | null, nowMs: number): ParentStamp | null {
   if (atMs == null || !Number.isFinite(atMs)) return null;
 
-  const absolute = new Date(atMs)
-    .toLocaleString('en-IN', {
-      day: '2-digit', month: 'short', year: 'numeric',
-      hour: '2-digit', minute: '2-digit', hour12: false,
-      timeZone: 'Asia/Kolkata',
-    })
+  const absolute = formatBoardDate(PARENT_TIMESTAMP,new Date(atMs))
     // Keep group headers consistent with the 24-hour row clock.
     .replace(',', '');
 

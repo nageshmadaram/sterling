@@ -961,3 +961,35 @@ test('TV playback shortcuts use native fullscreen and respect a focused search f
  const search=frame.locator('#shortcut-scope-test');await search.focus();await search.press('m');await expect(search).toHaveValue('m');
  expect(await frame.locator('#video-player').evaluate((el:HTMLVideoElement)=>el.muted)).toBe(true);
 });
+
+for(const kind of ['radio','tv'] as const)test(`${kind} pauses hidden catalogue requests and resumes without discarding loaded sources`,async({page})=>{
+ const frame=await openPlayer(page,kind);
+ const player=frame.locator('html');
+ await player.evaluate((_html,kind)=>{
+  const w=window as any;w.__catalogRequests=0;w.__catalogAborted=false;
+  if(kind==='radio'){
+   const seeds=MASTER_POOL.slice(0,2);
+   radioCatalog?.pause();
+   radioCatalog=w.SterlingRadioCatalog.create({seeds,sources:[{id:'slow',name:'Slow test source',url:'https://catalogue.fixture/list.json',kind:'json',enabled:true}],onUpdate:(value:any)=>{radioDirectorySnapshot=value;},fetcher:(_url:string,{signal}:{signal:AbortSignal})=>{
+    if(++w.__catalogRequests>1)return Promise.resolve(new Response(JSON.stringify([{name:'Resumed test station',url_resolved:'https://stream.fixture/resumed.mp3'}])));
+    return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>{w.__catalogAborted=true;reject(new DOMException('paused','AbortError'));},{once:true}));
+   }});void radioCatalog.load();
+  }else{
+   const original=window.fetch.bind(window);
+   window.fetch=((url:any,options:any)=>{
+    if(String(url)!=='https://catalogue.fixture/list.m3u')return original(url,options);
+    if(++w.__catalogRequests>1)return Promise.resolve(new Response('#EXTM3U\n#EXTINF:-1 group-title="News",Resumed test channel\nhttps://stream.fixture/resumed.m3u8'));
+    return new Promise((_resolve,reject)=>options.signal.addEventListener('abort',()=>{w.__catalogAborted=true;reject(new DOMException('paused','AbortError'));},{once:true}));
+   }) as typeof fetch;
+   sourceSyncController?.abort();isSyncingSources=false;Object.keys(sourceChannelCache).forEach(key=>delete sourceChannelCache[key]);
+   iptvSources=[{id:'slow',name:'Slow test source',url:'https://catalogue.fixture/list.m3u',selected:true}];playlistFilterMode='selected';void syncAllActivePlaylists(false);
+  }
+ },kind);
+ await expect.poll(()=>player.evaluate(()=>((window as any).__catalogRequests))).toBe(1);
+ await page.locator('#player').evaluate((frame,kind)=>(frame as HTMLIFrameElement).contentWindow!.postMessage({type:`sterling.${kind}.activate`,active:false},'*'),kind);
+ await expect.poll(()=>player.evaluate(()=>((window as any).__catalogAborted))).toBe(true);
+ await expect.poll(()=>player.evaluate((_el,kind)=>kind==='radio'?radioCatalog.snapshot().loading:isSyncingSources,kind)).toBe(false);
+ await page.locator('#player').evaluate((frame,kind)=>(frame as HTMLIFrameElement).contentWindow!.postMessage({type:`sterling.${kind}.activate`,active:true},'*'),kind);
+ await expect.poll(()=>player.evaluate((_el,kind)=>kind==='radio'?radioCatalog.snapshot().stations.some((s:any)=>s.title==='Resumed test station'):allChannels.some((c:any)=>c.name==='Resumed test channel'),kind)).toBe(true);
+ if(kind==='radio')expect(await player.evaluate(()=>radioCatalog.snapshot().stations.length)).toBe(3);
+});

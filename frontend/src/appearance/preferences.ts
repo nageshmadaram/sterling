@@ -31,8 +31,8 @@ function uiState() { const s=useStore.getState();return {selectedUnderlying:s.se
 function queue(key:string,value:string|null) { if(!owner||hydrating||!isPreferenceKey(key))return;pending[key]=value;originalSet.call(localStorage,outbox(owner),JSON.stringify(pending));usePreferenceSync.setState({state:'pending',error:''});clearTimeout(timer);timer=setTimeout(()=>void flushPreferences(),250); }
 function install() {
  if(installed)return;installed=true;
- Storage.prototype.setItem=function(key,value){originalSet.call(this,key,value);if(this===localStorage)queue(String(key),String(value));};
- Storage.prototype.removeItem=function(key){originalRemove.call(this,key);if(this===localStorage)queue(String(key),null);};
+ Storage.prototype.setItem=function(key,value){const k=String(key),v=String(value);if(this===localStorage&&this.getItem(k)===v)return;originalSet.call(this,k,v);if(this===localStorage)queue(k,v);};
+ Storage.prototype.removeItem=function(key){const k=String(key);if(this===localStorage&&this.getItem(k)===null)return;originalRemove.call(this,k);if(this===localStorage)queue(k,null);};
  useStore.subscribe(()=>{if(owner&&!hydrating)localStorage.setItem('sterling_ui_state',JSON.stringify(uiState()));});
  window.addEventListener('pagehide',()=>void flushPreferences());
  window.addEventListener('online',()=>void flushPreferences());

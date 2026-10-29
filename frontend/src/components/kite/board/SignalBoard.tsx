@@ -301,11 +301,10 @@ export function signalPnl(signal: BoardSignal): number | null {
 /** Older than this and a quote is not describing the market any more. */
 const STALE_AFTER_S = 15;
 
+const ROW_CLOCK = new Intl.DateTimeFormat('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Asia/Kolkata'});
 const hhmm = (ms: number | null) =>
   ms == null || !Number.isFinite(ms) ? '—'
-    : new Date(ms).toLocaleTimeString('en-IN', {
-      hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata',
-    });
+    : ROW_CLOCK.format(new Date(ms));
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -836,7 +835,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
           fontSize: 11, color: dirTone, fontVariantNumeric: 'tabular-nums',
         }}>
           {signal.underlyingPrice != null
-            ? signal.underlyingPrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+            ? fmtPx(signal.underlyingPrice)
             : ''}
         </span>
 

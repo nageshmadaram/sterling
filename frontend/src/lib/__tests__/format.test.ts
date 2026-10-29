@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   EM_DASH, LABELS, fmtAgeSeconds, fmtDateTimeIST, fmtMoney, fmtPct, fmtPnl, fmtPx, fmtQty,
   fmtTimeIST, pnlColor, pnlTone,
@@ -108,4 +108,16 @@ describe('age and labels', () => {
       pnl: 'P&L', qty: 'Qty', risk: 'Risk', capital: 'Capital', status: 'Status',
     });
   });
+});
+
+it('reuses number formatters across live price, money and P&L cells without stale values',()=>{
+ const constructor=vi.spyOn(Intl,'NumberFormat');
+ try{
+  for(let i=0;i<1000;i++){
+   const value=12345.125+i/100;
+   expect(fmtPx(value,7)).toBe(value.toLocaleString('en-IN',{minimumFractionDigits:7,maximumFractionDigits:7}));
+   expect(fmtMoney(value,7)).toBe('₹'+fmtPx(value,7));expect(fmtPnl(-value,7)).toBe('-₹'+fmtPx(value,7));
+  }
+  expect(constructor.mock.calls.length).toBeLessThanOrEqual(1);
+ }finally{constructor.mockRestore();}
 });

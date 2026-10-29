@@ -524,7 +524,7 @@
 <script>
 /* Minimal activity status for safe host updates; no station metadata crosses here. */
 (()=>{
- let timer;
+ let timer,lastScroll=0;
  function send(interacted=false){
   const media=document.querySelector('#video-player,#audio-engine');if(!media)return;
   const kind=media.tagName==='VIDEO'?'tv':'radio';
@@ -537,6 +537,7 @@
  }
  const boot=()=>{for(const type of ['play','pause','ended','focusin','focusout','close'])document.addEventListener(type,()=>setTimeout(()=>send(),0),true);
   for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>send(true),{capture:true,passive:true});
+  document.addEventListener('scroll',()=>{const now=performance.now();if(now-lastScroll<500)return;lastScroll=now;send(true);},{capture:true,passive:true});
   timer=setInterval(()=>send(),2000);send();};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
  addEventListener('pagehide',()=>clearInterval(timer));
@@ -5181,13 +5182,14 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       }).join('');
     }
 
-    async function parseRawM3uTextAsync(rawText, sourceId, sourceName, forcedLang = '', isMasterIndex = false) {
+    async function parseRawM3uTextAsync(rawText, sourceId, sourceName, forcedLang = '', isMasterIndex = false, signal) {
       const lines = rawText.split(/\r?\n/);
       const parsed = [];
       let cur = null;
       const maxCap = isMasterIndex ? 4500 : 3500;
 
       for (let i = 0; i < lines.length; i++) {
+        if(signal?.aborted)throw new DOMException('Catalogue paused','AbortError');
         if (i > 0 && i % 450 === 0) {
           await yieldToMain();
         }
@@ -5230,7 +5232,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       return parsed;
     }
 
-    async function fetchAndParseSource(src) {
+    async function fetchAndParseSource(src,signal) {
       if (sourceChannelCache[src.id]) {
         src.count = sourceChannelCache[src.id].length;
         return sourceChannelCache[src.id];
@@ -5263,7 +5265,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
       let rawText = '';
       try {
-        const res = await fetch(src.url);
+        const res = await fetch(src.url,{signal});
         if (!res.ok) throw new Error('HTTP ' + res.status);
         rawText = await res.text();
       } catch (e) {
@@ -5271,42 +5273,34 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       }
 
       const isMaster = src.url.endsWith('/index.m3u');
-      const parsed = await parseRawM3uTextAsync(rawText, src.id, src.name, src.forcedLang || '', isMaster);
+      const parsed = await parseRawM3uTextAsync(rawText, src.id, src.name, src.forcedLang || '', isMaster,signal);
       sourceChannelCache[src.id] = parsed;
       src.count = parsed.length;
       return parsed;
     }
 
-    let isSyncingSources = false;
+    let isSyncingSources = false,sourceSyncController=null;
 
     async function syncAllActivePlaylists(forceToast = false) {
-      if (isSyncingSources) return;
+      if (isSyncingSources || !tvHostActive) return;
       isSyncingSources = true;
-
-      const targetSources = playlistFilterMode === 'selected'
-        ? iptvSources.filter(s => s.selected)
-        : iptvSources;
-
-      if (targetSources.length === 0) {
-        allChannels = [...VERIFIED_STREAMS];
-        renderCatalogControls();
-        renderViewport();
-        renderUpNextQueue(false);
-        isSyncingSources = false;
-        return;
-      }
-
-      for (const src of targetSources) {
-        await fetchAndParseSource(src);
-        rebuildCombinedChannelCatalog();
-        await yieldToMain();
-      }
-
-      saveSourcesState();
-      renderSourcesManagerList();
-      isSyncingSources = false;
-      if (forceToast) {
-        showToast(`Synced ${allChannels.length.toLocaleString()} live channels`);
+      const controller=new AbortController();sourceSyncController=controller;
+      try {
+        const targetSources=playlistFilterMode==='selected'?iptvSources.filter(s=>s.selected):iptvSources;
+        if(!targetSources.length){allChannels=[...VERIFIED_STREAMS];renderCatalogControls();renderViewport();renderUpNextQueue(false);return;}
+        for(const src of targetSources){
+          if(controller.signal.aborted||!tvHostActive)break;
+          await fetchAndParseSource(src,controller.signal);
+          if(controller.signal.aborted||!tvHostActive)break;
+          rebuildCombinedChannelCatalog();await yieldToMain();
+        }
+        if(!controller.signal.aborted&&tvHostActive){saveSourcesState();renderSourcesManagerList();if(forceToast)showToast(`Synced ${allChannels.length.toLocaleString()} live channels`);}
+      } catch(error) {
+        if(error?.name!=='AbortError')console.warn('TV catalogue sync could not complete');
+      } finally {
+        isSyncingSources=false;if(sourceSyncController===controller)sourceSyncController=null;
+        // If the user returned before cancellation finished, resume the remaining sources.
+        if(controller.signal.aborted&&tvHostActive)setTimeout(()=>syncAllActivePlaylists(false),0);
       }
     }
 
@@ -5429,11 +5423,12 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if(!active){
         const video=document.getElementById('video-player'),embed=document.getElementById('embed-fallback');
         tvWasPlaying=!tvUserPaused&&(!!activeChannel)&&(!video.paused||!embed.classList.contains('hidden'));
-        ++playbackGeneration;pauseTvPlayback();resetVideoInstance();
+        sourceSyncController?.abort();++playbackGeneration;pauseTvPlayback();resetVideoInstance();
       }else{
         if(!tvActivated){tvActivated=true;playStream(getStartupChannelObject(),0);setTimeout(()=>{if(tvHostActive)syncAllActivePlaylists(false);},1200);}
         else if(tvWasPlaying)resumeTvPlayback();
         window.dispatchEvent(new Event('sterling-media-activated'));
+        void syncAllActivePlaylists(false);
         requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:'sterling.tv.painted'},'*')));
       }
     }
@@ -7357,6 +7352,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   function setPlayerGlyph(button,name){if(button.dataset.glyph!==name){button.innerHTML=icon(name);button.dataset.glyph=name;}}
   function sync() {
     scheduled=false;
+    if(typeof tvHostActive!=='undefined'&&!tvHostActive)return;
     const enabled=isMobile();
     document.body.dataset.mediaView=view;
     document.body.classList.toggle('tm-host-header',hosted);
@@ -7846,6 +7842,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   const video=document.getElementById('video-player');video.addEventListener('playing',()=>{if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});['play','pause','playing','ended','emptied','error','loadedmetadata'].forEach(event=>video.addEventListener(event,schedule));
   mobile.addEventListener('change',()=>{if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
   window.addEventListener('resize',schedule);
+  window.addEventListener('sterling-media-activated',()=>{renderHome();schedule();});
   window.addEventListener('sterling-tv-playback-intent',schedule);
   home.addEventListener('error',event=>{const img=event.target;if(img.tagName!=='IMG')return;const ch=allChannels.find(c=>c.url===img.closest('[data-tm-channel]')?.dataset.tmChannel);if(ch){rejectedArtwork.add(img.src);img.src=artwork({...ch,logo:''});}},true);
   mini.querySelector('img').addEventListener('error',event=>{if(activeChannel){rejectedArtwork.add(event.target.src);event.target.src=artwork({...activeChannel,logo:''});}});

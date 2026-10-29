@@ -24,7 +24,7 @@ describe('hosted media startup priority', () => {
     );
     expect(boot.indexOf('attemptBootAutoplay(bootStation)')).toBeGreaterThan(-1);
     expect(boot.indexOf('initRadioDirectory();')).toBeGreaterThan(boot.indexOf('attemptBootAutoplay(bootStation)'));
-    expect(radio).toContain('if (radioBooted && radioCatalog) void radioCatalog.load();');
+    expect(radio).toContain('if (radioBooted && radioHostActive && radioCatalog) void radioCatalog.load();');
     expect(radio).toContain('liveSyncDurationCount: 2');
     expect(radio).toContain('audio.paused || audio.readyState < 2');
     expect(radio).toContain('Browser autoplay policy is not a broken stream');

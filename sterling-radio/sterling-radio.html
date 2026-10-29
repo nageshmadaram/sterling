@@ -1100,7 +1100,7 @@
 <script>
 /* Minimal activity status for safe host updates; no station metadata crosses here. */
 (()=>{
- let timer;
+ let timer,lastScroll=0;
  function send(interacted=false){
   const media=document.querySelector('#video-player,#audio-engine');if(!media)return;
   const kind=media.tagName==='VIDEO'?'tv':'radio';
@@ -1113,6 +1113,7 @@
  }
  const boot=()=>{for(const type of ['play','pause','ended','focusin','focusout','close'])document.addEventListener(type,()=>setTimeout(()=>send(),0),true);
   for(const type of ['pointerdown','keydown','input'])document.addEventListener(type,()=>send(true),{capture:true,passive:true});
+  document.addEventListener('scroll',()=>{const now=performance.now();if(now-lastScroll<500)return;lastScroll=now;send(true);},{capture:true,passive:true});
   timer=setInterval(()=>send(),2000);send();};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
  addEventListener('pagehide',()=>clearInterval(timer));
@@ -4240,7 +4241,7 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
     function scheduleStationArtworkPaint(){
       clearTimeout(stationArtworkPaintTimer);
       stationArtworkPaintTimer=setTimeout(()=>{
-        if(document.hidden)return;
+        if(document.hidden||!radioHostActive)return;
         document.querySelectorAll('img[data-radio-station]').forEach(img=>{
           const station=findStationById(img.dataset.radioStation);if(!station)return;
           const cover=getStationIdentityThumbnail(station);if(img.src!==cover){delete img.dataset.radioFallbackApplied;img.src=cover;}
@@ -4248,7 +4249,7 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
       },350);
     }
     function pumpStationArtworkQueue(){
-      if(document.hidden)return;
+      if(document.hidden||!radioHostActive)return;
       while(stationArtworkInflight<2&&stationArtworkQueue.length){
         const station=stationArtworkQueue.shift();
         const key=station.id||station.title;
@@ -5319,12 +5320,12 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
     function radioDirectoryFiltered(pool){pool=pool.filter(station=>window.SterlingStreamHealth?.isAvailable(station)!==false);return window.SterlingRadioDirectory?pool.filter(station=>window.SterlingRadioDirectory.match(station,appConfig.catalogFilters||{})):pool;}
     function updateRadioDirectoryCounts(){
       const keys={all:['all','All'],shortwave:['sw','Shortwave'],mediumwave:['mw','AM / MW'],longwave:['lw','Longwave'],ham:['ham','Ham'],akashvani:['air','Akashvani'],telugu:['te','Telugu'],'music-mixes':['mix','Music Mixes'],tamil:['ta','Tamil'],featured:['feat','World FM']};
-      for(const [cat,[suffix,label]] of Object.entries(keys))for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){
+      for(const [cat,[suffix,label]] of Object.entries(keys)){const count=radioDirectoryBase(cat).length;for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){
         const button=document.getElementById(prefix+suffix);if(!button)continue;
         // Each chip shows its category's total; filters belong to the section being viewed, not to every chip.
-        const count=radioDirectoryBase(cat).length,caption=`${label} ${count.toLocaleString()}`;
+        const caption=`${label} ${count.toLocaleString()}`;
         if(['mediumwave','longwave','ham'].includes(cat))button.hidden=count===0&&appConfig.activeCategory!==cat;if(button.textContent!==caption)button.textContent=caption;button.setAttribute('aria-label',`${label}: ${count} stations`);
-      }
+      }}
     }
     // The "All" grid is titled after its filter: a source group, Akashvani state, language or genre.
     function radioFilterTitle(){
@@ -5471,6 +5472,7 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
       upgradeRadioSources();
       if(radioCatalog){void radioCatalog.reload(appConfig.catalogSources);return;}
       radioCatalog=window.SterlingRadioCatalog.create({seeds:CURATED_RADIO_POOL,sources:appConfig.catalogSources,onUpdate:snapshot=>{
+        if(!radioHostActive){radioDirectorySnapshot=snapshot;return;}
         MASTER_POOL.length=0;for(const station of snapshot.stations){MASTER_POOL.push(station);if(!radioDirectoryIndexed.has(station)){radioSearchFields(station);radioDirectoryIndexed.add(station);}}
         // While the directory streams in (one batch per second or so), redraw at most every 2.5 s;
         // the last batch and every user action still redraw at once.
@@ -5490,7 +5492,7 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
       // Prioritize the selected station's first audio request over the bulk
       // remote directory refresh on low-powered mobile browsers.
       window.setTimeout(() => {
-        if (radioBooted && radioCatalog) void radioCatalog.load();
+        if (radioBooted && radioHostActive && radioCatalog) void radioCatalog.load();
       }, 900);
     }
     function openRadioSources(){if(!radioDirectoryUi)initRadioDirectory();radioDirectoryUi?.openSources();}
@@ -5609,12 +5611,14 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
       if(!active){
         radioWasPlaying=!audio.paused||(!userPaused&&!!pendingBootStation);
         ++playbackRevision;userPaused=true;pendingBootStation=null;clearTimeout(watchdogTimer);
+        clearTimeout(radioRefreshTimer);radioCatalog?.pause();
         audio.pause();if(hlsInstance){try{hlsInstance.destroy();}catch{}hlsInstance=null;}
         audio.removeAttribute('src');audio.load();
       }else{
-        if(!radioCatalog)initRadioDirectory();
+        if(!radioCatalog)initRadioDirectory();else{refreshRadioDirectory();void radioCatalog.resume();}
         if(!radioActivated){radioActivated=true;if(appConfig.bootBehavior!=='quiet')attemptBootAutoplay(activeStream);}
         else if(radioWasPlaying)startPlayback(activeStream);
+        pumpStationArtworkQueue();scheduleStationArtworkPaint();
         syncPlayerUI(getStationIdentityThumbnail(activeStream));
         requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:'sterling.radio.painted'},'*')));
       }

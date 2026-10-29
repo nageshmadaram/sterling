@@ -88,3 +88,10 @@ it('initializes a fresh account using only supported preference keys',async()=>{
  expect(patch.mock.calls.every(call=>!('sterling_ui_state' in call[1].values))).toBe(true);
  expect(usePreferenceSync.getState().state).not.toBe('error');
 });
+
+it('does not enqueue unchanged preferences or missing-key removals during repeated UI updates',async()=>{
+ get.mockResolvedValue({values:{sterling_theme:'light'},initialized:true});await startPreferenceSync('alice');await flushPreferences();patch.mockClear();
+ for(let i=0;i<100;i++){localStorage.setItem('sterling_theme','light');localStorage.removeItem('sterling.tv.streamos_sub_style_v14');}
+ await flushPreferences();expect(patch).not.toHaveBeenCalled();expect(usePreferenceSync.getState().state).toBe('saved');
+ localStorage.setItem('sterling_theme','dark');await flushPreferences();expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
+});

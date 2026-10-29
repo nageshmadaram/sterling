@@ -44,11 +44,18 @@ function toNumber(v: unknown): number | null {
   return null;
 }
 
+// Locale formatter construction is expensive in live tables. Reuse the formatter,
+// not formatted values, so every updated price still renders immediately.
+const NUMBER_FORMATS = new Map<number, Intl.NumberFormat>();
+const QUANTITY_FORMAT = new Intl.NumberFormat('en-IN');
 function group(abs: number, decimals: number): string {
-  return abs.toLocaleString('en-IN', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  let formatter = NUMBER_FORMATS.get(decimals);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat('en-IN', {minimumFractionDigits:decimals,maximumFractionDigits:decimals});
+    if (NUMBER_FORMATS.size >= 16) NUMBER_FORMATS.delete(NUMBER_FORMATS.keys().next().value!);
+    NUMBER_FORMATS.set(decimals, formatter);
+  }
+  return formatter.format(abs);
 }
 
 /** Plain price/number with fixed decimals and Indian grouping: 24,512.35 */
@@ -103,7 +110,7 @@ export function pnlColor(value: unknown): string {
 export function fmtQty(value: unknown): string {
   const n = toNumber(value);
   if (n === null) return EM_DASH;
-  return Math.round(n).toLocaleString('en-IN');
+  return QUANTITY_FORMAT.format(Math.round(n));
 }
 
 /** Percentage: 12.50% (pass signed:true for +12.50%) */
