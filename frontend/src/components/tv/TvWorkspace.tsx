@@ -86,7 +86,6 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
       if (!data || typeof data !== 'object' || typeof data.type !== 'string') return;
       if (data.type === MESSAGE_READY) {
         readyRef.current = true;
-        setFailed(false);
         frame.contentWindow?.postMessage({
           type: MESSAGE_HYDRATE,
           values: readTvPreferences(), hostHeader:true,appearance:appearanceRef.current,

@@ -51,6 +51,8 @@ describe('Radio workspace isolation', () => {
     act(()=>vi.advanceTimersByTime(15000));
     expect(screen.getByRole('alert')).toBeInTheDocument();
     fromFrame('sterling.radio.ready');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    fromFrame('sterling.radio.painted');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(post).toHaveBeenCalledWith({type:'sterling.radio.ack'},'*');
     vi.useRealTimers();

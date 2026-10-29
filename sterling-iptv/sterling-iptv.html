@@ -129,6 +129,7 @@
   sort:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 4 4H9v8H7V8H4l4-4Zm8 16-4-4h3V8h2v8h3l-4 4Z"/></svg>',
   grid:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z"/></svg>',
   list:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4V5Zm0 6h16v2H4v-2Zm0 6h16v2H4v-2Z"/></svg>',
+  delisted:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   pin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3 21 8l-2 1-3 3 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 3-3 1-2Z" fill="#1ed760"/></svg>',
   heart:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3.1 4.5 6.9 4.5c2 0 3.6 1.1 5.1 2.9 1.5-1.8 3.1-2.9 5.1-2.9 3.8 0 6 3.9 4.5 7.3C19.5 16.4 12 21 12 21Z" fill="#fff"/></svg>',
   clock:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5v5.4l4 2.4-1 1.7-5-3V7h2Z" fill="#fff"/></svg>',
@@ -142,6 +143,12 @@
 
  function mount(adapter){
   const a={noun:'stations',placeholder:'What do you want to listen to?',libraryChips:[],...adapter};
+  // Backward compatibility: the frontend can update before the protected
+  // backend-served radio document is restarted.
+  if(!a.openDelisted&&['radio','tv'].includes(a.kind)){
+    a.delistedTitle=a.kind==='tv'?'Delisted Channels':'Delisted Stations';
+    a.openDelisted=()=>window.SterlingStreamHealth?.open();
+  }
   const count=n=>{n=Number(n)||0;return `${n.toLocaleString()} ${n===1?a.noun.replace(/s$/,''):a.noun}`;};
   const root=el('div','sps-root');root.hidden=true;root.dataset.kind=a.kind||'media';document.body.append(root);
   let page=null,focus=false,query='',chip='',sort='recents',grid=false,drill=null,timer=0,lastResults='';
@@ -213,7 +220,9 @@
 
   function libraryEntries(){
    const favs=a.favorites?.()||[],recents=a.recents?.()||[];
+   const delisted=a.openDelisted?[{id:'__delisted',title:a.delistedTitle||'Delisted',subtitle:'Review and restore unavailable '+a.noun,tile:'delisted',pinned:true,onOpen:a.openDelisted}]:[];
    const pinned=[{id:'__liked',title:a.likedTitle||'Liked',subtitle:`Playlist • ${count(favs.length)}`,tile:'liked',pinned:true,items:favs},
+    ...delisted,
     {id:'__recent',title:'Recently played',subtitle:`Updated ${recents.length?'today':'when you play'}`,tile:'recent',pinned:true,items:recents}];
    const groups=(a.categories?.()||[]).filter(c=>c.count>0).map(c=>({id:'cat:'+c.key,title:c.label,subtitle:`Playlist • ${count(c.count)}`,mosaic:c.mosaic||[c.art].filter(Boolean),category:c.key,chip:c.chip||'playlists'}));
    let entries=[...pinned,...groups.map(g=>({...g})),...favs.map(f=>({...f,subtitle:[f.type||a.itemType||'Station',f.subtitle].filter(Boolean).join(' • '),chip:'saved'}))];
@@ -224,6 +233,7 @@
   function tile(entry){
    if(entry.tile==='liked'){const t=el('span','sps-art sps-art-liked');t.innerHTML=ICON.heart;return t;}
    if(entry.tile==='recent'){const t=el('span','sps-art sps-art-recent');t.innerHTML=ICON.clock;return t;}
+   if(entry.tile==='delisted'){const t=el('span','sps-art sps-art-delisted');t.innerHTML=ICON.delisted;return t;}
    if(entry.mosaic&&entry.mosaic.length>1){const m=el('span','sps-art sps-mosaic');for(const src of entry.mosaic.slice(0,4))m.append(art(src,''));return m;}
    return art(entry.mosaic?.[0]||entry.art);
   }
@@ -243,7 +253,7 @@
    for(const entry of libraryEntries()){
     const r=el('div','sps-row sps-lib-row');r.setAttribute('role','button');r.tabIndex=0;const body=el('div','sps-row-body');const title=el('strong',entry.id==='__liked'?'sps-green':'',entry.title);const sub=el('small','');
     if(entry.pinned){const p=el('span','sps-pin');p.innerHTML=ICON.pin;sub.append(p);}sub.append(document.createTextNode(entry.subtitle||''));body.append(title,sub);r.append(tile(entry),body);
-    const open=()=>{if(entry.items){drill=entry;render();}else if(entry.category){hide();a.openCategory?.(entry.category);}else a.play(entry.id);};
+    const open=()=>{if(entry.onOpen){entry.onOpen();}else if(entry.items){drill=entry;render();}else if(entry.category){hide();a.openCategory?.(entry.category);}else a.play(entry.id);};
     r.addEventListener('click',open);r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});list.append(r);
    }
    root.append(list);
@@ -254,7 +264,7 @@
    root.hidden=false;document.documentElement.classList.add('sps-open');root.dataset.page=page;
    if(page==='search')renderSearch();else renderLibrary();
   }
-  function show(next,opts={}){page=next;focus=Boolean(opts.focus);if(next!=='library')drill=null;render();a.onShow?.(next);}
+  function show(next,opts={}){page=next;focus=Boolean(opts.focus);drill=null;if(next==='library'&&opts.collection==='__liked'){drill={id:'__liked',title:a.likedTitle||'Liked',items:a.favorites?.()||[]};}render();a.onShow?.(next);}
   function hide(){if(!page)return;page=null;focus=false;query='';drill=null;render();a.onShow?.(null);}
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page&&!focus)hide();});
   return Object.freeze({show,hide,refresh:()=>{if(page&&!(page==='search'&&focus))render();},state});
@@ -320,7 +330,7 @@
   // ── Panel ───────────────────────────────────────────────────────────────
   const dialog=el('dialog','mx-dialog');dialog.setAttribute('aria-label',`${a.kind==='tv'?'TV':'Radio'} extras`);
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras">✕</button></header>
-  <section><button type="button" data-mx-health class="mx-secondary">Stream health · Needs review</button></section>
+  <section><button type="button" data-mx-health class="mx-secondary">${a.kind==='tv'?'Delisted channels':'Delisted stations'}</button></section>
   <section data-mx-part="settings" hidden><h3>Settings</h3><div class="mx-settings"></div></section>
   <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random ${noun} from this list</small></span></button></section>
   <section data-mx-part="sleep" hidden><h3>Sleep timer</h3><p class="mx-note">${a.kind==='tv'?'Video':'Sound'} fades out over the last 30 seconds, then stops.</p><div class="mx-chips" data-mx-sleep></div><p class="mx-status" data-mx-sleep-status role="status"></p></section>
@@ -516,7 +526,9 @@
 <script>
 /* Host-authenticated, database-backed catalogue checks. No bearer enters this frame. */
 (()=>{
- let config,revision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0},panel;
+ let config,revision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0,interval_days:30},panel,attached=false;
+  const recentReports=new Map();
+  const delistedName=()=>config?.kind==='tv'?'Delisted channels':'Delisted stations';
  const request=(op,body)=>new Promise((resolve,reject)=>{
   if(parent===window)return reject(Error('Open this player in Sterling to use database checks.'));
   const requestId='health-'+(++sequence),timer=setTimeout(()=>{pending.delete(requestId);reject(Error('Stream checks are reconnecting. Try again.'));},25000);
@@ -526,45 +538,392 @@
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const key=station=>String(config.key(station));
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
- function catalogue(){
-  const items=config.catalogue()||[],groups=new Map();entries=new Map();
-  for(const station of items){const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}entries.set(k,{key:k,name:title.slice(0,240),group});}
+ async function catalogue(){
+  const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
+  const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});
+    if(config.kind==='tv'&&title){if(!indexedNames.has(title))indexedNames.set(title,station);else if(indexedNames.get(title)?.url!==station.url)indexedNames.set(title,false);}}
   const out=[];let digest=2166136261;
-  for(const entry of entries.values()){const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
+  processed=0;
+  for(const entry of nextEntries.values()){if(++processed%150===0)await yieldUI();const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
+  entries=nextEntries;
+  if(guideRefresh)guideRefresh();
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}render();}
  async function synchronize(force=false){
-  if(busy||!config||(!force&&Date.now()-lastSync<120000))return;busy=true;
+  if(busy||!config||(!force&&Date.now()-lastSync<900000))return;busy=true;
   try{
-   const data=catalogue();
    const status=await request('list');accept(status);
+   if(!force && document.hidden)return;
+   const data=await catalogue();
    if(status.digest!==data.digest){
     let batch=[],bytes=0;
     const flush=async()=>{if(!batch.length)return;await request('sync',{stations:batch,digest:data.digest});batch=[];bytes=0;await new Promise(resolve=>setTimeout(resolve,100));};
     for(const station of data.stations){const size=new TextEncoder().encode(JSON.stringify(station)).length;if(batch.length>=100||bytes+size>440000)await flush();batch.push(station);bytes+=size;}await flush();
     await request('sync',{stations:[],digest:data.digest,complete:true});accept(await request('list'));
    }
-   lastSync=Date.now();note('Checks run gradually, every 30 days. All known sources are tried.');
+   lastSync=Date.now();note('Catalogue synchronized. Checks run in the background, one stream at a time.');
   }catch(error){note(error.message);}finally{busy=false;render();}
  }
- function note(text){panel?.querySelector('[data-health-note]')?.replaceChildren(document.createTextNode(text));}
- async function action(action,key){try{accept(await request('action',{action,key}));note(action==='refresh'?'Checks queued. Playback stays available while the engine works.':'Stream list updated.');}catch(error){note(error.message);}}
+ function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
+ async function action(operation,key=null,interval_days=null){
+    try{
+      accept(await request('action',{action:operation,key,interval_days}));
+      note(operation==='refresh'?'Checks queued. Streams are tested one at a time; playback is unaffected.':operation==='interval'?'Automatic check frequency saved to your account.':'Channel list updated.');
+    }catch(error){note(error.message);}
+  }
  function render(){
-  if(!panel?.open)return;const list=panel.querySelector('[data-health-list]'),query=panel.querySelector('input').value.toLowerCase(),mode=panel.querySelector('select').value;
-  panel.querySelector('[data-health-summary]').textContent=`${stats.total||0} saved · ${review.size} need review · ${stats.due||0} checks queued`;
-  list.replaceChildren();const rows=mode==='review'?[...review.values()]:[...entries.values()].filter(row=>!review.has(row.key));const visible=rows.filter(row=>row.name.toLowerCase().includes(query));
-  for(const row of visible.slice(0,200)){const item=el('article'),copy=el('div');copy.append(el('strong',row.name),el('small',review.has(row.key)?row.reason:'In your available catalogue'));const toggle=el('button',review.has(row.key)?'Restore':'Move to review');toggle.type='button';toggle.onclick=()=>void action(review.has(row.key)?'restore':'review',row.key);const retry=el('button','Check');retry.type='button';retry.onclick=()=>void action('refresh',row.key);item.append(copy,retry,toggle);list.append(item);}
-  if(!visible.length)list.append(el('p',mode==='review'?'No streams need review.':'No matching streams.'));
-  if(visible.length>200)list.append(el('p','Showing 200 matches. Narrow the search to find a stream.'));
- }
- function open(){
-  if(!panel){panel=el('dialog',null,'media-settings-dialog stream-health-dialog');panel.setAttribute('aria-label','Stream health');panel.innerHTML='<header><div><small>CATALOGUE MAINTENANCE</small><h2>Stream health</h2></div><button type="button" aria-label="Close stream health">×</button></header><p data-health-summary></p><p data-health-note>Checks run gradually, every 30 days. All known sources are tried.</p><div class="stream-health-actions"><button type="button" data-health-refresh>Check all sources</button><select aria-label="Stream list"><option value="review">Needs review</option><option value="available">Available</option></select></div><input type="search" aria-label="Find a stream" placeholder="Find a station or channel"><div data-health-list></div>';
-   document.body.append(panel);panel.querySelector('[aria-label="Close stream health"]').onclick=()=>panel.close();panel.querySelector('[data-health-refresh]').onclick=async()=>{await synchronize(true);await action('refresh');};panel.querySelector('input').oninput=render;panel.querySelector('select').onchange=render;panel.addEventListener('click',e=>{if(e.target===panel)panel.close();});window.SterlingSheetSwipe?.register('.stream-health-dialog[open]',()=>panel.close());}
-  panel.showModal();render();void synchronize(true);
- }
- function report(station,success){if(!config||!station)return;const k=key(station);void (async()=>{try{const known=entries.has(k);if(!known){await request('sync',{stations:[{key:k,name:config.name(station).slice(0,240),sources:config.sources(station)}]});}accept(await request('action',{action:success?'playing':'failed',key:k}));}catch(error){if(panel?.open)note(error.message);}})();}
- window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){config=options;setTimeout(()=>void synchronize(),5000);setInterval(()=>{if(!document.hidden)void synchronize();},120000);setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);},open,report,isAvailable(station){return !config||!review.has(key(station));}});
+    if(!panel?.open)return;
+    panel.querySelector('[data-health-title]').textContent=delistedName();
+    const mode=panel.querySelector('[data-health-mode][aria-selected=true]')?.dataset.healthMode||'delisted';
+    const query=panel.querySelector('[data-health-search]').value.trim().toLowerCase();
+    const all=mode==='delisted'?[...review.values()]:[...entries.values()].filter(item=>!review.has(item.key));
+    const filtered=all.filter(item=>item.name.toLowerCase().includes(query));
+    panel.querySelector('[data-health-summary]').textContent=
+      (stats.total||0)+' saved · '+review.size+' delisted · '+(stats.due||0)+' queued';
+    panel.querySelector('[data-health-interval]').value=String(stats.interval_days||30);
+    for(const button of panel.querySelectorAll('[data-health-mode]')){
+      const active=button.dataset.healthMode===mode;
+      button.setAttribute('aria-selected',String(active));
+      button.textContent=(button.dataset.healthMode==='delisted'?'Delisted':'Available')+
+        ' ('+(button.dataset.healthMode==='delisted'?review.size:Math.max(0,(stats.total||entries.size)-review.size))+')';
+    }
+    const fingerprint=JSON.stringify([mode,query,filtered.slice(0,80).map(item=>[item.key,item.reason,item.checked_at]),stats.total]);
+    if(panel.dataset.displayFingerprint===fingerprint)return;
+    panel.dataset.displayFingerprint=fingerprint;
+    const list=panel.querySelector('[data-health-list]');
+    list.replaceChildren();
+    for(const item of filtered.slice(0,80)){
+      const row=el('article',null,'health-row');
+      const details=el('div',null,'health-row-details');
+      details.append(el('strong',item.name));
+      const date=item.checked_at?' · '+new Date(item.checked_at*1000).toLocaleDateString():'';
+      details.append(el('small',mode==='delisted'?(item.reason||'Unavailable')+date:'In available catalogue'));
+      const controls=el('div',null,'health-row-controls');
+      const check=el('button','↻','health-icon-btn'),toggle=el('button',mode==='delisted'?'Restore':'Delist','health-action-btn');
+      check.type=toggle.type='button';
+      check.title='Check every known source';
+      check.setAttribute('aria-label','Check sources for '+item.name);
+      toggle.setAttribute('aria-label',(mode==='delisted'?'Restore ':'Delist ')+item.name);
+      check.onclick=()=>void action('refresh',item.key);
+      toggle.onclick=()=>void action(mode==='delisted'?'restore':'review',item.key);
+      controls.append(check,toggle);
+      row.append(details,controls);list.append(row);
+    }
+    if(!filtered.length)list.append(el('p',mode==='delisted'?'No delisted streams.':'No matching available streams.','health-empty'));
+    if(filtered.length>80)list.append(el('p','Showing 80 of '+filtered.length+' results. Refine your search.','health-footnote'));
+  }
+  function open(){
+    if(!panel){
+      panel=el('dialog',null,'media-settings-dialog stream-health-dialog');
+      panel.setAttribute('aria-label','Delisted streams');
+      panel.innerHTML='<div class="media-health-handle" data-no-swipe role="slider" tabindex="0" aria-label="Delisted window height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header class="health-head"><div><small>CATALOGUE</small><h2 data-health-title></h2></div><button type="button" class="health-close" aria-label="Close delisted streams">×</button></header><p class="health-subline" data-health-summary role="status"></p><div class="health-tabs" role="tablist" aria-label="Stream status"><button type="button" role="tab" data-health-mode="delisted" aria-selected="true">Delisted</button><button type="button" role="tab" data-health-mode="available" aria-selected="false">Available</button></div><input data-health-search type="search" aria-label="Find channel or station" placeholder="Find channel or station"><div class="health-list" data-health-list></div><footer class="health-footer"><button type="button" data-health-refresh>↻ Check all</button><details><summary>Automatic checks</summary><label>Repeat every <select data-health-interval aria-label="Automatic check interval"><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><p>All known sources are checked before automatic delisting. Uncertain results do not automatically change status.</p></details></footer><p class="health-message" data-health-note role="status" aria-live="polite"></p>';
+      document.body.append(panel);
+      const handle=panel.querySelector('.media-health-handle');
+      let drag=null,frame=0,height=72;
+      const resize=value=>{
+        height=Math.max(40,Math.min(95,Math.round(value)));
+        if(frame)return;
+        frame=requestAnimationFrame(()=>{
+          frame=0;panel.style.setProperty('--media-sheet-height',height+'dvh');
+          handle.setAttribute('aria-valuenow',String(height));
+        });
+      };
+      const reset=()=>{height=72;panel.style.setProperty('--media-sheet-height','72dvh');handle.setAttribute('aria-valuenow','72');};
+      handle.addEventListener('pointerdown',e=>{
+        if(e.pointerType==='mouse'&&e.button!==0)return;
+        drag={id:e.pointerId,y:e.clientY,height};
+        handle.setPointerCapture(e.pointerId);
+      });
+      handle.addEventListener('pointermove',e=>{
+        if(drag?.id===e.pointerId)resize(drag.height+(drag.y-e.clientY)/innerHeight*100);
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])
+        handle.addEventListener(type,()=>{drag=null;});
+      handle.addEventListener('keydown',e=>{
+        if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+        e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:height+(e.key==='ArrowUp'?10:-10));
+      });
+      handle.addEventListener('dblclick',()=>resize(height<90?95:72));
+      panel.addEventListener('close',reset);
+      panel._resetSheet=reset;
+      panel.querySelector('[aria-label="Close delisted streams"]').onclick=()=>panel.close();
+      panel.querySelector('[data-health-refresh]').onclick=async()=>{await action('refresh');setTimeout(()=>void synchronize(),200);};
+      panel.querySelector('[data-health-search]').oninput=render;
+      for(const button of panel.querySelectorAll('[data-health-mode]')){
+        button.onclick=()=>{
+          for(const tab of panel.querySelectorAll('[data-health-mode]'))tab.setAttribute('aria-selected',String(tab===button));
+          panel.dataset.displayFingerprint='';render();
+        };
+      }
+      panel.querySelector('[data-health-interval]').onchange=e=>void action('interval',null,Number(e.target.value));
+      panel.addEventListener('click',e=>{if(e.target===panel)panel.close();});
+      window.SterlingSheetSwipe?.register('.stream-health-dialog[open]',()=>panel.close());
+    }
+    if(!panel.open){panel._resetSheet?.();panel.showModal();}
+    panel.dataset.displayFingerprint='';render();
+    void request('list').then(accept).catch(error=>note(error.message));
+    setTimeout(()=>void synchronize(),250);
+  }
+  const indexedNames=new Map();
+  function selectedChannel(){
+    const current=typeof config?.active==='function'?config.active():null;
+    if(current)return current;
+    // Older backend HTML has no active() adapter; use the index built during
+    // asynchronous catalogue reconciliation, not a blocking search on EPG open.
+    const title=document.getElementById('tm-now-title')?.textContent?.trim();
+    const candidate=title?indexedNames.get(title):null;
+    return candidate&&candidate!==false?candidate:null;
+  }
+  function enforcePlayerLayout(){
+    // A frontend publication precedes (and must not restart) backend TV/Radio
+    // templates. Patch their old five-button rows at the same time.
+    document.querySelectorAll('#sheet-delisted,#tm-delisted-shortcut,#tv-now-playing [data-tm-action="delisted"]').forEach(button=>button.remove());
+    if(config?.kind==='tv'){
+      // The template's Queue sheet can still be an older backend revision.
+      // Preserve its accessible drag grip but remove only the unnecessary
+      // monitor/expand icon placed beside Close.
+      const sheet=document.getElementById('tv-mobile-sheet');
+      if(sheet&&!sheet.dataset.queueCompatibility){
+        sheet.dataset.queueCompatibility='true';
+        const paint=()=>{
+          const title=sheet.querySelector('.tm-sheet-title h2');
+          if(!title||!['Up next','Queue'].includes(title.textContent?.trim()))return;
+          title.textContent='Queue';
+          sheet.querySelector('.tm-sheet-title [data-tm-action="resize-sheet"]')?.remove();
+        };
+        new MutationObserver(paint).observe(sheet,{childList:true});
+        paint();
+      }
+      document.querySelectorAll('#tv-now-playing .tm-now-more h3').forEach(title=>{
+        if(title.textContent?.trim()==='Up next')title.textContent='Queue';
+      });
+      const controls=document.querySelector('#tv-now-playing .tm-now-controls');
+      const oldMute=controls?.querySelector('[data-tm-action="mute"]');
+      const oldPip=controls?.querySelector('[data-tm-action="pip"]');
+      if(oldMute&&oldPip){
+        oldMute.dataset.tmAction='pip';
+        oldMute.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1"/></svg>';
+        oldMute.setAttribute('aria-label','Picture in picture');oldMute.title='Picture in picture';
+        oldPip.dataset.tmAction='subscribed-list';
+        oldPip.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z"/></svg>';
+        oldPip.setAttribute('aria-label','Subscribed Channels');oldPip.title='Subscribed Channels';
+        // Backend code before the frontend rollout has no subscribed-list case.
+        // Capture just this legacy control; current templates own their actions.
+        oldPip.addEventListener('click',event=>{
+          event.preventDefault();event.stopImmediatePropagation();
+          document.querySelector('#tv-now-playing [data-tm-action="collapse"]')?.click();
+          document.querySelector('#tv-mobile-nav [data-tm-action="library"]')?.click();
+          const saved=document.querySelector('.sps-lib-row');
+          if(saved?.textContent?.includes('Subscribed Channels'))saved.click();
+        },true);
+      }
+    }
+    if(config?.kind!=='radio')return;
+    document.querySelectorAll('#mobile-player-sheet .rnp-more h3').forEach(title=>{
+      if(title.textContent?.trim()==='Up next')title.textContent='Queue';
+    });
+    const controls=document.querySelector('.radio-np-controls');
+    if(!controls)return;
+    const first=controls.querySelector('button:first-child'),last=controls.querySelector('button:last-child');
+    if(first?.getAttribute('data-radio-click')==='60'){
+      first.removeAttribute('data-radio-click');first.removeAttribute('id');
+      first.id='sheet-mini';first.setAttribute('aria-label','Mini player');first.title='Mini player';
+      first.innerHTML='<i class="fa-solid fa-clone" aria-hidden="true"></i>';
+      first.addEventListener('click',()=>document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click());
+    }
+    if(last?.getAttribute('data-radio-click')==='29'){
+      last.removeAttribute('data-radio-click');
+      last.setAttribute('aria-label','Liked Stations');last.title='Liked Stations';
+      last.innerHTML='<i class="fa-regular fa-heart" aria-hidden="true"></i>';
+      last.addEventListener('click',()=>{
+        document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
+        const library=document.querySelector('nav.solid-sp-mob-nav [data-radio-click="64"]');
+        if(library){
+          library.click();
+          const saved=document.querySelector('.sps-lib-row');
+          if(saved?.textContent?.includes('Liked Stations'))saved.click();
+        }
+      });
+    }
+  }
+    let guideRefresh=null,lastChannelKey=null;
+  function installTvGuide(){
+    if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
+    document.documentElement.dataset.sterlingGuideBound='true';
+    let guide, serial=0;
+    const addRow=(holder,tag,title,sub)=>{
+      const row=el('div',null,'media-guide-entry');
+      row.append(el(tag,title),el('small',sub));holder.append(row);
+      return row;
+    };
+    function showGuide(){
+      // Browser-native guide, detached from HLS playback and heavy queue rendering.
+      if(!guide){
+        guide=el('dialog',null,'media-guide-dialog');
+        guide.setAttribute('aria-label','Programme guide');
+        guide.innerHTML='<div class="media-guide-handle" data-no-swipe role="slider" tabindex="0" aria-label="Programme guide height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
+        document.body.append(guide);
+        const handle=guide.querySelector('.media-guide-handle');
+        let pointer=null,frame=0,nextHeight=72;
+        const resize=amount=>{
+          nextHeight=Math.max(40,Math.min(95,Math.round(amount)));
+          if(frame)return;
+          frame=requestAnimationFrame(()=>{
+            frame=0;guide.style.setProperty('--media-sheet-height',nextHeight+'dvh');
+            handle.setAttribute('aria-valuenow',String(nextHeight));
+          });
+        };
+        const reset=()=>{nextHeight=72;guide.style.setProperty('--media-sheet-height','72dvh');handle.setAttribute('aria-valuenow','72');};
+        handle.addEventListener('pointerdown',e=>{
+          if(e.pointerType==='mouse'&&e.button!==0)return;
+          pointer={id:e.pointerId,y:e.clientY,height:nextHeight};
+          handle.setPointerCapture(e.pointerId);
+        });
+        handle.addEventListener('pointermove',e=>{
+          if(pointer?.id!==e.pointerId)return;
+          resize(pointer.height+(pointer.y-e.clientY)/innerHeight*100);
+        });
+        for(const type of ['pointerup','pointercancel','lostpointercapture'])
+          handle.addEventListener(type,()=>{pointer=null;});
+        handle.addEventListener('keydown',e=>{
+          if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+          e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:
+            nextHeight+(e.key==='ArrowUp'?10:-10));
+        });
+        handle.addEventListener('dblclick',()=>resize(nextHeight<90?95:72));
+        guide.addEventListener('close',()=>{serial++;reset();});
+        guide._resetSheet=reset;
+        guide.querySelector('[aria-label="Close programme guide"]').onclick=()=>guide.close();
+        guide.querySelector('[data-guide-toggle]').onclick=async()=>{
+          const selected=selectedChannel();
+          if(!selected)return;
+          const toggle=guide.querySelector('[data-guide-toggle]');
+          toggle.disabled=true;
+          try{
+            const k=key(selected),isDelisted=review.has(k);
+            if(!entries.has(k)){
+              const sources=config.sources(selected).filter(Boolean);
+              if(!sources.length)throw Error('No sources for this channel.');
+              await request('sync',{stations:[{key:k,name:String(config.name(selected)).slice(0,240),sources}]});
+              entries.set(k,{key:k,name:config.name(selected)});
+            }
+            const result=await request('action',{action:isDelisted?'restore':'review',key:k});
+            accept(result);updateGuideToggle();
+          }catch(error){guide.querySelector('[data-guide-detail]').textContent=error.message||'Could not update this channel.';}
+          finally{toggle.disabled=false;}
+        };
+        guide.addEventListener('click',e=>{if(e.target===guide)guide.close();});
+      }
+      const selected=selectedChannel();
+      const title=(selected?String(config.name(selected)||''):
+                  (document.getElementById('tv-about-title')?.textContent||document.getElementById('tm-now-title')?.textContent||'')).trim();
+      // Reading the current channel must be O(1); traversing thousands of channels
+      // synchronously here freezes some mobile WebKit players.
+      const channelId=selected&&String(config.name(selected))===title?
+        String(selected.channelId||'').slice(0,160):'';
+      guide.querySelector('[data-guide-name]').textContent=title||'Live channel';
+      updateGuideToggle();
+      guide.querySelector('[data-guide-detail]').textContent=
+        document.getElementById('tv-about-meta')?.textContent||'Live television';
+      const holder=guide.querySelector('[data-guide-items]');
+      holder.replaceChildren(el('p','Loading programme information…'));
+      if(!guide.open){guide._resetSheet?.();guide.showModal();}
+      const ticket=++serial;
+      if(!title&&!channelId){holder.replaceChildren(el('p','Select a channel to see its guide.'));return;}
+      void request('epg',{channel_id:channelId,name:title}).then(result=>{
+        if(ticket!==serial||!guide.open)return;
+        holder.replaceChildren();
+        if(!result||!Array.isArray(result.items)||!result.items.length){
+          const reason=typeof result?.message==='string'?result.message:'No verified programme schedule available.';
+          holder.append(el('p',reason,'media-guide-empty'));return;
+        }
+        const time=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
+        const day=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric'});
+        const now=Date.now();
+        for(const item of result.items.slice(0,40)){
+          if(typeof item.title!=='string'||typeof item.start!=='string'||typeof item.stop!=='string')continue;
+          const from=new Date(item.start),until=new Date(item.stop);
+          if(!Number.isFinite(from.getTime())||!Number.isFinite(until.getTime()))continue;
+          const active=from.getTime()<=now&&until.getTime()>now;
+          const subtitle=day.format(from)+' · '+time.format(from)+'–'+time.format(until);
+          const row=addRow(holder,'strong',item.title.slice(0,180),(active?'ON NOW · ':'')+subtitle);
+          if(active)row.classList.add('media-guide-live');
+          if(typeof item.description==='string'&&item.description.trim()){
+            row.append(el('p',item.description.slice(0,240)));
+          }
+        }
+        if(!holder.children.length)holder.append(el('p','No upcoming programmes supplied.','media-guide-empty'));
+        if(result.message)guide.querySelector('.media-guide-footnote').textContent=result.message;
+      }).catch(error=>{
+        if(ticket===serial&&guide.open)holder.replaceChildren(el('p',error.message||'Programme guide unavailable.','media-guide-empty'));
+      });
+    }
+    function updateGuideToggle(){
+      const button=guide?.querySelector('[data-guide-toggle]');if(!button)return;
+      const station=selectedChannel();
+      const listed=Boolean(station&&review.has(key(station)));
+      button.hidden=!station;
+      button.setAttribute('aria-pressed',String(listed));
+      const label=(listed?'Restore':'Delist')+' current channel';
+      button.setAttribute('aria-label',label);button.title=label;
+      button.textContent=listed?'↺':'⊖';
+    }
+    guideRefresh=()=>{if(guide?.open)showGuide();};
+    // The YouTube/Netflix rail uses an older onclick handler instead of
+    // data-tm-action=epg. Send both entry points through the same lightweight guide.
+    const legacyRail=window.openRightRailEpg;
+    if(typeof legacyRail==='function'&&!legacyRail.sterlingGuideWrapped){
+      const openRail=function(...args){
+        if(matchMedia('(max-width:767px), (max-width:1024px) and (max-height:600px)').matches){
+          showGuide();return;
+        }
+        return legacyRail.apply(this,args);
+      };
+      openRail.sterlingGuideWrapped=true;
+      window.openRightRailEpg=openRail;
+    }
+    document.addEventListener('click',event=>{
+      const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
+      if(!trigger)return;
+      event.preventDefault();event.stopImmediatePropagation();showGuide();
+    },true);
+  }
+      function report(station,success){
+    if(!config||!station||(!success&&navigator.onLine===false))return;
+    const k=key(station),tag=k+'|'+String(success),now=Date.now();
+    if(now-(recentReports.get(tag)||0)<60000)return;
+    recentReports.set(tag,now);
+    if(recentReports.size>300)recentReports.clear();
+    void (async()=>{try{
+      if(!entries.has(k)){
+        const sources=config.sources(station).filter(Boolean);
+        if(sources.length)await request('sync',{stations:[{key:k,name:config.name(station).slice(0,240),sources}]});
+      }
+      accept(await request('action',{action:success?'playing':'failed',key:k}));
+    }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
+  }
+ window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
+    config=options;enforcePlayerLayout();installTvGuide();if(attached)return;attached=true;
+    if(config.kind==='tv'){
+      const title=document.getElementById('tm-now-title');
+      if(title)new MutationObserver(()=>{
+        const current=title.textContent?.trim()||'';
+        if(current===lastChannelKey)return;
+        lastChannelKey=current;guideRefresh?.();
+      }).observe(title,{childList:true,subtree:true,characterData:true});
+    }
+    setTimeout(()=>void synchronize(),5000);
+    // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
+    setInterval(()=>{if(!document.hidden)void synchronize();},900000);
+    setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
+  },open,report,channelChanged(station){
+    if(!config||config.kind!=='tv'||!station)return;
+    const current=key(station);
+    if(current===lastChannelKey)return;
+    lastChannelKey=current;guideRefresh?.();
+  },isAvailable(station){return !config||!review.has(key(station));}});
 })();
 
 </script>
@@ -649,7 +1008,7 @@
  const prepared=new WeakSet();
  function prepare(panel){
   if(prepared.has(panel))return;prepared.add(panel);
-  if(!panel.querySelector(':scope>.media-comfort-handle,:scope>.media-sheet-handle')){const handle=document.createElement('div');handle.className='media-sheet-handle';handle.setAttribute('aria-hidden','true');panel.prepend(handle);}
+  if(!panel.querySelector(':scope>.media-comfort-handle,:scope>.media-sheet-handle,:scope>.media-guide-handle,:scope>.media-health-handle')){const handle=document.createElement('div');handle.className='media-sheet-handle';handle.setAttribute('aria-hidden','true');panel.prepend(handle);}
   panel.addEventListener('close',()=>{delete panel.dataset.sheetExpanded;reset(panel);});
  }
  function scan(root){if(root instanceof Element&&root.matches('dialog'))prepare(root);root.querySelectorAll?.('dialog').forEach(prepare);}
@@ -1183,9 +1542,9 @@
   .tm-now-more [data-tm-channel] small { font-size:12px;color:#b3b3b3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
   .tm-now-show-more { display:block;margin:10px auto 6px;font-size:13px;font-weight:600;border:1px solid #ffffff50;border-radius:18px;padding:8px 18px; }
   .tm-now-show-more[hidden] { display:none; }
-  .tm-now-copy { display:flex;align-items:center;gap:15px; }.tm-now-copy>div { flex:1;min-width:0; }
+  .tm-now-copy { display:flex;align-items:center;gap:15px;margin-top:45px; }.tm-now-copy>div { flex:1;min-width:0; }
   .tm-now-copy h2 { font-size:25px;font-weight:800;letter-spacing:-.9px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }.tm-now-copy p { font-size:13px;color:#c3d1c9;margin-top:7px; }
-  .tm-timeline { margin-top:22px; }.tm-timeline-track { height:4px;border-radius:8px;background:#ffffff40;position:relative; }.tm-timeline-track:after { content:'';width:9px;height:9px;background:white;border-radius:50%;position:absolute;right:0;top:-2.5px; }
+  .tm-timeline { margin-top:45px; }.tm-timeline-track { height:4px;border-radius:8px;background:#ffffff40;position:relative; }.tm-timeline-track:after { content:'';width:9px;height:9px;background:white;border-radius:50%;position:absolute;right:0;top:-2.5px; }
   .tm-timeline-label { display:flex;justify-content:space-between;font-size:10px;color:#c4cdc7;margin-top:9px; }
   .tm-now-controls { display:flex;align-items:center;justify-content:space-between;margin:15px 0 20px;gap:12px; }
   .tm-big-play { width:68px;height:68px;background:#fff;color:#000;border-radius:50%;display:grid;place-items:center;flex:none; }.tm-big-play svg { width:31px;height:31px; }
@@ -2158,7 +2517,7 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 :is(#sheet-similar-list,#tm-now-related)>button>img{width:100%;height:auto;aspect-ratio:1;object-fit:cover;border-radius:8px;}
 :is(#sheet-similar-list,#tm-now-related)>button strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;}
 
-.stream-health-dialog{color:var(--media-text,#ecf0f3);background:var(--media-panel,#191c21);border:1px solid #ffffff20;border-radius:18px;width:min(620px,calc(100vw - 24px));max-height:85dvh;padding:24px;overflow:auto;box-sizing:border-box;}.stream-health-dialog header,.stream-health-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;}.stream-health-dialog h2{margin:4px 0 12px;font-size:24px;}.stream-health-dialog small,.stream-health-dialog p{font-size:13px;line-height:1.5;opacity:.75;}.stream-health-dialog button,.stream-health-dialog input,.stream-health-dialog select{font:inherit;color:inherit;background:transparent;border:1px solid #8886;border-radius:8px;min-height:44px;padding:8px 12px;}.stream-health-dialog input{width:100%;margin:16px 0;}.stream-health-dialog article{display:flex;align-items:center;gap:8px;padding:14px 0;border-bottom:1px solid #8884;}.stream-health-dialog article>div{flex:1;min-width:0;}.stream-health-dialog article strong,.stream-health-dialog article small{display:block;overflow-wrap:anywhere;}.stream-health-dialog article button{font-size:12px;flex:none;}.stream-health-dialog::backdrop{background:#0008;}html[data-color-scheme=light] .stream-health-dialog{background:#fff;color:#18232d;color-scheme:light;}
+.stream-health-dialog{color:var(--media-text,#ecf0f3);background:var(--media-panel,#191c21);border:1px solid #ffffff20;border-radius:18px;width:min(620px,calc(100vw - 24px));max-height:85dvh;padding:24px;overflow:auto;box-sizing:border-box;}.stream-health-dialog header,.stream-health-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;}.stream-health-dialog h2{margin:4px 0 12px;font-size:24px;}.stream-health-dialog small,.stream-health-dialog p{font-size:13px;line-height:1.5;opacity:.75;}.stream-health-dialog button,.stream-health-dialog input,.stream-health-dialog select{font:inherit;color:inherit;background:transparent;border:1px solid #8886;border-radius:8px;min-height:44px;padding:8px 12px;}.stream-health-dialog input{width:100%;margin:16px 0;}.stream-health-dialog article{display:flex;align-items:center;gap:8px;padding:14px 0;border-bottom:1px solid #8884;}.stream-health-dialog article>div{flex:1;min-width:0;}.stream-health-dialog article strong,.stream-health-dialog article small{display:block;overflow-wrap:anywhere;}.stream-health-dialog article button{font-size:12px;flex:none;}.stream-health-actions{flex-wrap:wrap;margin-top:12px;}.stream-health-actions label{display:flex;align-items:center;gap:8px;font-size:13px;min-width:0;}.stream-health-actions select{max-width:100%;}.stream-health-dialog button:focus-visible,.stream-health-dialog select:focus-visible{outline:2px solid #1ed760;outline-offset:2px;}.stream-health-dialog::backdrop{background:#0008;}html[data-color-scheme=light] .stream-health-dialog{background:#fff;color:#18232d;color-scheme:light;}
 @media(min-width:1025px){#player-stage{min-height:100dvh;box-sizing:border-box;}}
 @media(max-width:480px){.stream-health-dialog{padding:18px 14px;}.stream-health-dialog article{flex-wrap:wrap;}.stream-health-dialog article>div{flex-basis:100%;}}
 
@@ -2167,6 +2526,199 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 .radio-art-identity{position:absolute;inset:auto 0 0;padding:28px 16px 14px;background:linear-gradient(transparent,#000e);color:#fff;display:flex;flex-direction:column;gap:5px;pointer-events:none;text-align:left}
 .radio-art-identity strong{font-size:clamp(15px,4vw,22px);font-weight:750;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .radio-art-identity span{font-size:12px;line-height:1.4;color:#eee}
+
+
+/* Stream maintenance: compact native modal with predictable touch targets. */
+.media-delisted-shortcut{display:inline-grid!important;place-items:center;min-width:42px;min-height:42px;line-height:1;font-size:22px;border-radius:999px;color:inherit;background:transparent;flex:none;cursor:pointer;touch-action:manipulation;}
+.media-delisted-shortcut:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
+.tm-now-shortcuts{display:inline-flex;align-items:center;gap:6px;}
+.stream-health-dialog,.media-guide-dialog{--health-accent:#1ed760;--health-bg:#141916;--health-text:#f4f7f4;--health-muted:#a6b5ac;--health-border:#ffffff24;position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(490px,calc(100vw - 24px));max-height:min(86dvh,760px);padding:16px!important;background:var(--health-bg)!important;color:var(--health-text)!important;border:1px solid var(--health-border)!important;border-radius:18px!important;box-shadow:0 24px 90px #0008;overflow:hidden!important;overscroll-behavior:contain;}
+.stream-health-dialog[open]{display:flex;flex-direction:column;gap:0;}
+.stream-health-dialog .health-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;}
+.stream-health-dialog .health-head small{font-size:10px;letter-spacing:.1em;color:var(--health-muted);opacity:1;}
+.stream-health-dialog .health-head h2,.media-guide-dialog h2{font-size:18px;line-height:1.25;font-weight:700;letter-spacing:-.02em;margin:3px 0 0;}
+.stream-health-dialog .health-head .health-close,.media-guide-dialog header button{font-size:22px;line-height:1;border:0;border-radius:50%;width:40px;min-height:40px;padding:0;flex:none;background:transparent;color:var(--health-text);}
+.stream-health-dialog .health-subline{font-size:11px;margin:7px 0 12px;color:var(--health-muted);opacity:1;}
+.stream-health-dialog .health-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:11px;background:#ffffff0d;flex:none;}
+.stream-health-dialog .health-tabs button{min-height:38px;padding:7px 10px;font-size:12px;font-weight:650;border:0;border-radius:8px;color:var(--health-muted);background:transparent;}
+.stream-health-dialog .health-tabs button[aria-selected=true]{background:#ffffff1b;color:var(--health-text);}
+.stream-health-dialog [data-health-search]{width:100%;margin:12px 0 8px;padding:8px 11px;min-height:42px;font-size:13px;border:1px solid var(--health-border);color:var(--health-text);background:#ffffff0a;border-radius:10px;flex:none;}
+.stream-health-dialog .health-list{flex:1 1 auto;min-height:80px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
+.stream-health-dialog .health-row{display:flex;gap:10px;align-items:center;flex-wrap:nowrap;padding:10px 2px;border-bottom:1px solid var(--health-border);min-height:52px;}
+.stream-health-dialog .health-row-details{min-width:0;flex:1 1 auto;}
+.stream-health-dialog .health-row-details strong{display:block;font-size:12px;font-weight:650;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.stream-health-dialog .health-row-details small{display:block;margin-top:3px;font-size:10px;line-height:1.3;color:var(--health-muted);opacity:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.stream-health-dialog .health-row-controls{display:flex;align-items:center;gap:5px;flex:none;}
+.stream-health-dialog .health-row-controls button{min-height:36px;border:1px solid var(--health-border);padding:5px 9px;border-radius:9px;font-size:11px;white-space:nowrap;}
+.stream-health-dialog .health-row-controls .health-icon-btn{min-width:36px;font-size:19px;padding:5px;}
+.stream-health-dialog .health-row-controls .health-action-btn{color:var(--health-text);}
+.stream-health-dialog .health-empty,.stream-health-dialog .health-footnote{font-size:12px;color:var(--health-muted);padding:20px 8px;}
+.stream-health-dialog .health-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;flex:none;flex-wrap:wrap;}
+.stream-health-dialog .health-footer>button{font-size:12px;font-weight:700;min-height:40px;padding:7px 12px;border-radius:10px;background:var(--health-accent);color:#101510;border:0;}
+.stream-health-dialog .health-footer details{margin-left:auto;position:relative;font-size:11px;color:var(--health-muted);}
+.stream-health-dialog .health-footer summary{list-style:none;cursor:pointer;border:1px solid var(--health-border);border-radius:10px;min-height:40px;padding:11px 9px;font-size:11px;color:var(--health-text);}
+.stream-health-dialog .health-footer details[open]{flex-basis:100%;padding:10px;border:1px solid var(--health-border);border-radius:10px;}
+.stream-health-dialog .health-footer label{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px;}
+.stream-health-dialog .health-footer select{font-size:12px;min-height:36px;padding:3px 8px;}
+.stream-health-dialog .health-footer details p{font-size:10px;line-height:1.45;color:var(--health-muted);margin:7px 0 0;opacity:1;}
+.stream-health-dialog .health-message{min-height:0;margin:5px 0 0;font-size:11px;color:var(--health-muted);line-height:1.3;opacity:1;}
+.stream-health-dialog .health-message:empty{display:none;}
+:is(.stream-health-dialog,.media-guide-dialog)::backdrop{background:#000b;}
+body.theme-youtube :is(.stream-health-dialog,.media-guide-dialog){--health-accent:#ff4040;--health-bg:#161616;--health-text:#f5f5f5;--health-muted:#bdbdbd;}
+body.theme-netflix :is(.stream-health-dialog,.media-guide-dialog){--health-accent:#e50914;--health-bg:#181212;--health-text:#fff;--health-muted:#d1bbbb;}
+body.theme-youtube .stream-health-dialog .health-footer>button,body.theme-netflix .stream-health-dialog .health-footer>button{color:#fff;}
+html[data-color-scheme=light] :is(.stream-health-dialog,.media-guide-dialog){--health-bg:#fff;--health-text:#18212a;--health-muted:#516172;--health-border:#dce2e8;--health-accent:#15865b;}
+html[data-color-scheme=light] .stream-health-dialog .health-tabs button[aria-selected=true]{background:#e5ebef;}
+.media-guide-dialog{padding:18px!important;width:min(420px,calc(100vw - 24px));overflow:auto!important;}
+.media-guide-dialog header{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+.media-guide-dialog>strong{display:block;font-size:14px;margin:14px 0 4px;}
+.media-guide-dialog>p{font-size:12px;line-height:1.45;color:var(--health-muted);margin:7px 0;}
+@media(max-width:480px){.stream-health-dialog{max-height:90dvh;padding:14px!important;}.stream-health-dialog .health-row{min-height:49px;flex-wrap:nowrap;}.stream-health-dialog .health-row-details{flex-basis:auto;}.stream-health-dialog .health-footer{gap:6px;}}
+/* Prevent repeated entry animations and GPU layer resets while live video is playing. */
+@media(max-width:1024px){
+  #tv-now-playing:not([hidden]) .tm-now-copy{animation:none!important;}
+  .theme-spotify.tm-now-open #player-stage{backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+  #tv-now-playing .tm-now-footer .media-delisted-shortcut{border:0;min-width:40px;min-height:40px;}
+}
+
+
+/* Guide timeline: one small scroll region, no player relayout or artwork loading. */
+.media-guide-dialog{max-height:min(85dvh,660px)!important;display:block;}
+.media-guide-dialog:not([open]){display:none!important;}
+.media-guide-dialog [data-guide-items]{max-height:min(50dvh,420px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-top:12px;}
+.media-guide-dialog .media-guide-entry{display:flex;flex-direction:column;gap:3px;padding:10px 8px;border-bottom:1px solid var(--health-border);}
+.media-guide-dialog .media-guide-entry strong{font-size:12px;font-weight:650;line-height:1.4;overflow-wrap:anywhere;}
+.media-guide-dialog .media-guide-entry small{font-size:10px;color:var(--health-muted);opacity:1;}
+.media-guide-dialog .media-guide-entry p{font-size:11px;color:var(--health-muted);margin:3px 0;line-height:1.4;}
+.media-guide-dialog .media-guide-live{border-left:3px solid var(--health-accent);padding-left:10px;background:#ffffff0a;}
+.media-guide-dialog .media-guide-empty{font-size:12px;color:var(--health-muted);line-height:1.5;padding:10px 0;}
+.media-guide-dialog .media-guide-footnote{font-size:10px;color:var(--health-muted);opacity:.85;margin-top:10px;}
+
+
+/* Delisted belongs in Your Library, not any player control row. Hide the
+   obsolete control even when older backend templates are still being served. */
+#sheet-delisted,#tm-delisted-shortcut,#tv-now-playing [data-tm-action="delisted"]{display:none!important;}
+.sps-root .sps-art-delisted{display:grid;place-items:center;background:#34312c;color:#f6b970;border-radius:8px;}
+.sps-root .sps-art-delisted svg{width:25px;height:25px;fill:none;stroke:currentColor;}
+.media-guide-dialog .media-guide-toolbar{display:flex;gap:4px;align-items:center;}
+.media-guide-dialog .media-guide-toolbar [data-guide-toggle]{min-width:40px;min-height:40px;font-size:22px;color:var(--health-muted);border-radius:10px;}
+.media-guide-dialog .media-guide-toolbar [data-guide-toggle][aria-pressed="true"]{color:var(--health-accent);background:#ffffff17;}
+.media-guide-dialog .media-guide-toolbar [data-guide-toggle]:disabled{opacity:.4;cursor:wait;}
+.media-guide-dialog .media-guide-toolbar [data-guide-toggle]:focus-visible{outline:2px solid var(--health-accent);outline-offset:2px;}
+
+
+/* Shared TV/Radio bottom-sheet language: Queue, Programme guide and Wind down.
+   A grip is the expand control: no decorative monitor icon beside Close. */
+@media (max-width:1023px){
+  dialog.media-guide-dialog,dialog.media-comfort{
+    position:fixed!important;inset:auto 0 0!important;
+    margin:0!important;width:100%!important;max-width:100%!important;
+    height:var(--media-sheet-height,72dvh)!important;
+    min-height:40dvh!important;max-height:95dvh!important;
+    box-sizing:border-box!important;
+    border-radius:20px 20px 0 0!important;
+    padding:10px 20px calc(20px + env(safe-area-inset-bottom,0px))!important;
+    border:1px solid #ffffff22!important;border-bottom:0!important;
+    box-shadow:0 -20px 80px #0007!important;
+    background:var(--health-bg,#222)!important;color:var(--health-text,#fff)!important;
+    overflow:hidden!important;overscroll-behavior:contain;
+  }
+  dialog.media-guide-dialog[open],dialog.media-comfort[open]{
+    display:flex!important;flex-direction:column!important;
+    align-items:stretch;gap:0;
+  }
+  .media-guide-dialog .media-guide-handle,
+  .media-comfort .media-comfort-handle{
+    display:block!important;position:relative!important;
+    width:72px!important;height:28px!important;min-height:28px!important;
+    flex:0 0 28px!important;margin:0 auto 4px!important;
+    padding:0!important;background:transparent!important;
+    border-radius:16px!important;touch-action:none!important;cursor:ns-resize;
+  }
+  .media-guide-dialog .media-guide-handle:after,
+  .media-comfort .media-comfort-handle:after{
+    content:'';position:absolute;left:17px;right:17px;top:11px;
+    height:4px;border-radius:8px;background:var(--health-muted,#999);
+  }
+  .media-guide-dialog .media-guide-handle:focus-visible,
+  .media-comfort .media-comfort-handle:focus-visible{
+    outline:2px solid var(--health-accent,#1ed760);outline-offset:1px;
+  }
+  dialog.media-guide-dialog>header,
+  dialog.media-comfort>header{
+    min-height:48px!important;flex:0 0 auto;display:flex;
+    align-items:center;justify-content:space-between;gap:12px;
+    margin:0 0 8px!important;padding:0!important;
+    touch-action:pan-y!important;
+  }
+  dialog.media-guide-dialog>header h2,dialog.media-comfort>header h2{
+    font-size:18px!important;letter-spacing:-.02em!important;line-height:1.25!important;
+    margin:0!important;font-weight:700!important;
+  }
+  dialog.media-guide-dialog>header button,dialog.media-comfort>header button[data-close]{
+    width:40px!important;min-width:40px;min-height:40px!important;
+    border-radius:50%!important;border:0!important;
+    background:transparent!important;color:var(--health-text,#fff)!important;
+  }
+  dialog.media-guide-dialog [data-guide-items]{
+    flex:1 1 auto!important;min-height:0!important;
+    max-height:none!important;overflow:auto!important;overscroll-behavior:contain;
+    margin-top:8px!important;
+  }
+  dialog.media-guide-dialog .media-guide-footnote{flex:0 0 auto;margin:8px 0 0!important;}
+  dialog.media-comfort .media-timer-options{flex:0 1 auto;overflow-y:auto;min-height:0;}
+  dialog.media-comfort .media-comfort-note{margin-top:auto;}
+  #tv-mobile-sheet .tm-sheet-content{
+    border-radius:20px 20px 0 0!important;
+    background:var(--media-sheet-panel,#222)!important;
+  }
+  #tv-mobile-sheet .tm-sheet-title{min-height:48px;align-items:center;gap:8px;}
+  #tv-mobile-sheet .tm-sheet-title h2{font-size:18px!important;letter-spacing:-.02em!important;line-height:1.25!important;}
+  #tv-mobile-sheet .tm-sheet-handle{border:0!important;background:transparent!important;}
+  #tv-mobile-sheet .tm-sheet-handle:focus-visible{outline:2px solid var(--health-accent,#1ed760);}
+  #tv-mobile-sheet .tm-sheet-title [data-tm-action="close-sheet"]{min-width:40px;min-height:40px;}
+}
+body.theme-spotify{--media-sheet-panel:#181b1a;}
+body.theme-youtube{--media-sheet-panel:#181818;}
+body.theme-netflix{--media-sheet-panel:#181212;}
+body:is(.theme-spotify,.theme-youtube,.theme-netflix) dialog.media-comfort{
+  --health-bg:var(--media-sheet-panel,#181b1a);--health-text:#fff;--health-muted:#aaa;
+}
+html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netflix) dialog.media-comfort{
+  --health-bg:#fff;--health-text:#18212a;--health-muted:#516172;
+}
+
+
+/* Delisted is part of the same mobile sheet system, not a central desktop modal. */
+@media(max-width:1023px){
+  dialog.stream-health-dialog{
+    position:fixed!important;inset:auto 0 0!important;margin:0!important;
+    box-sizing:border-box!important;width:100%!important;max-width:100%!important;
+    height:var(--media-sheet-height,72dvh)!important;min-height:40dvh!important;max-height:95dvh!important;
+    padding:10px 20px calc(20px + env(safe-area-inset-bottom,0px))!important;
+    border-radius:20px 20px 0 0!important;border:1px solid #ffffff22!important;
+    border-bottom:0!important;box-shadow:0 -20px 80px #0007!important;overflow:hidden!important;
+  }
+  dialog.stream-health-dialog[open]{display:flex!important;flex-direction:column!important;}
+  .stream-health-dialog .media-health-handle{
+    display:block!important;position:relative!important;
+    width:72px!important;height:28px!important;min-height:28px!important;
+    flex:0 0 28px!important;margin:0 auto 4px!important;padding:0!important;
+    background:transparent!important;border-radius:16px!important;
+    touch-action:none!important;cursor:ns-resize;
+  }
+  .stream-health-dialog .media-health-handle:after{
+    content:'';position:absolute;left:17px;right:17px;top:11px;
+    height:4px;border-radius:8px;background:var(--health-muted,#999);
+  }
+  .stream-health-dialog .media-health-handle:focus-visible{
+    outline:2px solid var(--health-accent,#1ed760);outline-offset:1px;
+  }
+  .stream-health-dialog .health-head{min-height:48px;flex:0 0 auto;gap:12px;}
+  .stream-health-dialog .health-head h2{font-size:18px!important;}
+  .stream-health-dialog .health-head .health-close{min-width:40px;min-height:40px;}
+  .stream-health-dialog .health-list{min-height:0;overflow-y:auto;}
+}
 
 </style>
   <script>
@@ -2195,8 +2747,33 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
     const dialog = document.createElement('dialog');
     dialog.className = 'media-comfort';
     dialog.setAttribute('aria-labelledby', 'media-comfort-title');
-    dialog.innerHTML = `<div class="media-comfort-handle" aria-hidden="true"></div><header><div><small>MAKE YOURSELF COMFORTABLE</small><h2 id="media-comfort-title">Wind down</h2></div><button type="button" data-close aria-label="Close sleep timer">✕</button></header><p>Keep listening or watching. We’ll pause playback when your timer ends.</p><div class="media-timer-options">${[15,30,45,60,90].map(n=>`<button type="button" data-minutes="${n}">${n}<small>minutes</small></button>`).join('')}</div><p class="media-timer-status" role="status"></p><button type="button" class="media-timer-cancel">Cancel timer</button><small class="media-comfort-note">For this session only. Keep this tab open.</small>`;
+    dialog.innerHTML = `<div class="media-comfort-handle" data-no-swipe role="slider" tabindex="0" aria-label="Wind down window height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header><div><small>MAKE YOURSELF COMFORTABLE</small><h2 id="media-comfort-title">Wind down</h2></div><button type="button" data-close aria-label="Close sleep timer">✕</button></header><p>Keep listening or watching. We’ll pause playback when your timer ends.</p><div class="media-timer-options">${[15,30,45,60,90].map(n=>`<button type="button" data-minutes="${n}">${n}<small>minutes</small></button>`).join('')}</div><p class="media-timer-status" role="status"></p><button type="button" class="media-timer-cancel">Cancel timer</button><small class="media-comfort-note">For this session only. Keep this tab open.</small>`;
     document.body.append(connection, announcement, dialog);
+    const grip=dialog.querySelector('.media-comfort-handle');
+    let comfortHeight=72,drag=null,frame=0;
+    const resize=percent=>{
+      comfortHeight=Math.max(40,Math.min(95,Math.round(percent)));
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{
+        frame=0;dialog.style.setProperty('--media-sheet-height',comfortHeight+'dvh');
+        grip.setAttribute('aria-valuenow',String(comfortHeight));
+      });
+    };
+    const resetSize=()=>{comfortHeight=72;dialog.style.setProperty('--media-sheet-height','72dvh');grip.setAttribute('aria-valuenow','72');};
+    grip.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='mouse'&&e.button!==0)return;
+      drag={id:e.pointerId,y:e.clientY,height:comfortHeight};
+      grip.setPointerCapture(e.pointerId);
+    });
+    grip.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)resize(drag.height+(drag.y-e.clientY)/innerHeight*100);});
+    grip.addEventListener('pointerup',event=>{if(drag?.id===event.pointerId&&event.clientY-drag.y>innerHeight*.25)close();drag=null;});
+    for(const type of ['pointercancel','lostpointercapture'])grip.addEventListener(type,()=>{drag=null;});
+    grip.addEventListener('keydown',e=>{
+      if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+      e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:comfortHeight+(e.key==='ArrowUp'?10:-10));
+    });
+    grip.addEventListener('dblclick',()=>resize(comfortHeight<90?95:72));
+    resetSize();
     let announcementTimeout;
     function announce(text) {
       announcement.textContent = text;
@@ -2254,7 +2831,7 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
     function attach(container) {
       if(!container || container.querySelector('.media-timer-trigger'))return;
       const button=document.createElement('button');button.type='button';button.className='media-timer-trigger';button.title='Sleep timer';
-      triggers.add(button);button.addEventListener('click',()=>{returnFocus=button;refresh();dialog.showModal();});
+      triggers.add(button);button.addEventListener('click',()=>{returnFocus=button;refresh();resetSize();dialog.showModal();});
       container.append(button);refresh();
     }
     attach(document.querySelector('#mobile-player-sheet .radio-np-actions>div'));
@@ -2485,6 +3062,9 @@ html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app mai
 
 /* Artwork captions sit over the image, in either application theme. */
 html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(strong,span){color:#fff!important;}
+/* Theme changes must not fade play controls through an unreadable grey state. */
+html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
+html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
 </style>
 <script>
@@ -6499,9 +7079,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z', search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
     library:'M4 3v18M9 3v18M15 3l6 17M13 3h3', play:'m9 5 11 7-11 7z', pause:'M6 5h4v14H6zM14 5h4v14h-4z',
     surprise:'m3 5 3 0 12 14h3M18 15l3 4-4 2M3 19h3L18 5h3M18 1l3 4-4 2',
+    delist:'M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5',
     next:'m5 5 11 7-11 7zM19 5v14', prev:'m19 5-11 7 11 7zM5 5v14', plus:'M12 5v14M5 12h14',
     check:'m5 12 4 4L19 6', down:'m6 9 6 6 6-6', close:'m6 6 12 12M6 18 18 6', more:'M5 12h.01M12 12h.01M19 12h.01',
-    pip:'M3 4h18v16H3zM11 8h7v6h-7z',info:'M12 8h.01M11 11h1v6m0-15a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
+    heart:'M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z',pip:'M3 4h18v16H3zM11 8h7v6h-7z',info:'M12 8h.01M11 11h1v6m0-15a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
     queue:'M4 5h16M4 11h16M4 17h9m4-2 4 3-4 3z', screen:'M3 4h18v13H3zM8 21h8M12 17v4',
     settings:'M4 7h16M4 17h16M8 4v6M16 14v6', share:'m14 3 7 7-7 7M21 10H10a7 7 0 0 0-7 7v4',
     globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18',
@@ -6526,7 +7107,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   const mini=document.createElement('div');mini.id='tv-mobile-mini';mini.setAttribute('aria-label','Now playing');
   mini.innerHTML=`<button class="tm-mini-open" data-tm-action="expand" aria-label="Open Now Playing"><img alt=""/><span class="tm-mini-copy"><strong></strong><small class="tm-live-dot">Live</small></span></button>${action('save','Save channel to your library','plus')}${action('play','Play or pause live TV','play')}<div class="tm-mini-live" aria-hidden="true"></div>`;
   const now=document.createElement('section');now.id='tv-now-playing';now.setAttribute('aria-label','Now Playing');now.setAttribute('role','dialog');now.setAttribute('aria-modal','true');now.hidden=true;
-  now.innerHTML=`<div class="media-scroll-strip" id="tv-scroll-strip" data-visible="false"><div><button type="button" data-tm-action="scroll-top" class="media-scroll-copy"><strong id="tv-scroll-title"></strong><small id="tv-scroll-sub"></small></button>${action('play','Play live TV','play')}</div></div><div class="tm-now-main"><div class="tm-now-head">${action('collapse','Close Now Playing','down')}<div><small>PLAYING FROM</small><strong id="tm-now-group">Your television, everywhere</strong></div>${action('more','Now Playing options','more')}</div><div class="tm-now-spacer" aria-hidden="true"></div><div class="tm-now-copy"><div><h2 id="tm-now-title"></h2><p id="tm-now-subtitle"></p></div>${action('save','Save channel to your library','plus')}</div><div class="tm-timeline"><div class="tm-timeline-track" aria-hidden="true"></div><div class="tm-timeline-label"><span>Live broadcast</span><span class="tm-live-dot">LIVE</span></div></div><div class="tm-now-controls">${action('mute','Mute or unmute TV','volume')}${action('previous','Previous channel','prev')}${action('play','Play or pause live TV','play','tm-big-play')}${action('next','Next channel','next')}${action('pip','Picture in picture','pip')}</div><div class="tm-now-footer">${action('surprise','Surprise channel','surprise')}<div>${action('epg','Channel information and programme guide','info')}${action('queue','Open channel queue','queue')}</div></div></div><section class="tm-now-more media-about" aria-label="About this channel"><div class="tm-now-more-head"><h3>About this channel</h3></div><strong id="tv-about-title"></strong><p id="tv-about-meta"></p><p>Live broadcast · Programme information depends on the broadcaster</p></section><section class="tm-now-more" aria-label="Up next"><div class="tm-now-more-head"><h3>Up next</h3><button data-tm-action="queue">Open queue</button></div><div id="tm-now-next"></div></section><section class="tm-now-more" aria-labelledby="tm-now-related-title"><div class="tm-now-more-head"><h3 id="tm-now-related-title">More like this</h3></div><div id="tm-now-related"></div><button class="tm-now-show-more" data-tm-action="related-more" hidden>Show more</button></section>`;
+  now.innerHTML=`<div class="media-scroll-strip" id="tv-scroll-strip" data-visible="false"><div><button type="button" data-tm-action="scroll-top" class="media-scroll-copy"><strong id="tv-scroll-title"></strong><small id="tv-scroll-sub"></small></button>${action('play','Play live TV','play')}</div></div><div class="tm-now-main"><div class="tm-now-head">${action('collapse','Close Now Playing','down')}<div><small>PLAYING FROM</small><strong id="tm-now-group">Your television, everywhere</strong></div>${action('more','Now Playing options','more')}</div><div class="tm-now-spacer" aria-hidden="true"></div><div class="tm-now-copy"><div><h2 id="tm-now-title"></h2><p id="tm-now-subtitle"></p></div>${action('save','Save channel to your library','plus')}</div><div class="tm-timeline"><div class="tm-timeline-track" aria-hidden="true"></div><div class="tm-timeline-label"><span>Live broadcast</span><span class="tm-live-dot">LIVE</span></div></div><div class="tm-now-controls">${action('pip','Picture in picture','pip')}${action('previous','Previous channel','prev')}${action('play','Play or pause live TV','play','tm-big-play')}${action('next','Next channel','next')}${action('subscribed-list','Subscribed Channels','heart')}</div><div class="tm-now-footer"><div class="tm-now-shortcuts">${action('surprise','Surprise channel','surprise')}</div><div>${action('epg','Channel information and programme guide','info')}${action('queue','Open Queue','queue')}</div></div></div><section class="tm-now-more media-about" aria-label="About this channel"><div class="tm-now-more-head"><h3>About this channel</h3></div><strong id="tv-about-title"></strong><p id="tv-about-meta"></p><p>Live broadcast · Programme information depends on the broadcaster</p></section><section class="tm-now-more" aria-label="Up next"><div class="tm-now-more-head"><h3>Queue</h3><button data-tm-action="queue">Open queue</button></div><div id="tm-now-next"></div></section><section class="tm-now-more" aria-labelledby="tm-now-related-title"><div class="tm-now-more-head"><h3 id="tm-now-related-title">More like this</h3></div><div id="tm-now-related"></div><button class="tm-now-show-more" data-tm-action="related-more" hidden>Show more</button></section>`;
   const sheet=document.createElement('div');sheet.id='tv-mobile-sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','TV features');sheet.setAttribute('aria-modal','true');
   document.body.append(nav,mini,now,sheet);
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
@@ -6617,6 +7198,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     nav.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tmAction===view;b.toggleAttribute('aria-current',selected);if(selected)b.setAttribute('aria-current','page');});markShellNav();
     shell.querySelectorAll('.tm-tabs button,.tm-context button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tmAction===view)));
     if(activeChannel) {
+      window.SterlingStreamHealth?.channelChanged(activeChannel);
       const source=artwork(activeChannel),miniArt=mini.querySelector('img');if(miniArt.getAttribute('src')!==source)miniArt.src=source;
       setPlayerText(mini.querySelector('strong'),activeChannel.name);
       setPlayerText(document.getElementById('tm-now-title'),activeChannel.name);
@@ -6635,9 +7217,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     {const more=nav.querySelector('[data-tm-action="more"]'),glyph=currentTheme==='spotify'?'plus':'more';if(more.dataset.glyph!==glyph){more.querySelector('svg')?.remove();more.insertAdjacentHTML('afterbegin',icon(glyph));more.dataset.glyph=glyph;more.setAttribute('aria-label',currentTheme==='spotify'?'Create: add a playlist source':'More');}}
     const player=document.getElementById('video-player');
     const paused=player.classList.contains('hidden')?tvUserPaused:player.paused;
-    const mute=now.querySelector('[data-tm-action="mute"]');
-    const muted=document.getElementById('video-player').muted;
-    setPlayerGlyph(mute,muted?'muted':'volume');mute.setAttribute('aria-label',muted?'Unmute TV':'Mute TV');
     [mini,now].forEach(el=>el.querySelectorAll('[data-tm-action="play"]').forEach(b=>{setPlayerGlyph(b,paused?'play':'pause');b.setAttribute('aria-label',paused?'Play live TV':'Pause live TV');b.setAttribute('aria-pressed',String(!paused));}));
     if(typeof renderTvRows==='function')renderTvRows();
   }
@@ -6681,7 +7260,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(!sheet.classList.contains('tm-sheet-open'))sheetNav=tvNav?.push(()=>closeSheet())||null;
     if(!sheet.classList.contains('tm-sheet-open'))sheetReturnFocus=document.activeElement;
     let title='Your TV, your way';
-    let items=[['sources','Playlist sources','library'],['startup','Default startup channel','screen'],['indian','Indian TV & languages','globe'],['filters','Languages & categories','search'],['health','Stream health · Needs review','info'],['queue','Playing queue','queue'],['epg','Channel information & programme guide','info'],['equalizer','Sound equalizer','settings'],['sleep','Sleep timer','clock'],['backdrop','Player background: black / auto','screen'],['quality','Quality, captions & fit','screen'],['share','Share current channel','share'],['pip','Picture in picture','screen'],['multiview','Four-channel multiview','screen'],['extras','Extras: Surprise me, backup, shortcuts','settings'],['tools','All TV tools & themes','settings']];
+    let items=[['sources','Playlist sources','library'],['startup','Default startup channel','screen'],['indian','Indian TV & languages','globe'],['filters','Languages & categories','search'],['queue','Playing queue','queue'],['epg','Channel information & programme guide','info'],['equalizer','Sound equalizer','settings'],['sleep','Sleep timer','clock'],['backdrop','Player background: black / auto','screen'],['quality','Quality, captions & fit','screen'],['share','Share current channel','share'],['pip','Picture in picture','screen'],['multiview','Four-channel multiview','screen'],['extras','Extras: Surprise me, backup, shortcuts','settings'],['tools','All TV tools & themes','settings']];
     if(['filters','equalizer','quality','epg'].includes(kind)) {
       title={filters:'Languages & categories',equalizer:'Sound equalizer',quality:'Playback settings',epg:'Programme guide'}[kind];
       let content='';
@@ -6691,7 +7270,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if(kind==='epg') content=activeChannel?`<div class="tm-queue-current"><strong>${escapeHtml(activeChannel.name)}</strong><small>${escapeHtml(activeChannel.group||'Television')} · ${escapeHtml(activeChannel.lang||'Global')}</small></div><p class="tm-feature-note">Live channel information. Programme listings appear only when supplied by the broadcaster.</p>${getChannelEpgSchedule(activeChannel).map(item=>`<div class="tm-guide-row"><strong>${escapeHtml(item.title||'Live broadcast')}</strong><small>${escapeHtml(item.time||item.start||'Channel')}</small></div>`).join('')}`:'<p>Select a channel to view its guide.</p>';
       sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${content}</div>`;
     } else if(kind==='queue') {
-      title='Up next';
+      title='Queue';
       const pool=getUpcomingPlaybackQueue();
       sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close queue','close')}</div>${activeChannel?`<div class="tm-queue-current"><small>PLAYING NOW</small><strong>${escapeHtml(activeChannel.name)}</strong></div>`:''}<p class="tm-feature-note">${pool.length.toLocaleString()} channels · Next follows this order</p><div id="tm-queue-items"></div><button data-tm-action="queue-more">Show more channels</button></div>`;
       let offset=0;
@@ -6704,7 +7283,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     } else {
       sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
     }
-    sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
+    if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
     handle.tabIndex=0;handle.setAttribute('role','slider');handle.setAttribute('aria-label','Menu height');handle.setAttribute('aria-valuemin','40');handle.setAttribute('aria-valuemax','95');
     // One style write per frame while dragging the grip; pointer events arrive far faster.
@@ -6817,6 +7396,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       case 'quality': showSheet('quality');break;
       case 'fit': cycleVideoFitMode();break;
       case 'pip': closeSheet();requestNativeBrowserPip();break;
+      case 'subscribed-list': closeSheet();if(expanded)setExpanded(false);tvShell?.show('library',{collection:'__liked'});break;
       case 'multiview': closeSheet();if(currentTheme==='spotify')setExpanded(true);toggleMultiviewQuad();break;
       case 'filters': showSheet('filters');break;
       case 'epg': showSheet('epg');break;
@@ -6852,6 +7432,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   });
   const tvShell=window.SterlingSpotifyShell?.mount({kind:'tv',noun:'channels',itemType:'Channel',likedTitle:'Subscribed Channels',placeholder:'What do you want to watch?',
     avatar:()=>'S',openSettings:()=>showSheet('more'),openExtras:()=>window.tvExtras?.open(),
+    delistedTitle:'Delisted Channels',openDelisted:()=>window.SterlingStreamHealth?.open(),
     items:()=>allChannels.filter(isChannelVisible).map(shellItem),
     fallbackArt:url=>{const ch=findChannel(url);if(!ch)return '';for(let i=0;i<2;i++){const src=artwork(ch);if(src.startsWith('data:'))return src;rejectedArtwork.add(src);}return artwork(ch);},
     search:(q,limit)=>(typeof getRankedSearchMatches==='function'?getRankedSearchMatches(q,limit):allChannels.filter(c=>isChannelVisible(c)&&`${c.name} ${c.group||''}`.toLowerCase().includes(q)).slice(0,limit)).map(shellItem),
@@ -7147,6 +7728,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 <!-- TV MOBILE SCRIPT END -->
 <script>
 window.SterlingStreamHealth.attach({kind:'tv',key:ch=>ch.url,name:ch=>ch.name,context:ch=>ch.lang,
+ active:()=>activeChannel,
  catalogue:()=>allChannels,sources:ch=>[ch.url,ch.backupUrl,...(Array.isArray(ch.backupUrls)?ch.backupUrls:[])].filter(Boolean),
  changed:()=>{window.dispatchEvent(new Event('sterling-tv-health'));renderViewport();renderUpNextQueue();}});
 </script>

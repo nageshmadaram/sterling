@@ -1,0 +1,13 @@
+
+ RUN  v5.0.3 /home/nageshmadaram/Sterling/frontend
+
+
+ Test Files  16 passed (16)
+      Tests  111 passed (111)
+   Start at  08:48:11
+   Duration  12.73s (environment 42%, tests 37%, import 9%, transform 6%, setup 5%, worker 1%)
+
+Environment  jsdom was created 16 times · 9.23s total, 42% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+

@@ -42,7 +42,8 @@
       grip.setPointerCapture(e.pointerId);
     });
     grip.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)resize(drag.height+(drag.y-e.clientY)/innerHeight*100);});
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,()=>{drag=null;});
+    grip.addEventListener('pointerup',event=>{if(drag?.id===event.pointerId&&event.clientY-drag.y>innerHeight*.25)close();drag=null;});
+    for(const type of ['pointercancel','lostpointercapture'])grip.addEventListener(type,()=>{drag=null;});
     grip.addEventListener('keydown',e=>{
       if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
       e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:comfortHeight+(e.key==='ArrowUp'?10:-10));

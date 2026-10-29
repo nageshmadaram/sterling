@@ -16,9 +16,9 @@ try{
   await context.addInitScript(token=>{if(window===window.top)sessionStorage.setItem('sterling.auth.access',token);},sessions[routeName==='administration'?'admin':'sterling'].token);
   await context.addInitScript(()=>{
    if(window!==window.top)return;
-   window.__startupObserved={statuses:[],shifts:0};
+   window.__startupObserved={statuses:[],shifts:0,reveals:0,icon_instances:0};
    new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__startupObserved.shifts+=e.value;}).observe({type:'layout-shift',buffered:true});
-   let previous='';const sample=()=>{const text=[...document.querySelectorAll('[role=status],.session-restore-copy')].filter(el=>el.getBoundingClientRect().width&&getComputedStyle(el).visibility!=='hidden').map(el=>el.textContent?.trim()).filter(Boolean).join(' | ');if(text&&text!==previous)window.__startupObserved.statuses.push({ms:performance.now(),text});previous=text;requestAnimationFrame(sample);};requestAnimationFrame(sample);
+   let previous='',wasReady=false;const sample=()=>{const ready=document.documentElement.dataset.startup==='ready';if(ready&&!wasReady)window.__startupObserved.reveals++;wasReady=ready;window.__startupObserved.icon_instances=Math.max(window.__startupObserved.icon_instances,document.querySelectorAll('#sterling-startup').length);const text=[...document.querySelectorAll('[role=status],.session-restore-copy')].filter(el=>el.getBoundingClientRect().width&&!el.closest('[inert]')&&getComputedStyle(el).visibility!=='hidden').map(el=>el.textContent?.trim()).filter(Boolean).join(' | ');if(text&&text!==previous)window.__startupObserved.statuses.push({ms:performance.now(),text});previous=text;requestAnimationFrame(sample);};requestAnimationFrame(sample);
   });
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());

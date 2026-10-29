@@ -27,3 +27,14 @@ it('retries a suspended request with a fresh signal and aborts on unmount',async
  expect(first?.aborted).toBe(true);expect(result.current.url).toBe('/api/v1/media/tv/document?load=1');
  const second=vi.mocked(api.post).mock.calls[1][2]!.signal!;expect(second.aborted).toBe(false);unmount();expect(second.aborted).toBe(true);
 });
+it('reuses only this authenticated user’s early media access request',async()=>{
+ const {prepareMediaAccess}=await import('../useProtectedMediaDocument');
+ sessionStorage.setItem('sterling.auth.access','first-user');
+ vi.mocked(api.post).mockResolvedValue({document_url:'/api/v1/media/radio/document'});
+ await prepareMediaAccess('radio');
+ const first=renderHook(()=>useProtectedMediaDocument('radio',0));await act(async()=>{});
+ expect(api.post).toHaveBeenCalledTimes(1);expect(first.result.current.url).toContain('/radio/document');first.unmount();
+ await prepareMediaAccess('radio');sessionStorage.setItem('sterling.auth.access','different-user');
+ const second=renderHook(()=>useProtectedMediaDocument('radio',0));await act(async()=>{});
+ expect(api.post).toHaveBeenCalledTimes(3);second.unmount();sessionStorage.removeItem('sterling.auth.access');
+});

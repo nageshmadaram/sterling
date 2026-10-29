@@ -180,3 +180,6 @@ html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app mai
 
 /* Artwork captions sit over the image, in either application theme. */
 html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(strong,span){color:#fff!important;}
+/* Theme changes must not fade play controls through an unreadable grey state. */
+html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
+html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}

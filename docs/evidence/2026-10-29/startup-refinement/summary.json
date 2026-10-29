@@ -1,0 +1,126 @@
+{
+  "date": "2026-10-29",
+  "scope": "Controlled Chrome on real disposable API and production frontend build; 80ms added per API request, external network blocked, 500ms delay before rejecting the formerly parser-blocking Telegram script. 32 navigation samples per version: four workspaces \u00d7 two widths \u00d7 two fresh contexts \u00d7 cold/warm. Same auth/preferences policy and no permission bypass. Baseline predates separately merged Delisted/EPG changes; final includes them.",
+  "measurements": [
+    {
+      "width": 393,
+      "workspace": "radio",
+      "before_median_ms": 2056.0,
+      "after_median_ms": 1016.0,
+      "after_max_ms": 1244.4,
+      "improvement_percent": 50.6,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 393,
+      "workspace": "tv",
+      "before_median_ms": 1981.3,
+      "after_median_ms": 1370.8,
+      "after_max_ms": 1626.4,
+      "improvement_percent": 30.8,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 393,
+      "workspace": "administration",
+      "before_median_ms": 1387.6,
+      "after_median_ms": 915.2,
+      "after_max_ms": 952.7,
+      "improvement_percent": 34.0,
+      "before_me_calls": [
+        2
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 393,
+      "workspace": "kite",
+      "before_median_ms": 1484.4,
+      "after_median_ms": 929.6,
+      "after_max_ms": 981.2,
+      "improvement_percent": 37.4,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "radio",
+      "before_median_ms": 2028.4,
+      "after_median_ms": 976.0,
+      "after_max_ms": 1025.6,
+      "improvement_percent": 51.9,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "tv",
+      "before_median_ms": 1911.6,
+      "after_median_ms": 1028.1,
+      "after_max_ms": 1068.9,
+      "improvement_percent": 46.2,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "administration",
+      "before_median_ms": 1396.3,
+      "after_median_ms": 910.2,
+      "after_max_ms": 942.5,
+      "improvement_percent": 34.8,
+      "before_me_calls": [
+        2
+      ],
+      "after_me_calls": [
+        1
+      ]
+    },
+    {
+      "width": 1440,
+      "workspace": "kite",
+      "before_median_ms": 1505.0,
+      "after_median_ms": 923.2,
+      "after_max_ms": 989.3,
+      "improvement_percent": 38.7,
+      "before_me_calls": [
+        3
+      ],
+      "after_me_calls": [
+        1
+      ]
+    }
+  ],
+  "before_samples": 32,
+  "after_samples": 32,
+  "after_max_ms": 1626.4,
+  "after_runtime_errors": 0,
+  "after_horizontal_overflows": 0,
+  "after_icon_instances": [
+    1
+  ]
+}

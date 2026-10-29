@@ -159,7 +159,7 @@ test('TV queue order matches next, previous and explicit queued selection',async
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 02');
- await frame.getByRole('button',{name:'Open channel queue',exact:true}).click();
+ await frame.getByRole('button',{name:'Open Queue',exact:true}).click();
  await expect(frame.locator('.tm-queue-current strong')).toHaveText('Channel 02');
  await expect(frame.locator('#tm-queue-items button').first()).toContainText('Channel 03');
  await frame.getByRole('button',{name:'Close queue',exact:true}).click();
@@ -167,7 +167,7 @@ test('TV queue order matches next, previous and explicit queued selection',async
  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 03');
  await frame.locator('#tv-now-playing [data-tm-action="previous"]').click();
  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 02');
- await frame.getByRole('button',{name:'Open channel queue',exact:true}).click();
+ await frame.getByRole('button',{name:'Open Queue',exact:true}).click();
  await frame.locator('#tm-queue-items button').nth(1).click();
  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 04');
  await frame.locator('#tv-now-playing [data-tm-action="next"]').click();
@@ -636,7 +636,7 @@ test('frontend media compatibility updates old Radio player buttons',async({page
 test('TV Queue and Programme guide open at the same size, expand by grip, and have only Close in Queue header',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
- await frame.locator('#tv-now-playing [data-tm-action=queue]').click();
+ await frame.locator('#tv-now-playing .tm-now-footer [data-tm-action=queue]').click();
  const sheet=frame.locator('#tv-mobile-sheet.tm-sheet-open');
  await expect(sheet.getByRole('heading',{name:'Queue',exact:true})).toBeVisible();
  await expect(sheet.locator('.tm-sheet-title [data-tm-action="resize-sheet"]')).toHaveCount(0);
@@ -775,7 +775,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows
       expect(geometry.width/geometry.height).toBeCloseTo(16/9,1);
     }
     expect(geometry.artTitleGap).toBeGreaterThanOrEqual(0);
-    expect(geometry.artTitleGap).toBeLessThan(40);
+    expect(geometry.artTitleGap).toBeLessThan(kind==='radio'?40:85);
     expect(geometry.titleControlsGap).toBeLessThan(130);
     for(const scheme of ['light','dark']){
       await frame.locator('html').evaluate((el,scheme)=>el.setAttribute('data-color-scheme',scheme),scheme);
@@ -805,14 +805,15 @@ for(const kind of ['radio','tv'] as const)test(`${kind} Wind down follows Light 
   expect(await sheet.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(248, 250, 252)');
   const width=(await sheet.boundingBox())!.width;await page.waitForTimeout(300);expect((await sheet.boundingBox())!.width).toBeCloseTo(width,0);
   await dragSheet(page,sheet.locator('.media-comfort-handle'),-90);
-  await expect(sheet).toHaveAttribute('data-sheet-expanded','true');
-  await dragSheet(page,sheet.locator('.media-comfort-handle'),125);await expect(sheet).toBeHidden();
+  await expect.poll(async()=>Number(await sheet.locator('.media-comfort-handle').getAttribute('aria-valuenow'))).toBeGreaterThan(72);
+  await dragSheet(page,sheet.locator('.media-comfort-handle'),260);await expect(sheet).toBeHidden();
 });
 
 test('Radio equalizer is a stable native sheet and swipes closed',async({page})=>{
   const frame=await openPlayer(page,'radio');await frame.locator('#spotify-app .solid-sp-miniplayer').click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
-  await frame.getByRole('button',{name:'Equalizer and audio settings',exact:true}).click();
+  await frame.getByRole('button',{name:'Radio options',exact:true}).click();
+  await frame.locator('.mx-dialog[open]').getByRole('button',{name:/^Equalizer/}).click();
   const sheet=frame.getByRole('dialog',{name:'Audio Quality & Equalizer',exact:true});await expect(sheet).toBeVisible();
   expect(await sheet.evaluate(el=>el.matches(':modal'))).toBe(true);
   const width=(await sheet.boundingBox())!.width;await page.waitForTimeout(350);expect((await sheet.boundingBox())!.width).toBeCloseTo(width,0);

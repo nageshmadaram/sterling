@@ -69,7 +69,7 @@ function boot(kind:'tv'|'radio') {
   w.HTMLCanvasElement.prototype.toDataURL=()=> 'data:image/png;base64,iVBORw0KGgo=';
   w.fetch=(async()=>({ok:true,text:async()=> '#EXTM3U',json:async()=>[]})) as any;
   w.addEventListener('error',event=>errors.push(event.message));
-  for(const file of kind==='radio'?['radio-sources.js','radio-bands.js','radio-catalog.js','radio-directory.js','sheet-swipe.js','stream-health.js','keyboard.js']:['sheet-swipe.js','stream-health.js','keyboard.js'])new Script(readFileSync(resolve(process.cwd(),'media',file),'utf8')).runInContext(dom.getInternalVMContext());
+  for(const file of kind==='radio'?['extras.js','radio-sources.js','radio-bands.js','radio-catalog.js','radio-directory.js','sheet-swipe.js','stream-health.js','keyboard.js']:['sheet-swipe.js','stream-health.js','keyboard.js'])new Script(readFileSync(resolve(process.cwd(),'media',file),'utf8')).runInContext(dom.getInternalVMContext());
   for(const script of [...w.document.querySelectorAll('script:not([src])')]) {
     // Direct-navigation redirect is deliberately excluded from an embedded-frame boot.
     if(script.textContent?.includes('window.top === window.self'))continue;
@@ -218,7 +218,8 @@ describe('Actual sandboxed media documents on mobile',()=>{
     (w.document.querySelector('#spotify-app .solid-sp-miniplayer') as HTMLElement).click();
     const sheet=w.document.getElementById('mobile-player-sheet')!;
     expect(sheet.classList.contains('drawer-visible')).toBe(true);
-    (sheet.querySelector('[data-radio-click="29"]') as HTMLElement).click();
+    (sheet.querySelector('[data-radio-click="82"]') as HTMLElement).click();
+    ([...w.document.querySelectorAll('.mx-settings button')].find(button=>button.textContent?.startsWith('Equalizer')) as HTMLElement).click();
     expect((w.document.getElementById('audio-dsp-modal') as HTMLDialogElement).open).toBe(true);
     expect(w.document.documentElement.classList.contains('radio-modal-open')).toBe(true);
     (w.document.querySelector('#dsp-flat') as HTMLElement).click();

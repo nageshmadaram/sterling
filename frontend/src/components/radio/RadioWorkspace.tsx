@@ -74,7 +74,6 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
       if (!message || typeof message !== 'object') return;
       if (message.type === READY) {
         readyRef.current = true;
-        setFailed(false);
         hydrate();
         frame.contentWindow?.postMessage({type:'sterling.radio.ack'}, '*');
         commandsRef.current.splice(0).forEach(command => frame.contentWindow?.postMessage({type:'sterling.radio.command',...command},'*'));

@@ -1,5 +1,28 @@
 # Sterling follow-up TODO — 28 October 2026
 
+## Later TODO — complete UI/UX upgrade (requested 29 October 2026)
+
+- [ ] Start a fresh branch from the then-current main for the complete redesign;
+  keep it separate from the immediate startup performance fix. Planned branch:
+  `codex/uiux-end-to-end-revamp` (create when work starts).
+- [ ] Use [the source-backed screen register](../2026-10-29/SCREEN_INVENTORY.md):
+  82 functional task views, 82 mobile and 82 desktop review targets (164 total).
+  Preserve existing permissions, data, trading behavior, notification routes,
+  media controls, stream-health/Delisted lifecycle and source persistence.
+- [ ] Establish shared tokens for typography, spacing, sizing, elevation, Light /
+  Dark contrast, controls, focus, navigation, sheets and empty/error states.
+- [ ] Review every registered task and its overlays at 320, 360, 393, 412, 600,
+  844 landscape and 1440 desktop; include safe areas, touch targets, text scaling,
+  long labels, keyboard navigation, mouse/remote and reduced motion.
+- [ ] Work through shared shell/auth/profile, Kite pages and signal boards,
+  settings, instruments/orders/replay/backtest, admin, Echo and Space in separate
+  reviewable increments. Keep automatic startup/update and playback budgets.
+- [ ] Retain before/after captures and execution receipts per inventory ID;
+  verify fresh/returning users, grants/revocations and account isolation.
+- [ ] Final real-phone checks: actual tap-to-play / channel switch timings,
+  profile crop/save, deferred push delivery and exact signal navigation, and a
+  fresh broker connection. Do not send push tests until the operator resumes.
+
 ## Deferred by the operator
 
 - [ ] Phone push re-registration, delivery and exact signal navigation. The operator

@@ -1,0 +1,897 @@
+{
+  "date": "2026-10-29",
+  "definition": "Distinct user-task navigation views, forms, detail panes and major playback views. A pane counts on desktop even when it shares a page with other panes. Mobile presentation counts separately as a review target; the same functional ID counts once in the union. Theme, orientation, filter/category values, instruments, stations, users, loading/error states, menu popovers and implementation artifacts are not additional task screens.",
+  "top_level_screens": [
+    "Sign-in",
+    "Workspace chooser",
+    "Kite",
+    "Echo radio",
+    "Space television",
+    "Administration"
+  ],
+  "summary": {
+    "mobile": 82,
+    "desktop": 82,
+    "platform_review_targets": 164,
+    "functional_union": 82
+  },
+  "categories": [
+    {
+      "group": "Shared",
+      "mobile": 5,
+      "desktop": 5
+    },
+    {
+      "group": "Kite pages",
+      "mobile": 10,
+      "desktop": 10
+    },
+    {
+      "group": "Kite settings",
+      "mobile": 18,
+      "desktop": 18
+    },
+    {
+      "group": "Kite Markets",
+      "mobile": 8,
+      "desktop": 8
+    },
+    {
+      "group": "Kite signal boards",
+      "mobile": 4,
+      "desktop": 4
+    },
+    {
+      "group": "Kite detail views",
+      "mobile": 6,
+      "desktop": 6
+    },
+    {
+      "group": "Kite task panels",
+      "mobile": 5,
+      "desktop": 5
+    },
+    {
+      "group": "Kite backtest results",
+      "mobile": 4,
+      "desktop": 4
+    },
+    {
+      "group": "Administration",
+      "mobile": 10,
+      "desktop": 10
+    },
+    {
+      "group": "Echo radio",
+      "mobile": 6,
+      "desktop": 6
+    },
+    {
+      "group": "Space TV",
+      "mobile": 6,
+      "desktop": 6
+    }
+  ],
+  "screens": [
+    {
+      "id": "shared.sign-in",
+      "name": "Sterling sign-in",
+      "group": "Shared",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/auth/LoginGate.tsx",
+      "line": 99,
+      "entry": "Session missing/expired or ?sterling_login=1"
+    },
+    {
+      "id": "shared.chooser",
+      "name": "Workspace home / chooser",
+      "group": "Shared",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/WorkspaceChooser.tsx",
+      "line": 15,
+      "entry": "/ or workspace chooser"
+    },
+    {
+      "id": "shared.request-access",
+      "name": "Workspace access request",
+      "group": "Shared",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/WorkspaceAccessRequest.tsx",
+      "line": 5,
+      "entry": "Open a visible but ungranted workspace"
+    },
+    {
+      "id": "shared.profile",
+      "name": "Profile & account security",
+      "group": "Shared",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ProfileMenu.tsx",
+      "line": 32,
+      "entry": "Account menu → Profile & security"
+    },
+    {
+      "id": "shared.photo-crop",
+      "name": "Profile photo crop",
+      "group": "Shared",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ProfilePhotoCropper.tsx",
+      "line": 68,
+      "entry": "Profile → Choose picture"
+    },
+    {
+      "id": "kite.dashboard",
+      "name": "Dashboard",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 242,
+      "entry": "Kite navigation → Dashboard"
+    },
+    {
+      "id": "kite.astro",
+      "name": "Astrology",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 243,
+      "entry": "Kite navigation → Astrology"
+    },
+    {
+      "id": "kite.pcr",
+      "name": "PCR",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 244,
+      "entry": "Kite navigation → PCR"
+    },
+    {
+      "id": "kite.orders",
+      "name": "Orders",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 245,
+      "entry": "Kite navigation → Orders"
+    },
+    {
+      "id": "kite.holdings",
+      "name": "Holdings",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 246,
+      "entry": "Kite navigation → Holdings"
+    },
+    {
+      "id": "kite.positions",
+      "name": "Positions",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 247,
+      "entry": "Kite navigation → Positions"
+    },
+    {
+      "id": "kite.journal",
+      "name": "Journal",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 248,
+      "entry": "Kite navigation → Journal"
+    },
+    {
+      "id": "kite.data",
+      "name": "Data",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 250,
+      "entry": "Kite navigation → Data"
+    },
+    {
+      "id": "kite.backtest",
+      "name": "Backtest",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 251,
+      "entry": "Kite navigation → Backtest"
+    },
+    {
+      "id": "kite.help",
+      "name": "Help",
+      "group": "Kite pages",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 253,
+      "entry": "Kite navigation → Help"
+    },
+    {
+      "id": "kite.settings.account",
+      "name": "Broker accounts",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1055,
+      "entry": "Kite → Settings → Broker accounts"
+    },
+    {
+      "id": "kite.settings.truedata",
+      "name": "TrueData Feed",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1057,
+      "entry": "Kite → Settings → TrueData Feed"
+    },
+    {
+      "id": "kite.settings.diagnostics",
+      "name": "Feed & API Checklist",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1059,
+      "entry": "Kite → Settings → Feed & API Checklist"
+    },
+    {
+      "id": "kite.settings.feedTest",
+      "name": "Test data feeds",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1061,
+      "entry": "Kite → Settings → Test data feeds"
+    },
+    {
+      "id": "kite.settings.mode",
+      "name": "Trading Config",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1062,
+      "entry": "Kite → Settings → Trading Config"
+    },
+    {
+      "id": "kite.settings.manualRules",
+      "name": "Manual Trade",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1064,
+      "entry": "Kite → Settings → Manual Trade"
+    },
+    {
+      "id": "kite.settings.autoRules",
+      "name": "Algo Trade",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1066,
+      "entry": "Kite → Settings → Algo Trade"
+    },
+    {
+      "id": "kite.settings.engine",
+      "name": "SuperTrend",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1068,
+      "entry": "Kite → Settings → SuperTrend"
+    },
+    {
+      "id": "kite.settings.gammaMove",
+      "name": "Gamma Unwind",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1070,
+      "entry": "Kite → Settings → Gamma Unwind"
+    },
+    {
+      "id": "kite.settings.snapback",
+      "name": "Snapback",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1072,
+      "entry": "Kite → Settings → Snapback"
+    },
+    {
+      "id": "kite.settings.emaTrend",
+      "name": "EMA Trend",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1074,
+      "entry": "Kite → Settings → EMA Trend"
+    },
+    {
+      "id": "kite.settings.priceRules",
+      "name": "Price Rules",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1075,
+      "entry": "Kite → Settings → Price Rules"
+    },
+    {
+      "id": "kite.settings.archived",
+      "name": "Archived",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1077,
+      "entry": "Kite → Settings → Archived"
+    },
+    {
+      "id": "kite.settings.markets",
+      "name": "Markets & Tools",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1079,
+      "entry": "Kite → Settings → Markets & Tools"
+    },
+    {
+      "id": "kite.settings.notifications",
+      "name": "Notifications",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1081,
+      "entry": "Kite → Settings → Notifications"
+    },
+    {
+      "id": "kite.settings.push",
+      "name": "Push notifications",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1083,
+      "entry": "Kite → Settings → Push notifications"
+    },
+    {
+      "id": "kite.settings.experience",
+      "name": "Experience",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1084,
+      "entry": "Kite → Settings → Experience"
+    },
+    {
+      "id": "kite.settings.dataLake",
+      "name": "Offline Data",
+      "group": "Kite settings",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/ConnectPane.tsx",
+      "line": 1086,
+      "entry": "Kite → Settings → Offline Data"
+    },
+    {
+      "id": "kite.markets.bids",
+      "name": "Bids",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 69,
+      "entry": "Kite → Markets → Bids"
+    },
+    {
+      "id": "kite.markets.funds",
+      "name": "Funds",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 70,
+      "entry": "Kite → Markets → Funds"
+    },
+    {
+      "id": "kite.markets.mf",
+      "name": "Mutual Funds",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 71,
+      "entry": "Kite → Markets → Mutual Funds"
+    },
+    {
+      "id": "kite.markets.alerts",
+      "name": "Alerts",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 72,
+      "entry": "Kite → Markets → Alerts"
+    },
+    {
+      "id": "kite.markets.backtest",
+      "name": "Backtest",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 73,
+      "entry": "Kite → Markets → Backtest"
+    },
+    {
+      "id": "kite.markets.data",
+      "name": "Data",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 74,
+      "entry": "Kite → Markets → Data"
+    },
+    {
+      "id": "kite.markets.operations",
+      "name": "Operations",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 76,
+      "entry": "Kite → Markets → Operations"
+    },
+    {
+      "id": "kite.markets.price-rules",
+      "name": "Price Rules",
+      "group": "Kite Markets",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/KiteTab.tsx",
+      "line": 77,
+      "entry": "Kite → Markets → Price Rules"
+    },
+    {
+      "id": "kite.signals.supertrend",
+      "name": "SuperTrend",
+      "group": "Kite signal boards",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/board/SignalBoard.tsx",
+      "line": 1146,
+      "entry": "Kite → Signals → SuperTrend"
+    },
+    {
+      "id": "kite.signals.gamma-unwind",
+      "name": "Gamma Unwind",
+      "group": "Kite signal boards",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/board/GammaMoveBoard.tsx",
+      "line": 17,
+      "entry": "Kite → Signals → Gamma Unwind"
+    },
+    {
+      "id": "kite.signals.snapback",
+      "name": "Snapback",
+      "group": "Kite signal boards",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/board/SnapbackBoard.tsx",
+      "line": 3,
+      "entry": "Kite → Signals → Snapback"
+    },
+    {
+      "id": "kite.signals.ema-trend",
+      "name": "EMA Trend",
+      "group": "Kite signal boards",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/board/EmaTrendBoard.tsx",
+      "line": 2,
+      "entry": "Kite → Signals → EMA Trend"
+    },
+    {
+      "id": "kite.instrument.chart",
+      "name": "Instrument chart",
+      "group": "Kite detail views",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/InstrumentPane.tsx",
+      "line": 21,
+      "entry": "Open instrument → Instrument chart"
+    },
+    {
+      "id": "kite.instrument.option-chain",
+      "name": "Option chain",
+      "group": "Kite detail views",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/InstrumentPane.tsx",
+      "line": 21,
+      "entry": "Open instrument → Option chain"
+    },
+    {
+      "id": "kite.instrument.fundamentals",
+      "name": "Fundamentals",
+      "group": "Kite detail views",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/InstrumentPane.tsx",
+      "line": 21,
+      "entry": "Open instrument → Fundamentals"
+    },
+    {
+      "id": "kite.instrument.oi-change",
+      "name": "OI change",
+      "group": "Kite detail views",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/InstrumentPane.tsx",
+      "line": 21,
+      "entry": "Open instrument → OI change"
+    },
+    {
+      "id": "kite.instrument.open-interest",
+      "name": "Open interest",
+      "group": "Kite detail views",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/InstrumentPane.tsx",
+      "line": 21,
+      "entry": "Open instrument → Open interest"
+    },
+    {
+      "id": "kite.signal-detail",
+      "name": "Signal detail / setup chart",
+      "group": "Kite detail views",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/SignalDetailPane.tsx",
+      "line": 322,
+      "entry": "Open a signal"
+    },
+    {
+      "id": "kite.watchlist",
+      "name": "Watchlist",
+      "group": "Kite task panels",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/SterlingWatchList.tsx",
+      "line": 473,
+      "entry": "Kite → Watchlist"
+    },
+    {
+      "id": "kite.order-entry",
+      "name": "Order entry / trading terminal",
+      "group": "Kite task panels",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/OrderWindow.tsx",
+      "line": 14,
+      "entry": "Kite → Order entry / trading terminal"
+    },
+    {
+      "id": "kite.basket",
+      "name": "Order basket",
+      "group": "Kite task panels",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/BasketPane.tsx",
+      "line": 19,
+      "entry": "Kite → Order basket"
+    },
+    {
+      "id": "kite.replay-signals",
+      "name": "Replay signals",
+      "group": "Kite task panels",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/replay/ReplayDock.tsx",
+      "line": 77,
+      "entry": "Kite → Replay signals"
+    },
+    {
+      "id": "kite.replay-trades",
+      "name": "Replay trades",
+      "group": "Kite task panels",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/replay/ReplayDock.tsx",
+      "line": 81,
+      "entry": "Kite → Replay trades"
+    },
+    {
+      "id": "kite.backtest.equity",
+      "name": "Equity curve",
+      "group": "Kite backtest results",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/backtest/UnifiedBacktestPane.tsx",
+      "line": 825,
+      "entry": "Backtest results → Equity curve"
+    },
+    {
+      "id": "kite.backtest.drawdown",
+      "name": "Underwater drawdown",
+      "group": "Kite backtest results",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/backtest/UnifiedBacktestPane.tsx",
+      "line": 826,
+      "entry": "Backtest results → Underwater drawdown"
+    },
+    {
+      "id": "kite.backtest.trades",
+      "name": "Trade ledger",
+      "group": "Kite backtest results",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/backtest/UnifiedBacktestPane.tsx",
+      "line": 827,
+      "entry": "Backtest results → Trade ledger"
+    },
+    {
+      "id": "kite.backtest.monte_carlo",
+      "name": "Monte Carlo",
+      "group": "Kite backtest results",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/backtest/UnifiedBacktestPane.tsx",
+      "line": 828,
+      "entry": "Backtest results → Monte Carlo"
+    },
+    {
+      "id": "admin.people",
+      "name": "User directory",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 20,
+      "entry": "Administration → User directory"
+    },
+    {
+      "id": "admin.requests",
+      "name": "Access requests",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 20,
+      "entry": "Administration → Access requests"
+    },
+    {
+      "id": "admin.brokers",
+      "name": "Central broker connections",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 20,
+      "entry": "Administration → Central broker connections"
+    },
+    {
+      "id": "admin.accounts",
+      "name": "Login accounts",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 20,
+      "entry": "Administration → Login accounts"
+    },
+    {
+      "id": "admin.user.overview",
+      "name": "User overview",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 92,
+      "entry": "Select user → User overview"
+    },
+    {
+      "id": "admin.user.access",
+      "name": "User access & permissions",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 98,
+      "entry": "Select user → User access & permissions"
+    },
+    {
+      "id": "admin.user.brokers",
+      "name": "User broker assignments",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 99,
+      "entry": "Select user → User broker assignments"
+    },
+    {
+      "id": "admin.user.telegram",
+      "name": "User Telegram destinations",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 100,
+      "entry": "Select user → User Telegram destinations"
+    },
+    {
+      "id": "admin.user.activity",
+      "name": "User activity",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/pages/Administration.tsx",
+      "line": 101,
+      "entry": "Select user → User activity"
+    },
+    {
+      "id": "admin.create",
+      "name": "Create user with initial permissions",
+      "group": "Administration",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/src/components/kite/SterlingUsersPanel.tsx",
+      "line": 151,
+      "entry": "Administration → Add user"
+    },
+    {
+      "id": "radio.home",
+      "name": "Radio Home",
+      "group": "Echo radio",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/media/radio-home.js",
+      "line": 60,
+      "entry": "Echo → Radio Home"
+    },
+    {
+      "id": "radio.browse",
+      "name": "Station / category results",
+      "group": "Echo radio",
+      "mobile": true,
+      "desktop": true,
+      "source": "backend/app/media_templates/radio.html",
+      "line": 2285,
+      "entry": "Echo → Station / category results"
+    },
+    {
+      "id": "radio.search",
+      "name": "Radio search",
+      "group": "Echo radio",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/media/spotify-shell.js",
+      "line": 7,
+      "entry": "Echo → Radio search"
+    },
+    {
+      "id": "radio.library",
+      "name": "Radio library",
+      "group": "Echo radio",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/media/spotify-shell.js",
+      "line": 29,
+      "entry": "Echo → Radio library"
+    },
+    {
+      "id": "radio.playing",
+      "name": "Radio Now Playing",
+      "group": "Echo radio",
+      "mobile": true,
+      "desktop": true,
+      "source": "backend/app/media_templates/radio.html",
+      "line": 238,
+      "entry": "Mobile: expanded player / desktop: Now Playing rail"
+    },
+    {
+      "id": "radio.receiver",
+      "name": "Shortwave & AM receiver",
+      "group": "Echo radio",
+      "mobile": true,
+      "desktop": true,
+      "source": "backend/app/media_templates/radio.html",
+      "line": 2747,
+      "entry": "Echo → Shortwave & AM receiver"
+    },
+    {
+      "id": "tv.home",
+      "name": "TV Home",
+      "group": "Space TV",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/tv-mobile/mobile.js",
+      "line": 26,
+      "entry": "Space → TV Home"
+    },
+    {
+      "id": "tv.browse",
+      "name": "Channel / category results",
+      "group": "Space TV",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/tv-mobile/mobile.js",
+      "line": 23,
+      "entry": "Space → Channel / category results"
+    },
+    {
+      "id": "tv.search",
+      "name": "TV search",
+      "group": "Space TV",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/tv-mobile/mobile.js",
+      "line": 24,
+      "entry": "Space → TV search"
+    },
+    {
+      "id": "tv.library",
+      "name": "TV library",
+      "group": "Space TV",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/tv-mobile/mobile.js",
+      "line": 30,
+      "entry": "Space → TV library"
+    },
+    {
+      "id": "tv.playing",
+      "name": "TV Now Playing",
+      "group": "Space TV",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/tv-mobile/mobile.js",
+      "line": 35,
+      "entry": "Mobile: expanded player / desktop: watch/player surface"
+    },
+    {
+      "id": "tv.multiview",
+      "name": "Four-channel multiview",
+      "group": "Space TV",
+      "mobile": true,
+      "desktop": true,
+      "source": "frontend/tv-mobile/mobile.js",
+      "line": 189,
+      "entry": "Space → Four-channel multiview"
+    }
+  ]
+}
