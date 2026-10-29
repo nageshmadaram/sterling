@@ -804,3 +804,51 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 
 /* Frontend-only fallback: older backend HTML may still create this obsolete loader. */
 #tm-pull-refresh { display:none!important; }
+
+
+/* Delist stays in About by default. Settings optionally adds a 44px shortcut
+   immediately beside Queue on both mobile players. Hidden must override the
+   shared display:inline-grid!important rule and the older template CSS. */
+#tv-now-playing [data-queue-delist][hidden],
+#mobile-player-sheet [data-queue-delist][hidden],
+#mobile-player-sheet .media-about [data-about-delist][hidden]{display:none!important;}
+#tv-now-playing .tm-now-footer .media-queue-delist,
+#mobile-player-sheet .radio-np-actions .media-queue-delist{
+  display:inline-grid!important;place-items:center;
+  width:44px!important;height:44px!important;min-width:44px!important;
+  padding:0!important;border:0!important;background:transparent!important;
+  color:inherit!important;font-size:25px!important;line-height:1;
+}
+#tv-now-playing .tm-now-footer .media-queue-delist[hidden],
+#mobile-player-sheet .radio-np-actions .media-queue-delist[hidden]{display:none!important;}
+#mobile-player-sheet .media-about header .media-about-delist{
+  display:inline-grid!important;place-items:center;min-width:44px;min-height:44px;
+  padding:0!important;border:1px solid #ffffff32!important;border-radius:11px!important;
+  background:#ffffff12!important;color:inherit!important;font-size:24px!important;
+}
+#mobile-player-sheet .media-about header .media-about-delist[hidden]{display:none!important;}
+#mobile-player-sheet .media-about .media-about-delist[aria-pressed=true],
+.media-queue-delist[aria-pressed=true]{color:#1ed760!important;}
+#mobile-player-sheet .media-about .media-about-feedback{
+  margin-top:8px;font-size:12px;line-height:1.4;color:#dae9dd;
+}
+#mobile-player-sheet .media-about .media-about-feedback:empty{display:none;}
+.mx-preference-toggle{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  cursor:pointer;padding:12px 14px;border-radius:12px;background:#ffffff0d;
+}
+.mx-preference-toggle>span{display:flex;flex-direction:column;gap:4px;min-width:0;}
+.mx-preference-toggle strong{font-size:14px;font-weight:650;color:#fff;}
+.mx-preference-toggle small{font-size:12px;line-height:1.4;color:#b3b3b3;}
+.mx-preference-toggle input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;position:relative;flex:none;
+  width:46px;height:28px;margin:0;border:1px solid #ffffff5c;border-radius:30px;
+  background:#454b48;cursor:pointer;touch-action:manipulation;
+}
+.mx-preference-toggle input[type=checkbox]::before{
+  content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;
+  border-radius:50%;background:white;transition:transform .15s;
+}
+.mx-preference-toggle input[type=checkbox]:checked{background:#1ed760;border-color:#1ed760;}
+.mx-preference-toggle input[type=checkbox]:checked::before{transform:translateX(18px);}
+.mx-preference-toggle input[type=checkbox]:focus-visible{outline:2px solid #fff;outline-offset:3px;}

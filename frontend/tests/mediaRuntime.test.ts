@@ -402,3 +402,42 @@ it('Music Mixes chips open categorized stations and safe YouTube links across al
  expect(w.document.documentElement.dataset.radioCategory).toBe('all');
  expect(errors).toEqual([]);
 });
+
+
+describe('Delist beside Queue defaults to the About section in both players',()=>{
+  for(const kind of ['tv','radio'] as const){
+    it(`${kind}: keeps About as default and honors the Player controls switch`,async()=>{
+      const {w,errors}=boot(kind);
+      const about=w.document.querySelector(kind==='tv'
+        ?'#tv-now-playing .media-about [data-about-delist]'
+        :'#mobile-player-sheet .media-about [data-about-delist]') as HTMLButtonElement|null;
+      const queue=w.document.querySelector(kind==='tv'
+        ?'#tv-now-playing .tm-now-footer [data-queue-delist]'
+        :'#mobile-player-sheet .radio-np-actions [data-queue-delist]') as HTMLButtonElement|null;
+      const queueOriginal=w.document.querySelector(kind==='tv'
+        ?'#tv-now-playing [data-tm-action="queue"]'
+        :'#mobile-player-sheet #sheet-queue');
+      const input=w.document.querySelector('.mx-dialog [data-mx-delist-queue]') as HTMLInputElement|null;
+      expect(about).not.toBeNull();
+      expect(queue).not.toBeNull();
+      expect(queueOriginal).not.toBeNull();
+      expect(queue?.nextElementSibling).toBe(queueOriginal);
+      expect(input).not.toBeNull();
+      expect(input?.getAttribute('role')).toBe('switch');
+      expect(queue?.hidden).toBe(true);
+      // Show the optional shortcut without removing About or hijacking Queue.
+      input!.checked=true;
+      input!.dispatchEvent(new w.Event('change',{bubbles:true}));
+      expect(queue?.hidden).toBe(Boolean(about?.hidden));
+      expect(about?.isConnected).toBe(true);
+      expect(queueOriginal?.isConnected).toBe(true);
+      expect(queue?.getAttribute('aria-label')).toBe(about?.getAttribute('aria-label'));
+      // Hiding the optional shortcut leaves the About action intact.
+      input!.checked=false;
+      input!.dispatchEvent(new w.Event('change',{bubbles:true}));
+      expect(queue?.hidden).toBe(true);
+      expect(about?.isConnected).toBe(true);
+      expect(errors).toEqual([]);
+    });
+  }
+});
