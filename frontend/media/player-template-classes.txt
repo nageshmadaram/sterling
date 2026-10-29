@@ -81,7 +81,6 @@
 #000000;
 #0003;
 #0004;
-#0004;font-size:12px;transition:transform
 #0005!important;
 #0005;
 #0006!important;}
@@ -306,6 +305,7 @@
 #tv-now-playing
 #tv-now-playing,
 #tv-rows-holder
+#tv-scroll-strip
 #tv-tools-reveal
 #tv-tools-reveal,
 #tv-tools-reveal,.tm-host-header
@@ -573,7 +573,6 @@ ${v}
 &&!Array.isArray(value)){
 &&!expanded)setExpanded(true);
 &&!expanded;
-&&!pipDismissed&&!video.paused&&video.readyState
 &&!radioSearchQuery.trim()&&!Object.values(f).some(v=
 &&!radioSearchQuery.trim())setHeadings(radioFilterTitle());
 &&!searchInputEl.value.trim());
@@ -1149,7 +1148,6 @@ ${v}
 ))renderSheetMore();
 ))return
 ))return;
-))return;startY=e.touches[0].clientY;startX=e.touches[0].clientX;},{passive:true});
 ))sheetNav=tvNav?.push(()=
 ))sheetReturnFocus=document.activeElement;
 ))togglePlayPause();else
@@ -1184,7 +1182,6 @@ ${v}
 ),rootMargin:
 ),seen=new
 ),sources:ch=
-),surface=document.getElementById(
 ),te=document.getElementById(prefix+
 ),tokens:hay.split(/[^\p{L}\p{N}]+/gu).filter(Boolean)};
 ).
@@ -1201,8 +1198,7 @@ ${v}
 ).className
 ).className=
 ).close();
-).dataset.visible=String(document.getElementById(
-).dataset.visible=String(sheet.querySelector(
+).dataset.visible=
 ).find(ch=
 ).focus();
 ).focus();}
@@ -1217,7 +1213,6 @@ ${v}
 ).forEach(main=
 ).forEach(mini=
 ).forEach(tile=
-).getBoundingClientRect().bottom
 ).getBoundingClientRect().height};handle.setPointerCapture(e.pointerId);});
 ).hidden)return;
 ).hidden=false;document.getElementById(
@@ -1331,7 +1326,6 @@ ${v}
 );clearTimeout(mobileHudFadeTimer);mobileHudFadeTimer=setTimeout(()=
 );collections.id=
 );const
-);controls.className=
 );document.getElementById(
 );document.querySelectorAll(
 );dot.style.left=
@@ -1369,9 +1363,6 @@ ${v}
 );if(up&&rnpQueueKey!==key){rnpQueueKey=key;up.innerHTML=next.map(ch=
 );if(window.parent!==window)window.parent.postMessage({type:
 );image.src=getStationIdentityThumbnail(station);image.alt=
-);indicator.id=
-);indicator.setAttribute(
-);indicator.textContent=
 );input.addEventListener(
 );input.id=
 );let
@@ -1409,7 +1400,6 @@ ${v}
 );showToast?.(
 );slider.addEventListener(
 );span.textContent=i===n?
-);surface.append(controls);
 );syncPlayPauseIcons(true);window.dispatchEvent(new
 );ticks.prepend(dots);}
 );title.textContent=label;button.append(title);if(station){const
@@ -1599,7 +1589,6 @@ ${v}
 ,AKASHVANI_NATIONAL],[
 ,Boolean(query.trim()));
 ,Boolean(searchInputEl.value.trim()));
-,Boolean(value));
 ,ELITE_GLOBAL_STATIONS[0]],[
 ,JSON.stringify(favorites));}catch(_){}if(typeof
 ,JSON.stringify(favorites));}catch(_){}}
@@ -1707,7 +1696,6 @@ ${v}
 ,on);
 ,on);b.classList.toggle(
 ,on);if(on)b.setAttribute(
-,onScroll);
 ,open);
 ,openDelisted:()=
 ,openExtras:()=
@@ -1737,7 +1725,6 @@ ${v}
 ,recent,recentHistory.length?
 ,recommendations,
 ,relatedPool=[],relatedShown=0,nextKey=
-,reset);
 ,resumeTvPlayback);navigator.mediaSession.setActionHandler(
 ,revealControls);
 ,revealControls,{passive:true});
@@ -1747,6 +1734,7 @@ ${v}
 ,saved?
 ,schedule);
 ,selected);if(selected)b.setAttribute(
+,setScrollPip);
 ,size:
 ,spotify:
 ,storageKey:
@@ -1885,7 +1873,6 @@ ${v}
 ...subStyleConfig,
 .12
 .12s
-.15s;pointer-events:none;}
 .16s
 .2s,opacity
 .2s,padding
@@ -1942,7 +1929,6 @@ ${v}
 .radio-mobile-art{width:min(82vw,350px)!important;height:min(82vw,350px)!important;max-height:45dvh!important;aspect-ratio:1;flex-shrink:1!important;margin-bottom:14px!important;}
 .radio-np-controls
 .radio-np-copy{grid-column:2;grid-row:3;margin-top:4px;padding-right:calc(16px
-.radio-np-feature
 .radio-np-feature{display:contents;}
 .radio-np-feature{margin-top:0!important;margin-bottom:0!important;padding-top:12px!important;padding-bottom:12px!important;}
 .radio-np-head
@@ -2031,6 +2017,7 @@ ${v}
 .tm-now-show-more[hidden]
 .tm-now-spacer
 .tm-pip-controls
+.tm-pip-controls{display:none!important;}
 .tm-pip-controls{position:absolute;inset:0
 .tm-queue-current
 .tm-quick
@@ -2140,7 +2127,6 @@ ${v}
 0%
 0%,
 0%,#1f352c
-0&&e.cancelable)e.preventDefault();},{passive:false});
 0&&performance.now()-(shellCategoryCache.at||0)
 0&&radioGridRows.every((station,index)=
 0&&saved.volume
@@ -2261,7 +2247,6 @@ ${v}
 0v-.1a1.7
 0v-1.5H6V14h3.5z
 0v.1a1.7
-0||e.touches.length!==1||e.target.closest(
 0})
 1
 1)
@@ -2493,12 +2478,10 @@ ${v}
 15h16.8M12
 15l3
 15l6-6
-15px
 15px;
 15px;gap:12px;
 16
 16);
-16){pull=0;return;}if(Math.abs(e.touches[0].clientX-startX)
 16,
 16.
 16.01H3V4.98h18v14.03z
@@ -2515,7 +2498,6 @@ ${v}
 16px!important;
 16px);bottom:calc(var(--mobile-nav)
 16px;
-16px;border-radius:24px;background:#fff;color:#111;box-shadow:0
 16v-2h8v-2h-8v-2h-2v6h2zM7
 17
 17.
@@ -3181,11 +3163,10 @@ ${v}
 ;chip.id=prefix+suffix;chip.className=sw.className;chip.textContent=label;chip.hidden=true;
 ;clearTimeout(radioRefreshTimer);
 ;const
-;controls.innerHTML=action(
 ;create.querySelector(
 ;display:block;width:100%;height:2px;background:#ffffffbd;
 ;display:inline-block;width:6px;height:6px;border-radius:50%;background:#1ed760;margin-right:5px;
-;document.body.append(indicator);
+;document.body.style.setProperty(
 ;document.getElementById(
 ;dots.setAttribute(
 ;empty.setAttribute(
@@ -3195,11 +3176,7 @@ ${v}
 ;heading.textContent=next===
 ;if(currentTheme===
 ;if(more.dataset.glyph!==glyph){more.querySelector(
-;if(pull
 ;image.dataset.radioStation=station.id;button.append(image);}button.addEventListener(
-;indicator.setAttribute(
-;indicator.style.transform=
-;indicator.textContent=pull
 ;input.placeholder=
 ;input.setAttribute(
 ;input.type=
@@ -3233,14 +3210,12 @@ ${v}
 ;schedule();}
 ;sheet.setAttribute(
 ;sync();document.getElementById(
-;try{Object.keys(sourceChannelCache).forEach(key=
 ;width:9px;height:9px;background:white;border-radius:50%;position:absolute;right:0;top:-2.5px;
 ;}
 ;}).join(
 ;});
 ;})});
 ;},
-;};
 ;}};
 =
 =0)ranked.splice(index,0,{ch,score});else
@@ -3251,11 +3226,9 @@ ${v}
 =1;
 =1;i--){const
 =2
-=2&&travelled&&hidden));
 =200)applySearch(data.value);
 =200){searchInputEl.value=saved.query;document.getElementById(
 =2048
-=24;
 =3&&catalogLanguage===
 =3)out.push([score,ch.pop||0,ch]);}
 =3)rows.push({id:
@@ -3267,8 +3240,6 @@ ${v}
 =500000&&new
 =500000)
 =600){cache[key]={url:cover,at:Date.now()};appConfig.stationArtworkCache=Object.fromEntries(Object.entries(cache).sort((a,b)=
-=72;reset();if(!ready||refreshing)return;refreshing=true;indicator.textContent=
-=72?
 =80)catalogCategory=saved.category;
 =90?72:95;sheet.style.setProperty(
 ===
@@ -3589,11 +3560,11 @@ Coding
 Coimbatore
 Collapsed
 Collapsible
-Collapsing
 Color
 Coltrane
 Comedy
 Compact
+Compatibility:
 Comprehensive
 Compute
 Concerts
@@ -3652,9 +3623,11 @@ Deep
 Default
 Default)
 Defaults
+Defensive
 Defer
 Delhi
 Deliberate
+Deliberately
 Delisted
 Delta
 Desk
@@ -3665,9 +3638,9 @@ Devi
 Devotional
 Devotional)
 Direct
+Disable
 Discourse
 Discovery
-Dismiss
 Display
 Distinct
 Do
@@ -3746,6 +3719,7 @@ Expandable
 Expands
 Expedition
 Experience
+Explicit
 Explore
 Exterior
 External
@@ -3774,6 +3748,7 @@ Featured
 Feed
 Feedback
 Feeds
+Fetch
 FileReader();
 Fill
 Filter
@@ -3841,6 +3816,7 @@ HOME_COLORS=[
 HOVER
 HSL-
 HTML
+HTML.
 HTMLImageElement)||img.dataset.radioFallbackApplied===
 HTTP
 HUD
@@ -4107,9 +4083,7 @@ Math.imul(h,
 Math.max(0,
 Math.max(0,Math.min(1,Number(val)||0));
 Math.max(1.33,
-Math.max(100,Math.min(240,main.clientHeight*.22));
 Math.max(16,
-Math.max(24,Math.abs(dy))){reset();return;}pull=Math.min(110,Math.max(0,dy*.55));indicator.style.transform=
 Math.max(240,
 Math.max(36,
 Math.max(5,
@@ -4134,7 +4108,6 @@ Math.round(band.min+(band.max-band.min)*i/n));ruler.replaceChildren(...labels.ma
 Math.sign(direction)
 Maximizer
 Mbps
-Measure
 MediaMetadata({
 MediaSource
 Medium
@@ -4283,9 +4256,11 @@ Pause
 Persist
 Photos!)
 PiP
+PiP,
 PiP.
 Picking
 Picture
+Picture-in-Picture
 Pill
 Pills
 Pin
@@ -4342,7 +4317,6 @@ Promise.resolve(updateActivePlayerSongArtwork(activeStream)).catch(()=
 Promise.resolve(video.play());
 Public
 Puducherry
-Pull
 Punjabi
 Punk
 QUAD
@@ -4388,6 +4362,7 @@ Raagas
 Radio
 Radio)
 Radio-specific
+Radio.
 Radio;
 Raga
 Rahman
@@ -4430,7 +4405,6 @@ Resume
 Retro
 Retry
 Return
-Returning
 Reused
 Reveal
 Rhapsody
@@ -4457,6 +4431,7 @@ SEARCH
 SEARCH_BATCH_SIZE
 SEARCH_BATCH_SIZE).map(ch
 SEARCH_BATCH_SIZE);
+SECOND
 SECTION:
 SELECT
 SEPARATE
@@ -4706,7 +4681,6 @@ TV9
 TV:
 TV_CATEGORIES){const
 TV_CATEGORIES=[
-TV…
 Tab
 Tabla
 Tabs
@@ -4731,6 +4705,7 @@ The
 Theatre
 Theme
 Theme-Aware
+These
 Third
 This
 Thriller
@@ -4759,6 +4734,7 @@ Tuning
 Turn
 Typing
 UI
+UI.
 UP
 UPDATER
 UPGRADED
@@ -4942,7 +4918,6 @@ Zoom
 ]){const
 ]*)
 ],
-],#video-surface-card
 ],:is(.theme-youtube,.theme-netflix)
 ],[
 ],akashvani:[
@@ -5040,12 +5015,12 @@ across
 action
 action(name,label,glyph,
 actionable
+actions
 actions,
 activateIndianSection()
 activateIndianSection();
 activateRadio(active){
 activateTv(active){
-activates
 active
 active)
 active,
@@ -5190,10 +5165,8 @@ amrita
 an
 ananda
 anchor
-anchor,
 anchor.category
 anchor=cat===
-anchor=document.getElementById(
 anchorCat
 anchorTags
 and
@@ -5346,6 +5319,7 @@ artworkLookupInFlight=true;
 artworkObserver=typeof
 artworkObserver?.observe(img));
 as
+as=
 asharq
 asia
 asianet
@@ -5354,6 +5328,7 @@ ask
 asmita
 aspect-ratio:
 aspect-ratio:1!important;border-radius:4px!important;border:0!important;
+aspect-ratio:16/9!important;
 aspect-ratio:16/9!important;object-fit:contain!important;
 aspect-square
 aspect-video
@@ -5362,7 +5337,6 @@ assamese
 async
 asynchronous
 at
-atTop=main.scrollTop
 attach
 attempt
 attempt.abort();
@@ -5464,6 +5438,7 @@ backdrop-blur-xl
 backdrop-blur-xs
 backdrop-filter:
 backdrop.classList.toggle(
+backend
 background
 background-color:
 background-image:
@@ -5542,6 +5517,7 @@ become
 becomes
 before
 beforeend
+behavior.
 behavior:
 being
 bell:
@@ -5656,6 +5632,7 @@ body.theme-netflix
 body.theme-spotify
 body.theme-spotify,body:is(.theme-youtube,.theme-netflix)
 body.theme-youtube
+body.tm-scroll-pip
 body:is(.theme-spotify,:is(.theme-youtube,.theme-netflix))
 body:is(.theme-youtube,.theme-netflix)
 body[data-tv-backdrop=
@@ -5708,6 +5685,7 @@ border-emerald-500/30
 border-l-0
 border-r
 border-radius:
+border-radius:0!important;
 border-radius:0!important;border:0!important;
 border-radius:0;contain-intrinsic-size:280px;
 border-radius:20px;
@@ -5747,13 +5725,12 @@ bottom-[72px]
 bottom:
 bottom:calc(var(--mobile-nav)
 bottom;
-bottom=anchor?.getBoundingClientRect().bottom??0;
 bound
-bounding
 box
 box-shadow
 box-shadow:
 box-shadow:0
+box-shadow:none!important;
 box-sizing:
 box-sizing:border-box;width:100%;max-width:100%;
 box.appendChild(frag);
@@ -5780,6 +5757,7 @@ browse.classList.add(
 browse=document.createElement(
 browse=document.getElementById(
 browser
+browser/host
 browser/workspace
 browsers
 browsers.
@@ -5800,6 +5778,7 @@ buffer
 bufferSec,
 bufferSec=smallScreen
 buffering
+build.
 buildRadioHome(){
 buildSectionRows(cat){
 buildTvRows(pool){
@@ -6017,7 +5996,6 @@ category,
 category-chips
 category:
 categoryTiles=categories.map(category=
-cause
 cbs
 cc-active-line
 cc-subtitle-overlay
@@ -6311,6 +6289,7 @@ commitSwTune(slider.value));
 commitSwTune(this.value);
 commitSwTune(val)
 common
+compact
 compactHay.includes(compactQuery));
 compactHay=fields.compactHay;
 compactQuery
@@ -6353,6 +6332,7 @@ control
 control.
 control.getAttribute(
 control.parentElement;
+controlled
 controller.abort(),10000);
 controller.abort(),4500);
 controller=new
@@ -6361,7 +6341,6 @@ controls,
 controls.
 controls.forEach(control=
 controls=[...(root.matches?.(
-controls=document.createElement(
 copied
 copyStreamShareLink()
 copyStreamShareLink();break;
@@ -6388,6 +6367,7 @@ covers
 create:()=
 create:openRadioSources,createLabel:
 create=nav.querySelector(
+created
 creation
 cricket
 critical
@@ -6513,7 +6493,9 @@ deleted.
 delist:
 delistedTitle:
 depend
+dependencies
 depends
+deployments
 desktop
 details
 detectChannelLanguage(c.name,
@@ -6522,7 +6504,6 @@ detectChannelLanguage(name,
 detectChannelLanguage(src.name,
 detectedLang
 detectedLang,
-detector.
 device
 devices.
 devotional
@@ -6541,7 +6522,6 @@ different
 digvijaya
 dimensions;
 direct=terms.every(term=
-direction
 directory
 disabled
 disabled:
@@ -6718,7 +6698,6 @@ dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
 dy
 dy))
 dy365
-dy=e.touches[0].clientY-startY;if(dy
 dynamic-category-pills-row
 dynamicCatCounts
 dynamicCatCounts[a]);
@@ -6752,9 +6731,7 @@ ease-in-out;
 ease-out;}
 ease;
 edge
-edge+(wasFloating?64:16);
 edge;
-edge=main.getBoundingClientRect().top;
 edit
 edit-source-id
 editId
@@ -6823,6 +6800,7 @@ enterpictureinpicture
 enterr10
 entertainment
 entire
+entirely
 entity:
 entries){if(!entry.isIntersecting)continue;const
 entry
@@ -7256,6 +7234,7 @@ from,
 from-black/80
 from-black/90
 from-black/95
+frontend-only
 frozen.
 fuji
 full
@@ -7496,6 +7475,7 @@ handleVideoDoubleClick(event)
 handleVideoSurfaceTap(e)
 handleVideoSurfaceTap(event)
 handledKeys:[
+handler
 handler).
 handler.
 handset
@@ -7529,7 +7509,6 @@ headerCard.innerHTML
 headerIndBtn
 headerIndBtn.classList.add(
 headerIndBtn.classList.remove(
-headers
 heading=document.createElement(
 health
 heart
@@ -7541,6 +7520,7 @@ height:100dvh!important;max-height:100dvh!important;aspect-ratio:auto!important;
 height:100dvh;max-height:100dvh;
 height:48px;
 height:4px;border-radius:8px;background:#ffffff40;position:relative;
+height:auto!important;
 height:auto!important;max-height:none!important;
 height:clamp(48px,9dvh,68px);min-width:48px;}
 height=
@@ -7552,7 +7532,6 @@ hidden
 hidden,
 hidden.
 hidden;
-hidden=anchor&&bottom
 hide
 hide;
 hideScrubHover()
@@ -7882,8 +7861,7 @@ if(!isPlaying&&!pendingBootStation)
 if(!j.songs?.[0]?.artist
 if(!key||stationArtworkPending.has(key)||Date.now()-(stationArtworkChecked.get(key)||0)
 if(!languageSection)for(const
-if(!main||!surface)return;
-if(!mobile.matches)return;
+if(!main)return;
 if(!navigator.clipboard?.writeText)throw
 if(!now.hidden)window.SterlingStreamHealth?.refreshProgrammeGuide();
 if(!on)return;
@@ -7921,13 +7899,11 @@ if(!start||!e.changedTouches.length)return;
 if(!station
 if(!station)return;
 if(!streamObj
-if(!surface||!wrap)return;
 if(!tvActivated){tvActivated=true;playStream(getStartupChannelObject(),0);setTimeout(()=
 if(!tvHostActive)return;
 if(!tvRows){const
 if(!validUrl||generation!==playbackRevision||!activeStream||activeStream.id!==streamObj.id||!isPlaying)return;
 if(!value&&nowNav){if(!tvNav?.isRestoring())tvNav?.drop(nowNav);nowNav=null;}
-if(!value)wrap.style.minHeight=
 if(!value){now.scrollTop=0;document.body.style.setProperty(
 if(!values||typeof
 if(!value||typeof
@@ -7942,7 +7918,6 @@ if(Array.isArray(data.sources)){appConfig.catalogSources=window.SterlingRadioCat
 if(Array.isArray(fallback))return
 if(Array.isArray(parsed)&&parsed.length
 if(BAND_CATEGORIES.includes(cat))return
-if(Boolean(value)===wasFloating)return;
 if(Date.now()
 if(Date.now()-(stationArtworkChecked.get(key)||0)
 if(Math.abs(a.length-b.length)
@@ -7962,7 +7937,6 @@ if(activeStream?.freqKhz){openMobileTuner();return;}
 if(anchor.band&&ch.band===anchor.band)score+=6;if(anchor.category&&ch.category===anchor.category&&anchor.category!==
 if(appConfig.activeCategory===
 if(artworkCache.has(ch.url))return
-if(atTop){setScrollPip(false);return;}
 if(audio.paused)
 if(b.length
 if(btn){btn.classList.toggle(
@@ -8095,9 +8069,9 @@ if(saved.background===
 if(savedStation){activeStream=savedStation;syncPlayerUI(getStationIdentityThumbnail(savedStation));}
 if(score
 if(scored.length
-if(scrollFramePending)return;
 if(searchInputEl.value.trim())clearSelectionSearch();
 if(sheet.classList.contains(
+if(sheet.scrollTop+sheet.clientHeight
 if(sheetArt)window.SterlingSpotifyShell.bindTint(sheetArt,[[document.getElementById(
 if(sheetMute)sheetMute.innerHTML=audio.muted?
 if(shell.querySelector(
@@ -8113,6 +8087,7 @@ if(start+radioQueueCount
 if(station.artwork===img.src)delete
 if(stationArtworkChecked.size
 if(stationArtworkQueue.length)setTimeout(pumpStationArtworkQueue,120);
+if(strip)strip.dataset.visible=
 if(surface){
 if(target
 if(te&&!document.getElementById(prefix+
@@ -8131,7 +8106,6 @@ if(unchanged){updateCatalogLoadMoreUI();return;}
 if(url.protocol===
 if(value
 if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=
-if(value)wrap.style.minHeight=surface.offsetHeight+
 if(value){returnFocus=document.activeElement;now.querySelector(
 if(video.classList.contains(
 if(video.paused
@@ -8142,6 +8116,7 @@ if(video.webkitSupportsPresentationMode?.(
 if(view===
 if(window.parent!==window)window.parent.postMessage({type:
 if(window.top
+if(wrap)wrap.style.minHeight=
 iframe
 iframes.
 ilaiyaraaja
@@ -8173,7 +8148,6 @@ import
 importData:data=
 in
 in,
-in-flow
 in-pane
 indPool
 indPool.filter(c
@@ -8196,7 +8170,6 @@ indian-regional-Subbar
 indianLangsToSync
 indianLangsToSync)
 indian_hub
-indicator=document.createElement(
 indie
 inert
 infinite
@@ -8223,7 +8196,6 @@ innerHeight*.25)closeSheet();drag=null;}));
 innerHeight,hosted=false,hydrated=window.parent===window,lastState=
 innerHeight;renderHome();}
 input
-input,select,textarea,[role=
 input.
 input.addEventListener(
 input.parentElement.append(list);
@@ -8240,6 +8212,7 @@ inset-0
 inset-x-0
 inset-x-1
 inset-x-3
+inset:auto!important;
 inside
 installPlaybackContinuity()
 installPlaybackContinuity();
@@ -8258,6 +8231,7 @@ interfaces.
 interpolated
 interrupted
 into
+introduce
 invalidates
 iptv-sources-list
 iptvSources
@@ -8514,7 +8488,6 @@ lasts
 later
 laugh
 launching
-layer
 layout
 layout.
 layout:
@@ -8540,6 +8513,7 @@ left:auto;width:calc(50%
 left:clamp(12px,4vw,24px);right:clamp(12px,4vw,24px);
 leftCol
 leftCol.classList.toggle(
+legacy
 let
 letter
 letter-spacing:
@@ -8722,7 +8696,6 @@ maiboli
 main
 main,#ytmusic-app
 main-scroll
-main.addEventListener(
 main.scrollTo({top:0,behavior:
 main.sp-canvas-bg
 main=document.getElementById(
@@ -8811,6 +8784,7 @@ max-h-[calc(100dvh-160px)]
 max-height:
 max-height:100dvh!important;aspect-ratio:auto!important;
 max-height:100dvh;overflow-x:hidden;overflow-y:auto;
+max-height:36dvh!important;
 max-height:40dvh!important;aspect-ratio:16/9!important;border:0;border-radius:8px!important;box-shadow:0
 max-height:calc(100dvh
 max-height:none!important;aspect-ratio:16/9!important;border-radius:0!important;border:0;box-shadow:none!important;
@@ -8907,6 +8881,7 @@ minDiff)
 minDiff,
 mind
 mini
+mini-player
 mini.addEventListener(
 mini.innerHTML=
 mini.querySelector(
@@ -8936,6 +8911,7 @@ mobile-unmute-pill
 mobile-upnext-chevron
 mobile-upnext-toggle
 mobile-web-app-capable
+mobile.
 mobile.addEventListener(
 mobile.matches
 mobileHudFadeTimer
@@ -9112,6 +9088,7 @@ norm(item.trackName)===wantedTitle
 norm(item?.name)===title
 norm=value=
 normal
+normal.
 normalizeChannelCategory(
 normalizeChannelCategory(rawGroup
 normalizeChannelCategory(rawGroup,
@@ -9128,7 +9105,6 @@ nothing.
 now
 now-playing
 now.addEventListener(
-now.getBoundingClientRect().top+62);document.body.style.setProperty(
 now.has(station.streamUrl)),have=new
 now.hidden=!(enabled&&expanded&&currentTheme===
 now.hidden=true;
@@ -9154,13 +9130,13 @@ object-cover
 object-fit:
 observeArtwork(document);
 observeArtwork=root=
+obsolete
 odia
 of
 off
 off,
 off-screen
 off.
-offscreen.
 offset=
 offset=0;
 offset=radioGridRendered,next=catalogItems.slice(offset,60);spCards.insertAdjacentHTML(
@@ -9169,6 +9145,7 @@ offsetSec
 ok
 old
 old=current[index];if(old&&old.outerHTML===node.outerHTML)return;if(old)old.replaceWith(node);else
+older
 oldies
 omitted
 omnicast_v11_config
@@ -9183,7 +9160,6 @@ on=tvRowsMode()&&Boolean(window.SterlingRadioHome);document.body.classList.toggl
 onFilter:(filters,fromHome)=
 onFirstUserGesture()
 onFirstUserGesture,
-onScroll=()=
 onSearchInput(this.value,
 onSearchInput(val,
 onSearchInput(value);
@@ -9301,7 +9277,6 @@ originalRender(...args);
 originalRender=renderViewport;renderViewport=function(...args){
 originalTheme=switchTheme;switchTheme=function(...args){originalTheme(...args);schedule();};
 oscar
-oscillation.
 others
 otherwise
 otv
@@ -9331,6 +9306,7 @@ overlay.remove();
 overlay:
 overrideArt;
 overrideUrl
+overrides
 overscroll-behavior-y:
 own
 owns
@@ -9382,6 +9358,7 @@ page.
 page;
 pagehide
 pages
+paging
 paint;
 painted
 paints
@@ -9416,6 +9393,7 @@ parsed;
 parsed===
 parsed=raw?JSON.parse(raw):null;
 parsed=readTvStoredJson(
+parser-blocking
 parts
 parts.length?
 parts=[f.tag&&cap(f.tag),f.language&&cap(f.language),f.country].filter(Boolean);
@@ -9694,6 +9672,7 @@ position:fixed;display:flex;align-items:center;gap:10px;bottom:calc(var(--mobile
 position:fixed;inset:0;z-index:125;background:#0009;align-items:flex-end;
 position:fixed;inset:0;z-index:90;background:linear-gradient(160deg,#3c6254
 position:fixed;left:-10px;top:-10px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;z-index:-1;
+position:relative!important;
 position:relative;
 position:relative;overflow:hidden;text-align:left;height:108px;border-radius:8px;padding:14px;background:#b92e67;
 position:relative;padding:10px
@@ -9726,6 +9705,7 @@ prefix
 prefix-first,
 prefix.concat(other,fallback).slice(0,limit);
 prefix=[],other=[],fallback=[];
+preload
 preload=
 preserveGrid=radioGridView===viewKey&&radioGridRows.length
 preserves
@@ -9747,6 +9727,7 @@ presets=window.SterlingRadioPresets;if(!presets||(appConfig.catalogSourcesVersio
 presets[preset]
 prev
 prev:
+prevented
 preview
 preview-thumb-box
 previewSwDial(Math.max(band.min,Math.min(band.max,start)));
@@ -9769,6 +9750,7 @@ programming
 promise
 prompt
 properties
+protect
 proximity;scroll-padding-inline:16px;scrollbar-width:none;
 proxy
 pt-0
@@ -9797,6 +9779,8 @@ publishSuggestions(query,
 publishSuggestions(searchInputEl.value));
 published
 pudhari
+pull-down
+pull-refresh
 pumpStationArtworkQueue(){
 punjab
 punjabi
@@ -10059,7 +10043,6 @@ reader.onload
 reader.readAsText(file);
 reading
 ready
-ready=pull
 readyRequests=0;
 readyRetry
 readyRetry;
@@ -10085,6 +10068,7 @@ recentsList[0]
 recognition
 recommendations,
 recommendations=ranked.map(item=
+recommended
 reconstructing
 record
 record.addedNodes.forEach(node=
@@ -10145,6 +10129,7 @@ reliability
 reliable
 religious
 reload
+remain
 remaining
 remaining)
 remaining);
@@ -10259,7 +10244,6 @@ res.text();
 res=await
 reserve
 reset
-reset=()=
 resetHomeView()
 resetHomeView();
 resetIdleCursorTimer()
@@ -10294,7 +10278,6 @@ restoreTvPlace(place){
 restoreUi()
 restoreUi();schedule();return;
 restored
-restores
 restoring
 result
 results
@@ -10376,7 +10359,7 @@ rnp-more
 rnp-row
 rnp-show-more
 rnpFor=
-rnpPool.length)appendSheetMore();},{passive:true});
+rnpPool.length)appendSheetMore();
 rnpRow(ch,
 rnpRow=(ch,attr)=
 rock
@@ -10576,6 +10559,7 @@ screen.orientation?.lock?.(
 screen.orientation?.unlock?.();
 screen:
 script
+scripts.
 scroll
 scroll-behavior:auto!important;transition:none!important;animation:none!important;
 scroll-mini-dock
@@ -10584,10 +10568,8 @@ scroll-smooth
 scroll-snap-align:
 scroll-snap-type:
 scroll-top
-scrollFramePending=false;
-scrollFramePending=true;
+scroll-triggered
 scrollMiniDismissed
-scrollTop
 scrollable
 scrollbar-width:
 scrollbars
@@ -10738,9 +10720,8 @@ setPlaylistFilterMode(
 setPlaylistFilterMode(mode)
 setRightRailFilter(
 setRightRailFilter(mode)
-setScrollPip(Boolean(mobile.matches&&!expanded&&currentTheme!==
-setScrollPip(false));
-setScrollPip(value)
+setScrollPip()
+setScrollPip();
 setSidebarFilter(
 setSidebarFilter(filter)
 setStartupChannel(activeChannel);
@@ -10763,6 +10744,7 @@ setVolumeLevel(this.value)
 setVolumeLevel(val)
 settings
 settings,
+settings.
 settings:
 settings:[[
 shadow
@@ -10805,7 +10787,6 @@ sheet-up-next
 sheet.
 sheet.addEventListener(
 sheet.classList.add(
-sheet.getBoundingClientRect().top+62);if(sheet.scrollTop+sheet.clientHeight
 sheet.innerHTML=
 sheet.querySelector(
 sheet.scrollHeight-240&&rnpShown
@@ -11051,7 +11032,6 @@ source=artwork(ch);if(img.getAttribute(
 sourceChannelCache
 sourceChannelCache[editId];
 sourceChannelCache[id];
-sourceChannelCache[key]);await
 sourceChannelCache[newId]
 sourceChannelCache[src.id]
 sourceChannelCache[src.id].length;
@@ -11242,7 +11222,6 @@ stable
 stack
 stack.
 stage
-stage:
 stage;
 stage=document.getElementById(
 stageBottom
@@ -11277,7 +11256,6 @@ startPlayback(stationObj,
 startPlayback(streamObj,
 startSpectrumLoop()
 startSpectrumLoop();
-startY=null,startX=0,pull=0,refreshing=false;
 started.
 starterStations;
 starterStations=[TELUGU_STATIONS[0],SHORTWAVE_AM_STATIONS[6],AKASHVANI_NATIONAL[0],TELUGU_STATIONS[1],TAMIL_STATIONS[1],ELITE_GLOBAL_STATIONS[0]];
@@ -11452,6 +11430,7 @@ streams
 streams.
 streams...
 string
+strip=document.getElementById(
 stroke-current
 stroke-linecap=
 stroke-linejoin=
@@ -11563,7 +11542,6 @@ syncAllActivePlaylists(false);
 syncAllActivePlaylists(forceToast
 syncAllActivePlaylists(true)
 syncAllActivePlaylists(true);
-syncAllActivePlaylists(true);}finally{refreshing=false;reset();}});
 syncAllActivePlaylists===
 syncDspModalUI()
 syncDspModalUI();
@@ -11767,7 +11745,6 @@ this
 this,
 this.
 this.blur();
-those
 through
 throw
 thumbBox
@@ -11840,8 +11817,6 @@ tm-now-show-more
 tm-now-spacer
 tm-now-subtitle
 tm-now-title
-tm-pip-controls
-tm-pull-refresh
 tm-queue-current
 tm-queue-items
 tm-quick
@@ -11872,6 +11847,7 @@ to?
 toast
 toast-msg
 today
+together
 together.
 toggle
 toggle:()=
@@ -11963,6 +11939,7 @@ topSix.map(ch
 topSix=[],quickSeen=new
 total
 total;
+touch
 touch-action:
 touch-action:manipulation;
 touch-action:pan-y;overscroll-behavior:contain;}
@@ -11989,9 +11966,6 @@ transition-all
 transition-opacity
 transition-transform
 transition:
-translate(-50%,${pull-40}px)
-translate(-50%,-70px)
-translate(-50%,8px)
 translate-y-0
 translate-y-1
 translate-y-2
@@ -12004,7 +11978,6 @@ translateY(105%);
 transparent
 transparent;
 travel
-travelled=main.scrollTop
 treble
 treble:
 triggerPendingBootPlay()
@@ -12127,6 +12100,7 @@ until
 untrusted:
 up
 up-next-container
+up.
 up=document.getElementById(
 upNextContainerEl
 upNextContainerEl.addEventListener(
@@ -12418,7 +12392,6 @@ wantedTitle
 wantedTitle=norm(broadcastTrack.title),wantedArtist=norm(broadcastTrack.artist);
 wants
 was
-wasFloating=document.body.classList.contains(
 watch
 watch-columns
 watch-up-next-rail
@@ -12543,7 +12516,6 @@ wrap.className
 wrap.innerHTML
 wrap.querySelector(
 wrap=document.getElementById(
-wrapper
 write
 wwe
 x
@@ -12679,6 +12651,7 @@ z-[95]
 z-index:
 z-index:128;
 z-index:60;
+z-index:auto!important;
 zee
 zeetv
 zero
@@ -12784,7 +12757,6 @@ zoom.
 {if(seen.has(station.streamUrl))return
 {if(shellActive()&&spotifyShell)spotifyShell.show(
 {if(shellCats.size===allChannels.length)return
-{if(startY===null||e.touches.length!==1)return;const
 {if(tvHostActive)syncAllActivePlaylists(false);},1200);
 {if(tvHostActive)syncAllActivePlaylists(false);},1200);}
 {if(video.paused||video.readyState
@@ -12816,7 +12788,6 @@ zoom.
 {pending=Math.max(40,Math.min(95,height));if(frame)return;frame=requestAnimationFrame(()=
 {playStats=value;}]
 {playStream(ch,0);clearSelectionSearch();setExpanded(true);});list.append(button);}
-{position:fixed;top:0;left:50%;transform:translate(-50%,-70px);z-index:124;padding:10px
 {radioAppendPending=false;if(view===radioGridView)appendRadioCatalogBatch();});},{rootMargin:
 {radioAutoLoadArmed=true;},{passive:true});
 {radioHomeKey=
@@ -12832,14 +12803,11 @@ zoom.
 {rememberRadioPlace();if(fromHome)loadCategory(
 {rememberRadioPlace();radioListView=true;refreshRadioDirectory();}});
 {rememberRadioPlace();radioListView=true;refreshRadioDirectory();}}];
-{reset();if(!mobile.matches||refreshing||main.scrollTop
 {results:[]};
 {results:[]};}
 {return
 {saveUi();if(document.visibilityState===
-{scrollFramePending=false;onScroll();});
 {setPlayerGlyph(b,paused?
-{setScrollPip(false);onScroll();});
 {shellPage=page;markShellNav();}
 {signal:controller.signal})
 {size:100,color:
@@ -12847,7 +12815,6 @@ zoom.
 {startPlayback(ch);clearAllSearches();});list.append(button);}
 {startPlayback(ch);clearAllSearches();});list.append(button);}continue;}
 {startPlayback(station);if(station.freqKhz)previewSwDial(station.freqKhz);});return
-{startY=null;pull=0;indicator.style.transform=
 {stepRadioQueue(-1);}
 {stepRadioQueue(1);}
 {toggleLikeCurrent();showToast?.(likedStations.some(s=
@@ -12984,7 +12951,6 @@ zoom.
 …)
 ›
 ↗
-↻
 −
 ▴
 ▶

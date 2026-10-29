@@ -20,8 +20,11 @@ try{for(const width of [393,1440]){
   await expect.poll(()=>page.frameLocator('[data-testid=sterling-radio-frame]').locator('audio').first().evaluate(v=>!v.paused)).toBe(true);}
  const switches=[];
  for(const kind of ['tv','radio','tv','radio']){
-  await page.getByRole('button',{name:'Choose workspace',exact:true}).click();
-  const choice=page.getByRole('button',{name:kind==='tv'?'Open Space':'Open Echo',exact:true});
+  let choice;
+  if(process.env.SWITCH_CYCLE==='1'){
+   if(kind==='radio'){await page.getByRole('button',{name:'Switch workspace from Space',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:45000});choice=page.getByRole('button',{name:'Switch workspace from Kite',exact:true});}
+   else choice=page.getByRole('button',{name:'Switch workspace from Echo',exact:true});
+  }else{await page.getByRole('button',{name:'Choose workspace',exact:true}).click();choice=page.getByRole('button',{name:kind==='tv'?'Open Space':'Open Echo',exact:true});}
   const at=Date.now();await choice.click();
   await expect(page).toHaveURL(new RegExp('/'+kind));await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
   await expect(page.getByTestId('sterling-'+kind+'-workspace')).toHaveAttribute('aria-busy','false');

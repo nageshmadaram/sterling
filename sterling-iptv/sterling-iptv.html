@@ -551,7 +551,8 @@
   const delistedName=()=>config?.kind==='tv'?'Delisted channels':'Delisted stations';
  const request=(op,body)=>new Promise((resolve,reject)=>{
   if(parent===window)return reject(Error('Open this player in Sterling to use database checks.'));
-  const requestId='health-'+(++sequence),timer=setTimeout(()=>{pending.delete(requestId);reject(Error('Stream checks are reconnecting. Try again.'));},25000);
+  const requestId='health-'+(++sequence),timeout=op==='epg'?55000:25000,
+    timer=setTimeout(()=>{pending.delete(requestId);reject(Error(op==='epg'?'Programme guide timed out. Retry the schedule.':'Stream checks are reconnecting. Try again.'));},timeout);
   pending.set(requestId,{resolve,reject,timer});parent.postMessage({type:'sterling.media.health',kind:config.kind,requestId,op,body},'*');
  });
  addEventListener('message',e=>{if(e.source!==parent||e.data?.type!=='sterling.media.health.result')return;const p=pending.get(e.data.requestId);if(!p)return;clearTimeout(p.timer);pending.delete(e.data.requestId);e.data.error?p.reject(Error(e.data.error)):p.resolve(e.data.result);});
@@ -800,7 +801,7 @@
     if(!section){
       section=el('section',null,'tm-now-more media-programme-section');
       section.setAttribute('aria-labelledby','tv-inline-guide-title');
-      section.innerHTML='<div class="tm-now-more-head"><h3 id="tv-inline-guide-title">Programme guide</h3><small>Local times</small></div><p data-guide-status role="status" aria-live="polite">Select a channel to view its schedule.</p><div data-guide-items></div><button type="button" data-guide-more hidden>Show more programmes</button>';
+      section.innerHTML='<div class="tm-now-more-head"><h3 id="tv-inline-guide-title">Programme guide</h3><small>Local times</small></div><p data-guide-status role="status" aria-live="polite">Select a channel to view its schedule.</p><button type="button" data-guide-retry hidden>Retry schedule</button><div data-guide-items></div><button type="button" data-guide-more hidden>Show more programmes</button>';
       about.before(section);
     }
     player.querySelectorAll('.tm-now-footer [data-tm-action="epg"]').forEach(button=>button.remove());
@@ -819,7 +820,7 @@
       about.append(feedback);
     }
     const line=section.querySelector('[data-guide-status]'),list=section.querySelector('[data-guide-items]'),
-      more=section.querySelector('[data-guide-more]'),cache=new Map();
+      retry=section.querySelector('[data-guide-retry]'),more=section.querySelector('[data-guide-more]'),cache=new Map();
     let guideKey='',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
     function updateToggle(){
       const ch=selectedChannel(),k=ch?key(ch):'';
@@ -879,27 +880,37 @@
         list.append(row);
       }
       more.hidden=shown>=items.length;
+      retry.hidden=items.length>0;retry.disabled=false;
       line.textContent=items.length?items.length+' upcoming programmes':
         (typeof data?.message==='string'&&data.message?data.message:'No verified programme schedule available.');
     }
     more.onclick=()=>{shown=Math.min(40,shown+8);paint(guideData);};
-    guideRefresh=()=>{
+    retry.onclick=()=>guideRefresh?.(true);
+    guideRefresh=(force=false)=>{
       updateToggle();
       const ch=selectedChannel();
-      if(!ch||player.hidden||!player.getClientRects().length)return;
+      if(!ch){
+        if(guideKey){guideTicket++;guideKey='';guideData=null;}
+        line.textContent='Select a channel to view its schedule.';
+        list.replaceChildren();more.hidden=true;retry.hidden=true;
+        return;
+      }
+      if(player.hidden||!player.getClientRects().length)return;
       const k=key(ch);
-      if(k===guideKey&&Date.now()<guideExpires)return;
+      if(!force&&k===guideKey&&Date.now()<guideExpires)return;
       guideKey=k;guideData=null;shown=8;guideExpires=Date.now()+300000;
-      const previous=cache.get(k);
+      // Invalidate any previous in-flight response, including a different channel.
+      const ticket=++guideTicket,previous=force?null:cache.get(k);
       if(previous&&previous.expires>Date.now()){guideData=previous.data;guideExpires=previous.expires;paint(guideData);return;}
-      const ticket=++guideTicket;
       line.textContent='Loading programme schedule…';
-      list.replaceChildren();more.hidden=true;
+      list.replaceChildren();more.hidden=true;retry.hidden=true;retry.disabled=true;
       void request('epg',{channel_id:String(ch.channelId||'').slice(0,160),name:String(config.name(ch)||'').slice(0,160)})
         .then(data=>{
           if(ticket!==guideTicket||guideKey!==k)return;
-          guideData=data||{items:[],message:'Schedule unavailable.'};
-          cache.set(k,{data:guideData,expires:Date.now()+300000});
+          guideData=data&&Array.isArray(data.items)?data:{items:[],message:'Programme service returned an invalid response.'};
+          // A missing or failed schedule should never be cached as long as valid listings.
+          guideExpires=Date.now()+(guideData.items.length?300000:30000);
+          cache.set(k,{data:guideData,expires:guideExpires});
           if(cache.size>12)cache.delete(cache.keys().next().value);
           paint(guideData);
         }).catch(error=>{
@@ -957,7 +968,7 @@
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
     setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
-  },open,report,refreshProgrammeGuide(){guideRefresh?.();},channelChanged(station){
+  },open,report,refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);
     if(current===lastChannelKey)return;
@@ -1687,7 +1698,8 @@
 /* The outer Sterling header owns theme selection and search for embedded TV. */
 .tm-host-header #global-header,.tm-host-header #tv-tools-reveal,.tm-host-header .tm-top,.tm-host-header .tm-search {display:none!important;}
 .tm-pip-controls {display:none;}
-#tm-pull-refresh {position:fixed;top:0;left:50%;transform:translate(-50%,-70px);z-index:124;padding:10px 16px;border-radius:24px;background:#fff;color:#111;box-shadow:0 3px 15px #0004;font-size:12px;transition:transform .15s;pointer-events:none;}
+/* Compatibility: hide obsolete pull-refresh overlay in older backend TV HTML. */
+#tm-pull-refresh {display:none!important;}
 @media(max-width:767px),(max-width:1024px) and (max-height:600px){
   .tm-host-header #tv-mobile-shell{display:block;}
   .tm-host-header .tm-context{display:flex!important;max-height:52px;transition:max-height .2s,padding .2s,opacity .2s;}
@@ -2793,11 +2805,12 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 #tv-now-playing .media-inline-programme small{display:block;font-size:10px;line-height:1.5;color:#c5d0cb;margin-top:3px;}
 #tv-now-playing .media-inline-programme p{font-size:11px;line-height:1.45;color:#adbbb4;margin:5px 0 0;}
 #tv-now-playing .media-inline-programme.media-inline-current{border-left:3px solid var(--accent,#1ed760);padding-left:10px;background:#ffffff08;}
-#tv-now-playing .media-programme-section [data-guide-more]{
+#tv-now-playing .media-programme-section :is([data-guide-more],[data-guide-retry]){
   min-height:40px;margin-top:8px;border:1px solid #ffffff30;border-radius:10px;
   font-size:12px;font-weight:650;color:inherit;background:#ffffff0a;padding:9px 14px;
 }
-#tv-now-playing .media-programme-section [data-guide-more][hidden]{display:none!important;}
+#tv-now-playing .media-programme-section :is([data-guide-more],[data-guide-retry])[hidden]{display:none!important;}
+#tv-now-playing .media-programme-section [data-guide-retry]{margin:0 0 8px 3px;}
 #tv-now-playing .media-about .media-about-delist{
   min-width:40px;height:40px;display:inline-grid;place-items:center;flex:none;
   border:1px solid #ffffff32;border-radius:11px;padding:0!important;
@@ -2865,6 +2878,9 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   body.tm-scroll-pip #custom-video-hud {display:revert!important;}
   body.tm-scroll-pip .tm-pip-controls {display:none!important;}
 }
+
+/* Frontend-only fallback: older backend HTML may still create this obsolete loader. */
+#tm-pull-refresh { display:none!important; }
 
 </style>
   <script>
@@ -7777,13 +7793,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     // Explicit native Picture-in-Picture remains controlled by its player icon.
     setScrollPip();
     window.addEventListener('resize',setScrollPip);
-    let startY=null,startX=0,pull=0,refreshing=false;
-    const indicator=document.createElement('div');indicator.id='tm-pull-refresh';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Pull to refresh TV');indicator.textContent='↻';document.body.append(indicator);
-    const reset=()=>{startY=null;pull=0;indicator.style.transform='translate(-50%,-70px)';};
-    main.addEventListener('touchstart',e=>{reset();if(!mobile.matches||refreshing||main.scrollTop>0||e.touches.length!==1||e.target.closest('input,select,textarea,[role="dialog"],#video-surface-card'))return;startY=e.touches[0].clientY;startX=e.touches[0].clientX;},{passive:true});
-    main.addEventListener('touchmove',e=>{if(startY===null||e.touches.length!==1)return;const dy=e.touches[0].clientY-startY;if(dy<16){pull=0;return;}if(Math.abs(e.touches[0].clientX-startX)>Math.max(24,Math.abs(dy))){reset();return;}pull=Math.min(110,Math.max(0,dy*.55));indicator.style.transform=`translate(-50%,${pull-40}px)`;indicator.textContent=pull>=72?'Release to refresh':'↻';if(pull>0&&e.cancelable)e.preventDefault();},{passive:false});
-    main.addEventListener('touchend',async()=>{const ready=pull>=72;reset();if(!ready||refreshing)return;refreshing=true;indicator.textContent='Refreshing TV…';indicator.style.transform='translate(-50%,8px)';try{Object.keys(sourceChannelCache).forEach(key=>delete sourceChannelCache[key]);await syncAllActivePlaylists(true);}finally{refreshing=false;reset();}});
-    main.addEventListener('touchcancel',reset);
+    // Deliberately leave pull-down gestures to the browser/host refresh UI.
+    // The old custom touch handler created a SECOND spinner ('Release to
+    // refresh') and prevented the browser's normal gesture behavior.
+    // Explicit source refresh actions remain available in TV settings.
     const enterPip=async()=>{if(video.paused||video.readyState<2||document.pictureInPictureElement)return;try{if(video.requestPictureInPicture)await video.requestPictureInPicture();else if(video.webkitSupportsPresentationMode?.('picture-in-picture'))video.webkitSetPresentationMode('picture-in-picture');}catch{/* Browser/OS permission or gesture policy owns background PiP. */}};
     video.setAttribute('autopictureinpicture','');
     const bindSession=()=>{if(!tvHostActive)return;try{if(navigator.mediaSession){navigator.mediaSession.setActionHandler('enterpictureinpicture',enterPip);navigator.mediaSession.setActionHandler('play',resumeTvPlayback);navigator.mediaSession.setActionHandler('pause',pauseTvPlayback);}}catch{}};bindSession();window.addEventListener('sterling-media-activated',bindSession);
