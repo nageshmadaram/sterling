@@ -9,7 +9,6 @@ import './styles/performanceOverrides.css';
 import { App } from './App';
 import { installKiteDefaultPreferences } from './utils/kiteDefaultPreferences';
 import { installScrollAutohide } from './utils/scrollAutohide';
-import { installKiteChartTimezone } from './utils/kiteChartTimezone';
 import { installTradingViewPalette } from './utils/tradingViewPalette';
 import { installThemeStylesheet } from './styles/installThemeStylesheet';
 
@@ -20,7 +19,6 @@ installThemeStylesheet();
 installKiteDefaultPreferences();
 installTradingViewPalette();
 installScrollAutohide();   // macOS-style: reveal scrollbars while scrolling, fade when idle
-installKiteChartTimezone(); // exchange candles and crosshair labels always render in IST
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root element not found');
