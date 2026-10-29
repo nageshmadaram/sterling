@@ -209,7 +209,7 @@
       if(!guide){
         guide=el('dialog',null,'media-guide-dialog');
         guide.setAttribute('aria-label','Programme guide');
-        guide.innerHTML='<div class="media-guide-handle" role="slider" tabindex="0" aria-label="Programme guide height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
+        guide.innerHTML='<div class="media-guide-handle" data-no-swipe role="slider" tabindex="0" aria-label="Programme guide height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
         document.body.append(guide);
         const handle=guide.querySelector('.media-guide-handle');
         let pointer=null,frame=0,nextHeight=72;
