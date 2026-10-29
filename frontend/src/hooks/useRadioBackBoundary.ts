@@ -17,7 +17,8 @@ export function useRadioBackBoundary(active:boolean,onBack:()=>void){
     const url=window.location.href;
     const marker='sterlingEchoBoundary';
     const state=window.history.state;
-    const base=state&&typeof state==='object'&&!Array.isArray(state)?state:{};
+    const base=state&&typeof state==='object'&&!Array.isArray(state)?{...state}:{};
+    delete base.sterlingLayer;
     window.history.pushState({...base,[marker]:token},'',url);
     const onPop=(event:PopStateEvent)=>{
       // Existing history layers pushed inside Echo inherit this marker.
@@ -27,9 +28,7 @@ export function useRadioBackBoundary(active:boolean,onBack:()=>void){
       // previously selected workspace). Restore the Echo URL synchronously
       // before the outer workspace router processes popstate.
       event.stopImmediatePropagation();
-      const previous=window.history.state;
-      const safe=previous&&typeof previous==='object'&&!Array.isArray(previous)?previous:{};
-      window.history.pushState({...safe,[marker]:token},'',url);
+      window.history.pushState({...base,[marker]:token},'',url);
       backRef.current();
     };
     window.addEventListener('popstate',onPop,true);
