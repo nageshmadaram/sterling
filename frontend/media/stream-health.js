@@ -578,7 +578,7 @@
       // Older backend TV HTML still closes for an ~85px flick. Prevent only
       // its obsolete touchend handler from acting on normal scrolling; do
       // not preventDefault(), block native scrolling, or intercept buttons.
-      if(dy>60&&!allowed)event.stopPropagation();
+      if(dy>60&&!allowed)event.stopImmediatePropagation();
     },{capture:true,passive:true});
     panel.addEventListener('touchcancel',()=>{start=null;},{capture:true,passive:true});
   }
