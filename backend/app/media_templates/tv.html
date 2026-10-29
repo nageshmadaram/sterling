@@ -1,6 +1,26 @@
 <!DOCTYPE html>
 <html lang="en" class="dark">
 <head>
+  <!-- Fetch player dependencies together before parser-blocking scripts. -->
+  <link rel="preload" href="/media/mobile-no-zoom.js" as="script">
+  <link rel="preload" href="/media/interface.css" as="style">
+  <link rel="preload" href="/media/fonts.css" as="style">
+  <link rel="preload" href="/media/hls.min.js" as="script">
+  <link rel="preload" href="/media/artwork.js" as="script">
+  <link rel="preload" href="/media/spotify-shell.js" as="script">
+  <link rel="preload" href="/media/extras.js" as="script">
+  <link rel="preload" href="/media/keyboard.js" as="script">
+  <link rel="preload" href="/media/release-activity.js" as="script">
+  <link rel="preload" href="/media/stream-health.js" as="script">
+  <link rel="preload" href="/media/nav-stack.js" as="script">
+  <link rel="preload" href="/media/sheet-swipe.js" as="script">
+  <link rel="preload" href="/media/radio-home.js" as="script">
+  <link rel="preload" href="/tv/appearance.css" as="style">
+  <link rel="preload" href="/media/experience.css" as="style">
+  <link rel="preload" href="/media/comfort.js" as="script">
+  <link rel="preload" href="/media/color-scheme.css" as="style">
+  <link rel="preload" href="/media/color-scheme.js" as="script">
+
   <meta charset="UTF-8" />
   <!-- Isolated media iframe only: no pinch or double-tap page zoom on phones. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
@@ -721,6 +741,25 @@
   .tm-now-head,.tm-now-copy,.tm-timeline,.tm-now-controls,.tm-now-footer {
     margin-left:56%!important;
   }
+}
+
+
+/* Disable legacy scroll-triggered PiP entirely on phones. These overrides
+   protect older backend TV HTML while frontend-only deployments catch up. */
+@media (max-width:767px), (max-width:1024px) and (max-height:600px) {
+  #tv-scroll-strip {display:none!important;}
+  body.tm-scroll-pip #video-surface-card:not(:fullscreen) {
+    position:relative!important;
+    inset:auto!important;
+    width:100%!important;
+    height:auto!important;
+    max-height:36dvh!important;
+    aspect-ratio:16/9!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    z-index:auto!important;
+  }
+  body.tm-scroll-pip .tm-pip-controls{display:none!important;}
 }
 </style>
 <!-- TV MOBILE STYLE END -->

@@ -20,7 +20,7 @@ export function MediaDeck({current,session}:{current:string;session:SessionPolic
   {MEDIA.filter(kind=>session.features[kind]&&session.visibility?.[kind]!==false&&(warm||visited.has(kind)||current===kind)).map(kind=>{
    const active=current===kind;
    return <div key={kind} className="workspace-media-layer" data-active={active?'true':'false'} aria-hidden={!active} inert={!active}>
-    <Suspense fallback={active?<StartupPending/>:null}><MediaWorkspace feature={kind} active={active}/></Suspense>
+    <Suspense fallback={active?<StartupPending initialOnly/>:null}><MediaWorkspace feature={kind} active={active}/></Suspense>
    </div>;
   })}
  </div>;

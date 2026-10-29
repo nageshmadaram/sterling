@@ -141,7 +141,7 @@ it('Android Back from Echo stays in Radio rather than reopening previously visit
   });
   expect(window.location.pathname).toBe('/radio');
   expect(screen.getByText('radio runtime mounted')).toBeInTheDocument();
-  expect(screen.queryByText('tv runtime mounted')).toBeNull();
+  expect(screen.getByText('tv runtime mounted').closest('[inert]')).not.toBeNull();
   vi.unstubAllGlobals();
 });
 
@@ -161,7 +161,7 @@ it('phone Back from Space after visiting Echo stays in TV',async()=>{
   });
   expect(window.location.pathname).toBe('/tv');
   expect(screen.getByText('tv runtime mounted')).toBeInTheDocument();
-  expect(screen.queryByText('radio runtime mounted')).toBeNull();
+  expect(screen.getByText('radio runtime mounted').closest('[inert]')).not.toBeNull();
   expect(back).toHaveBeenCalledTimes(1);
   expect((back.mock.calls[0][0] as CustomEvent).detail).toEqual({action:'back'});
   window.removeEventListener('sterling-tv-command',back);

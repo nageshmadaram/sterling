@@ -59,8 +59,8 @@ describe('Sterling TV static integration safety', () => {
     expect(tvPage).toContain('video.muted = preferredTvMuted;');
     expect(tvPage).not.toContain('video.muted = !userHasInteractedWithAudio');
     expect(tvPage).toContain('function clearSelectionSearch()');
-    expect(tvPage).toContain('function setScrollPip(value)');
-    expect(tvPage).toContain('if(Boolean(value)===wasFloating)return;');
+    expect(tvPage).not.toContain('function setScrollPip(value)');
+    expect(tvPage).not.toContain('if(Boolean(value)===wasFloating)return;');
     expect(tvPage).toContain("document.getElementById('mobile-sticky-player-wrap')");
     expect(tvPage).toContain("view==='home')renderHome()");
     expect(tvPage).toContain("if(searchInputEl.value.trim())clearSelectionSearch()");

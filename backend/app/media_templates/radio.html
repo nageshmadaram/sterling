@@ -1,6 +1,30 @@
 <!DOCTYPE html>
 <html lang="en" class="dark" data-radio-category="all" data-radio-view="home">
 <head>
+  <!-- Fetch player dependencies together before parser-blocking scripts. -->
+  <link rel="preload" href="/media/mobile-no-zoom.js" as="script">
+  <link rel="preload" href="/media/interface.css" as="style">
+  <link rel="preload" href="/media/fonts.css" as="style">
+  <link rel="preload" href="/media/hls.min.js" as="script">
+  <link rel="preload" href="/media/radio-sources.js" as="script">
+  <link rel="preload" href="/media/radio-bands.js" as="script">
+  <link rel="preload" href="/media/radio-catalog.js" as="script">
+  <link rel="preload" href="/media/radio-directory.js" as="script">
+  <link rel="preload" href="/media/radio-home.js" as="script">
+  <link rel="preload" href="/media/spotify-shell.js" as="script">
+  <link rel="preload" href="/media/extras.js" as="script">
+  <link rel="preload" href="/media/keyboard.js" as="script">
+  <link rel="preload" href="/media/release-activity.js" as="script">
+  <link rel="preload" href="/media/stream-health.js" as="script">
+  <link rel="preload" href="/media/nav-stack.js" as="script">
+  <link rel="preload" href="/media/sheet-swipe.js" as="script">
+  <link rel="preload" href="/media/icons.css" as="style">
+  <link rel="preload" href="/radio/appearance.css" as="style">
+  <link rel="preload" href="/media/experience.css" as="style">
+  <link rel="preload" href="/media/comfort.js" as="script">
+  <link rel="preload" href="/media/color-scheme.css" as="style">
+  <link rel="preload" href="/media/color-scheme.js" as="script">
+
 <style>html:not([data-radio-ready]) body{visibility:hidden}</style>
   <meta charset="UTF-8" />
   <!-- Isolated media iframe only: no pinch or double-tap page zoom on phones. -->

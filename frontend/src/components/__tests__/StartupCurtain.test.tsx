@@ -22,3 +22,13 @@ it('releases the curtain for a real error so recovery controls remain available'
  await act(()=>vi.advanceTimersByTimeAsync(32));expect(document.documentElement.dataset.startup).toBe('ready');
  expect(document.querySelector('[role=alert]')).toHaveTextContent('Connection unavailable');
 });
+
+it('keeps the verified shell usable during media switches but still masks fresh authentication',async()=>{
+ function Media({busy}:{busy:boolean}){useStartupPending(busy,true);return <button>Player navigation</button>;}
+ const tree=(media:boolean,auth=false)=><><Media busy={media}/><Stage busy={auth}/><StartupCurtain/></>;
+ const ui=render(tree(false),{container:document.getElementById('root')!});
+ await act(()=>vi.advanceTimersByTimeAsync(32));expect(document.documentElement.dataset.startup).toBe('ready');
+ ui.rerender(tree(true));await act(()=>vi.advanceTimersByTimeAsync(32));
+ expect(document.documentElement.dataset.startup).toBe('ready');expect(document.getElementById('root')).not.toHaveAttribute('inert');
+ ui.rerender(tree(true,true));expect(document.documentElement.dataset.startup).toBe('loading');expect(document.getElementById('root')).toHaveAttribute('inert');
+});

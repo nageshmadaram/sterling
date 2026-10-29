@@ -1,6 +1,30 @@
 <!DOCTYPE html>
 <html lang="en" class="dark" data-radio-category="all" data-radio-view="home">
 <head>
+  <!-- Fetch player dependencies together before parser-blocking scripts. -->
+  <link rel="preload" href="/media/mobile-no-zoom.js" as="script">
+  <link rel="preload" href="/media/interface.css" as="style">
+  <link rel="preload" href="/media/fonts.css" as="style">
+  <link rel="preload" href="/media/hls.min.js" as="script">
+  <link rel="preload" href="/media/radio-sources.js" as="script">
+  <link rel="preload" href="/media/radio-bands.js" as="script">
+  <link rel="preload" href="/media/radio-catalog.js" as="script">
+  <link rel="preload" href="/media/radio-directory.js" as="script">
+  <link rel="preload" href="/media/radio-home.js" as="script">
+  <link rel="preload" href="/media/spotify-shell.js" as="script">
+  <link rel="preload" href="/media/extras.js" as="script">
+  <link rel="preload" href="/media/keyboard.js" as="script">
+  <link rel="preload" href="/media/release-activity.js" as="script">
+  <link rel="preload" href="/media/stream-health.js" as="script">
+  <link rel="preload" href="/media/nav-stack.js" as="script">
+  <link rel="preload" href="/media/sheet-swipe.js" as="script">
+  <link rel="preload" href="/media/icons.css" as="style">
+  <link rel="preload" href="/radio/appearance.css" as="style">
+  <link rel="preload" href="/media/experience.css" as="style">
+  <link rel="preload" href="/media/comfort.js" as="script">
+  <link rel="preload" href="/media/color-scheme.css" as="style">
+  <link rel="preload" href="/media/color-scheme.js" as="script">
+
 <style>html:not([data-radio-ready]) body{visibility:hidden}</style>
   <meta charset="UTF-8" />
   <!-- Isolated media iframe only: no pinch or double-tap page zoom on phones. -->
@@ -2939,6 +2963,41 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 #tv-now-playing .tm-now-controls [data-tm-action=pip] svg,
 #mobile-player-sheet .radio-np-controls #sheet-mini svg{width:22px;height:22px;display:block;}
 @media(max-width:767px){#tv-now-playing .media-programme-section{margin-top:14px;}#tv-now-playing .media-inline-programme{padding-block:9px;}}
+
+
+/* Mobile UX: no new mini-player or sticky playback strip is created by
+   scrolling in either TV or Radio. Normal player and user-requested native
+   PiP remain available. Also covers stale backend-rendered Radio documents. */
+@media (max-width:767px), (max-width:1024px) and (max-height:600px) {
+  #tv-scroll-strip,
+  #radio-scroll-strip,
+  .media-scroll-strip {
+    display:none!important;
+    visibility:hidden!important;
+    pointer-events:none!important;
+    min-height:0!important;
+    height:0!important;
+    margin:0!important;
+  }
+  /* Frontend-only release guard when an older TV template still runs its
+     legacy scroll handler. Do not let its class reposition the real video. */
+  body.tm-scroll-pip:not(:fullscreen) #video-surface-card:not(:fullscreen) {
+    position:relative!important;
+    top:auto!important;
+    right:auto!important;
+    bottom:auto!important;
+    left:auto!important;
+    width:100%!important;
+    height:auto!important;
+    max-height:36dvh!important;
+    aspect-ratio:16/9!important;
+    z-index:auto!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+  }
+  body.tm-scroll-pip #custom-video-hud {display:revert!important;}
+  body.tm-scroll-pip .tm-pip-controls {display:none!important;}
+}
 
 </style>
   <script>
@@ -7061,7 +7120,13 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
       document.getElementById('radio-scroll-strip').addEventListener('pointerdown',event=>{const button=event.target.closest('button');if(button){event.preventDefault();button.focus({preventScroll:true});}});
       sheet.addEventListener('click',event=>{if(event.target.closest('[data-radio-scroll-top]')){sheet.scrollTo({top:0,behavior:'smooth'});return;}const row=event.target.closest('[data-rnp-play]');if(row){const ch=findStationById(row.dataset.rnpId)||rnpPool.find(c=>c.id===row.dataset.rnpId);if(ch){if(row.closest('#sheet-similar-list'))radioRowQueue=[...rnpPool];startPlayback(ch);sheet.scrollTo({top:0,behavior:'smooth'});}return;}
         if(event.target.closest('.rnp-show-more'))appendSheetMore();});
-      sheet.addEventListener('scroll',()=>{document.getElementById('radio-scroll-strip').dataset.visible=String(sheet.querySelector('.radio-np-feature').getBoundingClientRect().bottom<sheet.getBoundingClientRect().top+62);if(sheet.scrollTop+sheet.clientHeight>sheet.scrollHeight-240&&rnpShown<rnpPool.length)appendSheetMore();},{passive:true});
+      sheet.addEventListener('scroll',()=>{
+        // Never introduce a scroll-triggered mini-player in Radio.
+        // Keep paging the recommended station rows as normal.
+        const strip=document.getElementById('radio-scroll-strip');
+        if(strip)strip.dataset.visible='false';
+        if(sheet.scrollTop+sheet.clientHeight>sheet.scrollHeight-240&&rnpShown<rnpPool.length)appendSheetMore();
+      },{passive:true});
     })();
     function stepRadioQueue(direction) {
       const episodes=activeStream?.kind==='podcast_episode'&&episodeList.some(ch=>ch.id===activeStream.id);
