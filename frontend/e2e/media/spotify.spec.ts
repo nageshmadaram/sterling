@@ -557,6 +557,35 @@ test('Radio expanded player replaces device copy with Surprise station',async({p
 });
 
 
+test('TV Delisted channels opens beside Surprise with persisted-frequency choices',async({page})=>{
+  const frame=await seededTv(page);
+  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
+  const footer=frame.locator('#tv-now-playing .tm-now-footer');
+  await expect(footer.getByRole('button',{name:'Surprise channel'})).toBeVisible();
+  await footer.getByRole('button',{name:'Delisted channels'}).click();
+  const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading',{name:'Delisted channels'})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Check all sources'})).toBeVisible();
+  await expect(dialog.getByRole('combobox',{name:'Automatic check interval'})).toHaveValue('30');
+  await expect(dialog.getByRole('combobox',{name:'Automatic check interval'}).locator('option')).toHaveCount(4);
+  await dialog.getByRole('combobox',{name:'Catalogue status'}).selectOption('available');
+  await expect(dialog.getByRole('combobox',{name:'Catalogue status'})).toHaveValue('available');
+});
+
+test('Radio Delisted stations opens beside Surprise and offers manual checks',async({page})=>{
+  const frame=await openPlayer(page,'radio');
+  await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  const actions=frame.locator('.radio-np-actions');
+  await expect(actions.getByRole('button',{name:'Surprise station'})).toBeVisible();
+  await actions.getByRole('button',{name:'Delisted stations'}).click();
+  const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading',{name:'Delisted stations'})).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Check all sources'})).toBeVisible();
+  await expect(dialog.getByRole('combobox',{name:'Automatic check interval'})).toHaveValue('30');
+});
+
 test('Radio first visible frame is Home even with a saved SW/AM section',async({page})=>{
   await page.addInitScript(()=>{
     if(window===window.top)return;
