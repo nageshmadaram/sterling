@@ -33,3 +33,51 @@ it('does not boot unused media while working in Kite or administration',async()=
  rerender(<MediaDeck current="administration" session={session}/>);
  expect(screen.queryByTestId('radio')).toBeNull();expect(screen.queryByTestId('tv')).toBeNull();
 });
+
+it('mounts only the active granted player on a touch screen, never an inert standby iframe',async()=>{
+ const previous=window.matchMedia;
+ Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:()=>({
+   matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn()
+ })});
+ try{
+  const {rerender}=render(<MediaDeck current="radio" session={session}/>);
+  const radio=await screen.findByTestId('radio');
+  expect(radio.closest('[inert]')).toBeNull();
+  expect(screen.queryByTestId('tv')).toBeNull();
+  act(()=>{window.dispatchEvent(new Event('sterling-startup-ready'));});
+  await new Promise(resolve=>setTimeout(resolve,80));
+  expect(screen.queryByTestId('tv')).toBeNull();
+  rerender(<MediaDeck current="tv" session={session}/>);
+  const tv=await screen.findByTestId('tv');
+  expect(tv.closest('[inert]')).toBeNull();
+  expect(screen.queryByTestId('radio')).toBeNull();
+  expect(tv).not.toBe(radio);
+  expect(document.querySelectorAll('.workspace-media-layer')).toHaveLength(1);
+  rerender(<MediaDeck current="radio" session={session}/>);
+  const restored=await screen.findByTestId('radio');
+  expect(restored).not.toBe(radio);
+  expect(restored.closest('[inert]')).toBeNull();
+  expect(screen.queryByTestId('tv')).toBeNull();
+  rerender(<MediaDeck current="kite" session={session}/>);
+  expect(screen.queryByTestId('radio')).toBeNull();
+  expect(document.querySelectorAll('.workspace-media-layer')).toHaveLength(0);
+ } finally{
+  Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:previous});
+ }
+});
+it('does not mount media on touch devices when access is revoked',async()=>{
+ const previous=window.matchMedia;
+ Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:()=>({
+   matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn()
+ })});
+ try{
+  const {rerender}=render(<MediaDeck current="tv" session={session}/>);
+  await screen.findByTestId('tv');
+  rerender(<MediaDeck current="tv" session={{...session,features:{...session.features,tv:false}}}/>);
+  expect(screen.queryByTestId('tv')).toBeNull();
+  rerender(<MediaDeck current="radio" session={{...session,visibility:{radio:false}}}/>);
+  expect(screen.queryByTestId('radio')).toBeNull();
+ }finally{
+  Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:previous});
+ }
+});
