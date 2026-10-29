@@ -33,3 +33,17 @@ it('EPG requests stay on the fixed read-only route and report a missing backend 
    error:'Programme guide API is not installed on this Sterling host. Backend update required.'
  },'*'));
 });
+
+it('reserves an explicit Delist request when background status reads occupy four frame slots',async()=>{
+ const frame={postMessage:vi.fn()} as unknown as Window;
+ vi.mocked(api.get).mockImplementation(()=>new Promise(()=>{}));
+ vi.mocked(api.post).mockResolvedValue({key:'one',name:'One',status:'review',shared_pool_version:1});
+ for(let i=1;i<=4;i++)
+   handleMediaHealth('tv',{type:'sterling.media.health',kind:'tv',requestId:'health-'+i,op:'list'},frame);
+ handleMediaHealth('tv',{type:'sterling.media.health',kind:'tv',requestId:'health-5',op:'list'},frame);
+ expect(frame.postMessage).toHaveBeenCalledWith(expect.objectContaining({requestId:'health-5',error:expect.stringMatching(/busy/)}),'*');
+ const body={action:'review',key:'one',compact:true,station:{key:'one',name:'One',sources:['https://example.com/one']}};
+ handleMediaHealth('tv',{type:'sterling.media.health',kind:'tv',requestId:'health-6',op:'action',body},frame);
+ await vi.waitFor(()=>expect(frame.postMessage).toHaveBeenCalledWith(expect.objectContaining({requestId:'health-6',result:expect.objectContaining({status:'review'})}),'*'));
+ expect(api.post).toHaveBeenCalledWith('/api/v1/media/tv/health',body);
+});
