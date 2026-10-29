@@ -146,3 +146,49 @@ async def test_live_playlist_prefers_current_segment_to_expired_history():
     session=Session({'https://example.com/live.m3u8':Response(200,'application/vnd.apple.mpegurl',b'#EXTM3U\n#EXTINF:4\nexpired.ts\n#EXTINF:4\ncurrent.ts\n'), 'https://example.com/current.ts':Response(200,'video/mp2t',b'G'+b'X'*200)})
     assert await health.probe_source(session,'https://example.com/live.m3u8') is True
     assert session.calls[-1].endswith('/current.ts')
+
+
+def test_interval_persists_per_user_and_feature_and_reschedules_checked_rows(store):
+    now=2000000000
+    store.sync('a','radio',[item('one'),item('two')])
+    store.sync('a','tv',[item('one')])
+    store.sync('b','radio',[item('one')])
+    with db._conn() as c:
+        c.execute("UPDATE media_stream_health SET checked_at=?,next_check=? WHERE owner='a' AND feature='radio' AND station_key='one'",
+                  (now,now+store.MONTH))
+        c.execute("UPDATE media_stream_health SET next_check=-123 WHERE owner='a' AND feature='radio' AND station_key='two'")
+    result=store.update('a','radio',None,'interval',15)
+    assert result['interval_days']==15
+    assert store.listing('a','tv')['interval_days']==30
+    assert store.listing('b','radio')['interval_days']==30
+    with db._conn() as c:
+        one=c.execute("SELECT next_check FROM media_stream_health WHERE owner='a' AND feature='radio' AND station_key='one'").fetchone()
+        two=c.execute("SELECT next_check FROM media_stream_health WHERE owner='a' AND feature='radio' AND station_key='two'").fetchone()
+    assert one['next_check']==now+15*86400
+    assert two['next_check']==-123
+    store.sync('a','radio',[item('one'),item('two')],digest='updated',complete=True)
+    assert store.listing('a','radio')['interval_days']==15
+
+
+@pytest.mark.asyncio
+async def test_future_audit_uses_account_interval_and_restores_delisted(store,monkeypatch):
+    store.sync('a','tv',[item()])
+    store.update('a','tv',None,'interval',60)
+    store.update('a','tv','station','review')
+    async def recovered(session,url,depth=0):
+        return url.endswith('/backup')
+    monkeypatch.setattr(store,'probe_source',recovered)
+    await store.audit(row(),None)
+    assert store.listing('a','tv')['review']==[]
+    assert row()['next_check']-row()['checked_at']==60*86400
+
+
+def test_interval_rejects_invalid_setting_and_key(store):
+    store.sync('a','radio',[item()])
+    with pytest.raises(ValueError,match='valid refresh interval'):
+        store.update('a','radio',None,'interval',1)
+    with pytest.raises(ValueError,match='valid refresh interval'):
+        store.update('a','radio','station','interval',30)
+    with pytest.raises(ValueError,match='no longer'):
+        store.update('a','radio','missing','review')
+    assert store.listing('a','radio')['interval_days']==30
