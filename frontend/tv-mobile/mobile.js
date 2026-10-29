@@ -299,6 +299,7 @@
       case 'play': { const video=document.getElementById('video-player'); if(video.classList.contains('hidden'))togglePlayPause();else if(video.paused && video.readyState===0)resumeTvPlayback();else togglePlayPause();schedule();break; }
       case 'save': toggleSubscribeAndFavorite();renderHome();sync();break;
       case 'surprise': window.tvExtras?.surprise();schedule();break;
+      case 'delisted': window.SterlingStreamHealth?.open();break;
       case 'next': playNextChannel();schedule();break;
       case 'previous': playPrevChannel();schedule();break;
       case 'mute': toggleMuteAudio();break;

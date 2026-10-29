@@ -2471,6 +2471,7 @@
     function initRadioExtras(){
       if(radioExtras||!window.SterlingMediaExtras)return;
       document.getElementById('sheet-surprise')?.addEventListener('click',()=>radioExtras?.surprise());
+      document.getElementById('sheet-delisted')?.addEventListener('click',()=>window.SterlingStreamHealth?.open());
       radioExtras=window.SterlingMediaExtras.mount({kind:'radio',noun:'station',storageKey:'omnicast_v11_extras',
         storage:{get:key=>radioStorage.getItem(key),set:(key,value)=>radioStorage.setItem(key,value)},
         features:{sleep:true,alarm:true,stats:true},
