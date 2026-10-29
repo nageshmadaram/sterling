@@ -15,7 +15,7 @@ afterEach(()=>{
 it('keeps Android Back inside Echo instead of reopening the previously visited TV workspace',()=>{
   const back=vi.fn();
   const hook=renderHook(()=>useRadioBackBoundary(true,back));
-  expect(window.history.state.sterlingMediaBoundary).toMatch(/^echo:/);
+  expect(window.history.state.sterlingMediaBoundary).toMatch(/^radio:/);
   // Simulate browser having moved to the previous /tv history entry just
   // before delivering its popstate; the guard must restore /radio instantly.
   act(()=>{
@@ -24,7 +24,7 @@ it('keeps Android Back inside Echo instead of reopening the previously visited T
   });
   expect(window.location.pathname).toBe('/radio');
   expect(back).toHaveBeenCalledOnce();
-  expect(window.history.state.sterlingMediaBoundary).toMatch(/^echo:/);
+  expect(window.history.state.sterlingMediaBoundary).toMatch(/^radio:/);
   hook.unmount();
 });
 
