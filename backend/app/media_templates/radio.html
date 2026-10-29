@@ -1059,13 +1059,13 @@
       </div>
 
       <div class="radio-np-controls flex items-center justify-between">
-        <button data-radio-click="60" id="sheet-mute" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Mute or unmute radio"><i class="fa-solid fa-volume-high"></i></button>
+        <button data-radio-click="83" id="sheet-mini" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Mini player" title="Mini player"><i class="fa-solid fa-clone" aria-hidden="true"></i></button>
         <button data-radio-click="55" class="w-11 h-11 btn-circle text-white text-2xl" aria-label="Previous station"><i class="fa-solid fa-backward-step"></i></button>
         <button data-radio-click="56" class="w-16 h-16 btn-circle bg-white text-black text-2xl shadow-xl active:scale-95 transition" aria-label="Play or pause radio">
           <span id="sheet-play" class="radio-play-glyph" aria-hidden="true"></span>
         </button>
         <button data-radio-click="57" class="w-11 h-11 btn-circle text-white text-2xl" aria-label="Next station"><i class="fa-solid fa-forward-step"></i></button>
-        <button data-radio-click="29" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Equalizer and audio settings" title="Equalizer"><i class="fa-solid fa-sliders"></i></button>
+        <button data-radio-click="84" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Liked Stations" title="Liked Stations"><i class="fa-regular fa-heart" aria-hidden="true"></i></button>
       </div>
 
       <div class="radio-np-actions flex items-center justify-between">
@@ -4356,7 +4356,9 @@
       "72": function(event) { radioRowQueue=null; selectChannel(Number(this.dataset.radioArg)); },
       "73": function(event) { startPlayback(episodeList[Number(this.dataset.radioArg)]); },
       "74": function(event) { openMobileTuner(); },
-      "75": function(event) { refreshNowPlayingArtwork(); }
+      "75": function(event) { refreshNowPlayingArtwork(); },
+      "83": function(event) { closeMobileSheet(); },
+      "84": function(event) { closeMobileSheet();if(spotifyShell)spotifyShell.show("library",{collection:"__liked"});else showLikedLibrary(); }
     };
     for (const eventType of ['click','input','change']) {
       document.addEventListener(eventType, event => {
