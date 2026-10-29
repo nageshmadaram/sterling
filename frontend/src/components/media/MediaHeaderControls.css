@@ -38,7 +38,9 @@
  .sterling-media-expanded-search[data-search-active=true] input{font-size:14px!important;}
  .sterling-media-quick-actions .sterling-media-suggestions{top:calc(68px + env(safe-area-inset-top,0px))!important;padding:9px 12px calc(12px + env(safe-area-inset-bottom,0px))!important;}
  .sterling-media-quick-actions .sterling-media-suggestions::before{background:var(--media-search-bg)!important;}
- body.sterling-media-search-open .workspace-media iframe{pointer-events:none;}
+ /* The top-layer search portal already intercepts touches while visible.
+    Never disable the underlying sandboxed player via a global body class: a
+    delayed search state must not make both media workspaces unresponsive. */
 }
 @media(prefers-reduced-motion:reduce){
  .sterling-media-quick-actions .sterling-media-suggestions *{transition:none!important;animation:none!important;}
