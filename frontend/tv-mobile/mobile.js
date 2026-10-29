@@ -627,31 +627,24 @@
   video.addEventListener('playing',revealControls);
   document.addEventListener('fullscreenchange',revealControls);
 
-  function installPlayerSwipes(element,onDirection) {
-    let start=null;
-    element.addEventListener('touchstart',e=>{
-      if(e.touches.length!==1||e.target.closest('button,input,select,a'))return;
-      start={x:e.touches[0].clientX,y:e.touches[0].clientY,scroll:element.scrollTop};
+  // The expanded TV player never minimizes on swipe-down, even from its
+  // header or while scrolling channel recommendations. The explicit close
+  // button and other navigation actions still own the minimize behavior.
+  // Keep only swipe-up on the compact player to reopen Now Playing.
+  {
+    let miniSwipe=null;
+    mini.addEventListener('touchstart',e=>{
+      miniSwipe=e.touches.length===1&&!e.target.closest('button,input,select,a')
+        ?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
     },{passive:true});
-    element.addEventListener('touchend',e=>{
-      if(!start||!e.changedTouches.length)return;
-      const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
-      const beganAtTop=start.scroll<=1;
-      start=null;
-      // Ordinary scrolls and quick short flicks are not requests to minimize
-      // live TV. Require a deliberate long downward swipe from the top.
-      const deliberateDown=beganAtTop&&dy>=Math.max(180,Math.min(260,innerHeight*.24));
-      if(deliberateDown&&Math.abs(dx)<dy/2)onDirection('down');
-      else if(dy< -100&&Math.abs(dx)<Math.abs(dy)/2)onDirection('up');
+    mini.addEventListener('touchend',e=>{
+      if(!miniSwipe||!e.changedTouches.length){miniSwipe=null;return;}
+      const dx=e.changedTouches[0].clientX-miniSwipe.x,dy=e.changedTouches[0].clientY-miniSwipe.y;
+      miniSwipe=null;
+      if(dy< -100&&Math.abs(dx)<Math.abs(dy)/2&&!expanded)setExpanded(true);
     },{passive:true});
-    element.addEventListener('touchcancel',()=>{start=null;},{passive:true});
+    mini.addEventListener('touchcancel',()=>{miniSwipe=null;},{passive:true});
   }
-  installPlayerSwipes(now,dir=>{
-    if(dir==='down'&&expanded){setExpanded(false);view='home';schedule();}
-  });
-  installPlayerSwipes(mini,dir=>{
-    if(dir==='up'&&!expanded)setExpanded(true);
-  });
   if(hydrated)restoreUi();
   window.addEventListener('sterling-artwork-update',()=>{
     document.querySelectorAll('[data-tm-channel]').forEach(tile=>{const ch=allChannels.find(ch=>ch.url===tile.dataset.tmChannel);if(ch)tile.querySelectorAll('img').forEach(img=>img.src=artwork(ch));});

@@ -588,26 +588,26 @@
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
 
-  function installTvSwipeGuard(){
+  function disableTvSwipeToMinimize(){
     if(config?.kind!=='tv'||!window.matchMedia?.('(max-width: 1023px), (pointer: coarse)').matches)return;
     const panel=document.getElementById('tv-now-playing');
-    if(!panel||panel.dataset.intentionalSwipeBound==='true')return;
-    panel.dataset.intentionalSwipeBound='true';
+    if(!panel||panel.dataset.swipeDismissDisabled==='true')return;
+    panel.dataset.swipeDismissDisabled='true';
     let start=null;
     panel.addEventListener('touchstart',event=>{
       start=event.touches.length===1&&!event.target.closest('button,input,select,textarea,a')
-        ?{x:event.touches[0].clientX,y:event.touches[0].clientY,scroll:panel.scrollTop}:null;
+        ?{x:event.touches[0].clientX,y:event.touches[0].clientY}:null;
     },{capture:true,passive:true});
     panel.addEventListener('touchend',event=>{
       if(!start||!event.changedTouches.length){start=null;return;}
       const dx=event.changedTouches[0].clientX-start.x;
       const dy=event.changedTouches[0].clientY-start.y;
-      const allowed=start.scroll<=1&&dy>=Math.max(180,Math.min(260,innerHeight*.24))&&Math.abs(dx)<dy/2;
       start=null;
-      // Older backend TV HTML still closes for an ~85px flick. Prevent only
-      // its obsolete touchend handler from acting on normal scrolling; do
-      // not preventDefault(), block native scrolling, or intercept buttons.
-      if(dy>60&&!allowed)event.stopImmediatePropagation();
+      // The old backend TV template still minimizes for downward swipes over
+      // ~85px. Block only those gesture completions before its touchend
+      // listener; never cancel native scroll or interfere with tap controls.
+      // There is deliberately NO allowed downward distance, however long.
+      if(dy>=75&&Math.abs(dx)<dy/2)event.stopImmediatePropagation();
     },{capture:true,passive:true});
     panel.addEventListener('touchcancel',()=>{start=null;},{capture:true,passive:true});
   }
@@ -671,7 +671,7 @@
     },{capture:true,passive:true});
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();installTvSwipeGuard();installMobileScrollPriority();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();disableTvSwipeToMinimize();installMobileScrollPriority();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
