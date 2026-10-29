@@ -288,12 +288,19 @@ for(const theme of ['spotify','youtube','netflix']){
  });
 }
 
-test('TV tools use persistent stream health instead of the old availability filter',async({page})=>{
+test('TV keeps stream health in Your Library, not player tools',async({page})=>{
  const frame=await seededTv(page);await frame.locator('#tv-mobile-shell .tm-avatar').click();
- await frame.locator('#tv-mobile-sheet [data-tm-action=filters]').click();await expect(frame.locator('[data-tm-filter=availability]')).toHaveCount(0);
- await frame.locator('#tv-mobile-sheet [data-tm-action=close-sheet]').click();await frame.locator('#tv-mobile-shell .tm-avatar').click();
- await frame.locator('#tv-mobile-sheet [data-tm-action=health]').click();const health=frame.getByRole('dialog',{name:'Delisted streams'});await expect(health).toBeVisible();
- await expect(health.getByRole('button',{name:'Check all sources'})).toBeVisible();await expect(frame.locator('#tv-mobile-sheet')).toBeHidden();
+ await frame.locator('#tv-mobile-sheet [data-tm-action=filters]').click();
+ await expect(frame.locator('[data-tm-filter=availability]')).toHaveCount(0);
+ await frame.locator('#tv-mobile-sheet [data-tm-action=close-sheet]').click();
+ await frame.locator('#tv-mobile-nav [data-tm-action=library]').click();
+ const pinned=frame.locator('.sps-lib-row');
+ await expect(pinned.nth(0)).toContainText('Subscribed Channels');
+ await expect(pinned.nth(1)).toContainText('Delisted Channels');
+ await pinned.nth(1).click();
+ const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('button',{name:/Check all/})).toBeVisible();
 });
 
 test('portrait TV has no video overlay controls while landscape keeps them',async({page})=>{
@@ -585,33 +592,45 @@ test('Radio expanded player replaces device copy with Surprise station',async({p
 });
 
 
-test('TV Delisted channels opens beside Surprise with persisted-frequency choices',async({page})=>{
-  const frame=await seededTv(page);
-  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
-  const footer=frame.locator('#tv-now-playing .tm-now-footer');
-  await expect(footer.getByRole('button',{name:'Surprise channel'})).toBeVisible();
-  await footer.getByRole('button',{name:'Delisted channels'}).click();
-  const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('heading',{name:'Delisted channels'})).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Check all sources'})).toBeVisible();
-  await expect(dialog.getByRole('combobox',{name:'Automatic check interval'})).toHaveValue('30');
-  await expect(dialog.getByRole('combobox',{name:'Automatic check interval'}).locator('option')).toHaveCount(4);
-  await dialog.getByRole('combobox',{name:'Catalogue status'}).selectOption('available');
-  await expect(dialog.getByRole('combobox',{name:'Catalogue status'})).toHaveValue('available');
+test('TV now playing has PiP, saved-heart, and no Volume or Delisted shortcut',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
+ const controls=frame.locator('#tv-now-playing .tm-now-controls');
+ await expect(controls.locator('button').first()).toHaveAttribute('data-tm-action','pip');
+ await expect(controls.locator('button').last()).toHaveAttribute('data-tm-action','subscribed-list');
+ await expect(controls.locator('[data-tm-action=mute]')).toHaveCount(0);
+ await expect(frame.locator('#tv-now-playing [data-tm-action=delisted]')).toHaveCount(0);
+ await controls.getByRole('button',{name:'Subscribed Channels'}).click();
+ await expect(frame.locator('.sps-drill-title')).toContainText('Subscribed Channels');
 });
 
-test('Radio Delisted stations opens beside Surprise and offers manual checks',async({page})=>{
-  const frame=await openPlayer(page,'radio');
-  await frame.locator('#spotify-app .solid-sp-miniplayer').click();
-  const actions=frame.locator('.radio-np-actions');
-  await expect(actions.getByRole('button',{name:'Surprise station'})).toBeVisible();
-  await actions.getByRole('button',{name:'Delisted stations'}).click();
-  const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('heading',{name:'Delisted stations'})).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Check all sources'})).toBeVisible();
-  await expect(dialog.getByRole('combobox',{name:'Automatic check interval'})).toHaveValue('30');
+test('Radio now playing uses mini-player and saved-heart, with Delisted in Library',async({page})=>{
+ const frame=await openPlayer(page,'radio');
+ await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+ const controls=frame.locator('.radio-np-controls');
+ await expect(controls.locator('button').first()).toHaveAttribute('id','sheet-mini');
+ await expect(controls.locator('button').last()).toHaveAttribute('data-radio-click','84');
+ await expect(frame.locator('#sheet-mute')).toHaveCount(0);
+ await expect(frame.locator('#sheet-delisted')).toHaveCount(0);
+ await controls.getByRole('button',{name:'Liked Stations'}).click();
+ await expect(frame.locator('.sps-drill-title')).toContainText('Liked Stations');
+ await frame.locator('nav.solid-sp-mob-nav [data-radio-click="64"]').click();
+ const pinned=frame.locator('.sps-lib-row');
+ await expect(pinned.nth(0)).toContainText('Liked Stations');
+ await expect(pinned.nth(1)).toContainText('Delisted Stations');
+});
+
+test('TV programme guide shows active-channel Delist toggle and updates on switch',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+ await frame.locator('#tv-now-playing [data-tm-action=epg]').click();
+ const guide=frame.getByRole('dialog',{name:'Programme guide'});
+ await expect(guide).toBeVisible();
+ await expect(guide.getByRole('button',{name:'Delist current channel'})).toBeVisible();
+ await frame.locator('body').evaluate(()=>{(window as any).eval('playStream(allChannels[1],0)');});
+ await expect(guide.locator('[data-guide-name]')).toContainText('Channel 02');
+ await expect(guide.getByRole('button',{name:'Delist current channel'})).toHaveAttribute('aria-pressed','false');
+ await guide.getByRole('button',{name:'Close programme guide'}).click();
 });
 
 test('Radio first visible frame is Home even with a saved SW/AM section',async({page})=>{
