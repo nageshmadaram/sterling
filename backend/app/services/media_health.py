@@ -105,22 +105,33 @@ def update(owner, feature, key, action, interval_days=None):
             c.execute('INSERT OR IGNORE INTO media_health_catalogues(owner,feature,digest) VALUES(?,?,NULL)', (owner,feature))
             c.execute('UPDATE media_health_catalogues SET interval_days=? WHERE owner=? AND feature=?',
                       (interval_days,owner,feature))
-            # Preserve immediate failure/manual queues and initial catalogue scans.
-            # Re-date only completed automatic audits, using the new interval.
+            # Keep urgent queues and initial scans; reschedule completed audits only.
             c.execute('''UPDATE media_stream_health SET next_check=checked_at+?
               WHERE owner=? AND feature=? AND checked_at>0 AND next_check>0''',
               (interval_days*86400,owner,feature))
-            return listing(owner,feature)
-        where='owner=? AND feature=?';args=[owner,feature]
-        if key is not None: where+=' AND station_key=?';args.append(key)
-        if action in ('review','restore','playing'):
-            if key is None: raise ValueError('Select a station.')
-            status='review' if action=='review' else 'available'
-            reason='Moved manually' if action!='playing' else 'Playback confirmed on this device'
-            c.execute(f'UPDATE media_stream_health SET status=?,reason=?,next_check=? WHERE {where}',[status,reason,now+MONTH,*args])
         else:
-            # Failure only schedules an audit; it cannot quarantine untried backups.
-            c.execute(f'UPDATE media_stream_health SET next_check=? WHERE {where}',[-now,*args])
+            where='owner=? AND feature=?'
+            args=[owner,feature]
+            if key is not None:
+                where+=' AND station_key=?'
+                args.append(key)
+            settings=c.execute('SELECT interval_days FROM media_health_catalogues WHERE owner=? AND feature=?',
+                               (owner,feature)).fetchone()
+            days=settings['interval_days'] if settings and settings['interval_days'] in ALLOWED_INTERVAL_DAYS else DEFAULT_INTERVAL_DAYS
+            if action in ('review','restore','playing'):
+                if key is None: raise ValueError('Select a station.')
+                status='review' if action=='review' else 'available'
+                reason='Moved manually' if action!='playing' else 'Playback confirmed on this device'
+                cursor=c.execute(f'UPDATE media_stream_health SET status=?,reason=?,next_check=? WHERE {where}',
+                                 [status,reason,now+days*86400,*args])
+            elif action in ('refresh','failed'):
+                # Playback failure queues an audit; it cannot quarantine untried backups.
+                cursor=c.execute(f'UPDATE media_stream_health SET next_check=? WHERE {where}',
+                                 [-now,*args])
+            else:
+                raise ValueError('Unsupported stream-health action.')
+            if key is not None and cursor.rowcount==0:
+                raise ValueError('Station is no longer in the catalogue.')
     return listing(owner,feature)
 
 
