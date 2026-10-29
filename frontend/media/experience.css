@@ -573,3 +573,16 @@ html[data-color-scheme=light] .stream-health-dialog .health-tabs button[aria-sel
   .theme-spotify.tm-now-open #player-stage{backface-visibility:hidden;-webkit-backface-visibility:hidden;}
   #tv-now-playing .tm-now-footer .media-delisted-shortcut{border:0;min-width:40px;min-height:40px;}
 }
+
+
+/* Guide timeline: one small scroll region, no player relayout or artwork loading. */
+.media-guide-dialog{max-height:min(85dvh,660px)!important;display:block;}
+.media-guide-dialog:not([open]){display:none!important;}
+.media-guide-dialog [data-guide-items]{max-height:min(50dvh,420px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-top:12px;}
+.media-guide-dialog .media-guide-entry{display:flex;flex-direction:column;gap:3px;padding:10px 8px;border-bottom:1px solid var(--health-border);}
+.media-guide-dialog .media-guide-entry strong{font-size:12px;font-weight:650;line-height:1.4;overflow-wrap:anywhere;}
+.media-guide-dialog .media-guide-entry small{font-size:10px;color:var(--health-muted);opacity:1;}
+.media-guide-dialog .media-guide-entry p{font-size:11px;color:var(--health-muted);margin:3px 0;line-height:1.4;}
+.media-guide-dialog .media-guide-live{border-left:3px solid var(--health-accent);padding-left:10px;background:#ffffff0a;}
+.media-guide-dialog .media-guide-empty{font-size:12px;color:var(--health-muted);line-height:1.5;padding:10px 0;}
+.media-guide-dialog .media-guide-footnote{font-size:10px;color:var(--health-muted);opacity:.85;margin-top:10px;}
