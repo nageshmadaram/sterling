@@ -142,7 +142,7 @@
    root.hidden=false;document.documentElement.classList.add('sps-open');root.dataset.page=page;
    if(page==='search')renderSearch();else renderLibrary();
   }
-  function show(next,opts={}){page=next;focus=Boolean(opts.focus);if(next!=='library')drill=null;render();a.onShow?.(next);}
+  function show(next,opts={}){page=next;focus=Boolean(opts.focus);drill=null;if(next==='library'&&opts.collection==='__liked'){drill=libraryEntries().find(item=>item.id==='__liked')||null;}render();a.onShow?.(next);}
   function hide(){if(!page)return;page=null;focus=false;query='';drill=null;render();a.onShow?.(null);}
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page&&!focus)hide();});
   return Object.freeze({show,hide,refresh:()=>{if(page&&!(page==='search'&&focus))render();},state});
