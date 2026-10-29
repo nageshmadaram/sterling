@@ -16,3 +16,18 @@ it('opens theme options and applies a saved favourite',()=>{
  expect(useStore.getState().theme).toBe('dark');
  expect(screen.queryByRole('menu')).toBeNull();
 });
+
+it('navigates built-in themes by keyboard and restores trigger focus',()=>{
+ render(<ThemeToggle/>);
+ const trigger=screen.getByRole('button',{name:'Choose theme'});
+ fireEvent.click(trigger);
+ fireEvent.keyDown(document,{key:'Home'});
+ expect(screen.getByRole('menuitemradio',{name:/Light/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/Dark/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/GPT/})).toHaveFocus();
+ fireEvent.click(screen.getByRole('menuitemradio',{name:/GPT/}));
+ expect(useAppearance.getState().settings.preset).toBe('gpt');
+ expect(trigger).toHaveFocus();
+});

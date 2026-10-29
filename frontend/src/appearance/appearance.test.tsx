@@ -14,3 +14,26 @@ describe('Appearance packages',()=>{
  it('searches families and saves favourites',()=>{render(<AppearanceSettings/>);fireEvent.change(screen.getByRole('textbox',{name:'Search themes'}),{target:{value:'Ubuntu'}});expect(screen.queryByRole('button',{name:'Apply Matrix'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Favourite Aubergine'}));expect(useAppearance.getState().settings.favorites).toEqual(['aubergine']);});
  it('imports a valid package and restores defaults',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByText('Save, share & restore appearance'));fireEvent.change(screen.getByRole('textbox',{name:'Appearance package'}),{target:{value:JSON.stringify({...DEFAULT_APPEARANCE,preset:'matrix',base:'dark',motion:'off'})}});fireEvent.click(screen.getByRole('button',{name:'Import package'}));expect(useAppearance.getState().settings.motion).toBe('off');fireEvent.click(screen.getByRole('button',{name:'Restore defaults'}));expect(useStore.getState().theme).toBe('light');expect(useAppearance.getState().settings.preset).toBe('');});
 });
+
+describe('GPT KITE scope',()=>{
+ it('supports both base modes and restores stock tokens outside KITE',()=>{
+  const root=document.documentElement;
+  for(const base of ['light','dark'] as const){
+   applyAppearance({...DEFAULT_APPEARANCE,preset:'gpt'},base,'kite');
+   expect(root.dataset.appearance).toBe('gpt');
+   expect(root.style.getPropertyValue('--k-bg')).toBe(base==='light'?'#ffffff':'#212121');
+   expect(root.style.getPropertyValue('--k-red')).toBe('');
+   for(const workspace of ['tv','radio','administration','home']){
+    applyAppearance({...DEFAULT_APPEARANCE,preset:'gpt'},base,workspace);
+    expect(root.dataset.appearance).toBe('default');
+    expect(root.style.getPropertyValue('--k-bg')).toBe('');
+    expect(root.style.getPropertyValue('--brand')).toBe('');
+   }
+  }
+ });
+ it('makes GPT selectable without adding a favourite',()=>{
+  render(<AppearanceSettings/>);
+  fireEvent.click(screen.getByRole('button',{name:'Apply GPT'}));
+  expect(useAppearance.getState().settings.preset).toBe('gpt');
+ });
+});

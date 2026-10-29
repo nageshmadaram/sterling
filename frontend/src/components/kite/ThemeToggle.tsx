@@ -46,7 +46,17 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
   React.useEffect(()=>{
     if(!open)return;
     const close=(e:MouseEvent)=>{if(!anchor.current?.contains(e.target as Node)&&!panel.current?.contains(e.target as Node))setOpen(false);};
-    const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setOpen(false);anchor.current?.focus();}};
+    const options=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')??[]);
+    options().find(el=>el.getAttribute('aria-checked')==='true')?.focus();
+    const key=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'){setOpen(false);anchor.current?.focus();}
+      if(e.key==='Tab')setOpen(false);
+      if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+        e.preventDefault();const items=options(),index=items.indexOf(document.activeElement as HTMLButtonElement);
+        const next=e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;
+        items[next]?.focus();
+      }
+    };
     document.addEventListener('mousedown',close);document.addEventListener('keydown',key);
     return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',key);};
   },[open]);
@@ -58,8 +68,9 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
     {open&&createPortal(<div ref={panel} role="menu" aria-label="Themes" className="sterling-theme-menu" style={{position:'fixed',...position,zIndex:100120}}>
       <button role="menuitemradio" aria-checked={!settings.preset&&theme==='light'} onClick={()=>choose('','light')}>☀ Light</button>
       <button role="menuitemradio" aria-checked={!settings.preset&&theme==='dark'} onClick={()=>choose('','dark')}>☾ Dark</button>
+      <button role="menuitemradio" aria-checked={settings.preset==='gpt'} onClick={()=>choose('gpt',theme==='light'?'light':'dark')}>GPT <span className="theme-option-caption">KITE</span></button>
       <small>Favourites</small>
-      {THEME_PRESETS.filter(p=>settings.favorites.includes(p.id)).map(p=><button key={p.id} role="menuitemradio" aria-checked={settings.preset===p.id} onClick={()=>choose(p.id,p.dark?'dark':'light')}><span style={{color:p.accent}}>●</span> {p.name}</button>)}
+      {THEME_PRESETS.filter(p=>p.id!=='gpt'&&settings.favorites.includes(p.id)).map(p=><button key={p.id} role="menuitemradio" aria-checked={settings.preset===p.id} onClick={()=>choose(p.id,p.dark?'dark':'light')}><span style={{color:p.accent}}>●</span> {p.name}</button>)}
       {!settings.favorites.length&&<p>Save favourite themes in Config → Experience.</p>}
     </div>,document.body)}</>;
 }

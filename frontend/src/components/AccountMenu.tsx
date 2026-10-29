@@ -30,7 +30,7 @@ export function AccountMenu({children,mediaKind}:{children?:ReactNode;mediaKind?
       </section>}
       <button onClick={()=>action('sterling-open-profile')}>Profile & security</button>
       <button onClick={()=>action('sterling-select-workspace')}>Switch workspace</button>
-      <div className="account-theme" role="group" aria-label="Appearance">{(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}</div>
+      <div className="account-theme" role="group" aria-label="Appearance">{(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&appearance.settings.preset!=='gpt'} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}{document.documentElement.dataset.workspace==='kite'&&<button aria-pressed={appearance.settings.preset==='gpt'} onClick={()=>appearance.update({preset:'gpt',base:theme,accent:''})}>GPT</button>}</div>
       {children && <div onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>{children}</div>}
       {!install.installed&&<button type="button" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}>Install app</button>}
       {installNote&&<p role="status">{installNote}</p>}

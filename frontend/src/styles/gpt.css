@@ -1,0 +1,24 @@
+/* GPT is a KITE-only design system. Trading status colours retain their meaning. */
+:root[data-workspace=kite][data-appearance=gpt]{--ui-radius:12px;--ui-gap:16px;--ui-control:36px;--ui-modal-shadow:0 16px 56px #0003;--gpt-shadow:0 2px 12px #0000000d}
+:root[data-workspace=kite][data-appearance=gpt] body{background:var(--bg);-webkit-font-smoothing:antialiased}
+:root[data-workspace=kite][data-appearance=gpt] :is(.workspace-shell,.account-menu,.workspace-dialog,.profile-panel,.cdlg-panel,.sterling-theme-menu,.appearance-modal){font-family:var(--app-font);line-height:1.5;text-rendering:optimizeLegibility}
+:root[data-workspace=kite][data-appearance=gpt] .is-kite{background:var(--bg);color:var(--k-text)}
+:root[data-workspace=kite][data-appearance=gpt] .kw-pane{border-color:var(--k-border)!important;border-radius:var(--appearance-radius);box-shadow:var(--gpt-shadow)!important}
+:root[data-workspace=kite][data-appearance=gpt] .kw-pane>div:first-child{min-height:36px;padding-inline:12px!important;background:var(--k-surface)!important}
+:root[data-workspace=kite][data-appearance=gpt] :is(.kw-pane-control,.sk-theme-toggle){border-radius:8px;min-width:28px;min-height:28px}
+:root[data-workspace=kite][data-appearance=gpt] :is(.kw-pane-control,.sk-theme-toggle):hover{background:var(--k-surface-hover)!important}
+:root[data-workspace=kite][data-appearance=gpt] :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--k-blue);outline-offset:3px}
+:root[data-workspace=kite][data-appearance=gpt] :is(.kite-settings-layout>nav,.appearance-transfer){background:var(--k-surface-sunken)}
+:root[data-workspace=kite][data-appearance=gpt] .kite-settings-layout>nav button{border-radius:8px!important;min-height:40px!important}
+:root[data-workspace=kite][data-appearance=gpt] :is(.kite-settings-layout>nav button[aria-current=page],.account-menu button[aria-pressed=true]){background:var(--k-surface-hover)!important;color:var(--k-ink-1);font-weight:650}
+:root[data-workspace=kite][data-appearance=gpt] :is(.appearance-settings,.kite-settings-content-wrapper){line-height:1.6}
+:root[data-workspace=kite][data-appearance=gpt] .appearance-heading h2{font-size:clamp(22px,2vw,28px);font-weight:650;letter-spacing:-.035em}
+:root[data-workspace=kite][data-appearance=gpt] :is(.account-menu,.workspace-dialog,.sterling-theme-menu,.profile-panel,.cdlg-panel){border-radius:16px!important;box-shadow:var(--ui-modal-shadow)!important}
+:root[data-workspace=kite][data-appearance=gpt] :is(.appearance-toolbar,.appearance-classics){flex-wrap:wrap;gap:8px}
+:root[data-workspace=kite][data-appearance=gpt] :is(input,select,textarea){border-radius:8px;caret-color:var(--k-blue)}
+:root[data-workspace=kite][data-appearance=gpt] :is(button,input,select,textarea):disabled{cursor:not-allowed;opacity:.5}
+:root[data-workspace=kite][data-appearance=gpt] :is([role=alert],[role=status]){overflow-wrap:anywhere}
+:root[data-workspace=kite][data-appearance=gpt] :is(th,td){font-variant-numeric:tabular-nums}
+.theme-option-caption{margin-left:auto;font-size:10px;letter-spacing:.08em;opacity:.65}
+@media(pointer:coarse){:root[data-workspace=kite][data-appearance=gpt] :is(.kw-pane-control,.sk-theme-toggle,.sterling-theme-menu button,.appearance-toolbar button,.appearance-tile-actions button){min-width:44px;min-height:44px}:root[data-workspace=kite][data-appearance=gpt] .kw-pane>div:first-child{min-height:48px}}
+@media(prefers-reduced-motion:reduce){:root[data-workspace=kite][data-appearance=gpt] *,:root[data-workspace=kite][data-appearance=gpt] *::before,:root[data-workspace=kite][data-appearance=gpt] *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

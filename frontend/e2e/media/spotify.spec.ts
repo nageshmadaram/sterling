@@ -561,9 +561,9 @@ test('Radio light discovery has transparent shelf headings and distinct selected
   const all=frame.locator('#sp-mchip-all'),telugu=frame.locator('#sp-mchip-te');
   await expect(all).toHaveAttribute('aria-pressed','true');
   await expect(telugu).toHaveAttribute('aria-pressed','false');
-  await expect(all).toHaveCSS('background-color','rgb(21, 27, 38)');
-  await expect(telugu).toHaveCSS('background-color','rgb(255, 255, 255)');
-  await expect(telugu).toHaveCSS('border-top-color','rgb(184, 196, 210)');
+  await expect(all).toHaveCSS('background-color','rgb(30, 215, 96)');
+  await expect(telugu).toHaveCSS('background-color','rgb(237, 241, 246)');
+  await expect(telugu).toHaveCSS('border-top-width','0px');
   for(const id of ['made','telugu','akashvani']){
     const head=frame.locator(`.rh-row[data-row="${id}"] > header`);
     await expect(head).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
@@ -572,7 +572,7 @@ test('Radio light discovery has transparent shelf headings and distinct selected
   await telugu.click();
   await expect(telugu).toHaveAttribute('aria-pressed','true');
   await expect(all).toHaveAttribute('aria-pressed','false');
-  await expect(telugu).toHaveCSS('background-color','rgb(21, 27, 38)');
+  await expect(telugu).toHaveCSS('background-color','rgb(30, 215, 96)');
   await frame.locator('#sp-mchip-air').click();
   const region=frame.locator('.radio-sub-chips button').filter({hasText:'South India'}).first();
   await region.click();
@@ -908,7 +908,7 @@ test('Radio equalizer is a stable native sheet and swipes closed',async({page})=
   const frame=await openPlayer(page,'radio');await frame.locator('#spotify-app .solid-sp-miniplayer').click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
   await frame.getByRole('button',{name:'Radio options',exact:true}).click();
-  await frame.locator('.mx-dialog[open]').getByRole('button',{name:/^Equalizer/}).click();
+  await frame.getByRole('dialog',{name:'Your Radio, your way'}).getByRole('button',{name:'Sound equalizer & audio quality'}).click();
   const sheet=frame.getByRole('dialog',{name:'Audio Quality & Equalizer',exact:true});await expect(sheet).toBeVisible();
   expect(await sheet.evaluate(el=>el.matches(':modal'))).toBe(true);
   const width=(await sheet.boundingBox())!.width;await page.waitForTimeout(350);expect((await sheet.boundingBox())!.width).toBeCloseTo(width,0);
@@ -992,4 +992,32 @@ for(const kind of ['radio','tv'] as const)test(`${kind} pauses hidden catalogue 
  await page.locator('#player').evaluate((frame,kind)=>(frame as HTMLIFrameElement).contentWindow!.postMessage({type:`sterling.${kind}.activate`,active:true},'*'),kind);
  await expect.poll(()=>player.evaluate((_el,kind)=>kind==='radio'?radioCatalog.snapshot().stations.some((s:any)=>s.title==='Resumed test station'):allChannels.some((c:any)=>c.name==='Resumed test channel'),kind)).toBe(true);
  if(kind==='radio')expect(await player.evaluate(()=>radioCatalog.snapshot().stations.length)).toBe(3);
+});
+
+for(const mode of ['spotify','ytmusic','netflix'])test(`Radio follows the TV watch layout in ${mode} without losing queue playback`,async({page})=>{
+  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+  const frame=await openPlayer(page,'radio',{appMode:mode});
+  await expect(frame.locator('#spotify-app')).toBeVisible();
+  await expect(frame.locator('#ytmusic-app')).toBeHidden();
+  await expect(frame.locator('.solid-sp-mob-nav button:visible')).toHaveCount(4);
+  await page.setViewportSize({width:1440,height:900});
+  await expect(frame.locator('#radio-watch-scene')).toBeVisible();
+  const geometry=await frame.locator('#radio-watch-stage').evaluate(el=>{const r=el.getBoundingClientRect(),queue=document.querySelector('.radio-watch-queue')!.getBoundingClientRect(),browse=document.querySelector('.radio-desktop-chips')!.getBoundingClientRect();return {ratio:r.width/r.height,right:r.right,queueLeft:queue.left,browseTop:browse.top,height:innerHeight};});
+  expect(geometry.ratio).toBeCloseTo(16/9,1);expect(geometry.queueLeft).toBeGreaterThan(geometry.right);expect(geometry.browseTop).toBeGreaterThanOrEqual(geometry.height);
+  const next=frame.locator('.radio-queue-item').first();await expect(next).toBeVisible();const title=await next.locator('strong').innerText();await next.click();await expect(frame.locator('#sp-np-title')).toHaveText(title);
+  await frame.locator('[data-queue-kind="liked"]').click();await expect(frame.locator('.radio-queue-items')).toContainText('Save a station');
+  await frame.locator('#sp-np-like').click();await expect(frame.locator('.radio-queue-items')).toContainText(title);
+  for(const scheme of ['light','dark']){await frame.locator('html').evaluate((el,value)=>el.setAttribute('data-color-scheme',value),scheme);await expect(frame.locator('.radio-watch-transport')).not.toHaveCSS('background-color','rgb(237, 241, 246)');}
+  expect(errors).toEqual([]);
+});
+
+test('Radio feature menu follows TV sizing, opens children in front and restores its height',async({page})=>{
+  const frame=await openPlayer(page,'radio');await frame.locator('.solid-sp-miniplayer').click();
+  await frame.getByRole('button',{name:'Radio options',exact:true}).click();
+  const menu=frame.getByRole('dialog',{name:'Your Radio, your way'});await expect(menu).toBeVisible();
+  expect(await menu.evaluate(el=>el.matches(':modal'))).toBe(true);
+  const grip=menu.getByRole('slider',{name:'Menu height'});await grip.focus();await grip.press('End');await expect(grip).toHaveAttribute('aria-valuenow','95');
+  await menu.getByRole('button',{name:'Default startup station'}).click();await expect(menu).toBeHidden();await expect(frame.locator('#startup-modal')).toBeVisible();expect(await frame.locator('#startup-modal').evaluate(el=>el.matches(':modal'))).toBe(true);
+  await frame.locator('#startup-modal').press('Escape');await frame.getByRole('button',{name:'Radio options',exact:true}).click();await expect(grip).toHaveAttribute('aria-valuenow','72');
+  await menu.getByRole('button',{name:'Close Radio features'}).click();await expect(menu).toBeHidden();
 });

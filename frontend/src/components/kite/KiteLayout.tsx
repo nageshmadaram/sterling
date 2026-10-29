@@ -211,7 +211,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
       className="kw-pane"
       data-workspace-pane={pane.id}
       aria-label={`${pane.title} pane`}
-      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid #e4e4e4', boxShadow: focusedHere ? '0 10px 36px rgba(0,0,0,.09)' : '0 1px 2px rgba(0,0,0,.025)' }}
+      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid var(--k-border)', boxShadow: focusedHere ? '0 10px 36px rgba(0,0,0,.09)' : '0 1px 2px rgba(0,0,0,.025)' }}
     >
       <div
         draggable={canDrag}

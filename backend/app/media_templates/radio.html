@@ -317,6 +317,7 @@
   <script defer src="/media/comfort.js"></script>
 <link rel="stylesheet" href="/media/color-scheme.css">
 <script src="/media/color-scheme.js"></script>
+<link rel="stylesheet" href="/media/radio-tv-layout.css">
 </head>
 
 <body class="mode-spotify select-none overflow-hidden h-[100dvh] w-screen flex flex-col">
@@ -2227,6 +2228,9 @@
     let watchdogTimer = null;
     let pendingPlayRecord = null;
     let playbackRevision = 0;
+    const radioWorkingStreams = new Map();
+    let radioAttemptedStreams = new Set();
+    let radioAttemptUrl = '';
     let artworkLookupInFlight = false;
     let activeTrackArtwork='';
     let lastArtworkTrackKey = '', lastArtworkTrackCheck = 0;
@@ -2461,7 +2465,7 @@
       appConfig.catalogFilters=kind==='lang'?{language:rest}:kind==='group'?{group:rest}:kind==='region'?{region:rest}:{tag:rest};saveAppConfig();loadCategory('all');refreshRadioDirectory();
       document.getElementById('sp-grid-heading')?.scrollIntoView({block:'start',behavior:'auto'});
     }
-    function shellActive(){return document.body.classList.contains('mode-spotify')&&window.innerWidth<1024;}
+    function shellActive(){return window.innerWidth<1024;}
     /* Extras (media/extras.js): sleep timer, wake-up alarm, listening stats, Surprise me, backup, shortcuts. */
     let radioExtras=null;
     function initRadioExtras(){
@@ -2522,7 +2526,7 @@
       const nav=document.querySelector('nav.solid-sp-mob-nav');
       if(nav){
         const create=nav.querySelector('[data-radio-click="30"]');
-        if(create){create.dataset.spsCreate='1';create.querySelector('i').className='fa-solid fa-plus text-[18px]';create.querySelector('span').textContent='Create';}
+        if(create){create.dataset.spsCreate='1';if(create.querySelector('i'))create.querySelector('i').className='fa-solid fa-plus text-[18px]';create.querySelector('span').textContent='Create';}
         nav.addEventListener('click',e=>{
           const b=e.target.closest('[data-radio-click]');if(!b||!shellActive())return;
           const code=b.dataset.radioClick;
@@ -3076,15 +3080,11 @@
       const spApp = document.getElementById('spotify-app');
       const ytmApp = document.getElementById('ytmusic-app');
 
-      if (mode === 'spotify') {
-        document.body.className = 'mode-spotify select-none overflow-hidden h-[100dvh] w-screen flex flex-col';
-        spApp.classList.remove('hidden'); spApp.classList.add('flex');
-        ytmApp.classList.add('hidden'); ytmApp.classList.remove('flex');
-      } else {
-        document.body.className = (mode === 'netflix' ? 'mode-netflix' : 'mode-ytmusic') + ' select-none overflow-hidden h-[100dvh] w-screen flex flex-col';
-        spApp.classList.add('hidden'); spApp.classList.remove('flex');
-        ytmApp.classList.remove('hidden'); ytmApp.classList.add('flex');
-      }
+      // Appearance changes colour/type, never the navigation or player layout.
+      const modeClass=mode==='spotify'?'mode-spotify':mode==='netflix'?'mode-netflix':'mode-ytmusic';
+      document.body.className=modeClass+' select-none overflow-hidden h-[100dvh] w-screen flex flex-col';
+      spApp.classList.remove('hidden');spApp.classList.add('flex');
+      ytmApp.classList.add('hidden');ytmApp.classList.remove('flex');
       publishRadioState();
     }
 
@@ -3469,7 +3469,10 @@
       if(!overrideUrl)activeTrackArtwork='';
       userPaused = false;
       const revision=++playbackRevision;
-      const url = overrideUrl || streamObj.streamUrl;
+      if (!overrideUrl) radioAttemptedStreams = new Set();
+      const url = overrideUrl || radioWorkingStreams.get(streamObj.id) || streamObj.streamUrl;
+      radioAttemptUrl = url;
+      radioAttemptedStreams.add(url);
 
       if (!overrideUrl) { pendingPlayRecord = streamObj; backupCursor = 0; }
 
@@ -3480,6 +3483,8 @@
       }
 
       audio.pause();
+      audio.removeAttribute('src');
+      audio.load(); // Release the previous connection before tuning the next station.
 
       const isHls = url.includes('.m3u8');
       const isAppleNative = audio.canPlayType('application/vnd.apple.mpegurl');
@@ -3497,7 +3502,7 @@
             const banner = document.getElementById('boot-resume-banner');
             document.getElementById('boot-resume-text').textContent = `Resume ${streamObj.title}`;
             banner?.classList.remove('hidden');
-          } else {
+          } else if (err.name !== 'AbortError') {
             switchBackupServer();
           }
         });
@@ -3516,7 +3521,9 @@
           enableWorker: true, backBufferLength: bufferSec,
           maxBufferLength: bufferSec, startFragPrefetch: true,
           liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 5,
-          manifestLoadingTimeOut: 5000, levelLoadingTimeOut: 5000,
+          manifestLoadingTimeOut: 4000, manifestLoadingMaxRetry: 0,
+          levelLoadingTimeOut: 4000, levelLoadingMaxRetry: 0,
+          fragLoadingTimeOut: 5000, fragLoadingMaxRetry: 0,
         });
         hlsInstance.loadSource(url);
         hlsInstance.attachMedia(audio);
@@ -3555,13 +3562,13 @@
 
     function switchBackupServer() {
       if (!activeStream) return;
-      const backups = Array.isArray(activeStream.backupUrls)?activeStream.backupUrls:[];
-      if (backupCursor < backups.length) {
-        const nextUrl=backups[backupCursor++];
+      const backups = [activeStream.streamUrl, ...(Array.isArray(activeStream.backupUrls)?activeStream.backupUrls:[])];
+      const nextUrl = backups.find(url => url && !radioAttemptedStreams.has(url));
+      if (nextUrl) {
         showToast('Connecting to backup stream');
         startPlayback(activeStream,nextUrl);
       } else {
-        if(audio.paused) {
+        if(audio.paused || audio.readyState < 2) {
           userPaused=true;
           pendingPlayRecord=null;
           clearTimeout(watchdogTimer);
@@ -3661,6 +3668,7 @@
       audio.addEventListener('playing', () => {
         clearTimeout(watchdogTimer);
         isPlaying = true;
+        if (activeStream && radioAttemptUrl) radioWorkingStreams.set(activeStream.id, radioAttemptUrl);
         nextBackgroundRetryAt=0;
         if(pendingPlayRecord && pendingPlayRecord.id === activeStream?.id){recordStationPlay(pendingPlayRecord);pendingPlayRecord=null;}
         pendingBootStation = null;
@@ -4211,7 +4219,6 @@
     function forgetPlayerOpen(){if(radioPlayerNav&&!radioNav?.isRestoring())radioNav?.drop(radioPlayerNav);radioPlayerNav=null;}
     function openMobileSheet() {
       rememberPlayerOpen();
-      if(activeStream?.freqKhz){openMobileTuner();return;}
       renderPersonalizedShelves();
       radioSheetReturnFocus=document.activeElement;
       const s = document.getElementById('mobile-player-sheet');
@@ -4445,5 +4452,6 @@ window.SterlingStreamHealth.attach({kind:'radio',key:ch=>ch.id,name:ch=>ch.title
  changed:()=>{radioHomeKey='';refreshRadioDirectory();}});
 document.getElementById('audio-engine').addEventListener('playing',()=>{if(activeStream?.kind==='radio')window.SterlingStreamHealth?.report(activeStream,true);});
 </script>
+<script src="/media/radio-tv-layout.js"></script>
 </body>
 </html>

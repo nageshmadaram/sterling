@@ -57,6 +57,7 @@
 !q);
 !qPop.classList.contains(
 !qPop.contains(e.target))
+!radioAttemptedStreams.has(url));
 !radioListView&&appConfig.activeCategory!==
 !sDrop.classList.contains(
 !sDrop.contains(e.target)
@@ -67,7 +68,7 @@
 !streamObj.title
 !streamUrl
 !tvHostActive)
-!tvUserPaused)
+!tvUserPaused
 !userPaused
 !v.paused
 !vid.muted;
@@ -656,7 +657,6 @@ ${v}
 (!list.length)
 (!overrideUrl)
 (!p)
-(!parsed
 (!pill)
 (!q)
 (!query)
@@ -778,7 +778,6 @@ ${v}
 (activeChannel)
 (activeChannel.group
 (activeChannel.lang
-(activeChannel===channel
 (activePreviewContainer)
 (activePreviewHls)
 (activeStream
@@ -800,7 +799,6 @@ ${v}
 (b.pop||0)-(a.pop||0)).map(station),open:()=
 (b.pop||0)-(a.pop||0),station=s=
 (b.verified?1:0)-(a.verified?1:0)).slice(0,300).map(item),open:()=
-(backupCursor
 (badge)
 (bandView)
 (bootStation.freqKhz)
@@ -882,6 +880,7 @@ ${v}
 (found)
 (found.freqKhz)
 (generatedThumbCache.has(key))
+(generation
 (genreSelect)
 (grid
 (group
@@ -965,6 +964,7 @@ ${v}
 (navigator.vibrate)
 (nearBottom
 (nearBottom)
+(nextUrl)
 (no
 (now
 (one
@@ -1121,7 +1121,6 @@ ${v}
 )!==source)img.src=source;
 )!==source)miniArt.src=source;
 )&&activeChannel.ytEmbed){playStream(activeChannel,1);return;}
-)&&window.innerWidth
 ))
 ))%360/360,s=.42,l=.28;
 ))&&!hls?
@@ -1141,6 +1140,7 @@ ${v}
 ))closeSheet();
 ))closeSheet();else
 ))continue;
+))create.querySelector(
 ))embed.removeAttribute(
 ))hud.classList.add(
 ))now.scrollTo({top:0,behavior:
@@ -1399,6 +1399,7 @@ ${v}
 );shell.querySelector(
 );showToast?.(
 );slider.addEventListener(
+);spApp.classList.add(
 );span.textContent=i===n?
 );syncPlayPauseIcons(true);window.dispatchEvent(new
 );ticks.prepend(dots);}
@@ -1406,6 +1407,7 @@ ${v}
 );v.classList.add(saved.fit);}
 );video.addEventListener(
 );where.textContent=station.country||station.subtitle||
+);ytmApp.classList.remove(
 );}
 );}));
 );});markShellNav();
@@ -1850,6 +1852,7 @@ ${v}
 -webkit-tap-highlight-color:
 -webkit-tap-highlight-color:transparent;
 .
+...(Array.isArray(activeStream.backupUrls)?activeStream.backupUrls:[])];
 ...AKASHVANI_NATIONAL,
 ...DEFAULT_CONFIG,
 ...ELITE_GLOBAL_STATIONS].forEach(ch
@@ -2099,6 +2102,8 @@ ${v}
 /media/radio-directory.js
 /media/radio-home.js
 /media/radio-sources.js
+/media/radio-tv-layout.css
+/media/radio-tv-layout.js
 /media/release-activity.js
 /media/sheet-swipe.js
 /media/spotify-shell.js
@@ -2320,6 +2325,7 @@ ${v}
 10)ranked.pop();}
 10)ranked.push({ch,score});
 10){ranked.splice(index,0,{ch,score});if(ranked.length
+10,
 10.
 10.172a4
 10.5
@@ -2801,6 +2807,7 @@ ${v}
 400
 4000
 4000);
+4000,
 40px
 41
 41m
@@ -2861,7 +2868,6 @@ ${v}
 50);
 50,
 500
-5000
 5000);
 5000)renderRadioHome();}
 5000,
@@ -2887,7 +2893,6 @@ ${v}
 56px
 57
 58
-5800);
 580px)
 59
 59.1K
@@ -2970,6 +2975,7 @@ ${v}
 6v12zM16
 7
 7*86400000&&/^https:\/\//.test(saved.url)&&!/[
+7,
 7-1
 7-11
 7-7
@@ -2998,7 +3004,6 @@ ${v}
 75%),
 75%,#121212f5);color:#aaa;
 750);
-7500);
 76
 767px)
 77.0K
@@ -3027,6 +3032,7 @@ ${v}
 80%
 80)
 800
+8000);
 80;
 80px
 80px);max-width:calc(100vw
@@ -3130,6 +3136,7 @@ ${v}
 :is(.theme-youtube,.theme-netflix)
 :is(.theme-youtube,.theme-netflix).tm-catalog-view
 :is(button,input)
+:mode===
 :next===
 :not([hidden])~:not([hidden])
 :now.scrollTo({top:0,behavior:
@@ -3174,6 +3181,7 @@ ${v}
 ;for(let
 ;handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
 ;heading.textContent=next===
+;if(create.querySelector(
 ;if(currentTheme===
 ;if(more.dataset.glyph!==glyph){more.querySelector(
 ;image.dataset.radioStation=station.id;button.append(image);}button.addEventListener(
@@ -3370,6 +3378,7 @@ An
 Anime
 Annamacharya
 App
+Appearance
 Appending
 Apple
 Apply
@@ -3378,7 +3387,6 @@ Arctic
 Arena
 Arial,sans-serif
 Arijit
-Array.isArray(activeStream.backupUrls)?activeStream.backupUrls:[];
 Array.isArray(data.items)
 Array.isArray(list)&&activeStream&&list.some(ch=
 Array.isArray(savedSources))
@@ -4859,6 +4867,7 @@ Zoom
 [];
 [action,dir]
 [activeChannel
+[activeStream.streamUrl,
 [appConfig.startupStationSnapshot,activeStream,...recentsList,...likedStations,...pool]){if(!station||seen.has(station.id))continue;seen.add(station.id);allChoices.push(station);if(allChoices.length===120)break;}
 [c.url,c])).values()];
 [cat,[suffix,label]]
@@ -5365,6 +5374,7 @@ audio.duration
 audio.duration)
 audio.duration;
 audio.ended;
+audio.load();
 audio.muted
 audio.muted;
 audio.pause();
@@ -5472,7 +5482,7 @@ backupCursor
 backupUrl:
 backupUrls:
 backups
-backups.length)
+backups.find(url
 badge
 badge)
 badge);
@@ -6203,7 +6213,7 @@ clearTimeout(stationArtworkPaintTimer);
 clearTimeout(t);
 clearTimeout(t._timer);
 clearTimeout(timeout));
-clearTimeout(watchdog);
+clearTimeout(tvStartupTimer);
 clearTimeout(watchdogTimer);
 clearTimeout(window.__toastTimer);
 clearance
@@ -6283,6 +6293,7 @@ color:#fff;
 color:white;
 colors
 colour
+colour/type,
 colour=0;const
 cols
 cols.classList.toggle(
@@ -6322,6 +6333,7 @@ configure
 configureBandTuner(cat);
 configureBandTuner(cat){
 connected
+connection
 consistently.
 const
 constrained
@@ -6612,10 +6624,10 @@ document.addEventListener(t,go,true));
 document.addEventListener(type,
 document.body.append(nav,mini,now,sheet);
 document.body.append(panel);
-document.body.classList.contains(
 document.body.classList.remove(
 document.body.classList.toggle(
 document.body.className
+document.body.className=modeClass+
 document.body.dataset.mediaView=view;
 document.body.dataset.tvBackdrop=tvBackdropMode;
 document.body.style.setProperty(
@@ -6885,6 +6897,7 @@ equalizer
 equivalent.
 error
 escalateStage(channel)
+escalateStage(channel));
 escalateStage(channel);
 escape
 escapeAttr(str)
@@ -7227,6 +7240,8 @@ frag
 frag.appendChild(card);
 frag.appendChild(item);
 frag.appendChild(row);
+fragLoadingMaxRetry:
+fragLoadingTimeOut:
 frame
 france
 français
@@ -7576,6 +7591,7 @@ hls.on(Hls.Events.MANIFEST_PARSED,
 hls.recoverMediaError();
 hls.stopLoad();
 hls=null;
+hls?.destroy();
 hlsInstance
 hlsInstance.attachMedia(audio);
 hlsInstance.destroy();
@@ -7948,11 +7964,10 @@ if(active===tvHostActive)return;
 if(activeChannel)
 if(activeStream){radioRowQueue=[activeStream,...radioMoreLike(activeStream).filter(ch=
 if(activeStream.somaId){
-if(activeStream?.freqKhz){openMobileTuner();return;}
 if(anchor.band&&ch.band===anchor.band)score+=6;if(anchor.category&&ch.category===anchor.category&&anchor.category!==
 if(appConfig.activeCategory===
 if(artworkCache.has(ch.url))return
-if(audio.paused)
+if(audio.paused
 if(b.length
 if(btn){btn.classList.toggle(
 if(button.dataset.tmCategory){const
@@ -8541,6 +8556,7 @@ letter-spacing=
 letter.
 levelIdx
 levelIdx;
+levelLoadingMaxRetry:
 levelLoadingTimeOut:
 levels.forEach((lvl,
 lg)
@@ -8952,6 +8968,7 @@ mode-ytmusic
 mode.
 mode;
 mode=tvStorage.getItem(
+modeClass=mode===
 modes.
 monospace;
 more
@@ -9090,7 +9107,7 @@ nextIdx
 nextPool.every((ch,i)=
 nextPool.length===lastCatalogRenderPool.length
 nextPool=computeFilteredCatalogPool();
-nextUrl=backups[backupCursor++];
+nextUrl
 nextVal
 nexttrack
 nhk
@@ -9187,6 +9204,8 @@ onShow:page=
 onSources:sources=
 onStartupChannelChange(stationId)
 onStartupChannelChange(this.value);
+onTimeout();
+onTimeout)
 once
 once,
 once.
@@ -9591,10 +9610,9 @@ playable
 playback
 playback.
 playbackGeneration
+playbackGeneration)
 playbackGeneration++;
 playbackGeneration;
-playbackGeneration===generation
-playbackGeneration===generation)
 playbackGeneration||tvUserPaused){if(tvUserPaused)video.pause();return;}
 playbackQueue
 playbackQueue.length?playbackQueue:computeFilteredCatalogPool();
@@ -9924,6 +9942,11 @@ radioActions
 radioActions[action])
 radioActions[action].call(control,
 radioActivated=radioHostActive;
+radioAttemptUrl
+radioAttemptUrl)
+radioAttemptUrl);
+radioAttemptedStreams
+radioAttemptedStreams.add(url);
 radioBand
 radioBand=RADIO_BANDS?.BANDS.sw||null,radioBandCache={key:
 radioBand?.id
@@ -10010,6 +10033,9 @@ radioStorage.setItem(key,value)},
 radioSuggestionItems(query)
 radioSuggestionRequest
 radioWasPlaying=!audio.paused||(!userPaused&&!!pendingBootStation);
+radioWorkingStreams
+radioWorkingStreams.get(streamObj.id)
+radioWorkingStreams.set(activeStream.id,
 radio|\(.*?\)/gi,
 radio|air|india|indian|live|online|internet
 radio|am
@@ -10066,6 +10092,7 @@ reader.onload
 reader.readAsText(file);
 reading
 ready
+ready);
 readyRequests=0;
 readyRetry
 readyRetry;
@@ -11142,7 +11169,6 @@ sp-suggested-section
 sp-top-compact-grid
 sp-vol-slider
 spApp
-spApp.classList.add(
 spApp.classList.remove(
 spCards
 spDrawer
@@ -11272,6 +11298,7 @@ startEditIptvSource(${escapeJsAttr(src.id)})
 startEditIptvSource(id)
 startFragPrefetch:
 startHlsPlayback(channel,
+startLevel:
 startNativeHlsPlayback(channel,
 startPlayback(activeStream));
 startPlayback(activeStream);
@@ -11793,6 +11820,7 @@ tiles
 tiles,
 time
 time.
+timed
 timeline,
 timeout=setTimeout(()=
 timer
@@ -12040,6 +12068,7 @@ tunerPool())
 tunerPool();
 tunerPool()[0];
 tunerPool(){const
+tuning
 tv
 tv-about-meta
 tv-about-title
@@ -12079,6 +12108,9 @@ tvRows=window.SterlingRadioHome.mount({container:holder,artwork:s=
 tvRowsMode(){return
 tvShell.hide();
 tvShell=window.SterlingSpotifyShell?.mount({kind:
+tvStartupCleanup
+tvStartupCleanup();
+tvStartupTimer
 tvStorage!==
 tvStorage.getItem(
 tvStorage.getItem(key),set:(key,value)=
@@ -12322,6 +12354,7 @@ video.play();
 video.readyState
 video.readyState===0)resumeTvPlayback();else
 video.removeAttribute(
+video.removeEventListener(
 video.requestPictureInPicture();
 video.requestPictureInPicture();else
 video.setAttribute(
@@ -12430,7 +12463,7 @@ watch
 watch-columns
 watch-up-next-rail
 watch?
-watchdog
+watchTvStartup(channel,
 watchdogTimer
 watched
 watching
@@ -12642,7 +12675,6 @@ ytm-upnext-list
 ytm-vol-slider
 ytmApp
 ytmApp.classList.add(
-ytmApp.classList.remove(
 ytmCards
 ytmDrawer
 ytmDrawer.classList.toggle(

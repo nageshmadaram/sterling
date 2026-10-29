@@ -32,13 +32,20 @@ function blend(a: string, b: string, ratio: number): string {
   return '#' + parse(a).map((v, i) => Math.round(v * (1 - ratio) + parse(b)[i] * ratio).toString(16).padStart(2, '0')).join('');
 }
 /** Applies only visual tokens. Trading semantics and execution state are untouched. */
-export function applyAppearance(settings: Appearance, base: string): void {
+export function applyAppearance(settings: Appearance, base: string, workspace = 'kite'): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   // Remove our previous overrides so switching back to stock themes fully restores them.
   for (const [name] of THEME_TOKENS) root.style.removeProperty(`--k-${name}`);
   for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius']) root.style.removeProperty(`--${name}`);
-  const selected = THEME_PRESETS.find(p => p.id === settings.preset);
+  root.dataset.workspace = workspace;
+  const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
+  // GPT follows the base mode and is deliberately limited to KITE.
+  const selected = candidate?.id === 'gpt'
+    ? workspace === 'kite'
+      ? { ...candidate, dark: base !== 'light', ...(base === 'light' ? { bg: '#f9f9f9', surface: '#ffffff', text: '#202123', accent: '#2457a7' } : {}) }
+      : undefined
+    : candidate;
   const p = selected && (selected.dark ? base !== 'light' : base === 'light') ? selected : undefined;
   root.dataset.appearance = p?.id ?? 'default';
   root.dataset.appearanceMotion = settings.motion;

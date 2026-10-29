@@ -5629,7 +5629,28 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     /*************************************************************************
      * 14. MOBILE & DESKTOP HLS STREAM ENGINE (Cross-Platform Mobile Ready)
      *************************************************************************/
+    let tvStartupTimer = null;
+    let tvStartupCleanup = () => {};
+    function watchTvStartup(channel, video, onTimeout) {
+      clearTimeout(tvStartupTimer);
+      tvStartupCleanup();
+      const generation = playbackGeneration;
+      const ready = () => {
+        if (generation !== playbackGeneration) return;
+        clearTimeout(tvStartupTimer);
+        document.getElementById('player-spinner')?.classList.add('hidden');
+        tvStartupCleanup();
+      };
+      video.addEventListener('playing', ready);
+      tvStartupCleanup = () => video.removeEventListener('playing', ready);
+      tvStartupTimer = setTimeout(() => {
+        tvStartupCleanup();
+        if (generation === playbackGeneration && activeChannel === channel && !tvUserPaused && video.readyState < 2) onTimeout();
+      }, 8000);
+    }
     function resetVideoInstance() {
+      clearTimeout(tvStartupTimer);
+      tvStartupCleanup();
       stopCardHoverPreview();
       if (hls) {
         try { hls.stopLoad(); hls.detachMedia(); hls.destroy(); } catch (e) {}
@@ -5737,6 +5758,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
     function startHlsPlayback(channel, video, spinner) {
       const generation=playbackGeneration;
+      watchTvStartup(channel, video, () => escalateStage(channel));
       // Mobile WebKit has better reliability with native HLS than MSE workers.
       if (preferNativeHls(video)) {
         startNativeHlsPlayback(channel, video, spinner);
@@ -5748,23 +5770,22 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
           backBufferLength: IS_MOBILE_VIEW() ? 7 : 18,
           maxBufferLength: IS_MOBILE_VIEW() ? 10 : 20,
           startFragPrefetch: true,
-          manifestLoadingTimeOut: 5000,
-          manifestLoadingMaxRetry: 1,
-          levelLoadingTimeOut: 5000
+          startLevel: 0,
+          manifestLoadingTimeOut: 4000,
+          manifestLoadingMaxRetry: 0,
+          levelLoadingTimeOut: 4000,
+          levelLoadingMaxRetry: 0,
+          fragLoadingTimeOut: 5000,
+          fragLoadingMaxRetry: 0
         };
 
         hls = new Hls(cfg);
         hls.loadSource(channel.url);
         hls.attachMedia(video);
 
-        const watchdog = setTimeout(() => {
-          if (!parsed && activeChannel === channel && playbackGeneration===generation) escalateStage(channel);
-        }, 5800);
-
         hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
           if(playbackGeneration!==generation)return;
           parsed = true;
-          clearTimeout(watchdog);
           // A parsed playlist is not decoded video. Keep the loading overlay
           // until the first frame is playable or a tap-to-play prompt appears.
           const hideWhenPlayable = () => {
@@ -5774,10 +5795,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
           else video.addEventListener('canplay', hideWhenPlayable, {once:true});
           populateQualityLevelsMenu(data.levels || []);
           safeAutoplayVideo(video);
-          setTimeout(() => {
-            if (activeChannel===channel && playbackGeneration===generation
-                && video.readyState < 2 && !tvUserPaused) escalateStage(channel);
-          }, 6500);
         });
 
         hls.on(Hls.Events.FRAG_LOADED, () => {
@@ -5803,8 +5820,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         hls.on(Hls.Events.ERROR, (ev, data) => {
           if(playbackGeneration!==generation)return;
           if (data.fatal) {
-            clearTimeout(watchdog);
-            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && parsed) {
+              if (data.type === Hls.ErrorTypes.MEDIA_ERROR && parsed) {
               hls.recoverMediaError();
             } else {
               escalateStage(channel);
@@ -5820,18 +5836,13 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
     function startNativeHlsPlayback(channel, video, spinner) {
       const generation=playbackGeneration;
-      const watchdog = setTimeout(() => {
-        if (activeChannel === channel && playbackGeneration===generation && video.readyState < 2) escalateStage(channel);
-      }, 7500);
       video.onloadedmetadata = () => {
-        clearTimeout(watchdog);
         if(playbackGeneration!==generation)return;
         spinner.classList.add('hidden');
         syncPlayerAspectToStream();
         safeAutoplayVideo(video);
       };
       video.onerror = () => {
-        clearTimeout(watchdog);
         if(playbackGeneration!==generation)return;
         escalateStage(channel);
       };
@@ -5912,7 +5923,8 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         // No overlay: the browser wants a gesture before sound, so the next tap or key
         // anywhere starts playback (with sound) and the play button shows paused meanwhile.
         syncPlayPauseIcons(true);
-        if (playButton) playButton.classList.add('hidden');
+        clearTimeout(tvStartupTimer);
+        showTvPlaybackPrompt('Tap to play live TV');
         resumeOnNextGesture();
       });
     }
@@ -5972,8 +5984,18 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     function startBackupFallback(channel, video, spinner, badge) {
       if(tvUserPaused)return;
       const generation=playbackGeneration;
-      spinner.classList.add('hidden');
+      watchTvStartup(channel, video, () => {
+        try { hls?.destroy(); } catch (_) {}
+        hls = null;
+        video.removeAttribute('src');
+        video.load();
+        showTvPlaybackPrompt('Stream timed out. Tap to retry');
+      });
+      spinner.classList.remove('hidden');
       if (channel.ytEmbed) {
+        clearTimeout(tvStartupTimer);
+        tvStartupCleanup();
+        spinner.classList.add('hidden');
         badge.textContent = 'Embed';
         video.classList.add('hidden');
         const embed = document.getElementById('embed-fallback');
@@ -5989,7 +6011,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         }
         badge.textContent = 'Backup HD';
         if (hasHlsJs() && !preferNativeHls(video)) {
-          hls = new Hls({ enableWorker: false });
+          hls = new Hls({ enableWorker: true, startLevel: 0, startFragPrefetch: true,
+            maxBufferLength: 10, backBufferLength: 7,
+            manifestLoadingTimeOut: 4000, manifestLoadingMaxRetry: 0,
+            levelLoadingTimeOut: 4000, levelLoadingMaxRetry: 0,
+            fragLoadingTimeOut: 5000, fragLoadingMaxRetry: 0 });
           hls.loadSource(fallbackUrl);
           hls.attachMedia(video);
           hls.on(Hls.Events.MANIFEST_PARSED, () => {

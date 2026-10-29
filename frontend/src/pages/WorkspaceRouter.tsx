@@ -1,3 +1,7 @@
+import {useLayoutEffect} from 'react';
+import {useAppearance, applyAppearance} from '../appearance/store';
+import {useTheme} from '../store/useStore';
+import '../styles/gpt.css';
 import {MediaDeck} from './MediaDeck';
 import {StartupPending} from '../components/StartupCurtain';
 import {useMediaBackBoundary} from '../hooks/useRadioBackBoundary';
@@ -54,7 +58,10 @@ export function WorkspaceRouter() {
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   // Administrators land in management; feature grants never determine management authority.
+  const appearance = useAppearance(s => s.settings);
+  const theme = useTheme();
   const current = destination === 'home' && session?.administrator ? 'administration' : destination;
+  useLayoutEffect(() => { applyAppearance(appearance, theme, current); }, [appearance, theme, current]);
   const navigate = useCallback((next: Destination) => {
     if (!['home', 'administration', ...FEATURES].includes(next)) return;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return;
