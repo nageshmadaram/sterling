@@ -193,6 +193,21 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByTestId('kite-trading-docks')).toBeVisible();
   });
 
+  it('keeps mobile Back in Echo even when the browser history points to TV',()=>{
+    vi.stubGlobal('innerWidth',390);
+    useExperienceOptions.getState().update({spectrumHome:'radio',spectrumLayout:'separate'});
+    render(<SimpleTerminal/>);
+    expect(screen.getByTestId('fake-radio-content')).toBeInTheDocument();
+    act(()=>{
+      window.history.replaceState({},'','/tv');
+      fireEvent.popState(window);
+    });
+    expect(screen.getByTestId('fake-radio-content')).toBeInTheDocument();
+    expect(screen.queryByTestId('fake-tv-content')).toBeNull();
+    expect(window.location.pathname).toBe('/');
+    vi.unstubAllGlobals();
+  });
+
   it('routes mobile Home events to the same setting', () => {
     useExperienceOptions.getState().update({spectrumHome:'tv',spectrumLayout:'separate'});
     render(<SimpleTerminal />);

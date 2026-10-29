@@ -2603,7 +2603,17 @@
         if (action === 'more') { closeStartupModal(); closeDspModal(); initRadioExtras(); radioExtras?.open(); }
         if (action === 'startup') openStartupModal();
         if (action === 'minimize') closeMobileSheet();
-        if (action === 'back') radioNav?.back();
+        if (action === 'back') {
+          if(!radioNav?.back()){
+            // An empty Echo stack is NOT permission to fall through to TV.
+            // Return to Echo's own home instead of browser/workspace history.
+            closeMobileSheet();
+            clearAllSearches();
+            if(shellActive()&&spotifyShell)spotifyShell.show('home');
+            else {radioListView=false;loadCategory('all',true);}
+            document.querySelector('main.sp-canvas-bg')?.scrollTo({top:0,behavior:'auto'});
+          }
+        }
         return;
       }
       if (event.data?.type !== 'sterling.radio.hydrate') return;
