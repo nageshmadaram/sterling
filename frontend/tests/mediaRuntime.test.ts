@@ -453,6 +453,7 @@ describe('native mobile player scrolling stays outside synchronous template rend
       scroller.hidden=false;
     }else scroller.classList.add('drawer-visible');
     let legacyScrollCalls=0;
+    const initialBodyScrollVariable=w.document.body.style.getPropertyValue('--tm-now-scroll');
     scroller.addEventListener('scroll',()=>{legacyScrollCalls++;});
     scroller.scrollTop=200;
     // The capture-phase priority handler must keep touch scrolling native
@@ -466,7 +467,7 @@ describe('native mobile player scrolling stays outside synchronous template rend
       const stage=w.document.getElementById('player-stage') as HTMLElement;
       expect(stage.style.getPropertyValue('transform')).toContain('translate3d(0,-200px,0)');
       expect(stage.style.getPropertyPriority('transform')).toBe('important');
-      expect(w.document.body.style.getPropertyValue('--tm-now-scroll')).toBe('');
+      expect(w.document.body.style.getPropertyValue('--tm-now-scroll')).toBe(initialBodyScrollVariable);
     }
     expect(errors).toEqual([]);
   });
