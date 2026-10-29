@@ -760,16 +760,18 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
    window.addEventListener('message',event=>{
      if(event.source!==child||event.data?.type!=='sterling.media.health')return;
      if(!['action','sync'].includes(event.data.op))return;
-     if(event.data.op==='action'){
+     const manual=event.data.op==='action'&&['review','restore'].includes(event.data.body?.action);
+     if(manual){
        (window as any).__manualDelistActions.push(event.data.body);
-       if(event.data.body?.action==='review')delisted=true;
-       if(event.data.body?.action==='restore')delisted=false;
+       delisted=event.data.body.action==='review';
      }
      child?.postMessage({
        type:'sterling.media.health.result',requestId:event.data.requestId,
-       result:event.data.op==='action'?{
+       result:manual?{
          key:event.data.body.key,name:'Channel 02',status:delisted?'review':'available',
          reason:'Moved manually'
+       }:event.data.op==='action'?{
+         total:2,due:0,interval_days:30,review:delisted?[{key:event.data.body.key,name:'Channel 02',reason:'Moved manually'}]:[]
        }:{saved:event.data.body?.stations?.length||0}
      },'*');
    });
