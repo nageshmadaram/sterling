@@ -525,33 +525,19 @@
     }
     if(data.action==='more'){if(mobile.matches)showSheet();else toggleSidebarDrawer(true);}
   });
-  function setScrollPip(value) {
-    const surface=document.getElementById('video-surface-card');
+  function setScrollPip() {
+    // Defensive reset for a mobile player left floating by an older build.
+    document.body.classList.remove('tm-scroll-pip');
     const wrap=document.getElementById('mobile-sticky-player-wrap');
-    if(!surface||!wrap)return;
-    const wasFloating=document.body.classList.contains('tm-scroll-pip');
-    if(Boolean(value)===wasFloating)return;
-    if(value)wrap.style.minHeight=surface.offsetHeight+'px';
-    document.body.classList.toggle('tm-scroll-pip',Boolean(value));
-    if(!value)wrap.style.minHeight='';
+    if(wrap)wrap.style.minHeight='';
   }
   function installPlaybackContinuity() {
-    const main=document.getElementById('main-scroll'),surface=document.getElementById('video-surface-card');
-    if(!main||!surface)return;
-    const controls=document.createElement('div');controls.className='tm-pip-controls';controls.innerHTML=action('pip-return','Return to playing channel','screen')+action('pip-dismiss','Dismiss floating player','close');surface.append(controls);
-    const onScroll=()=>{
-      // Scroll must not change the height of headers or filter rows. Collapsing
-      // them changes scrollTop and feeds back into the direction detector.
-      if(!mobile.matches)return;
-      // Measure the in-flow anchor, not the floating video or sticky stage:
-      // those move when PiP activates and would cause visible oscillation.
-      // Scrolling must NEVER turn playback into an automatic floating window.
-      // Only a user-initiated PiP control can request native PiP.
-      setScrollPip(false);
-    };
-    // Remove any scroll-created floating player state from older sessions.
-    setScrollPip(false);
-    window.addEventListener('resize',()=>setScrollPip(false));
+    const main=document.getElementById('main-scroll');
+    if(!main)return;
+    // No scroll-triggered PiP, compact controls or floating player on mobile.
+    // Explicit native Picture-in-Picture remains controlled by its player icon.
+    setScrollPip();
+    window.addEventListener('resize',setScrollPip);
     let startY=null,startX=0,pull=0,refreshing=false;
     const indicator=document.createElement('div');indicator.id='tm-pull-refresh';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Pull to refresh TV');indicator.textContent='↻';document.body.append(indicator);
     const reset=()=>{startY=null;pull=0;indicator.style.transform='translate(-50%,-70px)';};
