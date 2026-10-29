@@ -5289,13 +5289,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     // Explicit native Picture-in-Picture remains controlled by its player icon.
     setScrollPip();
     window.addEventListener('resize',setScrollPip);
-    let startY=null,startX=0,pull=0,refreshing=false;
-    const indicator=document.createElement('div');indicator.id='tm-pull-refresh';indicator.setAttribute('role','status');indicator.setAttribute('aria-label','Pull to refresh TV');indicator.textContent='↻';document.body.append(indicator);
-    const reset=()=>{startY=null;pull=0;indicator.style.transform='translate(-50%,-70px)';};
-    main.addEventListener('touchstart',e=>{reset();if(!mobile.matches||refreshing||main.scrollTop>0||e.touches.length!==1||e.target.closest('input,select,textarea,[role="dialog"],#video-surface-card'))return;startY=e.touches[0].clientY;startX=e.touches[0].clientX;},{passive:true});
-    main.addEventListener('touchmove',e=>{if(startY===null||e.touches.length!==1)return;const dy=e.touches[0].clientY-startY;if(dy<16){pull=0;return;}if(Math.abs(e.touches[0].clientX-startX)>Math.max(24,Math.abs(dy))){reset();return;}pull=Math.min(110,Math.max(0,dy*.55));indicator.style.transform=`translate(-50%,${pull-40}px)`;indicator.textContent=pull>=72?'Release to refresh':'↻';if(pull>0&&e.cancelable)e.preventDefault();},{passive:false});
-    main.addEventListener('touchend',async()=>{const ready=pull>=72;reset();if(!ready||refreshing)return;refreshing=true;indicator.textContent='Refreshing TV…';indicator.style.transform='translate(-50%,8px)';try{Object.keys(sourceChannelCache).forEach(key=>delete sourceChannelCache[key]);await syncAllActivePlaylists(true);}finally{refreshing=false;reset();}});
-    main.addEventListener('touchcancel',reset);
+    // Deliberately leave pull-down gestures to the browser/host refresh UI.
+    // The old custom touch handler created a SECOND spinner ('Release to
+    // refresh') and prevented the browser's normal gesture behavior.
+    // Explicit source refresh actions remain available in TV settings.
     const enterPip=async()=>{if(video.paused||video.readyState<2||document.pictureInPictureElement)return;try{if(video.requestPictureInPicture)await video.requestPictureInPicture();else if(video.webkitSupportsPresentationMode?.('picture-in-picture'))video.webkitSetPresentationMode('picture-in-picture');}catch{/* Browser/OS permission or gesture policy owns background PiP. */}};
     video.setAttribute('autopictureinpicture','');
     const bindSession=()=>{if(!tvHostActive)return;try{if(navigator.mediaSession){navigator.mediaSession.setActionHandler('enterpictureinpicture',enterPip);navigator.mediaSession.setActionHandler('play',resumeTvPlayback);navigator.mediaSession.setActionHandler('pause',pauseTvPlayback);}}catch{}};bindSession();window.addEventListener('sterling-media-activated',bindSession);
