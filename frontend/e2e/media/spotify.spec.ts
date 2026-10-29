@@ -886,7 +886,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} mobile Now Playing scrol
  const surface=frame.locator(kind==='radio'?'#mobile-player-sheet':'#tv-now-playing');
  await expect(frame.getByRole('region',{name:kind==='radio'?'About this station':'About this channel'})).toBeAttached();
  const bar=frame.locator(kind==='radio'?'#radio-scroll-strip':'#tv-scroll-strip');
- for(const top of [innerHeight+150,0]){
+ for(const top of [900,0]){
    await surface.evaluate((el,value)=>{el.scrollTop=value;el.dispatchEvent(new Event('scroll'));},top);
    await expect(bar).toHaveAttribute('data-visible','false');
    await expect(bar).toBeHidden();
