@@ -94,8 +94,20 @@ def listing(owner, feature):
         return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':stamp['interval_days'] if stamp else DEFAULT_INTERVAL_DAYS}
 
 
-def update(owner, feature, key, action, interval_days=None):
+def update(owner, feature, key, action, interval_days=None, station=None, compact=False):
+    # A manual edit may precede the large background catalogue import. Import
+    # only the selected stream inside this API call instead of requiring a
+    # separate browser round trip (which can queue behind background sync).
+    if station is not None:
+        if action not in ('review', 'restore', 'playing', 'failed') or key != station.get('key'):
+            raise ValueError('Stream identity does not match the requested action.')
+        if not station.get('sources'):
+            raise ValueError('Select a stream with at least one source.')
+        for source in station['sources']:
+            public_url(source)
+        sync(owner, feature, [station])
     now = int(time.time())
+    compact_row = None
     with db._conn() as c:
         schema(c)
         if action == 'interval':
@@ -132,7 +144,15 @@ def update(owner, feature, key, action, interval_days=None):
                 raise ValueError('Unsupported stream-health action.')
             if key is not None and cursor.rowcount==0:
                 raise ValueError('Station is no longer in the catalogue.')
-    return listing(owner,feature)
+            if compact and key is not None:
+                compact_row = c.execute(
+                    'SELECT station_key AS key,name,status,reason FROM media_stream_health '
+                    'WHERE owner=? AND feature=? AND station_key=?',
+                    (owner, feature, key),
+                ).fetchone()
+    # The interactive player needs only the written row, not a full scan and
+    # serialization of every reviewed channel. Legacy callers keep listing().
+    return dict(compact_row) if compact_row is not None else listing(owner,feature)
 
 
 class PublicResolver(aiohttp.abc.AbstractResolver):
