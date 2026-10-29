@@ -568,8 +568,14 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
     text-overflow:ellipsis;
   }
 
-  /* TV keeps the original live video element and its responsive 16:9
-     positioning. Adjust only the adjacent information/transport rhythm. */
+  /* TV retains its actual 16:9 video surface; match the reference's
+     proportional side inset without moving the underlying playback engine. */
+  body.theme-spotify.tm-now-open #player-stage {
+    left:clamp(16px,6vw,24px)!important;
+    right:clamp(16px,6vw,24px)!important;
+    width:auto!important;
+  }
+  /* Adjust only the adjacent information/transport rhythm. */
   #tv-now-playing .tm-now-copy {
     align-items:center;
     column-gap:12px;
