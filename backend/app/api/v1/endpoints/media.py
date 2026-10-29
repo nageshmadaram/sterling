@@ -172,6 +172,21 @@ async def health_action(feature:str,body:HealthAction,user:UserContext=Depends(g
     media_health.ensure_worker()
     return result
 
+@router.get('/tv/epg')
+async def tv_programme_guide(
+    response: Response,
+    channel_id: str = '',
+    name: str = '',
+    user: UserContext = Depends(get_current_user),
+):
+    _health_user('tv', user)
+    if len(channel_id) > 160 or len(name) > 160 or not (channel_id.strip() or name.strip()):
+        raise HTTPException(422, 'Supply a bounded channel ID or name.')
+    from app.services import tv_epg
+    response.headers['Cache-Control'] = 'private, no-store'
+    return await tv_epg.guide_for(channel_id, name)
+
+
 @router.on_event('shutdown')
 async def shutdown_health_worker():
     await media_health.stop_worker()
