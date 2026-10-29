@@ -173,5 +173,7 @@ button,a{-webkit-tap-highlight-color:transparent}
 .workspace-media-deck{position:relative;flex:1;min-height:0;height:calc(100dvh - 56px);width:100%;overflow:hidden}
 .workspace-media-deck[data-active="false"]{position:fixed;inset:56px 0 0;opacity:0;pointer-events:none;z-index:-1}
 .workspace-media-layer{position:absolute;inset:0;display:flex;min-width:0;min-height:0}
+/* Explicitly restore hit testing when switching away from an inactive frame. */
+.workspace-media-layer[data-active="true"]{pointer-events:auto;z-index:1}
 .workspace-media-layer[data-active="false"]{opacity:0;pointer-events:none;z-index:-1}
 .workspace-media-layer>.workspace-media{height:100%;width:100%}
