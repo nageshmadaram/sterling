@@ -9,7 +9,7 @@ The app therefore consumes a generated XMLTV output rather than bundling the ups
 
 ## Source selection and provenance
 
-- The initial community-source default is `https://iptv-epg.org/files/epg-in.xml.gz`. **iptv-epg.org is a separate third-party service, not the iptv-org/epg GitHub project**. Its public guide index listed an India XMLTV feed during research, but download/readability, channel matching, licensing and reliability were **not operationally verified** against the deployed Sterling server.
+- The initial community-source default is `https://m3u-edit.com/epg-source.php?file=IN1.xml.gz`. **m3u-edit.com is a separate third-party service, not the iptv-org/epg GitHub project**. Its public guide index listed an India XMLTV feed (IN1.xml.gz) updated 2026-10-28, but actual backend fetch, channel matching, licensing and reliability remain **unverified** against the deployed Sterling server.
 - Set `STERLING_TV_EPG_URL=https://YOUR-TRUSTED-PROVIDER/guide.xml.gz` in the **backend host environment** to use a self-generated `iptv-org/epg` output or another compatible XMLTV provider.
 - Set `STERLING_TV_EPG_URL=off` to disable automatic feed acquisition. Never commit passwords, provider credentials, or signed URLs into repository source.
 - Check third-party data rights and broadcaster attribution before distributing the resulting listings.
