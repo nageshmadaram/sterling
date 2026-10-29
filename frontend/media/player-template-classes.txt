@@ -578,6 +578,7 @@ ${v}
 &&!radioSearchQuery.trim())setHeadings(radioFilterTitle());
 &&!searchInputEl.value.trim());
 &&!tvListView&&!searchInputEl.value.trim()&&![
+&&!tvNav?.back()){
 &&/^[a-zA-Z0-9-]{1,64}$/.test(requestId))radioSuggestionRequest={query,requestId};
 &&/^[a-zA-Z0-9-]{1,64}$/.test(requestId)?{requestId}:{}),items:items.map(ch=
 &&/^https?:\/\//i.test(e.streamUrl));
@@ -594,6 +595,7 @@ ${v}
 &&saved.language.length
 &&saved.query.length
 &&saved.volume
+&&tvShell)tvShell.show(
 &&typeof
 &&uri.hostname&&!uri.username&&!uri.password)return
 &&url.hostname&&!url.username&&!url.password)return
@@ -1448,6 +1450,7 @@ ${v}
 )?.remove();more.insertAdjacentHTML(
 )?.scrollIntoView({behavior:
 )?.scrollIntoView({block:
+)?.scrollTo({top:0,behavior:
 )?.scrollTo({top:place.scroll,behavior:
 )?.scrollTop||0};}
 )?.textContent||
@@ -1499,7 +1502,6 @@ ${v}
 )sheet.querySelector(
 )syncAllActivePlaylists(false);}
 )tvBackdropMode=saved.background;
-)tvNav?.back();
 )updateSubscribeLikeUI();lastHomeKey=
 )updateSubscribeLikeUI();},
 )window.SterlingStreamHealth?.report(activeStream,true);});
@@ -1759,6 +1761,7 @@ ${v}
 ,title:ch.name+
 ,true);
 ,true);appConfig.catalogFilters=filters;saveAppConfig();refreshRadioDirectory();document.getElementById(
+,true);}
 ,tvListView=false;
 ,undefined,false);return;}
 ,url:${escapeJsAttr(query)},viewers:
@@ -3700,6 +3703,8 @@ EQ_PRESETS.flat;
 EQ_PRESETS[presetKey]
 Each
 Earth
+Echo
+Echo.
 Eclectic
 Edge
 Edit
@@ -4182,6 +4187,7 @@ NEXT
 NFKD
 NHK
 NORMALIZATION
+NOT
 NOW
 NTV
 Nadu
@@ -4436,6 +4442,7 @@ Rock
 Roldan
 Romania
 Romanian
+Root
 Row
 Row:
 Rows
@@ -4595,6 +4602,7 @@ Soul
 Sound
 Sources
 Space
+Space,
 Spanish
 Spatial
 Special
@@ -5772,6 +5780,7 @@ browse.classList.add(
 browse=document.createElement(
 browse=document.getElementById(
 browser
+browser/workspace
 browsers
 browsers.
 btn
@@ -6239,6 +6248,7 @@ closeSearchDropdown();
 closeSheet()
 closeSheet());
 closeSheet())||null;
+closeSheet();
 closeSheet();break;
 closeSheet();catalog(
 closeSheet();if(currentTheme===
@@ -6789,6 +6799,7 @@ embedded
 embedded-tools
 emblem
 emptied
+empty
 empty.
 empty.textContent=document.documentElement.dataset.radioView===
 empty=document.createElement(
@@ -6998,6 +7009,7 @@ failed
 fails!
 failure:
 fakt
+fall
 fallback
 fallback)
 fallback.length
@@ -7890,6 +7902,7 @@ if(!radioBooted)return;
 if(!radioCatalog)initRadioDirectory();
 if(!radioHome){const
 if(!radioHostActive)return;
+if(!radioNav?.back()){
 if(!radioNav||radioNav.isRestoring())return;const
 if(!raw)continue;
 if(!rejectedArtwork.has(ch.logo)&&ch.logo?.startsWith(
@@ -8088,6 +8101,7 @@ if(sheet.classList.contains(
 if(sheetArt)window.SterlingSpotifyShell.bindTint(sheetArt,[[document.getElementById(
 if(sheetMute)sheetMute.innerHTML=audio.muted?
 if(shell.querySelector(
+if(shellActive()&&spotifyShell)spotifyShell.show(
 if(shellCategoryCache.size===MASTER_POOL.length||(shellCategoryCache.size
 if(slider)slider.value=appConfig.volume
 if(spotify){return
@@ -8942,6 +8956,7 @@ mode-ytmusic
 mode.
 mode;
 mode=tvStorage.getItem(
+modes.
 monospace;
 more
 more)
@@ -9744,6 +9759,7 @@ previewSwDial(nextVal);
 previewSwDial(this.value);
 previewSwDial(val)
 previous
+previously
 previoustrack
 prime
 prime9
@@ -9956,7 +9972,6 @@ radioNativeStore?.setItem(key,
 radioNav.push(()=
 radioNav=null;
 radioNav=window.SterlingNav?.create({kind:
-radioNav?.back();
 radioOneEditApart(a,b)
 radioOneEditApart(term,pair);
 radioPlace(){return
@@ -10408,6 +10423,7 @@ rows=[{id:
 rtve
 ruler=document.getElementById(
 run
+run(
 run(button.dataset.tmAction);
 run(name)
 runOmniSearch(query)
@@ -12338,6 +12354,7 @@ visible=computeFilteredCatalogPool();
 visible=radioGridRows;
 visit
 visit:
+visited
 vocal
 vocal:
 voice
@@ -12517,6 +12534,7 @@ word[0]).join(
 work
 workers.
 works
+workspace
 world
 worldwide
 would
@@ -12802,6 +12820,7 @@ zoom.
 {radioAppendPending=false;if(view===radioGridView)appendRadioCatalogBatch();});},{rootMargin:
 {radioAutoLoadArmed=true;},{passive:true});
 {radioHomeKey=
+{radioListView=false;loadCategory(
 {radioPlayerNav=null;closeMobileSheet();})||null;}
 {radioQueueCount+=100;renderYtmDrawerList();};box.append(more);}
 {radioRefreshAt=performance.now();refreshRadioDirectory(radioDirectorySnapshot);},2500-(now-radioRefreshAt));
