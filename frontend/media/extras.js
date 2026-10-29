@@ -3,6 +3,7 @@
    lock-screen controls. Each app passes an adapter; features it does not ask for stay off. */
 (()=>{
  const DAY=86400000;
+ const mounts=new Map();
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const dayKey=t=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
  const clock=ms=>{const s=Math.max(0,Math.round(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
@@ -32,11 +33,19 @@
   <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
-  const publishDelistSetting=()=>window.SterlingStreamHealth?.setQueueDelistVisibility?.(a.kind,saved.showDelistBesideQueue===true);
-  $('[data-mx-delist-queue]').addEventListener('change',e=>{
-    saved.showDelistBesideQueue=e.target.checked===true;
+  const publishDelistSetting=()=>{
+    const enabled=saved.showDelistBesideQueue===true;
+    window.SterlingStreamHealth?.setQueueDelistVisibility?.(a.kind,enabled);
+    window.dispatchEvent(new CustomEvent('sterling.media.delist-placement',{detail:{kind:a.kind,enabled}}));
+  };
+  // One owner-scoped preference, shared by the primary Settings menu and the
+  // detailed Extras panel. Both update the same allowlisted persisted key.
+  const setShowDelistBesideQueue=enabled=>{
+    saved.showDelistBesideQueue=enabled===true;
+    $('[data-mx-delist-queue]').checked=saved.showDelistBesideQueue;
     publishDelistSetting();persist();
-  });
+  };
+  $('[data-mx-delist-queue]').addEventListener('change',e=>setShowDelistBesideQueue(e.target.checked));
   // Host preferences are delivered asynchronously to this isolated iframe.
   // Read them after hydration, preserving the user's setting.
   window.addEventListener('message',event=>{
@@ -178,7 +187,9 @@
   dialog.addEventListener('click',e=>{const action=e.target.closest('[data-mx]')?.dataset.mx;
    if(action==='close')close();else if(action==='surprise'){surprise();close();}else if(action==='export')exportBackup();else if(action==='import')$('[data-mx-file]').click();
    else if(action==='alarm-use'){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;saved.alarm.on=true;persist();render();}}});
-  return Object.freeze({open,close,surprise,setSleep});
+  const api=Object.freeze({open,close,surprise,setSleep,getShowDelistBesideQueue:()=>saved.showDelistBesideQueue===true,setShowDelistBesideQueue});
+  if(['tv','radio'].includes(a.kind))mounts.set(a.kind,api);
+  return api;
  }
- window.SterlingMediaExtras=Object.freeze({mount});
+ window.SterlingMediaExtras=Object.freeze({mount,forKind:kind=>mounts.get(kind)||null});
 })();

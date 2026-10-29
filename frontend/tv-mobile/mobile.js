@@ -209,7 +209,11 @@
       };
       sheet.querySelector('[data-tm-action="queue-more"]').addEventListener('click',appendQueue);appendQueue();
     } else {
-      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
+      // The primary TV options sheet is the actual mobile Settings entry point.
+      // Keep this switch visible here, not buried under the Extras sub-menu.
+      const shortcutEnabled=window.tvExtras?.getShowDelistBesideQueue?.()===true;
+      const shortcutSetting=`<label class="mx-preference-toggle media-queue-setting"><span><strong>Show Delist beside Queue</strong><small>Off: Delist remains in About this channel</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue" ${shortcutEnabled?'checked':''}></label>`;
+      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${shortcutSetting}${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
     }
     if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
@@ -399,8 +403,19 @@
     if(button.dataset.tmCategory){const cat=button.dataset.tmCategory;if(cat==='recent')run('history');else if(cat==='verified')catalog('live','verified');else if(cat==='all')catalog('live','all');else if(cat==='indian')run('indian');else if(cat==='favs')run('library');else catalog('live','all',cat);return;}
     run(button.dataset.tmAction);
   });
-  sheet.addEventListener('change',async e=>{if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
+  sheet.addEventListener('change',async e=>{
+    if(e.target.matches?.('[data-media-queue-toggle]')){
+      window.tvExtras?.setShowDelistBesideQueue?.(e.target.checked);
+      return;
+    }
+    if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
   sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
+  window.addEventListener('sterling.media.delist-placement',event=>{
+    if(event.detail?.kind!=='tv')return;
+    const switcher=sheet.querySelector('[data-media-queue-toggle]');
+    if(switcher)switcher.checked=event.detail.enabled===true;
+  });
+
   document.getElementById('tm-search-input').addEventListener('focus',()=>publishSuggestions(searchInputEl.value));
   document.getElementById('tm-search-input').addEventListener('input',e=>applySearch(e.target.value));
   document.getElementById('tm-search-input').addEventListener('keydown',e=>{if(e.key==='Enter'){const hasMatch=getRankedSearchMatches(searchInputEl.value).length>0;triggerSearchNow();if(hasMatch){clearSelectionSearch();if(currentTheme==='spotify')setExpanded(true);}e.target.blur();}});

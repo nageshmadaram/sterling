@@ -157,7 +157,7 @@
     const candidate=title?indexedNames.get(title):null;
     return candidate&&candidate!==false?candidate:null;
   }
-  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{};
+  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
   // This preference adds a shortcut. About remains the always-available
   // default placement, including when the Queue shortcut is turned off.
   function refreshQueueShortcut(){
@@ -190,6 +190,10 @@
   function selectedRadioStation(){
     if(config?.kind!=='radio')return null;
     if(typeof config.active==='function')return config.active()||null;
+    // The current radio player publishes its exact station object when it
+    // updates the Now Playing view. Do not guess by title (multiple stations
+    // can legitimately share a display name).
+    if(activeRadioStation)return activeRadioStation;
     // Legacy backend HTML does not yet expose an active adapter. Resolve the
     // visible current title only when unique; never delist an ambiguous station.
     const title=document.getElementById('sheet-about-title')?.textContent?.trim();
@@ -254,6 +258,51 @@
     const title=document.getElementById('sheet-about-title');
     if(title)new MutationObserver(radioRefresh).observe(title,{childList:true,characterData:true,subtree:true});
     radioRefresh();
+  }
+  function installPrimaryPlayerSetting(){
+    const kind=config?.kind;
+    const paint=()=>{
+      const menu=kind==='tv'?document.getElementById('tv-mobile-sheet'):
+        document.getElementById('radio-features-sheet');
+      if(!menu)return;
+      if(kind==='tv'){
+        if(!menu.classList.contains('tm-sheet-open'))return;
+        if(menu.querySelector('.tm-sheet-title h2')?.textContent?.trim()!=='Your TV, your way')return;
+      }else if(!menu.open)return;
+      const extras=window.SterlingMediaExtras?.forKind?.(kind)||
+        (kind==='tv'?window.tvExtras:null);
+      const heading=menu.querySelector(kind==='tv'?'.tm-sheet-title':'header');
+      if(!heading||!extras)return;
+      let input=menu.querySelector('[data-media-queue-toggle]');
+      if(!input){
+        // Even on a backend HTML version that predates the primary Settings
+        // switch, the frontend-only publisher can add it to the real menu.
+        const label=el('label',null,'mx-preference-toggle media-queue-setting');
+        label.innerHTML='<span><strong>Show Delist beside Queue</strong><small>Off: Delist stays in About this '+(kind==='tv'?'channel':'station')+'</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue">';
+        heading.after(label);input=label.querySelector('input');
+        input.addEventListener('change',()=>extras.setShowDelistBesideQueue?.(input.checked));
+      }
+      input.checked=extras.getShowDelistBesideQueue?.()===true;
+    };
+    if(kind==='tv'){
+      const menu=document.getElementById('tv-mobile-sheet');
+      if(menu)new MutationObserver(paint).observe(menu,{childList:true});
+    }else{
+      // The new Radio features sheet is injected after the protected Radio
+      // document boots. Run on the next frame after the options action.
+      document.addEventListener('click',event=>{
+        if(event.target instanceof Element&&event.target.closest('[data-radio-click="82"]'))
+          requestAnimationFrame(paint);
+      },true);
+    }
+    window.addEventListener('sterling.media.delist-placement',event=>{
+      if(event.detail?.kind!==kind)return;
+      const input=document.querySelector(kind==='tv'
+        ?'#tv-mobile-sheet [data-media-queue-toggle]'
+        :'#radio-features-sheet [data-media-queue-toggle]');
+      if(input)input.checked=event.detail.enabled===true;
+    });
+    paint();
   }
   function enforcePlayerLayout(){
     // A frontend publication precedes (and must not restart) backend TV/Radio
@@ -568,7 +617,7 @@
     },{capture:true,passive:true});
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installMobileScrollPriority();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();installMobileScrollPriority();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
@@ -584,6 +633,10 @@
   },open,report,setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
     showDelistBesideQueue=enabled;refreshQueueShortcut();
+  },radioStationChanged(station){
+    if(config?.kind!=='radio')return;
+    // Exact identity is preferred over a catalogue-wide title lookup.
+    activeRadioStation=station||null;radioRefresh();
   },refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);

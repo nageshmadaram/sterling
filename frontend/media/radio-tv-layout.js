@@ -60,6 +60,9 @@
   const sync=()=>{
     renderQueue();
     const station=activeStream;
+    // Share exact station identity with Delist/Restore: a display title is not
+    // a stable key and duplicate names otherwise hide the About control.
+    window.SterlingStreamHealth?.radioStationChanged?.(station);
     $('radio-watch-name').textContent=station?.title||'Select a station';
     $('radio-watch-frequency').textContent=station?.freqLabel||station?.subtitle||'Live radio';
     for(const id of ['sheet-like','sp-mini-like','sp-np-like']){const button=$(id);if(button){const saved=station&&likedStations.some(s=>s.id===station.id);glyph(button,saved?'check':'plus');button.setAttribute('aria-pressed',String(Boolean(saved)));}}
@@ -70,7 +73,21 @@
   // continue to own their existing source/settings persistence and focus rules.
   const menu=document.createElement('dialog');menu.id='radio-features-sheet';menu.className='media-settings-dialog radio-features-sheet';menu.setAttribute('aria-labelledby','radio-features-title');
   const menuActions=[['sources','Station sources','library',()=>openRadioSources()],['startup','Default startup station','screen',()=>openStartupModal()],['languages','Bands & languages','search',()=>{closeMobileSheet();loadCategory('all');document.querySelector('.radio-header-chips')?.scrollIntoView({block:'start'});}],['queue','Playing queue','queue',()=>{$('sheet-queue').click();}],['equalizer','Sound equalizer & audio quality','settings',()=>openDspModal()],['sleep','Sleep timer','clock',()=>{document.querySelector('.media-timer-trigger')?.click();}],['tuner','Radio tuner','settings',()=>openMobileTuner()],['extras','Extras: Surprise me, backup, shortcuts','surprise',()=>{initRadioExtras();radioExtras?.open();}],['tools','All Radio tools & themes','settings',()=>openStartupModal()]];
-  menu.innerHTML=`<div class="media-sheet-handle radio-menu-grip" tabindex="0" role="slider" aria-label="Menu height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72" data-no-swipe></div><header><h2 id="radio-features-title">Your Radio, your way</h2><button type="button" data-menu-close aria-label="Close Radio features">${icon('close')}</button></header>${menuActions.map(([key,label,glyph])=>`<button type="button" data-menu-action="${key}">${icon(glyph)}<span>${label}</span></button>`).join('')}`;document.body.append(menu);
+  // Keep the same preference beside Radio's actual mobile Settings entries.
+  // It is also present in Extras; both controls use a single saved preference.
+  const shortcutSetting=`<label class="mx-preference-toggle media-queue-setting"><span><strong>Show Delist beside Queue</strong><small>Off: Delist remains in About this station</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue"></label>`;
+  menu.innerHTML=`<div class="media-sheet-handle radio-menu-grip" tabindex="0" role="slider" aria-label="Menu height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72" data-no-swipe></div><header><h2 id="radio-features-title">Your Radio, your way</h2><button type="button" data-menu-close aria-label="Close Radio features">${icon('close')}</button></header>${shortcutSetting}${menuActions.map(([key,label,glyph])=>`<button type="button" data-menu-action="${key}">${icon(glyph)}<span>${label}</span></button>`).join('')}`;document.body.append(menu);
+  const syncShortcutSetting=()=>{
+    const input=menu.querySelector('[data-media-queue-toggle]');
+    if(input)input.checked=radioExtras?.getShowDelistBesideQueue?.()===true;
+  };
+  menu.addEventListener('change',event=>{
+    if(event.target.matches?.('[data-media-queue-toggle]'))
+      radioExtras?.setShowDelistBesideQueue?.(event.target.checked);
+  });
+  window.addEventListener('sterling.media.delist-placement',event=>{
+    if(event.detail?.kind==='radio')syncShortcutSetting();
+  });
   let menuReturn,menuNav;
   const closeMenu=()=>{if(menu.open)menu.close();};
   menu.addEventListener('close',()=>{if(menuNav){radioNav?.drop(menuNav);menuNav=null;}if(menuReturn?.isConnected)menuReturn.focus({preventScroll:true});});
@@ -82,7 +99,7 @@
   grip.addEventListener('pointermove',event=>{if(drag)resize(drag.height+(drag.y-event.clientY)/innerHeight*100);});
   for(const name of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(name,event=>{if(name==='pointerup'&&drag&&event.clientY-drag.y>innerHeight*.25)closeMenu();drag=null;});
   grip.addEventListener('keydown',event=>{if(['ArrowUp','ArrowDown','Home','End'].includes(event.key)){event.preventDefault();resize(event.key==='Home'?40:event.key==='End'?95:height+(event.key==='ArrowUp'?10:-10));}});
-  radioActions['82']=()=>{closeStartupModal();closeDspModal();if(!menu.open){menuReturn=document.activeElement;resize(72);menu.showModal();menuNav=radioNav?.push(closeMenu);menu.querySelector('button').focus();}};
+  radioActions['82']=()=>{closeStartupModal();closeDspModal();initRadioExtras();syncShortcutSetting();if(!menu.open){menuReturn=document.activeElement;resize(72);menu.showModal();menuNav=radioNav?.push(closeMenu);menu.querySelector('button').focus();}};
   window.SterlingSheetSwipe?.register('#radio-features-sheet[open]',closeMenu);
   // Identical icon geometry on transport buttons; the existing play/pause sync
   // retains ownership of state, including buffering, errors and explicit pause.
