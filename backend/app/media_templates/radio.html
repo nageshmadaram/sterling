@@ -1069,7 +1069,7 @@
       </div>
 
       <div class="radio-np-actions flex items-center justify-between">
-        <button type="button" id="sheet-surprise" class="w-11 h-11 btn-circle text-white text-lg" aria-label="Surprise station" title="Surprise station"><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button>
+        <div class="flex items-center gap-2"><button type="button" id="sheet-surprise" class="w-11 h-11 btn-circle text-white text-lg" aria-label="Surprise station" title="Surprise station"><i class="fa-solid fa-shuffle" aria-hidden="true"></i></button><button type="button" id="sheet-delisted" class="w-11 h-11 btn-circle text-white text-lg" aria-label="Delisted stations" title="Delisted stations"><i class="fa-solid fa-list-check" aria-hidden="true"></i></button></div>
         <div class="flex items-center gap-3">
           <button type="button" data-radio-click="75" class="w-10 h-10 btn-circle text-white text-lg" aria-label="What is playing now" title="What is playing now"><i class="fa-solid fa-circle-info"></i></button>
           <button type="button" id="sheet-queue" class="w-10 h-10 btn-circle text-white text-lg" aria-label="Open the queue" title="Up next"><i class="fa-solid fa-bars-staggered"></i></button>
@@ -2442,6 +2442,7 @@
     function initRadioExtras(){
       if(radioExtras||!window.SterlingMediaExtras)return;
       document.getElementById('sheet-surprise')?.addEventListener('click',()=>radioExtras?.surprise());
+      document.getElementById('sheet-delisted')?.addEventListener('click',()=>window.SterlingStreamHealth?.open());
       radioExtras=window.SterlingMediaExtras.mount({kind:'radio',noun:'station',storageKey:'omnicast_v11_extras',
         storage:{get:key=>radioStorage.getItem(key),set:(key,value)=>radioStorage.setItem(key,value)},
         features:{sleep:true,alarm:true,stats:true},
