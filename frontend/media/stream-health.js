@@ -14,12 +14,14 @@
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
  async function catalogue(){
   const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
-  const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;
-  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});}
+  const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});
+    if(config.kind==='tv'&&title){if(!indexedNames.has(title))indexedNames.set(title,station);else if(indexedNames.get(title)?.url!==station.url)indexedNames.set(title,false);}}
   const out=[];let digest=2166136261;
   processed=0;
   for(const entry of nextEntries.values()){if(++processed%150===0)await yieldUI();const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
   entries=nextEntries;
+  if(guideRefresh)guideRefresh();
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}render();}
@@ -110,10 +112,42 @@
     void request('list').then(accept).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
   }
+  const indexedNames=new Map();
+  function selectedChannel(){
+    const current=typeof config?.active==='function'?config.active():null;
+    if(current)return current;
+    // Older backend HTML has no active() adapter; use the index built during
+    // asynchronous catalogue reconciliation, not a blocking search on EPG open.
+    const title=document.getElementById('tm-now-title')?.textContent?.trim();
+    const candidate=title?indexedNames.get(title):null;
+    return candidate&&candidate!==false?candidate:null;
+  }
   function enforcePlayerLayout(){
-    // Old backend HTML can outlive frontend publication. Always remove the
-    // obsolete player shortcut even while the backend template is stale.
+    // A frontend publication precedes (and must not restart) backend TV/Radio
+    // templates. Patch their old five-button rows at the same time.
     document.querySelectorAll('#sheet-delisted,#tm-delisted-shortcut,#tv-now-playing [data-tm-action="delisted"]').forEach(button=>button.remove());
+    if(config?.kind==='tv'){
+      const controls=document.querySelector('#tv-now-playing .tm-now-controls');
+      const oldMute=controls?.querySelector('[data-tm-action="mute"]');
+      const oldPip=controls?.querySelector('[data-tm-action="pip"]');
+      if(oldMute&&oldPip){
+        oldMute.dataset.tmAction='pip';
+        oldMute.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1"/></svg>';
+        oldMute.setAttribute('aria-label','Picture in picture');oldMute.title='Picture in picture';
+        oldPip.dataset.tmAction='subscribed-list';
+        oldPip.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z"/></svg>';
+        oldPip.setAttribute('aria-label','Subscribed Channels');oldPip.title='Subscribed Channels';
+        // Backend code before the frontend rollout has no subscribed-list case.
+        // Capture just this legacy control; current templates own their actions.
+        oldPip.addEventListener('click',event=>{
+          event.preventDefault();event.stopImmediatePropagation();
+          document.querySelector('#tv-now-playing [data-tm-action="collapse"]')?.click();
+          document.querySelector('#tv-mobile-nav [data-tm-action="library"]')?.click();
+          const saved=document.querySelector('.sps-lib-row');
+          if(saved?.textContent?.includes('Subscribed Channels'))saved.click();
+        },true);
+      }
+    }
     if(config?.kind!=='radio')return;
     const controls=document.querySelector('.radio-np-controls');
     if(!controls)return;
@@ -122,9 +156,7 @@
       first.removeAttribute('data-radio-click');first.removeAttribute('id');
       first.id='sheet-mini';first.setAttribute('aria-label','Mini player');first.title='Mini player';
       first.innerHTML='<i class="fa-solid fa-clone" aria-hidden="true"></i>';
-      first.addEventListener('click',()=>{
-        document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
-      });
+      first.addEventListener('click',()=>document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click());
     }
     if(last?.getAttribute('data-radio-click')==='29'){
       last.removeAttribute('data-radio-click');
@@ -135,12 +167,13 @@
         const library=document.querySelector('nav.solid-sp-mob-nav [data-radio-click="64"]');
         if(library){
           library.click();
-          document.querySelector('.sps-lib-row')?.click();
+          const saved=document.querySelector('.sps-lib-row');
+          if(saved?.textContent?.includes('Liked Stations'))saved.click();
         }
       });
     }
   }
-  let guideRefresh=null,lastChannelKey=null;
+    let guideRefresh=null,lastChannelKey=null;
   function installTvGuide(){
     if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
     document.documentElement.dataset.sterlingGuideBound='true';
@@ -159,7 +192,7 @@
         document.body.append(guide);
         guide.querySelector('[aria-label="Close programme guide"]').onclick=()=>guide.close();
         guide.querySelector('[data-guide-toggle]').onclick=async()=>{
-          const selected=typeof config.active==='function'?config.active():null;
+          const selected=selectedChannel();
           if(!selected)return;
           const toggle=guide.querySelector('[data-guide-toggle]');
           toggle.disabled=true;
@@ -178,7 +211,7 @@
         };
         guide.addEventListener('click',e=>{if(e.target===guide)guide.close();});
       }
-      const selected=typeof config.active==='function'?config.active():null;
+      const selected=selectedChannel();
       const title=(selected?String(config.name(selected)||''):
                   (document.getElementById('tv-about-title')?.textContent||document.getElementById('tm-now-title')?.textContent||'')).trim();
       // Reading the current channel must be O(1); traversing thousands of channels
@@ -224,7 +257,7 @@
     }
     function updateGuideToggle(){
       const button=guide?.querySelector('[data-guide-toggle]');if(!button)return;
-      const station=typeof config.active==='function'?config.active():null;
+      const station=selectedChannel();
       const listed=Boolean(station&&review.has(key(station)));
       button.hidden=!station;
       button.setAttribute('aria-pressed',String(listed));
@@ -255,6 +288,14 @@
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
     config=options;enforcePlayerLayout();installTvGuide();if(attached)return;attached=true;
+    if(config.kind==='tv'){
+      const title=document.getElementById('tm-now-title');
+      if(title)new MutationObserver(()=>{
+        const current=title.textContent?.trim()||'';
+        if(current===lastChannelKey)return;
+        lastChannelKey=current;guideRefresh?.();
+      }).observe(title,{childList:true,subtree:true,characterData:true});
+    }
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
