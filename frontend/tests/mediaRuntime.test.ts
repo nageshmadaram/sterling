@@ -473,3 +473,49 @@ describe('native mobile player scrolling stays outside synchronous template rend
     expect(errors).toEqual([]);
   });
 });
+
+describe('primary mobile Delist settings are available without a backend restart',()=>{
+  it('TV legacy options menu receives the saved switch from the frontend asset',async()=>{
+    const {w,errors}=boot('tv');
+    const sheet=w.document.getElementById('tv-mobile-sheet') as HTMLElement;
+    // A running older backend still creates the menu dynamically. The
+    // committed frontend layer backfills this setting without replacing HTML.
+    sheet.classList.add('tm-sheet-open');
+    sheet.innerHTML='<div class="tm-sheet-content"><div class="tm-sheet-title"><h2>Your TV, your way</h2></div><button type="button" data-tm-action="queue">Queue</button></div>';
+    await new Promise<void>(resolve=>w.setTimeout(resolve,0));
+    const input=sheet.querySelector('[data-media-queue-toggle]') as HTMLInputElement|null;
+    expect(input).not.toBeNull();
+    expect(input?.getAttribute('role')).toBe('switch');
+    const extras=(w as any).SterlingMediaExtras.forKind('tv');
+    expect(extras).not.toBeNull();
+    expect(extras.getShowDelistBesideQueue()).toBe(false);
+    input!.checked=true;
+    input!.dispatchEvent(new w.Event('change',{bubbles:true}));
+    expect(extras.getShowDelistBesideQueue()).toBe(true);
+    expect(sheet.querySelector('[data-tm-action="queue"]')).not.toBeNull();
+    expect(w.document.querySelector('#tv-now-playing [data-about-delist]')).not.toBeNull();
+    input!.checked=false;
+    input!.dispatchEvent(new w.Event('change',{bubbles:true}));
+    expect(extras.getShowDelistBesideQueue()).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  it('Radio About and beside-Queue Delist follow the exact active station',()=>{
+    const {w,errors}=boot('radio');
+    const chosen=(w as any).eval("MASTER_POOL.find(station=>station.kind==='radio')");
+    expect(chosen).toBeTruthy();
+    (w as any).SterlingStreamHealth.radioStationChanged(chosen);
+    const about=w.document.querySelector('#mobile-player-sheet [data-about-delist]') as HTMLButtonElement;
+    const shortcut=w.document.querySelector('#mobile-player-sheet [data-queue-delist]') as HTMLButtonElement;
+    expect(about.hidden).toBe(false);
+    expect(shortcut.hidden).toBe(true);
+    const preference=w.document.querySelector('.mx-dialog [data-mx-delist-queue]') as HTMLInputElement;
+    preference.checked=true;
+    preference.dispatchEvent(new w.Event('change',{bubbles:true}));
+    expect(shortcut.hidden).toBe(false);
+    expect(shortcut.nextElementSibling?.id).toBe('sheet-queue');
+    expect(shortcut.getAttribute('aria-label')).toBe(about.getAttribute('aria-label'));
+    expect(w.document.querySelector('#mobile-player-sheet [data-about-delist]')).not.toBeNull();
+    expect(errors).toEqual([]);
+  });
+});
