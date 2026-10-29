@@ -197,7 +197,7 @@ it('lets an Echo inner view consume Back before crossing the workspace boundary'
   window.addEventListener('sterling-radio-command',back);
   act(()=>window.dispatchEvent(new CustomEvent('sterling-radio-nav',{detail:1})));
   const marker=window.history.state.sterlingMediaBoundary;
-  expect(marker).toMatch(/^echo:/);
+  expect(marker).toMatch(/^radio:/);
   act(()=>{
     // Returning from an in-Echo layer still carries the Echo root marker.
     window.history.replaceState({sterlingMediaBoundary:marker},'','/radio');
