@@ -41,14 +41,66 @@ async def test_timeout_is_inconclusive_and_does_not_quarantine(store,monkeypatch
     assert store.listing('a','tv')['review']==[]
     assert row()['reason']=='Check inconclusive; retry scheduled'
 
-def test_manual_moves_are_scoped_and_playback_restores(store):
+def test_manual_delists_are_shared_by_feature_and_playback_cannot_undo_them(store):
     for owner,feature in [('a','tv'),('b','tv'),('a','radio')]:store.sync(owner,feature,[item()])
     store.update('a','tv','station','review')
-    assert len(store.listing('a','tv')['review'])==1
-    assert store.listing('b','tv')['review']==[]
+    first=store.listing('a','tv')['review']
+    second=store.listing('b','tv')['review']
+    assert len(first)==len(second)==1
+    assert first[0]['shared']==second[0]['shared']==1
+    assert second[0]['reason']=='Shared delist reported by a Sterling user'
     assert store.listing('a','radio')['review']==[]
-    store.update('a','tv','station','playing')
-    assert store.listing('a','tv')['review']==[]
+    # A different device successfully playing the stream must not override
+    # the global choice another Sterling user explicitly reported.
+    store.update('b','tv','station','playing')
+    assert len(store.listing('a','tv')['review'])==1
+    assert len(store.listing('b','tv')['review'])==1
+
+
+def test_restore_is_shared_and_retains_durable_history(store):
+    for owner in ('a','b'):store.sync(owner,'radio',[item()])
+    store.update('a','radio','station','review')
+    store.update('b','radio','station','review')
+    assert len(store.listing('a','radio')['review'])==1
+    store.update('a','radio','station','restore')
+    assert store.listing('a','radio')['review']==[]
+    assert store.listing('b','radio')['review']==[]
+    with db._conn() as c:
+        row=c.execute('SELECT active,report_count,restored_at FROM media_shared_delists WHERE feature=? AND station_key=?',
+                      ('radio','station')).fetchone()
+    assert row['active']==0 and row['report_count']==2 and row['restored_at']>0
+    # A new manual report reactivates the existing record, not a new row.
+    store.update('b','radio','station','review')
+    with db._conn() as c:
+        row=c.execute('SELECT active,report_count,restored_at FROM media_shared_delists WHERE feature=? AND station_key=?',
+                      ('radio','station')).fetchone()
+    assert row['active']==1 and row['report_count']==3 and row['restored_at']==0
+
+
+def test_shared_delists_only_expose_stations_in_requesters_own_catalogue(store):
+    store.sync('a','tv',[item('shared'),item('private_a')])
+    store.sync('b','tv',[item('shared'),item('private_b')])
+    store.update('a','tv','private_a','review')
+    store.update('a','tv','shared','review')
+    reported=store.listing('b','tv')['review']
+    assert [row['key'] for row in reported]==['shared']
+    assert all(row['name']=='Test broadcaster' for row in reported)
+    assert store.listing('b','tv')['total']==2
+
+
+def test_legacy_account_delists_are_imported_once_and_shared(store):
+    store.sync('a','radio',[item()])
+    store.update('a','radio','station','review')
+    with db._conn() as c:
+        c.execute('DELETE FROM media_shared_delists')
+        c.execute("DELETE FROM media_shared_delist_migrations WHERE name='manual-v1'")
+    store.sync('b','radio',[item()])
+    rows=store.listing('b','radio')['review']
+    assert len(rows)==1 and rows[0]['shared']==1
+    with db._conn() as c:
+        n=c.execute('SELECT COUNT(*) FROM media_shared_delists').fetchone()[0]
+    assert n==1
+    assert len(store.listing('b','radio')['review'])==1
 
 def test_failure_only_queues_all_source_check(store):
     store.sync('a','tv',[item()]);store.update('a','tv','station','failed')
