@@ -17,6 +17,8 @@ import aiohttp
 from app.services import db
 
 MONTH = 30 * 86400
+DEFAULT_INTERVAL_DAYS = 30
+ALLOWED_INTERVAL_DAYS = frozenset((15, 30, 60, 90))
 MAX_CATALOGUE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
 _worker: asyncio.Task | None = None
@@ -41,7 +43,10 @@ def _schema(c):
     columns={row['name'] for row in c.execute('PRAGMA table_info(media_stream_health)')}
     for name,definition in [('listed','INTEGER NOT NULL DEFAULT 1'),('seen_digest',"TEXT NOT NULL DEFAULT ''")]:
         if name not in columns: c.execute(f'ALTER TABLE media_stream_health ADD COLUMN {name} {definition}')
-    if 'byte_count' not in {row['name'] for row in c.execute('PRAGMA table_info(media_health_catalogues)')}:
+    catalogue_columns={row['name'] for row in c.execute('PRAGMA table_info(media_health_catalogues)')}
+    if 'interval_days' not in catalogue_columns:
+        c.execute('ALTER TABLE media_health_catalogues ADD COLUMN interval_days INTEGER NOT NULL DEFAULT 30')
+    if 'byte_count' not in catalogue_columns:
         c.execute('ALTER TABLE media_health_catalogues ADD COLUMN byte_count INTEGER NOT NULL DEFAULT 0')
         c.execute('UPDATE media_health_catalogues SET byte_count=COALESCE((SELECT SUM(length(sources)+length(name)+length(station_key)) FROM media_stream_health WHERE owner=media_health_catalogues.owner AND feature=media_health_catalogues.feature),0)')
 
@@ -85,14 +90,27 @@ def listing(owner, feature):
         schema(c)
         totals = c.execute('SELECT COUNT(*) total,SUM(status=\'review\') review,SUM(next_check<=?) due FROM media_stream_health WHERE owner=? AND feature=? AND listed=1', (int(time.time()),owner,feature)).fetchone()
         rows = c.execute("SELECT station_key AS key,name,status,reason,checked_at FROM media_stream_health WHERE owner=? AND feature=? AND status='review' AND listed=1 ORDER BY name", (owner,feature)).fetchall()
-        stamp=c.execute('SELECT digest FROM media_health_catalogues WHERE owner=? AND feature=?',(owner,feature)).fetchone()
-        return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':30}
+        stamp=c.execute('SELECT digest,interval_days FROM media_health_catalogues WHERE owner=? AND feature=?',(owner,feature)).fetchone()
+        return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':stamp['interval_days'] if stamp else DEFAULT_INTERVAL_DAYS}
 
 
-def update(owner, feature, key, action):
+def update(owner, feature, key, action, interval_days=None):
     now = int(time.time())
     with db._conn() as c:
         schema(c)
+        if action == 'interval':
+            if key is not None or interval_days not in ALLOWED_INTERVAL_DAYS:
+                raise ValueError('Choose a valid refresh interval.')
+            c.execute('BEGIN IMMEDIATE')
+            c.execute('INSERT OR IGNORE INTO media_health_catalogues(owner,feature,digest) VALUES(?,?,NULL)', (owner,feature))
+            c.execute('UPDATE media_health_catalogues SET interval_days=? WHERE owner=? AND feature=?',
+                      (interval_days,owner,feature))
+            # Preserve immediate failure/manual queues and initial catalogue scans.
+            # Re-date only completed automatic audits, using the new interval.
+            c.execute('''UPDATE media_stream_health SET next_check=checked_at+?
+              WHERE owner=? AND feature=? AND checked_at>0 AND next_check>0''',
+              (interval_days*86400,owner,feature))
+            return listing(owner,feature)
         where='owner=? AND feature=?';args=[owner,feature]
         if key is not None: where+=' AND station_key=?';args.append(key)
         if action in ('review','restore','playing'):
@@ -181,7 +199,13 @@ async def audit(row, session):
     failed=bool(results) and all(x is False for x in results)
     status='available' if healthy else 'review' if failed else row['status']
     reason='A source responded with media' if healthy else 'Every known source failed verification' if failed else 'Check inconclusive; retry scheduled'
-    due=now+(MONTH if healthy or failed else 86400)
+    # Interval belongs to the tenant/feature, never to a process-local setting.
+    with db._conn() as c:
+        schema(c)
+        settings=c.execute('SELECT interval_days FROM media_health_catalogues WHERE owner=? AND feature=?',
+                           (row['owner'],row['feature'])).fetchone()
+    days=settings['interval_days'] if settings and settings['interval_days'] in ALLOWED_INTERVAL_DAYS else DEFAULT_INTERVAL_DAYS
+    due=now+(days*86400 if healthy or failed else 86400)
     with db._conn() as c:
         schema(c)
         # A changed source set or a manual action during I/O invalidates this result.
