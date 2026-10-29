@@ -712,3 +712,56 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   .stream-health-dialog .health-head .health-close{min-width:40px;min-height:40px;}
   .stream-health-dialog .health-list{min-height:0;overflow-y:auto;}
 }
+
+
+/* TV: in-flow, lightweight XMLTV schedule above About this channel. */
+#tv-now-playing .media-programme-section{scroll-margin-top:76px;}
+#tv-now-playing .media-programme-section .tm-now-more-head{margin-bottom:8px;min-height:28px;}
+#tv-now-playing .media-programme-section .tm-now-more-head small{font-size:10px;opacity:.65;font-weight:500;}
+#tv-now-playing .media-programme-section [data-guide-status]{
+  font-size:11px;line-height:1.45;color:#c8d6cf;margin:6px 3px 10px;
+  overflow-wrap:anywhere;
+}
+#tv-now-playing .media-programme-section [data-guide-items]{display:flex;flex-direction:column;gap:0;min-width:0;}
+#tv-now-playing .media-inline-programme{padding:10px 4px;border-bottom:1px solid #ffffff1a;min-width:0;}
+#tv-now-playing .media-inline-programme strong{display:block;font-size:12px;font-weight:650;line-height:1.45;color:#f6f8f7;overflow-wrap:anywhere;}
+#tv-now-playing .media-inline-programme small{display:block;font-size:10px;line-height:1.5;color:#c5d0cb;margin-top:3px;}
+#tv-now-playing .media-inline-programme p{font-size:11px;line-height:1.45;color:#adbbb4;margin:5px 0 0;}
+#tv-now-playing .media-inline-programme.media-inline-current{border-left:3px solid var(--accent,#1ed760);padding-left:10px;background:#ffffff08;}
+#tv-now-playing .media-programme-section [data-guide-more]{
+  min-height:40px;margin-top:8px;border:1px solid #ffffff30;border-radius:10px;
+  font-size:12px;font-weight:650;color:inherit;background:#ffffff0a;padding:9px 14px;
+}
+#tv-now-playing .media-programme-section [data-guide-more][hidden]{display:none!important;}
+#tv-now-playing .media-about .media-about-delist{
+  min-width:40px;height:40px;display:inline-grid;place-items:center;flex:none;
+  border:1px solid #ffffff32;border-radius:11px;padding:0!important;
+  background:#ffffff12;color:inherit;font-size:24px!important;line-height:1;
+  touch-action:manipulation;
+}
+#tv-now-playing .media-about .media-about-delist[aria-pressed=true]{
+  border-color:var(--accent,#1ed760);color:var(--accent,#1ed760);
+}
+#tv-now-playing .media-about .media-about-delist[hidden]{display:none!important;}
+#tv-now-playing .media-about .media-about-delist[disabled]{opacity:.5;}
+#tv-now-playing .media-about .media-about-delist:focus-visible{outline:2px solid var(--accent,#1ed760);outline-offset:2px;}
+#tv-now-playing .media-about .media-about-feedback{
+  font-size:11px;line-height:1.5;margin-top:8px;overflow-wrap:anywhere;
+  color:#dae9dd;opacity:1;
+}
+#tv-now-playing .media-about .media-about-feedback:empty{display:none;}
+.media-feedback-toast{
+  position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);
+  z-index:10010;padding:12px 16px;border-radius:14px;background:#202e27;color:#f2fff5;
+  border:1px solid #ffffff40;box-shadow:0 10px 36px #0008;
+  font:600 12px/1.4 Inter,system-ui,sans-serif;
+  text-align:center;max-width:min(430px,calc(100vw - 32px));width:max-content;
+  pointer-events:none;
+}
+.media-feedback-toast[data-error=true]{background:#471e22;color:#ffe3e3;}
+.media-feedback-toast[hidden]{display:none!important;}
+#tv-now-playing .tm-now-footer [data-tm-action=epg],
+#mobile-player-sheet .radio-np-actions [data-radio-click="75"]{display:none!important;}
+#tv-now-playing .tm-now-controls [data-tm-action=pip] svg,
+#mobile-player-sheet .radio-np-controls #sheet-mini svg{width:22px;height:22px;display:block;}
+@media(max-width:767px){#tv-now-playing .media-programme-section{margin-top:14px;}#tv-now-playing .media-inline-programme{padding-block:9px;}}
