@@ -34,12 +34,11 @@ export const TODAY_STRATEGIES: readonly TodaySignalStrategy[] = [
   'SuperTrend', 'Snapback', 'Gamma-Unwind', 'EMA Trend',
 ];
 
+const IST_DAY_FORMAT=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
 export function istDay(date: Date): string {
   // Do not assume locale punctuation/order: browsers can format en-CA as
   // MM/DD/YYYY. The API and broker-evidence keys require YYYY-MM-DD.
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(date);
+  const parts = IST_DAY_FORMAT.formatToParts(date);
   const field = (name: string) => parts.find(part => part.type === name)?.value ?? '';
   return `${field('year')}-${field('month')}-${field('day')}`;
 }

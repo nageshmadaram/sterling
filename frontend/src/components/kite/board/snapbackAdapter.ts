@@ -23,6 +23,9 @@ import { normalizeMode } from './boardTypes';
 import type { SnapbackPosition, SnapbackRow, SnapbackSide } from '../../../hooks/useSnapback';
 import { LABELS, fmtMoney, fmtPct, fmtPnl, fmtPx, fmtQty } from '../../../lib/format';
 import { parseInstrument } from '../../../lib/instrument';
+const DAY_CLOSE_FORMAT=new Intl.DateTimeFormat('en-IN',{day:'2-digit',month:'short',timeZone:'Asia/Kolkata'});
+function dayCloseLabel(ms:number){const date=new Date(ms);return `${Number.isNaN(date.getTime())?'Invalid Date':DAY_CLOSE_FORMAT.format(date)} · day close`;}
+
 
 /** A tradable price, or nothing. Zero is not a level. */
 const price = (v: number | null | undefined): number | null =>
@@ -412,7 +415,7 @@ export function snapbackRowToBoard(row: SnapbackRow): BoardSignal {
     timeLabel: isMinuteBarMode(row)
       ? (validMinuteSignalCloseMs(row) ? undefined : 'Close time unavailable')
       : row.timestamp_ms
-        ? `${new Date(row.timestamp_ms).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })} · day close`
+        ? dayCloseLabel(row.timestamp_ms)
         : 'Daily close time unavailable',
     // How old the quote behind `levels.ltp` is, computed by the server when it
     // served the row. Rows outlive their scan; an unlabelled old LTP reads as live.

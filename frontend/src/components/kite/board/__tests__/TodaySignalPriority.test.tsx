@@ -150,3 +150,11 @@ describe('cross-strategy today priority', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Gamma-Unwind: unavailable');
   });
 });
+
+it('classifies repeated signal timestamps without rebuilding locale formatters',()=>{
+ const constructor=vi.spyOn(Intl,'DateTimeFormat');
+ try{for(let i=0;i<1000;i++){
+  expect(istDay(new Date(Date.UTC(2026,9,28,18,29,59)))).toBe('2026-10-28');
+  expect(istDay(new Date(Date.UTC(2026,9,28,18,30)))).toBe('2026-10-29');
+ }expect(constructor).not.toHaveBeenCalled();}finally{constructor.mockRestore();}
+});
