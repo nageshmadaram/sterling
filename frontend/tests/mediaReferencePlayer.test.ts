@@ -32,8 +32,8 @@ it('changes only player geometry: no theme, icon, background or outer-header mut
  const geometryOnly=new Set([
   'align-items','aspect-ratio','column-gap','display','flex','font-size',
   'grid-column','grid-row','grid-template-columns','height','justify-content',
-  'justify-self','line-height','margin','margin-bottom','margin-top','max-width',
-  'min-height','min-width','overflow','padding','padding-top','text-align',
+  'justify-self','left','line-height','margin','margin-bottom','margin-top','max-width',
+  'min-height','min-width','overflow','padding','padding-top','right','text-align',
   'text-overflow','width'
  ]);
  expect(changedProperties.length).toBeGreaterThan(25);
