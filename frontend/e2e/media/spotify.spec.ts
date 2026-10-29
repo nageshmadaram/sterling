@@ -633,6 +633,48 @@ test('frontend media compatibility updates old Radio player buttons',async({page
  await expect(frame.locator('.sps-drill-title')).toHaveText('Liked Stations');
 });
 
+test('TV Queue and Programme guide open at the same size, expand by grip, and have only Close in Queue header',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
+ await frame.locator('#tv-now-playing [data-tm-action=queue]').click();
+ const sheet=frame.locator('#tv-mobile-sheet.tm-sheet-open');
+ await expect(sheet.getByRole('heading',{name:'Queue',exact:true})).toBeVisible();
+ await expect(sheet.locator('.tm-sheet-title [data-tm-action="resize-sheet"]')).toHaveCount(0);
+ const queueGrip=sheet.getByRole('slider',{name:'Menu height'});
+ await expect(queueGrip).toHaveAttribute('aria-valuenow','72');
+ await queueGrip.focus();await queueGrip.press('End');
+ await expect(queueGrip).toHaveAttribute('aria-valuenow','95');
+ await sheet.getByRole('button',{name:'Close queue'}).click();
+ await frame.locator('#tv-now-playing [data-tm-action=epg]').click();
+ const guide=frame.getByRole('dialog',{name:'Programme guide'});
+ await expect(guide).toBeVisible();
+ const guideGrip=guide.getByRole('slider',{name:'Programme guide height'});
+ await expect(guideGrip).toHaveAttribute('aria-valuenow','72');
+ await guideGrip.focus();await guideGrip.press('End');
+ await expect(guideGrip).toHaveAttribute('aria-valuenow','95');
+ await expect(guide.getByRole('button',{name:'Close programme guide'})).toBeVisible();
+ await guide.getByRole('button',{name:'Close programme guide'}).click();
+ await frame.locator('#tv-now-playing [data-tm-action=epg]').click();
+ await expect(guideGrip).toHaveAttribute('aria-valuenow','72');
+ await guide.getByRole('button',{name:'Close programme guide'}).click();
+});
+
+test('Wind down uses the matching expandable mobile sheet and resets its size on reopen',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+ await frame.getByRole('button',{name:'Set sleep timer'}).first().click();
+ const wind=frame.getByRole('dialog',{name:'Wind down'});
+ await expect(wind).toBeVisible();
+ const grip=wind.getByRole('slider',{name:'Wind down window height'});
+ await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await grip.focus();await grip.press('End');
+ await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await wind.getByRole('button',{name:'Close sleep timer'}).click();
+ await frame.getByRole('button',{name:'Set sleep timer'}).first().click();
+ await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await wind.getByRole('button',{name:'Close sleep timer'}).click();
+});
+
 test('TV now playing has PiP, saved-heart, and no Volume or Delisted shortcut',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
