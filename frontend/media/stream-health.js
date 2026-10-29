@@ -106,7 +106,8 @@
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
     config=options;if(attached)return;attached=true;
     setTimeout(()=>void synchronize(),5000);
-    setInterval(()=>{if(!document.hidden)void synchronize();},120000);
+    // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
+    setInterval(()=>{if(!document.hidden)void synchronize();},900000);
     setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
   },open,report,isAvailable(station){return !config||!review.has(key(station));}});
 })();
