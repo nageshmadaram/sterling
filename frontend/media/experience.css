@@ -598,3 +598,85 @@ html[data-color-scheme=light] .stream-health-dialog .health-tabs button[aria-sel
 .media-guide-dialog .media-guide-toolbar [data-guide-toggle][aria-pressed="true"]{color:var(--health-accent);background:#ffffff17;}
 .media-guide-dialog .media-guide-toolbar [data-guide-toggle]:disabled{opacity:.4;cursor:wait;}
 .media-guide-dialog .media-guide-toolbar [data-guide-toggle]:focus-visible{outline:2px solid var(--health-accent);outline-offset:2px;}
+
+
+/* Shared TV/Radio bottom-sheet language: Queue, Programme guide and Wind down.
+   A grip is the expand control: no decorative monitor icon beside Close. */
+@media (max-width:1023px){
+  dialog.media-guide-dialog,dialog.media-comfort{
+    position:fixed!important;inset:auto 0 0!important;
+    margin:0!important;width:100%!important;max-width:100%!important;
+    height:var(--media-sheet-height,72dvh)!important;
+    min-height:40dvh!important;max-height:95dvh!important;
+    box-sizing:border-box!important;
+    border-radius:20px 20px 0 0!important;
+    padding:10px 20px calc(20px + env(safe-area-inset-bottom,0px))!important;
+    border:1px solid #ffffff22!important;border-bottom:0!important;
+    box-shadow:0 -20px 80px #0007!important;
+    background:var(--health-bg,#222)!important;color:var(--health-text,#fff)!important;
+    overflow:hidden!important;overscroll-behavior:contain;
+  }
+  dialog.media-guide-dialog[open],dialog.media-comfort[open]{
+    display:flex!important;flex-direction:column!important;
+    align-items:stretch;gap:0;
+  }
+  .media-guide-dialog .media-guide-handle,
+  .media-comfort .media-comfort-handle{
+    display:block!important;position:relative!important;
+    width:72px!important;height:28px!important;min-height:28px!important;
+    flex:0 0 28px!important;margin:0 auto 4px!important;
+    padding:0!important;background:transparent!important;
+    border-radius:16px!important;touch-action:none!important;cursor:ns-resize;
+  }
+  .media-guide-dialog .media-guide-handle:after,
+  .media-comfort .media-comfort-handle:after{
+    content:'';position:absolute;left:17px;right:17px;top:11px;
+    height:4px;border-radius:8px;background:var(--health-muted,#999);
+  }
+  .media-guide-dialog .media-guide-handle:focus-visible,
+  .media-comfort .media-comfort-handle:focus-visible{
+    outline:2px solid var(--health-accent,#1ed760);outline-offset:1px;
+  }
+  dialog.media-guide-dialog>header,
+  dialog.media-comfort>header{
+    min-height:48px!important;flex:0 0 auto;display:flex;
+    align-items:center;justify-content:space-between;gap:12px;
+    margin:0 0 8px!important;padding:0!important;
+    touch-action:pan-y!important;
+  }
+  dialog.media-guide-dialog>header h2,dialog.media-comfort>header h2{
+    font-size:18px!important;letter-spacing:-.02em!important;line-height:1.25!important;
+    margin:0!important;font-weight:700!important;
+  }
+  dialog.media-guide-dialog>header button,dialog.media-comfort>header button[data-close]{
+    width:40px!important;min-width:40px;min-height:40px!important;
+    border-radius:50%!important;border:0!important;
+    background:transparent!important;color:var(--health-text,#fff)!important;
+  }
+  dialog.media-guide-dialog [data-guide-items]{
+    flex:1 1 auto!important;min-height:0!important;
+    max-height:none!important;overflow:auto!important;overscroll-behavior:contain;
+    margin-top:8px!important;
+  }
+  dialog.media-guide-dialog .media-guide-footnote{flex:0 0 auto;margin:8px 0 0!important;}
+  dialog.media-comfort .media-timer-options{flex:0 1 auto;overflow-y:auto;min-height:0;}
+  dialog.media-comfort .media-comfort-note{margin-top:auto;}
+  #tv-mobile-sheet .tm-sheet-content{
+    border-radius:20px 20px 0 0!important;
+    background:var(--media-sheet-panel,#222)!important;
+  }
+  #tv-mobile-sheet .tm-sheet-title{min-height:48px;align-items:center;gap:8px;}
+  #tv-mobile-sheet .tm-sheet-title h2{font-size:18px!important;letter-spacing:-.02em!important;line-height:1.25!important;}
+  #tv-mobile-sheet .tm-sheet-handle{border:0!important;background:transparent!important;}
+  #tv-mobile-sheet .tm-sheet-handle:focus-visible{outline:2px solid var(--health-accent,#1ed760);}
+  #tv-mobile-sheet .tm-sheet-title [data-tm-action="close-sheet"]{min-width:40px;min-height:40px;}
+}
+body.theme-spotify{--media-sheet-panel:#181b1a;}
+body.theme-youtube{--media-sheet-panel:#181818;}
+body.theme-netflix{--media-sheet-panel:#181212;}
+body:is(.theme-spotify,.theme-youtube,.theme-netflix) dialog.media-comfort{
+  --health-bg:var(--media-sheet-panel,#181b1a);--health-text:#fff;--health-muted:#aaa;
+}
+html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netflix) dialog.media-comfort{
+  --health-bg:#fff;--health-text:#18212a;--health-muted:#516172;
+}
