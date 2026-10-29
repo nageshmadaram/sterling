@@ -1,4 +1,5 @@
 import {StartupPending} from '../components/StartupCurtain';
+import {useRadioBackBoundary} from '../hooks/useRadioBackBoundary';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../utils/api';
@@ -20,6 +21,11 @@ const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
 function readDestination(): Destination { const path = window.location.pathname; return path === '/administration' ? 'administration' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
+  // Echo owns phone Back; ordinary browser history must not reopen a previous
+  // /tv workspace merely because the user entered Radio from Space.
+  useRadioBackBoundary(destination==='radio',()=>{
+    window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action:'back'}}));
+  });
   const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: () => api.get<SessionPolicy>('/api/v1/auth/me'), staleTime: 5000, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
