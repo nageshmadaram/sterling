@@ -60,6 +60,9 @@
   const sync=()=>{
     renderQueue();
     const station=activeStream;
+    // Share exact station identity with Delist/Restore: a display title is not
+    // a stable key and duplicate names otherwise hide the About control.
+    window.SterlingStreamHealth?.radioStationChanged?.(station);
     $('radio-watch-name').textContent=station?.title||'Select a station';
     $('radio-watch-frequency').textContent=station?.freqLabel||station?.subtitle||'Live radio';
     for(const id of ['sheet-like','sp-mini-like','sp-np-like']){const button=$(id);if(button){const saved=station&&likedStations.some(s=>s.id===station.id);glyph(button,saved?'check':'plus');button.setAttribute('aria-pressed',String(Boolean(saved)));}}
