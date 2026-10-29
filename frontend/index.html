@@ -136,7 +136,8 @@
       // Load only the chosen remote family, after startup, rather than fetching
       // fourteen unused families on every visit. System/local faces need no CDN.
       window.addEventListener('sterling-startup-ready',function(){
-        var family=(s||'').split(',')[0].replace(/["']/g,'').trim();
+        var selected=s||'';try{selected=localStorage.getItem('app.font.stack')||selected;}catch(e){}
+        var family=selected.split(',')[0].replace(/["']/g,'').trim();
         if(!family||/^(system-ui|Inter|Roboto|IBM Plex Sans|JetBrains Mono)$/i.test(family))return;
         var fonts=document.createElement('link');fonts.rel='stylesheet';
         fonts.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(family)+':wght@400;600;700&display=optional';
@@ -149,6 +150,35 @@
         telegram.onload=function(){try{window.Telegram.WebApp.ready();window.Telegram.WebApp.expand();}catch(e){}};
         document.head.appendChild(telegram);
       }
+    </script>
+    <script type="application/json" id="sterling-workspace-preloads">{}</script>
+    <script>
+      // Start authenticated reads while application code downloads. Protected
+      // work starts only AFTER the server verifies the session, never from JWT
+      // claims or a locally remembered workspace grant.
+      (function(){
+        if(new URLSearchParams(location.search).get('sterling_login')==='1')return;
+        var chunks={};try{chunks=JSON.parse(document.getElementById('sterling-workspace-preloads').textContent);}catch(e){}
+        function preload(route){var file=chunks[route];if(typeof file!=='string'||!file.startsWith('/assets/'))return;var link=document.createElement('link');link.rel='modulepreload';link.crossOrigin='anonymous';link.href=file;document.head.appendChild(link);}
+        var token;try{token=sessionStorage.getItem('sterling.auth.access')||localStorage.getItem('sterling.auth.access');}catch(e){}
+        if(!token)return;
+        preload(location.pathname);
+        var controller=new AbortController();var timeout=setTimeout(function(){controller.abort();},4000);
+        var batch={token:token,started:Date.now(),used:{}};
+        function request(url,method){return fetch(url,{method:method||'GET',credentials:'same-origin',signal:controller.signal,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:method==='POST'?'{}':undefined}).then(function(r){return r.ok?r.json():undefined;}).catch(function(){return undefined;});}
+        batch.session=request('/api/v1/auth/me').then(function(me){
+          if(!me||!me.user_id||!me.features||typeof me.administrator!=='boolean'){clearTimeout(timeout);return undefined;}
+          batch.userId=me.user_id;
+          if(location.pathname==='/'&&me.administrator)preload('/administration');
+          batch.preferences=request('/api/v1/auth/preferences').then(function(p){return p&&typeof p.initialized==='boolean'&&p.values&&typeof p.values==='object'&&!Array.isArray(p.values)?p:undefined;});
+          var feature=location.pathname.slice(1);
+          if((feature==='radio'||feature==='tv')&&me.features[feature]&&(!me.visibility||me.visibility[feature]!==false))batch[feature]=request('/api/v1/media/'+feature+'/access','POST');
+          Promise.allSettled([batch.preferences,batch[feature]]).then(function(){clearTimeout(timeout);});
+          return me;
+        });
+        window.__sterlingEarlyStartup=batch;
+        setTimeout(function(){if(window.__sterlingEarlyStartup===batch)delete window.__sterlingEarlyStartup;},10000);
+      })();
     </script>
   </head>
   <body>

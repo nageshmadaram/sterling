@@ -1,3 +1,4 @@
+import {consumeEarlyStartup} from '../utils/earlyStartup';
 import {useEffect,useState} from 'react';
 import {api} from '../utils/api';
 import {getAccessToken} from '../utils/auth';
@@ -7,7 +8,7 @@ export function prepareMediaAccess(feature:'tv'|'radio'){
  const token=getAccessToken(),prior=warm.get(feature);
  if(prior?.token===token&&prior.until>Date.now())return prior.promise;
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
- const promise=api.post<{document_url:string}>(`/api/v1/media/${feature}/access`,{},{signal:controller.signal}).finally(()=>clearTimeout(timer));
+ const promise=consumeEarlyStartup<{document_url:string}>(feature).then(early=>early||api.post<{document_url:string}>(`/api/v1/media/${feature}/access`,{},{signal:controller.signal})).finally(()=>clearTimeout(timer));
  const entry={token,until:Date.now()+5000,promise};warm.set(feature,entry);
  void promise.catch(()=>{if(warm.get(feature)===entry)warm.delete(feature);});return promise;
 }

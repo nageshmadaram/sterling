@@ -1,3 +1,4 @@
+import {consumeEarlyStartup} from '../../utils/earlyStartup';
 import {useStartupPending} from '../StartupCurtain';
 import {preloadDestination,prepareVerifiedStartup,clearStartupPreparation} from '../../utils/startupPreparation';
 import type {SessionPolicy} from '../../pages/WorkspaceRouter';
@@ -48,7 +49,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     let alive = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     preloadDestination();
-    const check = () => api.get<SessionPolicy>('/api/v1/auth/me')
+    const check = () => consumeEarlyStartup<SessionPolicy>('session').then(early=>early||api.get<SessionPolicy>('/api/v1/auth/me'))
       .then(session => { if (alive) { prepareVerifiedStartup(qc,session); setError(''); setPhase('ready'); } })
       .catch((err: Error & { status?: number }) => {
         if (!alive) return;

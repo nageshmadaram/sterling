@@ -67,13 +67,13 @@ async function hydrateStores() {
  try{useAppearance.getState().replace(validateAppearance(JSON.parse(read('sterling_appearance_v1','{}'))));}catch{useAppearance.getState().replace(DEFAULT_APPEARANCE);}
  const prefs=loadPrefs();useReplayStore.setState({open:prefs.open,mode:prefs.mode,prevMode:prefs.mode,height:prefs.height,tab:prefs.tab,draft:initialDraft()});
 }
-export async function startPreferenceSync(uid:string) {
+export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>) {
  stopPreferenceSync();const run=generation;install();usePreferenceSync.setState({state:'loading',error:''});
  const prior=localStorage.getItem(OWNER);
  const mediaFits=(key:string,value:unknown)=>typeof value==='string'&&new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000);
  // Back up the current browser's preferences before changing ownership/restoring.
  if(prior)originalSet.call(localStorage,`sterling.preferences.backup.v1.${prior}`,JSON.stringify(snapshot()));
- let result=await api.get<Response>(URL);if(run!==generation)return;
+ let result=await (load?load():api.get<Response>(URL));if(run!==generation)return;
  const migratable=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>!MEDIA_PREFERENCE_KEYS.has(key)||mediaFits(key,value)));
  if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await api.patch<Response>(URL,{values:initial,initialize_only:true});}
  if(run!==generation)return;

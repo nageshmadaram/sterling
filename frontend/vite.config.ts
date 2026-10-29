@@ -25,6 +25,20 @@ const buildSha=resolveBuildSha(() => {
 export default defineConfig({
   plugins: [react(), {
     name: 'private-player-document-boundary',
+    transformIndexHtml:{order:'post',handler(html,context){
+      if(!context.bundle)return html;
+      const routes:Record<string,string>={};
+      for(const chunk of Object.values(context.bundle)){
+        if(chunk.type!=='chunk')continue;
+        const module=chunk.facadeModuleId||'';
+        if(module.endsWith('/pages/MediaWorkspace.tsx'))routes['/radio']=routes['/tv']='/'+chunk.fileName;
+        if(module.endsWith('/pages/KiteRuntime.tsx'))routes['/kite']='/'+chunk.fileName;
+        if(module.endsWith('/pages/Administration.tsx'))routes['/administration']='/'+chunk.fileName;
+      }
+      if(Object.keys(routes).length!==4)throw new Error('Missing workspace preload chunks');
+      return html.replace('<script type="application/json" id="sterling-workspace-preloads">{}</script>',
+        '<script type="application/json" id="sterling-workspace-preloads">'+JSON.stringify(routes)+'</script>');
+    }},
     generateBundle(){this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha})});},
     configureServer(server) { server.middlewares.use(retirePlayerDocuments); },
     configurePreviewServer(server) { server.middlewares.use(retirePlayerDocuments); },

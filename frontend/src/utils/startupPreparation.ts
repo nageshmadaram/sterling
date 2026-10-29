@@ -1,3 +1,4 @@
+import {consumeEarlyStartup} from './earlyStartup';
 import type {QueryClient} from '@tanstack/react-query';
 import {api} from './api';
 import {startPreferenceSync,stopPreferenceSync} from '../appearance/preferences';
@@ -7,7 +8,7 @@ import type {ConfigurationCapabilities} from '../hooks/useConfigurationCapabilit
 let preferences:{uid:string;promise:Promise<void>}|undefined;
 export function prepareStartupPreferences(uid:string){
  if(preferences?.uid===uid)return preferences.promise;
- const promise=startPreferenceSync(uid);preferences={uid,promise};
+ const promise=startPreferenceSync(uid,async()=>await consumeEarlyStartup<{values:Record<string,string|null>;initialized:boolean}>('preferences',uid)||api.get('/api/v1/auth/preferences'));preferences={uid,promise};
  void promise.catch(()=>{if(preferences?.promise===promise)preferences=undefined;});
  return promise;
 }
