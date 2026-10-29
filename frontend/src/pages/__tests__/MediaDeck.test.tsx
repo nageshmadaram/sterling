@@ -75,7 +75,7 @@ it('does not mount media on touch devices when access is revoked',async()=>{
   await screen.findByTestId('tv');
   rerender(<MediaDeck current="tv" session={{...session,features:{...session.features,tv:false}}}/>);
   expect(screen.queryByTestId('tv')).toBeNull();
-  rerender(<MediaDeck current="radio" session={{...session,visibility:{radio:false}}}/>);
+  rerender(<MediaDeck current="radio" session={{...session,visibility:{radio:false,tv:true,kite:true}}}/>);
   expect(screen.queryByTestId('radio')).toBeNull();
  }finally{
   Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:previous});
