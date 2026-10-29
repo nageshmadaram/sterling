@@ -25,12 +25,13 @@ MAX_PROGRAMMES = 150_000
 CACHE_SECONDS = 6 * 3600
 MAX_STALE_SECONDS = 24 * 3600
 MAX_RETURNED = 40
-_GUIDE = {"url": "", "at": 0.0, "channels": {}, "programmes": {}, "error": ""}
+_GUIDE = {"url": "", "at": 0.0, "channels": {}, "programmes": {}, "error": "", "retry_after": 0.0}
 _LOCK = None
 
 def configured_source() -> str:
     # Only an operator-controlled URL, never an arbitrary user-supplied address.
-    return os.getenv("STERLING_TV_EPG_URL", "").strip()
+    value = os.getenv("STERLING_TV_EPG_URL", "https://iptv-epg.org/files/epg-in.xml.gz").strip()
+    return "" if value.lower() in ("off", "none", "disabled") else value
 
 def normalize(value: str) -> str:
     return re.sub(r"[^\w]+", "", (value or "").casefold(), flags=re.UNICODE)
@@ -150,24 +151,25 @@ async def snapshot():
     if not url:
         return None
     now = time.time()
-    if _GUIDE["url"] == url and now - _GUIDE["at"] < CACHE_SECONDS:
+    if _GUIDE["url"] == url and (now - _GUIDE["at"] < CACHE_SECONDS or now < _GUIDE["retry_after"]):
         return _GUIDE
     if _LOCK is None:
         _LOCK = asyncio.Lock()
     async with _LOCK:
         now = time.time()
-        if _GUIDE["url"] == url and now - _GUIDE["at"] < CACHE_SECONDS:
+        if _GUIDE["url"] == url and (now - _GUIDE["at"] < CACHE_SECONDS or now < _GUIDE["retry_after"]):
             return _GUIDE
         try:
             channels, programmes = await fetch_guide(url)
             _GUIDE.update(url=url, at=time.time(), channels=channels,
-                          programmes=programmes, error="")
+                          programmes=programmes, error="", retry_after=0.0)
         except (ValueError, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, OSError) as exc:
             # Bounded stale-while-error avoids an empty guide during short outages.
             if _GUIDE["url"] == url and now - _GUIDE["at"] < MAX_STALE_SECONDS and _GUIDE["at"]:
+                _GUIDE["retry_after"] = now + 300
                 _GUIDE["error"] = "Source temporarily unavailable; showing last successful guide."
             else:
-                _GUIDE.update(url=url, at=now, channels={}, programmes={}, error="EPG feed unavailable.")
+                _GUIDE.update(url=url, at=now, channels={}, programmes={}, error="EPG feed unavailable.", retry_after=now + 300)
     return _GUIDE
 
 def match_channel(channels: dict, channel_id: str, name: str):
