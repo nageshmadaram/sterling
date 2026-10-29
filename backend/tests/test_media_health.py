@@ -50,6 +50,29 @@ def test_manual_moves_are_scoped_and_playback_restores(store):
     store.update('a','tv','station','playing')
     assert store.listing('a','tv')['review']==[]
 
+def test_manual_move_imports_selected_stream_in_one_call_and_returns_only_confirmation(store):
+    # The initial catalogue may still be importing when the user taps Delist.
+    result = store.update('a', 'tv', 'new-stream', 'review',
+                          station=item('new-stream'), compact=True)
+    assert result == {'key': 'new-stream', 'name': 'Test broadcaster',
+                      'status': 'review', 'reason': 'Moved manually'}
+    assert store.listing('a', 'tv')['review'][0]['key'] == 'new-stream'
+    restored = store.update('a', 'tv', 'new-stream', 'restore',
+                            station=item('new-stream'), compact=True)
+    assert restored['status'] == 'available'
+    assert store.listing('a', 'tv')['review'] == []
+
+
+def test_manual_action_cannot_write_different_station_or_private_source(store):
+    with pytest.raises(ValueError, match='identity'):
+        store.update('a', 'tv', 'different', 'review',
+                     station=item('new-stream'), compact=True)
+    with pytest.raises(ValueError, match='Private'):
+        store.update('a', 'tv', 'bad', 'review',
+                     station=item('bad', ['http://127.0.0.1/admin']), compact=True)
+    assert store.listing('a', 'tv')['total'] == 0
+
+
 def test_failure_only_queues_all_source_check(store):
     store.sync('a','tv',[item()]);store.update('a','tv','station','failed')
     assert row()['next_check']<0 and row()['status']=='available'
