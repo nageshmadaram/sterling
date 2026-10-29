@@ -1,0 +1,12 @@
+
+ RUN  v5.0.3 /home/nageshmadaram/Sterling/frontend
+
+
+ Test Files  3 passed (3)
+      Tests  13 passed (13)
+   Start at  15:16:26
+   Duration  2.06s (environment 39%, tests 25%, transform 21%, import 10%, setup 5%, worker 1%)
+
+    Isolate  3 workers spawned · ~557ms startup each (spawn + environment, per file)
+             at least ~278ms faster with isolate: false — reuses workers across files instead of one per file
+

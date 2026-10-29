@@ -1,0 +1,17 @@
+{
+  "product_commit": "a0b092e1746cef74ba713f66c33bf67ea1f4c477",
+  "files": {
+    "frontend/src/lib/format.ts": "ee299d70f2d9497fcd9ede1ddc3919ffb9f0e3d15b51795a0530859868ff331f",
+    "frontend/src/components/kite/board/boardTypes.ts": "cea64bd0f5a9773d2ddf4888a192e975a2fc9b2a77c71890e2bc27ae42c317ed",
+    "frontend/src/components/kite/board/TodaySignalPriority.tsx": "4df6e45aaf9ada327378f0656a6b1faad38664970c925cb53165e092e9476c37",
+    "frontend/src/components/kite/board/snapbackAdapter.ts": "34953771c1946949c6c46fd2aac3c9ab27800fe69f280ce1acd5c9916c9c802c",
+    "frontend/src/components/kite/board/emaTrendAdapter.ts": "1effe03dd8b9733bf4459d72a04638e95ed0de9ed15fdbd3210517065be75ee1",
+    "frontend/src/components/kite/KiteTicker.tsx": "2285eb60d248f147837cc250dd3790337756d2ce49dafdccdcb375fb94b86b50",
+    "frontend/src/pages/MediaDeck.tsx": "e43b9a2f9ac8ff902f7ed591276053e17e1111f578e70b1e851093942da808bb",
+    "frontend/src/appearance/preferences.ts": "2f6e84efac07a608ecbf4ca3abf95720e5b598002288d685d702ff4636825ff1",
+    "backend/app/media_templates/radio.html": "540c6c8eeaf7edbd5f9d3397e2e2df9cddce7b937729d7d7904f8381f33ff788",
+    "backend/app/media_templates/tv.html": "f77ce8febacd76962a54bf5c24591014af291c841e4bfe98eb99be36e7450104",
+    "frontend/tv-mobile/mobile.js": "cb1b4f8b57c28526a7ef01f1e8fee5f311ee2e7ba9dc50e30edae3ace84c864d",
+    "frontend/media/release-activity.js": "80236fe98f912a2a60c8883dba7b088dcf4fe690df40c1d924bce0d7fdca6ad8"
+  }
+}

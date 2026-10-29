@@ -374,3 +374,9 @@ ordinary network errors, HTML rejection fallback, and no retry on HTTP 403.
 
 **Release position:** Telegram delivery BLOCKED/UNVERIFIED until the
 above receipts exist; live trading and other broker safety gates stay OFF.
+
+## Responsiveness CPU correction — 29 October 2026
+
+[Report](../2026-10-29/RESPONSIVENESS_REPORT.md) and [execution evidence](../../evidence/2026-10-29/responsiveness/README.md) distinguish interaction CPU work from loader presentation. Shared price/date formatter reuse, stable readiness context, asynchronous ticker sizing, idle-only standby warming and hidden-catalogue cancellation are implemented. Full frontend: **2,573 passed / 286 files**; 54 existing media journeys and two new cancellation/resume cases pass; production build passes. The final same-process formatting benchmark is about 21× faster with output parity.
+
+Phone/desktop perception of this release is **awaiting operator evidence**; universal cold-open latency and full real-device certification remain open. No trade or push was sent.

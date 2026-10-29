@@ -1,0 +1,35 @@
+{
+  "base": "20aa0621b",
+  "scope": "3000 table rows × six formatting calls; three same-process trials; exact edge-case output parity. CPU microbenchmark, not phone latency.",
+  "before": [
+    {
+      "ms": 1448.642682,
+      "chars": 183000
+    },
+    {
+      "ms": 1284.934323,
+      "chars": 183000
+    },
+    {
+      "ms": 1418.0940759999999,
+      "chars": 183000
+    }
+  ],
+  "after": [
+    {
+      "ms": 65.98007699999994,
+      "chars": 183000
+    },
+    {
+      "ms": 63.1188360000001,
+      "chars": 183000
+    },
+    {
+      "ms": 69.75201000000015,
+      "chars": 183000
+    }
+  ],
+  "before_median_ms": 1418.0940759999999,
+  "after_median_ms": 65.98007699999994,
+  "speedup": 21.492761762008875
+}
