@@ -140,7 +140,7 @@ def listing(owner, feature):
             AND (h.status='review' OR COALESCE(s.active,0)=1)
           ORDER BY h.name''',(owner,feature)).fetchall()
         stamp=c.execute('SELECT digest,interval_days FROM media_health_catalogues WHERE owner=? AND feature=?',(owner,feature)).fetchone()
-        return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':stamp['interval_days'] if stamp else DEFAULT_INTERVAL_DAYS}
+        return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':stamp['interval_days'] if stamp else DEFAULT_INTERVAL_DAYS, 'shared_pool_version':1}
 
 
 def update(owner, feature, key, action, interval_days=None):
