@@ -14,12 +14,14 @@
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
  async function catalogue(){
   const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
-  const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;
-  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});}
+  const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});
+    if(config.kind==='tv'&&title){if(!indexedNames.has(title))indexedNames.set(title,station);else if(indexedNames.get(title)?.url!==station.url)indexedNames.set(title,false);}}
   const out=[];let digest=2166136261;
   processed=0;
   for(const entry of nextEntries.values()){if(++processed%150===0)await yieldUI();const sources=[...(groups.get(entry.group)||[])];if(!sources.length||sources.length>64)continue;const row={key:entry.key,name:entry.name,sources};out.push(row);for(const ch of row.key+row.name+sources.join('|'))digest=Math.imul(digest^ch.charCodeAt(0),16777619);}
   entries=nextEntries;
+  if(guideRefresh)guideRefresh();
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}render();}
@@ -90,8 +92,36 @@
     if(!panel){
       panel=el('dialog',null,'media-settings-dialog stream-health-dialog');
       panel.setAttribute('aria-label','Delisted streams');
-      panel.innerHTML='<header class="health-head"><div><small>CATALOGUE</small><h2 data-health-title></h2></div><button type="button" class="health-close" aria-label="Close delisted streams">×</button></header><p class="health-subline" data-health-summary role="status"></p><div class="health-tabs" role="tablist" aria-label="Stream status"><button type="button" role="tab" data-health-mode="delisted" aria-selected="true">Delisted</button><button type="button" role="tab" data-health-mode="available" aria-selected="false">Available</button></div><input data-health-search type="search" aria-label="Find channel or station" placeholder="Find channel or station"><div class="health-list" data-health-list></div><footer class="health-footer"><button type="button" data-health-refresh>↻ Check all</button><details><summary>Automatic checks</summary><label>Repeat every <select data-health-interval aria-label="Automatic check interval"><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><p>All known sources are checked before automatic delisting. Uncertain results do not automatically change status.</p></details></footer><p class="health-message" data-health-note role="status" aria-live="polite"></p>';
+      panel.innerHTML='<div class="media-health-handle" data-no-swipe role="slider" tabindex="0" aria-label="Delisted window height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header class="health-head"><div><small>CATALOGUE</small><h2 data-health-title></h2></div><button type="button" class="health-close" aria-label="Close delisted streams">×</button></header><p class="health-subline" data-health-summary role="status"></p><div class="health-tabs" role="tablist" aria-label="Stream status"><button type="button" role="tab" data-health-mode="delisted" aria-selected="true">Delisted</button><button type="button" role="tab" data-health-mode="available" aria-selected="false">Available</button></div><input data-health-search type="search" aria-label="Find channel or station" placeholder="Find channel or station"><div class="health-list" data-health-list></div><footer class="health-footer"><button type="button" data-health-refresh>↻ Check all</button><details><summary>Automatic checks</summary><label>Repeat every <select data-health-interval aria-label="Automatic check interval"><option value="15">15 days</option><option value="30">30 days</option><option value="60">60 days</option><option value="90">90 days</option></select></label><p>All known sources are checked before automatic delisting. Uncertain results do not automatically change status.</p></details></footer><p class="health-message" data-health-note role="status" aria-live="polite"></p>';
       document.body.append(panel);
+      const handle=panel.querySelector('.media-health-handle');
+      let drag=null,frame=0,height=72;
+      const resize=value=>{
+        height=Math.max(40,Math.min(95,Math.round(value)));
+        if(frame)return;
+        frame=requestAnimationFrame(()=>{
+          frame=0;panel.style.setProperty('--media-sheet-height',height+'dvh');
+          handle.setAttribute('aria-valuenow',String(height));
+        });
+      };
+      const reset=()=>{height=72;panel.style.setProperty('--media-sheet-height','72dvh');handle.setAttribute('aria-valuenow','72');};
+      handle.addEventListener('pointerdown',e=>{
+        if(e.pointerType==='mouse'&&e.button!==0)return;
+        drag={id:e.pointerId,y:e.clientY,height};
+        handle.setPointerCapture(e.pointerId);
+      });
+      handle.addEventListener('pointermove',e=>{
+        if(drag?.id===e.pointerId)resize(drag.height+(drag.y-e.clientY)/innerHeight*100);
+      });
+      for(const type of ['pointerup','pointercancel','lostpointercapture'])
+        handle.addEventListener(type,()=>{drag=null;});
+      handle.addEventListener('keydown',e=>{
+        if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+        e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:height+(e.key==='ArrowUp'?10:-10));
+      });
+      handle.addEventListener('dblclick',()=>resize(height<90?95:72));
+      panel.addEventListener('close',reset);
+      panel._resetSheet=reset;
       panel.querySelector('[aria-label="Close delisted streams"]').onclick=()=>panel.close();
       panel.querySelector('[data-health-refresh]').onclick=async()=>{await action('refresh');setTimeout(()=>void synchronize(),200);};
       panel.querySelector('[data-health-search]').oninput=render;
@@ -105,16 +135,69 @@
       panel.addEventListener('click',e=>{if(e.target===panel)panel.close();});
       window.SterlingSheetSwipe?.register('.stream-health-dialog[open]',()=>panel.close());
     }
-    if(!panel.open)panel.showModal();
+    if(!panel.open){panel._resetSheet?.();panel.showModal();}
     panel.dataset.displayFingerprint='';render();
     void request('list').then(accept).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
   }
+  const indexedNames=new Map();
+  function selectedChannel(){
+    const current=typeof config?.active==='function'?config.active():null;
+    if(current)return current;
+    // Older backend HTML has no active() adapter; use the index built during
+    // asynchronous catalogue reconciliation, not a blocking search on EPG open.
+    const title=document.getElementById('tm-now-title')?.textContent?.trim();
+    const candidate=title?indexedNames.get(title):null;
+    return candidate&&candidate!==false?candidate:null;
+  }
   function enforcePlayerLayout(){
-    // Old backend HTML can outlive frontend publication. Always remove the
-    // obsolete player shortcut even while the backend template is stale.
+    // A frontend publication precedes (and must not restart) backend TV/Radio
+    // templates. Patch their old five-button rows at the same time.
     document.querySelectorAll('#sheet-delisted,#tm-delisted-shortcut,#tv-now-playing [data-tm-action="delisted"]').forEach(button=>button.remove());
+    if(config?.kind==='tv'){
+      // The template's Queue sheet can still be an older backend revision.
+      // Preserve its accessible drag grip but remove only the unnecessary
+      // monitor/expand icon placed beside Close.
+      const sheet=document.getElementById('tv-mobile-sheet');
+      if(sheet&&!sheet.dataset.queueCompatibility){
+        sheet.dataset.queueCompatibility='true';
+        const paint=()=>{
+          const title=sheet.querySelector('.tm-sheet-title h2');
+          if(!title||!['Up next','Queue'].includes(title.textContent?.trim()))return;
+          title.textContent='Queue';
+          sheet.querySelector('.tm-sheet-title [data-tm-action="resize-sheet"]')?.remove();
+        };
+        new MutationObserver(paint).observe(sheet,{childList:true});
+        paint();
+      }
+      document.querySelectorAll('#tv-now-playing .tm-now-more h3').forEach(title=>{
+        if(title.textContent?.trim()==='Up next')title.textContent='Queue';
+      });
+      const controls=document.querySelector('#tv-now-playing .tm-now-controls');
+      const oldMute=controls?.querySelector('[data-tm-action="mute"]');
+      const oldPip=controls?.querySelector('[data-tm-action="pip"]');
+      if(oldMute&&oldPip){
+        oldMute.dataset.tmAction='pip';
+        oldMute.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><rect x="12" y="11" width="8" height="7" rx="1"/></svg>';
+        oldMute.setAttribute('aria-label','Picture in picture');oldMute.title='Picture in picture';
+        oldPip.dataset.tmAction='subscribed-list';
+        oldPip.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z"/></svg>';
+        oldPip.setAttribute('aria-label','Subscribed Channels');oldPip.title='Subscribed Channels';
+        // Backend code before the frontend rollout has no subscribed-list case.
+        // Capture just this legacy control; current templates own their actions.
+        oldPip.addEventListener('click',event=>{
+          event.preventDefault();event.stopImmediatePropagation();
+          document.querySelector('#tv-now-playing [data-tm-action="collapse"]')?.click();
+          document.querySelector('#tv-mobile-nav [data-tm-action="library"]')?.click();
+          const saved=document.querySelector('.sps-lib-row');
+          if(saved?.textContent?.includes('Subscribed Channels'))saved.click();
+        },true);
+      }
+    }
     if(config?.kind!=='radio')return;
+    document.querySelectorAll('#mobile-player-sheet .rnp-more h3').forEach(title=>{
+      if(title.textContent?.trim()==='Up next')title.textContent='Queue';
+    });
     const controls=document.querySelector('.radio-np-controls');
     if(!controls)return;
     const first=controls.querySelector('button:first-child'),last=controls.querySelector('button:last-child');
@@ -122,9 +205,7 @@
       first.removeAttribute('data-radio-click');first.removeAttribute('id');
       first.id='sheet-mini';first.setAttribute('aria-label','Mini player');first.title='Mini player';
       first.innerHTML='<i class="fa-solid fa-clone" aria-hidden="true"></i>';
-      first.addEventListener('click',()=>{
-        document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
-      });
+      first.addEventListener('click',()=>document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click());
     }
     if(last?.getAttribute('data-radio-click')==='29'){
       last.removeAttribute('data-radio-click');
@@ -135,12 +216,13 @@
         const library=document.querySelector('nav.solid-sp-mob-nav [data-radio-click="64"]');
         if(library){
           library.click();
-          document.querySelector('.sps-lib-row')?.click();
+          const saved=document.querySelector('.sps-lib-row');
+          if(saved?.textContent?.includes('Liked Stations'))saved.click();
         }
       });
     }
   }
-  let guideRefresh=null,lastChannelKey=null;
+    let guideRefresh=null,lastChannelKey=null;
   function installTvGuide(){
     if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
     document.documentElement.dataset.sterlingGuideBound='true';
@@ -155,11 +237,41 @@
       if(!guide){
         guide=el('dialog',null,'media-guide-dialog');
         guide.setAttribute('aria-label','Programme guide');
-        guide.innerHTML='<header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
+        guide.innerHTML='<div class="media-guide-handle" data-no-swipe role="slider" tabindex="0" aria-label="Programme guide height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
         document.body.append(guide);
+        const handle=guide.querySelector('.media-guide-handle');
+        let pointer=null,frame=0,nextHeight=72;
+        const resize=amount=>{
+          nextHeight=Math.max(40,Math.min(95,Math.round(amount)));
+          if(frame)return;
+          frame=requestAnimationFrame(()=>{
+            frame=0;guide.style.setProperty('--media-sheet-height',nextHeight+'dvh');
+            handle.setAttribute('aria-valuenow',String(nextHeight));
+          });
+        };
+        const reset=()=>{nextHeight=72;guide.style.setProperty('--media-sheet-height','72dvh');handle.setAttribute('aria-valuenow','72');};
+        handle.addEventListener('pointerdown',e=>{
+          if(e.pointerType==='mouse'&&e.button!==0)return;
+          pointer={id:e.pointerId,y:e.clientY,height:nextHeight};
+          handle.setPointerCapture(e.pointerId);
+        });
+        handle.addEventListener('pointermove',e=>{
+          if(pointer?.id!==e.pointerId)return;
+          resize(pointer.height+(pointer.y-e.clientY)/innerHeight*100);
+        });
+        for(const type of ['pointerup','pointercancel','lostpointercapture'])
+          handle.addEventListener(type,()=>{pointer=null;});
+        handle.addEventListener('keydown',e=>{
+          if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+          e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:
+            nextHeight+(e.key==='ArrowUp'?10:-10));
+        });
+        handle.addEventListener('dblclick',()=>resize(nextHeight<90?95:72));
+        guide.addEventListener('close',()=>{serial++;reset();});
+        guide._resetSheet=reset;
         guide.querySelector('[aria-label="Close programme guide"]').onclick=()=>guide.close();
         guide.querySelector('[data-guide-toggle]').onclick=async()=>{
-          const selected=typeof config.active==='function'?config.active():null;
+          const selected=selectedChannel();
           if(!selected)return;
           const toggle=guide.querySelector('[data-guide-toggle]');
           toggle.disabled=true;
@@ -178,7 +290,7 @@
         };
         guide.addEventListener('click',e=>{if(e.target===guide)guide.close();});
       }
-      const selected=typeof config.active==='function'?config.active():null;
+      const selected=selectedChannel();
       const title=(selected?String(config.name(selected)||''):
                   (document.getElementById('tv-about-title')?.textContent||document.getElementById('tm-now-title')?.textContent||'')).trim();
       // Reading the current channel must be O(1); traversing thousands of channels
@@ -191,7 +303,7 @@
         document.getElementById('tv-about-meta')?.textContent||'Live television';
       const holder=guide.querySelector('[data-guide-items]');
       holder.replaceChildren(el('p','Loading programme information…'));
-      if(!guide.open)guide.showModal();
+      if(!guide.open){guide._resetSheet?.();guide.showModal();}
       const ticket=++serial;
       if(!title&&!channelId){holder.replaceChildren(el('p','Select a channel to see its guide.'));return;}
       void request('epg',{channel_id:channelId,name:title}).then(result=>{
@@ -224,7 +336,7 @@
     }
     function updateGuideToggle(){
       const button=guide?.querySelector('[data-guide-toggle]');if(!button)return;
-      const station=typeof config.active==='function'?config.active():null;
+      const station=selectedChannel();
       const listed=Boolean(station&&review.has(key(station)));
       button.hidden=!station;
       button.setAttribute('aria-pressed',String(listed));
@@ -233,6 +345,19 @@
       button.textContent=listed?'↺':'⊖';
     }
     guideRefresh=()=>{if(guide?.open)showGuide();};
+    // The YouTube/Netflix rail uses an older onclick handler instead of
+    // data-tm-action=epg. Send both entry points through the same lightweight guide.
+    const legacyRail=window.openRightRailEpg;
+    if(typeof legacyRail==='function'&&!legacyRail.sterlingGuideWrapped){
+      const openRail=function(...args){
+        if(matchMedia('(max-width:767px), (max-width:1024px) and (max-height:600px)').matches){
+          showGuide();return;
+        }
+        return legacyRail.apply(this,args);
+      };
+      openRail.sterlingGuideWrapped=true;
+      window.openRightRailEpg=openRail;
+    }
     document.addEventListener('click',event=>{
       const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
       if(!trigger)return;
@@ -255,6 +380,14 @@
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
     config=options;enforcePlayerLayout();installTvGuide();if(attached)return;attached=true;
+    if(config.kind==='tv'){
+      const title=document.getElementById('tm-now-title');
+      if(title)new MutationObserver(()=>{
+        const current=title.textContent?.trim()||'';
+        if(current===lastChannelKey)return;
+        lastChannelKey=current;guideRefresh?.();
+      }).observe(title,{childList:true,subtree:true,characterData:true});
+    }
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);

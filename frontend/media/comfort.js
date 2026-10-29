@@ -23,8 +23,32 @@
     const dialog = document.createElement('dialog');
     dialog.className = 'media-comfort';
     dialog.setAttribute('aria-labelledby', 'media-comfort-title');
-    dialog.innerHTML = `<div class="media-comfort-handle" aria-hidden="true"></div><header><div><small>MAKE YOURSELF COMFORTABLE</small><h2 id="media-comfort-title">Wind down</h2></div><button type="button" data-close aria-label="Close sleep timer">✕</button></header><p>Keep listening or watching. We’ll pause playback when your timer ends.</p><div class="media-timer-options">${[15,30,45,60,90].map(n=>`<button type="button" data-minutes="${n}">${n}<small>minutes</small></button>`).join('')}</div><p class="media-timer-status" role="status"></p><button type="button" class="media-timer-cancel">Cancel timer</button><small class="media-comfort-note">For this session only. Keep this tab open.</small>`;
+    dialog.innerHTML = `<div class="media-comfort-handle" data-no-swipe role="slider" tabindex="0" aria-label="Wind down window height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header><div><small>MAKE YOURSELF COMFORTABLE</small><h2 id="media-comfort-title">Wind down</h2></div><button type="button" data-close aria-label="Close sleep timer">✕</button></header><p>Keep listening or watching. We’ll pause playback when your timer ends.</p><div class="media-timer-options">${[15,30,45,60,90].map(n=>`<button type="button" data-minutes="${n}">${n}<small>minutes</small></button>`).join('')}</div><p class="media-timer-status" role="status"></p><button type="button" class="media-timer-cancel">Cancel timer</button><small class="media-comfort-note">For this session only. Keep this tab open.</small>`;
     document.body.append(connection, announcement, dialog);
+    const grip=dialog.querySelector('.media-comfort-handle');
+    let comfortHeight=72,drag=null,frame=0;
+    const resize=percent=>{
+      comfortHeight=Math.max(40,Math.min(95,Math.round(percent)));
+      if(frame)return;
+      frame=requestAnimationFrame(()=>{
+        frame=0;dialog.style.setProperty('--media-sheet-height',comfortHeight+'dvh');
+        grip.setAttribute('aria-valuenow',String(comfortHeight));
+      });
+    };
+    const resetSize=()=>{comfortHeight=72;dialog.style.setProperty('--media-sheet-height','72dvh');grip.setAttribute('aria-valuenow','72');};
+    grip.addEventListener('pointerdown',e=>{
+      if(e.pointerType==='mouse'&&e.button!==0)return;
+      drag={id:e.pointerId,y:e.clientY,height:comfortHeight};
+      grip.setPointerCapture(e.pointerId);
+    });
+    grip.addEventListener('pointermove',e=>{if(drag?.id===e.pointerId)resize(drag.height+(drag.y-e.clientY)/innerHeight*100);});
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])grip.addEventListener(type,()=>{drag=null;});
+    grip.addEventListener('keydown',e=>{
+      if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+      e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:comfortHeight+(e.key==='ArrowUp'?10:-10));
+    });
+    grip.addEventListener('dblclick',()=>resize(comfortHeight<90?95:72));
+    resetSize();
     let announcementTimeout;
     function announce(text) {
       announcement.textContent = text;
@@ -82,7 +106,7 @@
     function attach(container) {
       if(!container || container.querySelector('.media-timer-trigger'))return;
       const button=document.createElement('button');button.type='button';button.className='media-timer-trigger';button.title='Sleep timer';
-      triggers.add(button);button.addEventListener('click',()=>{returnFocus=button;refresh();dialog.showModal();});
+      triggers.add(button);button.addEventListener('click',()=>{returnFocus=button;refresh();resetSize();dialog.showModal();});
       container.append(button);refresh();
     }
     attach(document.querySelector('#mobile-player-sheet .radio-np-actions>div'));

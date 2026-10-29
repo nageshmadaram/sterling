@@ -46,7 +46,7 @@
  const prepared=new WeakSet();
  function prepare(panel){
   if(prepared.has(panel))return;prepared.add(panel);
-  if(!panel.querySelector(':scope>.media-comfort-handle,:scope>.media-sheet-handle')){const handle=document.createElement('div');handle.className='media-sheet-handle';handle.setAttribute('aria-hidden','true');panel.prepend(handle);}
+  if(!panel.querySelector(':scope>.media-comfort-handle,:scope>.media-sheet-handle,:scope>.media-guide-handle,:scope>.media-health-handle')){const handle=document.createElement('div');handle.className='media-sheet-handle';handle.setAttribute('aria-hidden','true');panel.prepend(handle);}
   panel.addEventListener('close',()=>{delete panel.dataset.sheetExpanded;reset(panel);});
  }
  function scan(root){if(root instanceof Element&&root.matches('dialog'))prepare(root);root.querySelectorAll?.('dialog').forEach(prepare);}
