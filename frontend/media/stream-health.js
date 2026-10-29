@@ -110,6 +110,36 @@
     void request('list').then(accept).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
   }
+  function enforcePlayerLayout(){
+    // Old backend HTML can outlive frontend publication. Always remove the
+    // obsolete player shortcut even while the backend template is stale.
+    document.querySelectorAll('#sheet-delisted,#tm-delisted-shortcut,#tv-now-playing [data-tm-action="delisted"]').forEach(button=>button.remove());
+    if(config?.kind!=='radio')return;
+    const controls=document.querySelector('.radio-np-controls');
+    if(!controls)return;
+    const first=controls.querySelector('button:first-child'),last=controls.querySelector('button:last-child');
+    if(first?.getAttribute('data-radio-click')==='60'){
+      first.removeAttribute('data-radio-click');first.removeAttribute('id');
+      first.id='sheet-mini';first.setAttribute('aria-label','Mini player');first.title='Mini player';
+      first.innerHTML='<i class="fa-solid fa-clone" aria-hidden="true"></i>';
+      first.addEventListener('click',()=>{
+        document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
+      });
+    }
+    if(last?.getAttribute('data-radio-click')==='29'){
+      last.removeAttribute('data-radio-click');
+      last.setAttribute('aria-label','Liked Stations');last.title='Liked Stations';
+      last.innerHTML='<i class="fa-regular fa-heart" aria-hidden="true"></i>';
+      last.addEventListener('click',()=>{
+        document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
+        const library=document.querySelector('nav.solid-sp-mob-nav [data-radio-click="64"]');
+        if(library){
+          library.click();
+          document.querySelector('.sps-lib-row')?.click();
+        }
+      });
+    }
+  }
   let guideRefresh=null,lastChannelKey=null;
   function installTvGuide(){
     if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
@@ -224,7 +254,7 @@
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;installTvGuide();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();installTvGuide();if(attached)return;attached=true;
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
