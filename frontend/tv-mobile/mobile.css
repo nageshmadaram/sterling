@@ -216,7 +216,8 @@
 /* The outer Sterling header owns theme selection and search for embedded TV. */
 .tm-host-header #global-header,.tm-host-header #tv-tools-reveal,.tm-host-header .tm-top,.tm-host-header .tm-search {display:none!important;}
 .tm-pip-controls {display:none;}
-#tm-pull-refresh {position:fixed;top:0;left:50%;transform:translate(-50%,-70px);z-index:124;padding:10px 16px;border-radius:24px;background:#fff;color:#111;box-shadow:0 3px 15px #0004;font-size:12px;transition:transform .15s;pointer-events:none;}
+/* Compatibility: hide obsolete pull-refresh overlay in older backend TV HTML. */
+#tm-pull-refresh {display:none!important;}
 @media(max-width:767px),(max-width:1024px) and (max-height:600px){
   .tm-host-header #tv-mobile-shell{display:block;}
   .tm-host-header .tm-context{display:flex!important;max-height:52px;transition:max-height .2s,padding .2s,opacity .2s;}

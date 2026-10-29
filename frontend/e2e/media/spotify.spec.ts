@@ -752,6 +752,28 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
  await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('restored to available channels');
 });
 
+test('TV has only the browser refresh indicator, without the duplicate Release to refresh pill',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const frame=await seededTv(page);
+ const scroll=frame.locator('#main-scroll');
+ await expect(scroll).toBeVisible();
+ await expect(frame.locator('#tm-pull-refresh')).toHaveCount(0);
+ // Pulling the scrollable mobile canvas down must not create a second
+ // overlay, announce "Release to refresh", or block native touch refresh.
+ await scroll.evaluate(node=>{
+   const start=new Touch({identifier:1,target:node,clientX:150,clientY:120});
+   const end=new Touch({identifier:1,target:node,clientX:150,clientY:240});
+   node.dispatchEvent(new TouchEvent('touchstart',{touches:[start],targetTouches:[start],changedTouches:[start],bubbles:true,cancelable:true}));
+   const move=new TouchEvent('touchmove',{touches:[end],targetTouches:[end],changedTouches:[end],bubbles:true,cancelable:true});
+   node.dispatchEvent(move);
+   if(move.defaultPrevented)throw new Error('TV touchmove blocked the browser refresh gesture');
+   node.dispatchEvent(new TouchEvent('touchend',{touches:[],targetTouches:[],changedTouches:[end],bubbles:true,cancelable:true}));
+ });
+ await expect(frame.locator('#tm-pull-refresh')).toHaveCount(0);
+ await expect(frame.getByText('Release to refresh')).toHaveCount(0);
+ await expect(frame.getByText('Refreshing TV…')).toHaveCount(0);
+});
+
 test('TV never creates floating video when scrolling down and back on mobile',async({page})=>{
  await page.setViewportSize({width:390,height:844});
  const frame=await seededTv(page);
