@@ -148,8 +148,20 @@ def listing(owner, feature):
         return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':stamp['interval_days'] if stamp else DEFAULT_INTERVAL_DAYS, 'shared_pool_version':1}
 
 
-def update(owner, feature, key, action, interval_days=None):
+def update(owner, feature, key, action, interval_days=None, station=None, compact=False):
+    # Interactive delist can precede bulk catalogue sync. Register the selected
+    # stream in this single authenticated API call; shared updates below remain
+    # atomic with this user's state.
+    if station is not None:
+        if action not in ('review', 'restore', 'playing', 'failed') or key != station.get('key'):
+            raise ValueError('Stream identity does not match the requested action.')
+        if not station.get('sources'):
+            raise ValueError('Select a stream with at least one source.')
+        for source in station['sources']:
+            public_url(source)
+        sync(owner, feature, [station])
     now = int(time.time())
+    compact_row = None
     with db._conn() as c:
         schema(c)
         # Shared delist status and owner-scoped updates commit atomically.
@@ -217,7 +229,15 @@ def update(owner, feature, key, action, interval_days=None):
                 raise ValueError('Unsupported stream-health action.')
             if key is not None and cursor.rowcount==0:
                 raise ValueError('Station is no longer in the catalogue.')
-    return listing(owner,feature)
+            if compact and key is not None:
+                compact_row=c.execute(
+                    'SELECT station_key AS key,name,status,reason FROM media_stream_health '
+                    'WHERE owner=? AND feature=? AND station_key=?',
+                    (owner,feature,key),
+                ).fetchone()
+    # The shared-registry transaction has committed; avoid a second full
+    # catalogue scan on the latency-sensitive manual path.
+    return {**dict(compact_row),'shared_pool_version':1} if compact_row is not None else listing(owner,feature)
 
 
 class PublicResolver(aiohttp.abc.AbstractResolver):

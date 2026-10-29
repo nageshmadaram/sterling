@@ -102,6 +102,28 @@ def test_legacy_account_delists_are_imported_once_and_shared(store):
     assert n==1
     assert len(store.listing('b','radio')['review'])==1
 
+def test_single_call_manual_delist_and_restore_persist_in_shared_pool(store):
+    report=store.update('a','tv','new','review',station=item('new'),compact=True)
+    assert report['key']=='new' and report['status']=='review'
+    assert report['shared_pool_version']==1
+    assert store.listing('a','tv')['review'][0]['key']=='new'
+    # The same key in another user's catalogue must inherit shared delisting.
+    store.sync('b','tv',[item('new')])
+    assert store.listing('b','tv')['review'][0]['shared']==1
+    restored=store.update('a','tv','new','restore',compact=True)
+    assert restored['status']=='available'
+    assert store.listing('b','tv')['review']==[]
+
+
+def test_single_call_rejects_mismatched_identity_and_private_sources(store):
+    with pytest.raises(ValueError,match='identity'):
+        store.update('a','tv','other','review',station=item('new'),compact=True)
+    with pytest.raises(ValueError,match='Private'):
+        store.update('a','tv','bad','review',
+                     station=item('bad',['http://127.0.0.1/admin']),compact=True)
+    assert store.listing('a','tv')['total']==0
+
+
 def test_failure_only_queues_all_source_check(store):
     store.sync('a','tv',[item()]);store.update('a','tv','station','failed')
     assert row()['next_check']<0 and row()['status']=='available'

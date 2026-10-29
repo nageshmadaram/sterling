@@ -1,6 +1,6 @@
 /* Host-authenticated, database-backed catalogue checks. No bearer enters this frame. */
 (()=>{
- let config,revision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0,interval_days:30},panel,attached=false;
+ let config,revision=0,manualRevision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0,interval_days:30},panel,attached=false;
   const recentReports=new Map();
   const delistedName=()=>config?.kind==='tv'?'Delisted channels':'Delisted stations';
  const request=(op,body)=>new Promise((resolve,reject)=>{
@@ -16,7 +16,7 @@
  async function catalogue(){
   const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
   const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
-  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group,station});
     if(config.kind==='tv'&&title){if(!indexedNames.has(title))indexedNames.set(title,station);else if(indexedNames.get(title)?.url!==station.url)indexedNames.set(title,false);}}
   const out=[];let digest=2166136261;
   processed=0;
@@ -25,18 +25,21 @@
   if(guideRefresh)guideRefresh();
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
+ function acceptIfCurrent(result,version){if(version===manualRevision)accept(result);}
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}aboutRefresh?.();radioRefresh?.();render();}
  async function synchronize(force=false){
   if(busy||!config||(!force&&Date.now()-lastSync<900000))return;busy=true;
   try{
-   const status=await request('list');accept(status);
+   const initialRevision=manualRevision;
+   const status=await request('list');acceptIfCurrent(status,initialRevision);
    if(!force && document.hidden)return;
    const data=await catalogue();
    if(status.digest!==data.digest){
     let batch=[],bytes=0;
     const flush=async()=>{if(!batch.length)return;await request('sync',{stations:batch,digest:data.digest});batch=[];bytes=0;await new Promise(resolve=>setTimeout(resolve,100));};
     for(const station of data.stations){const size=new TextEncoder().encode(JSON.stringify(station)).length;if(batch.length>=100||bytes+size>440000)await flush();batch.push(station);bytes+=size;}await flush();
-    await request('sync',{stations:[],digest:data.digest,complete:true});accept(await request('list'));
+    await request('sync',{stations:[],digest:data.digest,complete:true});
+    const version=manualRevision;acceptIfCurrent(await request('list'),version);
    }
    lastSync=Date.now();note('Catalogue synchronized. Checks run in the background, one stream at a time.');
   }catch(error){note(error.message);}finally{busy=false;render();}
@@ -44,12 +47,18 @@
  function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
  async function action(operation,key=null,interval_days=null){
     try{
-      const result=await request('action',{action:operation,key,interval_days});
-      accept(result);
-      if(operation==='review'&&!review.has(key))throw Error('Delist was not confirmed. Try again.');
-      if(operation==='restore'&&review.has(key))throw Error('Restore was not confirmed. Try again.');
-      if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
-      const name=entries.get(key)?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
+      const manual=operation==='review'||operation==='restore';
+      const entry=key?entries.get(key):null;
+      const name=entry?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
+      const station=manual&&entry?.station?selectedStationPayload(entry.station,key,name):null;
+      const previous=manual?review.has(key):false;
+      const result=await request('action',{action:operation,key,interval_days,
+        ...(manual?{compact:true,...(station?{station}:{})}:{})});
+      if(manual)confirmManual(result,key,name,previous);
+      else{
+        accept(result);
+        if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
+      }
       const shared=stats.shared_pool_version===1;
       const message=operation==='review'?name+(shared?' shared with Sterling Delisted.':' delisted locally; shared pool requires a backend update.'):operation==='restore'?name+(shared?' restored across Sterling.':' restored locally.'):operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
       note(message);if(['review','restore','refresh','interval'].includes(operation))notify(message);
@@ -146,7 +155,8 @@
     }
     if(!panel.open){panel._resetSheet?.();panel.showModal();}
     panel.dataset.displayFingerprint='';render();
-    void request('list').then(accept).catch(error=>note(error.message));
+    const version=manualRevision;
+    void request('list').then(result=>acceptIfCurrent(result,version)).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
   }
   const indexedNames=new Map();
@@ -208,6 +218,32 @@
     }
     return found;
   }
+  function selectedStationPayload(station,k,name){
+    const sources=[];
+    for(const raw of config.sources(station)||[]){
+      try{
+        const url=new URL(raw);
+        if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)continue;
+        if(!sources.includes(url.href))sources.push(url.href);
+      }catch{}
+      if(sources.length>=64)break;
+    }
+    return sources.length?{key:k,name,sources}:null;
+  }
+  function confirmManual(result,k,name,previous){
+    if(!result||result.key!==k||!['review','available'].includes(result.status)
+        ||(result.status==='review')===previous)
+      throw Error('The change was not confirmed. Try again.');
+    const delisted=result.status==='review',row={key:k,name:result.name||name,reason:result.reason||'Moved manually'};
+    if(result.shared_pool_version===1)stats.shared_pool_version=1;
+    entries.set(k,{key:k,name:row.name});
+    if(delisted)review.set(k,row);
+    else review.delete(k);
+    revision++;manualRevision++;
+    aboutRefresh?.();radioRefresh?.();render();
+    setTimeout(()=>config.changed?.(),0);
+    return delisted;
+  }
   function installRadioDelist(){
     if(config?.kind!=='radio')return;
     const about=document.querySelector('#mobile-player-sheet .media-about');
@@ -240,15 +276,12 @@
       const wasDelisted=review.has(k);
       radioBusy=k;radioRefresh();feedback.textContent=(wasDelisted?'Restoring ':'Delisting ')+name+'…';
       try{
-        if(!entries.has(k)){
-          const sources=(config.sources(station)||[]).filter(Boolean).slice(0,64);
-          if(!sources.length)throw Error('No valid sources saved for this station.');
-          await request('sync',{stations:[{key:k,name,sources}]});
-          entries.set(k,{key:k,name});
-        }
-        accept(await request('action',{action:wasDelisted?'restore':'review',key:k}));
-        if(review.has(k)===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(review.has(k)?(stats.shared_pool_version===1?' shared in Sterling Delisted Stations.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
+        const selected=selectedStationPayload(station,k,name);
+        if(!selected&&!entries.has(k))throw Error('No valid sources saved for this station.');
+        const result=await request('action',{action:wasDelisted?'restore':'review',key:k,
+          ...(selected?{station:selected}:{}),compact:true});
+        const isDelisted=confirmManual(result,k,name,wasDelisted);
+        const message=name+(isDelisted?(stats.shared_pool_version===1?' shared in Sterling Delisted Stations.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
@@ -447,16 +480,11 @@
       const wasDelisted=review.has(k);
       busyKey=k;updateToggle();feedback.textContent=(wasDelisted?'Restoring ':'Delisting ')+name+'…';
       try{
-        if(!entries.has(k)){
-          const sources=(config.sources(ch)||[]).filter(Boolean).slice(0,64);
-          if(!sources.length)throw Error('No valid sources saved for this channel.');
-          await request('sync',{stations:[{key:k,name,sources}]});
-          entries.set(k,{key:k,name});
-        }
-        const result=await request('action',{action:wasDelisted?'restore':'review',key:k});
-        accept(result);
-        const isDelisted=review.has(k);
-        if(isDelisted===wasDelisted)throw Error('The change was not confirmed. Try again.');
+        const selected=selectedStationPayload(ch,k,name);
+        if(!selected&&!entries.has(k))throw Error('No valid sources saved for this channel.');
+        const result=await request('action',{action:wasDelisted?'restore':'review',key:k,
+          ...(selected?{station:selected}:{}),compact:true});
+        const isDelisted=confirmManual(result,k,name,wasDelisted);
         const message=name+(isDelisted?(stats.shared_pool_version===1?' shared in Sterling Delisted Channels.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message);
@@ -550,12 +578,13 @@
     if(now-(recentReports.get(tag)||0)<60000)return;
     recentReports.set(tag,now);
     if(recentReports.size>300)recentReports.clear();
+    const version=manualRevision;
     void (async()=>{try{
       if(!entries.has(k)){
         const sources=config.sources(station).filter(Boolean);
         if(sources.length)await request('sync',{stations:[{key:k,name:config.name(station).slice(0,240),sources}]});
       }
-      accept(await request('action',{action:success?'playing':'failed',key:k}));
+      acceptIfCurrent(await request('action',{action:success?'playing':'failed',key:k}),version);
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
 
@@ -658,7 +687,7 @@
     // only fetch the small per-user status projection, never resync the full
     // catalogue on every poll. Hidden/inactive media pages remain idle.
     setInterval(()=>{if(!document.hidden&&!busy)void request('list').then(accept).catch(()=>{});},60000);
-    setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
+    setInterval(()=>{if(panel?.open&&!busy){const version=manualRevision;void request('list').then(result=>acceptIfCurrent(result,version)).catch(error=>note(error.message));}},10000);
   },open,report,setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
     showDelistBesideQueue=enabled;refreshQueueShortcut();
