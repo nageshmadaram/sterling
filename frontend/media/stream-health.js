@@ -206,6 +206,36 @@
     }
     return found;
   }
+  // Normalise sources exactly once for an explicit manual edit. The API
+  // validates each address again; neither frame URLs nor credentials cross
+  // the authenticated bridge.
+  function selectedStationPayload(station,k,name){
+    const sources=[];
+    for(const raw of config.sources(station)||[]){
+      try{
+        const url=new URL(raw);
+        if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)continue;
+        if(!sources.includes(url.href))sources.push(url.href);
+      }catch{}
+      if(sources.length>=64)break;
+    }
+    return sources.length?{key:k,name,sources}:null;
+  }
+  function confirmManual(result,k,name,wasDelisted){
+    if(!result||result.key!==k||!['review','available'].includes(result.status)
+        ||(result.status==='review')===wasDelisted)
+      throw Error('The change was not confirmed. Try again.');
+    const isDelisted=result.status==='review';
+    const row={key:k,name:result.name||name,reason:result.reason||'Moved manually'};
+    entries.set(k,{key:k,name:row.name});
+    if(isDelisted)review.set(k,row);
+    else review.delete(k);
+    revision++;
+    aboutRefresh?.();radioRefresh?.();render();
+    // Update the catalogue view after the current input frame has repainted.
+    setTimeout(()=>config.changed?.(),0);
+    return isDelisted;
+  }
   function installRadioDelist(){
     if(config?.kind!=='radio')return;
     const about=document.querySelector('#mobile-player-sheet .media-about');
@@ -238,15 +268,12 @@
       const wasDelisted=review.has(k);
       radioBusy=k;radioRefresh();feedback.textContent=(wasDelisted?'Restoring ':'Delisting ')+name+'…';
       try{
-        if(!entries.has(k)){
-          const sources=(config.sources(station)||[]).filter(Boolean).slice(0,64);
-          if(!sources.length)throw Error('No valid sources saved for this station.');
-          await request('sync',{stations:[{key:k,name,sources}]});
-          entries.set(k,{key:k,name});
-        }
-        accept(await request('action',{action:wasDelisted?'restore':'review',key:k}));
-        if(review.has(k)===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(review.has(k)?' moved to Delisted Stations.':' restored to available stations.');
+        const selected=selectedStationPayload(station,k,name);
+        if(!selected&&!entries.has(k))throw Error('No valid sources saved for this station.');
+        const result=await request('action',{action:wasDelisted?'restore':'review',key:k,
+          ...(selected?{station:selected}:{}),compact:true});
+        const isDelisted=confirmManual(result,k,name,wasDelisted);
+        const message=name+(isDelisted?' moved to Delisted Stations.':' restored to available stations.');
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
@@ -445,16 +472,11 @@
       const wasDelisted=review.has(k);
       busyKey=k;updateToggle();feedback.textContent=(wasDelisted?'Restoring ':'Delisting ')+name+'…';
       try{
-        if(!entries.has(k)){
-          const sources=(config.sources(ch)||[]).filter(Boolean).slice(0,64);
-          if(!sources.length)throw Error('No valid sources saved for this channel.');
-          await request('sync',{stations:[{key:k,name,sources}]});
-          entries.set(k,{key:k,name});
-        }
-        const result=await request('action',{action:wasDelisted?'restore':'review',key:k});
-        accept(result);
-        const isDelisted=review.has(k);
-        if(isDelisted===wasDelisted)throw Error('The change was not confirmed. Try again.');
+        const selected=selectedStationPayload(ch,k,name);
+        if(!selected&&!entries.has(k))throw Error('No valid sources saved for this channel.');
+        const result=await request('action',{action:wasDelisted?'restore':'review',key:k,
+          ...(selected?{station:selected}:{}),compact:true});
+        const isDelisted=confirmManual(result,k,name,wasDelisted);
         const message=name+(isDelisted?' moved to Delisted Channels.':' restored to available channels.');
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message);
