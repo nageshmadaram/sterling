@@ -27,7 +27,7 @@ export function handleMediaHealth(kind:MediaKind,message:unknown,frame:Window):b
     void api.get('/api/v1/media/tv/epg?channel_id='+encodeURIComponent(channelId)+'&name='+encodeURIComponent(name))
       .then(result=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,result},'*'))
       .catch(error=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,
-        error:error.message||'Programme guide unavailable.'},'*'))
+        error:(error?.status===404?'Programme guide API is not installed on this Sterling host. Backend update required.':error?.message||'Programme guide unavailable.')},'*'))
       .finally(()=>inflight.set(frame,Math.max(0,(inflight.get(frame)||1)-1)));
     return true;
   }
