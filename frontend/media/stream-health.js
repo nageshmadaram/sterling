@@ -127,6 +127,24 @@
     // templates. Patch their old five-button rows at the same time.
     document.querySelectorAll('#sheet-delisted,#tm-delisted-shortcut,#tv-now-playing [data-tm-action="delisted"]').forEach(button=>button.remove());
     if(config?.kind==='tv'){
+      // The template's Queue sheet can still be an older backend revision.
+      // Preserve its accessible drag grip but remove only the unnecessary
+      // monitor/expand icon placed beside Close.
+      const sheet=document.getElementById('tv-mobile-sheet');
+      if(sheet&&!sheet.dataset.queueCompatibility){
+        sheet.dataset.queueCompatibility='true';
+        const paint=()=>{
+          const title=sheet.querySelector('.tm-sheet-title h2');
+          if(!title||!['Up next','Queue'].includes(title.textContent?.trim()))return;
+          title.textContent='Queue';
+          sheet.querySelector('.tm-sheet-title [data-tm-action="resize-sheet"]')?.remove();
+        };
+        new MutationObserver(paint).observe(sheet,{childList:true});
+        paint();
+      }
+      document.querySelectorAll('#tv-now-playing .tm-now-more h3').forEach(title=>{
+        if(title.textContent?.trim()==='Up next')title.textContent='Queue';
+      });
       const controls=document.querySelector('#tv-now-playing .tm-now-controls');
       const oldMute=controls?.querySelector('[data-tm-action="mute"]');
       const oldPip=controls?.querySelector('[data-tm-action="pip"]');
@@ -149,6 +167,9 @@
       }
     }
     if(config?.kind!=='radio')return;
+    document.querySelectorAll('#mobile-player-sheet .rnp-more h3').forEach(title=>{
+      if(title.textContent?.trim()==='Up next')title.textContent='Queue';
+    });
     const controls=document.querySelector('.radio-np-controls');
     if(!controls)return;
     const first=controls.querySelector('button:first-child'),last=controls.querySelector('button:last-child');
