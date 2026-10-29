@@ -27,6 +27,7 @@ DEFAULT_INTERVAL_DAYS = 30
 ALLOWED_INTERVAL_DAYS = frozenset((15, 30, 60, 90))
 MAX_CATALOGUE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_SHARED_DELISTS = 100000  # bounded global SQLite footprint
 _worker: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _idle = False
@@ -164,6 +165,8 @@ def update(owner, feature, key, action, interval_days=None):
             if key is not None:
                 where+=' AND station_key=?'
                 args.append(key)
+                if action in ('review','restore'):
+                    where+=' AND listed=1'
             settings=c.execute('SELECT interval_days FROM media_health_catalogues WHERE owner=? AND feature=?',
                                (owner,feature)).fetchone()
             days=settings['interval_days'] if settings and settings['interval_days'] in ALLOWED_INTERVAL_DAYS else DEFAULT_INTERVAL_DAYS
@@ -175,13 +178,20 @@ def update(owner, feature, key, action, interval_days=None):
                                  [status,reason,now+days*86400,*args])
                 if cursor.rowcount:
                     if action=='review':
-                        # Never overwrite the first report and never store a
-                        # reporter/user identifier in the shared registry.
+                        # A user may only report a station from their own
+                        # currently listed catalogue, and the shared register
+                        # must never grow without a bound on a trading host.
+                        exists=c.execute('SELECT 1 FROM media_shared_delists WHERE feature=? AND station_key=?',
+                                         (feature,key)).fetchone()
+                        if not exists and c.execute('SELECT COUNT(*) FROM media_shared_delists').fetchone()[0]>=MAX_SHARED_DELISTS:
+                            raise ValueError('Shared delist storage limit reached.')
+                        # Never overwrite the first report or store a reporter
+                        # identifier in the shared registry.
                         c.execute('''INSERT INTO media_shared_delists
                           (feature,station_key,active,first_reported_at,last_reported_at,report_count,restored_at)
                           VALUES(?,?,1,?,?,1,0) ON CONFLICT(feature,station_key) DO UPDATE SET
                           active=1,last_reported_at=excluded.last_reported_at,
-                          report_count=media_shared_delists.report_count+1,restored_at=0''',
+                          report_count=media_shared_delists.report_count+1''',
                           (feature,key,now,now))
                     elif action=='restore':
                         # A restore is likewise shared. Retain the historical
