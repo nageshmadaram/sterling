@@ -54,7 +54,7 @@
     for(const button of panel.querySelectorAll('[data-health-mode]')){
       const active=button.dataset.healthMode===mode;
       button.setAttribute('aria-selected',String(active));
-      button.textContent=(active||button.dataset.healthMode==='delisted'?'Delisted':'Available')+
+      button.textContent=(button.dataset.healthMode==='delisted'?'Delisted':'Available')+
         ' ('+(button.dataset.healthMode==='delisted'?review.size:Math.max(0,(stats.total||entries.size)-review.size))+')';
     }
     const fingerprint=JSON.stringify([mode,query,filtered.slice(0,80).map(item=>[item.key,item.reason,item.checked_at]),stats.total]);
@@ -110,7 +110,8 @@
       document.querySelector('#tv-now-playing .tm-now-footer [data-tm-action="surprise"]');
     if(!surprise)return;
     const id=radio?'sheet-delisted':'tm-delisted-shortcut';
-    let button=document.getElementById(id);
+    let button=document.getElementById(id)||(!radio?document.querySelector('#tv-now-playing .tm-now-footer [data-tm-action="delisted"]'):null);
+    if(button&&!button.id)button.id=id;
     if(!button){
       button=el('button','☷','media-delisted-shortcut');
       button.id=id;button.type='button';
