@@ -131,26 +131,69 @@
   function installTvGuide(){
     if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
     document.documentElement.dataset.sterlingGuideBound='true';
-    let guide;
+    let guide, serial=0;
+    const addRow=(holder,tag,title,sub)=>{
+      const row=el('div',null,'media-guide-entry');
+      row.append(el(tag,title),el('small',sub));holder.append(row);
+      return row;
+    };
     document.addEventListener('click',event=>{
-      const trigger=event.target instanceof Element?event.target.closest('#tv-now-playing [data-tm-action="epg"]'):null;
+      const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
       if(!trigger)return;
-      // Keep playback untouched: the legacy feature sheet can synchronously rebuild a very large queue.
+      // Browser-native guide, detached from HLS playback and heavy queue rendering.
       event.preventDefault();event.stopImmediatePropagation();
       if(!guide){
         guide=el('dialog',null,'media-guide-dialog');
         guide.setAttribute('aria-label','Programme guide');
-        guide.innerHTML='<header><h2>Programme guide</h2><button type="button" aria-label="Close programme guide">×</button></header><strong data-guide-name></strong><p data-guide-detail></p><p class="media-guide-disclaimer">Programme schedule not supplied by this broadcaster.</p>';
+        guide.innerHTML='<header><h2>Programme guide</h2><button type="button" aria-label="Close programme guide">×</button></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
         document.body.append(guide);
         guide.querySelector('button').onclick=()=>guide.close();
         guide.addEventListener('click',e=>{if(e.target===guide)guide.close();});
       }
-      guide.querySelector('[data-guide-name]').textContent=document.getElementById('tv-about-title')?.textContent||'Live channel';
-      guide.querySelector('[data-guide-detail]').textContent=document.getElementById('tv-about-meta')?.textContent||'Live television';
+      const title=(document.getElementById('tv-about-title')?.textContent||
+                  document.getElementById('tm-now-title')?.textContent||'').trim();
+      const possible=(config.catalogue()||[]).filter(ch=>config.name(ch)===title);
+      // Exact known tvg-id wins; ambiguous duplicate names must never be guessed.
+      const distinct=new Set(possible.map(ch=>String(ch.channelId||'').trim()).filter(Boolean));
+      const channelId=distinct.size===1?[...distinct][0]:'';
+      guide.querySelector('[data-guide-name]').textContent=title||'Live channel';
+      guide.querySelector('[data-guide-detail]').textContent=
+        document.getElementById('tv-about-meta')?.textContent||'Live television';
+      const holder=guide.querySelector('[data-guide-items]');
+      holder.replaceChildren(el('p','Loading programme information…'));
       if(!guide.open)guide.showModal();
+      const ticket=++serial;
+      if(!title&&!channelId){holder.replaceChildren(el('p','Select a channel to see its guide.'));return;}
+      void request('epg',{channel_id:channelId,name:title}).then(result=>{
+        if(ticket!==serial||!guide.open)return;
+        holder.replaceChildren();
+        if(!result||!Array.isArray(result.items)||!result.items.length){
+          const reason=typeof result?.message==='string'?result.message:'No verified programme schedule available.';
+          holder.append(el('p',reason,'media-guide-empty'));return;
+        }
+        const time=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
+        const day=new Intl.DateTimeFormat(undefined,{weekday:'short',month:'short',day:'numeric'});
+        const now=Date.now();
+        for(const item of result.items.slice(0,40)){
+          if(typeof item.title!=='string'||typeof item.start!=='string'||typeof item.stop!=='string')continue;
+          const from=new Date(item.start),until=new Date(item.stop);
+          if(!Number.isFinite(from.getTime())||!Number.isFinite(until.getTime()))continue;
+          const active=from.getTime()<=now&&until.getTime()>now;
+          const subtitle=day.format(from)+' · '+time.format(from)+'–'+time.format(until);
+          const row=addRow(holder,'strong',item.title.slice(0,180),(active?'ON NOW · ':'')+subtitle);
+          if(active)row.classList.add('media-guide-live');
+          if(typeof item.description==='string'&&item.description.trim()){
+            row.append(el('p',item.description.slice(0,240)));
+          }
+        }
+        if(!holder.children.length)holder.append(el('p','No upcoming programmes supplied.','media-guide-empty'));
+        if(result.message)guide.querySelector('.media-guide-footnote').textContent=result.message;
+      }).catch(error=>{
+        if(ticket===serial&&guide.open)holder.replaceChildren(el('p',error.message||'Programme guide unavailable.','media-guide-empty'));
+      });
     },true);
   }
-    function report(station,success){
+      function report(station,success){
     if(!config||!station||(!success&&navigator.onLine===false))return;
     const k=key(station),tag=k+'|'+String(success),now=Date.now();
     if(now-(recentReports.get(tag)||0)<60000)return;
