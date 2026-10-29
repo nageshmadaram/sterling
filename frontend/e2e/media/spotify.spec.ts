@@ -756,29 +756,38 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
  await page.evaluate(()=>{
    const child=(document.querySelector('#player') as HTMLIFrameElement).contentWindow;
    let delisted=false;
+   (window as any).__manualDelistActions=[];
    window.addEventListener('message',event=>{
      if(event.source!==child||event.data?.type!=='sterling.media.health')return;
      if(!['action','sync'].includes(event.data.op))return;
-     if(event.data.op==='action'){
-       if(event.data.body?.action==='review')delisted=true;
-       if(event.data.body?.action==='restore')delisted=false;
+     const manual=event.data.op==='action'&&['review','restore'].includes(event.data.body?.action);
+     if(manual){
+       (window as any).__manualDelistActions.push(event.data.body);
+       delisted=event.data.body.action==='review';
      }
      child?.postMessage({
        type:'sterling.media.health.result',requestId:event.data.requestId,
-       result:{total:2,due:0,interval_days:30,review:delisted?[{
-         key:event.data.body?.key||'https://example.org/test',name:'Channel 02',reason:'manual'
-       }]:[]}
+       result:manual?{key:event.data.body.key,name:'Channel 02',
+         status:delisted?'review':'available',reason:'Moved manually',shared_pool_version:1
+       }:event.data.op==='action'?{total:2,due:0,interval_days:30,shared_pool_version:1,
+         review:delisted?[{key:event.data.body?.key,name:'Channel 02',reason:'Moved manually'}]:[]
+       }:{saved:event.data.body?.stations?.length||0}
      },'*');
    });
  });
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-pressed','true');
- await expect(about.locator('[data-about-feedback]')).toContainText('moved to Delisted Channels');
- await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('moved to Delisted Channels');
+ await expect(about.locator('[data-about-feedback]')).toContainText('shared in Sterling Delisted Channels');
+ await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('shared in Sterling Delisted Channels');
  await toggle.click();
  await expect(toggle).toHaveAttribute('aria-pressed','false');
- await expect(about.locator('[data-about-feedback]')).toContainText('restored to available channels');
- await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('restored to available channels');
+ await expect(about.locator('[data-about-feedback]')).toContainText('restored across Sterling');
+ await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('restored across Sterling');
+ const manualActions=await page.evaluate(()=>(window as any).__manualDelistActions);
+ expect(manualActions).toHaveLength(2);
+ expect(manualActions.map((a:{action:string})=>a.action)).toEqual(['review','restore']);
+ expect(manualActions.every((a:{compact:boolean;key:string;station:{key:string;sources:string[]}})=>
+   a.compact===true&&a.station?.key===a.key&&a.station.sources.length>0)).toBe(true);
 });
 
 test('TV has only the browser refresh indicator, without the duplicate Release to refresh pill',async({page})=>{
