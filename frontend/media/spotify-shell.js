@@ -27,6 +27,12 @@
 
  function mount(adapter){
   const a={noun:'stations',placeholder:'What do you want to listen to?',libraryChips:[],...adapter};
+  // Backward compatibility: the frontend can update before the protected
+  // backend-served radio document is restarted.
+  if(!a.openDelisted&&['radio','tv'].includes(a.kind)){
+    a.delistedTitle=a.kind==='tv'?'Delisted Channels':'Delisted Stations';
+    a.openDelisted=()=>window.SterlingStreamHealth?.open();
+  }
   const count=n=>{n=Number(n)||0;return `${n.toLocaleString()} ${n===1?a.noun.replace(/s$/,''):a.noun}`;};
   const root=el('div','sps-root');root.hidden=true;root.dataset.kind=a.kind||'media';document.body.append(root);
   let page=null,focus=false,query='',chip='',sort='recents',grid=false,drill=null,timer=0,lastResults='';
