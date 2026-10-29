@@ -16,7 +16,7 @@
  async function catalogue(){
   const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
   const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
-  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group,station});
     if(config.kind==='tv'&&title){if(!indexedNames.has(title))indexedNames.set(title,station);else if(indexedNames.get(title)?.url!==station.url)indexedNames.set(title,false);}}
   const out=[];let digest=2166136261;
   processed=0;
@@ -47,12 +47,18 @@
  function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
  async function action(operation,key=null,interval_days=null){
     try{
-      const result=await request('action',{action:operation,key,interval_days});
-      accept(result);
-      if(operation==='review'&&!review.has(key))throw Error('Delist was not confirmed. Try again.');
-      if(operation==='restore'&&review.has(key))throw Error('Restore was not confirmed. Try again.');
-      if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
-      const name=entries.get(key)?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
+      const manual=operation==='review'||operation==='restore';
+      const previous=manual?review.has(key):false;
+      const entry=key?entries.get(key):null;
+      const name=entry?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
+      const station=manual&&entry?.station?selectedStationPayload(entry.station,key,name):null;
+      const result=await request('action',{action:operation,key,interval_days,
+        ...(manual?{compact:true,...(station?{station}:{})}:{})});
+      if(manual)confirmManual(result,key,name,previous);
+      else{
+        accept(result);
+        if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
+      }
       const message=operation==='review'?name+' moved to Delisted.':operation==='restore'?name+' restored to available list.':operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
       note(message);if(['review','restore','refresh','interval'].includes(operation))notify(message);
     }catch(error){note(error.message);notify(error.message,true);}
