@@ -753,6 +753,7 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
 });
 
 test('TV never creates floating video when scrolling down and back on mobile',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
  const frame=await seededTv(page);
  await page.locator('#player').evaluate((el:HTMLIFrameElement)=>{
    el.contentWindow!.postMessage({type:'sterling.tv.hydrate',hostHeader:true,values:{}},'*');
@@ -880,6 +881,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded recommendations
 });
 
 for(const kind of ['radio','tv'] as const)test(`${kind} mobile Now Playing scroll never opens compact mini controls`,async({page})=>{
+ await page.setViewportSize({width:390,height:844});
  const frame=kind==='tv'?await seededTv(page):await openPlayer(page,'radio');
  if(kind==='tv')await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
  else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
