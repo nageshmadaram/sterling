@@ -110,30 +110,7 @@
     void request('list').then(accept).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
   }
-  function installShortcut(){
-    if(!config)return;
-    const radio=config.kind==='radio',surprise=radio?document.getElementById('sheet-surprise'):
-      document.querySelector('#tv-now-playing .tm-now-footer [data-tm-action="surprise"]');
-    if(!surprise)return;
-    const id=radio?'sheet-delisted':'tm-delisted-shortcut';
-    let button=document.getElementById(id)||(!radio?document.querySelector('#tv-now-playing .tm-now-footer [data-tm-action="delisted"]'):null);
-    if(button&&!button.id)button.id=id;
-    if(!button){
-      button=el('button','☷','media-delisted-shortcut');
-      button.id=id;button.type='button';
-      button.title=radio?'Delisted stations':'Delisted channels';
-      button.setAttribute('aria-label',button.title);
-      if(radio){button.className+=' w-11 h-11 btn-circle text-white text-lg';surprise.insertAdjacentElement('afterend',button);}
-      else {
-        button.dataset.tmAction='delisted';
-        surprise.insertAdjacentElement('afterend',button);
-        button.className+=' tm-icon';
-      }
-    }
-    if(button.dataset.delistedBound==='true')return;
-    button.dataset.delistedBound='true';
-    button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();open();});
-  }
+  let guideRefresh=null,lastChannelKey=null;
   function installTvGuide(){
     if(config?.kind!=='tv'||document.documentElement.dataset.sterlingGuideBound==='true')return;
     document.documentElement.dataset.sterlingGuideBound='true';
@@ -143,27 +120,43 @@
       row.append(el(tag,title),el('small',sub));holder.append(row);
       return row;
     };
-    document.addEventListener('click',event=>{
-      const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
-      if(!trigger)return;
+    function showGuide(){
       // Browser-native guide, detached from HLS playback and heavy queue rendering.
-      event.preventDefault();event.stopImmediatePropagation();
       if(!guide){
         guide=el('dialog',null,'media-guide-dialog');
         guide.setAttribute('aria-label','Programme guide');
-        guide.innerHTML='<header><h2>Programme guide</h2><button type="button" aria-label="Close programme guide">×</button></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
+        guide.innerHTML='<header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
         document.body.append(guide);
-        guide.querySelector('button').onclick=()=>guide.close();
+        guide.querySelector('[aria-label="Close programme guide"]').onclick=()=>guide.close();
+        guide.querySelector('[data-guide-toggle]').onclick=async()=>{
+          const selected=typeof config.active==='function'?config.active():null;
+          if(!selected)return;
+          const toggle=guide.querySelector('[data-guide-toggle]');
+          toggle.disabled=true;
+          try{
+            const k=key(selected),isDelisted=review.has(k);
+            if(!entries.has(k)){
+              const sources=config.sources(selected).filter(Boolean);
+              if(!sources.length)throw Error('No sources for this channel.');
+              await request('sync',{stations:[{key:k,name:String(config.name(selected)).slice(0,240),sources}]});
+              entries.set(k,{key:k,name:config.name(selected)});
+            }
+            const result=await request('action',{action:isDelisted?'restore':'review',key:k});
+            accept(result);updateGuideToggle();
+          }catch(error){guide.querySelector('[data-guide-detail]').textContent=error.message||'Could not update this channel.';}
+          finally{toggle.disabled=false;}
+        };
         guide.addEventListener('click',e=>{if(e.target===guide)guide.close();});
       }
-      const title=(document.getElementById('tv-about-title')?.textContent||
-                  document.getElementById('tm-now-title')?.textContent||'').trim();
+      const selected=typeof config.active==='function'?config.active():null;
+      const title=(selected?String(config.name(selected)||''):
+                  (document.getElementById('tv-about-title')?.textContent||document.getElementById('tm-now-title')?.textContent||'')).trim();
       // Reading the current channel must be O(1); traversing thousands of channels
       // synchronously here freezes some mobile WebKit players.
-      const selected=typeof config.active==='function'?config.active():null;
       const channelId=selected&&String(config.name(selected))===title?
         String(selected.channelId||'').slice(0,160):'';
       guide.querySelector('[data-guide-name]').textContent=title||'Live channel';
+      updateGuideToggle();
       guide.querySelector('[data-guide-detail]').textContent=
         document.getElementById('tv-about-meta')?.textContent||'Live television';
       const holder=guide.querySelector('[data-guide-items]');
@@ -198,6 +191,22 @@
       }).catch(error=>{
         if(ticket===serial&&guide.open)holder.replaceChildren(el('p',error.message||'Programme guide unavailable.','media-guide-empty'));
       });
+    }
+    function updateGuideToggle(){
+      const button=guide?.querySelector('[data-guide-toggle]');if(!button)return;
+      const station=typeof config.active==='function'?config.active():null;
+      const listed=Boolean(station&&review.has(key(station)));
+      button.hidden=!station;
+      button.setAttribute('aria-pressed',String(listed));
+      const label=(listed?'Restore':'Delist')+' current channel';
+      button.setAttribute('aria-label',label);button.title=label;
+      button.textContent=listed?'↺':'⊖';
+    }
+    guideRefresh=()=>{if(guide?.open)showGuide();};
+    document.addEventListener('click',event=>{
+      const trigger=event.target instanceof Element?event.target.closest('[data-tm-action="epg"]'):null;
+      if(!trigger)return;
+      event.preventDefault();event.stopImmediatePropagation();showGuide();
     },true);
   }
       function report(station,success){
@@ -215,10 +224,15 @@
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;installShortcut();installTvGuide();if(attached)return;attached=true;
+    config=options;installTvGuide();if(attached)return;attached=true;
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
     setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
-  },open,report,isAvailable(station){return !config||!review.has(key(station));}});
+  },open,report,channelChanged(station){
+    if(!config||config.kind!=='tv'||!station)return;
+    const current=key(station);
+    if(current===lastChannelKey)return;
+    lastChannelKey=current;guideRefresh?.();
+  },isAvailable(station){return !config||!review.has(key(station));}});
 })();
