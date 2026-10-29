@@ -50,7 +50,8 @@
       if(operation==='restore'&&review.has(key))throw Error('Restore was not confirmed. Try again.');
       if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
       const name=entries.get(key)?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
-      const message=operation==='review'?name+' shared with Sterling Delisted.':operation==='restore'?name+' restored across Sterling.':operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
+      const shared=stats.shared_pool_version===1;
+      const message=operation==='review'?name+(shared?' shared with Sterling Delisted.':' delisted locally; shared pool requires a backend update.'):operation==='restore'?name+(shared?' restored across Sterling.':' restored locally.'):operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
       note(message);if(['review','restore','refresh','interval'].includes(operation))notify(message);
     }catch(error){note(error.message);notify(error.message,true);}
   }
@@ -62,7 +63,8 @@
     const all=mode==='delisted'?[...review.values()]:[...entries.values()].filter(item=>!review.has(item.key));
     const filtered=all.filter(item=>item.name.toLowerCase().includes(query));
     panel.querySelector('[data-health-summary]').textContent=
-      (stats.total||0)+' saved · '+review.size+' delisted · '+(stats.due||0)+' queued';
+      (stats.total||0)+' saved · '+review.size+' delisted · '+(stats.due||0)+' queued · '+
+      (stats.shared_pool_version===1?'Shared across Sterling users':'Shared pool requires backend update');
     panel.querySelector('[data-health-interval]').value=String(stats.interval_days||30);
     for(const button of panel.querySelectorAll('[data-health-mode]')){
       const active=button.dataset.healthMode===mode;
@@ -246,7 +248,7 @@
         }
         accept(await request('action',{action:wasDelisted?'restore':'review',key:k}));
         if(review.has(k)===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(review.has(k)?' moved to Delisted Stations.':' restored to available stations.');
+        const message=name+(review.has(k)?(stats.shared_pool_version===1?' shared in Sterling Delisted Stations.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
@@ -455,7 +457,7 @@
         accept(result);
         const isDelisted=review.has(k);
         if(isDelisted===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(isDelisted?' moved to Delisted Channels.':' restored to available channels.');
+        const message=name+(isDelisted?(stats.shared_pool_version===1?' shared in Sterling Delisted Channels.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
