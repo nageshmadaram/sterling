@@ -9,9 +9,9 @@
   // Generated station badges cost ~8 ms each (canvas to image). Draw them only for cards near the
   // screen, a few per frame, so a chip tap paints at once instead of after a second of drawing.
   const pending=[];let drawing=0;
-  const drawSome=()=>{drawing=0;const end=performance.now()+8;while(pending.length&&performance.now()<end){const [img,station]=pending.shift();if(img.isConnected&&!img.src)img.src=artwork(station);}if(pending.length)drawing=requestAnimationFrame(drawSome);};
-  const art=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){art.unobserve(entry.target);const station=entry.target._station;if(station){pending.push([entry.target,station]);if(!drawing)drawing=requestAnimationFrame(drawSome);}}},{root:null,rootMargin:'200px 400px'});
-  const grow=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)rows.get(entry.target.dataset.row)?.more();},{root:null,rootMargin:'0px 600px 0px 0px'});
+  const drawSome=()=>{drawing=0;const end=performance.now()+3;let drawn=0;while(pending.length&&(!drawn||performance.now()<end)){drawn++;const [img,station]=pending.shift();if(img.isConnected&&!img.src)img.src=artwork(station);}if(pending.length)drawing=requestAnimationFrame(drawSome);};
+  const art=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){art.unobserve(entry.target);const station=entry.target._station;if(station){pending.push([entry.target,station]);if(!drawing)drawing=requestAnimationFrame(drawSome);}}},{root:null,rootMargin:'140px 160px'});
+  const grow=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)rows.get(entry.target.dataset.row)?.more();},{root:null,rootMargin:'0px 180px 0px 0px'});
   function card(item,state){
    const b=doc.createElement(item.kind==='external'?'a':'button');if(item.kind!=='external')b.type='button';
    if(item.kind==='external'){const address=new URL(item.url);if(address.protocol!=='https:'||address.hostname!=='www.youtube.com')throw Error('Unsupported mix link');b.href=address.href;b.target='_blank';b.rel='noopener noreferrer';b.style.display='block';b.style.textDecoration='none';}
