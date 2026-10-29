@@ -64,8 +64,7 @@ def _text(element, tag):
 
 def parse_xmltv(xml: bytes, now=None):
     """Streaming ET parse, bounded records, no DTD/entity expansion."""
-    upper = xml[:4096].upper()
-    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+    if re.search(br"<!\s*(?:DOCTYPE|ENTITY)\b", xml, flags=re.I):
         raise ValueError("XMLTV DTDs and entities are disabled")
     if len(xml) > MAX_XML:
         raise ValueError("XMLTV document exceeds size limit")
@@ -151,13 +150,13 @@ async def snapshot():
     if not url:
         return None
     now = time.time()
-    if _GUIDE["url"] == url and (now - _GUIDE["at"] < CACHE_SECONDS or now < _GUIDE["retry_after"]):
+    if _GUIDE["url"] == url and (now < _GUIDE["retry_after"] or (_GUIDE["channels"] and now - _GUIDE["at"] < CACHE_SECONDS)):
         return _GUIDE
     if _LOCK is None:
         _LOCK = asyncio.Lock()
     async with _LOCK:
         now = time.time()
-        if _GUIDE["url"] == url and (now - _GUIDE["at"] < CACHE_SECONDS or now < _GUIDE["retry_after"]):
+        if _GUIDE["url"] == url and (now < _GUIDE["retry_after"] or (_GUIDE["channels"] and now - _GUIDE["at"] < CACHE_SECONDS)):
             return _GUIDE
         try:
             channels, programmes = await fetch_guide(url)
