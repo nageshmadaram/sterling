@@ -367,13 +367,13 @@ html body #mobile-player-sheet .rnp-more.media-about {
     flex:0 0 auto;
     min-height:calc(clamp(132px,21dvh,198px) + (100vw - 40px)*.5625 - 42px)!important;
   }
-  html body .theme-spotify.tm-now-open #player-stage {
+  html body.theme-spotify.tm-now-open #player-stage {
     top:clamp(132px,21dvh,198px)!important;
     left:20px!important;right:20px!important;width:auto!important;
     height:auto!important;opacity:1;pointer-events:auto;
     z-index:92;overflow:visible;border-radius:16px!important;
   }
-  html body .theme-spotify.tm-now-open #video-surface-card {
+  html body.theme-spotify.tm-now-open #video-surface-card {
     aspect-ratio:16/9!important;height:auto!important;max-height:40dvh!important;
     border-radius:16px!important;box-shadow:0 18px 36px -16px rgba(19,38,35,.45)!important;
     clip-path:inset(0 round 16px)!important;
@@ -411,7 +411,7 @@ html body #mobile-player-sheet .rnp-more.media-about {
   html body #tv-now-playing .tm-now-spacer {
     min-height:calc(clamp(100px,18dvh,132px) + (100vw - 40px)*.5625 - 42px)!important;
   }
-  html body .theme-spotify.tm-now-open #player-stage {top:clamp(100px,18dvh,132px)!important;}
+  html body.theme-spotify.tm-now-open #player-stage {top:clamp(100px,18dvh,132px)!important;}
   html body #tv-now-playing .tm-now-footer {margin-top:20px;}
   html body #mobile-player-sheet .radio-mobile-art {
     width:min(calc(100vw - 40px),calc(100dvh - 360px),280px)!important;
@@ -420,10 +420,10 @@ html body #mobile-player-sheet .rnp-more.media-about {
   }
 }
 @media (max-width:1024px) and (orientation:landscape) and (max-height:600px) {
-  html body .theme-spotify.tm-now-open #player-stage {
+  html body.theme-spotify.tm-now-open #player-stage {
     border-radius:14px;box-shadow:none!important;
   }
-  html body .theme-spotify.tm-now-open #video-surface-card {border-radius:14px!important;clip-path:inset(0 round 14px)!important;}
+  html body.theme-spotify.tm-now-open #video-surface-card {border-radius:14px!important;clip-path:inset(0 round 14px)!important;}
   html body #tv-now-playing .tm-now-main {min-height:100dvh;}
   html body #mobile-player-sheet .rnp-main {min-height:100dvh;}
 }
