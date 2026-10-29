@@ -756,18 +756,21 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
  await page.evaluate(()=>{
    const child=(document.querySelector('#player') as HTMLIFrameElement).contentWindow;
    let delisted=false;
+   (window as any).__manualDelistActions=[];
    window.addEventListener('message',event=>{
      if(event.source!==child||event.data?.type!=='sterling.media.health')return;
      if(!['action','sync'].includes(event.data.op))return;
      if(event.data.op==='action'){
+       (window as any).__manualDelistActions.push(event.data.body);
        if(event.data.body?.action==='review')delisted=true;
        if(event.data.body?.action==='restore')delisted=false;
      }
      child?.postMessage({
        type:'sterling.media.health.result',requestId:event.data.requestId,
-       result:{total:2,due:0,interval_days:30,review:delisted?[{
-         key:event.data.body?.key||'https://example.org/test',name:'Channel 02',reason:'manual'
-       }]:[]}
+       result:event.data.op==='action'?{
+         key:event.data.body.key,name:'Channel 02',status:delisted?'review':'available',
+         reason:'Moved manually'
+       }:{saved:event.data.body?.stations?.length||0}
      },'*');
    });
  });
@@ -779,6 +782,11 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
  await expect(toggle).toHaveAttribute('aria-pressed','false');
  await expect(about.locator('[data-about-feedback]')).toContainText('restored to available channels');
  await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('restored to available channels');
+ const actions=await page.evaluate(()=>(window as any).__manualDelistActions);
+ expect(actions).toHaveLength(2);
+ expect(actions.map((action:{action:string})=>action.action)).toEqual(['review','restore']);
+ expect(actions.every((action:{compact:boolean;key:string;station:{key:string;sources:string[]}})=>
+   action.compact===true&&action.station?.key===action.key&&action.station.sources.length>0)).toBe(true);
 });
 
 test('TV has only the browser refresh indicator, without the duplicate Release to refresh pill',async({page})=>{
