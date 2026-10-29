@@ -631,13 +631,18 @@
     let start=null;
     element.addEventListener('touchstart',e=>{
       if(e.touches.length!==1||e.target.closest('button,input,select,a'))return;
-      start={x:e.touches[0].clientX,y:e.touches[0].clientY};
+      start={x:e.touches[0].clientX,y:e.touches[0].clientY,scroll:element.scrollTop};
     },{passive:true});
     element.addEventListener('touchend',e=>{
       if(!start||!e.changedTouches.length)return;
       const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
+      const beganAtTop=start.scroll<=1;
       start=null;
-      if(Math.abs(dy)>85&&Math.abs(dx)<Math.abs(dy)/2)onDirection(dy>0?'down':'up');
+      // Ordinary scrolls and quick short flicks are not requests to minimize
+      // live TV. Require a deliberate long downward swipe from the top.
+      const deliberateDown=beganAtTop&&dy>=Math.max(180,Math.min(260,innerHeight*.24));
+      if(deliberateDown&&Math.abs(dx)<dy/2)onDirection('down');
+      else if(dy< -100&&Math.abs(dx)<Math.abs(dy)/2)onDirection('up');
     },{passive:true});
     element.addEventListener('touchcancel',()=>{start=null;},{passive:true});
   }
