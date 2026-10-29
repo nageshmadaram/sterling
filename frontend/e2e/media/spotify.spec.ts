@@ -724,9 +724,49 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
  await frame.locator('body').evaluate(()=>{(window as any).eval('playStream(allChannels[1],0)');});
  await expect(about.locator('#tv-about-title')).toHaveText('Channel 02');
  await expect(toggle).toHaveAttribute('aria-label',/Delist Channel 02/);
+ await page.evaluate(()=>{
+   const child=(document.querySelector('#player') as HTMLIFrameElement).contentWindow;
+   let delisted=false;
+   window.addEventListener('message',event=>{
+     if(event.source!==child||event.data?.type!=='sterling.media.health')return;
+     if(!['action','sync'].includes(event.data.op))return;
+     if(event.data.op==='action'){
+       if(event.data.body?.action==='review')delisted=true;
+       if(event.data.body?.action==='restore')delisted=false;
+     }
+     child?.postMessage({
+       type:'sterling.media.health.result',requestId:event.data.requestId,
+       result:{total:2,due:0,interval_days:30,review:delisted?[{
+         key:event.data.body?.key||'https://example.org/test',name:'Channel 02',reason:'manual'
+       }]:[]}
+     },'*');
+   });
+ });
  await toggle.click();
- await expect(about.locator('[data-about-feedback]')).toContainText(/Delist|Delisting/);
- await expect(frame.locator('#sterling-media-feedback-toast')).toBeVisible({timeout:30000});
+ await expect(toggle).toHaveAttribute('aria-pressed','true');
+ await expect(about.locator('[data-about-feedback]')).toContainText('moved to Delisted Channels');
+ await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('moved to Delisted Channels');
+ await toggle.click();
+ await expect(toggle).toHaveAttribute('aria-pressed','false');
+ await expect(about.locator('[data-about-feedback]')).toContainText('restored to available channels');
+ await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('restored to available channels');
+});
+
+test('TV automatically restores full player when scrolling back to the top',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'YouTube theme'}).click();
+ await frame.locator('body').evaluate(()=>{
+   const main=document.getElementById('main-scroll')!;
+   document.body.classList.add('tm-scroll-pip');
+   const wrapper=document.getElementById('mobile-sticky-player-wrap');
+   if(wrapper)wrapper.style.minHeight='200px';
+   main.scrollTop=450;
+   main.dispatchEvent(new Event('scroll'));
+   main.scrollTop=0;
+   main.dispatchEvent(new Event('scroll'));
+ });
+ await expect(frame.locator('body')).not.toHaveClass(/tm-scroll-pip/);
+ await expect(frame.locator('#mobile-sticky-player-wrap')).not.toHaveAttribute('style',/min-height/);
 });
 
 test('radio player removes information button and matches TV PiP icon shape',async({page})=>{
