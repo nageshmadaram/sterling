@@ -147,7 +147,7 @@ async def fetch_guide(url: str):
                     raise ValueError("EPG source exceeds download limit")
     raw = bytes(data)
     if raw.startswith(b"\x1f\x8b"):
-        raw = _expand_gzip(raw)
+        raw = await asyncio.to_thread(_expand_gzip, raw)
     return await asyncio.to_thread(parse_xmltv, raw)
 
 async def snapshot():
