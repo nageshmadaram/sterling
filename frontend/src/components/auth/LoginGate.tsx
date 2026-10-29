@@ -1,3 +1,6 @@
+import {useStartupPending} from '../StartupCurtain';
+import {preloadDestination,prepareVerifiedStartup,clearStartupPreparation} from '../../utils/startupPreparation';
+import type {SessionPolicy} from '../../pages/WorkspaceRouter';
 import { SessionRestoreCard } from './SessionRestoreCard';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,6 +22,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const qc = useQueryClient();
+  useStartupPending(phase==='checking'&&!error);
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
 
@@ -29,6 +33,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     const onExpired = () => {
       if (phaseRef.current !== 'ready') return;
       clearAuthTokens();
+      clearStartupPreparation();
       qc.clear();
       setPassword('');
       setError('Your session expired. Sign in again to resume live data.');
@@ -42,8 +47,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
     if (explicitSignIn.current) return;
     let alive = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const check = () => api.get('/api/v1/auth/me')
-      .then(() => { if (alive) { setError(''); setPhase('ready'); } })
+    preloadDestination();
+    const check = () => api.get<SessionPolicy>('/api/v1/auth/me')
+      .then(session => { if (alive) { prepareVerifiedStartup(qc,session); setError(''); setPhase('ready'); } })
       .catch((err: Error & { status?: number }) => {
         if (!alive) return;
         if (err.status === 401) { clearAuthTokens(); setError(''); setPhase('login'); }
@@ -61,7 +67,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (remember) await loginSterling(username.trim(), password, true);
       else await loginSterling(username.trim(), password);
       qc.clear();
-      await api.get('/api/v1/auth/me');
+      const session=await api.get<SessionPolicy>('/api/v1/auth/me');
+      prepareVerifiedStartup(qc,session);
       explicitSignIn.current = false;
       const url = new URL(window.location.href);
       url.searchParams.delete('sterling_login');

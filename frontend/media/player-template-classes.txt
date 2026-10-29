@@ -1364,6 +1364,7 @@ ${v}
 );if(seenSets.has(sig)||rows[i].items.length===pool.length)rows.splice(i,1);else
 );if(te
 );if(up&&rnpQueueKey!==key){rnpQueueKey=key;up.innerHTML=next.map(ch=
+);if(window.parent!==window)window.parent.postMessage({type:
 );image.src=getStationIdentityThumbnail(station);image.alt=
 );indicator.id=
 );indicator.setAttribute(
@@ -1414,6 +1415,7 @@ ${v}
 );video.addEventListener(
 );where.textContent=station.country||station.subtitle||
 );}
+);}));
 );});markShellNav();
 );});}
 );},
@@ -11284,6 +11286,7 @@ sterling.radio.ack
 sterling.radio.command
 sterling.radio.focus-search
 sterling.radio.hydrate
+sterling.radio.painted
 sterling.radio.player-state
 sterling.radio.ready
 sterling.radio.save
@@ -11292,6 +11295,7 @@ sterling.radio.suggestions
 sterling.tv.command
 sterling.tv.focus-search
 sterling.tv.hydrate
+sterling.tv.painted
 sterling.tv.player-state
 sterling.tv.ready
 sterling.tv.save
@@ -12610,6 +12614,7 @@ zoom.
 {display:flex;align-items:center;gap:14px;width:100%;min-height:64px;text-align:left;border-bottom:1px
 {display:none!important;}
 {display:none;}
+{document.documentElement.classList.remove(
 {document.documentElement.dataset.spsPage=page||
 {document.getElementById(
 {drag={y:e.clientY,height:sheet.querySelector(
@@ -12663,6 +12668,7 @@ zoom.
 {if(shellCats.size===allChannels.length)return
 {if(startY===null||e.touches.length!==1)return;const
 {if(video.paused||video.readyState
+{if(window.parent!==window)window.parent.postMessage({type:
 {img.decoding=
 {img.onerror=null;img.src=artwork({...ch,logo:
 {lastApplySearch=0;applySearchNow(query);},220);}else

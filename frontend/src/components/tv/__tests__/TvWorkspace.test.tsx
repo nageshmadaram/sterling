@@ -46,8 +46,11 @@ describe('Sterling Spectrum IPTV isolation', () => {
     fireEvent.load(frame);
     // A loaded document may still be stalled on a mobile CDN/script error.
     // Only the verified player-ready handshake dismisses its loading state.
-    expect(screen.getByRole('status')).toHaveTextContent('Loading TV');
+    expect(screen.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','true');
     sendFromFrame('sterling.tv.ready');
+    expect(screen.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','true');
+    sendFromFrame('sterling.tv.painted');
+    expect(screen.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','false');
     expect(screen.queryByText('Loading TV…')).not.toBeInTheDocument();
   });
 
@@ -64,8 +67,10 @@ describe('Sterling Spectrum IPTV isolation', () => {
         streamos_startup_channel_v14: expect.stringContaining('Saved mobile channel'),
       }),
     }), '*');
-    expect(screen.getByRole('status')).toHaveTextContent('Loading TV');
+    expect(screen.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','true');
     sendFromFrame('sterling.tv.ready');
+    sendFromFrame('sterling.tv.painted');
+    expect(screen.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','false');
     expect(screen.queryByRole('status')).toBeNull();
   });
 

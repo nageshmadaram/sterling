@@ -46,5 +46,5 @@ it('clears a prior TV failure while reloading hydrated preferences',()=>{
  vi.useFakeTimers();render(<TvWorkspace/>);
  act(()=>vi.advanceTimersByTime(15000));expect(screen.getByRole('alert')).toBeInTheDocument();
  act(()=>window.dispatchEvent(new Event('sterling-preferences-hydrated')));
- expect(screen.queryByRole('alert')).toBeNull();expect(screen.getByRole('status')).toHaveTextContent('Loading TV');
+ expect(screen.queryByRole('alert')).toBeNull();expect(screen.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','true');
 });
