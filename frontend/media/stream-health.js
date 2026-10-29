@@ -188,8 +188,38 @@
       if(!guide){
         guide=el('dialog',null,'media-guide-dialog');
         guide.setAttribute('aria-label','Programme guide');
-        guide.innerHTML='<header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
+        guide.innerHTML='<div class="media-guide-handle" role="slider" tabindex="0" aria-label="Programme guide height" aria-valuemin="40" aria-valuemax="95" aria-valuenow="72"></div><header><h2>Programme guide</h2><div class="media-guide-toolbar"><button type="button" data-guide-toggle aria-label="Delist current channel" title="Delist current channel" aria-pressed="false">⊖</button><button type="button" aria-label="Close programme guide">×</button></div></header><strong data-guide-name></strong><p data-guide-detail></p><div data-guide-items aria-live="polite"></div><p class="media-guide-footnote">Times are shown in your device timezone. Listings depend on the EPG source.</p>';
         document.body.append(guide);
+        const handle=guide.querySelector('.media-guide-handle');
+        let pointer=null,frame=0,nextHeight=72;
+        const resize=amount=>{
+          nextHeight=Math.max(40,Math.min(95,Math.round(amount)));
+          if(frame)return;
+          frame=requestAnimationFrame(()=>{
+            frame=0;guide.style.setProperty('--media-sheet-height',nextHeight+'dvh');
+            handle.setAttribute('aria-valuenow',String(nextHeight));
+          });
+        };
+        const reset=()=>{nextHeight=72;guide.style.setProperty('--media-sheet-height','72dvh');handle.setAttribute('aria-valuenow','72');};
+        handle.addEventListener('pointerdown',e=>{
+          if(e.pointerType==='mouse'&&e.button!==0)return;
+          pointer={id:e.pointerId,y:e.clientY,height:nextHeight};
+          handle.setPointerCapture(e.pointerId);
+        });
+        handle.addEventListener('pointermove',e=>{
+          if(pointer?.id!==e.pointerId)return;
+          resize(pointer.height+(pointer.y-e.clientY)/innerHeight*100);
+        });
+        for(const type of ['pointerup','pointercancel','lostpointercapture'])
+          handle.addEventListener(type,()=>{pointer=null;});
+        handle.addEventListener('keydown',e=>{
+          if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
+          e.preventDefault();resize(e.key==='Home'?40:e.key==='End'?95:
+            nextHeight+(e.key==='ArrowUp'?10:-10));
+        });
+        handle.addEventListener('dblclick',()=>resize(nextHeight<90?95:72));
+        guide.addEventListener('close',()=>{serial++;reset();});
+        guide._resetSheet=reset;
         guide.querySelector('[aria-label="Close programme guide"]').onclick=()=>guide.close();
         guide.querySelector('[data-guide-toggle]').onclick=async()=>{
           const selected=selectedChannel();
@@ -224,7 +254,7 @@
         document.getElementById('tv-about-meta')?.textContent||'Live television';
       const holder=guide.querySelector('[data-guide-items]');
       holder.replaceChildren(el('p','Loading programme information…'));
-      if(!guide.open)guide.showModal();
+      if(!guide.open){guide._resetSheet?.();guide.showModal();}
       const ticket=++serial;
       if(!title&&!channelId){holder.replaceChildren(el('p','Select a channel to see its guide.'));return;}
       void request('epg',{channel_id:channelId,name:title}).then(result=>{
