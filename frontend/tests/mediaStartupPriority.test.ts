@@ -45,3 +45,23 @@ describe('mobile TV/Radio touch availability during media startup', () => {
     expect(css).not.toMatch(/sterling-media-search-open\s+\.workspace-media\s+iframe\s*\{\s*pointer-events\s*:\s*none/);
   });
 });
+
+describe('mobile list work stays bounded while scrolling',()=>{
+  it('caps radio badge creation to a short scroll frame and avoids far-offscreen preloads',()=>{
+    const js=readFileSync(resolve(root,'frontend/media/radio-home.js'),'utf8');
+    expect(js).toContain('const end=performance.now()+3');
+    expect(js).toContain('(!drawn||performance.now()<end)');
+    expect(js).toContain("rootMargin:'140px 160px'");
+    expect(js).toContain("rootMargin:'0px 180px 0px 0px'");
+  });
+  it('loads the frontend-only player priority patch before synchronous template handlers run',()=>{
+    const js=readFileSync(resolve(root,'frontend/media/stream-health.js'),'utf8');
+    const css=readFileSync(resolve(root,'frontend/media/experience.css'),'utf8');
+    expect(js).toContain('installMobileScrollPriority();');
+    expect(js).toContain("if(event.target!==scroller)return");
+    expect(js).toContain('event.stopPropagation();');
+    expect(js).toContain('if(!frame)frame=requestAnimationFrame(paint);');
+    expect(css).toContain('content-visibility:auto;');
+    expect(css).toContain('contain-intrinsic-size:auto 285px;');
+  });
+});
