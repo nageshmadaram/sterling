@@ -6,8 +6,8 @@
  function mount({container,artwork,onPlay,fallback}){
   const doc=document,root=doc.createElement('div');root.id='radio-home-shelves';container.append(root);
   const rows=new Map();
-  // Generated station badges cost ~8 ms each (canvas to image). Draw them only for cards near the
-  // screen, a few per frame, so a chip tap paints at once instead of after a second of drawing.
+  // Station badges may require canvas work; budget about 3 ms of foreground
+  // artwork creation per frame so scrolling and playback remain responsive.
   const pending=[];let drawing=0;
   const drawSome=()=>{drawing=0;const end=performance.now()+3;let drawn=0;while(pending.length&&(!drawn||performance.now()<end)){drawn++;const [img,station]=pending.shift();if(img.isConnected&&!img.src)img.src=artwork(station);}if(pending.length)drawing=requestAnimationFrame(drawSome);};
   const art=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){art.unobserve(entry.target);const station=entry.target._station;if(station){pending.push([entry.target,station]);if(!drawing)drawing=requestAnimationFrame(drawSome);}}},{root:null,rootMargin:'140px 160px'});
