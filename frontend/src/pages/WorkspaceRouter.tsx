@@ -1,5 +1,5 @@
 import {StartupPending} from '../components/StartupCurtain';
-import {useRadioBackBoundary} from '../hooks/useRadioBackBoundary';
+import {useMediaBackBoundary} from '../hooks/useRadioBackBoundary';
 import {useMobileBackLayer} from '../hooks/useMobileBackLayer';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -23,19 +23,33 @@ function readDestination(): Destination { const path = window.location.pathname;
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
   const [radioNavDepth,setRadioNavDepth]=useState(0);
+  const [tvNavDepth,setTvNavDepth]=useState(0);
   useEffect(()=>{
-    const update=(event:Event)=>{
+    const radio=(event:Event)=>{
       const depth=(event as CustomEvent<number>).detail;
       if(Number.isInteger(depth)&&depth>=0&&depth<=50)setRadioNavDepth(depth);
     };
-    window.addEventListener('sterling-radio-nav',update);
-    return()=>window.removeEventListener('sterling-radio-nav',update);
+    const tv=(event:Event)=>{
+      const depth=(event as CustomEvent<number>).detail;
+      if(Number.isInteger(depth)&&depth>=0&&depth<=50)setTvNavDepth(depth);
+    };
+    window.addEventListener('sterling-radio-nav',radio);
+    window.addEventListener('sterling-tv-nav',tv);
+    return()=>{
+      window.removeEventListener('sterling-radio-nav',radio);
+      window.removeEventListener('sterling-tv-nav',tv);
+    };
   },[]);
-  useEffect(()=>{if(destination!=='radio')setRadioNavDepth(0);},[destination]);
-  const radioBack=()=>window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action:'back'}}));
-  // Register the root boundary before its nested navigation layers.
-  useRadioBackBoundary(destination==='radio',radioBack);
-  useMobileBackLayer(destination==='radio'&&radioNavDepth>0,radioBack,`echo-nav-${radioNavDepth}`);
+  useEffect(()=>{
+    if(destination!=='radio')setRadioNavDepth(0);
+    if(destination!=='tv')setTvNavDepth(0);
+  },[destination]);
+  const mediaBack=()=>window.dispatchEvent(new CustomEvent(
+    `sterling-${destination}-command`,{detail:{action:'back'}}));
+  // Root media boundary is registered before both nested Back layers.
+  useMediaBackBoundary(destination==='radio'||destination==='tv'?destination:null,mediaBack);
+  useMobileBackLayer(destination==='radio'&&radioNavDepth>0,mediaBack,`echo-nav-${radioNavDepth}`);
+  useMobileBackLayer(destination==='tv'&&tvNavDepth>0,mediaBack,`tv-nav-${tvNavDepth}`);
   const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: () => api.get<SessionPolicy>('/api/v1/auth/me'), staleTime: 5000, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
