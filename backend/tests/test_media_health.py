@@ -223,7 +223,7 @@ def test_interval_persists_per_user_and_feature_and_reschedules_checked_rows(sto
 
 
 @pytest.mark.asyncio
-async def test_future_audit_uses_account_interval_and_restores_delisted(store,monkeypatch):
+async def test_future_audit_uses_account_interval_without_undoing_shared_delist(store,monkeypatch):
     store.sync('a','tv',[item()])
     store.update('a','tv',None,'interval',60)
     store.update('a','tv','station','review')
@@ -231,7 +231,9 @@ async def test_future_audit_uses_account_interval_and_restores_delisted(store,mo
         return url.endswith('/backup')
     monkeypatch.setattr(store,'probe_source',recovered)
     await store.audit(row(),None)
-    assert store.listing('a','tv')['review']==[]
+    # Healthy playback is not authority to reverse an explicit shared delist.
+    assert len(store.listing('a','tv')['review'])==1
+    assert store.listing('a','tv')['review'][0]['shared']==1
     assert row()['next_check']-row()['checked_at']==60*86400
 
 
