@@ -127,6 +127,24 @@ it('cycles Echo and Space only through permitted destinations while retaining th
   expect(window.location.pathname).toBe('/radio');
 });
 
+it('Android Back from Echo stays in Radio rather than reopening previously visited Space',async()=>{
+  vi.stubGlobal('innerWidth',390);
+  show({...base,features:{kite:false,tv:true,radio:true}});
+  fireEvent.click(await screen.findByRole('button',{name:'Open Space'}));
+  await screen.findByText('tv runtime mounted');
+  fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Space'}));
+  await screen.findByText('radio runtime mounted');
+  expect(window.location.pathname).toBe('/radio');
+  act(()=>{
+    window.history.replaceState({},'','/tv');
+    fireEvent.popState(window);
+  });
+  expect(window.location.pathname).toBe('/radio');
+  expect(screen.getByText('radio runtime mounted')).toBeInTheDocument();
+  expect(screen.queryByText('tv runtime mounted')).toBeNull();
+  vi.unstubAllGlobals();
+});
+
 it.each([401,403])('closes the workspace immediately on authoritative denial %s',async status=>{
  const client=show({...base,features:{kite:true,tv:true,radio:true}});
  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));await screen.findByText('radio runtime mounted');
