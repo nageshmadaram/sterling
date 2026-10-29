@@ -22,7 +22,7 @@
  function move(x,y,event){
   const g=gesture;if(!g)return;const dy=y-g.y,dx=x-g.x;
   if(!g.on){
-   const threshold=fullPlayer(g.panel)?28:8;
+   const threshold=fullPlayer(g.panel)?72:8;
    if(Math.abs(dy)<threshold&&Math.abs(dx)<threshold)return;
    if(Math.abs(dx)>Math.abs(dy)||(g.pointer==null&&dy<0)){gesture=null;return;}
    g.on=true;g.panel.style.transition='none';g.panel.style.willChange='transform';
