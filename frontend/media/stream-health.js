@@ -157,7 +157,7 @@
     const candidate=title?indexedNames.get(title):null;
     return candidate&&candidate!==false?candidate:null;
   }
-  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{};
+  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
   // This preference adds a shortcut. About remains the always-available
   // default placement, including when the Queue shortcut is turned off.
   function refreshQueueShortcut(){
@@ -190,6 +190,10 @@
   function selectedRadioStation(){
     if(config?.kind!=='radio')return null;
     if(typeof config.active==='function')return config.active()||null;
+    // The current radio player publishes its exact station object when it
+    // updates the Now Playing view. Do not guess by title (multiple stations
+    // can legitimately share a display name).
+    if(activeRadioStation)return activeRadioStation;
     // Legacy backend HTML does not yet expose an active adapter. Resolve the
     // visible current title only when unique; never delist an ambiguous station.
     const title=document.getElementById('sheet-about-title')?.textContent?.trim();
@@ -584,6 +588,10 @@
   },open,report,setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
     showDelistBesideQueue=enabled;refreshQueueShortcut();
+  },radioStationChanged(station){
+    if(config?.kind!=='radio')return;
+    // Exact identity is preferred over a catalogue-wide title lookup.
+    activeRadioStation=station||null;radioRefresh();
   },refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);
