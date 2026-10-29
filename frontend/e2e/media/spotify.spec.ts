@@ -191,6 +191,31 @@ test('TV Live and Indian badge counts agree with all loadable channels',async({p
  await expect(frame.locator('#catalog-showing-count')).toContainText('of 28 channels');
 });
 
+test('TV programme guide uses bounded host XMLTV response and never changes playback',async({page})=>{
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+ const before=await frame.locator('#tm-now-title').innerText();
+ await page.evaluate(()=>{
+   window.addEventListener('message',event=>{
+     if(event.data?.type!=='sterling.media.health'||event.data.op!=='epg')return;
+     const now=new Date(),later=new Date(now.getTime()+60*60000);
+     (document.querySelector('#player') as HTMLIFrameElement).contentWindow?.postMessage({
+       type:'sterling.media.health.result',
+       requestId:event.data.requestId,
+       result:{status:'ready',items:[{title:'Fixture News Programme',description:'Verified schedule item',
+         start:now.toISOString(),stop:later.toISOString()}],message:'',match_method:'tvg-id'}
+     },'*');
+   });
+ });
+ await frame.locator('#tv-now-playing [data-tm-action="epg"]').click();
+ const guide=frame.getByRole('dialog',{name:'Programme guide'});
+ await expect(guide.getByText('Fixture News Programme')).toBeVisible();
+ await expect(guide.getByText(/ON NOW/)).toBeVisible();
+ await expect(frame.locator('#tm-now-title')).toHaveText(before);
+ await guide.getByRole('button',{name:'Close programme guide'}).click();
+ await expect(guide).toBeHidden();
+});
+
 test('TV menu resizes and player exposes honest programme info and instant PiP',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
@@ -204,8 +229,11 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  await expect(height).toHaveAttribute('aria-valuenow','85');
  await menu.getByRole('button',{name:'Close TV features',exact:true}).click();
  await frame.locator('#tv-now-playing [data-tm-action="epg"]').click();
- await expect(menu).toContainText('Programme schedule not supplied by this broadcaster');
- await menu.getByRole('button',{name:'Close TV features',exact:true}).click();
+ const guide=frame.getByRole('dialog',{name:'Programme guide'});
+ await expect(guide).toBeVisible();
+ await expect(guide).toContainText('Loading programme information');
+ await guide.getByRole('button',{name:'Close programme guide'}).click();
+ await expect(guide).toBeHidden();
  await expect(frame.locator('#tv-now-playing [data-tm-action="fullscreen"]')).toHaveCount(0);
  await expect(frame.locator('#tv-now-playing [data-tm-action="pip"]')).toBeVisible();
  await frame.locator('body').evaluate(()=>{
@@ -264,7 +292,7 @@ test('TV tools use persistent stream health instead of the old availability filt
  const frame=await seededTv(page);await frame.locator('#tv-mobile-shell .tm-avatar').click();
  await frame.locator('#tv-mobile-sheet [data-tm-action=filters]').click();await expect(frame.locator('[data-tm-filter=availability]')).toHaveCount(0);
  await frame.locator('#tv-mobile-sheet [data-tm-action=close-sheet]').click();await frame.locator('#tv-mobile-shell .tm-avatar').click();
- await frame.locator('#tv-mobile-sheet [data-tm-action=health]').click();const health=frame.getByRole('dialog',{name:'Stream health'});await expect(health).toBeVisible();
+ await frame.locator('#tv-mobile-sheet [data-tm-action=health]').click();const health=frame.getByRole('dialog',{name:'Delisted streams'});await expect(health).toBeVisible();
  await expect(health.getByRole('button',{name:'Check all sources'})).toBeVisible();await expect(frame.locator('#tv-mobile-sheet')).toBeHidden();
 });
 
