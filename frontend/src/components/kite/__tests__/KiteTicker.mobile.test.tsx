@@ -89,6 +89,7 @@ it('uses observer sizes without re-reading layout as live ticker content changes
   constructor(callback:ResizeObserverCallback){this.state={callback,targets:[]};observers.push(this.state);}
   observe(target:Element){this.state.targets.push(target);}unobserve(){}disconnect(){}
  });
+ const widthRead=vi.spyOn(HTMLElement.prototype,'scrollWidth','get').mockImplementation(()=>{throw new Error('Forced initial ticker layout');});
  try{
   useTickerPins.setState({pins:['NSE:NIFTY 50'],stripEnabled:true,tileScale:1,tileStyle:'card'});
   const {container}=renderWithClient(<KiteTicker/>);
@@ -100,5 +101,5 @@ it('uses observer sizes without re-reading layout as live ticker content changes
   expect(container.querySelector('.ticker-marquee')).not.toBeNull();
   act(()=>observer.callback([{target:copy,contentRect:{width:200}}] as ResizeObserverEntry[],{} as ResizeObserver));
   expect(container.querySelector('.ticker-marquee')).toBeNull();
- }finally{cleanup();vi.unstubAllGlobals();}
+ }finally{cleanup();widthRead.mockRestore();vi.unstubAllGlobals();}
 });

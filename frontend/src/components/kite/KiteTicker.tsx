@@ -196,26 +196,28 @@ export function KiteTicker({ onOpenChart, compact = false }: { onOpenChart?: (sy
     const outer = outerRef.current;
     const copy = copyRef.current;
     if (!outer || !copy) return;
-    // Read once on mount. Subsequent deliveries already contain content-box
-    // dimensions; querying scrollWidth/computed styles there forces another layout.
-    const padding=getComputedStyle(outer);
-    let copyW=copy.scrollWidth;
-    let avail=outer.clientWidth-parseFloat(padding.paddingLeft||'0')-parseFloat(padding.paddingRight||'0');
+    // Let the browser finish its normal layout and deliver both sizes. Even a
+    // one-off scrollWidth read here forces layout of the entire signal screen.
+    let copyW=0,avail=0,haveCopy=false,haveOuter=false;
     const apply=()=>{
+      if(!haveCopy||!haveOuter)return;
       const over=copyW>0&&copyW>avail;
       setOverflow(over);setShift(over||tileStyleRef.current==='tape'?copyW+10:0);
     };
-    apply();
     if(typeof ResizeObserver!=='undefined'){
       const ro=new ResizeObserver(entries=>{
         for(const entry of entries){
-          if(entry.target===outer)avail=Math.round(entry.contentRect.width);
-          else if(entry.target===copy)copyW=Math.ceil(entry.contentRect.width);
+          if(entry.target===outer){avail=Math.round(entry.contentRect.width);haveOuter=true;}
+          else if(entry.target===copy){copyW=Math.ceil(entry.contentRect.width);haveCopy=true;}
         }
         apply();
       });
       ro.observe(outer);ro.observe(copy);return()=>ro.disconnect();
     }
+    // Compatibility for browsers without ResizeObserver.
+    const padding=getComputedStyle(outer);copyW=copy.scrollWidth;
+    avail=outer.clientWidth-parseFloat(padding.paddingLeft||'0')-parseFloat(padding.paddingRight||'0');
+    haveCopy=haveOuter=true;apply();
   }, [items.length, tileScale, tileStyle, stripEnabled]);
 
   // Off means gone, not empty: the whole point of the switch is the space.
