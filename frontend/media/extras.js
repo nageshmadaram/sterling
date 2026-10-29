@@ -22,6 +22,7 @@
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras">✕</button></header>
   <section><button type="button" data-mx-health class="mx-secondary">${a.kind==='tv'?'Delisted channels':'Delisted stations'}</button></section>
   <section data-mx-part="settings" hidden><h3>Settings</h3><div class="mx-settings"></div></section>
+  <section data-mx-part="delist-settings"><h3>Player controls</h3><label class="mx-preference-toggle"><span><strong>Show Delist beside Queue</strong><small>Off (default): in About this ${noun}. On: also show beside Queue.</small></span><input type="checkbox" data-mx-delist-queue role="switch" aria-label="Show Delist beside Queue"></label></section>
   <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random ${noun} from this list</small></span></button></section>
   <section data-mx-part="sleep" hidden><h3>Sleep timer</h3><p class="mx-note">${a.kind==='tv'?'Video':'Sound'} fades out over the last 30 seconds, then stops.</p><div class="mx-chips" data-mx-sleep></div><p class="mx-status" data-mx-sleep-status role="status"></p></section>
   <section data-mx-part="alarm" hidden><h3>Wake-up alarm</h3><p class="mx-note">Plays a ${noun} at a set time and fades in. This page must stay open.</p>
@@ -32,6 +33,28 @@
   <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
+  const publishDelistSetting=()=>window.SterlingStreamHealth?.setQueueDelistVisibility?.(a.kind,saved.showDelistBesideQueue===true);
+  $('[data-mx-delist-queue]').addEventListener('change',e=>{
+    saved.showDelistBesideQueue=e.target.checked===true;
+    publishDelistSetting();persist();
+  });
+  // Host preferences are delivered asynchronously to this isolated iframe.
+  // Read them after hydration, preserving the user's setting.
+  window.addEventListener('message',event=>{
+    if(event.source!==window.parent||event.data?.type!==`sterling.${a.kind}.hydrate`)return;
+    queueMicrotask(()=>{
+      try{
+        const restored=JSON.parse(a.storage?.get(a.storageKey)||'{}');
+        if(restored&&typeof restored==='object'&&!Array.isArray(restored)){
+          saved={...restored,...(saved.showDelistBesideQueue!==undefined?{showDelistBesideQueue:saved.showDelistBesideQueue}:{})};
+          saved.stats=saved.stats&&typeof saved.stats==='object'?saved.stats:{};
+          saved.alarm=saved.alarm&&typeof saved.alarm==='object'?saved.alarm:{on:false,time:'07:00',id:'',title:''};
+        }
+      }catch(_){}
+      publishDelistSetting();if(dialog.open)render();
+    });
+  });
+  queueMicrotask(publishDelistSetting);
   $('[data-mx-health]').onclick=()=>{dialog.close();window.SterlingStreamHealth?.open();};
   for(const part of ['sleep','alarm','stats'])$(`[data-mx-part="${part}"]`).hidden=!f[part];
   // App settings that used to sit on every page (sources, equalizer, startup) live here.
@@ -140,6 +163,7 @@
 
   // ── Render ──────────────────────────────────────────────────────────────
   function render(){
+   $('[data-mx-delist-queue]').checked=saved.showDelistBesideQueue===true;
    const chips=$('[data-mx-sleep]');chips.replaceChildren();
    for(const min of [0,15,30,45,60,90]){const b=el('button','',min?`${min} min`:'Off');b.type='button';b.setAttribute('aria-pressed',String(min===sleepMin));b.addEventListener('click',()=>setSleep(min));chips.append(b);}
    $('[data-mx-sleep-status]').textContent=sleepEnd?`Stops in ${clock(sleepEnd-Date.now())}`:'Off';
