@@ -1192,7 +1192,6 @@ ${v}
 ).before(browse);
 ).before(shell);
 ).classList.add(
-).classList.contains(
 ).classList.remove(
 ).classList.toggle(
 ).className
@@ -6232,7 +6231,6 @@ close-search
 close-sheet
 close:
 closeDspModal()
-closeDspModal());
 closeDspModal();
 closeMobileSheet()
 closeMobileSheet());
@@ -6264,7 +6262,6 @@ closeStartupChannelModal()
 closeStartupChannelModal());
 closeStartupChannelModal();
 closeStartupModal()
-closeStartupModal());
 closeStartupModal();
 closeSwPlayer()
 closeSwPlayer());
