@@ -64,6 +64,19 @@ def _schema(c):
     if 'byte_count' not in catalogue_columns:
         c.execute('ALTER TABLE media_health_catalogues ADD COLUMN byte_count INTEGER NOT NULL DEFAULT 0')
         c.execute('UPDATE media_health_catalogues SET byte_count=COALESCE((SELECT SUM(length(sources)+length(name)+length(station_key)) FROM media_stream_health WHERE owner=media_health_catalogues.owner AND feature=media_health_catalogues.feature),0)')
+    # One-time, idempotent upgrade of previously delisted account rows into the
+    # shared registry. Archive records stay in their original per-user tables.
+    # Do not sweep on every request: legacy imports are marked as complete.
+    c.execute('''CREATE TABLE IF NOT EXISTS media_shared_delist_migrations (
+      name TEXT PRIMARY KEY,completed_at INTEGER NOT NULL)''')
+    if not c.execute("SELECT 1 FROM media_shared_delist_migrations WHERE name='manual-v1'").fetchone():
+        c.execute('''INSERT OR IGNORE INTO media_shared_delists
+          (feature,station_key,active,first_reported_at,last_reported_at,report_count,restored_at)
+          SELECT feature,station_key,1,MIN(updated_at),MAX(updated_at),COUNT(*),0
+          FROM media_stream_health WHERE status='review' AND reason='Moved manually'
+          GROUP BY feature,station_key''')
+        c.execute("INSERT INTO media_shared_delist_migrations(name,completed_at) VALUES('manual-v1',?)",
+                  (int(time.time()),))
 
 
 def sync(owner, feature, stations, digest=None, complete=False):
