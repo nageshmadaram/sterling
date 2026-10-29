@@ -4026,7 +4026,13 @@
       document.getElementById('radio-scroll-strip').addEventListener('pointerdown',event=>{const button=event.target.closest('button');if(button){event.preventDefault();button.focus({preventScroll:true});}});
       sheet.addEventListener('click',event=>{if(event.target.closest('[data-radio-scroll-top]')){sheet.scrollTo({top:0,behavior:'smooth'});return;}const row=event.target.closest('[data-rnp-play]');if(row){const ch=findStationById(row.dataset.rnpId)||rnpPool.find(c=>c.id===row.dataset.rnpId);if(ch){if(row.closest('#sheet-similar-list'))radioRowQueue=[...rnpPool];startPlayback(ch);sheet.scrollTo({top:0,behavior:'smooth'});}return;}
         if(event.target.closest('.rnp-show-more'))appendSheetMore();});
-      sheet.addEventListener('scroll',()=>{document.getElementById('radio-scroll-strip').dataset.visible=String(sheet.querySelector('.radio-np-feature').getBoundingClientRect().bottom<sheet.getBoundingClientRect().top+62);if(sheet.scrollTop+sheet.clientHeight>sheet.scrollHeight-240&&rnpShown<rnpPool.length)appendSheetMore();},{passive:true});
+      sheet.addEventListener('scroll',()=>{
+        // Never introduce a scroll-triggered mini-player in Radio.
+        // Keep paging the recommended station rows as normal.
+        const strip=document.getElementById('radio-scroll-strip');
+        if(strip)strip.dataset.visible='false';
+        if(sheet.scrollTop+sheet.clientHeight>sheet.scrollHeight-240&&rnpShown<rnpPool.length)appendSheetMore();
+      },{passive:true});
     })();
     function stepRadioQueue(direction) {
       const episodes=activeStream?.kind==='podcast_episode'&&episodeList.some(ch=>ch.id===activeStream.id);
