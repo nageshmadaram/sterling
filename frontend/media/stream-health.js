@@ -43,7 +43,11 @@
  function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
  async function action(operation,key=null,interval_days=null){
     try{
-      accept(await request('action',{action:operation,key,interval_days}));
+      const result=await request('action',{action:operation,key,interval_days});
+      accept(result);
+      if(operation==='review'&&!review.has(key))throw Error('Delist was not confirmed. Try again.');
+      if(operation==='restore'&&review.has(key))throw Error('Restore was not confirmed. Try again.');
+      if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
       const name=entries.get(key)?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
       const message=operation==='review'?name+' moved to Delisted.':operation==='restore'?name+' restored to available list.':operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
       note(message);if(['review','restore','refresh','interval'].includes(operation))notify(message);
