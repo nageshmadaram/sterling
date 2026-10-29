@@ -19,7 +19,7 @@ import '../styles/terminal.css';
 import { MobileExperienceMenu } from '../components/kite/MobileExperienceMenu';
 import { useMobileExperience } from '../store/useMobileExperience';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
-import { useRadioBackBoundary } from '../hooks/useRadioBackBoundary';
+import { useMediaBackBoundary } from '../hooks/useRadioBackBoundary';
 import { useSimStatus, isOwnerDenied } from '../hooks/useSim';
 
 import { notificationDestination } from '../lib/notificationDestination';
@@ -55,8 +55,10 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
     window.addEventListener('sterling-tv-nav',tv);window.addEventListener('sterling-radio-nav',radio);
     return()=>{window.removeEventListener('sterling-tv-nav',tv);window.removeEventListener('sterling-radio-nav',radio);};
   },[]);
-  // Keep the native phone Back inside Echo before registering nested layers.
-  useRadioBackBoundary(spectrum==='radio',()=>radioCommand('back'));
+  // Native phone Back is local to the CURRENT media mode, in either
+  // direction (TV -> Echo or Echo -> TV), before the nested history layers.
+  useMediaBackBoundary(spectrum==='tv'||spectrum==='radio'?spectrum:null,
+    ()=>spectrum==='radio'?radioCommand('back'):tvCommand('back'));
   useMobileBackLayer(spectrum==='tv'&&tvNavDepth>0,()=>tvCommand('back'),`tv-nav-${tvNavDepth}`);
   useMobileBackLayer(spectrum==='radio'&&radioNavDepth>0,()=>radioCommand('back'),`radio-nav-${radioNavDepth}`);
   useMobileBackLayer(spectrum==='tv'&&tvPlayerExpanded,()=>{
