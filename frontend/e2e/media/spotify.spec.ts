@@ -752,25 +752,20 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
  await expect(frame.locator('#sterling-media-feedback-toast')).toContainText('restored to available channels');
 });
 
-test('TV automatically restores full player when scrolling back to the top',async({page})=>{
+test('TV never creates floating video when scrolling down and back on mobile',async({page})=>{
  const frame=await seededTv(page);
  await page.locator('#player').evaluate((el:HTMLIFrameElement)=>{
-   // Theme commands belong to the hosted parent bridge; standalone hides this toggle.
    el.contentWindow!.postMessage({type:'sterling.tv.hydrate',hostHeader:true,values:{}},'*');
    el.contentWindow!.postMessage({type:'sterling.tv.command',action:'theme',value:'youtube'},'*');
  });
  await expect(frame.locator('body')).toHaveClass(/theme-youtube/);
- await frame.locator('body').evaluate(()=>{
-   const main=document.getElementById('main-scroll')!;
-   document.body.classList.add('tm-scroll-pip');
-   const wrapper=document.getElementById('mobile-sticky-player-wrap');
-   if(wrapper)wrapper.style.minHeight='200px';
-   main.scrollTop=450;
-   main.dispatchEvent(new Event('scroll'));
-   main.scrollTop=0;
-   main.dispatchEvent(new Event('scroll'));
- });
- await expect(frame.locator('body')).not.toHaveClass(/tm-scroll-pip/);
+ const main=frame.locator('#main-scroll');
+ for(const top of [300,650,1200,0]){
+   await main.evaluate((el,value)=>{el.scrollTop=value;el.dispatchEvent(new Event('scroll'));},top);
+   await expect(frame.locator('body')).not.toHaveClass(/tm-scroll-pip/);
+ }
+ await expect(frame.locator('#tv-scroll-strip')).toHaveAttribute('data-visible','false');
+ await expect(frame.locator('#tv-scroll-strip')).toBeHidden();
  await expect(frame.locator('#mobile-sticky-player-wrap')).not.toHaveAttribute('style',/min-height/);
 });
 
@@ -884,20 +879,19 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded recommendations
   expect(Math.abs(positions.dx)).toBeLessThanOrEqual(1);expect(Math.abs(positions.dy)).toBeLessThanOrEqual(1);
 });
 
-for(const kind of ['radio','tv'] as const)test(`${kind} scrolled player keeps live identity and playback reachable`,async({page})=>{
+for(const kind of ['radio','tv'] as const)test(`${kind} mobile Now Playing scroll never opens compact mini controls`,async({page})=>{
  const frame=kind==='tv'?await seededTv(page):await openPlayer(page,'radio');
  if(kind==='tv')await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
  else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
  const surface=frame.locator(kind==='radio'?'#mobile-player-sheet':'#tv-now-playing');
- if(kind==='radio')await expect(surface).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
- const title=await frame.locator(kind==='radio'?'#sheet-title':'#tm-now-title').innerText();
  await expect(frame.getByRole('region',{name:kind==='radio'?'About this station':'About this channel'})).toBeAttached();
- await surface.evaluate(el=>el.scrollTo({top:innerHeight+150,behavior:'instant'}));
  const bar=frame.locator(kind==='radio'?'#radio-scroll-strip':'#tv-scroll-strip');
- await expect(bar).toHaveAttribute('data-visible','true');
- await expect(bar.locator('strong')).toHaveText(title);
- await expect(bar.getByRole('button',{name:/^(Play|Pause)/})).toBeVisible();
- await bar.locator('.media-scroll-copy').click();await expect.poll(()=>surface.evaluate(el=>el.scrollTop)).toBeLessThan(10);
+ for(const top of [innerHeight+150,0]){
+   await surface.evaluate((el,value)=>{el.scrollTop=value;el.dispatchEvent(new Event('scroll'));},top);
+   await expect(bar).toHaveAttribute('data-visible','false');
+   await expect(bar).toBeHidden();
+ }
+ await expect(surface).toBeVisible();
 });
 
 test('TV playback shortcuts use native fullscreen and respect a focused search field',async({page})=>{
