@@ -852,3 +852,40 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 .mx-preference-toggle input[type=checkbox]:checked{background:#1ed760;border-color:#1ed760;}
 .mx-preference-toggle input[type=checkbox]:checked::before{transform:translateX(18px);}
 .mx-preference-toggle input[type=checkbox]:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+
+
+/* Mobile scroll performance: contain off-screen media shelves and recommendation
+   rows so video/audio compositing never repaints hundreds of invisible tiles.
+   auto retains access and only skips offscreen paint/layout work. Intrinsic
+   heights keep scroll position stable before images have decoded. */
+@media (max-width:1023px){
+  #tv-mobile-home>section,
+  #radio-home-shelves>.rh-row{
+    content-visibility:auto;
+    contain-intrinsic-size:auto 285px;
+  }
+  #tv-now-playing>.tm-now-more,
+  #mobile-player-sheet>.rnp-more{
+    content-visibility:auto;
+    contain-intrinsic-size:auto 210px;
+  }
+  #tv-now-playing .tm-now-more [data-tm-channel],
+  #mobile-player-sheet .rnp-row{
+    content-visibility:auto;
+    contain-intrinsic-size:auto 58px;
+  }
+  #tv-now-playing,
+  #mobile-player-sheet,
+  #main-scroll,
+  #spotify-app main,
+  #ytmusic-app main{
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  /* Do not apply blur/extra layer animations during touch-driven media scroll. */
+  body.theme-spotify.tm-now-open #player-stage{
+    transition:none!important;
+    backface-visibility:hidden;
+  }
+  #mobile-player-sheet .radio-mobile-art{transition:none!important;}
+}

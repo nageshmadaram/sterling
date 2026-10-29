@@ -441,3 +441,34 @@ describe('Delist beside Queue defaults to the About section in both players',()=
     });
   }
 });
+
+describe('native mobile player scrolling stays outside synchronous template rendering',()=>{
+  it.each(['tv','radio'] as const)('%s handles swipe scroll with one animation frame and no target-phase repaint',kind=>{
+    const {w,errors,flush}=boot(kind);
+    const scroller=w.document.getElementById(kind==='tv'?'tv-now-playing':'mobile-player-sheet') as HTMLElement;
+    expect(scroller).not.toBeNull();
+    expect(scroller.dataset.scrollPriorityBound).toBe('true');
+    if(kind==='tv'){
+      w.document.body.classList.add('tm-now-open');
+      scroller.hidden=false;
+    }else scroller.classList.add('drawer-visible');
+    let legacyScrollCalls=0;
+    const initialBodyScrollVariable=w.document.body.style.getPropertyValue('--tm-now-scroll');
+    scroller.addEventListener('scroll',()=>{legacyScrollCalls++;});
+    scroller.scrollTop=200;
+    // The capture-phase priority handler must keep touch scrolling native
+    // while suppressing old handlers that synchronously rewrite the whole
+    // page's CSS variable or append multiple rows mid-swipe.
+    scroller.dispatchEvent(new w.Event('scroll',{bubbles:false}));
+    scroller.dispatchEvent(new w.Event('scroll',{bubbles:false}));
+    expect(legacyScrollCalls).toBe(0);
+    flush();
+    if(kind==='tv'){
+      const stage=w.document.getElementById('player-stage') as HTMLElement;
+      expect(stage.style.getPropertyValue('transform')).toContain('translate3d(0,-200px,0)');
+      expect(stage.style.getPropertyPriority('transform')).toBe('important');
+      expect(w.document.body.style.getPropertyValue('--tm-now-scroll')).toBe(initialBodyScrollVariable);
+    }
+    expect(errors).toEqual([]);
+  });
+});
