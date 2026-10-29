@@ -1,0 +1,19 @@
+[WebServer] (node:127290) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 10 tests using 1 worker
+
+(node:127305) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/media/spotify.spec.ts:73:1 › Radio plays a controlled audio stream and preserves user pause (13.5s)
+  ✓   2 e2e/media/spotify.spec.ts:285:2 › spotify bottom scrolling keeps filter rows stable and preserves loaded cards (4.9s)
+  ✓   3 e2e/media/spotify.spec.ts:285:2 › youtube bottom scrolling keeps filter rows stable and preserves loaded cards (5.0s)
+  ✓   4 e2e/media/spotify.spec.ts:285:2 › netflix bottom scrolling keeps filter rows stable and preserves loaded cards (4.4s)
+  ✓   5 e2e/media/spotify.spec.ts:352:1 › unchanged discovery views preserve existing cards and home shelves (2.5s)
+  ✓   6 e2e/media/spotify.spec.ts:934:43 › radio mobile Now Playing scroll never opens compact mini controls (2.2s)
+  ✓   7 e2e/media/spotify.spec.ts:934:43 › tv mobile Now Playing scroll never opens compact mini controls (3.1s)
+  ✓   8 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in spotify without losing queue playback (4.0s)
+  ✓   9 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in ytmusic without losing queue playback (4.5s)
+  ✓  10 e2e/media/spotify.spec.ts:997:51 › Radio follows the TV watch layout in netflix without losing queue playback (4.6s)
+
+  10 passed (51.1s)

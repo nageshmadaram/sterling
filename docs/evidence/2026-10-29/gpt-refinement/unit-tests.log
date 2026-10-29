@@ -16,11 +16,11 @@ The glob option "as" has been deprecated in favour of "query". Please update `as
 The glob option "as" has been deprecated in favour of "query". Please update `as: 'raw'` to `query: '?raw', import: 'default'`.
 
  Test Files  287 passed (287)
-      Tests  2590 passed (2590)
-   Start at  19:24:46
-   Duration  102.72s (environment 49%, tests 33%, import 8%, setup 6%, transform 3%, worker 1%)
+      Tests  2594 passed (2594)
+   Start at  19:30:07
+   Duration  119.02s (environment 42%, tests 40%, import 8%, setup 5%, transform 3%, worker 1%)
 
-Environment  jsdom was created 287 times · 261.96s total, 49% of tracked time
+Environment  jsdom was created 287 times · 265.76s total, 42% of tracked time
              create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
              learn more: https://vitest.dev/guide/improving-performance#test-environments
 

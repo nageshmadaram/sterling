@@ -68,7 +68,7 @@
   "description": "Static source inventory; runtime coverage is recorded separately. Counts are JSX control sites, not rendered states.",
   "summary": {
     "artifacts": 173,
-    "buttons": 778,
+    "buttons": 779,
     "forms": 16,
     "inputs": 341,
     "dialogs": 25
@@ -573,7 +573,7 @@
     },
     {
       "file": "src/components/kite/ConnectPane.tsx",
-      "buttons": 34,
+      "buttons": 35,
       "forms": 1,
       "inputs": 17,
       "dialogs": []

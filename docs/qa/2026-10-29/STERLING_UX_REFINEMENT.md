@@ -2,7 +2,7 @@
 
 ## Scope and evidence
 
-The source inventory covers 173 interactive React artifacts (778 button sites,
+The source inventory covers 173 interactive React artifacts (779 button sites,
 341 input sites, 16 forms, 25 dialogs), plus hosted and standalone TV/Radio
 HTML. See `ux-inventory.json` for the artifact list. These are source counts,
 not a claim that every possible state has been visually certified.
@@ -69,9 +69,13 @@ working streams are not discarded merely because startup has multiple steps.
 
 ## Validation results
 
-- Full frontend suite: **287 files, 2,590 tests passed**.
+- Full frontend suite: **287 files, 2,594 tests passed**.
 - Media browser suite: **60 passed**; subsequent playback-focused run: **6 passed**.
 - GPT browser matrix: **4 passed**, enumerating top-level KITE pages in light/dark at phone/desktop widths; persistence and workspace scope included.
 - Production TypeScript/Vite build passed. Existing large-chunk warning remains.
 - Gateway test passed. Standalone-export determinism is included in unit coverage.
 - Logs, selected screenshots and upstream probe results: `docs/evidence/2026-10-29/gpt-refinement/`.
+
+The final integration also includes the concurrent upstream mobile scroll and
+artwork scheduling changes. The combined build and 10 focused playback,
+scrolling, and radio-layout browser checks passed.

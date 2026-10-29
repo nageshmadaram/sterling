@@ -12,7 +12,7 @@ Browserslist: caniuse-lite is outdated. Please run:
 
 Rebuilding...
 
-Done in 813ms.
+Done in 1498ms.
 
 > sterling-frontend@0.1.0 build
 > tsc && vite build
@@ -88,7 +88,7 @@ dist/assets/KiteRuntime-D1fXUzZc.css                               70.31 kB │ 
 dist/assets/index-h2azwrUx.css                                    180.70 kB │ gzip:  30.24 kB
 dist/assets/emaTrend-Cts94Qc1.js                                    0.10 kB │ gzip:   0.09 kB
 dist/assets/useDebounced-B_zvubsb.js                                0.26 kB │ gzip:   0.21 kB
-dist/assets/SterlingKiteEngineWithExpiry-CEB9Jb_D.js                0.28 kB │ gzip:   0.21 kB
+dist/assets/SterlingKiteEngineWithExpiry-bri47CSA.js                0.28 kB │ gzip:   0.21 kB
 dist/assets/useOrderWindowStore-cTnWClli.js                         0.30 kB │ gzip:   0.19 kB
 dist/assets/useKiteOptionChain-DbfhEogD.js                          0.32 kB │ gzip:   0.26 kB
 dist/assets/useKiteNotifications-B-hGy-r4.js                        0.34 kB │ gzip:   0.25 kB
@@ -96,7 +96,7 @@ dist/assets/useKiteBasketStore-DHGEaxni.js                          0.47 kB │ 
 dist/assets/useConfigurationCapabilities-DoI6F70c.js                0.55 kB │ gzip:   0.37 kB
 dist/assets/rolldown-runtime-hePW80VL.js                            0.71 kB │ gzip:   0.42 kB
 dist/assets/signalMarkerLogic-Cyx_UIyW.js                           0.74 kB │ gzip:   0.39 kB
-dist/assets/SimDeniedNote-BTXIUV-o.js                               0.81 kB │ gzip:   0.54 kB
+dist/assets/SimDeniedNote-CK2_4rfH.js                               0.81 kB │ gzip:   0.54 kB
 dist/assets/BrokerReadStatus-COnn7U0C.js                            0.96 kB │ gzip:   0.61 kB
 dist/assets/priceRulesStatus-AXXs1O0u.js                            0.98 kB │ gzip:   0.51 kB
 dist/assets/viewportScale-CAj48fDd.js                               1.02 kB │ gzip:   0.59 kB
@@ -105,64 +105,64 @@ dist/assets/instrument-DtCutyLJ.js                                  1.50 kB │ 
 dist/assets/format-BCD2_R6T.js                                      2.41 kB │ gzip:   0.97 kB
 dist/assets/signalRowSpec-DiVfRuXN.js                               2.82 kB │ gzip:   1.13 kB
 dist/assets/KiteActionButtons-CQcm_V2a.js                           2.91 kB │ gzip:   1.22 kB
-dist/assets/StatCard-BoVTU1X3.js                                    3.08 kB │ gzip:   1.18 kB
-dist/assets/EmaTrendOperations-_856jOh5.js                          3.29 kB │ gzip:   1.50 kB
+dist/assets/StatCard-CDxKpeq_.js                                    3.08 kB │ gzip:   1.18 kB
+dist/assets/EmaTrendOperations-BPiA59l8.js                          3.29 kB │ gzip:   1.50 kB
 dist/assets/orderTicket-DTxm812C.js                                 3.35 kB │ gzip:   1.28 kB
-dist/assets/useBoardView-BYmw2xeP.js                                3.53 kB │ gzip:   1.63 kB
-dist/assets/MediaWorkspace-D6ocf2kf.js                              3.82 kB │ gzip:   1.56 kB
-dist/assets/SetupChart-HUdzhWzC.js                                  3.98 kB │ gzip:   1.76 kB
-dist/assets/EmaTrendTicket-pa09CRqW.js                              4.02 kB │ gzip:   1.80 kB
-dist/assets/PriceRulesBoard-BLrTz9fk.js                             4.10 kB │ gzip:   1.64 kB
-dist/assets/useSterlingKiteEngine-7wRyeaiL.js                       4.56 kB │ gzip:   1.32 kB
+dist/assets/useBoardView-CVevFbwR.js                                3.53 kB │ gzip:   1.63 kB
+dist/assets/MediaWorkspace-CevBvWyT.js                              3.82 kB │ gzip:   1.56 kB
+dist/assets/SetupChart-BuZ6L6AH.js                                  3.98 kB │ gzip:   1.77 kB
+dist/assets/EmaTrendTicket-DnBo0YsN.js                              4.02 kB │ gzip:   1.80 kB
+dist/assets/PriceRulesBoard-D7iLxkcC.js                             4.10 kB │ gzip:   1.64 kB
+dist/assets/useSterlingKiteEngine-CAKxCsMt.js                       4.56 kB │ gzip:   1.32 kB
 dist/assets/FundsPane-_g2dgy6x.js                                   5.05 kB │ gzip:   1.35 kB
-dist/assets/useBoardRowActions-BO0OjIlf.js                          5.08 kB │ gzip:   2.17 kB
+dist/assets/useBoardRowActions-DJbjOkz_.js                          5.08 kB │ gzip:   2.17 kB
 dist/assets/boardTypes-7oiURKLO.js                                  5.12 kB │ gzip:   2.25 kB
-dist/assets/BasketPane-BRTmRFf-.js                                  5.47 kB │ gzip:   2.15 kB
+dist/assets/BasketPane-CC4ML8mv.js                                  5.47 kB │ gzip:   2.15 kB
 dist/assets/kiteSettingsPrimitives-ga1mRhxw.js                      7.83 kB │ gzip:   2.67 kB
-dist/assets/useSnapback-B2mmTden.js                                 7.96 kB │ gzip:   2.85 kB
+dist/assets/useSnapback-BINJhM9j.js                                 7.96 kB │ gzip:   2.85 kB
 dist/assets/kiteUI-CKL-_YtN.js                                      8.33 kB │ gzip:   1.68 kB
-dist/assets/BoardDetailPane-DuyIjHOw.js                             8.38 kB │ gzip:   3.04 kB
-dist/assets/BacktestPane-B25N7b2B.js                                8.57 kB │ gzip:   3.11 kB
+dist/assets/BoardDetailPane-78TBZDUM.js                             8.38 kB │ gzip:   3.03 kB
+dist/assets/BacktestPane-CnfnN-wB.js                                8.57 kB │ gzip:   3.11 kB
 dist/assets/PriceRulesPanel-DA5jlCxV.js                             8.77 kB │ gzip:   3.19 kB
 dist/assets/api-Cn1PBKQ3.js                                         9.27 kB │ gzip:   3.64 kB
 dist/assets/BidsPane-D6zsMlHw.js                                    9.64 kB │ gzip:   2.38 kB
 dist/assets/HelpPane-D5lrCbp4.js                                   10.10 kB │ gzip:   4.06 kB
 dist/assets/MutualFundsPane-CbLAU3lX.js                            10.40 kB │ gzip:   2.60 kB
 dist/assets/AlertsPane-CGWDwpVV.js                                 10.58 kB │ gzip:   3.04 kB
-dist/assets/EmaTrendBoard-BK5YlXw4.js                              10.88 kB │ gzip:   4.48 kB
+dist/assets/EmaTrendBoard-DM570dJk.js                              10.88 kB │ gzip:   4.48 kB
 dist/assets/DataLakePane-Dbq5VRCr.js                               11.29 kB │ gzip:   4.16 kB
 dist/assets/FolderPicker-Defw8lQa.js                               11.95 kB │ gzip:   4.02 kB
-dist/assets/SnapbackBoard-DH5v6tvi.js                              12.55 kB │ gzip:   4.83 kB
+dist/assets/SnapbackBoard-DfkmN-9y.js                              12.55 kB │ gzip:   4.83 kB
 dist/assets/AdaptiveEdgePositionCalculator-Iwaf99xU.js             13.78 kB │ gzip:   4.23 kB
 dist/assets/MarketDataPane-BMtkEVZN.js                             15.36 kB │ gzip:   3.67 kB
-dist/assets/LiveOperationsPanel-Co8hlTUX.js                        16.04 kB │ gzip:   5.07 kB
-dist/assets/KiteSettingsPopover-Ch_mckp_.js                        17.09 kB │ gzip:   5.13 kB
-dist/assets/PositionsPane-BZsovZQJ.js                              17.24 kB │ gzip:   5.24 kB
-dist/assets/GammaMoveBoard-B6kq5pNh.js                             18.95 kB │ gzip:   6.04 kB
-dist/assets/MediaHeaderControls-DZYaIEG6.js                        25.35 kB │ gzip:   7.30 kB
-dist/assets/OrdersPane-srY7IsqW.js                                 26.62 kB │ gzip:   6.25 kB
-dist/assets/PortfolioPane-B8GvE-bh.js                              27.67 kB │ gzip:   7.58 kB
-dist/assets/OrderWindow-CMyGBRZn.js                                33.76 kB │ gzip:   9.85 kB
-dist/assets/SterlingKiteEnginePane-Df5lDzFQ.js                     35.65 kB │ gzip:  11.70 kB
+dist/assets/LiveOperationsPanel-Dqu0ZHrH.js                        16.04 kB │ gzip:   5.07 kB
+dist/assets/KiteSettingsPopover-C8qpV4ls.js                        17.09 kB │ gzip:   5.13 kB
+dist/assets/PositionsPane-qA3vPtOy.js                              17.24 kB │ gzip:   5.24 kB
+dist/assets/GammaMoveBoard-D1ii3RVv.js                             18.95 kB │ gzip:   6.04 kB
+dist/assets/MediaHeaderControls-D9K3X9AE.js                        25.35 kB │ gzip:   7.30 kB
+dist/assets/OrdersPane-2qWyS7Dn.js                                 26.62 kB │ gzip:   6.25 kB
+dist/assets/PortfolioPane-D3T4vjVq.js                              27.67 kB │ gzip:   7.58 kB
+dist/assets/OrderWindow-tlIDd9Al.js                                33.76 kB │ gzip:   9.85 kB
+dist/assets/SterlingKiteEnginePane-DJo_Nkc8.js                     35.65 kB │ gzip:  11.70 kB
 dist/assets/useKite-Bd0TNgiZ.js                                    35.69 kB │ gzip:  11.32 kB
-dist/assets/SignalDetailPane-DHfbR22-.js                           39.63 kB │ gzip:  11.69 kB
-dist/assets/PcrPane-BVqMDl4g.js                                    40.97 kB │ gzip:   9.95 kB
-dist/assets/Administration-DCW3HkLh.js                             43.24 kB │ gzip:  10.66 kB
-dist/assets/StrategyBoardFooter-H65AqSZK.js                        44.41 kB │ gzip:  13.55 kB
+dist/assets/SignalDetailPane-B17JZr9a.js                           39.63 kB │ gzip:  11.69 kB
+dist/assets/PcrPane-N8NovvIf.js                                    40.97 kB │ gzip:   9.95 kB
+dist/assets/Administration-CbkC2DAw.js                             43.24 kB │ gzip:  10.66 kB
+dist/assets/StrategyBoardFooter-f1BQN8KA.js                        44.41 kB │ gzip:  13.55 kB
 dist/assets/UnifiedBacktestPane-BYwGMruP.js                        45.34 kB │ gzip:  10.15 kB
 dist/assets/vendor-query-D3o4aU1i.js                               46.45 kB │ gzip:  13.99 kB
-dist/assets/JournalTab-DJSBodEa.js                                 65.23 kB │ gzip:  19.49 kB
-dist/assets/AstroPane-CVrDsN24.js                                 113.98 kB │ gzip:  36.62 kB
-dist/assets/index-DLGj9BnB.js                                     127.67 kB │ gzip:  41.44 kB
-dist/assets/InstrumentPane-C2jRdhX7.js                            174.50 kB │ gzip:  45.95 kB
+dist/assets/JournalTab-BwjQOH-g.js                                 65.23 kB │ gzip:  19.49 kB
+dist/assets/AstroPane-BQugP0hB.js                                 113.98 kB │ gzip:  36.61 kB
+dist/assets/index-BZD9dSLn.js                                     127.67 kB │ gzip:  41.44 kB
+dist/assets/InstrumentPane-BKpAQ8kX.js                            174.50 kB │ gzip:  45.95 kB
 dist/assets/vendor-charts-Cfxr0PDV.js                             180.00 kB │ gzip:  58.14 kB
 dist/assets/vendor-react-DPRscQwR.js                              181.74 kB │ gzip:  57.15 kB
-dist/assets/ConnectPane-4iCR_8bM.js                               345.33 kB │ gzip:  93.93 kB
-dist/assets/KiteRuntime-BDHjsvJx.js                               521.17 kB │ gzip: 146.78 kB
+dist/assets/ConnectPane-BNXfwbab.js                               345.33 kB │ gzip:  93.93 kB
+dist/assets/KiteRuntime-C0FapzAb.js                               521.17 kB │ gzip: 146.77 kB
 
 [plugin builtin:vite-reporter] 
 (!) Some chunks are larger than 500 kB after minification. Consider:
 - Using dynamic import() to code-split the application
 - Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
 - Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
-✓ built in 1.11s
+✓ built in 1.31s

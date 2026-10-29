@@ -8037,6 +8037,7 @@ if(generation!==playbackRevision||!activeStream||activeStream.id!==streamObj.id|
 if(gestureResumeArmed)return;gestureResumeArmed=true;
 if(has(catalogItems))return
 if(has(radioRowQueue))return
+if(hlsInstance){hlsInstance.destroy();hlsInstance=null;}
 if(hosted){window.parent.postMessage({type:
 if(hydrated)restoreUi();
 if(ids.length

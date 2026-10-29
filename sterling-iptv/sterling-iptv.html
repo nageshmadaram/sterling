@@ -1077,8 +1077,68 @@
       accept(await request('action',{action:success?'playing':'failed',key:k}));
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
+
+  /* The committed media iframe can outlive the frontend release that owns its
+   * inline scroll handlers. Capture just the active player scroller before the
+   * old template's target-phase handler writes a BODY-wide CSS variable on
+   * every touch frame or synchronously appends 30 artwork cards. The media
+   * itself keeps playing; ordinary browser scrolling is never prevented. */
+  function installMobileScrollPriority(){
+    if(!window.matchMedia?.('(max-width: 1023px), (pointer: coarse)').matches)return;
+    const tv=config?.kind==='tv';
+    const scroller=document.getElementById(tv?'tv-now-playing':'mobile-player-sheet');
+    if(!scroller||scroller.dataset.scrollPriorityBound==='true')return;
+    scroller.dataset.scrollPriorityBound='true';
+    const stage=tv?document.getElementById('player-stage'):null;
+    const more=scroller.querySelector(tv?'[data-tm-action="related-more"]':'.rnp-show-more');
+    let frame=0,ticket=0,lastShift=-1;
+    const clearStage=()=>{
+      if(stage){stage.style.removeProperty('transform');lastShift=-1;}
+    };
+    if(tv){
+      new MutationObserver(()=>{
+        if(!document.body.classList.contains('tm-now-open'))clearStage();
+      }).observe(document.body,{attributes:true,attributeFilter:['class']});
+    }
+    const appendIfNeeded=()=>{
+      ticket=0;
+      if(!more||more.hidden||!scroller.isConnected)return;
+      if(scroller.scrollTop+scroller.clientHeight<scroller.scrollHeight-440)return;
+      // Retain the template's existing queue/paging action; postpone its DOM
+      // writes until the touch frame has finished. This also keeps keyboard
+      // and explicit Show more controls working.
+      more.click();
+    };
+    const paint=()=>{
+      frame=0;
+      const visible=tv?document.body.classList.contains('tm-now-open'):
+        scroller.classList.contains('drawer-visible');
+      if(!visible)return;
+      if(tv&&stage){
+        const shift=Math.min(Math.max(0,scroller.scrollTop),Math.max(300,window.innerHeight));
+        if(shift!==lastShift){
+          lastShift=shift;
+          // Set the transform on the isolated video layer, not on BODY:
+          // never invalidate every radio/TV shelf during a swipe.
+          stage.style.setProperty('transform',`translate3d(0,${-shift}px,0)`,'important');
+        }
+      }
+      if(more&&!more.hidden&&!ticket&&scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-440){
+        ticket=setTimeout(appendIfNeeded,70);
+      }
+    };
+    document.addEventListener('scroll',event=>{
+      if(event.target!==scroller)return;
+      // The original template re-computed the video transform and inserted
+      // whole recommendation pages synchronously on every scroll event.
+      // Handle only these player scrollers; other page/list scrolling remains
+      // untouched. stopPropagation does not cancel the native scroll gesture.
+      event.stopPropagation();
+      if(!frame)frame=requestAnimationFrame(paint);
+    },{capture:true,passive:true});
+  }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installMobileScrollPriority();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
@@ -1203,12 +1263,12 @@
  function mount({container,artwork,onPlay,fallback}){
   const doc=document,root=doc.createElement('div');root.id='radio-home-shelves';container.append(root);
   const rows=new Map();
-  // Generated station badges cost ~8 ms each (canvas to image). Draw them only for cards near the
-  // screen, a few per frame, so a chip tap paints at once instead of after a second of drawing.
+  // Station badges may require canvas work; budget about 3 ms of foreground
+  // artwork creation per frame so scrolling and playback remain responsive.
   const pending=[];let drawing=0;
-  const drawSome=()=>{drawing=0;const end=performance.now()+8;while(pending.length&&performance.now()<end){const [img,station]=pending.shift();if(img.isConnected&&!img.src)img.src=artwork(station);}if(pending.length)drawing=requestAnimationFrame(drawSome);};
-  const art=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){art.unobserve(entry.target);const station=entry.target._station;if(station){pending.push([entry.target,station]);if(!drawing)drawing=requestAnimationFrame(drawSome);}}},{root:null,rootMargin:'200px 400px'});
-  const grow=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)rows.get(entry.target.dataset.row)?.more();},{root:null,rootMargin:'0px 600px 0px 0px'});
+  const drawSome=()=>{drawing=0;const end=performance.now()+3;let drawn=0;while(pending.length&&(!drawn||performance.now()<end)){drawn++;const [img,station]=pending.shift();if(img.isConnected&&!img.src)img.src=artwork(station);}if(pending.length)drawing=requestAnimationFrame(drawSome);};
+  const art=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){art.unobserve(entry.target);const station=entry.target._station;if(station){pending.push([entry.target,station]);if(!drawing)drawing=requestAnimationFrame(drawSome);}}},{root:null,rootMargin:'140px 160px'});
+  const grow=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting)rows.get(entry.target.dataset.row)?.more();},{root:null,rootMargin:'0px 180px 0px 0px'});
   function card(item,state){
    const b=doc.createElement(item.kind==='external'?'a':'button');if(item.kind!=='external')b.type='button';
    if(item.kind==='external'){const address=new URL(item.url);if(address.protocol!=='https:'||address.hostname!=='www.youtube.com')throw Error('Unsupported mix link');b.href=address.href;b.target='_blank';b.rel='noopener noreferrer';b.style.display='block';b.style.textDecoration='none';}
@@ -3055,6 +3115,43 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 .mx-preference-toggle input[type=checkbox]:checked{background:#1ed760;border-color:#1ed760;}
 .mx-preference-toggle input[type=checkbox]:checked::before{transform:translateX(18px);}
 .mx-preference-toggle input[type=checkbox]:focus-visible{outline:2px solid #fff;outline-offset:3px;}
+
+
+/* Mobile scroll performance: contain off-screen media shelves and recommendation
+   rows so video/audio compositing never repaints hundreds of invisible tiles.
+   auto retains access and only skips offscreen paint/layout work. Intrinsic
+   heights keep scroll position stable before images have decoded. */
+@media (max-width:1023px){
+  #tv-mobile-home>section,
+  #radio-home-shelves>.rh-row{
+    content-visibility:auto;
+    contain-intrinsic-size:auto 285px;
+  }
+  #tv-now-playing>.tm-now-more,
+  #mobile-player-sheet>.rnp-more{
+    content-visibility:auto;
+    contain-intrinsic-size:auto 210px;
+  }
+  #tv-now-playing .tm-now-more [data-tm-channel],
+  #mobile-player-sheet .rnp-row{
+    content-visibility:auto;
+    contain-intrinsic-size:auto 58px;
+  }
+  #tv-now-playing,
+  #mobile-player-sheet,
+  #main-scroll,
+  #spotify-app main,
+  #ytmusic-app main{
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  /* Do not apply blur/extra layer animations during touch-driven media scroll. */
+  body.theme-spotify.tm-now-open #player-stage{
+    transition:none!important;
+    backface-visibility:hidden;
+  }
+  #mobile-player-sheet .radio-mobile-art{transition:none!important;}
+}
 
 </style>
   <script>
