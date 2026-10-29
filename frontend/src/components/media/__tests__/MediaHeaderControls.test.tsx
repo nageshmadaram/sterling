@@ -224,3 +224,27 @@ it.each(['tv','radio'] as const)('returns %s settings to the workspace chooser',
     expect(screen.queryByRole('menu')).toBeNull();
   } finally { window.removeEventListener('sterling-select-workspace', navigate); }
 });
+
+it.each(['tv','radio'] as const)('releases %s touch access after the mobile search closes or unmounts', kind => {
+  const oldMatchMedia=window.matchMedia;
+  Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:vi.fn((query:string)=>({
+    matches:false,media:query,addEventListener:vi.fn(),removeEventListener:vi.fn()
+  }))});
+  try {
+    const view=render(<MediaHeaderControls kind={kind} theme="spotify" query="" onTheme={()=>{}} onQuery={()=>{}}/>);
+    expect(document.body).not.toHaveClass('sterling-media-search-open');
+    fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'Search TV channels':'Search radio stations'}));
+    expect(document.body).toHaveClass('sterling-media-search-open');
+    expect(document.querySelector('.sterling-mobile-search-overlay')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Back from search'}));
+    expect(document.body).not.toHaveClass('sterling-media-search-open');
+    expect(document.querySelector('.sterling-mobile-search-overlay')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'Search TV channels':'Search radio stations'}));
+    expect(document.body).toHaveClass('sterling-media-search-open');
+    view.unmount();
+    expect(document.body).not.toHaveClass('sterling-media-search-open');
+    expect(document.querySelector('.sterling-mobile-search-overlay')).toBeNull();
+  } finally {
+    Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:oldMatchMedia});
+  }
+});

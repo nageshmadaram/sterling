@@ -67,7 +67,9 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
   useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('tv', reloadKey);
 
-  useStartupPending(active&&!loaded&&!failed&&!documentAccess.error,true);
+  // The authenticated host is interactive while this optional media iframe loads.
+  // A slow/broken player must never re-lock all Sterling touch controls.
+  useStartupPending(false);
 
   const onLoad = useCallback(() => {
     // Mobile WebKit can finish frame navigation before its one-shot "ready"
@@ -150,9 +152,9 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0,
         display: 'flex', overflow: 'hidden', background: lightPlayerShell ? '#f7f9fc' : '#0f0f0f' }}
     >
-    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11" stroke="currentColor" strokeWidth="2" strokeDasharray="48 22"><animateTransform attributeName="transform" type="rotate" from="0 14 14" to="360 14 14" dur="0.8s" repeatCount="indefinite"/></circle></svg></div>}
+    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11" stroke="currentColor" strokeWidth="2" strokeDasharray="48 22"><animateTransform attributeName="transform" type="rotate" from="0 14 14" to="360 14 14" dur="0.8s" repeatCount="indefinite"/></circle></svg></div>}
       {(failed || documentAccess.error) && (
-        <div role="alert" style={{ position: 'absolute', inset: 0, display: 'grid',
+        <div role="alert" style={{ position: 'absolute', inset: 0, zIndex: 3, display: 'grid',
           placeItems: 'center', color: lightPlayerShell ? '#151b26' : '#ededed', fontSize: 13 }}>
           <div style={{ textAlign: 'center', padding: 16 }}>
             <p>{documentAccess.error || 'TV did not initialize. Check the network or retry this player.'}</p>

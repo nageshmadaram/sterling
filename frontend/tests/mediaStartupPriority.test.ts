@@ -30,3 +30,18 @@ describe('hosted media startup priority', () => {
     expect(radio).toContain('Browser autoplay policy is not a broken stream');
   });
 });
+
+describe('mobile TV/Radio touch availability during media startup', () => {
+  it.each(['tv', 'radio'] as const)('does not globally inhibit the %s player while its iframe initializes', kind => {
+    const file = readFileSync(resolve(root, 'frontend/src/components', kind, kind === 'tv' ? 'TvWorkspace.tsx' : 'RadioWorkspace.tsx'), 'utf8');
+    expect(file).toContain('useStartupPending(false)');
+    expect(file).toContain("pointerEvents:'none'");
+    expect(file).toContain('allow-scripts');
+    expect(file).toContain('allow-forms');
+  });
+  it('keeps the mobile search portal above both interactive iframe surfaces', () => {
+    const css = readFileSync(resolve(root, 'frontend/src/components/media/MediaHeaderControls.css'), 'utf8');
+    expect(css).toContain('position:fixed!important;inset:0!important');
+    expect(css).not.toMatch(/sterling-media-search-open\s+\.workspace-media\s+iframe\s*\{\s*pointer-events\s*:\s*none/);
+  });
+});
