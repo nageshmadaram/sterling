@@ -1,8 +1,14 @@
-"""Durable, tenant-scoped stream catalogue and low-rate availability audits.
+"""Durable per-user media catalogues with a shared manual-delist registry.
 
-A failed browser attempt queues verification of every known source. Uncertain
-network failures never quarantine a station. One global worker, bounded reads,
-public-IP-only DNS resolution, and monthly due dates keep audits off playback.
+An explicit Delist action is registered centrally and applies to matching
+channels/stations in every Sterling user's own catalogue. The shared table
+stores no user identity or source URLs beyond the station key needed to match;
+responses never enumerate another user's private catalogue. Shared records
+are retained when restored (inactive tombstones), rather than deleted.
+
+Availability audits remain per-user: uncertain failures must never globally
+quarantine a stream, and successful playback must not undo another user's
+explicit shared delist. Workers stay off the playback path.
 """
 from __future__ import annotations
 import asyncio
@@ -21,6 +27,7 @@ DEFAULT_INTERVAL_DAYS = 30
 ALLOWED_INTERVAL_DAYS = frozenset((15, 30, 60, 90))
 MAX_CATALOGUE_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_SHARED_DELISTS = 100000  # bounded global SQLite footprint
 _worker: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _idle = False
@@ -29,7 +36,14 @@ _schema_lock = threading.Lock()
 
 def schema(c):
     with _schema_lock:
+        entered_in_transaction=c.in_transaction
         _schema(c)
+        # A first-run migration may write import metadata. Finish *only*
+        # schema-owned work before callers acquire BEGIN IMMEDIATE, otherwise
+        # schema-lock / SQLite-writer lock-order inversion could deadlock.
+        # Never commit a transaction started by the caller.
+        if not entered_in_transaction and c.in_transaction:
+            c.commit()
 
 def _schema(c):
     c.execute('''CREATE TABLE IF NOT EXISTS media_stream_health (
@@ -39,6 +53,15 @@ def _schema(c):
       checked_at INTEGER NOT NULL DEFAULT 0,next_check INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL,PRIMARY KEY(owner,feature,station_key))''')
     c.execute('CREATE INDEX IF NOT EXISTS ix_media_health_due ON media_stream_health(next_check)')
+    # SQLite is the existing persistent Sterling media store. This durable
+    # registry is independent of any owner and survives process restarts.
+    # Never publish rows directly: station_key may contain a private stream URL.
+    c.execute('''CREATE TABLE IF NOT EXISTS media_shared_delists (
+      feature TEXT NOT NULL,station_key TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1,
+      first_reported_at INTEGER NOT NULL,last_reported_at INTEGER NOT NULL,
+      report_count INTEGER NOT NULL DEFAULT 1,restored_at INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY(feature,station_key))''')
+    c.execute('CREATE INDEX IF NOT EXISTS ix_media_shared_active ON media_shared_delists(feature,active)')
     c.execute('CREATE TABLE IF NOT EXISTS media_health_catalogues(owner TEXT,feature TEXT,digest TEXT,byte_count INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(owner,feature))')
     columns={row['name'] for row in c.execute('PRAGMA table_info(media_stream_health)')}
     for name,definition in [('listed','INTEGER NOT NULL DEFAULT 1'),('seen_digest',"TEXT NOT NULL DEFAULT ''")]:
@@ -49,6 +72,19 @@ def _schema(c):
     if 'byte_count' not in catalogue_columns:
         c.execute('ALTER TABLE media_health_catalogues ADD COLUMN byte_count INTEGER NOT NULL DEFAULT 0')
         c.execute('UPDATE media_health_catalogues SET byte_count=COALESCE((SELECT SUM(length(sources)+length(name)+length(station_key)) FROM media_stream_health WHERE owner=media_health_catalogues.owner AND feature=media_health_catalogues.feature),0)')
+    # One-time, idempotent upgrade of previously delisted account rows into the
+    # shared registry. Archive records stay in their original per-user tables.
+    # Do not sweep on every request: legacy imports are marked as complete.
+    c.execute('''CREATE TABLE IF NOT EXISTS media_shared_delist_migrations (
+      name TEXT PRIMARY KEY,completed_at INTEGER NOT NULL)''')
+    if not c.execute("SELECT 1 FROM media_shared_delist_migrations WHERE name='manual-v1'").fetchone():
+        c.execute('''INSERT OR IGNORE INTO media_shared_delists
+          (feature,station_key,active,first_reported_at,last_reported_at,report_count,restored_at)
+          SELECT feature,station_key,1,MIN(updated_at),MAX(updated_at),COUNT(*),0
+          FROM media_stream_health WHERE status='review' AND reason='Moved manually'
+          GROUP BY feature,station_key''')
+        c.execute("INSERT INTO media_shared_delist_migrations(name,completed_at) VALUES('manual-v1',?)",
+                  (int(time.time()),))
 
 
 def sync(owner, feature, stations, digest=None, complete=False):
@@ -88,20 +124,39 @@ def sync(owner, feature, stations, digest=None, complete=False):
 def listing(owner, feature):
     with db._conn() as c:
         schema(c)
-        totals = c.execute('SELECT COUNT(*) total,SUM(status=\'review\') review,SUM(next_check<=?) due FROM media_stream_health WHERE owner=? AND feature=? AND listed=1', (int(time.time()),owner,feature)).fetchone()
-        rows = c.execute("SELECT station_key AS key,name,status,reason,checked_at FROM media_stream_health WHERE owner=? AND feature=? AND status='review' AND listed=1 ORDER BY name", (owner,feature)).fetchall()
+        # Only expose stations in this user's own active catalogue. An entry
+        # reported by another user matches on (feature, station_key), but
+        # no remote user's names, sources, keys or ownership are enumerated.
+        totals = c.execute('''SELECT COUNT(*) total,
+            SUM(h.status='review' OR COALESCE(s.active,0)=1) review,
+            SUM(h.next_check<=?) due
+          FROM media_stream_health h LEFT JOIN media_shared_delists s
+          ON s.feature=h.feature AND s.station_key=h.station_key
+          WHERE h.owner=? AND h.feature=? AND h.listed=1''',
+          (int(time.time()),owner,feature)).fetchone()
+        rows = c.execute('''SELECT h.station_key AS key,h.name,
+            CASE WHEN COALESCE(s.active,0)=1 THEN 'review' ELSE h.status END AS status,
+            CASE WHEN COALESCE(s.active,0)=1 THEN 'Shared delist reported by a Sterling user'
+                 ELSE h.reason END AS reason,h.checked_at,
+            CASE WHEN COALESCE(s.active,0)=1 THEN 1 ELSE 0 END AS shared
+          FROM media_stream_health h LEFT JOIN media_shared_delists s
+          ON s.feature=h.feature AND s.station_key=h.station_key
+          WHERE h.owner=? AND h.feature=? AND h.listed=1
+            AND (h.status='review' OR COALESCE(s.active,0)=1)
+          ORDER BY h.name''',(owner,feature)).fetchall()
         stamp=c.execute('SELECT digest,interval_days FROM media_health_catalogues WHERE owner=? AND feature=?',(owner,feature)).fetchone()
-        return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':stamp['interval_days'] if stamp else DEFAULT_INTERVAL_DAYS}
+        return {'digest':stamp['digest'] if stamp else None,'total':totals['total'],'due':totals['due'] or 0,'review': [dict(row) for row in rows], 'interval_days':stamp['interval_days'] if stamp else DEFAULT_INTERVAL_DAYS, 'shared_pool_version':1}
 
 
 def update(owner, feature, key, action, interval_days=None):
     now = int(time.time())
     with db._conn() as c:
         schema(c)
+        # Shared delist status and owner-scoped updates commit atomically.
+        c.execute('BEGIN IMMEDIATE')
         if action == 'interval':
             if key is not None or interval_days not in ALLOWED_INTERVAL_DAYS:
                 raise ValueError('Choose a valid refresh interval.')
-            c.execute('BEGIN IMMEDIATE')
             c.execute('INSERT OR IGNORE INTO media_health_catalogues(owner,feature,digest) VALUES(?,?,NULL)', (owner,feature))
             c.execute('UPDATE media_health_catalogues SET interval_days=? WHERE owner=? AND feature=?',
                       (interval_days,owner,feature))
@@ -115,6 +170,8 @@ def update(owner, feature, key, action, interval_days=None):
             if key is not None:
                 where+=' AND station_key=?'
                 args.append(key)
+                if action in ('review','restore'):
+                    where+=' AND listed=1'
             settings=c.execute('SELECT interval_days FROM media_health_catalogues WHERE owner=? AND feature=?',
                                (owner,feature)).fetchone()
             days=settings['interval_days'] if settings and settings['interval_days'] in ALLOWED_INTERVAL_DAYS else DEFAULT_INTERVAL_DAYS
@@ -124,6 +181,34 @@ def update(owner, feature, key, action, interval_days=None):
                 reason='Moved manually' if action!='playing' else 'Playback confirmed on this device'
                 cursor=c.execute(f'UPDATE media_stream_health SET status=?,reason=?,next_check=? WHERE {where}',
                                  [status,reason,now+days*86400,*args])
+                if cursor.rowcount:
+                    if action=='review':
+                        # A user may only report a station from their own
+                        # currently listed catalogue, and the shared register
+                        # must never grow without a bound on a trading host.
+                        exists=c.execute('SELECT 1 FROM media_shared_delists WHERE feature=? AND station_key=?',
+                                         (feature,key)).fetchone()
+                        if not exists and c.execute('SELECT COUNT(*) FROM media_shared_delists').fetchone()[0]>=MAX_SHARED_DELISTS:
+                            raise ValueError('Shared delist storage limit reached.')
+                        # Never overwrite the first report or store a reporter
+                        # identifier in the shared registry.
+                        c.execute('''INSERT INTO media_shared_delists
+                          (feature,station_key,active,first_reported_at,last_reported_at,report_count,restored_at)
+                          VALUES(?,?,1,?,?,1,0) ON CONFLICT(feature,station_key) DO UPDATE SET
+                          active=1,last_reported_at=excluded.last_reported_at,
+                          report_count=media_shared_delists.report_count+1''',
+                          (feature,key,now,now))
+                    elif action=='restore':
+                        # A restore is likewise shared. Retain the historical
+                        # registry row with active=0 for durable traceability,
+                        # and clear earlier *manual* local overrides only.
+                        c.execute('''UPDATE media_shared_delists SET active=0,restored_at=?
+                            WHERE feature=? AND station_key=? AND active=1''',(now,feature,key))
+                        c.execute('''UPDATE media_stream_health
+                            SET status='available',reason='Restored by Sterling user'
+                            WHERE feature=? AND station_key=? AND
+                              status='review' AND reason='Moved manually' ''',(feature,key))
+                    # 'playing' never clears another user's manual delist.
             elif action in ('refresh','failed'):
                 # Playback failure queues an audit; it cannot quarantine untried backups.
                 cursor=c.execute(f'UPDATE media_stream_health SET next_check=? WHERE {where}',

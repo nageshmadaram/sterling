@@ -50,7 +50,8 @@
       if(operation==='restore'&&review.has(key))throw Error('Restore was not confirmed. Try again.');
       if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
       const name=entries.get(key)?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
-      const message=operation==='review'?name+' moved to Delisted.':operation==='restore'?name+' restored to available list.':operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
+      const shared=stats.shared_pool_version===1;
+      const message=operation==='review'?name+(shared?' shared with Sterling Delisted.':' delisted locally; shared pool requires a backend update.'):operation==='restore'?name+(shared?' restored across Sterling.':' restored locally.'):operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
       note(message);if(['review','restore','refresh','interval'].includes(operation))notify(message);
     }catch(error){note(error.message);notify(error.message,true);}
   }
@@ -62,7 +63,8 @@
     const all=mode==='delisted'?[...review.values()]:[...entries.values()].filter(item=>!review.has(item.key));
     const filtered=all.filter(item=>item.name.toLowerCase().includes(query));
     panel.querySelector('[data-health-summary]').textContent=
-      (stats.total||0)+' saved · '+review.size+' delisted · '+(stats.due||0)+' queued';
+      (stats.total||0)+' saved · '+review.size+' delisted · '+(stats.due||0)+' queued · '+
+      (stats.shared_pool_version===1?'Shared across Sterling users':'Shared pool requires backend update');
     panel.querySelector('[data-health-interval]').value=String(stats.interval_days||30);
     for(const button of panel.querySelectorAll('[data-health-mode]')){
       const active=button.dataset.healthMode===mode;
@@ -246,7 +248,7 @@
         }
         accept(await request('action',{action:wasDelisted?'restore':'review',key:k}));
         if(review.has(k)===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(review.has(k)?' moved to Delisted Stations.':' restored to available stations.');
+        const message=name+(review.has(k)?(stats.shared_pool_version===1?' shared in Sterling Delisted Stations.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
@@ -455,7 +457,7 @@
         accept(result);
         const isDelisted=review.has(k);
         if(isDelisted===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(isDelisted?' moved to Delisted Channels.':' restored to available channels.');
+        const message=name+(isDelisted?(stats.shared_pool_version===1?' shared in Sterling Delisted Channels.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
@@ -557,6 +559,29 @@
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
 
+  function installTvSwipeGuard(){
+    if(config?.kind!=='tv'||!window.matchMedia?.('(max-width: 1023px), (pointer: coarse)').matches)return;
+    const panel=document.getElementById('tv-now-playing');
+    if(!panel||panel.dataset.intentionalSwipeBound==='true')return;
+    panel.dataset.intentionalSwipeBound='true';
+    let start=null;
+    panel.addEventListener('touchstart',event=>{
+      start=event.touches.length===1&&!event.target.closest('button,input,select,textarea,a')
+        ?{x:event.touches[0].clientX,y:event.touches[0].clientY,scroll:panel.scrollTop}:null;
+    },{capture:true,passive:true});
+    panel.addEventListener('touchend',event=>{
+      if(!start||!event.changedTouches.length){start=null;return;}
+      const dx=event.changedTouches[0].clientX-start.x;
+      const dy=event.changedTouches[0].clientY-start.y;
+      const allowed=start.scroll<=1&&dy>=Math.max(180,Math.min(260,innerHeight*.24))&&Math.abs(dx)<dy/2;
+      start=null;
+      // Older backend TV HTML still closes for an ~85px flick. Prevent only
+      // its obsolete touchend handler from acting on normal scrolling; do
+      // not preventDefault(), block native scrolling, or intercept buttons.
+      if(dy>60&&!allowed)event.stopImmediatePropagation();
+    },{capture:true,passive:true});
+    panel.addEventListener('touchcancel',()=>{start=null;},{capture:true,passive:true});
+  }
   /* The committed media iframe can outlive the frontend release that owns its
    * inline scroll handlers. Capture just the active player scroller before the
    * old template's target-phase handler writes a BODY-wide CSS variable on
@@ -617,7 +642,7 @@
     },{capture:true,passive:true});
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();installMobileScrollPriority();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();installTvSwipeGuard();installMobileScrollPriority();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
@@ -629,6 +654,10 @@
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
+    // A delist by another Sterling user must appear without a page reload;
+    // only fetch the small per-user status projection, never resync the full
+    // catalogue on every poll. Hidden/inactive media pages remain idle.
+    setInterval(()=>{if(!document.hidden&&!busy)void request('list').then(accept).catch(()=>{});},60000);
     setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
   },open,report,setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
