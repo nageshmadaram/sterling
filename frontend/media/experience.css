@@ -800,3 +800,6 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   body.tm-scroll-pip #custom-video-hud {display:revert!important;}
   body.tm-scroll-pip .tm-pip-controls {display:none!important;}
 }
+
+/* Frontend-only fallback: older backend HTML may still create this obsolete loader. */
+#tm-pull-refresh { display:none!important; }
