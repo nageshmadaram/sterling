@@ -125,7 +125,11 @@ export function TodaySignalPriorityProvider({ children }: { children: React.Reac
   }, [allLoaded, scope, replay]);
   const olderReady = replay || releasedScope === scope;
 
-  return <PriorityContext.Provider value={{ day, olderReady, replay, stages }}>
+  // Query timestamps/data can change every poll without changing readiness.
+  // Do not invalidate every strategy consumer while the user is interacting.
+  const supertrendStage=stages.SuperTrend,snapbackStage=stages.Snapback,gammaStage=stages['Gamma-Unwind'],emaStage=stages['EMA Trend'];
+  const value=React.useMemo<TodaySignalPriorityState>(()=>({day,olderReady,replay,stages:{SuperTrend:supertrendStage,Snapback:snapbackStage,'Gamma-Unwind':gammaStage,'EMA Trend':emaStage}}),[day,olderReady,replay,supertrendStage,snapbackStage,gammaStage,emaStage]);
+  return <PriorityContext.Provider value={value}>
     {children}
   </PriorityContext.Provider>;
 }

@@ -158,3 +158,14 @@ it('classifies repeated signal timestamps without rebuilding locale formatters',
   expect(istDay(new Date(Date.UTC(2026,9,28,18,30)))).toBe('2026-10-29');
  }expect(constructor).not.toHaveBeenCalled();}finally{constructor.mockRestore();}
 });
+
+it('does not invalidate strategy consumers for unchanged readiness during polling',async()=>{
+ let renders=0;
+ const Probe=React.memo(()=>{const state=useTodaySignalPriority();renders++;return <div data-testid="priority-render-probe">{String(state.olderReady)}:{state.stages.SuperTrend}</div>;});
+ const child=<Probe/>;const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ const tree=()=> <QueryClientProvider client={client}><TodaySignalPriorityProvider>{child}</TodaySignalPriorityProvider></QueryClientProvider>;
+ const ui=render(tree());await waitFor(()=>expect(screen.getByTestId('priority-render-probe')).toHaveTextContent('true:ready'));
+ const count=renders;source.supertrend.dataUpdatedAt+=1000;source.snapback.dataUpdatedAt+=1000;source.gamma.dataUpdatedAt+=1000;
+ ui.rerender(tree());expect(renders).toBe(count);
+ source.supertrend.isError=true;ui.rerender(tree());expect(screen.getByTestId('priority-render-probe')).toHaveTextContent('true:error');expect(renders).toBeGreaterThan(count);
+});

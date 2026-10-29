@@ -2,6 +2,8 @@ import type { BoardSignal, BoardSection, BoardInstrument } from './boardTypes';
 import { normalizeMode } from './boardTypes';
 import { EMA_TREND_MODE_LABEL, type DecimalValue, type EmaTrendCampaign, type EmaTrendSetup } from '../../../types/emaTrend';
 import { fmtMoney, fmtPx } from '../../../lib/format';
+const CONTEXT_CLOSE_FORMAT=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'});
+function contextCloseLabel(ms:number){const date=new Date(ms);return Number.isNaN(date.getTime())?'Invalid Date':CONTEXT_CLOSE_FORMAT.format(date);}
 
 const number = (value: DecimalValue | null | undefined): number | null => {
   if (value == null || value === '') return null;
@@ -26,7 +28,7 @@ export function emaTrendSetupsToBoard(rows: readonly EmaTrendSetup[], historical
       { label: 'DEMA50', value: px(f.dema50) }, { label: 'ATR10', value: px(f.atr10) },
       { label: 'Supertrend (10,3)', value: `${f.st_direction} · ${px(f.st_line)}` },
       { label: 'Context ST', value: f.context_st }, { label: 'Context bars', value: f.context_count },
-      { label: 'Context close', value: f.context_close_ms ? new Date(f.context_close_ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Unavailable' },
+      { label: 'Context close', value: f.context_close_ms ? contextCloseLabel(f.context_close_ms) : 'Unavailable' },
       { label: 'Feature readiness', value: f.ready ? 'Ready' : 'Warming up' }, { label: 'Config revision', value: row.config_revision },
     ] }];
     return { id: row.id, engine: 'ema_trend', mode: normalizeMode(row.mode), underlying: row.symbol.split(':').pop()!, instrument: instrument(row.symbol,row.contract,spotWatch),

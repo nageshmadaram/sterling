@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { emaCampaign, emaSetup } from '../../../../test/emaTrendFixtures';
 import { emaTrendCampaignsToBoard, emaTrendSetupsToBoard } from '../emaTrendAdapter';
 import { emaTrendChartSeries } from '../../../charts/EmaTrendChart';
@@ -90,4 +90,12 @@ it('keeps spot index setups visible but never eligible for trading', () => {
   expect(row.origin?.hint).toContain('watch only');
   expect(row.flags?.[0].label).toBe('INDEX WATCH');
   expect(row.executionEligible).toBe(false);
+});
+
+it('preserves context-close date/time without reconstructing a locale formatter per setup',()=>{
+ const setup=emaSetup();const at=Date.UTC(2026,9,29,0,5,7),expected=new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+ const constructor=vi.spyOn(Intl,'DateTimeFormat');
+ try{const rows=emaTrendSetupsToBoard(Array.from({length:500},()=>({...setup,feature:{...setup.feature,context_close_ms:at}})));
+ expect(rows.every(row=>row.sections[0].stats.some(stat=>stat.label==='Context close'&&stat.value===expected))).toBe(true);
+ expect(constructor).not.toHaveBeenCalled();}finally{constructor.mockRestore();}
 });
