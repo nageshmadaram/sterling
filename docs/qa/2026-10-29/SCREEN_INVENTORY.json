@@ -890,7 +890,7 @@
       "mobile": true,
       "desktop": true,
       "source": "frontend/tv-mobile/mobile.js",
-      "line": 189,
+      "line": 190,
       "entry": "Space → Four-channel multiview"
     }
   ]

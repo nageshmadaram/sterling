@@ -1911,6 +1911,7 @@ ${v}
 .m3u,.m3u8,text/plain
 .m3u8
 .map(entry
+.media-programme-section
 .no-scrollbar
 .no-scrollbar::-webkit-scrollbar
 .overflow-x-auto,
@@ -2272,6 +2273,8 @@ ${v}
 1-16
 1-18
 1-1h3c.55
+1-2
+1-2-2V9a2
 1-2.8
 1-2.8-2.8l.1-.1a1.7
 1-4
@@ -2572,6 +2575,7 @@ ${v}
 2-1.98V5c0-1.1-.9-2-2-2zm0
 2-2V6c0-1.1-.9-2-2-2zm-8
 2-2V8c0-1.1-.9-2-2-2zm0
+2-2z
 2-COLUMN
 2.
 2.143L13
@@ -2675,12 +2679,15 @@ ${v}
 2:
 2;
 2;i++){const
+2H5a2
 2M3
 2h14c1.1
 2px
 2px;
 2px;letter-spacing:-.8px;
 2v-7.8z
+2v10a2
+2v11M5
 2v12c0
 2v12h14V5H5z
 2v14c0
@@ -2758,6 +2765,7 @@ ${v}
 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73
 3c2.5
 3c5
+3h11a2
 3h18v16H3V3zm2
 3h3
 3h8v8H3V3zm10
@@ -2835,7 +2843,6 @@ ${v}
 4h-.1a1.7
 4h12c3
 4h18v13H3zM8
-4h18v16H3zM11
 4px
 4px);height:52px;
 4px;
@@ -3006,6 +3013,7 @@ ${v}
 7M21
 7h-8v6h8V7zM3
 7h-8v6h8V7zm2-4H3c-1.1
+7h10a2
 7h16M4
 7v11h-6v-7H9v7H3z
 7v4
@@ -3053,7 +3061,6 @@ ${v}
 8c0-3-1-4-4-4H6C3
 8c3
 8h.01M11
-8h7v6h-7z
 8l6
 8px
 8px);
@@ -3233,10 +3240,11 @@ ${v}
 =1;
 =1;i--){const
 =2
-=2&&Boolean(hidden));
+=2&&travelled&&hidden));
 =200)applySearch(data.value);
 =200){searchInputEl.value=saved.query;document.getElementById(
 =2048
+=24;
 =3&&catalogLanguage===
 =3)out.push([score,ch.pop||0,ch]);}
 =3)rows.push({id:
@@ -4086,6 +4094,7 @@ Math.imul(h,
 Math.max(0,
 Math.max(0,Math.min(1,Number(val)||0));
 Math.max(1.33,
+Math.max(100,Math.min(240,main.clientHeight*.22));
 Math.max(16,
 Math.max(24,Math.abs(dy))){reset();return;}pull=Math.min(110,Math.max(0,dy*.55));indicator.style.transform=
 Math.max(240,
@@ -4407,6 +4416,7 @@ Resume
 Retro
 Retry
 Return
+Returning
 Reused
 Reveal
 Rhapsody
@@ -5164,7 +5174,6 @@ ananda
 anchor
 anchor,
 anchor.category
-anchor.getBoundingClientRect().bottom
 anchor=cat===
 anchor=document.getElementById(
 anchorCat
@@ -5335,6 +5344,7 @@ assamese
 async
 asynchronous
 at
+atTop=main.scrollTop
 attach
 attempt
 attempt.abort();
@@ -5717,7 +5727,9 @@ bottom-[72px]
 bottom:
 bottom:calc(var(--mobile-nav)
 bottom;
+bottom=anchor?.getBoundingClientRect().bottom??0;
 bound
+bounding
 box
 box-shadow
 box-shadow:
@@ -6224,6 +6236,7 @@ closeSheet();openSourceManagerModal();break;
 closeSheet();openStartupChannelModal();break;
 closeSheet();requestNativeBrowserPip();break;
 closeSheet();window.SterlingStreamHealth?.open();break;
+closeSheet();window.SterlingStreamHealth?.refreshProgrammeGuide();document.querySelector(
 closeSheet();window.tvExtras?.open();break;
 closeSourceManagerModal()
 closeSourceManagerModal());
@@ -6717,7 +6730,9 @@ ease-in-out;
 ease-out;}
 ease;
 edge
+edge+(wasFloating?64:16);
 edge;
+edge=main.getBoundingClientRect().top;
 edit
 edit-source-id
 editId
@@ -6934,11 +6949,9 @@ fa-chevron-down
 fa-chevron-left
 fa-chevron-right
 fa-circle-check
-fa-circle-info
 fa-circle-play
 fa-circle-plus
 fa-circle-xmark
-fa-clone
 fa-compass
 fa-drum
 fa-ellipsis
@@ -7514,7 +7527,7 @@ hidden
 hidden,
 hidden.
 hidden;
-hidden=anchor
+hidden=anchor&&bottom
 hide
 hide;
 hideScrubHover()
@@ -7846,6 +7859,7 @@ if(!languageSection)for(const
 if(!main||!surface)return;
 if(!mobile.matches)return;
 if(!navigator.clipboard?.writeText)throw
+if(!now.hidden)window.SterlingStreamHealth?.refreshProgrammeGuide();
 if(!on)return;
 if(!overrideUrl)activeTrackArtwork=
 if(!panel){
@@ -7913,6 +7927,7 @@ if(activeStream?.freqKhz){openMobileTuner();return;}
 if(anchor.band&&ch.band===anchor.band)score+=6;if(anchor.category&&ch.category===anchor.category&&anchor.category!==
 if(appConfig.activeCategory===
 if(artworkCache.has(ch.url))return
+if(atTop){setScrollPip(false);return;}
 if(audio.paused)
 if(b.length
 if(btn){btn.classList.toggle(
@@ -8143,7 +8158,6 @@ indicator=document.createElement(
 indie
 inert
 infinite
-info
 information
 information.
 initRadioDirectory();
@@ -8458,6 +8472,7 @@ lasts
 later
 laugh
 launching
+layer
 layout
 layout.
 layout:
@@ -8666,7 +8681,6 @@ main
 main,#ytmusic-app
 main-scroll
 main.addEventListener(
-main.getBoundingClientRect().top+16;
 main.scrollTo({top:0,behavior:
 main.sp-canvas-bg
 main=document.getElementById(
@@ -9054,6 +9068,7 @@ none;
 norm(item.trackName)===wantedTitle
 norm(item?.name)===title
 norm=value=
+normal
 normalizeChannelCategory(
 normalizeChannelCategory(rawGroup
 normalizeChannelCategory(rawGroup,
@@ -9102,6 +9117,7 @@ off
 off,
 off-screen
 off.
+offscreen.
 offset=
 offset=0;
 offset=radioGridRendered,next=catalogItems.slice(offset,60);spCards.insertAdjacentHTML(
@@ -9706,7 +9722,6 @@ prime
 prime9
 pro-slider
 profile;
-programme
 programming
 promise
 prompt
@@ -10231,6 +10246,7 @@ restoreTvPlace(place){
 restoreUi()
 restoreUi();schedule();return;
 restored
+restores
 restoring
 result
 results
@@ -10672,8 +10688,8 @@ setPlaylistFilterMode(
 setPlaylistFilterMode(mode)
 setRightRailFilter(
 setRightRailFilter(mode)
+setScrollPip(Boolean(mobile.matches&&!expanded&&currentTheme!==
 setScrollPip(false));
-setScrollPip(mobile.matches&&!expanded&&currentTheme!==
 setScrollPip(value)
 setSidebarFilter(
 setSidebarFilter(filter)
@@ -11935,6 +11951,7 @@ translateY(105%);
 transparent
 transparent;
 travel
+travelled=main.scrollTop
 treble
 treble:
 triggerPendingBootPlay()
@@ -12465,6 +12482,7 @@ wrap.className
 wrap.innerHTML
 wrap.querySelector(
 wrap=document.getElementById(
+wrapper
 write
 wwe
 x

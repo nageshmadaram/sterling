@@ -110,7 +110,7 @@ Top-level screens: **6** on each platform. These are containers, not six additio
 | tv.search | TV search | Space → TV search | [mobile.js:24](../../../frontend/tv-mobile/mobile.js#L24) |
 | tv.library | TV library | Space → TV library | [mobile.js:30](../../../frontend/tv-mobile/mobile.js#L30) |
 | tv.playing | TV Now Playing | Mobile: expanded player / desktop: watch/player surface | [mobile.js:35](../../../frontend/tv-mobile/mobile.js#L35) |
-| tv.multiview | Four-channel multiview | Space → Four-channel multiview | [mobile.js:189](../../../frontend/tv-mobile/mobile.js#L189) |
+| tv.multiview | Four-channel multiview | Space → Four-channel multiview | [mobile.js:190](../../../frontend/tv-mobile/mobile.js#L190) |
 
 ## Additional UI review inventory
 

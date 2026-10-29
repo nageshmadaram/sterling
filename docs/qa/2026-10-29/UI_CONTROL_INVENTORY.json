@@ -18,7 +18,7 @@
     },
     {
       "file": "backend/app/media_templates/radio.html",
-      "buttons": 120,
+      "buttons": 119,
       "inputs": 15,
       "forms": 0,
       "overlays": [
@@ -50,7 +50,7 @@
     },
     {
       "file": "sterling-radio/sterling-radio.html",
-      "buttons": 120,
+      "buttons": 119,
       "inputs": 15,
       "forms": 0,
       "overlays": [

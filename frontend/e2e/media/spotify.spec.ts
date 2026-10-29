@@ -754,7 +754,12 @@ test('About channel shows the only Delist toggle, updates on channel switch and 
 
 test('TV automatically restores full player when scrolling back to the top',async({page})=>{
  const frame=await seededTv(page);
- await frame.getByRole('button',{name:'YouTube theme'}).click();
+ await page.locator('#player').evaluate((el:HTMLIFrameElement)=>{
+   // Theme commands belong to the hosted parent bridge; standalone hides this toggle.
+   el.contentWindow!.postMessage({type:'sterling.tv.hydrate',hostHeader:true,values:{}},'*');
+   el.contentWindow!.postMessage({type:'sterling.tv.command',action:'theme',value:'youtube'},'*');
+ });
+ await expect(frame.locator('body')).toHaveClass(/theme-youtube/);
  await frame.locator('body').evaluate(()=>{
    const main=document.getElementById('main-scroll')!;
    document.body.classList.add('tm-scroll-pip');
