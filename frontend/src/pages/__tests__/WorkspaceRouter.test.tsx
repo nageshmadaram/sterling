@@ -145,6 +145,28 @@ it('Android Back from Echo stays in Radio rather than reopening previously visit
   vi.unstubAllGlobals();
 });
 
+it('lets an Echo inner view consume Back before crossing the workspace boundary',async()=>{
+  vi.stubGlobal('innerWidth',390);
+  show({...base,features:{kite:false,tv:true,radio:true}});
+  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));
+  await screen.findByText('radio runtime mounted');
+  const back=vi.fn();
+  window.addEventListener('sterling-radio-command',back);
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-radio-nav',{detail:1})));
+  const marker=window.history.state.sterlingEchoBoundary;
+  expect(marker).toMatch(/^echo:/);
+  act(()=>{
+    // Returning from an in-Echo layer still carries the Echo root marker.
+    window.history.replaceState({sterlingEchoBoundary:marker},'','/radio');
+    fireEvent.popState(window);
+  });
+  expect(back).toHaveBeenCalledTimes(1);
+  expect(window.location.pathname).toBe('/radio');
+  expect(screen.getByText('radio runtime mounted')).toBeInTheDocument();
+  window.removeEventListener('sterling-radio-command',back);
+  vi.unstubAllGlobals();
+});
+
 it.each([401,403])('closes the workspace immediately on authoritative denial %s',async status=>{
  const client=show({...base,features:{kite:true,tv:true,radio:true}});
  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));await screen.findByText('radio runtime mounted');
