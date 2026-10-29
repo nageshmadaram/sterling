@@ -127,6 +127,89 @@ it('cycles Echo and Space only through permitted destinations while retaining th
   expect(window.location.pathname).toBe('/radio');
 });
 
+it('Android Back from Echo stays in Radio rather than reopening previously visited Space',async()=>{
+  vi.stubGlobal('innerWidth',390);
+  show({...base,features:{kite:false,tv:true,radio:true}});
+  fireEvent.click(await screen.findByRole('button',{name:'Open Space'}));
+  await screen.findByText('tv runtime mounted');
+  fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Space'}));
+  await screen.findByText('radio runtime mounted');
+  expect(window.location.pathname).toBe('/radio');
+  act(()=>{
+    window.history.replaceState({},'','/tv');
+    fireEvent.popState(window);
+  });
+  expect(window.location.pathname).toBe('/radio');
+  expect(screen.getByText('radio runtime mounted')).toBeInTheDocument();
+  expect(screen.queryByText('tv runtime mounted')).toBeNull();
+  vi.unstubAllGlobals();
+});
+
+it('phone Back from Space after visiting Echo stays in TV',async()=>{
+  vi.stubGlobal('innerWidth',390);
+  show({...base,features:{kite:false,tv:true,radio:true}});
+  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));
+  await screen.findByText('radio runtime mounted');
+  fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Echo'}));
+  await screen.findByText('tv runtime mounted');
+  expect(window.location.pathname).toBe('/tv');
+  const back=vi.fn();
+  window.addEventListener('sterling-tv-command',back);
+  act(()=>{
+    window.history.replaceState({sterlingMediaBoundary:'radio:old'},'','/radio');
+    fireEvent.popState(window);
+  });
+  expect(window.location.pathname).toBe('/tv');
+  expect(screen.getByText('tv runtime mounted')).toBeInTheDocument();
+  expect(screen.queryByText('radio runtime mounted')).toBeNull();
+  expect(back).toHaveBeenCalledTimes(1);
+  expect((back.mock.calls[0][0] as CustomEvent).detail).toEqual({action:'back'});
+  window.removeEventListener('sterling-tv-command',back);
+  vi.unstubAllGlobals();
+});
+
+it('TV inner navigation closes one layer without routing back to Echo',async()=>{
+  vi.stubGlobal('innerWidth',390);
+  show({...base,features:{kite:false,tv:true,radio:true}});
+  fireEvent.click(await screen.findByRole('button',{name:'Open Space'}));
+  await screen.findByText('tv runtime mounted');
+  const command=vi.fn();window.addEventListener('sterling-tv-command',command);
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-tv-nav',{detail:1})));
+  const marker=window.history.state.sterlingMediaBoundary;
+  expect(marker).toMatch(/^tv:/);
+  act(()=>{
+    window.history.replaceState({sterlingMediaBoundary:marker},'','/tv');
+    fireEvent.popState(window);
+  });
+  expect(command).toHaveBeenCalledTimes(1);
+  expect(window.location.pathname).toBe('/tv');
+  expect(screen.getByText('tv runtime mounted')).toBeInTheDocument();
+  window.removeEventListener('sterling-tv-command',command);
+  vi.unstubAllGlobals();
+});
+
+it('lets an Echo inner view consume Back before crossing the workspace boundary',async()=>{
+  vi.stubGlobal('innerWidth',390);
+  show({...base,features:{kite:false,tv:true,radio:true}});
+  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));
+  await screen.findByText('radio runtime mounted');
+  const back=vi.fn();
+  window.addEventListener('sterling-radio-command',back);
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-radio-nav',{detail:1})));
+  const marker=window.history.state.sterlingMediaBoundary;
+  expect(marker).toMatch(/^radio:/);
+  act(()=>{
+    // Returning from an in-Echo layer still carries the Echo root marker.
+    window.history.replaceState({sterlingMediaBoundary:marker},'','/radio');
+    fireEvent.popState(window);
+  });
+  expect(back).toHaveBeenCalledTimes(1);
+  expect(window.location.pathname).toBe('/radio');
+  expect(screen.getByText('radio runtime mounted')).toBeInTheDocument();
+  window.removeEventListener('sterling-radio-command',back);
+  vi.unstubAllGlobals();
+});
+
 it.each([401,403])('closes the workspace immediately on authoritative denial %s',async status=>{
  const client=show({...base,features:{kite:true,tv:true,radio:true}});
  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));await screen.findByText('radio runtime mounted');
