@@ -1,6 +1,6 @@
 /* Host-authenticated, database-backed catalogue checks. No bearer enters this frame. */
 (()=>{
- let config,revision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0,interval_days:30},panel,attached=false;
+ let config,revision=0,manualRevision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0,interval_days:30},panel,attached=false;
   const recentReports=new Map();
   const delistedName=()=>config?.kind==='tv'?'Delisted channels':'Delisted stations';
  const request=(op,body)=>new Promise((resolve,reject)=>{
@@ -25,18 +25,21 @@
   if(guideRefresh)guideRefresh();
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
+ function acceptIfCurrent(result,startedRevision){if(startedRevision===manualRevision)accept(result);}
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}aboutRefresh?.();radioRefresh?.();render();}
  async function synchronize(force=false){
   if(busy||!config||(!force&&Date.now()-lastSync<900000))return;busy=true;
   try{
-   const status=await request('list');accept(status);
+   const initialRevision=manualRevision;
+   const status=await request('list');acceptIfCurrent(status,initialRevision);
    if(!force && document.hidden)return;
    const data=await catalogue();
    if(status.digest!==data.digest){
     let batch=[],bytes=0;
     const flush=async()=>{if(!batch.length)return;await request('sync',{stations:batch,digest:data.digest});batch=[];bytes=0;await new Promise(resolve=>setTimeout(resolve,100));};
     for(const station of data.stations){const size=new TextEncoder().encode(JSON.stringify(station)).length;if(batch.length>=100||bytes+size>440000)await flush();batch.push(station);bytes+=size;}await flush();
-    await request('sync',{stations:[],digest:data.digest,complete:true});accept(await request('list'));
+    await request('sync',{stations:[],digest:data.digest,complete:true});
+    const currentRevision=manualRevision;acceptIfCurrent(await request('list'),currentRevision);
    }
    lastSync=Date.now();note('Catalogue synchronized. Checks run in the background, one stream at a time.');
   }catch(error){note(error.message);}finally{busy=false;render();}
@@ -144,7 +147,8 @@
     }
     if(!panel.open){panel._resetSheet?.();panel.showModal();}
     panel.dataset.displayFingerprint='';render();
-    void request('list').then(accept).catch(error=>note(error.message));
+    const currentRevision=manualRevision;
+    void request('list').then(result=>acceptIfCurrent(result,currentRevision)).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
   }
   const indexedNames=new Map();
@@ -230,7 +234,7 @@
     entries.set(k,{key:k,name:row.name});
     if(isDelisted)review.set(k,row);
     else review.delete(k);
-    revision++;
+    revision++;manualRevision++;
     aboutRefresh?.();radioRefresh?.();render();
     // Update the catalogue view after the current input frame has repainted.
     setTimeout(()=>config.changed?.(),0);
@@ -570,12 +574,13 @@
     if(now-(recentReports.get(tag)||0)<60000)return;
     recentReports.set(tag,now);
     if(recentReports.size>300)recentReports.clear();
+    const startRevision=manualRevision;
     void (async()=>{try{
       if(!entries.has(k)){
         const sources=config.sources(station).filter(Boolean);
         if(sources.length)await request('sync',{stations:[{key:k,name:config.name(station).slice(0,240),sources}]});
       }
-      accept(await request('action',{action:success?'playing':'failed',key:k}));
+      acceptIfCurrent(await request('action',{action:success?'playing':'failed',key:k}),startRevision);
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
 
@@ -651,7 +656,7 @@
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
-    setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
+    setInterval(()=>{if(panel?.open&&!busy){const currentRevision=manualRevision;void request('list').then(result=>acceptIfCurrent(result,currentRevision)).catch(error=>note(error.message));}},10000);
   },open,report,setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
     showDelistBesideQueue=enabled;refreshQueueShortcut();
