@@ -507,8 +507,68 @@
       accept(await request('action',{action:success?'playing':'failed',key:k}));
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
+
+  /* The committed media iframe can outlive the frontend release that owns its
+   * inline scroll handlers. Capture just the active player scroller before the
+   * old template's target-phase handler writes a BODY-wide CSS variable on
+   * every touch frame or synchronously appends 30 artwork cards. The media
+   * itself keeps playing; ordinary browser scrolling is never prevented. */
+  function installMobileScrollPriority(){
+    if(!window.matchMedia?.('(max-width: 1023px), (pointer: coarse)').matches)return;
+    const tv=config?.kind==='tv';
+    const scroller=document.getElementById(tv?'tv-now-playing':'mobile-player-sheet');
+    if(!scroller||scroller.dataset.scrollPriorityBound==='true')return;
+    scroller.dataset.scrollPriorityBound='true';
+    const stage=tv?document.getElementById('player-stage'):null;
+    const more=scroller.querySelector(tv?'[data-tm-action="related-more"]':'.rnp-show-more');
+    let frame=0,ticket=0,lastShift=-1;
+    const clearStage=()=>{
+      if(stage){stage.style.removeProperty('transform');lastShift=-1;}
+    };
+    if(tv){
+      new MutationObserver(()=>{
+        if(!document.body.classList.contains('tm-now-open'))clearStage();
+      }).observe(document.body,{attributes:true,attributeFilter:['class']});
+    }
+    const appendIfNeeded=()=>{
+      ticket=0;
+      if(!more||more.hidden||!scroller.isConnected)return;
+      if(scroller.scrollTop+scroller.clientHeight<scroller.scrollHeight-440)return;
+      // Retain the template's existing queue/paging action; postpone its DOM
+      // writes until the touch frame has finished. This also keeps keyboard
+      // and explicit Show more controls working.
+      more.click();
+    };
+    const paint=()=>{
+      frame=0;
+      const visible=tv?document.body.classList.contains('tm-now-open'):
+        scroller.classList.contains('drawer-visible');
+      if(!visible)return;
+      if(tv&&stage){
+        const shift=Math.min(Math.max(0,scroller.scrollTop),Math.max(300,window.innerHeight));
+        if(shift!==lastShift){
+          lastShift=shift;
+          // Set the transform on the isolated video layer, not on BODY:
+          // never invalidate every radio/TV shelf during a swipe.
+          stage.style.setProperty('transform',`translate3d(0,${-shift}px,0)`,'important');
+        }
+      }
+      if(more&&!more.hidden&&!ticket&&scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-440){
+        ticket=setTimeout(appendIfNeeded,70);
+      }
+    };
+    document.addEventListener('scroll',event=>{
+      if(event.target!==scroller)return;
+      // The original template re-computed the video transform and inserted
+      // whole recommendation pages synchronously on every scroll event.
+      // Handle only these player scrollers; other page/list scrolling remains
+      // untouched. stopPropagation does not cancel the native scroll gesture.
+      event.stopPropagation();
+      if(!frame)frame=requestAnimationFrame(paint);
+    },{capture:true,passive:true});
+  }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installMobileScrollPriority();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
