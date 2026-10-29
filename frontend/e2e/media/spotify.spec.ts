@@ -191,10 +191,8 @@ test('TV Live and Indian badge counts agree with all loadable channels',async({p
  await expect(frame.locator('#catalog-showing-count')).toContainText('of 28 channels');
 });
 
-test('TV programme guide uses bounded host XMLTV response and never changes playback',async({page})=>{
+test('TV renders authenticated programme results inline above About without changing playback',async({page})=>{
  const frame=await seededTv(page);
- await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
- const before=await frame.locator('#tm-now-title').innerText();
  await page.evaluate(()=>{
    window.addEventListener('message',event=>{
      if(event.data?.type!=='sterling.media.health'||event.data.op!=='epg')return;
@@ -207,13 +205,15 @@ test('TV programme guide uses bounded host XMLTV response and never changes play
      },'*');
    });
  });
- await frame.locator('#tv-now-playing [data-tm-action="epg"]').click();
- const guide=frame.getByRole('dialog',{name:'Programme guide'});
- await expect(guide.getByText('Fixture News Programme')).toBeVisible();
- await expect(guide.getByText(/ON NOW/)).toBeVisible();
- await expect(frame.locator('#tm-now-title')).toHaveText(before);
- await guide.getByRole('button',{name:'Close programme guide'}).click();
- await expect(guide).toBeHidden();
+ await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+ const section=frame.locator('#tv-now-playing .media-programme-section');
+ await expect(section).toBeVisible();
+ await expect(section.getByText('Fixture News Programme')).toBeVisible();
+ await expect(section.getByText(/ON NOW/)).toBeVisible();
+ await expect(frame.locator('#tv-now-playing .tm-now-more').first()).toHaveAttribute('aria-labelledby','tv-inline-guide-title');
+ await expect(frame.locator('#tv-now-playing .media-about')).toBeVisible();
+ await expect(frame.locator('#tv-now-playing .tm-now-footer [data-tm-action=epg]')).toHaveCount(0);
+ await expect(frame.locator('#tm-now-title')).toHaveText('Channel 01');
 });
 
 test('TV menu resizes and player exposes honest programme info and instant PiP',async({page})=>{
@@ -228,12 +228,10 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  await height.focus();await height.press('ArrowDown');
  await expect(height).toHaveAttribute('aria-valuenow','85');
  await menu.getByRole('button',{name:'Close TV features',exact:true}).click();
- await frame.locator('#tv-now-playing [data-tm-action="epg"]').click();
- const guide=frame.getByRole('dialog',{name:'Programme guide'});
+ const guide=frame.locator('#tv-now-playing .media-programme-section');
  await expect(guide).toBeVisible();
- await expect(guide).toContainText('Loading programme information');
- await guide.getByRole('button',{name:'Close programme guide'}).click();
- await expect(guide).toBeHidden();
+ await expect(guide).toContainText('Programme guide');
+ await expect(frame.locator('#tv-now-playing .tm-now-footer [data-tm-action=epg]')).toHaveCount(0);
  await expect(frame.locator('#tv-now-playing [data-tm-action="fullscreen"]')).toHaveCount(0);
  await expect(frame.locator('#tv-now-playing [data-tm-action="pip"]')).toBeVisible();
  await frame.locator('body').evaluate(()=>{
@@ -633,30 +631,25 @@ test('frontend media compatibility updates old Radio player buttons',async({page
  await expect(frame.locator('.sps-drill-title')).toHaveText('Liked Stations');
 });
 
-test('TV Queue and Programme guide open at the same size, expand by grip, and have only Close in Queue header',async({page})=>{
+test('TV Queue retains expandable sheet while Guide is an inline section ahead of About',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
  await frame.locator('#tv-now-playing [data-tm-action=queue]').click();
  const sheet=frame.locator('#tv-mobile-sheet.tm-sheet-open');
  await expect(sheet.getByRole('heading',{name:'Queue',exact:true})).toBeVisible();
  await expect(sheet.locator('.tm-sheet-title [data-tm-action="resize-sheet"]')).toHaveCount(0);
- const queueGrip=sheet.getByRole('slider',{name:'Menu height'});
- await expect(queueGrip).toHaveAttribute('aria-valuenow','72');
- await queueGrip.focus();await queueGrip.press('End');
- await expect(queueGrip).toHaveAttribute('aria-valuenow','95');
+ const grip=sheet.getByRole('slider',{name:'Menu height'});
+ await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await grip.focus();await grip.press('End');
+ await expect(grip).toHaveAttribute('aria-valuenow','95');
  await sheet.getByRole('button',{name:'Close queue'}).click();
- await frame.locator('#tv-now-playing [data-tm-action=epg]').click();
- const guide=frame.getByRole('dialog',{name:'Programme guide'});
+ const guide=frame.locator('#tv-now-playing .media-programme-section');
+ const about=frame.locator('#tv-now-playing .media-about');
  await expect(guide).toBeVisible();
- const guideGrip=guide.getByRole('slider',{name:'Programme guide height'});
- await expect(guideGrip).toHaveAttribute('aria-valuenow','72');
- await guideGrip.focus();await guideGrip.press('End');
- await expect(guideGrip).toHaveAttribute('aria-valuenow','95');
- await expect(guide.getByRole('button',{name:'Close programme guide'})).toBeVisible();
- await guide.getByRole('button',{name:'Close programme guide'}).click();
- await frame.locator('#tv-now-playing [data-tm-action=epg]').click();
- await expect(guideGrip).toHaveAttribute('aria-valuenow','72');
- await guide.getByRole('button',{name:'Close programme guide'}).click();
+ await expect(about).toBeVisible();
+ // DOM order: Programme guide precedes About, neither is another modal.
+ expect(await guide.evaluate(node=>Boolean(node.nextElementSibling?.matches('.media-about')))).toBe(true);
+ await expect(frame.getByRole('dialog',{name:'Programme guide'})).toHaveCount(0);
 });
 
 test('Wind down uses the matching expandable mobile sheet and resets its size on reopen',async({page})=>{
@@ -720,17 +713,27 @@ test('Radio now playing uses mini-player and saved-heart, with Delisted in Libra
  await expect(pinned.nth(1)).toContainText('Delisted Stations');
 });
 
-test('TV programme guide shows active-channel Delist toggle and updates on switch',async({page})=>{
+test('About channel shows the only Delist toggle, updates on channel switch and reports failures',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
- await frame.locator('#tv-now-playing [data-tm-action=epg]').click();
- const guide=frame.getByRole('dialog',{name:'Programme guide'});
- await expect(guide).toBeVisible();
- await expect(guide.getByRole('button',{name:'Delist current channel'})).toBeVisible();
+ const about=frame.locator('#tv-now-playing .media-about');
+ const toggle=about.locator('[data-about-delist]');
+ await expect(toggle).toBeVisible();
+ await expect(toggle).toHaveAttribute('aria-pressed','false');
+ await expect(frame.locator('#tv-now-playing .media-programme-section [data-guide-toggle]')).toHaveCount(0);
  await frame.locator('body').evaluate(()=>{(window as any).eval('playStream(allChannels[1],0)');});
- await expect(guide.locator('[data-guide-name]')).toContainText('Channel 02');
- await expect(guide.getByRole('button',{name:'Delist current channel'})).toHaveAttribute('aria-pressed','false');
- await guide.getByRole('button',{name:'Close programme guide'}).click();
+ await expect(about.locator('#tv-about-title')).toHaveText('Channel 02');
+ await expect(toggle).toHaveAttribute('aria-label',/Delist Channel 02/);
+ await toggle.click();
+ await expect(about.locator('[data-about-feedback]')).toContainText(/Delist|Delisting/);
+ await expect(frame.locator('#sterling-media-feedback-toast')).toBeVisible({timeout:30000});
+});
+
+test('radio player removes information button and matches TV PiP icon shape',async({page})=>{
+ const frame=await openPlayer(page,'radio');
+ await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+ await expect(frame.locator('#mobile-player-sheet .radio-np-actions [data-radio-click="75"]')).toHaveCount(0);
+ await expect(frame.locator('#sheet-mini svg path')).toHaveAttribute('d',/M8 3h11/);
 });
 
 test('Radio first visible frame is Home even with a saved SW/AM section',async({page})=>{
