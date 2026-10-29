@@ -4358,7 +4358,7 @@
       "74": function(event) { openMobileTuner(); },
       "75": function(event) { refreshNowPlayingArtwork(); },
       "83": function(event) { closeMobileSheet(); },
-      "84": function(event) { closeMobileSheet();if(spotifyShell)spotifyShell.show("library",{collection:"__liked"});else showLikedLibrary(); }
+      "84": function(event) { closeMobileSheet();if(spotifyShell&&shellActive())spotifyShell.show("library",{collection:"__liked"});else showLikedLibrary(); }
     };
     for (const eventType of ['click','input','change']) {
       document.addEventListener(eventType, event => {
