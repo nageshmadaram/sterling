@@ -24,7 +24,7 @@ export function prepareVerifiedStartup(qc:QueryClient,session:SessionPolicy){
  qc.setQueryData(['sterling-session-policy'],session);
  void prepareStartupPreferences(session.user_id).catch(()=>{});
  const feature=location.pathname.slice(1);
- if((feature==='tv'||feature==='radio')&&session.features?.[feature]&&session.visibility?.[feature]!==false)void prepareMediaAccess(feature).catch(()=>{});
+ for(const kind of ['radio','tv'] as const)if(session.features[kind]&&session.visibility?.[kind]!==false)void prepareMediaAccess(kind).catch(()=>{});
  if(session.administrator&&(feature==='administration'||!feature)){
   void import('../pages/Administration').catch(()=>{});
   void qc.prefetchQuery({queryKey:['sterling-configuration-capabilities'],queryFn:()=>api.get<ConfigurationCapabilities>('/api/v1/settings/capabilities'),staleTime:5000});

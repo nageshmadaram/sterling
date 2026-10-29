@@ -4,7 +4,7 @@ import { TvWorkspace } from '../components/tv/TvWorkspace';
 import { RadioWorkspace } from '../components/radio/RadioWorkspace';
 import { MediaHeaderControls, type MediaTheme } from '../components/media/MediaHeaderControls';
 import { MediaAccountSettings } from '../components/media/MediaAccountSettings';
-export default function MediaWorkspace({ feature }: { feature: 'tv' | 'radio' }) {
+export default function MediaWorkspace({ feature, active = true }: { feature: 'tv' | 'radio'; active?: boolean }) {
   const [state, setState] = useState<{ theme: MediaTheme; query: string }>({ theme: feature === 'tv' ? 'youtube' : 'spotify', query: '' });
   const onState = useCallback((value: { theme: MediaTheme; query: string }) => setState(value), []);
   const [toolbar,setToolbar]=useState<HTMLElement|null>(null);
@@ -35,21 +35,21 @@ export default function MediaWorkspace({ feature }: { feature: 'tv' | 'radio' })
       observer.disconnect();
       window.removeEventListener('sterling-media-menu-open', onMenuOpen);
     };
-  }, [feature]);
+  }, [feature,active]);
   const command = (action: string, value?: string) => window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`, { detail: { action, value } }));
-  useEffect(()=>{const onKey=(event:KeyboardEvent)=>{
+  useEffect(()=>{if(!active)return;const onKey=(event:KeyboardEvent)=>{
     const target=event.target as Element;if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||target.closest?.('input,textarea,select,[contenteditable=true],dialog[open],[role=dialog]'))return;
     const key=event.key.toLowerCase();if(key===' '&&target.closest?.('button,a,[role=button]'))return;
     if(!['k',' ','f','m','j','l','arrowleft','arrowright','arrowup','arrowdown','home','end','<','>',',','.','c','t','i','/','0','1','2','3','4','5','6','7','8','9'].includes(key)&&!(['n','p'].includes(key)&&event.shiftKey))return;
-    event.preventDefault();if(key==='f'){const frame=document.querySelector<HTMLIFrameElement>('.workspace-media iframe');if(document.fullscreenElement)void document.exitFullscreen();else void frame?.requestFullscreen?.();return;}
+    event.preventDefault();if(key==='f'){const frame=document.querySelector<HTMLIFrameElement>(`[data-testid=sterling-${feature}-frame]`);if(document.fullscreenElement)void document.exitFullscreen();else void frame?.requestFullscreen?.();return;}
     window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`,{detail:{action:'shortcut',value:(event.shiftKey&&['n','p'].includes(key)?'shift+':'')+key}}));
-  };document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);},[feature]);
+  };document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);},[feature,active]);
   return <main className="workspace-media" aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
-    {toolbar && createPortal(
+    {active && toolbar && createPortal(
       <MediaHeaderControls kind={feature} theme={state.theme} query={state.query} onTheme={value => command('theme', value)} onQuery={value => command('search', value)} onFeatures={() => command('more')} settingsInAccountMenu={!!menuHost} />,
       toolbar)}
-    {menuHost && createPortal(<MediaAccountSettings kind={feature} theme={state.theme} onTheme={value => command('theme', value)}
+    {active && menuHost && createPortal(<MediaAccountSettings kind={feature} theme={state.theme} onTheme={value => command('theme', value)}
       onFeatures={() => command('more')} />, menuHost)}
-    {feature === 'tv' ? <TvWorkspace onState={onState} /> : <RadioWorkspace onState={onState} />}
+    {feature === 'tv' ? <TvWorkspace active={active} onState={onState} /> : <RadioWorkspace active={active} onState={onState} />}
   </main>;
 }

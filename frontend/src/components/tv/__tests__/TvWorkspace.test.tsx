@@ -197,3 +197,16 @@ it('hydrates and persists the subtitle appearance preference through the isolate
  sendFromFrame('sterling.tv.save',{key,value:changed});
  expect(localStorage.getItem(storagePrefix+key)).toBe(changed);
 });
+
+it('hydrates standby silently and activates the same sandbox without navigation',()=>{
+ const {rerender}=render(<TvWorkspace active={false}/>);
+ const frame=screen.getByTitle('Sterling TV player') as HTMLIFrameElement;
+ const post=vi.spyOn(frame.contentWindow!,'postMessage');
+ fireEvent.load(frame);
+ expect(post).toHaveBeenCalledWith(expect.objectContaining({type:'sterling.tv.hydrate',active:false}),'*');
+ rerender(<TvWorkspace active/>);
+ expect(screen.getByTitle('Sterling TV player')).toBe(frame);
+ expect(post).toHaveBeenCalledWith({type:'sterling.tv.activate',active:true},'*');
+ rerender(<TvWorkspace active={false}/>);
+ expect(post).toHaveBeenCalledWith({type:'sterling.tv.activate',active:false},'*');
+});

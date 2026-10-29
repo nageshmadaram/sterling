@@ -133,8 +133,8 @@
    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&a.isPlaying?.())holdScreen(true);});}
   let sessionFor='';
   if(f.mediaSession&&navigator.mediaSession){
-   try{navigator.mediaSession.setActionHandler('nexttrack',()=>a.next?.());navigator.mediaSession.setActionHandler('previoustrack',()=>a.prev?.());}catch(_){}
-   setInterval(()=>{const cur=a.current?.();if(!cur||cur.id===sessionFor)return;sessionFor=cur.id;
+   const bindSession=()=>{if(a.isActive&&!a.isActive())return;try{navigator.mediaSession.setActionHandler('nexttrack',()=>a.next?.());navigator.mediaSession.setActionHandler('previoustrack',()=>a.prev?.());}catch(_){}};bindSession();window.addEventListener('sterling-media-activated',bindSession);
+   setInterval(()=>{if(a.isActive&&!a.isActive())return;const cur=a.current?.();if(!cur||cur.id===sessionFor)return;sessionFor=cur.id;
     try{navigator.mediaSession.metadata=new MediaMetadata({title:cur.title,artist:cur.subtitle||'Sterling TV',album:'Sterling',artwork:cur.art?[{src:cur.art,sizes:'512x512'}]:[]});}catch(_){}},1500);
   }
 

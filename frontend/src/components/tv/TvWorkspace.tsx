@@ -48,8 +48,10 @@ function readTvPreferences(): Partial<Record<TvKey, string>> {
 }
 
 export type TvHeaderState = {theme:'youtube'|'spotify'|'netflix';query:string};
-export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderState)=>void;onPlayerState?:(expanded:boolean)=>void} = {}) {
+export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(value:TvHeaderState)=>void;onPlayerState?:(expanded:boolean)=>void} = {}) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const activeRef=useRef(active);activeRef.current=active;
+  useEffect(()=>{ref.current?.contentWindow?.postMessage({type:'sterling.tv.activate',active},'*');},[active]);
   const stateCallback = useRef(onState); stateCallback.current = onState;
   const playerCallback = useRef(onPlayerState); playerCallback.current = onPlayerState;
   const readyRef = useRef(false);
@@ -65,7 +67,7 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
   useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('tv', reloadKey);
 
-  useStartupPending(!loaded&&!failed&&!documentAccess.error);
+  useStartupPending(active&&!loaded&&!failed&&!documentAccess.error);
 
   const onLoad = useCallback(() => {
     // Mobile WebKit can finish frame navigation before its one-shot "ready"
@@ -73,7 +75,7 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
     // until hydration; this extra onLoad nudge covers that race too.
     const frame = ref.current;
     if (frame?.contentWindow) frame.contentWindow.postMessage({
-      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,appearance:appearanceRef.current,
+      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,
     }, '*');
   }, []);
 
@@ -88,7 +90,7 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
         readyRef.current = true;
         frame.contentWindow?.postMessage({
           type: MESSAGE_HYDRATE,
-          values: readTvPreferences(), hostHeader:true,appearance:appearanceRef.current,
+          values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,
         }, '*'); // opaque-origin sandbox requires "*" for targetOrigin
         for(const command of pendingCommands.current.values())frame.contentWindow?.postMessage(command,'*');
         pendingCommands.current.clear();
@@ -119,9 +121,7 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
     };
     // A loaded iframe is not proof its scripts started. Make a blocked CDN
     // or mobile WebKit failure visible, with a TV-only retry path.
-    const watchdog = window.setTimeout(() => {
-      if (!paintedRef.current) setFailed(true);
-    }, 15000);
+
     window.addEventListener('message', onMessage);
     const refreshPreferences=()=>{readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setReloadKey(n=>n+1);};
     window.addEventListener('sterling-preferences-hydrated',refreshPreferences);
@@ -133,8 +133,15 @@ export function TvWorkspace({onState,onPlayerState}:{onState?:(value:TvHeaderSta
       ref.current?.contentWindow?.postMessage(payload,'*');
     };
     window.addEventListener('sterling-tv-command',command);
-    return () => { window.clearTimeout(watchdog);window.removeEventListener('message',onMessage);window.removeEventListener('sterling-preferences-hydrated',refreshPreferences);window.removeEventListener('sterling-tv-command',command); };
+
+
+
+  return () => { window.removeEventListener('message',onMessage);window.removeEventListener('sterling-preferences-hydrated',refreshPreferences);window.removeEventListener('sterling-tv-command',command); };
   }, [reloadKey]);
+
+
+
+  useEffect(()=>{if(!active||paintedRef.current)return;const timer=window.setTimeout(()=>{if(!paintedRef.current)setFailed(true);},15000);return()=>window.clearTimeout(timer);},[active,reloadKey]);
 
   return (
     <section

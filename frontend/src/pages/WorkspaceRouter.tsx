@@ -1,3 +1,4 @@
+import {MediaDeck} from './MediaDeck';
 import {StartupPending} from '../components/StartupCurtain';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -11,7 +12,6 @@ import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } fr
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
 const KiteRuntime = lazy(() => import('./KiteRuntime'));
-const MediaWorkspace = lazy(() => import('./MediaWorkspace'));
 const Administration = lazy(() => import('./Administration'));
 export type Feature = Workspace;
 type Destination = Feature | 'home' | 'administration';
@@ -63,9 +63,10 @@ export function WorkspaceRouter() {
     {policy.isLoading ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>Administrator access required</h1><button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
-      current === 'home' ? <PreferenceGate userId={session.user_id}><main className="workspace-launcher">{chooser}</main></PreferenceGate> : <Suspense fallback={<StartupPending/>}>
-        <PreferenceGate userId={session.user_id}>{current === 'administration' ? <Administration /> : current === 'kite' ? <KiteRuntime /> : <MediaWorkspace key={current} feature={current} />}</PreferenceGate>
-      </Suspense>}
+      <PreferenceGate key={session.user_id} userId={session.user_id}>
+        <MediaDeck current={current} session={session}/>
+        {current === 'home' ? <main className="workspace-launcher">{chooser}</main> : current === 'administration' || current === 'kite' ? <Suspense fallback={<StartupPending/>}>{current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+      </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above
         still fail closed until the current policy can be verified. */}

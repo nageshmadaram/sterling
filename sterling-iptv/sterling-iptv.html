@@ -443,8 +443,8 @@
    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&a.isPlaying?.())holdScreen(true);});}
   let sessionFor='';
   if(f.mediaSession&&navigator.mediaSession){
-   try{navigator.mediaSession.setActionHandler('nexttrack',()=>a.next?.());navigator.mediaSession.setActionHandler('previoustrack',()=>a.prev?.());}catch(_){}
-   setInterval(()=>{const cur=a.current?.();if(!cur||cur.id===sessionFor)return;sessionFor=cur.id;
+   const bindSession=()=>{if(a.isActive&&!a.isActive())return;try{navigator.mediaSession.setActionHandler('nexttrack',()=>a.next?.());navigator.mediaSession.setActionHandler('previoustrack',()=>a.prev?.());}catch(_){}};bindSession();window.addEventListener('sterling-media-activated',bindSession);
+   setInterval(()=>{if(a.isActive&&!a.isActive())return;const cur=a.current?.();if(!cur||cur.id===sessionFor)return;sessionFor=cur.id;
     try{navigator.mediaSession.metadata=new MediaMetadata({title:cur.title,artist:cur.subtitle||'Sterling TV',album:'Sterling',artwork:cur.art?[{src:cur.art,sizes:'512x512'}]:[]});}catch(_){}},1500);
   }
 
@@ -5332,6 +5332,22 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     // Each stream switch invalidates previous asynchronous HLS callbacks.
     let playbackGeneration = 0;
     let tvUserPaused=false;
+    let tvHostActive=window.parent===window,tvWasPlaying=false,tvActivated=false;
+    function activateTv(active){
+      if(active===tvHostActive)return;
+      tvHostActive=active;
+      if(!active){
+        const video=document.getElementById('video-player'),embed=document.getElementById('embed-fallback');
+        tvWasPlaying=!tvUserPaused&&(!!activeChannel)&&(!video.paused||!embed.classList.contains('hidden'));
+        ++playbackGeneration;pauseTvPlayback();resetVideoInstance();
+      }else{
+        if(!tvActivated){tvActivated=true;playStream(getStartupChannelObject(),0);setTimeout(()=>{if(tvHostActive)syncAllActivePlaylists(false);},1200);}
+        else if(tvWasPlaying)resumeTvPlayback();
+        window.dispatchEvent(new Event('sterling-media-activated'));
+        requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:'sterling.tv.painted'},'*')));
+      }
+    }
+    window.addEventListener('message',event=>{if(event.source===window.parent&&event.data?.type==='sterling.tv.activate'&&typeof event.data.active==='boolean')activateTv(event.data.active);});
     function pauseTvPlayback(){tvUserPaused=true;document.getElementById("video-player").pause();const embed=document.getElementById("embed-fallback");if(embed&&!embed.classList.contains("hidden"))embed.removeAttribute("src");syncPlayPauseIcons(true);window.dispatchEvent(new Event("sterling-tv-playback-intent"));}
     window.addEventListener("sterling-media-sleep",pauseTvPlayback);
 
@@ -5564,6 +5580,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     }
 
     function playStream(channel, stage = 0) {
+      if(!tvHostActive)return;
       if (!channel) return;
       if(stage===0)tvUserPaused=false;
       if(stage===0 && !navigatingPlaybackQueue && activeChannel?.url!==channel.url) {
@@ -5758,6 +5775,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     }
 
     function resumeTvPlayback() {
+      if(!tvHostActive)return;
       const video = document.getElementById('video-player');
       const button = document.getElementById('tv-mobile-play');
       if (!video || !activeChannel) return;
@@ -5921,8 +5939,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if (!video)return;
       if(video.classList.contains('hidden')){if(tvUserPaused)resumeTvPlayback();else pauseTvPlayback();return;}
       if (video.paused) {
-        tvUserPaused=false;
-        video.play().catch(() => {syncPlayPauseIcons(true);window.dispatchEvent(new Event('sterling-tv-playback-intent'));});
+        resumeTvPlayback();
       } else {
         pauseTvPlayback();
         syncPlayPauseIcons(true);
@@ -7040,6 +7057,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     window.addEventListener('message',event=>{
       if(event.source!==window.parent || event.data?.type!=='sterling.tv.hydrate'
           || didHydrate)return;
+      tvHostActive=event.data.active!==false;
       didHydrate=true;
       clearInterval(readyTimer);
       tvStorage.hydrate(event.data.values);
@@ -7082,8 +7100,9 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       requestAnimationFrame(()=>requestAnimationFrame(()=>{document.documentElement.classList.remove('tv-booting');if(window.parent!==window)window.parent.postMessage({type:'sterling.tv.painted'},'*');}));
       renderSourcesManagerList();
       updateStartupChannelUI();
-      playStream(getStartupChannelObject(),0);
-      setTimeout(()=>{syncAllActivePlaylists(false);},1200);
+      tvActivated=tvHostActive;
+      if(tvHostActive){playStream(getStartupChannelObject(),0);window.dispatchEvent(new Event('sterling-media-activated'));}
+      setTimeout(()=>{if(tvHostActive)syncAllActivePlaylists(false);},1200);
     });
     function toggleEmbeddedTvTools(){
       const header=document.getElementById('global-header');
@@ -7488,7 +7507,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   const tvVideo=()=>document.getElementById('video-player');
   window.tvExtras=window.SterlingMediaExtras?.mount({kind:'tv',noun:'channel',storageKey:'streamos_extras_v14',
     storage:{get:key=>tvStorage.getItem(key),set:(key,value)=>tvStorage.setItem(key,value)},
-    features:{wakeLock:true,mediaSession:true},
+    features:{wakeLock:true,mediaSession:true},isActive:()=>tvHostActive,
     isPlaying:()=>{const v=tvVideo();return Boolean(v&&!v.paused&&!v.classList.contains('hidden'));},
     toggle:()=>togglePlayPause(),next:()=>playNextChannel(),prev:()=>playPrevChannel(),like:()=>toggleSubscribeAndFavorite(),
     getVolume:()=>tvVideo()?.volume??1,setVolume:value=>{const v=tvVideo();if(v)v.volume=Math.max(0,Math.min(1,value));},
@@ -7713,7 +7732,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     main.addEventListener('touchcancel',reset);
     const enterPip=async()=>{if(video.paused||video.readyState<2||document.pictureInPictureElement)return;try{if(video.requestPictureInPicture)await video.requestPictureInPicture();else if(video.webkitSupportsPresentationMode?.('picture-in-picture'))video.webkitSetPresentationMode('picture-in-picture');}catch{/* Browser/OS permission or gesture policy owns background PiP. */}};
     video.setAttribute('autopictureinpicture','');
-    try{if(navigator.mediaSession){navigator.mediaSession.setActionHandler('enterpictureinpicture',enterPip);navigator.mediaSession.setActionHandler('play',resumeTvPlayback);navigator.mediaSession.setActionHandler('pause',pauseTvPlayback);}}catch{}
+    const bindSession=()=>{if(!tvHostActive)return;try{if(navigator.mediaSession){navigator.mediaSession.setActionHandler('enterpictureinpicture',enterPip);navigator.mediaSession.setActionHandler('play',resumeTvPlayback);navigator.mediaSession.setActionHandler('pause',pauseTvPlayback);}}catch{}};bindSession();window.addEventListener('sterling-media-activated',bindSession);
     document.addEventListener('visibilitychange',()=>{saveUi();if(document.visibilityState==='hidden')enterPip();});
     window.addEventListener('pagehide',saveUi);
     video.addEventListener('volumechange',schedule);

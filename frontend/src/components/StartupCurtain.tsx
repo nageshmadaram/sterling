@@ -10,6 +10,7 @@ function reconcile(){
   if(pending.size)return;
   document.documentElement.dataset.startup='ready';
   document.getElementById('root')?.removeAttribute('inert');
+  if(document.activeElement===document.body)document.getElementById('sterling-username')?.focus({preventScroll:true});
   performance.mark('sterling-ui-ready');
   window.dispatchEvent(new Event('sterling-startup-ready'));
  });});

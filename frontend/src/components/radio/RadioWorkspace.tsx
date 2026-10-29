@@ -36,13 +36,15 @@ function readRadioPrefs() {
  * inherited access to Sterling's DOM, auth cookies, Kite API or storage.
  * Only four isolated Radio keys are accepted through the message bridge.
  */
-export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'spotify'|'youtube'|'netflix';query:string})=>void;onPlayerState?:(expanded:boolean)=>void}) {
+export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(state:{theme:'spotify'|'youtube'|'netflix';query:string})=>void;onPlayerState?:(expanded:boolean)=>void}) {
   const stateRef = useRef(onState);
   stateRef.current = onState;
   const playerStateRef=useRef(onPlayerState);
   playerStateRef.current=onPlayerState;
   const commandsRef = useRef<MediaCommand[]>([]);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const activeRef=useRef(active);activeRef.current=active;
+  useEffect(()=>{frameRef.current?.contentWindow?.postMessage({type:'sterling.radio.activate',active},'*');},[active]);
   const hydratedRef = useRef(false);
   const readyRef = useRef(false);
   const paintedRef = useRef(false);
@@ -56,12 +58,12 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
   useEffect(()=>{ window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action:'appearance',value:appearance}})); },[appearance]);
   const documentAccess = useProtectedMediaDocument('radio', version);
 
-  useStartupPending(!loaded&&!failed&&!documentAccess.error);
+  useStartupPending(active&&!loaded&&!failed&&!documentAccess.error);
 
   const hydrate = useCallback(() => {
     const frame = frameRef.current;
     if (!frame?.contentWindow || hydratedRef.current) return;
-    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,appearance:appearanceRef.current,values:readRadioPrefs()}, '*');
+    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,values:readRadioPrefs()}, '*');
     hydratedRef.current = true;
   },[]);
 
@@ -105,10 +107,8 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
     window.addEventListener('message',onMessage);
     const refreshPreferences=()=>{hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);};
     window.addEventListener('sterling-preferences-hydrated',refreshPreferences);
-    const watchdog = window.setTimeout(() => {
-      if (!paintedRef.current) setFailed(true);
-    }, 15000);
-    return () => {window.clearTimeout(watchdog);window.removeEventListener('message',onMessage);window.removeEventListener('sterling-preferences-hydrated',refreshPreferences);};
+
+    return () => {window.removeEventListener('message',onMessage);window.removeEventListener('sterling-preferences-hydrated',refreshPreferences);};
   },[version,hydrate]);
 
   useEffect(() => {
@@ -123,6 +123,8 @@ export function RadioWorkspace({onState,onPlayerState}:{onState?:(state:{theme:'
     window.addEventListener('sterling-radio-reload',reload);
     return () => {window.removeEventListener('sterling-radio-reload',reload);window.removeEventListener('sterling-radio-command',command);};
   },[]);
+
+  useEffect(()=>{if(!active||paintedRef.current)return;const timer=window.setTimeout(()=>{if(!paintedRef.current)setFailed(true);},15000);return()=>window.clearTimeout(timer);},[active,version]);
 
   return <section aria-label="Sterling Radio workspace" data-testid="sterling-radio-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
     style={{position:'relative',display:'flex',flex:1,minWidth:0,minHeight:0,overflow:'hidden',background:lightPlayerShell ? '#f7f9fc' : '#101923'}}>

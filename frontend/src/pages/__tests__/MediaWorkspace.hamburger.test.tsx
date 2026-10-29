@@ -43,3 +43,16 @@ describe('media hamburger appearance host', () => {
     },
   );
 });
+
+it('keeps only active controls and reattaches them after returning from Kite',async()=>{
+ const toolbar=document.createElement('div');toolbar.id='workspace-toolbar';document.body.appendChild(toolbar);
+ const {rerender}=render(<MediaWorkspace feature="radio" active={false}/>);
+ expect(toolbar.children).toHaveLength(0);
+ rerender(<MediaWorkspace feature="radio"/>);
+ await waitFor(()=>expect(toolbar.querySelector('[aria-label="Search radio stations"]')).not.toBeNull());
+ rerender(<MediaWorkspace feature="radio" active={false}/>);toolbar.remove();
+ const replacement=document.createElement('div');replacement.id='workspace-toolbar';document.body.appendChild(replacement);
+ rerender(<MediaWorkspace feature="radio"/>);
+ await waitFor(()=>expect(replacement.querySelector('[aria-label="Search radio stations"]')).not.toBeNull());
+ expect(replacement.querySelectorAll('[aria-label="Search radio stations"]')).toHaveLength(1);
+});

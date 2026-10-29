@@ -342,7 +342,7 @@
   const tvVideo=()=>document.getElementById('video-player');
   window.tvExtras=window.SterlingMediaExtras?.mount({kind:'tv',noun:'channel',storageKey:'streamos_extras_v14',
     storage:{get:key=>tvStorage.getItem(key),set:(key,value)=>tvStorage.setItem(key,value)},
-    features:{wakeLock:true,mediaSession:true},
+    features:{wakeLock:true,mediaSession:true},isActive:()=>tvHostActive,
     isPlaying:()=>{const v=tvVideo();return Boolean(v&&!v.paused&&!v.classList.contains('hidden'));},
     toggle:()=>togglePlayPause(),next:()=>playNextChannel(),prev:()=>playPrevChannel(),like:()=>toggleSubscribeAndFavorite(),
     getVolume:()=>tvVideo()?.volume??1,setVolume:value=>{const v=tvVideo();if(v)v.volume=Math.max(0,Math.min(1,value));},
@@ -567,7 +567,7 @@
     main.addEventListener('touchcancel',reset);
     const enterPip=async()=>{if(video.paused||video.readyState<2||document.pictureInPictureElement)return;try{if(video.requestPictureInPicture)await video.requestPictureInPicture();else if(video.webkitSupportsPresentationMode?.('picture-in-picture'))video.webkitSetPresentationMode('picture-in-picture');}catch{/* Browser/OS permission or gesture policy owns background PiP. */}};
     video.setAttribute('autopictureinpicture','');
-    try{if(navigator.mediaSession){navigator.mediaSession.setActionHandler('enterpictureinpicture',enterPip);navigator.mediaSession.setActionHandler('play',resumeTvPlayback);navigator.mediaSession.setActionHandler('pause',pauseTvPlayback);}}catch{}
+    const bindSession=()=>{if(!tvHostActive)return;try{if(navigator.mediaSession){navigator.mediaSession.setActionHandler('enterpictureinpicture',enterPip);navigator.mediaSession.setActionHandler('play',resumeTvPlayback);navigator.mediaSession.setActionHandler('pause',pauseTvPlayback);}}catch{}};bindSession();window.addEventListener('sterling-media-activated',bindSession);
     document.addEventListener('visibilitychange',()=>{saveUi();if(document.visibilityState==='hidden')enterPip();});
     window.addEventListener('pagehide',saveUi);
     video.addEventListener('volumechange',schedule);

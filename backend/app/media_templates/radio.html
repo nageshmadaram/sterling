@@ -2515,6 +2515,24 @@
 
     // --- 6. Initialization ---
     let radioHosted = false;
+    let radioHostActive=window.parent===window,radioWasPlaying=false,radioActivated=false;
+    function activateRadio(active){
+      if(active===radioHostActive)return;
+      radioHostActive=active;
+      if(!radioBooted)return;
+      if(!active){
+        radioWasPlaying=!audio.paused||(!userPaused&&!!pendingBootStation);
+        ++playbackRevision;userPaused=true;pendingBootStation=null;clearTimeout(watchdogTimer);
+        audio.pause();if(hlsInstance){try{hlsInstance.destroy();}catch{}hlsInstance=null;}
+        audio.removeAttribute('src');audio.load();
+      }else{
+        if(!radioCatalog)initRadioDirectory();
+        if(!radioActivated){radioActivated=true;if(appConfig.bootBehavior!=='quiet')attemptBootAutoplay(activeStream);}
+        else if(radioWasPlaying)startPlayback(activeStream);
+        syncPlayerUI(getStationIdentityThumbnail(activeStream));
+        requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:'sterling.radio.painted'},'*')));
+      }
+    }
     let radioSearchQuery = '',radioSearchShown='';
     function publishRadioState() {
       if (window.parent !== window) window.parent.postMessage({type:'sterling.radio.state',theme:appConfig.appMode === 'spotify' ? 'spotify' : appConfig.appMode === 'netflix' ? 'netflix' : 'youtube',query:radioSearchQuery}, '*');
@@ -2570,11 +2588,12 @@
       if (bootStation.freqKhz) previewSwDial(bootStation.freqKhz);
       syncPlayerUI(getStationIdentityThumbnail(bootStation));
 
-      if (appConfig.bootBehavior !== 'quiet') {
+      radioActivated=radioHostActive;
+      if (radioHostActive && appConfig.bootBehavior !== 'quiet') {
         attemptBootAutoplay(bootStation);
       }
       window.setTimeout(() => {
-        if (radioBooted) initRadioDirectory();
+        if (radioBooted && radioHostActive) initRadioDirectory();
       }, 0);
 
       setInterval(() => {
@@ -2588,6 +2607,7 @@
     // application is opened standalone or a parent does not implement the bridge.
     window.addEventListener('message', event => {
       if (event.source !== window.parent) return;
+      if(event.data?.type==='sterling.radio.activate'&&typeof event.data.active==='boolean'){activateRadio(event.data.active);return;}
       if (event.data?.type === 'sterling.radio.ack') {
         hostAcknowledged = true;
         window.clearInterval(readyRetry);
@@ -2607,6 +2627,7 @@
         return;
       }
       if (event.data?.type !== 'sterling.radio.hydrate') return;
+      radioHostActive=event.data.active!==false;
       radioHosted = event.data.hostHeader === true;
       document.documentElement.classList.toggle('radio-hosted',radioHosted);
       radioStorage.hydrate(event.data.values);
@@ -2617,7 +2638,7 @@
       playCounts = readRadioJson('omnicast_v11_counts', {});
       likedStations = readRadioJson('omnicast_v11_liked', []);
       if (radioBooted) {
-        initRadioDirectory();
+        if(radioHostActive)initRadioDirectory();
         // A slow parent hydration may arrive after the standalone fallback
         // started. Apply stored preferences without installing duplicate loops
         // or restarting an already-playing station.
@@ -3401,6 +3422,7 @@
     }
 
     function startPlayback(streamObj, overrideUrl = null, isBootAttempt = false) {
+      if(!radioHostActive)return;
       if (!streamObj || typeof (overrideUrl || streamObj.streamUrl)!=='string' || !(overrideUrl || streamObj.streamUrl).trim()) {
         showToast('This station has no playable stream');return;
       }
@@ -3702,14 +3724,14 @@
     }
 
     function updateMediaSession(artUrl, title, artist) {
-      if (!('mediaSession' in navigator)) return;
+      if (!radioHostActive || !('mediaSession' in navigator)) return;
       navigator.mediaSession.metadata = new MediaMetadata({
         title: title || 'OmniCast Live',
         artist: artist || 'Live Broadcast',
         album: 'OmniCast',
         artwork: [{ src: artUrl, sizes: '512x512', type: 'image/jpeg' }]
       });
-      navigator.mediaSession.setActionHandler('play', () => { userPaused = false; audio.play(); });
+      navigator.mediaSession.setActionHandler('play', () => { if(radioHostActive&&audio.paused)togglePlayPause(); });
       navigator.mediaSession.setActionHandler('pause', () => { userPaused = true; audio.pause(); });
       navigator.mediaSession.setActionHandler('previoustrack', playPrevChannel);
       navigator.mediaSession.setActionHandler('nexttrack', playNextChannel);
@@ -3967,6 +3989,7 @@
     window.addEventListener('sterling-media-sleep', () => { userPaused = true; pendingBootStation = null; audio.pause(); });
 
     function togglePlayPause() {
+      if(!radioHostActive)return;
       safeHaptic(10);
       if (!activeStream && catalogItems.length) {
         selectChannel(0);

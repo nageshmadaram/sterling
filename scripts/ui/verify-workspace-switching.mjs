@@ -1,0 +1,35 @@
+/** Measure actual chooser clicks, frame retention and silent standby players. */
+import fs from 'node:fs';import path from 'node:path';import{createRequire}from'node:module';
+const require=createRequire(new URL('../../frontend/package.json',import.meta.url)),{chromium,expect}=require('@playwright/test');
+const publicMode=process.env.SWITCH_PUBLIC==='1';
+const base=process.env.SWITCH_BASE||(publicMode?JSON.parse(fs.readFileSync('.runtime/stack/status.json')).app_url:'http://127.0.0.1:5195');
+const sessions=JSON.parse(fs.readFileSync(publicMode?'/tmp/sterling-verification-session.json':'/tmp/sterling-health-browser-session.json'));
+const before=process.env.SWITCH_BEFORE==='1',results=[];
+const browser=await chromium.launch({headless:true,executablePath:'/usr/bin/google-chrome'});
+try{for(const width of [393,1440]){
+ const context=await browser.newContext({viewport:{width,height:width<900?844:900}});
+ await context.addInitScript(t=>{if(window===top)sessionStorage.setItem('sterling.auth.access',t);},sessions.sterling.token);
+ await context.route('**/*',route=>{const r=route.request(),url=new URL(r.url());if(url.origin!==base)return route.abort();if(url.pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(r.method())&&!/^\/api\/v1\/media\/(radio|tv)\/access$/.test(url.pathname)){if(url.pathname==='/api/v1/auth/preferences')return route.fulfill({json:{initialized:true,values:r.postDataJSON()?.values||{}}});return route.abort();}return route.continue();});
+ const page=await context.newPage(),errors=[],documents=[];page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(/\/media\/(radio|tv)\/document/.test(r.url()))documents.push(new URL(r.url()).pathname);});
+ await page.goto(base+'/radio',{waitUntil:'domcontentloaded'});await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:45000});
+ const initialRadio=await page.getByTestId('sterling-radio-frame').elementHandle();
+ if(!before){await expect(page.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','false',{timeout:30000});
+  const silent=await page.frameLocator('[data-testid=sterling-tv-frame]').locator('#video-player').evaluate(v=>({paused:v.paused,src:v.getAttribute('src')}));expect(silent.paused).toBe(true);expect(silent.src).toBeFalsy();}
+ const switches=[];
+ for(const kind of ['tv','radio','tv','radio']){
+  await page.getByRole('button',{name:'Choose workspace',exact:true}).click();
+  const choice=page.getByRole('button',{name:kind==='tv'?'Open Space':'Open Echo',exact:true});
+  const at=Date.now();await choice.click();
+  await expect(page).toHaveURL(new RegExp('/'+kind));await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
+  await expect(page.getByTestId('sterling-'+kind+'-workspace')).toHaveAttribute('aria-busy','false');
+  const readyMs=Date.now()-at;
+  if(!before){expect(await page.getByTestId('sterling-'+(kind==='tv'?'radio':'tv')+'-workspace').evaluate(el=>el.closest('[inert]')!==null)).toBe(true);
+   const other=page.frameLocator('[data-testid=sterling-'+(kind==='tv'?'radio':'tv')+'-frame]');
+   const media=other.locator(kind==='tv'?'audio':'#video-player').first();await expect.poll(()=>media.evaluate(v=>v.paused)).toBe(true);
+  }
+  switches.push({kind,ready_ms:readyMs,within_two_seconds:readyMs<=2000});
+ }
+ let retained=null;if(!before){retained=await initialRadio.evaluate(el=>el.isConnected);expect(retained).toBe(true);expect(documents.length).toBe(2);}
+ expect(errors).toEqual([]);results.push({width,switches,documents,retained,errors,overflow:await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)});
+ await context.close();
+}}finally{await browser.close();const output=path.resolve(process.env.SWITCH_OUTPUT||'.runtime/startup-refinement/workspace-switching.json');fs.mkdirSync(path.dirname(output),{recursive:true});fs.writeFileSync(output,JSON.stringify({at:new Date().toISOString(),origin:base,scope:'Actual chooser clicks after initial workspace ready. Public writes blocked except authenticated media admission; external streams blocked. Measures UI switch, not first audio/video frame or a physical phone.',before,results},null,2)+'\n');}console.log(JSON.stringify(results));

@@ -88,3 +88,16 @@ it('persists source URLs inside the allowlisted config and hydrates them on remo
  fireEvent.load(frame);
  expect(post).toHaveBeenCalledWith({type:'sterling.radio.hydrate',hostHeader:true,appearance:expect.any(String),values:{omnicast_v11_config:config}},'*');
 });
+
+it('hydrates standby silently and activates the same sandbox without navigation',()=>{
+ const {rerender}=render(<RadioWorkspace active={false}/>);
+ const frame=screen.getByTitle('Sterling Radio player') as HTMLIFrameElement;
+ const post=vi.spyOn(frame.contentWindow!,'postMessage');
+ fireEvent.load(frame);
+ expect(post).toHaveBeenCalledWith(expect.objectContaining({type:'sterling.radio.hydrate',active:false}),'*');
+ rerender(<RadioWorkspace active/>);
+ expect(screen.getByTitle('Sterling Radio player')).toBe(frame);
+ expect(post).toHaveBeenCalledWith({type:'sterling.radio.activate',active:true},'*');
+ rerender(<RadioWorkspace active={false}/>);
+ expect(post).toHaveBeenCalledWith({type:'sterling.radio.activate',active:false},'*');
+});
