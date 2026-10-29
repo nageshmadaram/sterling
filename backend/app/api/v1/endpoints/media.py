@@ -141,6 +141,8 @@ class HealthAction(BaseModel):
     action: Literal['refresh','failed','playing','review','restore','interval']
     interval_days: Literal[15,30,60,90] | None = None
     key: str | None = Field(default=None,min_length=1,max_length=2048)
+    station: HealthStation | None = None
+    compact: bool = False
 
 def _health_user(feature,user):
     _feature(feature)
@@ -167,7 +169,7 @@ async def health_catalogue(feature:str,body:HealthCatalogue,user:UserContext=Dep
 @router.post('/{feature}/health')
 async def health_action(feature:str,body:HealthAction,user:UserContext=Depends(get_current_user)):
     _health_user(feature,user)
-    try: result=await asyncio.to_thread(media_health.update,user.user_id,feature,body.key,body.action,body.interval_days)
+    try: result=await asyncio.to_thread(media_health.update,user.user_id,feature,body.key,body.action,body.interval_days,body.station.model_dump() if body.station else None,body.compact)
     except ValueError as error: raise HTTPException(422,str(error)) from error
     media_health.ensure_worker()
     return result
