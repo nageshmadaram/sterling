@@ -331,6 +331,7 @@ html body #mobile-player-sheet .radio-mobile-art {
   border:1px solid rgba(255,255,255,.12)!important;
   border-radius:22px!important;box-shadow:0 18px 40px -20px rgba(19,38,35,.4)!important;
   overflow:hidden;isolation:isolate;position:relative;
+  clip-path:inset(0 round 22px)!important;
 }
 html body #mobile-player-sheet .radio-mobile-art img {
   width:100%;height:100%;object-fit:contain;
