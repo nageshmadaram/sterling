@@ -68,7 +68,7 @@ function ReleaseCard({note,guide,current,version}:{note:ReleaseNote;guide:UserRe
         <div><dt>Now</dt><dd>{guide.after}</dd></div>
         <div className="release-impact-verify"><dt>How to check in Sterling</dt><dd>{guide.verify}</dd></div>
       </dl>
-      {!guide.documented&&<p className="release-evidence-note">Limited historical detail: the available commit text does not confirm the earlier behavior or an exact UI test. Device labels describe recorded scope, not proven compatibility.</p>}
+      {!guide.documented&&<p className="release-evidence-note">Limited historical detail: exact earlier behavior and an in-app verification result have not been established for this entry. Section and device labels reflect the recorded wording, not proven compatibility.</p>}
       <h4>{categoryLabel(note.category)} · Recorded technical details</h4>
       <p className="release-technical-title">Commit: {note.title}</p>
       <ul>{note.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>
@@ -189,7 +189,7 @@ export function ChangelogPane(){
         {visible.length>pageSize&&<button className="release-show-more" type="button" onClick={()=>setPageSize(n=>n+20)}>
           Show more updates · {visible.length-pageSize} remaining
         </button>}
-        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Times include seconds and the viewer's local timezone when available. The build timestamp records manifest generation, not deployment completion. Branch identifies either the recorded merge source or released <code>main</code> line; no source branch is guessed when unavailable. Plain-English explanations are derived from recorded commit descriptions; exact before/after behavior and UI verification may be unavailable for older commits. Device labels are evidence-based and do not imply exclusivity unless explicitly stated.</p>
+        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Times include seconds and the viewer's local timezone when available. The build timestamp records manifest generation, not deployment completion. Branch identifies either the recorded merge source or released <code>main</code> line; no source branch is guessed when unavailable. Plain-English explanations are derived from recorded commit descriptions; exact before/after behavior and UI verification may be unavailable for older commits. Section and device labels are inferred from the commit wording, not verified feature coverage. A device is considered exclusive only when the record explicitly says so.</p>
       </>}
     </div>
   </section>;
