@@ -43,12 +43,15 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius']) root.style.removeProperty(`--${name}`);
   root.dataset.workspace = workspace;
   const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
-  const p = candidate && (candidate.dark ? base !== 'light' : base === 'light') ? candidate : undefined;
+  const p = candidate && (candidate.dark ? base !== 'light' : base === 'light')
+    && (candidate.id !== 'europe' || workspace === 'kite') ? candidate : undefined;
   root.dataset.appearance = p?.id ?? 'default';
   root.dataset.appearanceMotion = settings.motion;
   root.dataset.appearanceBackground = settings.background;
   const put = (key: string, value: string) => root.style.setProperty(`--${key}`, value);
-  if (p) {
+  // Europe has its own complete semantic dictionary in europeTheme.ts.
+  // Avoid inline values that would defeat its workspace-scoped cascade.
+  if (p && p.id !== 'europe') {
     for (const [name] of THEME_TOKENS) {
       if (name === 'bg') put('k-bg', p.surface);
       else if (name.startsWith('surface') || name.startsWith('hairline')) put(`k-${name}`, blend(p.surface, p.bg, name.includes('hover') ? .8 : .5));
@@ -59,7 +62,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('border',blend(p.surface,p.text,.22)); put('border-light',blend(p.surface,p.text,.3));
     put('text-primary',p.text); put('text-muted',blend(p.text,p.surface,.15)); put('text-dim',blend(p.text,p.surface,.24)); put('text-faint',blend(p.text,p.surface,.32));
   }
-  const accent = settings.accent || p?.accent;
+  const accent = settings.accent || (p?.id === 'europe' ? '' : p?.accent);
   if (accent) { put('brand-1',accent); put('brand-2',accent); put('brand-3',accent); put('brand-grad',`linear-gradient(95deg, ${accent}, ${accent})`); for (const name of ['k-brand','k-brand-deep','brand','k-blue','k-blue-kite','blue']) put(name, accent); }
   const font = settings.font === 'preset' ? p?.font ?? 'inter' : settings.font;
   put('app-font',FONTS[font]); put('k-font',FONTS[font]);
