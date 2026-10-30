@@ -12,7 +12,7 @@ it("avoids the old full-screen haze while retaining focused modal backdrops", ()
 });
 
 it("renders native clear text with actual Inter bold weights", () => {
-  expect(globalCss).toContain("Inter:wght@400;500;600;700;800");
+  expect(globalCss).toContain("Inter:wght@300;400;500;600;700;800");
   expect(globalCss).toContain("-webkit-font-smoothing: auto");
   expect(globalCss).toContain("-moz-osx-font-smoothing: auto");
   expect(globalCss).not.toContain("-webkit-font-smoothing: antialiased");
