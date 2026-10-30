@@ -43,6 +43,7 @@ describe('build-bound complete Changelog manifest',()=>{
     expect(fallback.historyComplete).toBe(false);
     expect(fallback.entries).toHaveLength(1);
     expect(fallback.entries[0].sha).toBe(latest);
+    expect(fallback.entries[0].date).toBe(''); // A build clock is not a missing Git commit clock.
   });
 });
 
