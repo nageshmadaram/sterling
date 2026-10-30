@@ -28,7 +28,7 @@ vi.mock('../../components/SterlingLogo', () => ({
   SterlingLogo: () => <span>Logo</span>,
 }));
 vi.mock('../../components/kite/ThemeToggle', () => ({
-  ThemeToggle: () => <button type="button" aria-label="Choose theme">KITE appearance</button>,
+  ThemeToggle: ({showEuropeShortcut}: {showEuropeShortcut?:boolean}) => <div>{showEuropeShortcut && <button type="button" aria-label="Europe theme">◈ Europe</button>}<button className="sk-theme-toggle" type="button" aria-label="Choose theme">KITE appearance</button></div>,
 }));
 vi.mock('../../components/sim/SimBanner', () => ({
   SimBanner: () => <span>Simulation banner</span>,
@@ -76,6 +76,9 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByTestId('spectrum-cycle-switch')).toHaveTextContent('KITE');
     expect(screen.queryByTestId('spectrum-tv-tab')).toBeNull();
     expect(screen.getByRole('button',{name:'Choose theme'})).toBeInTheDocument();
+    expect(document.querySelector('.kite-desktop-theme-picker')).toBeInTheDocument();
+    expect(document.querySelector('.kite-desktop-theme-picker .sk-theme-toggle')).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Europe theme'})).toBeInTheDocument();
   });
 
   it('cycles in the chosen order and only through selected workspaces', () => {
