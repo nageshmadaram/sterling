@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { k } from '../../styles/kiteUI';
 import { useEngineActivity, useEngineServerLogs } from '../../hooks/useSterlingKiteEngine';
 import type { ActivityEvent } from '../../types/kiteEngine';
+import './engineTerminal.css';
 
 type Theme = 'dark' | 'light';
 
@@ -15,20 +16,10 @@ const THEME = {
 };
 
 // One monospace stack for the whole terminal so log lines read like real logs.
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
-
 // ── Log levels (color-coded) ────────────────────────────────────────────────
 // Standard severity ladder. `color` is resolved against app tokens; DEBUG falls
 // back to the theme's dim grey so it recedes.
 type Level = 'DEBUG' | 'INFO' | 'SUCCESS' | 'WARN' | 'ERROR';
-
-const LEVEL_META: Record<Level, { color: string }> = {
-  DEBUG:   { color: k.dim },
-  INFO:    { color: k.blue },
-  SUCCESS: { color: k.green },
-  WARN:    { color: k.amber },
-  ERROR:   { color: k.red },
-};
 
 // Each event `kind` maps to a level + a kind-specific emoji/label. `banner: true`
 // kinds render as full-width section dividers rather than ordinary log lines.
@@ -114,64 +105,57 @@ function parseProgress(label?: string): { done: number; total: number; pct: numb
   return { done, total, pct: Math.min(100, Math.round((done / total) * 100)) };
 }
 
-// ── Section banner (scan_start / scan_done) ─────────────────────────────────
-function Banner({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
-  const meta = KIND_META[ev.kind]!;
-  const color = LEVEL_META[meta.level].color;
-  const rule = { flex: 1, height: 1, background: `linear-gradient(90deg, transparent, ${color}55)` };
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0 6px',
-      animation: 'kt-banner-in .2s ease',
-    }}>
-      <span style={{ ...rule, background: `linear-gradient(90deg, transparent, ${color}55)` }} />
-      <span style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0,
-        color, fontWeight: 700, fontSize: 10.5, letterSpacing: 0.6,
-        background: `${color}1a`, border: `1px solid ${color}40`, borderRadius: 999, padding: '2px 10px',
-      }}>
-        <span>{meta.emoji}</span>
-        <span>{meta.label}</span>
-        <span style={{ color: t.dim, fontWeight: 500, letterSpacing: 0 }}>· {hhmmss(ev.ts_ms)}</span>
-      </span>
-      {ev.message
-        ? <span style={{ color: t.dim, fontSize: 10.5, flexShrink: 0, maxWidth: '45%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{formatInstrumentText(ev.message)}</span>
-        : null}
-      <span style={{ ...rule, background: `linear-gradient(90deg, ${color}55, transparent)` }} />
-    </div>
-  );
+// The event-console reference uses one consistent row grammar for all events.
+// Source and severity are semantic; there are no decorative emoji in the log.
+function eventSource(ev: ActivityEvent): 'engine' | 'backend' | 'frontend' | 'network' {
+  if (ev.kind.startsWith('srv_')) return 'backend';
+  if (ev.kind.startsWith('ui_')) return 'frontend';
+  if (ev.kind.startsWith('net_')) return 'network';
+  return 'engine';
 }
-
-// ── Ordinary log line ───────────────────────────────────────────────────────
-// Rendered like a real terminal log: monospace, dim timestamp, color-coded level
-// token, then the message — plain text, no UI pills.
-function Line({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
-  const meta = KIND_META[ev.kind] ?? { level: 'INFO' as Level, emoji: '', label: ev.kind.toUpperCase() };
-  const color = LEVEL_META[meta.level].color;
-  // Highlighted lines are the ones an operator must not scroll past: anything
-  // wrong, and the moments real orders went out.
-  const isImportant = meta.level === 'ERROR' || meta.level === 'WARN'
-    || ev.kind === 'order_placed' || ev.kind === 'api_entry' || ev.kind === 'api_exit';
+type EventCategory = 'activity' | 'orders' | 'issues';
+function isOrderEvent(ev: ActivityEvent): boolean {
+  return /^(order_|api_(entry|filled|exit|stop|order_failed|blocked|adopted))/.test(ev.kind);
+}
+function isIssueEvent(ev: ActivityEvent): boolean {
+  const level = KIND_META[ev.kind]?.level;
+  return level === 'WARN' || level === 'ERROR';
+}
+function eventCategory(ev: ActivityEvent): EventCategory {
+  if (isIssueEvent(ev)) return 'issues';
+  return isOrderEvent(ev) ? 'orders' : 'activity';
+}
+function matchesEventType(ev: ActivityEvent, type: 'all' | EventCategory): boolean {
+  if (type === 'all') return true;
+  if (type === 'orders') return isOrderEvent(ev);
+  if (type === 'issues') return isIssueEvent(ev);
+  return !isOrderEvent(ev) && !isIssueEvent(ev);
+}
+function eventTime(ms: number): string {
+  return `${hhmmss(ms)}.${new Date(ms).getMilliseconds().toString().padStart(3, '0')}`;
+}
+function EventRow({ ev, expandDetails }: { ev: ActivityEvent; expandDetails: boolean }) {
+  const meta: { level: Level; label: string; banner?: boolean } = KIND_META[ev.kind] ?? { level: 'INFO', label: ev.kind.toUpperCase() };
+  const source = eventSource(ev);
+  const sourceLabel = source === 'engine' ? 'Engine' : source === 'backend' ? 'Backend' : source === 'frontend' ? 'Frontend' : 'Network';
+  const category = eventCategory(ev);
+  const typeLabel = category === 'orders' ? 'Order' : meta.banner ? 'Event' : meta.level === 'ERROR' ? 'Error' : meta.level === 'WARN' ? 'Warning' : 'Log';
+  const formatted = formatInstrumentText(ev.message);
+  const showKind = meta.banner || category === 'orders' || ev.kind.startsWith('api_');
+  const [heading, ...detailLines] = formatted.split(/\r?\n/);
   return (
-    <div style={{
-      display: 'flex', gap: 10, padding: '1px 0 1px 8px', alignItems: 'baseline',
-      borderLeft: `2px solid ${isImportant ? color : 'transparent'}`,
-      background: isImportant ? `${color}0d` : undefined,
-      fontFamily: MONO, fontSize: 12, lineHeight: 1.55,
-    }}>
-      <span style={{ color: t.dim, flexShrink: 0 }}>{hhmmss(ev.ts_ms)}</span>
-      <span style={{ flexShrink: 0, color, fontWeight: 700 }}>
-        {/* Ordinary lines show the level, which is all a scan line needs. The
-            ATM strategy shares this terminal with hundreds of scan INFO lines,
-            so its own kinds show their label instead — severity is still
-            carried by the colour. Scoped to api_* so existing lines are
-            unchanged. */}
-        {/* One text node, not two: the glyph and the token belong together and
-            splitting them makes the token unmatchable as a string. */}
-        {`${meta.emoji ? meta.emoji + ' ' : ''}${
-          ev.kind.startsWith('api_') ? meta.label : meta.level}`}
-      </span>
-      <span style={{ color: t.text, whiteSpace: 'pre-wrap', minWidth: 0 }}>{formatInstrumentText(ev.message)}</span>
+    <div className="etc-row" role="listitem" data-level={meta.level} data-event-kind={ev.kind}>
+      <time className="etc-time" dateTime={new Date(ev.ts_ms).toISOString()}>{eventTime(ev.ts_ms)}</time>
+      <span className="etc-source" data-source={source}>{sourceLabel}</span>
+      <span className="etc-kind" data-level={meta.level} title={meta.label}>{typeLabel}</span>
+      <div className="etc-message">
+        {showKind && <strong className="etc-message-kind">{meta.label} · </strong>}
+        <span className="etc-title">{heading}</span>
+        {detailLines.length > 0 && <details key={expandDetails ? 'expanded' : 'collapsed'} open={expandDetails}>
+          <summary>{detailLines.length} additional {detailLines.length === 1 ? 'line' : 'lines'}</summary>
+          <pre>{detailLines.join('\n')}</pre>
+        </details>}
+      </div>
     </div>
   );
 }
@@ -223,9 +207,16 @@ export function EngineTerminal() {
   }, [serverLogError]);
   const [logSource,setLogSource]=useSavedSelection<string>('terminal.source','all');
   const [showLogViews,setShowLogViews]=useState(false);
+  const [eventType, setEventType] = useState<'all' | EventCategory>('all');
+  const [expandDetails, setExpandDetails] = useState(true);
   const [logLevel,setLogLevel]=useSavedSelection<string>('terminal.severity','all');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('kite_terminal_theme') as Theme) || 'dark');
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem('kite_terminal_theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    const base = document.documentElement.dataset.theme;
+    return base === 'dark' || base === 'grey' ? 'dark' : 'light';
+  });
   // Read storage on every mount. The dock removes a minimized terminal from the
   // React tree, so a module-level snapshot can otherwise resurrect stale state
   // after a preset or Restore all has already switched it back to normal.
@@ -268,14 +259,22 @@ export function EngineTerminal() {
     kind: (SERVER_KIND[l.level === 'WARN' ? 'WARNING' : l.level] || 'srv_info').replace('srv_', l.source === 'network' ? 'net_' : 'ui_'),
     message: `${l.source === 'network' ? 'Network' : 'Frontend'}: ${l.message}`,
   })), ...(backendFailure ? [backendFailure] : [])] : [];
-  const sourceOf = (ev: ActivityEvent) => ev.kind.startsWith('ui_') ? 'frontend' : ev.kind.startsWith('net_') ? 'network' : ev.kind.startsWith('srv_') ? 'backend' : 'engine';
+  const sourceOf = eventSource;
   const events = [...(data?.events ?? []), ...diagnosticEvents]
     .filter(ev => !showServerLogs || logSource === 'all' || sourceOf(ev) === logSource)
     .filter(ev => !showServerLogs || logLevel === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === logLevel)
+    .filter(ev => matchesEventType(ev, eventType))
     .filter(ev => ev.ts_ms > clearedBefore)
     .sort((a, b) => a.ts_ms - b.ts_ms);
   const olderLogCount = Math.max(0, events.length - visibleLogLimit);
   const displayedEvents = olderLogCount ? events.slice(-visibleLogLimit) : events;
+  const activeLogSource = showServerLogs ? logSource : 'engine';
+  const selectLogSource = (source: string) => {
+    if (source !== 'engine' && !showServerLogs) setCaptureStart(Date.now());
+    setShowServerLogs(source !== 'engine');
+    setLogSource(source);
+    setLogLevel('all');
+  };
   const exportLogs = () => {
     const content = diagnosticBundle(serverLogs?.logs, data?.events, serverLogError, captureStart);
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
@@ -300,11 +299,9 @@ export function EngineTerminal() {
   const btnStyle = { background: 'none', border: 'none', color: t.headDim, cursor: 'pointer', padding: '2px 6px', display: 'flex', alignItems: 'center', justifyContent: 'center' };
 
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column',
+    <div className="sterling-event-console" data-console-theme={theme} style={{
       height: mode === 'minimized' ? 'auto' : '100%',
       flexShrink: 0,
-      background: t.bg, fontFamily: MONO,
     }}>
       <style>{KT_CSS}</style>
       {mode !== 'minimized' && (
@@ -320,38 +317,56 @@ export function EngineTerminal() {
       {/* PROGRESS BAR — visible only while scanning */}
       {mode !== 'minimized' && scanning && <ProgressBar label={data?.scanning_label} t={t} />}
 
-      {mode !== 'minimized' && showLogViews && <div role="group" aria-label="Terminal log views" style={{display:'flex',gap:6,padding:'6px 14px',flexWrap:'wrap'}}>
+      {mode !== 'minimized' && <div className="etc-toolbar" role="toolbar" aria-label="Terminal event actions">
+        <strong className="etc-toolbar-label">Event log</strong>
+        <button className="etc-action etc-dismiss" type="button" onClick={clearLog} disabled={events.length === 0} title="Dismiss visible events; new events will continue arriving">Dismiss all</button>
+        <span className="etc-toolbar-spacer" />
+        <span className="etc-count" role="status">{events.length} {events.length === 1 ? 'event' : 'events'}</span>
+        <button type="button" className="etc-action" aria-pressed={!expandDetails} onClick={() => setExpandDetails(value => !value)}>{expandDetails ? 'Collapse details' : 'Expand details'}</button>
+      </div>}
+      {mode !== 'minimized' && showLogViews && <div role="group" aria-label="Terminal log views" className="etc-diagnostics">
         {[['engine','Engine activity'],['backend','Backend logs'],['frontend','Frontend logs'],['network','Network logs'],['all','All logs']].map(([source,label])=><button key={source} type="button" aria-pressed={(showServerLogs?logSource:'engine')===source} onClick={()=>{if(source!=='engine'&&!showServerLogs)setCaptureStart(Date.now());setShowServerLogs(source!=='engine');setLogSource(source);setLogLevel('all');}} style={{border:`1px solid ${t.border}`,borderRadius:4,background:(showServerLogs?logSource:'engine')===source?`${k.blue}1f`:'none',color:t.text,padding:'4px 8px',cursor:'pointer'}}>{label}</button>)}
       </div>}
       {/* LOG AREA */}
-      {mode !== 'minimized' && showServerLogs && <div style={{display:'flex',gap:8,padding:'8px 14px',flexWrap:'wrap',color:t.text,fontSize:12}}>
+      {mode !== 'minimized' && showServerLogs && <div className="etc-diagnostics">
         <strong>Diagnostics</strong>
         <select aria-label="Log source" value={logSource} onChange={e=>setLogSource(e.target.value)}><option value="all">All sources</option><option value="engine">Engine</option><option value="network">Network / streams</option><option value="frontend">Frontend</option><option value="backend">Backend</option></select>
         <select aria-label="Log severity" value={logLevel} onChange={e=>setLogLevel(e.target.value)}>{['all','DEBUG','INFO','WARN','ERROR'].map(l=><option key={l} value={l}>{l==='all'?'All levels':l}</option>)}</select>
         <button type="button" onClick={exportLogs}>Download capture</button><span style={{color:t.dim}}>Bounded capture · backend uses its configured log level</span>
       </div>}
-      {mode !== 'minimized' && <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '8px 14px', fontSize: 12, lineHeight: 1.55, color: t.text, fontFamily: MONO }}>
-        {olderLogCount > 0 && <button type="button" onClick={() => setVisibleLogLimit(n => n + 120)}
-          style={{ border: `1px solid ${t.border}`, color: t.text, background: t.headerBg,
-            cursor: 'pointer', fontSize: 10, borderRadius: 4, padding: '4px 8px', marginBottom: 8 }}>
+      {mode !== 'minimized' && <div ref={scrollRef} className="etc-log-area" role="region" aria-label="Terminal event history">
+        {olderLogCount > 0 && <button className="etc-load-more" type="button" onClick={() => setVisibleLogLimit(n => n + 120)}>
           Show older logs ({olderLogCount} available)
         </button>}
         {events.length === 0 ? (
-          <div style={{ color: t.dim, fontFamily: MONO }}>{showServerLogs ? 'No diagnostics match these filters.' : 'Waiting for background scan…'}</div>
+          <div className="etc-empty">{showServerLogs ? 'No diagnostics match these filters.' : 'Waiting for background scan…'}</div>
         ) : (
-          displayedEvents.map((ev, i) =>
-            KIND_META[ev.kind]?.banner
-              ? <Banner key={`${ev.ts_ms}:${i}`} ev={ev} t={t} />
-              : <Line key={`${ev.ts_ms}:${i}`} ev={ev} t={t} />
-          )
+          <div className="etc-log-list" role="list" aria-label="Terminal events">
+            {displayedEvents.map((ev, i) => <EventRow key={`${ev.ts_ms}:${i}`} ev={ev} expandDetails={expandDetails} />)}
+          </div>
         )}
+      </div>}
+      {mode !== 'minimized' && <div className="etc-filterbar" aria-label="Terminal event filters">
+        <div className="etc-filter-group" role="group" aria-label="Event types">
+          <span className="etc-filter-title">Types:</span>
+          {([['all','All'],['activity','Activity'],['orders','Orders'],['issues','Issues']] as const).map(([value,label]) =>
+            <button key={value} type="button" className="etc-filter" aria-pressed={eventType===value}
+              onClick={() => setEventType(value)}>{label}</button>)}
+        </div>
+        <span className="etc-divider" aria-hidden="true" />
+        <div className="etc-filter-group" role="group" aria-label="Event sources">
+          <span className="etc-filter-title">Sources:</span>
+          {([['engine','Engine'],['all','All'],['backend','Backend'],['frontend','Frontend'],['network','Network']] as const).map(([value,label]) =>
+            <button key={value} type="button" className="etc-filter" aria-pressed={activeLogSource===value}
+              onClick={() => selectLogSource(value)}>{label}</button>)}
+        </div>
       </div>}
 
       {/* FOOTER */}
       <div
         onClick={() => setMode(mode === 'minimized' ? 'normal' : 'minimized')}
         title={mode === 'minimized' ? 'Expand terminal' : 'Minimize terminal'}
-        style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '5px 14px', background: t.headerBg, fontSize: 11, color: t.headDim, marginTop: 'auto', flexShrink: 0, cursor: 'pointer' }}>
+        className="etc-statusbar" style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '5px 14px', color: 'var(--etc-muted)', marginTop: 'auto', cursor: 'pointer', fontSize: 11 }}>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: t.headTxt }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot, boxShadow: scanning ? `0 0 5px ${k.green}` : 'none', flexShrink: 0 }} />
           TERMINAL
