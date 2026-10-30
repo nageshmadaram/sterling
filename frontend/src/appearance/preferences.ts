@@ -43,6 +43,15 @@ function startRetryTimer() {
  retry=setInterval(()=>{if(needsRestore)void retryPreferenceRestore();else void flushPreferences();},5000);
 }
 function snapshot(): Values { const values:Values={}; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i)!;if(isPreferenceKey(key))values[key]=localStorage.getItem(key);} return values; }
+/** Legacy UI-only cache was never in the preference-key allowlist. It must
+ * not carry the previous operator's view/session state into another login. */
+function clearLegacyAccountUiState() {
+ for(const key of ['sterling_ui_state','sterling_underlying','sterling_app_mode',
+  'sterling_engine_mode','sterling_v2_enabled','sterling.view',
+  'kite_connect_section','kite_connect_tab','kite_terminal_mode',
+  'kite_engine_pins','kite_detail_section_order','kite_detail_section_collapsed'])
+  originalRemove.call(localStorage,key);
+}
 function uiState() { const s=useStore.getState();return {selectedUnderlying:s.selectedUnderlying,tradingMode:s.tradingMode,routerMode:s.routerMode,theme:s.theme,appMode:s.appMode,engineMode:s.engineMode,sterlingV2:s.sterlingV2,zoomLevel:s.zoomLevel,density:s.density,autoFitDensity:s.autoFitDensity}; }
 function queue(key:string,value:string|null) { if(!owner||hydrating||!isPreferenceKey(key))return;pending[key]=value;originalSet.call(localStorage,outbox(owner),JSON.stringify(pending));usePreferenceSync.setState({state:'pending',error:''});clearTimeout(timer);timer=setTimeout(()=>void flushPreferences(),250); }
 function install() {
@@ -173,6 +182,7 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
   if(run!==generation)return;
   hydrating=true;
   try{
+   if(prior&&prior!==uid)clearLegacyAccountUiState();
    for(const key of Object.keys(snapshot()))originalRemove.call(localStorage,key);
    for(const [key,value] of Object.entries(result!.values))if(isPreferenceKey(key)&&value!==null)originalSet.call(localStorage,key,value);
    await hydrateStores();originalSet.call(localStorage,OWNER,uid);
@@ -194,6 +204,7 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
   // user's cache or an unowned browser's legacy settings.
   hydrating=true;
   try{
+   if(prior!==uid)clearLegacyAccountUiState();
    // A remote DB that has never initialized has no authoritative settings.
    // Preserve the verified owner's cache if the initialize write just failed.
    if((result?.initialized??false)||!cachedOwner){
