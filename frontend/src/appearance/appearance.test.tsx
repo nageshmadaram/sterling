@@ -18,11 +18,24 @@ describe('Appearance packages',()=>{
   expect(root.style.getPropertyValue('--k-blue-kite')).toBe('');
   expect(root.style.getPropertyValue('--k-kite-orange')).toBe('');
   expect(root.style.getPropertyValue('--k-kite-blue')).toBe('');
-  expect(root.style.getPropertyValue('--k-blue')).toBe(preset.accent);
-  // Explicit personalization still has precedence when the user requests it.
+  // The preset may color generic chrome, not Kite's visual identity.
+  expect(root.style.getPropertyValue('--brand')).toBe(preset.accent);
+  expect(root.style.getPropertyValue('--k-blue')).toBe('');
+  expect(root.style.getPropertyValue('--k-brand-fill')).toBe('');
+  // Deliberately chosen custom accents update both decoration and solid fills.
   applyAppearance({...DEFAULT_APPEARANCE,preset:'matrix',accent:'#123456'},'dark','kite');
-  expect(root.style.getPropertyValue('--k-brand')).toBe('#123456');
-  expect(root.style.getPropertyValue('--k-blue-kite')).toBe('#123456');
+  for (const token of ['--k-brand','--k-kite-orange','--k-blue','--k-blue-kite','--k-kite-blue']) {
+    expect(root.style.getPropertyValue(token), token).toBe('#123456');
+  }
+  const darkFill = root.style.getPropertyValue('--k-brand-fill');
+  expect(darkFill).toMatch(/^#[0-9a-f]{6}$/);
+  expect(darkFill).not.toBe('#123456');
+  for (const token of ['--k-kite-orange-fill','--k-blue-fill','--k-blue-kite-fill']) {
+    expect(root.style.getPropertyValue(token), token).toBe(darkFill);
+  }
+  applyAppearance({...DEFAULT_APPEARANCE,accent:'#ffffff'},'light','kite');
+  expect(root.style.getPropertyValue('--k-brand')).toBe('#ffffff');
+  expect(root.style.getPropertyValue('--k-brand-fill')).not.toBe('#ffffff');
   applyAppearance(DEFAULT_APPEARANCE,'light','kite');
   expect(root.style.getPropertyValue('--k-brand')).toBe('');
   expect(root.style.getPropertyValue('--k-blue-kite')).toBe('');
