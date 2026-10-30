@@ -1,4 +1,3 @@
-import {useStartupPending} from '../StartupCurtain';
 import React from 'react';
 import { useKitePositions, useKiteQuote } from '../../hooks/useKite';
 import { useEngineConfig, useEngineSignals } from '../../hooks/useSterlingKiteEngine';
@@ -67,11 +66,13 @@ function StartupBoundary({
 }: StartupBoundaryProps) {
   const visible = useInitialBusy(busy, minVisibleMs, maxVisibleMs);
 
-  useStartupPending(visible);
-  // Build the real surface behind the single application curtain. Panel-level
-  // skeleton replacements and staggered reveal animations caused repeated paint.
+  // An optional quote/watchlist/engine request must never make the entire
+  // authenticated workspace inert. Render a *local* skeleton briefly; then
+  // mount the real pane so it can render partial results or an API error.
   return <div aria-busy={visible} data-startup-surface={testId}
-    style={{position:'relative',height:'100%',minHeight,background:k.bg}}>{children}</div>;
+    style={{position:'relative',height:'100%',minHeight,background:k.bg}}>
+    {visible ? fallback : children}
+  </div>;
 }
 
 function WatchlistSkeleton() {
@@ -167,8 +168,11 @@ function TickerSkeleton({ count }: { count: number }) {
 }
 
 export function KiteStartupCoordinator({ statusLoading, hasStatus }: StartupCoordinatorProps) {
-  const visible = useInitialBusy(statusLoading && !hasStatus, 0, 2000);
-  useStartupPending(visible);
+  // Session validity is already enforced by LoginGate, WorkspaceRouter and
+  // broker-specific guards. A slow optional KITE status poll must not re-lock
+  // the shell or obscure an otherwise usable workspace.
+  void statusLoading;
+  void hasStatus;
   return null;
 }
 
