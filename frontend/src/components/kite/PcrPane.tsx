@@ -562,11 +562,11 @@ export function PcrPane() {
                                   {flow ? (
                                     <span
                                       className={`kp-heat-flow-tag kp-act ${ideaKind(flow.action)}`}
-                                      title={flow.why}
+                                      title={`${flow.action}: ${flow.why}`}
                                     >
-                                      {flow.action}
+                                      {flow.action === "Wait" ? "WAIT" : flow.action === "Buy CE" ? "CE" : "PE"}
                                     </span>
-                                  ) : null}
+                                  ) : <span className="kp-heat-flow-tag kp-heat-flow-tag--empty" aria-hidden="true" />}
                                 </span>
                                 {s?.live && <small className="kp-observation">{slotObservationLabel(s)}</small>}
                               </td>
