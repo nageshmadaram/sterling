@@ -93,7 +93,7 @@ function KiteTroubleshooter() {
   const [activeTab, setActiveTab] = useState<'gen_err' | 'not_enabled' | 'token_expired'>('gen_err');
 
   return (
-    <div style={{ marginTop: 12, marginBottom: 12, border: '1px solid #e2e4e8', borderRadius: 6, background: '#fafbfc', overflow: 'hidden' }}>
+    <div style={{ marginTop: 12, marginBottom: 12, border: '1px solid var(--k-border)', borderRadius: 6, background: 'var(--k-surface-2)', overflow: 'hidden' }}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -134,7 +134,7 @@ function KiteTroubleshooter() {
                 onClick={() => setActiveTab(tab.id)}
                 style={{
                   border: `1px solid ${activeTab === tab.id ? 'var(--k-brand)' : 'var(--k-border)'}`,
-                  background: activeTab === tab.id ? 'rgba(240,100,40,.08)' : 'var(--k-surface-2)',
+                  background: activeTab === tab.id ? 'color-mix(in srgb, var(--k-brand) 8%, transparent)' : 'var(--k-surface-2)',
                   color: activeTab === tab.id ? 'var(--k-brand)' : 'var(--k-ink-4)',
                   borderRadius: 4,
                   padding: '3px 8px',
@@ -1103,7 +1103,7 @@ function readInitialSection(): ConnectSection {
 }
 
 function StatusPill({ tone, children }: { tone: 'good' | 'warn' | 'quiet'; children: React.ReactNode }) {
-  const color = tone === 'good' ? 'var(--k-green-deep)' : tone === 'warn' ? '#b85c00' : 'var(--k-ink-5)';
+  const color = tone === 'good' ? 'var(--k-green-deep)' : tone === 'warn' ? 'var(--k-warn)' : 'var(--k-ink-5)';
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--k-ink-4)', padding: '3px 0', fontSize: 10.5, fontWeight: 650, whiteSpace: 'nowrap' }}>
       <span style={{ width: 6, height: 6, borderRadius: 3, background: color }} />{children}
@@ -1235,7 +1235,7 @@ export function ConnectPane() {
               <React.Fragment key={item.id}>
                 {startsGroup && (
                   <div className="kite-rail-group" style={{
-                    padding: '10px 11px 4px', color: '#a0a0a0', fontSize: 9,
+                    padding: '10px 11px 4px', color: 'var(--k-ink-5)', fontSize: 9,
                     fontWeight: 750, letterSpacing: .8, textTransform: 'uppercase',
                   }}>
                     {item.group}
@@ -1251,7 +1251,7 @@ export function ConnectPane() {
                     width: 28, height: 28, borderRadius: 7, flexShrink: 0,
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     background: selected ? 'var(--k-tint-warm-2)' : 'var(--k-surface-6)',
-                    color: selected ? 'var(--k-brand)' : '#8a8a8a',
+                    color: selected ? 'var(--k-brand)' : 'var(--k-ink-5)',
                   }}>
                     {SECTION_ICONS[item.id]}
                   </span>
