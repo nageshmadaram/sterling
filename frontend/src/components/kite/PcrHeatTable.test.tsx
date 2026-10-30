@@ -112,7 +112,7 @@ it('keeps the empty-selection state explicit rather than rendering phantom colum
   savePrefs({...DEFAULT_PREFS, indices: [], sections:{...DEFAULT_PREFS.sections,heat:true}});
   vi.mocked(fetchPcrDesk).mockResolvedValue({
     asOf:'2026-10-30T15:30:00+05:30', source:'snapshot', marketOpen:false,
-    series: normalizePcrPayload({series:{}})!.series,
+    series: normalizePcrPayload({series:{},marketOpen:false})!.series,
   });
   render(<PcrPane />);
   const region = await screen.findByRole('region', {name:'PCR time grid'});
