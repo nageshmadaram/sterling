@@ -17,6 +17,7 @@ import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
 import { MobileExperienceMenu } from '../components/kite/MobileExperienceMenu';
+import { ThemeToggle } from '../components/kite/ThemeToggle';
 import { useMobileExperience } from '../store/useMobileExperience';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useMediaBackBoundary } from '../hooks/useRadioBackBoundary';
@@ -369,6 +370,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
 
 
 
+            {/* Desktop KITE appearance selector. Mobile uses the Account menu. */}
+            <div className="kite-desktop-theme-picker"><ThemeToggle size={32} /></div>
             {/* More options (three dots) */}
             <button onClick={() => setShowSettings(true)} title="More options" style={{
               background: 'none', border: '1px solid var(--t-border)', cursor: 'pointer',
