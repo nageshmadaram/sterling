@@ -948,7 +948,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             <ReplayFooterChip />
           </div>
 
-          <div aria-label="Workspace and engine status" style={{ flex: '0 1 auto', maxWidth: mobile ? '42%' : '50%', minWidth: 0, overflow: 'hidden', marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--k-ink-5)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+          <div aria-label="Workspace and engine status" style={{ flex: '0 1 auto', maxWidth: mobile ? '42%' : '50%', minWidth: 0, overflow: 'visible', marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--k-ink-5)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
             {(
               <div ref={menuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: 2 }}>
                 <button type="button" className="kw-dock-chip" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} title="Open workspace layouts">
@@ -984,6 +984,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 )}
               </div>
             )}
+            <div style={{ minWidth: 0, flex: '0 1 auto', display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
             {liveCount > 0 && <><span title={`${liveCount} active setup${liveCount === 1 ? '' : 's'}; confirmed holdings appear in Positions`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 650, color: k.green }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: k.green }} />{liveCount} setups</span><span style={{ width: 1, height: 14, background: 'var(--k-border)' }} /></>}
             <span className={scanning ? 'kl-scan-dot' : undefined} style={{ width: 6, height: 6, borderRadius: '50%', background: scanning ? k.orange : marketClosed ? 'var(--k-faint-2)' : autoScan ? k.orange : 'var(--k-faint-2)' }} aria-hidden="true" />
             <span className={scanning ? 'kl-scan-text' : undefined}
@@ -1001,6 +1002,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             {!scanning && marketClosed && <span style={{ opacity: .7 }}>· Market closed</span>}
 
             <KiteFooterPnl onOpenPositions={() => onNavClick('positions')} />
+            </div>
           </div>
         </footer>
       </div>
