@@ -40,6 +40,33 @@ describe('Appearance packages',()=>{
   expect(root.style.getPropertyValue('--k-brand')).toBe('');
   expect(root.style.getPropertyValue('--k-blue-kite')).toBe('');
  });
+ it('keeps inverse text legible for extreme user-chosen custom accents',()=>{
+  const luminance=(hex:string)=>{
+    const [r,g,b]=hex.slice(1).match(/.{2}/g)!.map(x=>{
+      const v=parseInt(x,16)/255;
+      return v<=0.04045?v/12.92:((v+.055)/1.055)**2.4;
+    });
+    return r*.2126+g*.7152+b*.0722;
+  };
+  const contrast=(a:string,b:string)=>{
+    const l=luminance(a),r=luminance(b);
+    return (Math.max(l,r)+.05)/(Math.min(l,r)+.05);
+  };
+  for(const [base,accent,foreground] of [
+    ['light','#ffffff','#ffffff'],
+    ['light','#387ed1','#ffffff'],
+    ['dark','#000000','#0f1115'],
+    ['grey','#123456','#0f1115'],
+  ] as const){
+    applyAppearance({...DEFAULT_APPEARANCE,accent},base,'kite');
+    const root=document.documentElement;
+    const fill=root.style.getPropertyValue('--k-brand-fill');
+    expect(contrast(fill,foreground),base+'/'+accent).toBeGreaterThanOrEqual(4.5);
+    expect(root.style.getPropertyValue('--k-blue-kite-fill')).toBe(fill);
+    expect(root.style.getPropertyValue('--k-kite-orange-fill')).toBe(fill);
+  }
+  applyAppearance(DEFAULT_APPEARANCE,'light','kite');
+ });
  it('preview does not apply; Apply persists',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByRole('button',{name:'Preview Matrix'}));expect(screen.getByRole('dialog',{name:'Matrix preview'})).toBeInTheDocument();expect(useAppearance.getState().settings.preset).toBe('');fireEvent.click(screen.getByRole('button',{name:'Cancel'}));fireEvent.click(screen.getByRole('button',{name:'Apply Matrix'}));expect(useStore.getState().theme).toBe('dark');expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).preset).toBe('matrix');});
  it('searches families and saves favourites',()=>{render(<AppearanceSettings/>);fireEvent.change(screen.getByRole('textbox',{name:'Search themes'}),{target:{value:'Ubuntu'}});expect(screen.queryByRole('button',{name:'Apply Matrix'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Favourite Aubergine'}));expect(useAppearance.getState().settings.favorites).toEqual(['aubergine']);});
  it('imports a valid package and restores defaults',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByText('Save, share & restore appearance'));fireEvent.change(screen.getByRole('textbox',{name:'Appearance package'}),{target:{value:JSON.stringify({...DEFAULT_APPEARANCE,preset:'matrix',base:'dark',motion:'off'})}});fireEvent.click(screen.getByRole('button',{name:'Import package'}));expect(useAppearance.getState().settings.motion).toBe('off');fireEvent.click(screen.getByRole('button',{name:'Restore defaults'}));expect(useStore.getState().theme).toBe('light');expect(useAppearance.getState().settings.preset).toBe('');});
