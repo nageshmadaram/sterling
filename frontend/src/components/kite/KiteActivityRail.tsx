@@ -86,6 +86,7 @@ export function KiteActivityRail({
               key={item.id}
               type="button"
               data-testid={`rail-${item.id}`}
+              aria-current={active ? 'page' : undefined}
               onClick={() => onNavClick(item.id)}
               title={item.label}
               aria-label={item.label}

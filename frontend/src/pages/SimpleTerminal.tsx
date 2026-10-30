@@ -325,6 +325,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
               {primary.map((item) => (
                 <button
                   key={item.id}
+                  type="button"
+                  aria-current={kiteNav === item.id ? 'page' : undefined}
                   onClick={() => handleKiteNav(item.id)}
                   style={{
                     background: 'none', border: 'none', cursor: 'pointer',

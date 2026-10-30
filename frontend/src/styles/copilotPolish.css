@@ -1,0 +1,227 @@
+/*
+ * Copilot-inspired Sterling visual refinement.
+ *
+ * Visual-only: no order, broker, strategy, media playback or workspace state
+ * changes. Keep data-dense rows intact; improve the surrounding controls,
+ * separators, selection affordances and focus states.
+ *
+ * Tokens deliberately follow the current theme and appearance preset.
+ */
+.workspace-shell {
+  --polish-canvas: #f6f7f9;
+  --polish-panel: var(--k-bg);
+  --polish-line: #e2e5e9;
+  --polish-soft: #f0f2f5;
+  --polish-hover: #e9edf2;
+  --polish-shadow: 0 1px 3px #1720330b;
+  --polish-radius: 10px;
+}
+:root[data-theme="dark"] .workspace-shell,
+:root[data-theme="grey"] .workspace-shell {
+  --polish-canvas: #11151c;
+  --polish-panel: var(--k-bg);
+  --polish-line: #343b46;
+  --polish-soft: #222833;
+  --polish-hover: #2a3240;
+  --polish-shadow: 0 1px 3px #0003;
+}
+:root[data-workspace="kite"][data-appearance="gpt"] .workspace-shell {
+  --polish-canvas: var(--bg);
+  --polish-panel: var(--k-bg);
+  --polish-line: var(--k-border);
+  --polish-soft: var(--k-surface-2);
+  --polish-hover: var(--k-surface-hover);
+  --polish-radius: var(--appearance-radius, 10px);
+}
+
+/* Consistent shell/navigation in KITE, TV, Radio, and the launcher. */
+.workspace-shell .workspace-header,
+.workspace-shell .sterling-header {
+  border-bottom: 1px solid var(--polish-line) !important;
+  box-shadow: none !important;
+}
+.workspace-shell .workspace-header nav button,
+.workspace-shell .sterling-header .unified-view-toggle {
+  border-radius: 8px !important;
+}
+.workspace-shell :is(.workspace-header nav button, .unified-view-toggle)[aria-current="page"] {
+  background: var(--polish-soft) !important;
+  color: var(--k-text) !important;
+  font-weight: 650;
+}
+.workspace-shell :is(.workspace-header nav button, .unified-view-toggle):not([aria-current="page"]):hover {
+  background: var(--polish-hover) !important;
+}
+.workspace-shell .workspace-media-toolbar {
+  background: var(--polish-panel);
+  border-bottom-color: var(--polish-line);
+}
+.workspace-shell :is(.workspace-card, .chooser-option, .chooser-management, .workspace-state, .workspace-dialog) {
+  border-color: var(--polish-line);
+  border-radius: var(--polish-radius);
+  box-shadow: var(--polish-shadow);
+}
+.workspace-shell :is(.workspace-card, .chooser-option):hover {
+  border-color: var(--k-brand);
+}
+.workspace-shell :is(.workspace-card, .chooser-option):focus-visible {
+  outline: 2px solid var(--k-brand);
+  outline-offset: 3px;
+}
+
+/* Main KITE host: neutral canvas and clearly bounded independent docks. */
+.workspace-shell.is-kite .term-root,
+.workspace-shell.is-kite .sterling-workspace-shell {
+  background: var(--polish-canvas) !important;
+}
+.workspace-shell.is-kite .kw-pane {
+  border: 1px solid var(--polish-line) !important;
+  border-radius: var(--polish-radius) !important;
+  background: var(--polish-panel) !important;
+  box-shadow: var(--polish-shadow) !important;
+  isolation: isolate;
+}
+.workspace-shell.is-kite .kw-pane > div:first-child {
+  background: var(--polish-soft) !important;
+  border-bottom: 1px solid var(--polish-line) !important;
+  padding-inline: 10px !important;
+  min-height: 32px;
+}
+.workspace-shell.is-kite .kw-pane-control {
+  border-radius: 7px;
+  color: var(--k-ink-4);
+}
+.workspace-shell.is-kite .kw-pane-control:hover,
+.workspace-shell.is-kite .kw-pane-control:focus-visible,
+.workspace-shell.is-kite .kw-pane-control[aria-pressed="true"] {
+  background: var(--polish-hover) !important;
+  color: var(--k-text) !important;
+}
+.workspace-shell.is-kite .kw-dock-chip {
+  border: 1px solid var(--polish-line);
+  border-radius: 8px;
+  background: var(--polish-panel);
+  box-shadow: none;
+}
+.workspace-shell.is-kite .kw-menu-button {
+  border-radius: 8px;
+  min-height: 36px;
+}
+.workspace-shell.is-kite .kw-menu-button:hover,
+.workspace-shell.is-kite .kw-menu-button[aria-current="page"] {
+  background: var(--polish-hover);
+  border-color: var(--polish-line);
+}
+
+/* Desktop primary tabs: clearly-selected quiet pills, rather than color alone. */
+.workspace-shell.is-kite .kite-topnav {
+  gap: 3px !important;
+  padding: 3px 0;
+}
+.workspace-shell.is-kite .kite-topnav > button {
+  border: 1px solid transparent !important;
+  border-radius: 8px !important;
+  height: 32px !important;
+  padding: 0 11px !important;
+  color: var(--k-ink-4);
+  font-weight: 550;
+}
+.workspace-shell.is-kite .kite-topnav > button:hover {
+  background: var(--polish-hover) !important;
+}
+.workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  background: var(--polish-soft) !important;
+  border-color: var(--polish-line) !important;
+  color: var(--k-text) !important;
+  font-weight: 700 !important;
+}
+.workspace-shell.is-kite .sterling-desktop-tools [role="menu"] {
+  border-color: var(--polish-line) !important;
+  border-radius: 12px !important;
+  padding: 6px !important;
+  box-shadow: 0 12px 28px #0002 !important;
+}
+.workspace-shell.is-kite .sterling-desktop-tools [role="menuitem"] {
+  border-radius: 7px !important;
+}
+.workspace-shell.is-kite .sterling-desktop-tools [role="menuitem"]:hover,
+.workspace-shell.is-kite .sterling-desktop-tools [role="menuitem"][aria-current="page"] {
+  background: var(--polish-soft) !important;
+}
+
+/* Icon rail uses existing consistent stroked SVGs; selection is visible. */
+.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] {
+  background: var(--polish-panel) !important;
+  border-right: 1px solid var(--polish-line) !important;
+}
+.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] button {
+  border-radius: 9px !important;
+  box-shadow: none !important;
+}
+.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] button[data-testid^="rail-"][aria-current="page"] {
+  background: var(--polish-soft) !important;
+  color: var(--k-text) !important;
+}
+.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] button[data-testid^="rail-"]:hover {
+  background: var(--polish-hover) !important;
+}
+
+/* Interactive tabs and forms, without altering signal execution semantics. */
+.workspace-shell.is-kite .more-tabs {
+  gap: 3px;
+  padding: 4px 8px;
+  background: var(--polish-panel) !important;
+  border-bottom: 1px solid var(--polish-line) !important;
+  overflow-x: auto;
+}
+.workspace-shell.is-kite .more-tabs > button {
+  border-radius: 7px !important;
+  margin-bottom: 0 !important;
+  min-height: 32px;
+  white-space: nowrap;
+}
+.workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
+  background: var(--polish-soft) !important;
+  box-shadow: inset 0 -2px var(--k-brand);
+}
+.workspace-shell.is-kite .mobile-pane-tabs [role="tab"][aria-selected="true"] {
+  color: var(--k-brand);
+  background: var(--polish-soft);
+}
+.workspace-shell.is-kite :is(.settings-page-header, .signal-pane-header) {
+  border-bottom: 1px solid var(--polish-line);
+}
+.workspace-shell.is-kite :is(.kite-settings-layout > nav button, .kw-menu-button)[aria-current="page"] {
+  background: var(--polish-soft) !important;
+  font-weight: 650;
+}
+.workspace-shell :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
+  border-color: var(--k-brand) !important;
+  outline: 2px solid var(--k-brand) !important;
+  outline-offset: 2px !important;
+}
+.workspace-shell :is(button, a, summary, [role="tab"], [role="menuitem"]):focus-visible {
+  outline: 2px solid var(--k-brand) !important;
+  outline-offset: 2px !important;
+}
+
+/* Preserve dense trading rows; allocate space to workspace controls, not large cards. */
+@media (max-width: 900px) {
+  .workspace-shell.is-kite .kw-pane { border-radius: 0 !important; box-shadow: none !important; }
+  .workspace-shell.is-kite .kw-pane > div:first-child { min-height: 34px; }
+  .workspace-shell.is-kite .kite-topnav { max-width: 100%; }
+  .workspace-shell.is-kite .mobile-pane-tabs [role="tab"] { min-width: 0; }
+  .workspace-shell :is(.workspace-card, .chooser-option) { border-radius: 10px; }
+}
+@media (pointer: coarse) {
+  .workspace-shell.is-kite :is(.kw-pane-control, .kw-menu-button, .mobile-pane-tabs [role="tab"]) {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell :is(.kw-pane, .workspace-card, .chooser-option) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
