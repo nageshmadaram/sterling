@@ -257,6 +257,46 @@ describe('EngineTerminal workspace synchronization', () => {
     fireEvent.click(screen.getByRole('button',{name:'Toggle diagnostics'}));
     expect(screen.queryByText('Diagnostics')).toBeNull();
   });
+  it('renders source badges, millisecond timestamps, and event type filters', () => {
+    mockTerminalActivity = {
+      scanning: false,
+      events: [
+        { ts_ms: 1700000000123, kind: 'info', message: 'Scanning current market' },
+        { ts_ms: 1700000001124, kind: 'order_placed', message: 'Order event fixture' },
+        { ts_ms: 1700000002125, kind: 'error', message: 'Error event fixture' },
+      ],
+    };
+    render(<EngineTerminal />);
+    const list = screen.getByRole('list', {name:'Terminal events'});
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(list.querySelector('.etc-time')?.textContent).toMatch(/\\.123$/);
+    expect(within(list).getAllByText('Engine')).toHaveLength(3);
+    const types = screen.getByRole('group', {name:'Event types'});
+    fireEvent.click(within(types).getByRole('button', {name:'Orders'}));
+    expect(screen.getByText('Order event fixture')).toBeInTheDocument();
+    expect(screen.queryByText('Scanning current market')).toBeNull();
+    fireEvent.click(within(types).getByRole('button', {name:'Issues'}));
+    expect(screen.getByText('Error event fixture')).toBeInTheDocument();
+    expect(screen.queryByText('Order event fixture')).toBeNull();
+    fireEvent.click(within(types).getByRole('button', {name:'All'}));
+    fireEvent.click(screen.getByRole('button', {name:'Dismiss all'}));
+    expect(screen.queryByText('Order event fixture')).toBeNull();
+  });
+
+  it('expands and collapses multiline event detail without mutating source events', () => {
+    mockTerminalActivity = {scanning: false,events:[
+      {ts_ms:1700000000123,kind:'info',message:'Startup event\\nBuild step one\\nBuild step two'},
+    ]};
+    render(<EngineTerminal />);
+    const detail = screen.getByText('2 additional lines').closest('details');
+    expect(detail).toHaveAttribute('open');
+    fireEvent.click(screen.getByRole('button',{name:'Collapse details'}));
+    expect(screen.getByText('2 additional lines').closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByRole('button',{name:'Expand details'}));
+    expect(screen.getByText('2 additional lines').closest('details')).toHaveAttribute('open');
+    expect(mockTerminalActivity.events[0].message).toBe('Startup event\\nBuild step one\\nBuild step two');
+  });
+
   it('re-reads normal mode after a minimized terminal is restored while unmounted', () => {
     const first = render(<EngineTerminal />);
     fireEvent.click(screen.getByTitle('Minimize terminal'));
