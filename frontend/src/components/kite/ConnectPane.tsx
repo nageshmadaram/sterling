@@ -1235,7 +1235,7 @@ export function ConnectPane() {
               <React.Fragment key={item.id}>
                 {startsGroup && (
                   <div className="kite-rail-group" style={{
-                    padding: '10px 11px 4px', color: '#a0a0a0', fontSize: 9,
+                    padding: '10px 11px 4px', color: 'var(--k-ink-4)', fontSize: 9,
                     fontWeight: 750, letterSpacing: .8, textTransform: 'uppercase',
                   }}>
                     {item.group}
@@ -1243,15 +1243,15 @@ export function ConnectPane() {
                 )}
                 <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => select(item.id)} style={{
                   width: '100%', minHeight: 46, border: 'none', borderLeft: `3px solid ${selected ? 'var(--k-brand)' : 'transparent'}`,
-                  borderRadius: 7, background: selected ? 'var(--k-surface-warm)' : 'transparent',
+                  borderRadius: 7, background: selected ? 'var(--st-ui-selected, var(--k-surface-2))' : 'transparent',
                   display: 'flex', alignItems: 'center', gap: 10,
                   padding: '7px 10px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', marginBottom: 1,
                 }}>
                   <span aria-hidden style={{
                     width: 28, height: 28, borderRadius: 7, flexShrink: 0,
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    background: selected ? 'var(--k-tint-warm-2)' : 'var(--k-surface-6)',
-                    color: selected ? 'var(--k-brand)' : '#8a8a8a',
+                    background: selected ? 'var(--k-surface-2)' : 'var(--k-surface-6)',
+                    color: selected ? 'var(--k-brand)' : 'var(--k-ink-4)',
                   }}>
                     {SECTION_ICONS[item.id]}
                   </span>
