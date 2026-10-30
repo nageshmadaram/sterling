@@ -6,6 +6,10 @@ import instrumentPane from '../../components/kite/InstrumentPane.tsx?raw';
 import watchlist from '../../components/kite/SterlingWatchList.tsx?raw';
 import orders from '../../components/kite/OrdersPane.tsx?raw';
 import globalsCss from '../globals.css?raw';
+import polishCss from '../copilotPolish.css?raw';
+import terminalSource from '../../pages/SimpleTerminal.tsx?raw';
+import pcrSource from '../../components/kite/pcrCss.ts?raw';
+import { EUROPE_TOKENS } from '../europeTheme';
 
 const token = (name: string) => THEME_TOKENS.find(([key]) => key === name)!;
 const luminance = (hex: string) => {
@@ -49,5 +53,35 @@ describe('Kite palette identity and semantic consistency', () => {
     expect(watchlist).toContain("background: 'var(--k-blue-kite-fill)'");
     expect(instrumentPane).toContain("background: 'var(--k-blue-kite-fill)'");
     expect(orders).toContain("primaryBtn: { background: 'var(--k-blue-kite-fill)'");
+  });
+});
+
+
+describe('Kite-wide interactive colour contract', () => {
+  it('uses a blue action fill very close to original Kite blue while passing white-text contrast', () => {
+    expect(token('blue-kite').slice(1)).toEqual(['#387ed1', '#5b9ee8']);
+    expect(token('blue-kite-fill').slice(1)).toEqual(['#3578c6', '#5b9ee8']);
+    expect(token('kite-blue-fill').slice(1)).toEqual(['#3578c6', '#5b9ee8']);
+    expect(contrast('#3578c6', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(EUROPE_TOKENS['accent-primary']).toBe('#3578c6');
+    expect(contrast(EUROPE_TOKENS['accent-primary'], '#ffffff')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('rebinds legacy blue and gradient aliases inside Kite only', () => {
+    expect(polishCss).toContain('.workspace-shell.is-kite {\n  --k-blue: var(--k-blue-kite);');
+    expect(polishCss).toContain('--k-blue-fill: var(--k-blue-kite-fill);');
+    expect(polishCss).toContain('--brand-1: var(--k-kite-orange);');
+    expect(polishCss).toContain('--brand-2: var(--k-blue-kite);');
+    expect(polishCss).toContain('--brand-3: var(--k-green);');
+    expect(polishCss).not.toContain('.workspace-shell.is-tv {\n  --k-blue');
+  });
+
+  it('shows bright orange on selected Dashboard, PCR, More, and secondary tabs', () => {
+    expect(terminalSource).toContain("color: kiteNav === item.id ? 'var(--k-brand)'");
+    expect(terminalSource).toContain("borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)'");
+    expect(polishCss).toContain('border-bottom: 2px solid var(--k-brand) !important;');
+    expect(polishCss).not.toContain('color: var(--k-brand-fill) !important;');
+    expect(pcrSource).toContain('.kp-tabs button[data-on="true"]{background:transparent;color:var(--k-brand);');
+    expect(pcrSource).not.toContain('color:var(--k-brand-fill)');
   });
 });
