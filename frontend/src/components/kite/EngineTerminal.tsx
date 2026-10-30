@@ -114,10 +114,22 @@ function eventSource(ev: ActivityEvent): 'engine' | 'backend' | 'frontend' | 'ne
   return 'engine';
 }
 type EventCategory = 'activity' | 'orders' | 'issues';
-function eventCategory(ev: ActivityEvent): EventCategory {
-  if (/^(order_|api_(entry|filled|exit|stop|order_failed|blocked|adopted))/.test(ev.kind)) return 'orders';
+function isOrderEvent(ev: ActivityEvent): boolean {
+  return /^(order_|api_(entry|filled|exit|stop|order_failed|blocked|adopted))/.test(ev.kind);
+}
+function isIssueEvent(ev: ActivityEvent): boolean {
   const level = KIND_META[ev.kind]?.level;
-  return level === 'WARN' || level === 'ERROR' ? 'issues' : 'activity';
+  return level === 'WARN' || level === 'ERROR';
+}
+function eventCategory(ev: ActivityEvent): EventCategory {
+  if (isIssueEvent(ev)) return 'issues';
+  return isOrderEvent(ev) ? 'orders' : 'activity';
+}
+function matchesEventType(ev: ActivityEvent, type: 'all' | EventCategory): boolean {
+  if (type === 'all') return true;
+  if (type === 'orders') return isOrderEvent(ev);
+  if (type === 'issues') return isIssueEvent(ev);
+  return !isOrderEvent(ev) && !isIssueEvent(ev);
 }
 function eventTime(ms: number): string {
   return `${hhmmss(ms)}.${new Date(ms).getMilliseconds().toString().padStart(3, '0')}`;
@@ -246,7 +258,7 @@ export function EngineTerminal() {
   const events = [...(data?.events ?? []), ...diagnosticEvents]
     .filter(ev => !showServerLogs || logSource === 'all' || sourceOf(ev) === logSource)
     .filter(ev => !showServerLogs || logLevel === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === logLevel)
-    .filter(ev => eventType === 'all' || eventCategory(ev) === eventType)
+    .filter(ev => matchesEventType(ev, eventType))
     .filter(ev => ev.ts_ms > clearedBefore)
     .sort((a, b) => a.ts_ms - b.ts_ms);
   const olderLogCount = Math.max(0, events.length - visibleLogLimit);
