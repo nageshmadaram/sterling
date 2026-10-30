@@ -39,11 +39,13 @@ describe('Europe theme isolation and semantic tokens', () => {
   });
 
   it.each(['tv', 'radio', 'administration', 'home'])('never applies Europe outside KITE (%s)', workspace => {
-    applyAppearance({ ...DEFAULT_APPEARANCE, preset: 'europe' }, 'light', workspace);
+    applyAppearance({ ...DEFAULT_APPEARANCE, preset: 'europe', accent: '#123456', motion: 'expressive', background: 'glow' }, 'light', workspace);
     expect(root().dataset.workspace).toBe(workspace);
     expect(root().dataset.appearance).toBe('default');
     expect(root().style.getPropertyValue('--k-bg')).toBe('');
     expect(root().style.getPropertyValue('--k-brand')).toBe('');
+    expect(root().dataset.appearanceMotion).toBe('system');
+    expect(root().dataset.appearanceBackground).toBe('plain');
   });
 
   it('uses the semantic stylesheet rather than unscoped inline overrides in KITE', () => {
