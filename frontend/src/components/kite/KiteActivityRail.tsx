@@ -96,7 +96,7 @@ export function KiteActivityRail({
                 borderRadius: 8,
                 border: 0,
                 background: active ? 'rgba(240, 100, 40, 0.18)' : 'transparent',
-                color: active ? 'var(--k-brand)' : 'var(--k-ink-5, #94a3b8)',
+                color: active ? 'var(--k-brand-fill)' : 'var(--k-ink-5, #94a3b8)',
                 fontSize: 16,
                 cursor: 'pointer',
                 display: 'flex',
