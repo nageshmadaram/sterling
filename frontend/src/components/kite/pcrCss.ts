@@ -32,7 +32,8 @@ export const PCR_CSS = `
 .kite-pcr .kp-stack{display:flex;flex-direction:column;gap:10px}
 .kite-pcr .kp-sheet{overflow:auto;border:1px solid var(--k-border);border-radius:4px;background:var(--k-surface)}
 .kite-pcr .kp-sheet:not(.kp-sheet-heat):not(.kp-sheet-tape){overflow:visible}
-.kite-pcr .kp-sheet-heat,.kite-pcr .kp-sheet-tape{max-height:none;overflow:visible !important;border-radius:0;background:var(--k-surface)}
+.kite-pcr .kp-sheet-heat{max-height:none;overflow:auto !important;border-radius:8px;background:var(--k-surface);overscroll-behavior-inline:contain}
+.kite-pcr .kp-sheet-tape{max-height:none;overflow:visible !important;border-radius:0;background:var(--k-surface)}
 .kite-pcr table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed}
 .kite-pcr thead th{position:sticky;top:0;z-index:2;background:var(--k-surface);color:var(--k-dim);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px;text-align:center;border-bottom:1px solid var(--k-border);white-space:nowrap}
 .kite-pcr thead th:first-child{text-align:left;cursor:default;position:sticky;left:0;z-index:3}
@@ -74,7 +75,14 @@ export const PCR_CSS = `
 .kite-pcr .kp-spot{display:flex;justify-content:flex-end;align-items:baseline;gap:8px;font-size:${ROW_METRICS.cellFontSize}px}
 .kite-pcr .kp-spot .ltp{min-width:8.5ch;text-align:right}
 .kite-pcr .kp-chg{min-width:5.2ch;text-align:right;font-size:${ROW_METRICS.cellFontSize}px}
-.kite-pcr .kp-sheet-heat col.c-time{width:72px}
+.kite-pcr .kp-sheet-heat col.c-time{width:76px}
+.kite-pcr .kp-sheet-heat[data-columns="2"] .kp-heat-table{min-width:420px}
+.kite-pcr .kp-sheet-heat[data-columns="3"] .kp-heat-table{min-width:540px}
+.kite-pcr .kp-sheet-heat[data-columns="4"] .kp-heat-table{min-width:660px}
+.kite-pcr .kp-sheet-heat[data-columns="5"] .kp-heat-table{min-width:780px}
+.kite-pcr .kp-heat-table thead th{background:var(--k-surface);font-size:11px;font-weight:650;letter-spacing:.02em;text-transform:uppercase;border-bottom:1px solid var(--k-border);padding:11px 12px;color:var(--k-dim)}
+.kite-pcr .kp-heat-table thead th:not(:first-child){text-align:left}
+.kite-pcr .kp-heat-table thead th[data-on="true"]{color:var(--k-orange)}
 .kite-pcr .kp-sheet-heat.one{width:fit-content;max-width:100%}
 .kite-pcr .kp-sheet-heat.one table{width:auto}
 .kite-pcr .kp-sheet-heat.one col:not(.c-time){width:108px}
@@ -98,18 +106,27 @@ export const PCR_CSS = `
 .kite-pcr .kp-tape-why{font-size:11px;color:var(--k-dim);line-height:1.3}
 .kite-pcr .kp-tape-cell-quiet{display:flex;align-items:center;gap:6px;color:var(--k-dim);font-size:11px}
 .kite-pcr .kp-tape-td-empty{text-align:center;color:var(--k-dim)}
-.kite-pcr .kp-heat-row td{padding:0;text-align:center;border-bottom:0}
+.kite-pcr .kp-heat-row td{padding:5px 12px;text-align:left;border-bottom:1px solid var(--k-border);background:var(--k-surface);vertical-align:middle}
+.kite-pcr .kp-heat-row th{padding:8px 12px;border-bottom:1px solid var(--k-border);font-size:11px;font-weight:550;background:var(--k-surface)}
+.kite-pcr .kp-heat-row:hover td,.kite-pcr .kp-heat-row:hover th{background:var(--k-surface-hover)}
+.kite-pcr .kp-heat-row[data-live="true"] td,.kite-pcr .kp-heat-row[data-live="true"] th{box-shadow:inset 0 0 0 1px var(--k-border)}
 .kite-pcr .kp-heat-row th{padding:4px 10px;font-variant-numeric:tabular-nums;border-bottom:0}
-.kite-pcr .kp-heat{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:100%;font-size:12px;font-weight:500;padding:5px 4px;border-radius:0;min-height:26px;box-sizing:border-box}
-.kite-pcr .kp-heat-flow-tag{display:inline-block;padding:0 3px;font-size:9.5px;font-weight:600;letter-spacing:.02em;border-radius:2px;border:1px solid currentColor;line-height:1.2;white-space:nowrap}
+.kite-pcr .kp-heat{display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:5px 8px;min-width:0;width:100%;font-size:12px;font-weight:500;padding:4px 6px 4px 10px;border-radius:0;min-height:28px;box-sizing:border-box;background:transparent;color:var(--k-text);position:relative}
+.kite-pcr .kp-heat::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:var(--kp-heat-mark,0px);border-radius:3px;background:var(--kp-heat-accent,transparent)}
+.kite-pcr .kp-heat-val{min-width:4ch;text-align:right;font-size:12px;font-weight:650;line-height:1.45;color:var(--k-text);font-variant-numeric:tabular-nums}
+.kite-pcr .kp-heat-flow-tag{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;font-size:10px;font-weight:600;letter-spacing:0;border-radius:999px;border:1px solid transparent;line-height:1.35;white-space:nowrap;background:var(--k-surface-hover)}
+.kite-pcr .kp-heat-flow-tag.ce{color:var(--k-green);background:color-mix(in srgb,var(--k-green) 11%,var(--k-surface))}
+.kite-pcr .kp-heat-flow-tag.pe{color:var(--k-red);background:color-mix(in srgb,var(--k-red) 10%,var(--k-surface))}
+.kite-pcr .kp-heat-flow-tag.wait{color:var(--k-dim);border-color:var(--k-border);background:var(--k-surface-hover)}
 .kite-pcr .kp-delta{display:block;text-align:right;padding:5px 6px;font-size:12px;color:var(--k-dim)}
-.kite-pcr .kp-band-extreme-positive{background:#1b5e4a;color:#f4f4f5}
-.kite-pcr .kp-band-highly-positive{background:#2e7a64;color:#f4f4f5}
-.kite-pcr .kp-band-positive{background:#b7d9cf;color:#12332c}
-.kite-pcr .kp-band-negative{background:#e4c4c4;color:#3a1818}
-.kite-pcr .kp-band-highly-negative{background:#c97a7a;color:#1a0c0c}
-.kite-pcr .kp-band-extreme-negative{background:#a33a3a;color:#f4f4f5}
-.kite-pcr .kp-band-empty{background:transparent;color:var(--k-text)}
+/* Preserve the PCR band identity without painting entire rows green/red. */
+.kite-pcr .kp-band-extreme-positive{--kp-heat-accent:var(--k-green);--kp-heat-mark:5px}
+.kite-pcr .kp-band-highly-positive{--kp-heat-accent:var(--k-green);--kp-heat-mark:4px}
+.kite-pcr .kp-band-positive{--kp-heat-accent:var(--k-green);--kp-heat-mark:3px}
+.kite-pcr .kp-band-negative{--kp-heat-accent:var(--k-red);--kp-heat-mark:3px}
+.kite-pcr .kp-band-highly-negative{--kp-heat-accent:var(--k-red);--kp-heat-mark:4px}
+.kite-pcr .kp-band-extreme-negative{--kp-heat-accent:var(--k-red);--kp-heat-mark:5px}
+.kite-pcr .kp-band-empty{--kp-heat-accent:transparent;--kp-heat-mark:0px}
 .kite-pcr .kp-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:16px;clear:both}
 .kite-pcr .kp-read h2{margin:6px 0 4px;font-size:15px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
 .kite-pcr .kp-read .kp-sub{margin:0}
@@ -210,7 +227,9 @@ export const PCR_CSS = `
 .kite-pcr .kp-sheet-head{align-items:flex-start;gap:12px}
 .kite-pcr .kp-tape-table thead th:first-child,.kite-pcr .kp-heat-table thead th:first-child{width:76px}
 .kite-pcr .kp-tape-cell-head{flex-wrap:wrap;align-items:baseline;gap:4px 8px}
-.kite-pcr .kp-tape-row:nth-child(even) td,.kite-pcr .kp-heat-row:nth-child(even) td{background:color-mix(in srgb,var(--k-surface-hover) 45%,var(--k-bg))}
+.kite-pcr .kp-tape-row:nth-child(even) td{background:color-mix(in srgb,var(--k-surface-hover) 45%,var(--k-bg))}
+.kite-pcr .kp-heat-row:nth-child(even) td,.kite-pcr .kp-heat-row:nth-child(even) th{background:color-mix(in srgb,var(--k-surface-hover) 45%,var(--k-surface))}
+.kite-pcr .kp-heat-row:nth-child(even):hover td,.kite-pcr .kp-heat-row:nth-child(even):hover th{background:var(--k-surface-hover)}
 .kite-pcr .kp-tape-why{white-space:normal;overflow-wrap:anywhere;line-height:1.5;margin-top:3px}
 @media(max-width:600px){
  .kite-pcr .kp-body{padding:8px!important}
@@ -221,7 +240,9 @@ export const PCR_CSS = `
  .kite-pcr .kp-tape-row td{padding:9px 6px;font-size:11px;vertical-align:top}
  .kite-pcr .kp-tape-cell-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
  .kite-pcr .kp-tape-cell-quiet{flex-wrap:wrap;gap:3px}
- .kite-pcr .kp-heat{flex-wrap:wrap;gap:3px;font-size:12px;min-height:40px}
- .kite-pcr .kp-heat-flow-tag{font-size:9px;white-space:normal}
+ .kite-pcr .kp-heat{gap:4px 6px;min-height:34px;padding:5px 4px 5px 9px}
+ .kite-pcr .kp-heat-flow-tag{font-size:10px;white-space:nowrap}
+ .kite-pcr .kp-heat-row td{padding:4px 6px}
+ .kite-pcr .kp-heat-row th{padding:7px 6px}
 }
 `;
