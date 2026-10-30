@@ -7,14 +7,16 @@ Scope: KITE-only presentation; no changes to TV, Radio, Kite execution, strategi
 
 ## Implemented in this branch
 
-- **Option chain:** selection tabs/expiries, muted row overlays, ATM strike contrast and dropdown/toolbar elevations use KITE-Europe presentation tokens. Original candlestick indicator palettes and trading call/put bar colours are unchanged because the chart rendering contract has not been verified.
+- **Option chain and chart:** selection tabs/expiries, muted row overlays, ATM strike contrast and dropdown/toolbar elevations use KITE-Europe presentation tokens. The chart renderer now receives canvas-safe Europe neutral, border, foreground and informational-blue values only. Original trading call/put bars, red/green financial sign colours and indicator-study palettes remain unchanged; real chart rendering still requires browser validation.
 - **Order ticket:** search/switch affordances, modal/backdrop surfaces and overlay elevations use KITE-Europe tokens; order calculations, state, confirmation and broker submission are unchanged.
-- **Orders:** completion, pending, cancellation and rejection background tints and the buy/sell badges use appropriate Europe status backgrounds without changing the data-derived green/red foreground semantics.
+- **Orders:** completion, pending, cancellation and rejection tints and buy/sell badges use appropriate Europe status backgrounds; status labels use contrast-safe Europe success/warning/danger tokens with their original legacy foregrounds retained as fallback. Financial gain/loss semantics remain unchanged.
 - **Positions/Portfolio:** neutral borders, selected row, MIS/NRML badges, shadows and unsettled-holdings warning use Europe presentation values; P&L sign colours are preserved.
 - **Watchlist:** selection hover and floating menu shadows use Europe tokens while existing search, sort and data access remain unchanged.
 - **Engine terminal:** only the *light* terminal header text can inherit Europe foreground. Independent dark console and log colour modes are untouched.
-- Added a Vitest token-definition and red/green invariance regression check.
-- Corrected the theme-evidence workflow to execute `europeTheme.test.ts` along with existing light/dark token tests.
+- **KITE layout / Connect / settings popover:** six additional Europe-scoped elevation references use the exact original shadow values as fallbacks.
+- **Order notifications:** rejected/uncertain notices are no longer evicted by the four-transient-notice cap, an important safety fix. The notice stack now fits narrow mobile viewports and scrolls when critical alerts accumulate. Europe-specific title status colours meet the stronger contrast palette while other themes retain the previous colours.
+- Added Vitest token-definition, red/green invariance and chart-palette regression checks, plus a notification-store test that exercises 25 subsequent notifications without losing rejected/uncertain order alerts.
+- Corrected the theme-evidence workflow to execute `europeTheme.test.ts`, the critical-notification store tests, a TypeScript/Vite production build and existing light/dark token tests.
 - Extended the Playwright desktop/mobile contrast matrix with attached DOMContentLoaded, load-event and first-contentful-paint timing observations. The fixture stubs authentication/API and therefore **cannot certify field performance**.
 - Fixed the repository-wide theme scanner's file-count semantics and added a full per-file KITE component inventory, including source files with zero matches; the scanner's generated output still requires execution on CI or a development host.
 - Added executable contrast assertions for Europe NRML badges, warnings, success/rejection status chips and option-chain strike labels. Deterministic palette calculations gave **5.55:1 to 8.19:1** for these five combinations; actual DOM contrast still needs browser evidence.
@@ -36,7 +38,7 @@ Heuristic regex: `#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)`. A value in
 | EngineTerminal.tsx | 5 | 5 | 1 |
 | **7-file subset total** | **84** | **84** | **47** |
 
-**Deterministic legacy-equivalence check (source only):** all seven edited component files were compared against the exact pre-change PR #330 merge baseline. After unwrapping each `var(--kite-europe-..., ORIGINAL_VALUE)` reference with a parenthesis-aware parser, each file was byte-for-byte identical to its baseline. All **47/47** new references preserve their original literal fallbacks. This is not a browser rendering, accessibility or trading workflow result.
+**Deterministic fallback checkpoint (source only):** before the later canvas-palette and accessibility changes, all seven original component files were compared against the PR #330 merge baseline. After unwrapping each `var(--kite-europe-..., ORIGINAL_VALUE)` reference, all seven were byte-for-byte identical: **47/47** initial fallbacks were preserved. The subsequent chart override and label changes intentionally make the latest source *different* from that baseline. Their legacy palette and CSS fallbacks are retained, but byte-for-byte equivalence is no longer claimed for the entire current diff. This does not establish browser, accessibility or trading workflow correctness.
 
 These counts are raw matches, not defects, test results or proof that every literal should be eliminated. In particular the large chart palette remains hardcoded by design pending visual/chart-library validation.
 
@@ -44,10 +46,10 @@ These counts are raw matches, not defects, test results or proof that every lite
 
 | Check | Status | Limitation |
 | --- | --- | --- |
-| KITE source changes committed | DONE | Review branch only |
+| KITE source changes committed | DONE | Review branch only; includes chart UI palette, persistent critical alerts and responsive notification stack |
 | Legacy fallback for Light, Dark and Grey | SOURCE CONTRACT | Not yet screenshot-verified |
 | Trading red/green token override absent | SOURCE CONTRACT + TEST AUTHORED | Vitest execution pending |
-| CI/Vite/TypeScript build | NOT VERIFIED | Europe unit test is now included in the theme workflow; execution still pending |
+| CI/Vite/TypeScript build | NOT VERIFIED | Theme workflow configured to run Vite build, Europe palette and notification-store tests; execution still pending |
 | Desktop and mobile screenshots, keyboard, screen reader | NOT VERIFIED | Needs browser/device execution |
 | Complete component-by-component UI audit | INCOMPLETE | Seven high-priority residual files migrated here; remaining surfaces not exhaustively inspected |
 | Terminal/chart data rendering | UNCHANGED | Visual library colour compatibility not independently validated |
