@@ -144,6 +144,21 @@ export const EUROPE_ALIASES = {
   '--kite-europe-terminal-title': 'var(--text-primary)',
 } as const;
 
+/**
+ * Canvas renderers require resolved colour strings rather than CSS var(...)
+ * references. Restrict Europe overrides to neutral/UI roles; existing
+ * financial gain/loss and study colours stay with the chart's light palette.
+ */
+export const EUROPE_CHART_COLOR_OVERRIDES = {
+  bg: EUROPE_TOKENS['bg-elevated'],
+  surface: EUROPE_TOKENS['bg-panel'],
+  surfaceHover: EUROPE_TOKENS['accent-soft'],
+  border: EUROPE_TOKENS['border-default'],
+  text: EUROPE_TOKENS['text-primary'],
+  dim: EUROPE_TOKENS['text-muted'],
+  blue: EUROPE_TOKENS['info'],
+} as const;
+
 /** CSS vars are scoped to KITE; no global theme state mutation. */
 export function europeThemeCss(): string {
   const tokens = Object.entries(EUROPE_TOKENS).map(([name, value]) => '  --' + name + ': ' + value + ';');
