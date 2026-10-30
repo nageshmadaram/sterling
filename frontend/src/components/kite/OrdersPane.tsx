@@ -27,11 +27,11 @@ const S: Record<string, React.CSSProperties> = {
 };
 
 const STATUS_COLOR: Record<string, { fg: string; bg: string }> = {
-  COMPLETE: { fg: 'var(--k-green)', bg: 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' },
-  OPEN: { fg: 'var(--k-amber-2)', bg: 'var(--kite-europe-warning-bg, rgba(255, 152, 0, 0.1))' },
-  'TRIGGER PENDING': { fg: 'var(--k-amber-2)', bg: 'var(--kite-europe-warning-bg, rgba(255, 152, 0, 0.1))' },
-  CANCELLED: { fg: 'var(--k-red)', bg: 'var(--kite-europe-danger-bg, rgba(223, 81, 76, 0.1))' },
-  REJECTED: { fg: 'var(--k-red)', bg: 'var(--kite-europe-danger-bg, rgba(223, 81, 76, 0.1))' },
+  COMPLETE: { fg: 'var(--kite-europe-success, var(--k-green))', bg: 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' },
+  OPEN: { fg: 'var(--kite-europe-warning, var(--k-amber-2))', bg: 'var(--kite-europe-warning-bg, rgba(255, 152, 0, 0.1))' },
+  'TRIGGER PENDING': { fg: 'var(--kite-europe-warning, var(--k-amber-2))', bg: 'var(--kite-europe-warning-bg, rgba(255, 152, 0, 0.1))' },
+  CANCELLED: { fg: 'var(--kite-europe-danger, var(--k-red))', bg: 'var(--kite-europe-danger-bg, rgba(223, 81, 76, 0.1))' },
+  REJECTED: { fg: 'var(--kite-europe-danger, var(--k-red))', bg: 'var(--kite-europe-danger-bg, rgba(223, 81, 76, 0.1))' },
 };
 
 function statusStyle(status: string): React.CSSProperties {
