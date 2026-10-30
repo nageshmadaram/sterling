@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { THEME_PRESETS } from '../../appearance/catalog';
 import { applyAppearance, DEFAULT_APPEARANCE } from '../../appearance/store';
 import { EUROPE_ALIASES, EUROPE_TOKENS, europeThemeCss } from '../europeTheme';
+import { THEME_TOKENS } from '../theme';
 
 const root = () => document.documentElement;
 
@@ -65,17 +66,30 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(EUROPE_ALIASES['--k-brand-fill']).toBe('var(--k-kite-orange-fill)');
     expect(source).toContain('  --k-brand: var(--k-kite-orange);');
     expect(source).toContain('  --k-brand-fill: var(--k-kite-orange-fill);');
-    // Europe keeps navy for general utility and non-brand controls.
-    expect(EUROPE_ALIASES['--k-blue']).toBe('var(--info)');
+    // Europe retains the same trading blue and orange as original Light.
+    expect(EUROPE_ALIASES['--k-blue']).toBe('#4184f3');
   });
 
   it('keeps Kite blue identity separate from Europe navy utility controls', () => {
     const css = europeThemeCss();
     expect(EUROPE_ALIASES['--k-blue-kite']).toBe('var(--k-kite-blue)');
     expect(EUROPE_ALIASES['--k-blue-kite-fill']).toBe('var(--k-kite-blue-fill)');
-    expect(EUROPE_ALIASES['--k-blue']).toBe('var(--info)');
-    expect(EUROPE_ALIASES['--k-blue-fill']).toBe('var(--accent-primary)');
+    expect(EUROPE_ALIASES['--k-blue']).toBe('#4184f3');
+    expect(EUROPE_ALIASES['--k-blue-fill']).toBe('#245fdb');
     expect(css).toContain('  --k-blue-kite: var(--k-kite-blue);');
+  });
+
+  it('retains the exact original Light-theme financial/trading blue, orange and warning tokens', () => {
+    const light = new Map(THEME_TOKENS.map(([id, hex]) => [id, hex]));
+    expect(EUROPE_ALIASES['--k-blue']).toBe(light.get('blue'));
+    expect(EUROPE_ALIASES['--k-blue-fill']).toBe(light.get('blue-fill'));
+    expect(EUROPE_ALIASES['--k-brand-deep']).toBe(light.get('brand-deep'));
+    expect(EUROPE_ALIASES['--k-warn']).toBe(light.get('warn'));
+    expect(EUROPE_ALIASES['--k-warn-ink']).toBe(light.get('warn-ink'));
+    expect(EUROPE_ALIASES['--k-border-brand']).toBe(light.get('border-brand'));
+    for (const name of ['green', 'green-500', 'green-600', 'red', 'red-strong', 'orange', 'orange-fill', 'brand-fill', 'blue-kite', 'blue-kite-fill']) {
+      expect(EUROPE_ALIASES).not.toHaveProperty(`--k-${name}`, expect.stringMatching(/#(?:123960|245a9b)/));
+    }
   });
 
   it('preserves trading meaning: semantic theme never overrides buy/sell colour tokens', () => {
