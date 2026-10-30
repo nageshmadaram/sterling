@@ -59,7 +59,7 @@ function Toast({ n }: { n: KiteNotif }) {
     <div className="kite-notice" role={n.kind === 'error' || n.kind === 'rejected' ? 'alert' : 'status'} aria-atomic="true" style={{
       display: 'flex', background: 'var(--k-bg)', borderRadius: 8, overflow: 'hidden',
       boxShadow: 'var(--shadow-lg, 0 8px 28px rgba(0,0,0,0.16))', border: '1px solid var(--k-border-3)',
-      minWidth: 300, maxWidth: 380, animation: 'kn-in .18s ease',
+      minWidth: 0, width: '100%', maxWidth: '100%', animation: 'kn-in .18s ease',
     }}>
       <div style={{ width: 6, background: color, flexShrink: 0 }} />
       <div style={{ padding: '12px 14px', flex: 1, minWidth: 0 }}>
@@ -89,7 +89,15 @@ export function KiteNotifications() {
     <>
       <OrderUpdateBridge />
       {createPortal(
-        <div style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 100000, display: 'flex', flexDirection: 'column', gap: 10, pointerEvents: 'none' }}>
+        <div role="region" aria-label="Kite order notifications" tabIndex={items.length ? 0 : -1} style={{
+          position: 'fixed', right: 'max(12px, env(safe-area-inset-right))',
+          bottom: 'max(12px, env(safe-area-inset-bottom))',
+          width: 'min(380px, calc(100vw - 24px))',
+          maxHeight: 'calc(100dvh - 24px)', overflowY: 'auto',
+          overscrollBehavior: 'contain', scrollbarWidth: 'thin',
+          zIndex: 100000, display: 'flex', flexDirection: 'column', gap: 10,
+          pointerEvents: 'auto',
+        }}>
           <style>{'@keyframes kn-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }'}</style>
           {items.map((n) => (
             <div key={n.id} style={{ pointerEvents: 'auto' }}><Toast n={n} /></div>
