@@ -80,9 +80,21 @@ export default defineConfig({
     'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildSha),
     'import.meta.env.VITE_API_CONTRACT': JSON.stringify('sterling-api-v1') },
   resolve: {
+    // React's hook dispatcher lives on the React module instance. A lazy
+    // MediaWorkspace resolved against another instance than react-dom/client
+    // throws "Cannot read properties of null (reading 'useState')" in dev.
+    // Always resolve React, React DOM and automatic JSX subpaths from this
+    // frontend package rather than a nested/linked dependency's copy.
+    dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
     },
+  },
+  optimizeDeps: {
+    // MediaDeck loads the full player with React.lazy. Prebundle all renderer
+    // and JSX entrypoints on startup instead of discovering them after the
+    // first TV/Radio navigation, which can split dev dependency generations.
+    include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
   },
   // Preserve hashed assets still referenced by open tabs during local rebuilds.
   build: {
