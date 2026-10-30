@@ -242,7 +242,7 @@ function GammaHistoryLedger({
                           onClick={() => onSelect(day, row.id)}
                           style={{
                             border: `1px solid ${k.border}`, background: 'transparent',
-                            color: k.blue, borderRadius: 4, padding: '2px 7px',
+                            color: 'var(--k-blue-fill)', borderRadius: 4, padding: '2px 7px',
                             fontSize: 10, cursor: 'pointer',
                           }}
                         >
@@ -494,7 +494,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
           </button>
         )}
         {!replay && historicalLoad.isPending && (
-          <span style={{ fontSize: 11, color: k.blue }}>
+          <span style={{ fontSize: 11, color: 'var(--k-blue-fill)' }}>
             Loading historical signals for {historicalLoad.variables?.day || selectedDay || 'the selected day'}…
           </span>
         )}
@@ -658,7 +658,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
 
       <ScanCost scan={data?.scan} />
       {data?.scan?.recovery_source === 'scheduled_history' && (
-        <p style={{ ...note, color: k.blue, borderBottom: `1px solid ${k.border}` }}>
+        <p style={{ ...note, color: 'var(--k-blue-fill)', borderBottom: `1px solid ${k.border}` }}>
           Today&apos;s watchlist was reconstructed at the missed reference slot {data.scan.recovered_slot};
           live E1 detection continues from the reconstructed state.
         </p>
