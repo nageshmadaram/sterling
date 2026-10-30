@@ -524,9 +524,12 @@ export function PcrPane() {
                 </div>
               ) : null}
               {showSec("heat") ? (
-                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`}>
+                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`} data-columns={cols.length}>
+                  {cols.length === 0 ? (
+                    <div className="kp-heat-empty" role="status">Select at least one index in Settings to view PCR readings.</div>
+                  ) : (
                   <table className="kp-heat-table" aria-label="15-minute PCR readings"
-                    style={{ minWidth: `${88 + cols.length * 156}px` }}>
+                    style={{ minWidth: `${96 + cols.length * 156}px` }}>
                     <colgroup>
                       <col className="c-time" />
                       {cols.map((u) => <col key={u.id} />)}
@@ -535,14 +538,17 @@ export function PcrPane() {
                       <tr>
                         <th scope="col">Time</th>
                         {cols.map((u) => (
-                          <th scope="col" key={u.id} data-on={!showAll && index === u.id}>{u.short}</th>
+                          <th scope="col" key={u.id} title={u.label} data-on={!showAll && index === u.id}>{u.label}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {heatSlots.map((slot, row) => (
                         <tr key={slot.hhmm} className="kp-heat-row" data-live={slot.live}>
-                          <th scope="row">{slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}</th>
+                          <th scope="row" title={slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}>
+                            <span>{slot.hhmm}</span>
+                            {slot.live && <span className="kp-heat-live" aria-label="Forming interval">Live</span>}
+                          </th>
                           {cols.map((u) => {
                             const s = boards?.[u.id]?.[row];
                             const flow =
@@ -550,7 +556,7 @@ export function PcrPane() {
                                 ? describeFlow(u.short, s.hhmm, s.pcr, s.delta, metric)
                                 : null;
                             return (
-                              <td key={u.id} aria-label={`${u.short}: ${slotObservationLabel(s)}`}>
+                              <td key={u.id} aria-label={`${u.label}: ${s?.pcr == null ? "no reading" : formatPcr(s.pcr)}. ${flow?.action ?? "No new signal"}. ${slotObservationLabel(s)}`}>
                                 <span className={`kp-heat kp-band-${s?.band ?? "empty"}`}>
                                   <span className="kp-heat-val">{s?.pcr == null ? "—" : formatPcr(s.pcr)}</span>
                                   {flow ? (
@@ -570,6 +576,7 @@ export function PcrPane() {
                       ))}
                     </tbody>
                   </table>
+                  )}
                 </div>
               ) : null}
               {showSec("tape") ? (
