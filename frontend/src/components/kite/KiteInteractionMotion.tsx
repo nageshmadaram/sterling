@@ -85,10 +85,14 @@ const MOTION_CSS = `
     box-shadow: inset 2px 0 0 var(--km-accent);
   }
 
+  /* Signal tables are neutral even under custom motion styles. */
   .kite-motion-enabled .st-parent-header:hover,
   .kite-motion-enabled .st-group-header:hover,
   .kite-motion-enabled .st-parent-row:hover,
-  .kite-motion-enabled .st-leg-row:hover,
+  .kite-motion-enabled .st-leg-row:hover {
+    background-color: var(--k-bg) !important;
+    box-shadow: inset 0 0 0 1px var(--k-border);
+  }
   .kite-motion-enabled .kv-rows > *:hover {
     background-color: var(--km-list-surface) !important;
     box-shadow: inset 2px 0 0 var(--km-accent);
