@@ -41,7 +41,7 @@ A targeted static sample of 20 KITE TSX files was scanned for literal-looking co
 | PositionsPane / positions | 8 | 8 | OPEN / medium | Muted states and fixed highlights; chart and P&L semantics require protection |
 | PortfolioPane / portfolio | 8 | 8 | OPEN / medium | Position colors and fixed highlights; chart and P&L semantics require protection |
 | SterlingWatchList / watchlist | 8 | 8 | OPEN / medium | Selection and chart colors; inspect contrast and trading semantics |
-| Other 11 sampled files | 34 | 34 | PARTIAL / medium | Requires exhaustive component-level inspection |
+| Other 11 sampled files | 26 | 26 | PARTIAL / medium | Requires exhaustive component-level inspection |
 
 Out-of-sample KITE components, nested modules, terminal CSS and global CSS have NOT been exhaustively inspected. Do not report 100% hardcoded color removal.
 
