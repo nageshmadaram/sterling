@@ -264,19 +264,22 @@ describe('EngineTerminal workspace synchronization', () => {
         { ts_ms: 1700000000123, kind: 'info', message: 'Scanning current market' },
         { ts_ms: 1700000001124, kind: 'order_placed', message: 'Order event fixture' },
         { ts_ms: 1700000002125, kind: 'error', message: 'Error event fixture' },
+        { ts_ms: 1700000003126, kind: 'order_failed', message: 'Rejected order fixture' },
       ],
     };
     render(<EngineTerminal />);
     const list = screen.getByRole('list', {name:'Terminal events'});
-    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
     expect(list.querySelector('.etc-time')?.textContent).toMatch(/\.123$/);
     expect(within(list).getAllByText('Engine')).toHaveLength(3);
     const types = screen.getByRole('group', {name:'Event types'});
     fireEvent.click(within(types).getByRole('button', {name:'Orders'}));
     expect(screen.getByText('Order event fixture')).toBeInTheDocument();
+    expect(screen.getByText('Rejected order fixture')).toBeInTheDocument();
     expect(screen.queryByText('Scanning current market')).toBeNull();
     fireEvent.click(within(types).getByRole('button', {name:'Issues'}));
     expect(screen.getByText('Error event fixture')).toBeInTheDocument();
+    expect(screen.getByText('Rejected order fixture')).toBeInTheDocument();
     expect(screen.queryByText('Order event fixture')).toBeNull();
     fireEvent.click(within(types).getByRole('button', {name:'All'}));
     fireEvent.click(screen.getByRole('button', {name:'Dismiss all'}));
