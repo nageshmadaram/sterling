@@ -87,7 +87,9 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('border',blend(p.surface,p.text,.22)); put('border-light',blend(p.surface,p.text,.3));
     put('text-primary',p.text); put('text-muted',blend(p.text,p.surface,.15)); put('text-dim',blend(p.text,p.surface,.24)); put('text-faint',blend(p.text,p.surface,.32));
   }
-  const accent = europeOutsideKite ? '' : (settings.accent || (p?.id === 'europe' ? '' : p?.accent));
+  // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
+  // Only an explicitly chosen custom accent may recolor Kite controls.
+  const accent = europeOutsideKite ? '' : (workspace === 'kite' ? settings.accent : (settings.accent || (p?.id === 'europe' ? '' : p?.accent)));
   if (accent) {
     put('brand-1', accent);
     put('brand-2', accent);
