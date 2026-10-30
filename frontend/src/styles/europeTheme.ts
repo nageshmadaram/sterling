@@ -111,6 +111,7 @@ export const EUROPE_ALIASES = {
   '--k-blue': 'var(--info)',
   '--k-blue-kite': 'var(--accent-primary)',
   '--k-brand': 'var(--accent-primary)',
+  '--k-brand-fill': 'var(--accent-primary)',
   '--k-brand-deep': 'var(--accent-hover)',
   '--k-on-accent': 'var(--text-inverse)',
   '--k-warn': 'var(--warning)',
