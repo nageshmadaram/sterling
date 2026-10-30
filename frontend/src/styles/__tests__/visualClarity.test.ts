@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import globalCss from "../globals.css?raw";
+import terminalCss from "../terminal.css?raw";
 import { PCR_CSS } from "../../components/kite/pcrCss";
 
 it("avoids the old full-screen haze while retaining focused modal backdrops", () => {
@@ -9,6 +10,20 @@ it("avoids the old full-screen haze while retaining focused modal backdrops", ()
   // Modal blur is intentional and scoped to actual open dialogs, not the app canvas.
   expect(globalCss).toContain(".kite-session-overlay");
   expect(globalCss).toContain(".cdlg-overlay");
+});
+
+it("keeps terminal surfaces opaque and never draws a second blurred layer", () => {
+  expect(terminalCss).toContain(".term-root::before { content: none; }");
+  expect(terminalCss).not.toContain("filter: blur(8px)");
+  expect(terminalCss).not.toContain("animation: aurora-drift");
+  for (const surface of [
+    "#131314", "#1e1f20", "#28292c",
+    "#1b1c1d", "#28292b", "#303134",
+    "#ffffff", "#f0f4f9", "#e8eaed",
+  ]) {
+    expect(terminalCss).toContain(surface);
+  }
+  expect(terminalCss).not.toMatch(/--t-bg\d?:\s*rgba\(/);
 });
 
 it("renders native clear text with actual Inter bold weights", () => {
