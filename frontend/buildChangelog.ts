@@ -8,7 +8,7 @@ export type ReleaseNote = {
 };
 export type ReleaseHistory = {
   schema:1; buildSha:string; version:string; builtAt:string;
-  branch:'main'; historyComplete:boolean; historySource:'first-parent-git'|'build-only';
+  branch:'main'; historyComplete:boolean; historySource:'first-parent-git'|'partial-git'|'build-only';
   entries:ReleaseNote[];
 };
 const SHA=/^[a-f0-9]{40}$/i;
@@ -80,7 +80,7 @@ export function createReleaseHistory(buildSha:string,version:string,readGit:(arg
   }
   return {schema:1,buildSha:valid?buildSha.toLowerCase():'UNKNOWN',
     version,builtAt:now(),branch:'main',historyComplete,
-    historySource:historyComplete?'first-parent-git':'build-only',entries};
+    historySource:historyComplete?'first-parent-git':entries.length>1?'partial-git':'build-only',entries};
 }
 export function buildReleaseHistory(buildSha:string,version:string,root:string):ReleaseHistory {
   return createReleaseHistory(buildSha,version,args=>execFileSync('git',args,{
