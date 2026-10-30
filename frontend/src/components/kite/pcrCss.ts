@@ -96,6 +96,35 @@ export const PCR_CSS = `
 /* Five recent 15-minute observations are visible by default. All older
    rows remain in the DOM and can be scrolled with wheel, touch or keyboard. */
 .kite-pcr .kp-tape-viewport{width:100%;max-width:100%;max-height:246px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+/* Combined PCR/Flow Tape: exactly one time axis, shared per-index cells,
+   full panel width at all sizes, and a five-row viewport with accessible scroll. */
+.kite-pcr .kp-sheet-combined{width:100%;max-width:100%;min-width:0;overflow:hidden;background:var(--k-surface);border:0}
+.kite-pcr .kp-combined-viewport{width:100%;max-width:100%;max-height:296px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.kite-pcr .kp-combined-viewport:focus-visible{outline:2px solid var(--k-brand-fill);outline-offset:-2px}
+.kite-pcr .kp-combined-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.kite-pcr .kp-combined-table col.c-time{width:96px}
+.kite-pcr .kp-combined-table thead th{height:36px;position:sticky;top:0;z-index:2;padding:7px 10px;text-align:left;font-size:11px;letter-spacing:0;text-transform:none;color:var(--k-dim);background:var(--k-surface);border-bottom:1px solid var(--k-border)}
+.kite-pcr .kp-combined-table thead th:first-child{position:sticky;left:0;z-index:3}
+.kite-pcr .kp-combined-row th{position:sticky;left:0;z-index:1;padding:9px 10px;text-align:left;font-size:11px;font-weight:500;white-space:nowrap;color:var(--k-dim);background:var(--k-surface);border-bottom:1px solid color-mix(in srgb,var(--k-border) 45%,transparent)}
+.kite-pcr .kp-combined-row td{padding:8px 10px;vertical-align:middle;background:var(--k-surface);border-bottom:1px solid color-mix(in srgb,var(--k-border) 45%,transparent)}
+.kite-pcr .kp-combined-cell{display:grid;grid-template-columns:5ch 4.6ch 6ch auto;align-items:center;column-gap:12px;min-height:35px;width:100%;min-width:0}
+.kite-pcr .kp-combined-value{font-size:12px;font-weight:600;width:5ch;text-align:right;font-variant-numeric:tabular-nums;color:var(--k-text)}
+.kite-pcr .kp-combined-action{width:4.6ch;font-size:10px;font-weight:600;white-space:nowrap;text-align:left}
+.kite-pcr .kp-combined-action.ce{color:var(--k-green)}
+.kite-pcr .kp-combined-action.pe{color:var(--k-red)}
+.kite-pcr .kp-combined-action.wait{color:var(--k-dim)}
+.kite-pcr .kp-combined-delta{font-size:11px;text-align:right;white-space:nowrap;color:var(--k-dim);font-variant-numeric:tabular-nums}
+.kite-pcr .kp-combined-reason{min-width:0}
+.kite-pcr .kp-combined-reason[open]{grid-column:1 / -1}
+.kite-pcr .kp-prefs .kp-merge-limit-label{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:9px;padding:0;font-size:11px}
+.kite-pcr .kp-merge-limit-label select{font:inherit;font-size:11px;min-width:54px;padding:4px 6px;border:1px solid var(--k-border);background:var(--k-bg);color:var(--k-text)}
+.kite-pcr .kp-merge-help{margin:6px 0 2px;font-size:10px;line-height:1.4}
+@media(max-width:700px){
+ .kite-pcr .kp-sheet-combined,.kite-pcr .kp-combined-viewport{width:100%;max-width:100%}
+ .kite-pcr .kp-combined-viewport{max-height:296px;scrollbar-gutter:auto}
+ .kite-pcr .kp-combined-cell{column-gap:9px}
+ .kite-pcr .kp-combined-row td{padding:8px 6px}
+}
 .kite-pcr .kp-tape-viewport:focus-visible{outline:2px solid var(--k-brand-fill);outline-offset:-2px}
 .kite-pcr .kp-sheet-tape{width:100%;min-width:0}
 .kite-pcr .kp-tape-table col.c-time{width:84px}
