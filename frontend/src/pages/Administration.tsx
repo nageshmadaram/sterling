@@ -11,6 +11,7 @@ import {SterlingUsersPanel,type User} from '../components/kite/SterlingUsersPane
 import {useConfirm} from '../components/kite/ConfirmDialog';
 import {hasUnsavedDraft} from '../components/kite/config/unsavedDraftGuard';
 import type {KiteAccount} from '../types/kite';
+import {NavigationIcon} from '../components/kite/NavigationIcon';
 import '../styles/administration.css';
 
 type Feature='kite'|'radio'|'tv';
@@ -62,7 +63,7 @@ export default function Administration(){
     <header className="directory-heading"><div><span className="admin-brand">STERLING · ADMINISTRATOR</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>
     <div className="admin-workspace">
     <nav className="admin-tabs admin-sections" aria-label="Administration sections">
-      {([['people',`Users · ${users.length}`],['requests',`Requests${pending.length?' · '+pending.length:''}`],['brokers','Brokers'],['accounts','Login accounts']] as const).map(([id,label])=><button type="button" key={id} aria-current={section===id?'page':undefined} onClick={()=>void chooseSection(id)}>{label}</button>)}
+      {([['people',`Users · ${users.length}`,'account'],['requests',`Requests${pending.length?' · '+pending.length:''}`,'orders'],['brokers','Brokers','connect'],['accounts','Login accounts','settings']] as const).map(([id,label,icon])=><button type="button" key={id} aria-current={section===id?'page':undefined} onClick={()=>void chooseSection(id)}><NavigationIcon id={icon} size={16}/><span>{label}</span></button>)}
     </nav>
     <div className="admin-content">
     <section className="admin-summary" aria-label="Administration overview"><div><strong>{users.length}</strong><span>Total users</span></div><div><strong>{users.filter(u=>u.active).length}</strong><span>Active logins</span></div><div><strong>{users.filter(u=>u.online).length}</strong><span>Online now</span></div><button onClick={()=>void chooseSection('requests')}><strong>{pending.length}</strong><span>Pending requests</span></button></section>
