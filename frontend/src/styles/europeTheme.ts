@@ -110,9 +110,11 @@ export const EUROPE_ALIASES = {
   '--k-faint-6': 'var(--text-muted)',
   '--k-blue': 'var(--info)',
   '--k-blue-kite': 'var(--accent-primary)',
-  '--k-brand': 'var(--accent-primary)',
-  '--k-brand-fill': 'var(--accent-primary)',
-  '--k-brand-deep': 'var(--accent-hover)',
+  // Preserve KITE's orange identity in every appearance. Europe navy still
+  // styles general controls via --accent-primary / --k-blue.
+  '--k-brand': 'var(--k-kite-orange)',
+  '--k-brand-fill': 'var(--k-kite-orange-fill)',
+  '--k-brand-deep': '#d35400',
   '--k-on-accent': 'var(--text-inverse)',
   '--k-warn': 'var(--warning)',
   '--k-warn-ink': 'var(--warning)',
