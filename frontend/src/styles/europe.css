@@ -1,0 +1,95 @@
+/*
+ * Europe visual treatment. Strictly KITE-only; no layout or workflow changes.
+ * No image, font, network, media, or broker dependencies. Motion is composited
+ * and disabled when reduced motion is requested.
+ */
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite {
+  color: var(--text-primary);
+  --polish-canvas: var(--bg-base);
+  --polish-panel: var(--bg-card);
+  --polish-soft: var(--bg-subtle);
+  --polish-line: var(--border-subtle);
+  --polish-shadow: var(--shadow-xs);
+  --polish-dialog-shadow: var(--shadow-lg);
+  --polish-hover: var(--accent-soft);
+  --polish-radius: var(--radius-md);
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.term-root,.sterling-workspace-shell) {
+  background: var(--bg-base) !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kw-pane {
+  background: var(--bg-card) !important;
+  border-color: var(--border-subtle) !important;
+  box-shadow: var(--shadow-xs) !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kw-pane > div:first-child {
+  background: var(--bg-panel) !important;
+  border-bottom-color: var(--border-subtle) !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.kw-dock-chip,.kw-menu-button,.kite-topnav > button,.more-tabs > button) {
+  transition: background-color var(--duration-fast) ease-out,
+              color var(--duration-fast) ease-out,
+              border-color var(--duration-fast) ease-out,
+              box-shadow var(--duration-normal) ease-out;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.kw-menu-button,.kite-topnav > button,.more-tabs > button):hover:not(:disabled) {
+  background: var(--accent-soft) !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.kw-menu-button,.kite-topnav > button,.more-tabs > button)[aria-current="page"],
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
+  background: var(--accent-soft) !important;
+  color: var(--accent-active) !important;
+  border-color: var(--border-default) !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is(button,a,input,select,textarea,summary,[role="tab"],[role="menuitem"],[role="menuitemradio"]):focus-visible {
+  outline: 2px solid var(--border-focus) !important;
+  outline-offset: 2px !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select) {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  caret-color: var(--accent-primary);
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is(input,textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is(button,[role="button"]):disabled {
+  opacity: .68;
+  cursor: not-allowed;
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is([aria-selected="true"],[aria-current="page"],[aria-pressed="true"]) {
+  text-decoration-color: var(--accent-primary);
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is(.cdlg-panel,.kite-login-modal,.appearance-panel,.profile-panel,[role="dialog"]) {
+  --ui-modal-shadow: var(--shadow-xl);
+}
+:root[data-workspace="kite"][data-appearance="europe"] .sterling-theme-menu {
+  background: var(--bg-floating);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is(.sterling-theme-menu [role="menuitemradio"],.sterling-theme-menu [role="menuitem"]) {
+  color: var(--text-primary);
+}
+:root[data-workspace="kite"][data-appearance="europe"] :is(.sterling-theme-menu [role="menuitemradio"],.sterling-theme-menu [role="menuitem"]):hover {
+  background: var(--accent-soft);
+}
+:root[data-workspace="kite"][data-appearance="europe"] .kite-notice {
+  background: var(--bg-floating) !important;
+  border-color: var(--border-default) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .kite-notice button:focus-visible {
+  outline: 2px solid var(--border-focus);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite *,
+  :root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite *::before,
+  :root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite *::after,
+  :root[data-workspace="kite"][data-appearance="europe"] .kite-notice {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

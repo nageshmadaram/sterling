@@ -17,7 +17,7 @@ export function AppearanceSettings() {
   const [preview, setPreview] = useState<ThemePreset | null>(null);
   useEffect(() => { if (preview) return () => previewTrigger.current?.focus(); }, [preview]);
   const current = THEME_PRESETS.find(p => p.id === settings.preset && p.dark === (base !== 'light'));
-  const choose = (p: ThemePreset) => { setTheme(p.dark ? 'dark' : 'light'); update({ preset: p.id, base: p.dark ? 'dark' : 'light', background: p.family === 'Nothing' ? 'dots' : p.family === 'Apple' ? 'glow' : 'plain' }); setPreview(null); setMessage(`${p.name} applied.`); };
+  const choose = (p: ThemePreset) => { setTheme(p.dark ? 'dark' : 'light'); update({ preset: p.id, base: p.dark ? 'dark' : 'light', accent: '', background: p.family === 'Nothing' ? 'dots' : p.family === 'Apple' ? 'glow' : 'plain' }); setPreview(null); setMessage(`${p.name} applied.`); };
   const shown = THEME_PRESETS.filter(p => (family === 'All' || p.family === family) && (!favoritesOnly || settings.favorites.includes(p.id)) && `${p.name} ${p.family}`.toLowerCase().includes(search.toLowerCase()));
   return <section className="appearance-settings" aria-label="Themes and appearance">
     <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>{THEME_PRESETS.length} themes. Local fonts. A look that stays yours across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
