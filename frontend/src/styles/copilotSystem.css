@@ -309,7 +309,56 @@
   border-radius: var(--st-ui-radius-md);
 }
 
-/* 08 — Responsive: keep trading rows narrow and their hierarchy readable. */
+/* 08 — Identity, security, access states and profile image tooling. */
+.sterling-signin .signin-card {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-lg);
+  box-shadow: var(--st-ui-shadow);
+  background: var(--k-bg);
+}
+.sterling-signin :is(.signin-password,.signin-card input:not([type="checkbox"])) {
+  border-radius: var(--st-ui-radius-sm);
+}
+.sterling-signin .signin-submit {
+  border-radius: var(--st-ui-radius-sm);
+  min-height: 44px;
+}
+.workspace-shell .workspace-access-state {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-lg);
+  background: var(--k-bg);
+  max-width: min(720px,calc(100vw - 24px));
+  box-shadow: var(--st-ui-shadow);
+  margin-inline: auto;
+}
+.workspace-shell :is(.sterling-profile-photo-editor,.sterling-photo-cropper,.sterling-crop-layout,.sterling-crop-preview-wrap) {
+  min-width: 0;
+  max-width: 100%;
+}
+.workspace-shell .sterling-photo-cropper {
+  border-radius: var(--st-ui-radius-md);
+  border-color: var(--st-ui-line);
+}
+.workspace-shell :is(.sterling-crop-actions button,.sterling-profile-photo-actions button) {
+  border-radius: var(--st-ui-radius-sm);
+  min-height: 36px;
+}
+/* Dialogs can be portaled outside .workspace-shell; use their unique classes. */
+.cdlg-overlay .cdlg-content {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-overlay);
+  box-shadow: var(--st-ui-shadow-overlay);
+}
+.cdlg-overlay .cdlg-actions button {
+  min-height: 36px;
+  border-radius: var(--st-ui-radius-sm);
+}
+.cdlg-overlay :is(button,input):focus-visible {
+  outline: 2px solid var(--k-brand);
+  outline-offset: 2px;
+}
+
+/* 09 — Responsive: keep trading rows narrow and their hierarchy readable. */
 @media (max-width: 900px) {
   .workspace-shell .administration :is(.admin-content,.directory-detail) { min-width: 0; }
   .workspace-shell.is-kite .kw-pane { border-radius: var(--st-ui-radius-xs) !important; }
