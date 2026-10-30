@@ -1,10 +1,10 @@
 import React from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { PcrPane } from './PcrPane';
 import { PCR_CSS } from './pcrCss';
-import { DEFAULT_PREFS, savePrefs } from './pcrWidgets';
+import { DEFAULT_PREFS, savePrefs, loadPrefs, shouldMergePcrTimeTables, normalizeMergeLimit } from './pcrWidgets';
 import { PCR_INDICES, type PcrIndex } from '../../lib/pcr/types';
 import { fetchPcrDesk, normalizePcrPayload } from '../../lib/pcr/fetchPcr';
 
@@ -178,4 +178,110 @@ it('fills the workspace width while preserving the mobile horizontal scroll view
   expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-height:min(65vh,560px)');
   expect(PCR_CSS).toContain('.kp-body{flex:1;min-height:0;');
   expect(PCR_CSS).toContain('.kp-desk{display:flex;flex-direction:column;height:100%;min-height:0}');
+});
+
+it('defaults to Auto-merge with threshold 2 and preserves legacy preferences', () => {
+  expect(DEFAULT_PREFS.timeTableMode).toBe('auto');
+  expect(DEFAULT_PREFS.mergeLimit).toBe(2);
+  expect(shouldMergePcrTimeTables('auto', 1, 2)).toBe(true);
+  expect(shouldMergePcrTimeTables('auto', 2, 2)).toBe(true);
+  expect(shouldMergePcrTimeTables('auto', 3, 2)).toBe(false);
+  expect(shouldMergePcrTimeTables('separate', 1, 5)).toBe(false);
+  expect(shouldMergePcrTimeTables('mixed', 5, 1)).toBe(true);
+  expect(shouldMergePcrTimeTables('mixed', 0, 1)).toBe(false);
+  expect(normalizeMergeLimit(-1)).toBe(2);
+  expect(normalizeMergeLimit(50)).toBe(2);
+  expect(normalizeMergeLimit(3)).toBe(3);
+  localStorage.setItem('sterling.pcr.desk.v2', '{}');
+  const migrated = loadPrefs();
+  expect(migrated.timeTableMode).toBe('auto');
+  expect(migrated.mergeLimit).toBe(2);
+});
+
+it.each([
+  ['default two', 'auto', 2, ['NIFTY', 'SENSEX'], true],
+  ['above default', 'auto', 2, ['NIFTY', 'SENSEX', 'BANKNIFTY'], false],
+  ['custom threshold', 'auto', 3, ['NIFTY', 'SENSEX', 'BANKNIFTY'], true],
+  ['always separate', 'separate', 5, ['NIFTY', 'SENSEX'], false],
+  ['always mixed', 'mixed', 1, PCR_INDICES.map(u => u.id), true],
+] as const)('time table mode: %s', async (_name, timeTableMode, mergeLimit, indices, mixed) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
+  savePrefs({
+    ...DEFAULT_PREFS,
+    indices: [...indices],
+    timeTableMode,
+    mergeLimit,
+    sections: { ...DEFAULT_PREFS.sections, book: false, heat: true, tape: true, legend: false, read: false },
+  });
+  const times = ['09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45'];
+  const series = normalizePcrPayload({ series: Object.fromEntries(
+    PCR_INDICES.map((u, i) => [u.id, {
+      id: u.id, expiry: '2026-11-03', livePcr: 1.90 + i * 0.10,
+      spot: { ltp: 23000, changePer: 0, maxPain: null, vix: null, timestamp: '2026-10-30T15:30:00+05:30' },
+      marks: times.map((time, j) => mark(time, 1.20 + i * .10 + j * .10)),
+      latest: null,
+    }])
+  ) })!.series;
+  vi.mocked(fetchPcrDesk).mockResolvedValue({
+    asOf: '2026-10-30T15:30:00+05:30', source: 'snapshot', marketOpen: false, series,
+  });
+  render(<PcrPane />);
+  if (mixed) {
+    const viewport = await screen.findByRole('region', { name: 'Combined PCR time entries' });
+    const table = within(viewport).getByRole('table', { name: 'Combined 15-minute PCR and Flow Tape' });
+    expect(viewport.querySelectorAll('tbody tr')).toHaveLength(7);
+    expect(viewport.querySelector('tbody tr')?.textContent).toContain('10:45');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(indices.length + 1);
+    expect(table.querySelector('tbody tr td')?.textContent).toMatch(/1\.\d\d/);
+    expect(viewport.querySelectorAll('.kp-combined-action').length).toBeGreaterThan(0);
+    expect(viewport.querySelectorAll('.kp-combined-reason summary').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('region', { name: 'PCR time grid' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Flow Tape entries' })).toBeNull();
+    expect(screen.getByText(/Showing 5 of 7 time rows/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Newest first ↓' }));
+    expect(viewport.querySelector('tbody tr')?.textContent).toContain('09:15');
+  } else {
+    expect(await screen.findByRole('region', { name: 'PCR time grid' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Flow Tape entries' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Combined 15-minute PCR and Flow Tape' })).toBeNull();
+  }
+});
+
+it('allows changing table mode and threshold in the page settings without discarding selected indices', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
+  savePrefs({ ...DEFAULT_PREFS, indices: ['NIFTY', 'SENSEX'] });
+  vi.mocked(fetchPcrDesk).mockResolvedValue({
+    asOf: '2026-10-30T15:30:00+05:30', source: 'snapshot', marketOpen: false,
+    series: normalizePcrPayload({ series: {
+      NIFTY: { id: 'NIFTY', expiry: '2026-11-03', livePcr: 1.40,
+        spot: { ltp: 23000, changePer: 0, maxPain: null, vix: null, timestamp: '2026-10-30T15:30:00+05:30' },
+        marks: [mark('09:15', 1.4), mark('09:30', 1.5)], latest: null },
+      SENSEX: { id: 'SENSEX', expiry: '2026-11-03', livePcr: 1.55,
+        spot: { ltp: 74000, changePer: 0, maxPain: null, vix: null, timestamp: '2026-10-30T15:30:00+05:30' },
+        marks: [mark('09:15', 1.5), mark('09:30', 1.6)], latest: null },
+    } })!.series,
+  });
+  render(<PcrPane />);
+  expect(await screen.findByRole('region', { name: 'Combined PCR time entries' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Separate' }));
+  expect(loadPrefs().timeTableMode).toBe('separate');
+  expect(screen.getByRole('region', { name: 'PCR time grid' })).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Maximum indices for auto-merge'), { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Auto-merge' }));
+  expect(loadPrefs().mergeLimit).toBe(3);
+  expect(loadPrefs().indices).toEqual(['NIFTY', 'SENSEX']);
+  expect(screen.getByRole('region', { name: 'Combined PCR time entries' })).toBeInTheDocument();
+});
+
+it('enforces 100%-wide containers in all layouts and preserves a scrollable five-row combined viewport', () => {
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%');
+  expect(PCR_CSS).toContain('.kp-sheet-tape{width:100%;min-width:0}');
+  expect(PCR_CSS).toContain('.kp-sheet-combined{width:100%;max-width:100%');
+  expect(PCR_CSS).toContain('.kp-combined-viewport{width:100%;max-width:100%');
+  expect(PCR_CSS).toContain('.kp-combined-viewport{width:100%;max-width:100%;max-height:296px;overflow:auto;');
+  expect(PCR_CSS).toContain('.kp-combined-table{width:100%;table-layout:fixed;');
+  expect(PCR_CSS).toContain('.kp-combined-cell{display:grid;grid-template-columns:5ch 4.6ch 6ch auto;');
 });
