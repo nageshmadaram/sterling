@@ -1,12 +1,12 @@
 # Sterling Copilot-inspired redesign — granular screen and interaction register
 
-Date: 2026-10-30. This register follows the source-backed 2026-10-29 functional screen inventory; its 82 entries are **distinct user-task views**, not screenshot or CSS selector counts.
+Date: 2026-10-30. Baseline: 82 distinct functional task views / 164 desktop-mobile review targets from the 2026-10-29 inventory. Current main adds the Changelog / Release Center, bringing the scope to **83 known functional views / 166 desktop-mobile review targets**. Dialogs, state variants and menus require additional review.
 
 ## Certification boundary
 
 - **Implemented this increment:** one shared application CSS token/rule layer; KITE navigation icon harmonization; admin section icons; media browse/sheet style rules; the terminal event-console implementation from the previous draft branch.
 - **Not established:** per-view before/after visual comparison, automated regression success, real-device mobile behavior, WCAG contrast across all themes, stream playback, or Cloudflare publication.
-- **Scope distinction:** a design layer touching shared components is *not* proof every one of 82 views has been individually redesigned or certified.
+- **Scope distinction:** a design layer touching shared components is *not* proof every one of 83 known views has been individually redesigned or certified.
 - **Trading controls:** no modification to broker APIs, order execution, strategy algorithms, permissions, session handling, or media playback mechanics.
 
 ## Execution gates and evidence required
@@ -22,7 +22,7 @@ Date: 2026-10-30. This register follows the source-backed 2026-10-29 functional 
 | Theme matrix | Default light, dark, GPT light, GPT dark, plus relevant media themes | Not run |
 | Release proof | `/__sterling_web_health.release_commit` and device screenshots | Not run |
 
-## 82 individual task views
+## 83 individual task views
 
 | # | Functional ID | Screen | Shared redesign layer included | Visual/functional verification |
 |---:|---|---|---|---|
@@ -108,6 +108,7 @@ Date: 2026-10-30. This register follows the source-backed 2026-10-29 functional 
 | 80 | `tv.library` | TV library | Media browsing/sheet/filter system | Not executed |
 | 81 | `tv.playing` | TV Now Playing | Media browsing/sheet/filter system | Not executed |
 | 82 | `tv.multiview` | Four-channel multiview | Media browsing/sheet/filter system | Not executed |
+| 83 | `kite.changelog` | Changelog / Release Center | Shared visual tokens + release-center CSS | Not executed |
 
 ## Sub-view and control-level checklist (cross-cutting; not additional task views)
 
@@ -118,7 +119,9 @@ Each item below requires both desktop/mobile, keyboard/touch, light/dark, and no
 - Workspaces: dock headers, drag handles, resizing, minimize/maximize/fullscreen, dialog z-index, no text clipping.
 - Tables: headers, sortable/filterable groups, aligned numerals, sticky columns, today-first signal rows and expandable details.
 - Trading: order ticket, broker state, confirmations, disabled states, position P&L, basket and chart controls with untouched semantics.
-- Settings: left rail, mobile picker, 18 sections, validation/errors, saves/drafts, switches, dialogs, explicit denials.
+- Settings: left rail, mobile picker, 18 sections, navigation reorder icons/checkboxes, validation/errors, saves/drafts, switches, dialogs, explicit denials.
+- Release Center: build SHA/version, release history filters, search, expanded notes, older entries, empty/error/offline and stale-manifest states.
+- Notifications: order status severity, live announcements, dismiss actions and mobile overflow.
 - Administration: user search, directory, access matrix, requests, broker assignments, login accounts, audit/activity.
 - Radio/TV: library, categories, search suggestions, player, PiP, queue, guides, Wind Down, delisted list, playback errors.
 - Profiles/auth: sign-in, photo crop, profile security, permission requests, session expiry, accessibility.
@@ -139,3 +142,12 @@ Each item below requires both desktop/mobile, keyboard/touch, light/dark, and no
 ## Release decision
 
 **REVIEW ONLY.** The shared design migration is implemented as source code but is **not app-wide visually certified**. Keep the pull request draft and do not merge/publish until execution evidence covers this register.
+
+## Current integration increment
+
+- Review branch: `design/app-wide-copilot-integration-20261030`; draft PR [#324](https://github.com/nageshmadaram/sterling/pull/324).
+- Preserved newer main's Changelog navigation and build-aware release-center code, then aligned its surfaces with shared Sterling tokens.
+- Reworked Navigation & Shortcuts controls with consistent row icons and touch targets; added focused ordering/visibility tests.
+- Updated dashboard calendar source semantics, neutral settings rail states, live order toast accessibility and responsive styling, and modal panel borders.
+- CI checks are reported as failed with zero execution steps in the retrieved job summaries, so test outcomes are **unverified**. TypeScript build and browser/device visual acceptance have not been completed.
+- Release decision remains REVIEW ONLY; do not merge or deploy until executable evidence passes.
