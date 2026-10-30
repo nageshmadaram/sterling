@@ -142,64 +142,39 @@ function parseProgress(label?: string): { done: number; total: number; pct: numb
   return { done, total, pct: Math.min(100, Math.round((done / total) * 100)) };
 }
 
-// ── Section banner (scan_start / scan_done) ─────────────────────────────────
-function Banner({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
-  const meta = KIND_META[ev.kind]!;
-  const color = LEVEL_META[meta.level].color;
-  const rule = { flex: 1, height: 1, background: `linear-gradient(90deg, transparent, ${color}55)` };
-  return (
-    <div style={{
-      display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0 6px',
-      animation: 'kt-banner-in .2s ease',
-    }}>
-      <span style={{ ...rule, background: `linear-gradient(90deg, transparent, ${color}55)` }} />
-      <span style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0,
-        color, fontWeight: 700, fontSize: 10.5, letterSpacing: 0.6,
-        background: `${color}1a`, border: `1px solid ${color}40`, borderRadius: 999, padding: '2px 10px',
-      }}>
-        <span>{meta.emoji}</span>
-        <span>{meta.label}</span>
-        <span style={{ color: t.dim, fontWeight: 500, letterSpacing: 0 }}>· {hhmmss(ev.ts_ms)}</span>
-      </span>
-      {ev.message
-        ? <span style={{ color: t.dim, fontSize: 10.5, flexShrink: 0, maxWidth: '45%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{formatInstrumentText(ev.message)}</span>
-        : null}
-      <span style={{ ...rule, background: `linear-gradient(90deg, ${color}55, transparent)` }} />
-    </div>
-  );
+// A compact console row, modeled on the reference screenshot. All labels
+// derive from real backend/engine diagnostic kinds, never synthetic events.
+export function terminalEventPresentation(ev: ActivityEvent) {
+  const meta = KIND_META[ev.kind] ?? { level: 'INFO' as Level, emoji: '', label: ev.kind.toUpperCase() };
+  const source = ev.kind.startsWith('ui_') ? 'App'
+    : ev.kind.startsWith('net_') ? 'Network'
+    : ev.kind.startsWith('srv_') ? 'Backend' : 'System';
+  const category = ev.kind.startsWith('scan_') ? 'Scan'
+    : ev.kind.startsWith('order_') ? 'Order'
+    : ev.kind.startsWith('api_') ? 'ATM'
+    : ev.kind.startsWith('srv_') ? 'Server'
+    : ev.kind.startsWith('net_') ? 'Request'
+    : ev.kind.startsWith('ui_') ? 'Console' : meta.label === 'INFO' ? 'Activity' : meta.label;
+  const type = meta.level === 'WARN' ? 'Warn'
+    : meta.level === 'ERROR' ? 'Error'
+    : meta.level === 'SUCCESS' ? 'Success'
+    : meta.level === 'DEBUG' ? 'Debug' : 'Log';
+  return { source, category, type, level: meta.level };
 }
 
-// ── Ordinary log line ───────────────────────────────────────────────────────
-// Rendered like a real terminal log: monospace, dim timestamp, color-coded level
-// token, then the message — plain text, no UI pills.
 function Line({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
-  const meta = KIND_META[ev.kind] ?? { level: 'INFO' as Level, emoji: '', label: ev.kind.toUpperCase() };
-  const color = LEVEL_META[meta.level].color;
-  // Highlighted lines are the ones an operator must not scroll past: anything
-  // wrong, and the moments real orders went out.
-  const isImportant = meta.level === 'ERROR' || meta.level === 'WARN'
-    || ev.kind === 'order_placed' || ev.kind === 'api_entry' || ev.kind === 'api_exit';
+  const view = terminalEventPresentation(ev);
+  const timestamp = hhmmss(ev.ts_ms) + '.' + String(Math.abs(ev.ts_ms) % 1000).padStart(3, '0');
   return (
-    <div style={{
-      display: 'flex', gap: 10, padding: '1px 0 1px 8px', alignItems: 'baseline',
-      borderLeft: `2px solid ${isImportant ? color : 'transparent'}`,
-      background: isImportant ? `${color}0d` : undefined,
-      fontFamily: MONO, fontSize: 12, lineHeight: 1.55,
-    }}>
-      <span style={{ color: t.dim, flexShrink: 0 }}>{hhmmss(ev.ts_ms)}</span>
-      <span style={{ flexShrink: 0, color, fontWeight: 700 }}>
-        {/* Ordinary lines show the level, which is all a scan line needs. The
-            ATM strategy shares this terminal with hundreds of scan INFO lines,
-            so its own kinds show their label instead — severity is still
-            carried by the colour. Scoped to api_* so existing lines are
-            unchanged. */}
-        {/* One text node, not two: the glyph and the token belong together and
-            splitting them makes the token unmatchable as a string. */}
-        {`${meta.emoji ? meta.emoji + ' ' : ''}${
-          ev.kind.startsWith('api_') ? meta.label : meta.level}`}
+    <div className="kt-console-row" data-level={view.level} data-source={view.source}>
+      <time className="kt-console-time" dateTime={new Date(ev.ts_ms).toISOString()}
+        title="Event time (IST)">{timestamp}</time>
+      <span className="kt-console-tag kt-console-tag--source">{view.source}</span>
+      <span className="kt-console-tag kt-console-tag--level" data-level={view.level}>{view.type}</span>
+      <span className="kt-console-tag kt-console-category" title={view.category}>{view.category}</span>
+      <span className="kt-console-message" style={{ color: view.level === 'ERROR' ? LEVEL_META.ERROR.color : t.text }}>
+        {formatInstrumentText(ev.message)}
       </span>
-      <span style={{ color: t.text, whiteSpace: 'pre-wrap', minWidth: 0 }}>{formatInstrumentText(ev.message)}</span>
     </div>
   );
 }
