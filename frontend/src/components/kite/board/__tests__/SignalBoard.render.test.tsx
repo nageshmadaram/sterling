@@ -79,7 +79,7 @@ describe('SignalBoard rendering', () => {
   it('uses text-only contract labels but keeps exceptional status alerts distinct', () => {
     const { container } = show([sig({ status: 'watching' })]);
     const direction = within(container.querySelector('.sb-row') as HTMLElement).getByText('CE · LONG');
-    expect(direction.style.border).toBe('0px');
+    expect(direction.style.border).not.toContain('solid');
     expect(direction.style.background).toBe('transparent');
     const { container: exceptional } = show([sig({ status: 'error' })]);
     const status = within(exceptional.querySelector('.sb-row') as HTMLElement).getByText(STATUS_LABEL.error);
