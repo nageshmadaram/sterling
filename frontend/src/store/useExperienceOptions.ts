@@ -5,7 +5,7 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['journal','Journal'], ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['connect','Settings'], ['help','Help'],
+  ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Changelog'],
 ] as const;
 export type TickerContent = 'graph'|'pcr'|'both'|'badge'|'detail'|'price';
 export type SpectrumProduct = 'kite'|'simulation'|'tv'|'radio';
@@ -63,9 +63,14 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
       ...ids,
     ]),
   ];
+  // Always keep Changelog next to Help, including for older users who have
+  // customized or saved their navigation order before this release.
+  const changelogIndex=navOrder.indexOf('changelog');
+  if(changelogIndex>=0)navOrder.splice(changelogIndex,1);
+  navOrder.splice(navOrder.indexOf('help')+1,0,'changelog');
   const navHidden: string[] = Array.isArray(raw.navHidden)
     ? [...new Set<string>(raw.navHidden.filter((x: unknown): x is string =>
-      has(x, ids) && !['connect','help'].includes(x)))]
+      has(x, ids) && !['connect','help','changelog'].includes(x)))]
     : [];
   const selected = raw.spectrumVisible && typeof raw.spectrumVisible === 'object'
     ? raw.spectrumVisible as Record<string, unknown> : {};
@@ -131,6 +136,13 @@ export const useExperienceOptions = create<{
   }),
 }));
 export function orderedNavigation<T extends {id:string}>(items:T[],options:ExperienceOptions):T[] {
-  return [...items].filter(i => !options.navHidden.includes(i.id))
+  const ordered=[...items].filter(i => !options.navHidden.includes(i.id))
     .sort((a,b) => options.navOrder.indexOf(a.id)-options.navOrder.indexOf(b.id));
+  const changelog=ordered.find(item=>item.id==='changelog');
+  const help=ordered.findIndex(item=>item.id==='help');
+  if(changelog&&help!==-1){
+    ordered.splice(ordered.indexOf(changelog),1);
+    ordered.splice(ordered.findIndex(item=>item.id==='help')+1,0,changelog);
+  }
+  return ordered;
 }
