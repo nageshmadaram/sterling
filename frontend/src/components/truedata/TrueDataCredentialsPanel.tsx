@@ -42,9 +42,9 @@ const S: Record<string, React.CSSProperties> = {
   },
   btnGreen: {
     minHeight: 34,
-    background: 'var(--k-brand)',
+    background: 'var(--k-brand-fill)',
     color: 'var(--k-on-accent)',
-    border: '1px solid var(--k-brand)',
+    border: '1px solid var(--k-brand-fill)',
     padding: '0 13px',
     borderRadius: 7,
     cursor: 'pointer',

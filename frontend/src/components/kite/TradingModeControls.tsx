@@ -341,7 +341,7 @@ export function TradingModeControls() {
           <button
             onClick={() => setConfirm('apply-production-preset')}
             disabled={applyProduction.isPending}
-            style={{ background: 'var(--k-bg)', border: '1px solid var(--k-border-strong-2)', color: 'var(--k-brand)', borderRadius: 5, padding: '3px 8px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
+            style={{ background: 'var(--k-bg)', border: '1px solid var(--k-border-strong-2)', color: 'var(--k-brand-fill)', borderRadius: 5, padding: '3px 8px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
             title="ADX 25, Time Stop 48, Daily Loss 2%, dual stop protection"
           >
             {applyProduction.isPending ? 'Applying…' : 'Load Production Preset'}
