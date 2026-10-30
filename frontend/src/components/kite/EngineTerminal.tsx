@@ -224,11 +224,14 @@ export function EngineTerminal() {
     setBackendFailure(serverLogError ? { ts_ms: Date.now(), kind: 'srv_error',
       message: 'Backend logs unavailable: ' + redactDiagnostic(String(serverLogError)) } : null);
   }, [serverLogError]);
-  const [logSource,setLogSource]=useSavedSelection<string>('terminal.source','all');
+  const [logSource,setLogSource]=useSavedSelection<string>('terminal.source','engine');
+  const [typeFilter,setTypeFilter]=useState<'all' | 'WARN' | 'ERROR'>('all');
   const [showLogViews,setShowLogViews]=useState(false);
   const [logLevel,setLogLevel]=useSavedSelection<string>('terminal.severity','all');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem('kite_terminal_theme') as Theme) || 'dark');
+  const appTheme = useTheme();
+  const theme: Theme = appTheme === 'light' ? 'light' : 'dark';
+  const followTail = useRef(true);
   // Read storage on every mount. The dock removes a minimized terminal from the
   // React tree, so a module-level snapshot can otherwise resurrect stale state
   // after a preset or Restore all has already switched it back to normal.
@@ -273,8 +276,9 @@ export function EngineTerminal() {
   })), ...(backendFailure ? [backendFailure] : [])] : [];
   const sourceOf = (ev: ActivityEvent) => ev.kind.startsWith('ui_') ? 'frontend' : ev.kind.startsWith('net_') ? 'network' : ev.kind.startsWith('srv_') ? 'backend' : 'engine';
   const events = [...(data?.events ?? []), ...diagnosticEvents]
-    .filter(ev => !showServerLogs || logSource === 'all' || sourceOf(ev) === logSource)
-    .filter(ev => !showServerLogs || logLevel === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === logLevel)
+    .filter(ev => (showServerLogs || sourceOf(ev) === 'engine') && (logSource === 'all' || sourceOf(ev) === logSource))
+    .filter(ev => logLevel === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === logLevel)
+    .filter(ev => typeFilter === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === typeFilter)
     .filter(ev => ev.ts_ms > clearedBefore)
     .sort((a, b) => a.ts_ms - b.ts_ms);
   const olderLogCount = Math.max(0, events.length - visibleLogLimit);
@@ -293,135 +297,130 @@ export function EngineTerminal() {
     setClearedBefore(latest || clearedBefore + 1);
   };
 
-  useEffect(() => { localStorage.setItem('kite_terminal_theme', theme); }, [theme]);
   useEffect(() => { localStorage.setItem('kite_terminal_server_logs', showServerLogs ? '1' : '0'); }, [showServerLogs]);
   useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    if (followTail.current && scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [events.length]);
 
   const dot = scanning ? k.green : data?.auto_scan ? k.blue : t.dim;
-  const btnStyle = { background: 'none', border: 'none', color: t.headDim, cursor: 'pointer', padding: '2px 6px', display: 'flex', alignItems: 'center', justifyContent: 'center' };
-
+  const selectSource = (source: string) => {
+    if (source !== 'engine' && !showServerLogs) {
+      setCaptureStart(Date.now());
+      setShowServerLogs(true);
+    }
+    setLogSource(source);
+    setLogLevel('all');
+  };
   return (
-    <div style={{
-      display: 'flex', flexDirection: 'column',
-      height: mode === 'minimized' ? 'auto' : '100%',
-      flexShrink: 0,
-      background: t.bg, fontFamily: MONO,
-    }}>
+    <div className="kt-console" data-testid="sterling-terminal-console"
+      style={{ height: mode === 'minimized' ? 'auto' : '100%', fontFamily: MONO }}>
       <style>{KT_CSS}</style>
-      {mode !== 'minimized' && (
-        <div className="kite-terminal-window-header" style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '6px 14px', borderBottom: `1px solid ${t.border}`, background: t.headerBg, fontSize: 11, color: t.headDim, flexShrink: 0 }}>
-          <span style={{ fontWeight: 600, color: t.headTxt, display: 'inline-flex', alignItems: 'center', gap: 6 }}><span>🖥️</span> STERLING KITE TERMINAL</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginLeft: 'auto' }}>
-            <button onClick={() => setMode('minimized')} title="Minimize" style={btnStyle}><svg width="12" height="12" viewBox="0 0 24 24"><line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg></button>
-            <button onClick={() => setMode(mode === 'partial' ? 'normal' : 'partial')} title="Partial Full Screen" style={btnStyle}><svg width="12" height="12" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" rx="2"/></svg></button>
-            <button onClick={() => setMode(mode === 'full' ? 'normal' : 'full')} title="Full Screen" style={btnStyle}><svg width="12" height="12" viewBox="0 0 24 24"><path d="M4 8V4h4m8 0h4v4m0 8v4h-4m-8 0H4v-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg></button>
+      {mode === 'minimized' ? (
+        <button type="button" className="kt-console-action" title="Expand terminal"
+          style={{ minHeight: 30, textAlign: 'left' }} onClick={() => setMode('normal')}>
+          <span style={{ color: dot }}>●</span> Terminal · {events.length} entries · Expand
+        </button>
+      ) : (
+        <>
+          <div className="kt-console-toolbar" aria-label="Terminal event actions">
+            <button type="button" className="kt-console-action" onClick={clearLog}
+              title="Hide displayed entries; does not delete server or trade records"
+              disabled={events.length === 0} style={{ opacity: events.length ? 1 : .55 }}>
+              Dismiss all
+            </button>
+            <span style={{ height: 14, borderLeft: '1px solid var(--k-border)' }} aria-hidden="true" />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', color: t.dim, fontSize: 10 }}>
+              <span aria-hidden="true" style={{ color: dot }}>●</span>
+              {scanning ? data?.scanning_label || 'Scanning…' : data?.auto_scan ? 'Auto scan' : 'Idle'}
+              {!scanning && data?.last_scan_ms ? ' · Last ' + hhmmss(data.last_scan_ms) : ''}
+              {!scanning && data?.auto_scan && data?.next_scan_ms ? ' · Next ' + fmtCountdown(data.next_scan_ms) : ''}
+            </span>
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', flexShrink: 0, gap: 8 }}>
+              <span title="Visible entries" style={{ color: t.dim, fontVariantNumeric: 'tabular-nums' }} aria-label={events.length + ' visible terminal events'}>
+                <span aria-hidden="true" style={{ color: k.blue }}>ⓘ</span> {events.length}
+              </span>
+              <button type="button" className="kt-console-action" onClick={() => setMode('minimized')}
+                title="Minimize terminal" aria-label="Minimize terminal">⌄</button>
+            </div>
           </div>
-        </div>
-      )}
-      {/* PROGRESS BAR — visible only while scanning */}
-      {mode !== 'minimized' && scanning && <ProgressBar label={data?.scanning_label} t={t} />}
-
-      {mode !== 'minimized' && showLogViews && <div role="group" aria-label="Terminal log views" style={{display:'flex',gap:6,padding:'6px 14px',flexWrap:'wrap'}}>
-        {[['engine','Engine activity'],['backend','Backend logs'],['frontend','Frontend logs'],['network','Network logs'],['all','All logs']].map(([source,label])=><button key={source} type="button" aria-pressed={(showServerLogs?logSource:'engine')===source} onClick={()=>{if(source!=='engine'&&!showServerLogs)setCaptureStart(Date.now());setShowServerLogs(source!=='engine');setLogSource(source);setLogLevel('all');}} style={{border:`1px solid ${t.border}`,borderRadius:4,background:(showServerLogs?logSource:'engine')===source?`${k.blue}1f`:'none',color:t.text,padding:'4px 8px',cursor:'pointer'}}>{label}</button>)}
-      </div>}
-      {/* LOG AREA */}
-      {mode !== 'minimized' && showServerLogs && <div style={{display:'flex',gap:8,padding:'8px 14px',flexWrap:'wrap',color:t.text,fontSize:12}}>
-        <strong>Diagnostics</strong>
-        <select aria-label="Log source" value={logSource} onChange={e=>setLogSource(e.target.value)}><option value="all">All sources</option><option value="engine">Engine</option><option value="network">Network / streams</option><option value="frontend">Frontend</option><option value="backend">Backend</option></select>
-        <select aria-label="Log severity" value={logLevel} onChange={e=>setLogLevel(e.target.value)}>{['all','DEBUG','INFO','WARN','ERROR'].map(l=><option key={l} value={l}>{l==='all'?'All levels':l}</option>)}</select>
-        <button type="button" onClick={exportLogs}>Download capture</button><span style={{color:t.dim}}>Bounded capture · backend uses its configured log level</span>
-      </div>}
-      {mode !== 'minimized' && <div ref={scrollRef} style={{ flex: 1, overflow: 'auto', padding: '8px 14px', fontSize: 12, lineHeight: 1.55, color: t.text, fontFamily: MONO }}>
-        {olderLogCount > 0 && <button type="button" onClick={() => setVisibleLogLimit(n => n + 120)}
-          style={{ border: `1px solid ${t.border}`, color: t.text, background: t.headerBg,
-            cursor: 'pointer', fontSize: 10, borderRadius: 4, padding: '4px 8px', marginBottom: 8 }}>
-          Show older logs ({olderLogCount} available)
-        </button>}
-        {events.length === 0 ? (
-          <div style={{ color: t.dim, fontFamily: MONO }}>{showServerLogs ? 'No diagnostics match these filters.' : 'Waiting for background scan…'}</div>
-        ) : (
-          displayedEvents.map((ev, i) =>
-            KIND_META[ev.kind]?.banner
-              ? <Banner key={`${ev.ts_ms}:${i}`} ev={ev} t={t} />
-              : <Line key={`${ev.ts_ms}:${i}`} ev={ev} t={t} />
-          )
-        )}
-      </div>}
-
-      {/* FOOTER */}
-      <div
-        onClick={() => setMode(mode === 'minimized' ? 'normal' : 'minimized')}
-        title={mode === 'minimized' ? 'Expand terminal' : 'Minimize terminal'}
-        style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '5px 14px', background: t.headerBg, fontSize: 11, color: t.headDim, marginTop: 'auto', flexShrink: 0, cursor: 'pointer' }}>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 600, color: t.headTxt }}>
-          <span style={{ width: 7, height: 7, borderRadius: '50%', background: dot, boxShadow: scanning ? `0 0 5px ${k.green}` : 'none', flexShrink: 0 }} />
-          TERMINAL
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: scanning ? k.green : data?.auto_scan ? k.orange : t.headDim, fontWeight: scanning ? 600 : 400 }}>
-          {scanning && <span className="kt-spin-glyph" aria-hidden="true" style={{ fontSize: 12, lineHeight: 1 }}>◌</span>}
-          {scanning ? data?.scanning_label || 'scanning…' : data?.auto_scan ? '🤖 auto' : '💤 idle'}
-        </span>
-        {!scanning && <span style={{ color: t.dim }}>🕐 last {data?.last_scan_ms ? hhmmss(data.last_scan_ms) : '—'}</span>}
-        {!scanning && data?.auto_scan && <span style={{ color: t.dim }}>⏭️ next {fmtCountdown(data?.next_scan_ms ?? 0)}</span>}
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 10 }}>
-          {/* Theme toggle — icon only (shows the mode you'll switch to) */}
-          <button
-            onClick={(e) => { e.stopPropagation(); setTheme(theme === 'dark' ? 'light' : 'dark'); }}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            style={{ background: 'none', border: `1px solid ${t.border}`, color: t.headDim, borderRadius: 4, padding: '2px 6px', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
-          >
-            {theme === 'dark' ? (
-              // sun
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-              </svg>
-            ) : (
-              // moon
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-              </svg>
+          {scanning && <ProgressBar label={data?.scanning_label} t={t} />}
+          {showLogViews && (
+            <div className="kt-console-advanced" role="group" aria-label="Terminal log views">
+              {([['engine','Engine activity'],['backend','Backend logs'],['frontend','Frontend logs'],
+                ['network','Network logs'],['all','All logs']] as const).map(([source,label]) => (
+                <button key={source} type="button" aria-pressed={logSource === source}
+                  onClick={() => selectSource(source)}>{label}</button>
+              ))}
+            </div>
+          )}
+          {showServerLogs && (
+            <div className="kt-console-advanced" role="group" aria-label="Diagnostics controls">
+              <strong>Diagnostics</strong>
+              <select aria-label="Log source" value={logSource} onChange={e => setLogSource(e.target.value)}>
+                <option value="all">All sources</option><option value="engine">System</option>
+                <option value="frontend">App</option><option value="backend">Backend</option>
+                <option value="network">Network</option>
+              </select>
+              <select aria-label="Log severity" value={logLevel} onChange={e => setLogLevel(e.target.value)}>
+                {['all','DEBUG','INFO','SUCCESS','WARN','ERROR'].map(level => <option key={level} value={level}>
+                  {level === 'all' ? 'All levels' : level}
+                </option>)}
+              </select>
+              <button type="button" onClick={exportLogs}>Download capture</button>
+              <span style={{ color: t.dim }}>Read-only · bounded capture</span>
+            </div>
+          )}
+          <div ref={scrollRef} className="kt-console-list" role="log"
+            aria-label="Sterling terminal events" aria-live="off" onScroll={e => {
+              const el = e.currentTarget;
+              followTail.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+            }}>
+            {olderLogCount > 0 && (
+              <button type="button" className="kt-console-action" onClick={() => {
+                followTail.current = false;
+                setVisibleLogLimit(n => n + 120);
+              }}>Show older logs ({olderLogCount} available)</button>
             )}
-          </button>
-          <button type="button" aria-label="Terminal log views" aria-expanded={showLogViews} title="Engine, backend, frontend and network log views" onClick={e=>{e.stopPropagation();setShowLogViews(v=>!v);setMode('normal');}} style={{background:showLogViews?`${k.blue}1f`:'none',border:`1px solid ${t.border}`,color:showLogViews?k.blue:t.headDim,borderRadius:4,padding:'2px 6px',cursor:'pointer',display:'flex',alignItems:'center'}}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 5h16M4 10h16M4 15h10M4 20h10"/><path d="m18 15 3 2.5-3 2.5"/></svg>
-          </button>
-          {/* Server logs toggle — interleave real backend logs into the terminal */}
-          <button
-            onClick={(e) => { e.stopPropagation(); if (!showServerLogs) setCaptureStart(Date.now()); setShowServerLogs((v) => !v); setLogSource('all');setLogLevel('all');setMode('normal'); }}
-            aria-label="Toggle diagnostics"
-            title={showServerLogs ? 'Stop diagnostic capture' : 'Capture frontend, backend and network diagnostics'}
-            aria-pressed={showServerLogs}
-            style={{
-              background: showServerLogs ? `${k.blue}1f` : 'none',
-              border: `1px solid ${showServerLogs ? k.blue : t.border}`,
-              color: showServerLogs ? k.blue : t.headDim,
-              borderRadius: 4, padding: '2px 6px', cursor: 'pointer', display: 'flex', alignItems: 'center',
-            }}
-          >
-            {/* server / stacked-disks icon */}
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="3" y="4" width="18" height="6" rx="1.5" />
-              <rect x="3" y="14" width="18" height="6" rx="1.5" />
-              <line x1="6.5" y1="7" x2="6.5" y2="7" /><line x1="6.5" y1="17" x2="6.5" y2="17" />
-            </svg>
-          </button>
-          {/* Clear terminal — clear/eraser icon (not delete) */}
-          <button
-            onClick={(e) => { e.stopPropagation(); clearLog(); }}
-            title="Clear terminal"
-            disabled={events.length === 0}
-            style={{ background: 'none', border: `1px solid ${t.border}`, color: t.headDim, borderRadius: 4, padding: '2px 6px', cursor: events.length === 0 ? 'default' : 'pointer', opacity: events.length === 0 ? 0.4 : 1, display: 'flex', alignItems: 'center' }}
-          >
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 20H7L3 16a1.5 1.5 0 0 1 0-2.1l8-8a1.5 1.5 0 0 1 2.1 0l6 6a1.5 1.5 0 0 1 0 2.1L13.5 20" />
-              <line x1="7" y1="20" x2="20" y2="20" />
-            </svg>
-          </button>
-        </div>
-      </div>
+            {events.length === 0
+              ? <div style={{ padding: 12, color: t.dim }}>{showServerLogs ? 'No diagnostics match these filters.' : 'Waiting for background scan…'}</div>
+              : displayedEvents.map((ev, i) => <Line key={ev.ts_ms + ':' + i} ev={ev} t={t} />)}
+          </div>
+          <div className="kt-console-filters" aria-label="Terminal filters">
+            <div className="kt-console-filtergroup" role="group" aria-label="Filter event type">
+              <span className="kt-console-filterlabel">Types:</span>
+              {([['all','Log'],['WARN','Warnings'],['ERROR','Errors']] as const).map(([value,label]) => (
+                <button key={value} type="button" className="kt-console-filter" aria-pressed={typeFilter === value}
+                  onClick={() => setTypeFilter(value)}>{label}</button>
+              ))}
+            </div>
+            <span style={{ height: 13, borderLeft: '1px solid var(--k-border)' }} aria-hidden="true" />
+            <div className="kt-console-filtergroup" role="group" aria-label="Filter event source">
+              <span className="kt-console-filterlabel">Sources:</span>
+              {([['engine','System'],['frontend','App'],['backend','Backend'],
+                ['network','Network'],['all','All']] as const).map(([source,label]) => (
+                <button key={source} type="button" className="kt-console-filter"
+                  aria-pressed={logSource === source}
+                  onClick={() => selectSource(source)}>{label}</button>
+              ))}
+            </div>
+            <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center' }}>
+              <button type="button" className="kt-console-filter" aria-label="Terminal log views"
+                title="Engine, backend, frontend and network log views" aria-expanded={showLogViews}
+                onClick={() => setShowLogViews(v => !v)}>Views</button>
+              <button type="button" className="kt-console-filter" aria-label="Toggle diagnostics"
+                title={showServerLogs ? 'Stop diagnostic capture' : 'Capture backend, app and network logs'}
+                aria-pressed={showServerLogs} onClick={() => {
+                  if (!showServerLogs) setCaptureStart(Date.now());
+                  setShowServerLogs(v => !v);
+                  setLogSource(showServerLogs ? 'engine' : 'all');
+                  setLogLevel('all');
+                }}>{showServerLogs ? 'Capture on' : 'Capture'}</button>
+              <button type="button" className="kt-console-filter" title="Clear terminal" onClick={clearLog}
+                disabled={events.length === 0}>Clear</button>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
