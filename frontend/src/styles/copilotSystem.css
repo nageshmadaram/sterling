@@ -375,6 +375,71 @@
   font-weight: 650;
 }
 
+/* Global Command Palette is rendered through a body portal, so it must be
+   styled independently of .workspace-shell and retain its keyboard handlers. */
+.product-modal-layer .sterling-command-panel {
+  background: var(--st-ui-surface,var(--k-bg)) !important;
+  border: 1px solid var(--st-ui-line,var(--k-border)) !important;
+  border-radius: var(--st-ui-radius-overlay,16px) !important;
+  box-shadow: var(--st-ui-shadow-overlay,0 20px 65px #0004) !important;
+  min-width: 0;
+}
+.product-modal-layer .sterling-command-search,
+.product-modal-layer .sterling-command-footer {
+  border-color: var(--st-ui-line,var(--k-border)) !important;
+  background: var(--st-ui-surface-muted,var(--k-surface-2)) !important;
+}
+.product-modal-layer .sterling-command-search-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.product-modal-layer .sterling-command-search input {
+  min-width: 0;
+  background: transparent;
+  color: var(--k-text);
+}
+.product-modal-layer .sterling-command-results {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.product-modal-layer .sterling-command-option {
+  min-height: 43px;
+  border-radius: var(--st-ui-radius-xs,5px);
+  margin-inline: 4px;
+  width: calc(100% - 8px) !important;
+  transition: background-color .12s ease;
+}
+.product-modal-layer .sterling-command-option[data-active="true"] {
+  background: var(--st-ui-selected,var(--k-surface-2)) !important;
+}
+.product-modal-layer :is(button,input):focus-visible {
+  outline: 2px solid var(--k-brand);
+  outline-offset: -2px;
+}
+.product-modal-layer .sterling-command-empty {
+  color: var(--st-ui-ink-muted,var(--k-dim));
+  overflow-wrap: anywhere;
+}
+.product-modal-layer .sterling-command-footer kbd {
+  display: inline-flex;
+  justify-content: center;
+  min-width: 18px;
+  border: 1px solid var(--st-ui-line,var(--k-border));
+  border-radius: 4px;
+  background: var(--st-ui-surface,var(--k-bg));
+  color: var(--k-text);
+  padding: 2px 4px;
+}
+@media(max-width:700px) {
+  .product-modal-layer { padding-top: calc(12px + env(safe-area-inset-top,0px)) !important; }
+  .product-modal-layer .sterling-command-panel { max-height: calc(100dvh - 32px - env(safe-area-inset-top,0px)) !important; }
+  .product-modal-layer .sterling-command-option { min-height: 44px; }
+  .product-modal-layer .sterling-command-footer { padding-inline: 10px !important; }
+}
+
 /* 07 — Shared empty/error/feedback surfaces and long text constraints. */
 .workspace-shell :is(.admin-empty,.kd-empty-mini,.kd-empty-holdings,.workspace-empty) {
   overflow-wrap: anywhere;
