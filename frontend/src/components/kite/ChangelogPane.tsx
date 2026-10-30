@@ -1,5 +1,7 @@
 import React, {useEffect,useMemo,useState} from 'react';
 import type {ReleaseHistory,ReleaseNote} from '../../../buildChangelog';
+import {describeReleaseForUsers} from '../../../releaseUserGuidance';
+import type {UserReleaseGuide} from '../../../releaseUserGuidance';
 import './ChangelogPane.css';
 
 const BUILT_SHA=String(import.meta.env.VITE_BUILD_SHA||'UNKNOWN').toLowerCase();
@@ -23,40 +25,52 @@ const validHistory=(value:unknown):value is ReleaseHistory=>{
 const categoryLabel=(category:string)=>category==='Feature'?'New Features':
   category==='Fix'?'Fixes':category==='Improvement'?'Improvements':'Release Notes';
 
-function ReleaseCard({note,current,version}:{note:ReleaseNote;current:boolean;version:string}){
+function ReleaseCard({note,guide,current,version}:{note:ReleaseNote;guide:UserReleaseGuide;current:boolean;version:string}){
   const [expanded,setExpanded]=useState(current);
   return <article className={`release-card${current?' release-card-current':''}`}
     aria-label={`${current?'Current build: ':'Previous release: '}${note.title}`}>
     <div className="release-card-top">
       <div className="release-card-identity">
-        <span className="release-area">{note.area}</span>
+        <span className="release-area">{guide.sections.join(' · ')}</span>
         <span className="release-card-date">{dateLabel(note.date)}</span>
       </div>
       <div className="release-card-tags">
         {current&&<span className="release-tag release-tag-current">Latest · Current build</span>}
+        <span className="release-tag" title="Device labels reflect words recorded in the commit; unmentioned devices are not assumed excluded.">{guide.device}</span>
         <span className="release-tag">{note.category}</span>
       </div>
     </div>
-    <h3>{note.title}</h3>
-    <p className="release-summary">{note.summary}</p>
+    <h3>{guide.headline}</h3>
+    <p className="release-summary">{guide.whatChanged}</p>
     <dl className="release-card-meta">
       <div><dt>Version / build</dt><dd><code>{current?`v${version} · `:''}{note.sha.slice(0,12)}</code></dd></div>
       <div><dt>Release date</dt><dd>{dateLabel(note.date)} {note.date&&<small>(commit)</small>}</dd></div>
       <div><dt>{note.sourceBranch?'Source branch':'Release branch'}</dt>
         <dd><code>{note.sourceBranch||note.branch}</code></dd></div>
-      <div><dt>Reference</dt><dd>{note.pr?
+      <div><dt>Reference</dt><dd className="release-reference-links">{note.pr?
         <a href={prUrl(note.pr)} target="_blank" rel="noopener noreferrer">PR #{note.pr} ↗</a>:
         <a href={commitUrl(note.sha)} target="_blank" rel="noopener noreferrer">Commit {note.sha.slice(0,7)} ↗</a>}
-        {note.issues?.map(issue=><React.Fragment key={issue}>{' · '}<a href={`https://github.com/nageshmadaram/sterling/issues/${issue}`} target="_blank" rel="noopener noreferrer">Issue #{issue} ↗</a></React.Fragment>)}</dd></div>
+        {note.issues?.map(issue=><a key={issue} href={`https://github.com/nageshmadaram/sterling/issues/${issue}`} target="_blank" rel="noopener noreferrer">Issue #{issue} ↗</a>)}
+        <a href={commitUrl(note.sha)} target="_blank" rel="noopener noreferrer">View source ↗</a>
+      </dd></div>
     </dl>
     <div className="release-card-actions">
       <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>
         {expanded?'Hide details':'View changes'} <span aria-hidden="true">{expanded?'−':'+'}</span>
       </button>
-      <a href={commitUrl(note.sha)} target="_blank" rel="noopener noreferrer">View source ↗</a>
     </div>
     {expanded&&<div className="release-detail">
-      <h4>{categoryLabel(note.category)}</h4>
+      <h4>What changed for users</h4>
+      <dl className="release-impact" aria-label="Before and after details">
+        <div><dt>Section</dt><dd>{guide.sections.join(' · ')}</dd></div>
+        <div><dt>Devices</dt><dd>{guide.device}</dd></div>
+        <div><dt>Earlier</dt><dd>{guide.before}</dd></div>
+        <div><dt>Now</dt><dd>{guide.after}</dd></div>
+        <div className="release-impact-verify"><dt>How to check in Sterling</dt><dd>{guide.verify}</dd></div>
+      </dl>
+      {!guide.documented&&<p className="release-evidence-note">Limited historical detail: the available commit text does not confirm the earlier behavior or an exact UI test. Device labels describe recorded scope, not proven compatibility.</p>}
+      <h4>{categoryLabel(note.category)} · Recorded technical details</h4>
+      <p className="release-technical-title">Commit: {note.title}</p>
       <ul>{note.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>
       {note.media.length>0&&<div className="release-media" aria-label="Release screenshots and GIFs">
         {note.media.map((asset,i)=><a key={i} href={asset.url} target="_blank" rel="noopener noreferrer">
@@ -73,6 +87,8 @@ export function ChangelogPane(){
   const [loading,setLoading]=useState(true);
   const [query,setQuery]=useState('');
   const [area,setArea]=useState('All areas');
+  const [section,setSection]=useState('All sections');
+  const [device,setDevice]=useState('All devices');
   const [category,setCategory]=useState('All changes');
   const [year,setYear]=useState('All dates');
   const [pageSize,setPageSize]=useState(15);
@@ -94,20 +110,28 @@ export function ChangelogPane(){
       });
     return ()=>controller.abort();
   },[]);
-  const notes=history?.entries||[];
+  const notes=useMemo(()=>history?.entries||[],[history]);
+  // Classify once for the complete built history, including every older entry.
+  const indexed=useMemo(()=>notes.map(note=>({note,guide:describeReleaseForUsers(note)})),[notes]);
   const areas=useMemo(()=>['All areas',...new Set(notes.map(note=>note.area))],[notes]);
+  const sections=useMemo(()=>['All sections',...new Set(indexed.flatMap(item=>item.guide.sections))],[indexed]);
   const categories=useMemo(()=>['All changes',...new Set(notes.map(note=>note.category))],[notes]);
   const years=useMemo(()=>['All dates',...new Set(notes.map(note=>note.date.slice(0,4)).filter(Boolean))],[notes]);
-  const latest=notes[0];
+  const latest=indexed[0];
   const visible=useMemo(()=>{
     const words=query.toLocaleLowerCase().trim();
-    return notes.slice(1).filter(note=>
+    return indexed.slice(1).filter(({note,guide})=>
       (area==='All areas'||note.area===area)&&
+      (section==='All sections'||guide.sections.includes(section))&&
+      (device==='All devices'||(device==='Mobile-related'&&guide.device.startsWith('Mobile'))||
+        (device==='Desktop-related'&&guide.device.toLowerCase().includes('desktop'))||
+        (device==='Device not specified'&&guide.device==='Device not specified'))&&
       (category==='All changes'||note.category===category)&&
       (year==='All dates'||note.date.startsWith(year))&&
       (!words||[note.title,note.summary,note.area,note.category,note.sha,note.date,
+        guide.headline,guide.whatChanged,guide.sections.join(' '),guide.device,
         history?.version||'',note.pr?`#${note.pr}`:'',...(note.issues||[]).map(issue=>`#${issue}`),...note.changes].join(' ').toLocaleLowerCase().includes(words)));
-  },[notes,area,category,year,query,history?.version]);
+  },[indexed,area,section,device,category,year,query,history?.version]);
   const resetPage=()=>setPageSize(15);
   return <section className="sterling-release-center kite-settings-hub" aria-label="Sterling Changelog">
     <div className="release-container">
@@ -138,7 +162,7 @@ export function ChangelogPane(){
           This build contains only the Git history available at build time. Older commits may be missing from a shallow or exported checkout.
         </p>}
         <div className="release-section-title"><h3>What's new in this build</h3><span>Latest update</span></div>
-        {latest&&<ReleaseCard key={latest.sha} note={latest} current version={history.version}/>}
+        {latest&&<ReleaseCard key={latest.note.sha} note={latest.note} guide={latest.guide} current version={history.version}/>}
         <div className="release-history-heading">
           <div><h3>Release history</h3><p>All earlier commits recorded on the <code>main</code> release line, newest first.</p></div>
           <span>{visible.length.toLocaleString()} previous updates</span>
@@ -149,19 +173,23 @@ export function ChangelogPane(){
             placeholder="Search features, PRs, builds or dates…"/></label>
           <label><span>Feature area</span><select value={area} onChange={e=>{setArea(e.target.value);resetPage();}}>
             {areas.map(value=><option key={value}>{value}</option>)}</select></label>
+          <label><span>Section</span><select value={section} onChange={e=>{setSection(e.target.value);resetPage();}}>
+            {sections.map(value=><option key={value}>{value}</option>)}</select></label>
+          <label><span>Device</span><select value={device} onChange={e=>{setDevice(e.target.value);resetPage();}}>
+            {['All devices','Mobile-related','Desktop-related','Device not specified'].map(value=><option key={value}>{value}</option>)}</select></label>
           <label><span>Change type</span><select value={category} onChange={e=>{setCategory(e.target.value);resetPage();}}>
             {categories.map(value=><option key={value}>{value}</option>)}</select></label>
           <label><span>Release year</span><select value={year} onChange={e=>{setYear(e.target.value);resetPage();}}>
             {years.map(value=><option key={value}>{value}</option>)}</select></label>
         </div>
         <div className="release-list">
-          {visible.slice(0,pageSize).map(note=><ReleaseCard key={note.sha} note={note} current={false} version={history.version}/>)}
+          {visible.slice(0,pageSize).map(({note,guide})=><ReleaseCard key={note.sha} note={note} guide={guide} current={false} version={history.version}/>)}
           {!visible.length&&<p className="release-message">No earlier releases match these filters. Try a broader search.</p>}
         </div>
         {visible.length>pageSize&&<button className="release-show-more" type="button" onClick={()=>setPageSize(n=>n+20)}>
           Show more updates · {visible.length-pageSize} remaining
         </button>}
-        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Times include seconds and the viewer's local timezone when available. The build timestamp records manifest generation, not deployment completion. Branch identifies either the recorded merge source or released <code>main</code> line; no source branch is guessed when unavailable. Release notes reflect recorded commit descriptions.</p>
+        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Times include seconds and the viewer's local timezone when available. The build timestamp records manifest generation, not deployment completion. Branch identifies either the recorded merge source or released <code>main</code> line; no source branch is guessed when unavailable. Plain-English explanations are derived from recorded commit descriptions; exact before/after behavior and UI verification may be unavailable for older commits. Device labels are evidence-based and do not imply exclusivity unless explicitly stated.</p>
       </>}
     </div>
   </section>;
