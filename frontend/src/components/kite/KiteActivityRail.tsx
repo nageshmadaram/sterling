@@ -74,7 +74,7 @@ export function KiteActivityRail({
           boxShadow: '0 0 10px rgba(240, 100, 40, 0.2)',
         }}
       >
-        ⯵
+        <NavigationIcon id="command" size={18} />
       </button>
 
       {/* Main Activity Rail Navigation Items */}
@@ -146,7 +146,7 @@ export function KiteActivityRail({
             justifyContent: 'center',
           }}
         >
-          🎨
+          <NavigationIcon id="settings" size={18} />
         </button>
 
         <button
@@ -168,7 +168,7 @@ export function KiteActivityRail({
             justifyContent: 'center',
           }}
         >
-          👤
+          <NavigationIcon id="account" size={18} />
         </button>
       </div>
     </aside>
