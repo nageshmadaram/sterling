@@ -15,5 +15,7 @@ const paths:Record<string,string>={
   settings:'M4 6h16 M4 12h16 M4 18h16 M7 3v6 M17 9v6 M11 15v6',
   account:'M19 20a7 7 0 0 0-14 0 M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10 M3 20h18',
   command:'M4 12h16 M12 4l8 8-8 8',
+  'move-up':'M12 20V4 M5 11l7-7 7 7',
+  'move-down':'M12 4v16 M5 13l7 7 7-7',
 };
 export function NavigationIcon({id,size=18}:{id:string;size?:number}){return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[id]||paths.more}/></svg>;}
