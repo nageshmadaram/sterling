@@ -81,10 +81,6 @@
   box-shadow: var(--polish-shadow) !important;
   isolation: isolate;
 }
-/* Do not round row borders: only the outer dock shell. */
-.workspace-shell.is-kite .term-signals-wrap [class*="border"] {
-  border-radius: inherit !important;
-}
 .workspace-shell.is-kite .kw-pane > div:first-child {
   background: var(--polish-soft) !important;
   border-bottom: 1px solid var(--polish-line) !important;
