@@ -97,16 +97,16 @@
   border-color: var(--polish-line);
 }
 
-/* Preserve KITE's original full-height underline navigation (not pills).
-   Visual theme polish may modify neutral surfaces but cannot replace this
-   interaction pattern across Light, Dark or Europe. */
+/* Main KITE destinations (Dashboard, PCR, Orders, Holdings, etc.) use
+   a text-only active state. Never draw a selection underline or pill; preserve
+   aria-current, contrast and keyboard focus across all appearance presets. */
 .workspace-shell.is-kite .kite-topnav {
   gap: 3px !important;
   padding: 0;
 }
 .workspace-shell.is-kite .kite-topnav > button {
   border: 0 !important;
-  border-bottom: 2px solid transparent !important;
+  border-bottom: 0 !important;
   border-radius: 0 !important;
   background: transparent !important;
   height: 100% !important;
@@ -120,7 +120,7 @@
 }
 .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
   background: transparent !important;
-  border-bottom-color: var(--k-brand) !important;
+  border-bottom: 0 !important;
   color: var(--k-brand-fill) !important;
   font-weight: 650 !important;
 }
