@@ -6,6 +6,7 @@ on:
     paths:
       - 'frontend/src/styles/**'
       - 'frontend/src/components/media/**'
+      - 'frontend/public/media/**'
       - 'frontend/e2e/theme-contrast.spec.ts'
       - 'frontend/e2e/fixtures/themeContrastAudit.ts'
       - 'frontend/scripts/audit-theme-colors.mjs'
@@ -40,7 +41,7 @@ jobs:
         run: npm ci --silent
       - name: Verify token contrast and media search contracts
         working-directory: frontend
-        run: npx vitest run src/styles/__tests__/theme.test.ts src/components/media/__tests__/MediaSearchLightTheme.test.tsx
+        run: npx vitest run src/styles/__tests__/theme.test.ts src/styles/__tests__/mediaColorScheme.test.ts src/components/media/__tests__/MediaSearchLightTheme.test.tsx
 
   desktop-mobile-contrast:
     runs-on: ubuntu-latest
