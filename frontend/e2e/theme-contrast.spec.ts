@@ -4,13 +4,17 @@ import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 // TV/Radio iframe content here is a fixture; the real player is separately
 // covered by e2e/media/spotify.spec.ts and requires actual-media review.
 for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const) {
-  for (const mode of ['light', 'dark'] as const) {
+  for (const mode of ['light', 'dark', 'europe'] as const) {
     for (const width of [390, 1440] as const) {
       test('theme '+mode+' '+width+'px route '+route, async ({page}, info) => {
         const admin = route === '/administration';
         await page.setViewportSize({width,height:900});
         await page.addInitScript((theme) => {
-          localStorage.setItem('sterling_theme', theme);
+          localStorage.setItem('sterling_theme', theme === 'europe' ? 'light' : theme);
+          if (theme === 'europe') localStorage.setItem('sterling_appearance_v1', JSON.stringify({
+            base: 'light', preset: 'europe', font: 'preset', motion: 'system',
+            background: 'plain', corners: 'preset', accent: '', favorites: []
+          }));
           localStorage.setItem('sterling_theme_default_migrated_v1', 'true');
           sessionStorage.setItem('sterling.auth.access', 'theme-audit-fixture');
         }, mode);
@@ -46,7 +50,8 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const pageErrors: string[] = [];
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(route);
-        await expect(page.locator('html')).toHaveAttribute('data-theme',mode,{timeout:30000});
+        await expect(page.locator('html')).toHaveAttribute('data-theme',mode === 'europe' ? 'light' : mode,{timeout:30000});
+        await expect(page.locator('html')).toHaveAttribute('data-appearance',mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
         await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
         await expect(page.getByRole('heading',{name:'Access could not be verified'})).toHaveCount(0);
         // Prevent screenshotting the initial loading curtain instead of the app.
