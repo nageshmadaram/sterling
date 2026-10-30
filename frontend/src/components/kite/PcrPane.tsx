@@ -599,7 +599,8 @@ export function PcrPane() {
                       </button>
                     </div>
                   </div>
-                  <table className="kp-tape-table">
+                  <div className="kp-tape-viewport" role="region" aria-label="Flow Tape entries" tabIndex={0}>
+                  <table className="kp-tape-table" style={{ minWidth: `${84 + cols.length * 210}px` }}>
                     <colgroup>
                       <col className="c-time" />
                       {cols.map((u) => <col key={u.id} />)}
@@ -607,28 +608,19 @@ export function PcrPane() {
                     <thead>
                       <tr>
                         <th>Time</th>
-                        {cols.map((u) => {
-                          const latest = indexTapes[u.id]?.[0];
-                          return (
-                            <th key={u.id} data-on={!showAll && index === u.id}>
-                              <div className="kp-tape-th">
-                                <span>{u.short}</span>
-                                {latest ? (
-                                  <span className={`kp-act ${ideaKind(latest.action)}`}>
-                                    {latest.action}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </th>
-                          );
-                        })}
+                        {cols.map((u) => (
+                          <th key={u.id} scope="col" data-on={!showAll && index === u.id}>{u.short}</th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
                       {displayTapeSlots.length ? (
                         displayTapeSlots.map(({ slot, rowIdx }) => (
                           <tr key={slot.hhmm} className="kp-tape-row" data-live={slot.live}>
-                            <th>{slot.live ? `Forming until ${slot.hhmm}` : formatHhmm12(slot.hhmm)}</th>
+                            <th scope="row" title={slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}
+                              aria-label={slot.live ? `Forming until ${slot.hhmm}` : formatHhmm12(slot.hhmm)}>
+                              {formatHhmm12(slot.hhmm)}
+                            </th>
                             {cols.map((u) => {
                               const s = boards?.[u.id]?.[rowIdx];
                               if (!s || s.pcr == null || !isValidPrint(s.pcr, "oi")) {
@@ -646,9 +638,9 @@ export function PcrPane() {
                                 return (
                                   <td key={u.id} className="kp-tape-td">
                                     {s.live && <small className="kp-observation">{slotObservationLabel(s)}</small>}
-                                    <div className="kp-tape-cell-quiet">
-                                      <span className="kp-pcr-num">{s.pcr.toFixed(2)}</span>
-                                      <span className="kp-muted">flat</span>
+                                    <div className="kp-tape-cell-head kp-tape-cell-head--quiet">
+                                      <span className="kp-tape-action kp-muted">—</span>
+                                      <span className="kp-tape-move kp-tape-move--quiet">{s.pcr.toFixed(2)} · flat</span>
                                     </div>
                                   </td>
                                 );
@@ -657,8 +649,10 @@ export function PcrPane() {
                                 <td key={u.id} className="kp-tape-td">
                                   {s.live && <small className="kp-observation">{slotObservationLabel(s)}</small>}
                                   <div className="kp-tape-cell">
-                                    <div className="kp-tape-cell-head">
-                                      <span className={`kp-act ${ideaKind(flow.action)}`}>{flow.action}</span>
+                                    <div className="kp-tape-cell-head" title={flow.why}>
+                                      <span className={`kp-tape-action kp-act ${ideaKind(flow.action)}`}>
+                                        {flow.action === "Buy CE" ? "CE" : flow.action === "Buy PE" ? "PE" : "WAIT"}
+                                      </span>
                                       <span className="kp-tape-move">
                                         {flow.from != null && flow.to != null
                                           ? `${flow.from.toFixed(2)} → ${flow.to.toFixed(2)}`
@@ -667,8 +661,11 @@ export function PcrPane() {
                                           ? ` (${flow.move > 0 ? "+" : ""}${flow.move.toFixed(2)})`
                                           : ""}
                                       </span>
+                                      <details className="kp-tape-reason">
+                                        <summary aria-label={`Explain ${u.short} flow at ${slot.hhmm}`}>Why</summary>
+                                        <span>{flow.why}</span>
+                                      </details>
                                     </div>
-                                    <div className="kp-tape-why" title={flow.why}>{flow.why}</div>
                                   </div>
                                 </td>
                               );
@@ -684,6 +681,12 @@ export function PcrPane() {
                       )}
                     </tbody>
                   </table>
+                  </div>
+                  {displayTapeSlots.length > 5 ? (
+                    <p className="kp-tape-scroll-hint">
+                      Showing 5 of {displayTapeSlots.length} rows · Scroll inside the table for {tapeSortOrder === "desc" ? "older" : "newer"} observations
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </div>

@@ -66,10 +66,11 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   await waitFor(() => expect(screen.getByRole('status', { name: 'PCR data status' })).toHaveTextContent('Historical PCR'));
 });
 
-it('aligns fixed PCR ratio and action lanes without borders, stripes or colored pills', () => {
-  expect(PCR_CSS).toContain('grid-template-columns:4.5ch 4ch');
-  expect(PCR_CSS).toContain('font-variant-numeric:tabular-nums;min-width:4.5ch;width:4.5ch;text-align:right');
-  expect(PCR_CSS).toContain('.kp-heat-flow-tag{display:block;padding:0;width:4ch;min-width:4ch');
+it('spreads the PCR table across the dock and separates fixed ratio/action lanes', () => {
+  expect(PCR_CSS).toContain('grid-template-columns:4.8ch minmax(4.6ch,max-content)');
+  expect(PCR_CSS).toContain('column-gap:12px');
+  expect(PCR_CSS).toContain('font-variant-numeric:tabular-nums;min-width:4.8ch;width:4.8ch;text-align:right');
+  expect(PCR_CSS).toContain('.kp-heat-flow-tag{display:block;padding:0;width:auto;min-width:4.6ch');
   expect(PCR_CSS).toContain('.kp-heat-flow-tag--empty{visibility:hidden}');
   expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat{border:0;background:transparent');
   expect(PCR_CSS).not.toContain('.kp-heat.kp-band-extreme-positive{--kp-band-accent:');
@@ -125,8 +126,56 @@ it('keeps the empty-selection state explicit rather than rendering phantom colum
   expect(screen.queryByRole('table', {name:'15-minute PCR readings'})).not.toBeInTheDocument();
 });
 
-it('sizes the actual table to the user selection, with mobile horizontal scrolling', () => {
-  expect(PCR_CSS).toContain('.kp-sheet-heat{width:fit-content;max-width:100%;overflow:auto!important');
-  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-table{width:max-content;table-layout:fixed}');
+it('renders compact five-row Flow Tape viewport, keeps older rows scrollable and exposes on-demand explanations', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
+  savePrefs({
+    ...DEFAULT_PREFS,
+    layout: 'table',
+    indices: ['NIFTY', 'SENSEX'],
+    sections: { ...DEFAULT_PREFS.sections, book: false, heat: false, tape: true, legend: false, read: false },
+  });
+  const times = ['09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45'];
+  const series = normalizePcrPayload({
+    series: Object.fromEntries(['NIFTY', 'SENSEX'].map((id, i) => [id, {
+      id, expiry: '2026-11-03', livePcr: 1.85 + i * .10,
+      spot: { ltp: 23000, changePer: 0, maxPain: null, vix: null, timestamp: '2026-10-30T15:30:00+05:30' },
+      marks: times.map((time, j) => mark(time, 1.25 + i * .10 + j * .10)), latest: null,
+    }]))
+  })!.series;
+  vi.mocked(fetchPcrDesk).mockResolvedValue({
+    asOf: '2026-10-30T15:30:00+05:30', source: 'snapshot', marketOpen: false, series,
+  });
+  render(<PcrPane />);
+  const viewport = await screen.findByRole('region', { name: 'Flow Tape entries' });
+  expect(viewport).toHaveAttribute('tabindex', '0');
+  const rows = viewport.querySelectorAll('tbody tr');
+  expect(rows).toHaveLength(times.length); // older data is never truncated or discarded
+  expect(rows[0]).toHaveTextContent('10:45');
+  expect(rows[rows.length - 1]).toHaveTextContent('09:15');
+  expect(screen.getByText(/Showing 5 of 7 rows/)).toBeInTheDocument();
+  expect(viewport.querySelectorAll('.kp-tape-reason summary').length).toBeGreaterThan(0);
+  expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).toHaveTextContent('NIFTY');
+  expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).not.toHaveTextContent('Buy CE');
+  fireEvent.click(screen.getByRole('button', { name: 'Newest first ↓' }));
+  const reversed = viewport.querySelectorAll('tbody tr');
+  expect(reversed[0]).toHaveTextContent('09:15');
+  expect(screen.getByText(/Scroll inside the table for newer observations/)).toBeInTheDocument();
+});
+
+it('uses the same minimal, aligned design in Flow Tape with a five-row scroll limit', () => {
+  expect(PCR_CSS).toContain('.kp-tape-viewport{width:100%;max-width:100%;max-height:246px;overflow:auto;');
+  expect(PCR_CSS).toContain('grid-template-columns:4.6ch minmax(0,1fr) auto');
+  expect(PCR_CSS).toContain('.kp-tape-reason summary{list-style:none;cursor:pointer');
+  expect(PCR_CSS).not.toContain('.kp-tape-row:nth-child(even) td{background:color-mix(');
+  expect(PCR_CSS).toContain('.kp-sheet-tape.one{width:100%;max-width:100%}');
+  expect(PCR_CSS).toContain('.kp-sheet-tape.one table{width:100%}');
+});
+
+it('fills the workspace width while preserving the mobile horizontal scroll viewport', () => {
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%;overflow:auto!important');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-table{width:100%;table-layout:fixed}');
   expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-height:min(65vh,560px)');
+  expect(PCR_CSS).toContain('.kp-body{flex:1;min-height:0;');
+  expect(PCR_CSS).toContain('.kp-desk{display:flex;flex-direction:column;height:100%;min-height:0}');
 });
