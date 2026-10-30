@@ -11,6 +11,7 @@ import { EmaTrendChart } from '../charts/EmaTrendChart';
 import { heikinAshi, type Candle } from '../../utils/indicators';
 import { useKiteDrawings, Drawing } from '../../hooks/useKiteDrawings';
 import { TradingViewKiteChart } from '../charts/TradingViewKiteChart';
+import { ChartRenderBoundary } from './ChartRenderBoundary';
 import { hasNavigatorIndicator, navigatorUnderlyingForSymbol, overlayCaveats } from '../charts/navigatorOverlay';
 import { useNavigatorChart } from '../../hooks/useNavigator';
 import { OIView } from './OIView';
@@ -759,6 +760,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             then rebuild moments later once the GET resolved with a real zoom -
             visible as "loads at one zoom, snaps to another" a beat later. */}
         {(signalData || zoomResolved) && (
+          <ChartRenderBoundary resetKey={instrumentKey}>
           <TradingViewKiteChart
             symbol={symbol}
             rawCandles={chartRawCandles}
@@ -787,6 +789,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             navigatorChart={navigatorChart.data ?? null}
             onChartReady={handleChartReady}
           />
+          </ChartRenderBoundary>
         )}
         {showNoChartData && (
           <div
