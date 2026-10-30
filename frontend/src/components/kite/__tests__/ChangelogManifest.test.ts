@@ -17,6 +17,14 @@ describe('build-bound complete Changelog manifest',()=>{
     expect(entries[1].pr).toBe(319);
     expect(entries[1].date).toBe('2026-10-29T12:00:00+05:30');
   });
+  it('recovers a feature branch only from a recorded GitHub merge subject',()=>{
+    const release=parseReleaseLog(
+      latest+'\\x1f2026-10-30T10:00:00+05:30\\x1fMerge pull request #321 from nageshmadaram/design/terminal-event-console-20261030\\x1fTerminal Redesign\\n* Compact terminal rows\\x1e'.replaceAll('\\\\x1f','\\x1f').replaceAll('\\\\x1e','\\x1e')
+    );
+    expect(release[0].sourceBranch).toBe('design/terminal-event-console-20261030');
+    expect(release[0].title).toBe('Terminal Redesign (#321)');
+    expect(release[0].pr).toBe(321);
+  });
   it('captures complete first-parent history and pins the current built SHA',()=>{
     const commands:string[][]=[];
     const history=createReleaseHistory(latest,'0.1.0',args=>{
