@@ -165,7 +165,13 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
  const prior=localStorage.getItem(OWNER);
  const mediaFits=(key:string,value:unknown)=>typeof value==='string'&&new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000);
  // Preserve an account's last-good snapshot before touching any cache keys.
- if(prior)originalSet.call(localStorage,`sterling.preferences.backup.v1.${prior}`,JSON.stringify(snapshot()));
+ if(prior){
+  // A backup is best-effort only. Large TV/Radio catalogues can exhaust the
+  // browser's storage quota; failure to duplicate the cache must never block
+  // app startup or discard the existing owner-scoped settings.
+  try{originalSet.call(localStorage,`sterling.preferences.backup.v1.${prior}`,JSON.stringify(snapshot()));}
+  catch{/* original cache remains untouched */}
+ }
  let result:Response|undefined;
  try{
   result=await (load?load():api.get<Response>(URL));if(run!==generation)return;
@@ -224,7 +230,11 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
   // If a migration failed after a successful GET, retain the same owner's
   // not-yet-imported media rather than quietly losing it on a later refresh.
   if(result&&cachedOwner){
-   const backup=JSON.parse(localStorage.getItem(`sterling.preferences.backup.v1.${uid}`)||'{}') as Values;
+   let backup:Values={};
+   try{
+    const parsed:unknown=JSON.parse(localStorage.getItem(`sterling.preferences.backup.v1.${uid}`)||'{}');
+    if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))backup=parsed as Values;
+   }catch{/* an invalid optional backup must not turn fallback into a fatal gate */}
    for(const [key,value] of Object.entries(backup))
     if(MEDIA_PREFERENCE_KEYS.has(key)&&!(key in result.values)&&!(key in pending)&&mediaFits(key,value))
      pending[key]=value;
