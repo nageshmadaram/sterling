@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 
 export type ReleaseArea = 'TV & Radio'|'Trading'|'Workspace'|'Accounts'|'Infrastructure'|'General';
 export type ReleaseNote = {
-  sha:string; title:string; date:string; branch:'main'; pr:number|null;
+  sha:string; title:string; date:string; branch:'main'; sourceBranch?:string; pr:number|null;
   area:ReleaseArea; category:'Feature'|'Fix'|'Improvement'|'Maintenance';
   summary:string; changes:string[]; media:{alt:string;url:string}[];
 };
@@ -36,11 +36,15 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
     const [sha,date,rawTitle,...rest]=parts;
     if(!SHA.test(sha)||seen.has(sha)||!/^\d{4}-\d{2}-\d{2}T/.test(date))continue;
     seen.add(sha);
-    const title=cleanLine(rawTitle)||'Untitled commit';
+    const originalTitle=cleanLine(rawTitle)||'Untitled commit';
     const body=rest.join('\x1f');
-    const prMatch=/(?:\(#(\d+)\)|Merge pull request #(\d+)\b)/i.exec(title);
+    const prMatch=/(?:\(#(\d+)\)|Merge pull request #(\d+)\b)/i.exec(originalTitle);
     const pr=prMatch?Number(prMatch[1]||prMatch[2]):null;
-    const stripped=title.replace(/\s*\(#\d+\)\s*$/,'').replace(/^Merge pull request #\d+ from \S+/i,'Merged change').trim();
+    const merge=/^Merge pull request #\d+ from [^/\s]+\/(\S+)/i.exec(originalTitle);
+    const sourceBranch=merge?.[1]?.slice(0,160);
+    const mergeSummary=body.split(/\r?\n/).map(cleanLine).find(line=>line&&!line.startsWith('*')&&!line.startsWith('-'));
+    const title=merge&&mergeSummary?`${mergeSummary} (#${pr})`:originalTitle;
+    const stripped=title.replace(/\s*\(#\d+\)\s*$/,'').trim();
     const lines=body.split(/\r?\n/).map(line=>line.trim()).filter(line=>/^(?:[-*] |\d+[.)] )/.test(line))
       .map(line=>cleanLine(line.replace(/^(?:[-*] |\d+[.)] )/,''))).filter(line=>line&&!skip.test(line)).slice(0,12);
     const summary=cleanLine(stripped)||title;
@@ -55,7 +59,8 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
         media.push({alt:cleanLine(match[1])||'Release screenshot',url:u.toString()});
       }catch{/* Ignore malformed attachments. */}
     }
-    entries.push({sha:sha.toLowerCase(),title,summary,date,branch:'main',pr,changes,media,...meta(title)});
+    entries.push({sha:sha.toLowerCase(),title,summary,date,branch:'main',
+      ...(sourceBranch?{sourceBranch}:{}),pr,changes,media,...meta(title)});
   }
   return entries;
 }
