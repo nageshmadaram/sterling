@@ -42,7 +42,23 @@ export async function flushPreferences() {
  const uid=owner, batch={...pending};busy=true;
  try { await api.patch<Response>(URL,{values:batch});
   if(owner===uid){for(const [key,value] of Object.entries(batch))if(pending[key]===value)delete pending[key];originalSet.call(localStorage,outbox(uid),JSON.stringify(pending));usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});}
- }catch {if(owner===uid)usePreferenceSync.setState({state:'error',error:'Preferences not yet saved to database. Retrying; your changes remain queued locally.'});}
+ }catch (failure) {
+  if(owner===uid){
+   const code=(failure as {status?:number})?.status;
+   const message=code===422
+    ? 'A preference was rejected by the Sterling backend (HTTP 422). Other changes remain queued; a backend update may be required.'
+    : code===413
+    ? 'A saved preference is too large for the database API (HTTP 413). Changes remain queued.'
+    : code===507
+    ? 'Sterling database storage is full (HTTP 507). Preferences remain queued; free disk space on the Sterling host before retrying.'
+    : code===503
+    ? 'Sterling database storage is unavailable (HTTP 503). Preferences remain queued locally; retry when storage is restored.'
+    : code===401||code===403
+    ? 'Your session cannot save preferences (HTTP '+code+'). Sign in again; local changes remain queued.'
+    : 'Preferences not saved to the database'+(code?' (HTTP '+code+')':'')+'. Local changes are preserved for retry.';
+   usePreferenceSync.setState({state:'error',error:message});
+  }
+ }
  finally {busy=false;if(owner===uid&&Object.keys(pending).length&&usePreferenceSync.getState().state!=='error')timer=setTimeout(()=>void flushPreferences(),250);}
 }
 export function stopPreferenceSync(){generation++;owner='';clearTimeout(timer);clearInterval(retry);}

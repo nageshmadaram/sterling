@@ -95,3 +95,24 @@ it('does not enqueue unchanged preferences or missing-key removals during repeat
  await flushPreferences();expect(patch).not.toHaveBeenCalled();expect(usePreferenceSync.getState().state).toBe('saved');
  localStorage.setItem('sterling_theme','dark');await flushPreferences();expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
 });
+
+it('allows legitimate board filters but excludes invalid keys that poison a database patch',()=>{
+ expect(isPreferenceKey('sterling.board.filters.v1.nifty')).toBe(true);
+ expect(isPreferenceKey('sterling.board.hidden.v2.user-layout')).toBe(true);
+ expect(isPreferenceKey('sterling.board.filters.v1.bad/key')).toBe(false);
+ expect(isPreferenceKey('sterling.board.filters.v1.')).toBe(false);
+});
+
+it('identifies permanent validation failures instead of claiming a transient DB outage',async()=>{
+ get.mockResolvedValue({values:{},initialized:true});
+ await startPreferenceSync('alice');
+ patch.mockRejectedValueOnce(Object.assign(new Error('Unsupported preference key'),{status:422}));
+ localStorage.setItem('sterling_theme','dark');
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(usePreferenceSync.getState().error).toContain('HTTP 422');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
+ patch.mockResolvedValue({values:{sterling_theme:'dark'},initialized:true});
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('saved');
+});

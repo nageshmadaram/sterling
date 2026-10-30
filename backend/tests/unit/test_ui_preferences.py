@@ -91,3 +91,42 @@ def test_tv_subtitle_appearance_is_durable_and_owner_scoped(client):
     assert c.patch('/preferences', json={'values': {'sterling.tv.auth': 'secret'}}).status_code == 422
     app.dependency_overrides[get_current_user] = lambda: UserContext('alice')
     assert c.get('/preferences').json()['values'][key] == value
+
+
+
+def test_board_filter_preference_from_frontend_outbox_is_accepted(client):
+    c, _ = client
+    key = 'sterling.board.filters.v1.nifty'
+    response = c.patch('/preferences', json={'values': {key: '{"indices":["NIFTY"],"enabled":true}'}})
+    assert response.status_code == 200, response.text
+    assert c.get('/preferences').json()['values'][key] == '{"indices":["NIFTY"],"enabled":true}'
+    # Only bounded, well-formed filter suffixes are allowed.
+    assert c.patch('/preferences', json={'values': {'sterling.board.filters.v1.bad/key': '{}'}}).status_code == 422
+    assert c.patch('/preferences', json={'values': {'sterling.auth.access': 'token'}}).status_code == 422
+
+
+
+@pytest.mark.parametrize(('sqlite_message', 'status'), [
+    ('database or disk is full', 507),
+    ('database is locked', 503),
+    ('attempt to write a readonly database', 503),
+])
+def test_preference_storage_failure_is_explicit_and_does_not_claim_saved(client, monkeypatch, sqlite_message, status):
+    from contextlib import contextmanager
+    import sqlite3
+
+    c, _ = client
+    assert c.patch('/preferences', json={'values': {'sterling_theme': 'dark'}}).status_code == 200
+
+    @contextmanager
+    def broken():
+        raise sqlite3.OperationalError(sqlite_message)
+        yield  # pragma: no cover
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db, '_conn', broken)
+        rejected = c.patch('/preferences', json={'values': {'sterling_theme': 'light'}})
+        assert rejected.status_code == status
+        assert 'not saved' in rejected.json()['detail']
+    # Transaction never committed; the previous value is still durable.
+    assert c.get('/preferences').json()['values']['sterling_theme'] == 'dark'
