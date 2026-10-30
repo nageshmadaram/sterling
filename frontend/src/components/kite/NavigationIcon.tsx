@@ -17,5 +17,6 @@ const paths:Record<string,string>={
   command:'M4 12h16 M12 4l8 8-8 8',
   'move-up':'M12 20V4 M5 11l7-7 7 7',
   'move-down':'M12 4v16 M5 13l7 7 7-7',
+  search:'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16 M17 17l5 5',
 };
 export function NavigationIcon({id,size=18}:{id:string;size?:number}){return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[id]||paths.more}/></svg>;}
