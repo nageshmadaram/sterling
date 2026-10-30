@@ -558,7 +558,7 @@ export function PcrPane() {
                 </div>
               ) : null}
               {mixedTimeTable ? (
-                <CombinedPcrTimeTable cols={cols} slots={heatSlots} boards={boards}
+                <CombinedPcrTimeTable key={sessionIso || todayIso} cols={cols} slots={heatSlots} boards={boards}
                   metric={metric} sortOrder={tapeSortOrder}
                   onToggleSort={() => setTapeSortOrder(o => o === "desc" ? "asc" : "desc")} />
               ) : null}
