@@ -122,7 +122,7 @@ export function KiteLoginModal({
               onClick={onRetry}
               style={{
                 minHeight: 30, padding: '0 12px', borderRadius: 6, cursor: 'pointer',
-                border: 'none', background: k.blue, color: 'var(--k-on-accent)',
+                border: 'none', background: 'var(--k-blue-fill)', color: 'var(--k-on-accent)',
                 fontFamily: 'inherit', fontSize: 11, fontWeight: 700,
               }}
             >
