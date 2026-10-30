@@ -26,12 +26,13 @@ def _table(c):
 def owner(user: UserContext) -> str:
     return user.owner_uid or user.user_id
 
-def _storage_unavailable(error: sqlite3.Error) -> HTTPException:
+def _storage_unavailable(error: sqlite3.Error, subject: str = 'preferences') -> HTTPException:
     # No database paths or raw SQLite exceptions in client responses.
     message = str(error).lower()
+    label = 'media changes' if subject == 'media' else 'preferences'
     if 'database or disk is full' in message or 'disk full' in message:
-        return HTTPException(507, 'Sterling database storage is full. Free disk space and retry; preferences were not saved.')
-    return HTTPException(503, 'Sterling preferences database is unavailable or locked. Your browser keeps pending changes; retry after storage recovers.')
+        return HTTPException(507, f'Sterling database storage is full. Free disk space and retry; {label} were not saved.')
+    return HTTPException(503, f'Sterling database is unavailable or locked; {label} were not saved. Retry when storage recovers.')
 
 
 @router.get('')
