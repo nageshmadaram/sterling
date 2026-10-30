@@ -24,6 +24,25 @@ def error_code(error):
     """Retain actionable OS error numbers without logging credential-bearing text."""
     number = getattr(error, 'errno', None)
     return f'{type(error).__name__}(errno={number})' if isinstance(number, int) else type(error).__name__
+
+def release_failure_reason(error):
+    """Public, token-free explanation of an automatic UI publication blocker."""
+    # Never stringify a subprocess error: argv and URLs may contain secrets.
+    if isinstance(error, ReleaseStorageBlocked):
+        return 'DISK_RESERVE_BELOW_2_GIB'
+    if isinstance(error, subprocess.TimeoutExpired):
+        return 'PUBLISH_OPERATION_TIMEOUT'
+    if isinstance(error, subprocess.CalledProcessError):
+        command=error.cmd
+        args=command if isinstance(command,(list,tuple)) else []
+        if args[:3]==['npm','run','build']:
+            return 'FRONTEND_BUILD_FAILED_CHECK_RELEASE_BUILD_LOG'
+        if args[:2]==['npm','ci']:
+            return 'DEPENDENCY_INSTALL_FAILED_CHECK_RELEASE_BUILD_LOG'
+        if len(args)>=4 and args[0]=='git' and 'fetch' in args:
+            return 'MAIN_FETCH_FAILED'
+        return 'PUBLISH_SUBPROCESS_FAILED'
+    return error_code(error)
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -674,6 +693,28 @@ class CommittedFrontend:
                            timeout=600,check=True)
         self.lock_stamp.write_text(digest)
 
+    @staticmethod
+    def validate_built_release(built, sha):
+        """Reject partial/mismatched assets before swapping public symlinks.
+
+        Both metadata files are emitted by Vite from STERLING_BUILD_SHA. One
+        bad archive/build must never cause all users to see an incorrect
+        Changelog or a half-built frontend.
+        """
+        if not (built/'index.html').is_file():
+            raise RuntimeError('Committed build did not produce index.html')
+        for filename, field in [('sterling-build.json','sha'),
+                                ('sterling-changelog.json','buildSha')]:
+            path=built/filename
+            if path.is_symlink() or not path.is_file():
+                raise RuntimeError('Published build metadata is missing')
+            try:
+                data=json.loads(path.read_text())
+                if not isinstance(data,dict) or data.get(field)!=sha:
+                    raise ValueError('wrong SHA')
+            except (OSError,ValueError,TypeError) as error:
+                raise RuntimeError('Published build metadata does not match commit') from error
+
     def _replace_incomplete_unpublished_release(self, sha):
         """Reclaim only an incomplete release, never the active frontend.
 
@@ -732,8 +773,7 @@ class CommittedFrontend:
                                stdout=log,stderr=log,
                                timeout=360,check=True)
             built=self.frontend/'dist'
-            if not (built/'index.html').is_file():
-                raise RuntimeError('Committed build did not produce index.html')
+            self.validate_built_release(built,sha)
             self._require_release_headroom()
             self.releases.mkdir(parents=True,exist_ok=True)
             staged=self.releases/(sha+'.tmp')
@@ -848,7 +888,10 @@ class Stack:
         self.status['release_auto_fetch']=self.auto_fetch
         self.status['release_poll_seconds']=self.release_poll_seconds
         self.status['release_commit']=self.publisher.current()
+        self.status['release_target_commit']=''
+        self.status['release_update_pending']=False
         self.status['release_error']=''
+        self.status['release_failure_reason']=''
         self.release_results=queue.Queue()
         self.release_running=False
 
@@ -954,7 +997,7 @@ class Stack:
             revision,promoted=self.publisher.publish()
             self.release_results.put(('ready',revision,promoted))
         except Exception as error:
-            self.release_results.put(('failed',error_code(error),False))
+            self.release_results.put(('failed',release_failure_reason(error),False))
 
     def startup_stage(self, stage):
         self.status['startup_stage']=stage
@@ -989,7 +1032,8 @@ class Stack:
             revision,promoted=self.publisher.publish()
             self.status['release_commit']=revision
         except Exception as error:
-            self.status['release_error']=type(error).__name__
+            self.status['release_error']=error_code(error)
+            self.status['release_failure_reason']=release_failure_reason(error)
             previous=self.publisher.current()
             if not previous:
                 raise RuntimeError('No valid committed frontend build. Check release-build.log.') from error
@@ -1031,14 +1075,23 @@ class Stack:
                 if outcome=='ready':
                     self.status['release_commit']=revision
                     self.status['release_error']=''
+                    self.status['release_failure_reason']=''
                     self.status['release_stale']=False
                     if promoted:
                         print(f'Committed frontend updated: {revision[:12]} on all public URLs',flush=True)
                 else:
+                    # Failure reasons are sanitized and useful even when a new
+                    # release cannot replace the last working frontend.
                     self.status['release_error']=revision
+                    self.status['release_failure_reason']=revision
                     self.status['release_stale']=True
                     self.last_release_check=max(self.last_release_check,now+60)
                     print(f'Committed build failed ({revision}); retaining last good frontend.',flush=True)
+                # origin/main is read-only here; no checkout or backend changes.
+                try:self.status['release_target_commit']=self.publisher.resolve_commit()
+                except (OSError,subprocess.SubprocessError):pass
+                target=self.status.get('release_target_commit','')
+                self.status['release_update_pending']=bool(target and target!=self.status['release_commit'])
             if now>=self.last_release_check and not self.release_running:
                 self.last_release_check=now+5
                 should_fetch=(self.auto_fetch and now-self.last_fetch>=self.release_poll_seconds)
@@ -1216,6 +1269,9 @@ def main():
             'release_commit':live.get('release_commit',''),
             'release_stale':live.get('release_stale',False),
             'release_error':live.get('release_error',''),
+            'release_failure_reason':live.get('release_failure_reason',''),
+            'release_target_commit':live.get('release_target_commit',''),
+            'release_update_pending':live.get('release_update_pending',False),
         },indent=2))
         return
     if args.command in {'stop','rotate'}:

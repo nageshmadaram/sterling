@@ -220,6 +220,9 @@ def test_existing_hidden_file_and_nested_symlink_cannot_escape_public_assets(tmp
  (public/'assets').mkdir(parents=True)
  (public/'index.html').write_text('<html>PUBLIC STERLING</html>')
  (public/'assets/app.js').write_text('PUBLIC SCRIPT')
+ sha='a'*40
+ (public/'sterling-build.json').write_text(json.dumps({'sha':sha}))
+ (public/'sterling-changelog.json').write_text(json.dumps({'buildSha':sha,'entries':[]}))
  (public/'.env').write_text('SHOULD NEVER BE SERVED')
  outside=tmp_path/'private-key.txt'
  outside.write_text('OUTSIDE RELEASE')
@@ -247,6 +250,12 @@ def test_existing_hidden_file_and_nested_symlink_cannot_escape_public_assets(tmp
    assert denied.value.code==404,path
   with urllib.request.urlopen(origin+'/assets/app.js',timeout=2) as response:
    assert response.read().decode()=='PUBLIC SCRIPT'
+   assert response.headers['Cache-Control']=='public, max-age=3600'
+  for filename in ['sterling-build.json','sterling-changelog.json']:
+   with urllib.request.urlopen(origin+'/'+filename,timeout=2) as response:
+    assert response.headers['Cache-Control']=='no-store'
+    assert response.headers['Content-Type']=='application/json'
+    assert json.load(response)
   with urllib.request.urlopen(origin+'/signals',timeout=2) as response:
    assert 'PUBLIC STERLING' in response.read().decode()
   assert process.poll() is None

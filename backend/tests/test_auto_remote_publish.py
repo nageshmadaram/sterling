@@ -87,3 +87,44 @@ def test_remote_rewind_never_promotes(monkeypatch, tmp_path):
          "--is-ancestor", "a" * 40, "b" * 40],
     ]
     assert not (tmp_path / "published.next").exists()
+
+
+def test_failure_reason_explains_build_and_storage_without_leaking_argv():
+    build=subprocess.CalledProcessError(1,['npm','run','build','--token=never-publish-me'])
+    assert stack.release_failure_reason(build)=='FRONTEND_BUILD_FAILED_CHECK_RELEASE_BUILD_LOG'
+    assert 'never-publish-me' not in stack.release_failure_reason(build)
+    assert stack.release_failure_reason(stack.ReleaseStorageBlocked('private disk path'))=='DISK_RESERVE_BELOW_2_GIB'
+    fetch=subprocess.CalledProcessError(128,['git','-C','/private/path','fetch','origin','main'])
+    assert stack.release_failure_reason(fetch)=='MAIN_FETCH_FAILED'
+
+
+def test_publisher_validates_build_and_changelog_shas_before_promoting(tmp_path):
+    built=tmp_path/'dist'
+    built.mkdir()
+    (built/'index.html').write_text('<html>APP</html>')
+    old_sha='a'*40
+    new_sha='b'*40
+    (built/'sterling-build.json').write_text('{"sha":"'+old_sha+'"}')
+    (built/'sterling-changelog.json').write_text('{"buildSha":"'+old_sha+'","entries":[]}')
+    stack.CommittedFrontend.validate_built_release(built,old_sha)
+    with pytest.raises(RuntimeError,match='does not match'):
+        stack.CommittedFrontend.validate_built_release(built,new_sha)
+    (built/'sterling-build.json').write_text('{"sha":"'+new_sha+'"}')
+    with pytest.raises(RuntimeError,match='does not match'):
+        stack.CommittedFrontend.validate_built_release(built,new_sha)
+    (built/'sterling-changelog.json').write_text('{"buildSha":"'+new_sha+'","entries":[]}')
+    stack.CommittedFrontend.validate_built_release(built,new_sha)
+    (built/'sterling-changelog.json').unlink()
+    with pytest.raises(RuntimeError,match='missing'):
+        stack.CommittedFrontend.validate_built_release(built,new_sha)
+
+
+def test_manager_status_includes_active_auto_publish_configuration(monkeypatch,tmp_path):
+    monkeypatch.delenv('STERLING_PUBLISH_REF',raising=False)
+    monkeypatch.delenv('STERLING_PUBLISH_FETCH',raising=False)
+    instance=manager(tmp_path,monkeypatch)
+    assert instance.auto_fetch
+    assert instance.status['release_ref']=='origin/main'
+    assert instance.status['release_target_commit']==''
+    assert instance.status['release_update_pending'] is False
+    assert instance.status['release_failure_reason']==''
