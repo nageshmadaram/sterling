@@ -31,6 +31,23 @@
   --brand-3: var(--k-green);
   --brand-grad: linear-gradient(95deg, var(--brand-1), var(--brand-2) 52%, var(--brand-3));
 }
+/* Bright orange for shared mobile widgets only while the Kite workspace is
+   active; TV and Radio retain their existing independent control palettes. */
+:root[data-workspace="kite"] :is(
+  .mobile-style-switch button[aria-pressed="true"],
+  .mobile-experience-sheet .mobile-install-button,
+  .mobile-refresh-indicator,
+  .session-restore-art,
+  .session-restore-steps span[data-active="true"]
+) {
+  color: var(--k-brand);
+}
+:root[data-workspace="kite"] :is(
+  .mobile-experience-sheet .mobile-install-button,
+  .mobile-experience-sheet nav button[aria-current="page"]
+) {
+  border-color: var(--k-brand);
+}
 /* Consistent shell/navigation in KITE, TV, Radio, and the launcher. */
 .workspace-shell .workspace-header,
 .workspace-shell .sterling-header {
