@@ -66,11 +66,16 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   await waitFor(() => expect(screen.getByRole('status', { name: 'PCR data status' })).toHaveTextContent('Historical PCR'));
 });
 
-it('uses Sterling-theme tokens for compact band indicators instead of full-cell green/red fills', () => {
-  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat{--kp-band-accent:var(--k-border)');
-  expect(PCR_CSS).toContain('.kp-heat.kp-band-extreme-positive{--kp-band-accent:var(--k-green)');
-  expect(PCR_CSS).toContain('.kp-heat.kp-band-extreme-negative{--kp-band-accent:var(--k-red)');
-  expect(PCR_CSS).toContain('width:max-content;max-width:100%;min-width:102px');
+it('aligns fixed PCR ratio and action lanes without borders, stripes or colored pills', () => {
+  expect(PCR_CSS).toContain('grid-template-columns:4.5ch 4ch');
+  expect(PCR_CSS).toContain('font-variant-numeric:tabular-nums;min-width:4.5ch;width:4.5ch;text-align:right');
+  expect(PCR_CSS).toContain('.kp-heat-flow-tag{display:block;padding:0;width:4ch;min-width:4ch');
+  expect(PCR_CSS).toContain('.kp-heat-flow-tag--empty{visibility:hidden}');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat{border:0;background:transparent');
+  expect(PCR_CSS).not.toContain('.kp-heat.kp-band-extreme-positive{--kp-band-accent:');
+  expect(PCR_CSS).not.toContain('.kp-heat-row:nth-child(even) td');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.ce{color:var(--k-green);background:transparent}');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.wait{color:var(--k-dim);background:transparent}');
   expect(PCR_CSS).toContain('max-height:min(65vh,560px)');
 });
 
