@@ -224,6 +224,58 @@ describe('KiteLayout advanced workspace', () => {
 
 });
 
+describe('Compact screenshot-style terminal console', () => {
+  it('renders dense timestamp, source, event type and category columns', () => {
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 1793357001674, kind: 'scan_start', message: 'Scanning new contracts' },
+      { ts_ms: 1793357002674, kind: 'order_blocked', message: 'Risk control rejected entry' },
+    ] };
+    render(<EngineTerminal />);
+    const log = screen.getByRole('log', { name: 'Sterling terminal events' });
+    expect(within(log).getByText('Scanning new contracts')).toBeInTheDocument();
+    expect(within(log).getByText('Risk control rejected entry')).toBeInTheDocument();
+    expect(within(log).getByText('Scan')).toBeInTheDocument();
+    expect(within(log).getByText('Warn')).toBeInTheDocument();
+    expect(within(log).getAllByText('System')).toHaveLength(2);
+    expect(within(log).getAllByTitle('Event time (IST)')).toHaveLength(2);
+  });
+
+  it('filters warning and error rows without affecting server history', () => {
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 101, kind: 'info', message: 'Informational event' },
+      { ts_ms: 102, kind: 'order_blocked', message: 'Warning event' },
+      { ts_ms: 103, kind: 'order_failed', message: 'Error event' },
+    ] };
+    render(<EngineTerminal />);
+    fireEvent.click(screen.getByRole('button', { name: 'Warnings' }));
+    expect(screen.getByText('Warning event')).toBeInTheDocument();
+    expect(screen.queryByText('Informational event')).not.toBeInTheDocument();
+    expect(screen.queryByText('Error event')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Errors' }));
+    expect(screen.getByText('Error event')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Log' }));
+    expect(screen.getByText('Informational event')).toBeInTheDocument();
+    expect(screen.getByText('Warning event')).toBeInTheDocument();
+  });
+
+  it('Dismiss all hides historical rows locally while newer events still appear', () => {
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 300, kind: 'info', message: 'Old event' },
+    ] };
+    const view = render(<EngineTerminal />);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss all' }));
+    expect(screen.queryByText('Old event')).not.toBeInTheDocument();
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 300, kind: 'info', message: 'Old event' },
+      { ts_ms: 301, kind: 'info', message: 'Fresh event' },
+    ] };
+    view.rerender(<EngineTerminal />);
+    expect(screen.getByText('Fresh event')).toBeInTheDocument();
+    expect(screen.queryByText('Old event')).not.toBeInTheDocument();
+  });
+
+});
+
 describe('EngineTerminal workspace synchronization', () => {
   it('mounts only the latest 120 log lines, with a recoverable full history', () => {
     mockTerminalActivity = {
