@@ -154,7 +154,15 @@ const server = http.createServer((req,res) => {
   const nonce = randomBytes(18).toString('base64');
   const tradingCsp = `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self' https://*.telegram.org https://telegram.org https://t.me; base-uri 'self'; form-action 'self'`;
   res.writeHead(200,{'Content-Type':mime[path.extname(file)] || 'application/octet-stream',
-    'Cache-Control':file.endsWith('index.html')?'no-store':(decoded.startsWith('/media/') || /^\/(tv|radio)\/.*\.css$/.test(decoded))?'no-cache':'public, max-age=3600',
+    // Root-level version and changelog JSON are mutable with the published
+    // symlink. Browser/CDN caching them for an hour can display the previous
+    // release after a safe automatic promotion. Fingerprinted JS/CSS assets
+    // retain cacheability; app shell and release metadata never do.
+    'Cache-Control':file.endsWith('index.html') ||
+      /^\/(?:sterling-build|sterling-changelog)\.json$/.test(decoded)
+      ? 'no-store'
+      : (decoded.startsWith('/media/') || /^\/(tv|radio)\/.*\.css$/.test(decoded))
+        ? 'no-cache' : 'public, max-age=3600',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'Content-Security-Policy':tradingCsp});
   if (req.method==='HEAD') {res.end();return;}
