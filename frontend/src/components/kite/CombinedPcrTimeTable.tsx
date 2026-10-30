@@ -71,8 +71,9 @@ export function CombinedPcrTimeTable({
                 {cols.map(u => {
                   const mark = timeMaps.get(u.id)?.get(slot.hhmm);
                   const valid = mark?.pcr != null && isValidPrint(mark.pcr, metric);
-                  const flow = valid && mark.delta != null && Math.abs(mark.delta) >= FLOW_MOVE_MIN
-                    ? describeFlow(u.short, mark.hhmm, mark.pcr!, mark.delta, metric)
+                  const flow = mark && valid && mark.pcr != null
+                    && mark.delta != null && Math.abs(mark.delta) >= FLOW_MOVE_MIN
+                    ? describeFlow(u.short, mark.hhmm, mark.pcr, mark.delta, metric)
                     : null;
                   const action = flow
                     ? flow.action === "Buy CE" ? "CE" : flow.action === "Buy PE" ? "PE" : "WAIT"
@@ -91,7 +92,12 @@ export function CombinedPcrTimeTable({
                         {flow ? (
                           <details className="kp-tape-reason kp-combined-reason">
                             <summary aria-label={`Explain ${u.short} flow at ${slot.hhmm}`}>Why</summary>
-                            <span>{flow.why}</span>
+                            <span>
+                              {flow.from != null && flow.to != null
+                                ? `${flow.from.toFixed(2)} → ${flow.to.toFixed(2)} · `
+                                : ""}
+                              {flow.why}
+                            </span>
                           </details>
                         ) : null}
                       </div>
