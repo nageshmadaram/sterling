@@ -617,7 +617,10 @@ export function PcrPane() {
                       {displayTapeSlots.length ? (
                         displayTapeSlots.map(({ slot, rowIdx }) => (
                           <tr key={slot.hhmm} className="kp-tape-row" data-live={slot.live}>
-                            <th>{slot.live ? `Forming until ${slot.hhmm}` : formatHhmm12(slot.hhmm)}</th>
+                            <th scope="row" title={slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}
+                              aria-label={slot.live ? `Forming until ${slot.hhmm}` : formatHhmm12(slot.hhmm)}>
+                              {formatHhmm12(slot.hhmm)}
+                            </th>
                             {cols.map((u) => {
                               const s = boards?.[u.id]?.[rowIdx];
                               if (!s || s.pcr == null || !isValidPrint(s.pcr, "oi")) {
