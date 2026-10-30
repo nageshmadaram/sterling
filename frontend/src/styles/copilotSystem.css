@@ -276,6 +276,26 @@
   min-width: 0;
 }
 
+/* Page-level icon/text alignment and current selection. */
+.workspace-shell .administration .admin-sections button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.workspace-shell .administration .admin-sections button svg {
+  flex: none;
+  opacity: .82;
+}
+.workspace-shell .administration .admin-sections button[aria-current="page"] svg {
+  opacity: 1;
+}
+.workspace-shell.is-kite .kd-calendar-tabs button.active {
+  color: var(--k-text) !important;
+  background: var(--st-ui-selected) !important;
+  box-shadow: inset 0 -2px var(--k-brand);
+  font-weight: 650;
+}
+
 /* 07 — Shared empty/error/feedback surfaces and long text constraints. */
 .workspace-shell :is(.admin-empty,.kd-empty-mini,.kd-empty-holdings,.workspace-empty) {
   overflow-wrap: anywhere;
