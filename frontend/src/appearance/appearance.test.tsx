@@ -18,14 +18,54 @@ describe('Appearance packages',()=>{
   expect(root.style.getPropertyValue('--k-blue-kite')).toBe('');
   expect(root.style.getPropertyValue('--k-kite-orange')).toBe('');
   expect(root.style.getPropertyValue('--k-kite-blue')).toBe('');
-  expect(root.style.getPropertyValue('--k-blue')).toBe(preset.accent);
-  // Explicit personalization still has precedence when the user requests it.
+  // The preset may color generic chrome, not Kite's visual identity.
+  expect(root.style.getPropertyValue('--brand')).toBe(preset.accent);
+  expect(root.style.getPropertyValue('--k-blue')).toBe('');
+  expect(root.style.getPropertyValue('--k-brand-fill')).toBe('');
+  // Deliberately chosen custom accents update both decoration and solid fills.
   applyAppearance({...DEFAULT_APPEARANCE,preset:'matrix',accent:'#123456'},'dark','kite');
-  expect(root.style.getPropertyValue('--k-brand')).toBe('#123456');
-  expect(root.style.getPropertyValue('--k-blue-kite')).toBe('#123456');
+  for (const token of ['--k-brand','--k-kite-orange','--k-blue','--k-blue-kite','--k-kite-blue']) {
+    expect(root.style.getPropertyValue(token), token).toBe('#123456');
+  }
+  const darkFill = root.style.getPropertyValue('--k-brand-fill');
+  expect(darkFill).toMatch(/^#[0-9a-f]{6}$/);
+  expect(darkFill).not.toBe('#123456');
+  for (const token of ['--k-kite-orange-fill','--k-blue-fill','--k-blue-kite-fill']) {
+    expect(root.style.getPropertyValue(token), token).toBe(darkFill);
+  }
+  applyAppearance({...DEFAULT_APPEARANCE,accent:'#ffffff'},'light','kite');
+  expect(root.style.getPropertyValue('--k-brand')).toBe('#ffffff');
+  expect(root.style.getPropertyValue('--k-brand-fill')).not.toBe('#ffffff');
   applyAppearance(DEFAULT_APPEARANCE,'light','kite');
   expect(root.style.getPropertyValue('--k-brand')).toBe('');
   expect(root.style.getPropertyValue('--k-blue-kite')).toBe('');
+ });
+ it('keeps inverse text legible for extreme user-chosen custom accents',()=>{
+  const luminance=(hex:string)=>{
+    const [r,g,b]=hex.slice(1).match(/.{2}/g)!.map(x=>{
+      const v=parseInt(x,16)/255;
+      return v<=0.04045?v/12.92:((v+.055)/1.055)**2.4;
+    });
+    return r*.2126+g*.7152+b*.0722;
+  };
+  const contrast=(a:string,b:string)=>{
+    const l=luminance(a),r=luminance(b);
+    return (Math.max(l,r)+.05)/(Math.min(l,r)+.05);
+  };
+  for(const [base,accent,foreground] of [
+    ['light','#ffffff','#ffffff'],
+    ['light','#387ed1','#ffffff'],
+    ['dark','#000000','#0f1115'],
+    ['grey','#123456','#0f1115'],
+  ] as const){
+    applyAppearance({...DEFAULT_APPEARANCE,accent},base,'kite');
+    const root=document.documentElement;
+    const fill=root.style.getPropertyValue('--k-brand-fill');
+    expect(contrast(fill,foreground),base+'/'+accent).toBeGreaterThanOrEqual(4.5);
+    expect(root.style.getPropertyValue('--k-blue-kite-fill')).toBe(fill);
+    expect(root.style.getPropertyValue('--k-kite-orange-fill')).toBe(fill);
+  }
+  applyAppearance(DEFAULT_APPEARANCE,'light','kite');
  });
  it('preview does not apply; Apply persists',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByRole('button',{name:'Preview Matrix'}));expect(screen.getByRole('dialog',{name:'Matrix preview'})).toBeInTheDocument();expect(useAppearance.getState().settings.preset).toBe('');fireEvent.click(screen.getByRole('button',{name:'Cancel'}));fireEvent.click(screen.getByRole('button',{name:'Apply Matrix'}));expect(useStore.getState().theme).toBe('dark');expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).preset).toBe('matrix');});
  it('searches families and saves favourites',()=>{render(<AppearanceSettings/>);fireEvent.change(screen.getByRole('textbox',{name:'Search themes'}),{target:{value:'Ubuntu'}});expect(screen.queryByRole('button',{name:'Apply Matrix'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Favourite Aubergine'}));expect(useAppearance.getState().settings.favorites).toEqual(['aubergine']);});

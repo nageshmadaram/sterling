@@ -6,16 +6,23 @@ import polishCss from '../../../styles/copilotPolish.css?raw';
 import profileSource from '../ProfileMenu.tsx?raw';
 import watchlistSource from '../SterlingWatchList.tsx?raw';
 
-it('keeps selected Dashboard, Orders and other top-level KITE tabs underlined', () => {
-  expect(terminal).toContain("borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)'");
-  expect(europeCss).toContain('.kite-topnav > button[aria-current="page"]');
-  expect(europeCss).toContain('border-bottom-color: var(--k-brand) !important');
-  expect(europeCss).not.toMatch(/\.kite-topnav > button\):hover:not\(:disabled\)\s*\{\s*background:/);
-  expect(globalsCss).toContain('background: transparent !important;');
-  expect(polishCss).toContain('border-bottom-color: var(--k-brand) !important');
-  expect(polishCss).toContain('height: 100% !important');
+it('removes selection underlines from top-level Dashboard/PCR/Orders/Kite navigation', () => {
+  expect(terminal).toContain('className="kite-topnav"');
+  expect(terminal).toContain("aria-current={kiteNav === item.id ? 'page' : undefined}");
+  expect(terminal).not.toContain('borderBottom: kiteNav === item.id');
+  expect(terminal).toContain('fontWeight: kiteNav === item.id ? 650 : 400');
+  // All three layers must agree; none may reinstate an active underline.
+  expect(polishCss).toContain('.kite-topnav > button[aria-current="page"]');
+  expect(polishCss).toMatch(/\.kite-topnav > button\[aria-current="page"\]\s*\{[^}]*border-bottom:\s*0 !important/s);
+  expect(europeCss).toMatch(/\.kite-topnav > button\[aria-current="page"\]\s*\{[^}]*border-bottom:\s*0 !important/s);
+  expect(europeCss).not.toMatch(/\.kite-topnav > button\[aria-current="page"\],[^}]*border-bottom-color:\s*var\(--k-brand\)/s);
+  // Retain keyboard discoverability; do not replace text items with pills.
+  expect(polishCss).toContain('border-radius: 0 !important;');
+  expect(polishCss).toContain('height: 100% !important;');
   expect(polishCss).not.toContain('clearly-selected quiet pills');
-
+  // Secondary tabs are a separate UI and may keep their existing style.
+  expect(polishCss).toContain('.more-tabs > button[aria-selected="true"]');
+  expect(globalsCss).toContain('background: transparent !important;');
 });
 
 it('never auto-focuses watchlist search on mount', () => {

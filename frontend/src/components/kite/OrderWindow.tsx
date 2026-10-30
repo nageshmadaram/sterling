@@ -599,7 +599,7 @@ function NudgePopup({ message, onClose }: { message: string; onClose: () => void
   return (
     <div style={{ position: 'absolute', top: -84, right: 6, width: 280, background: k.bg, borderRadius: 5, boxShadow: '0 4px 20px rgba(0,0,0,0.18)', border: `1px solid ${k.border}`, padding: '12px 14px', zIndex: 5 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-        <span style={{ background: 'var(--k-blue-fill)', color: 'var(--k-on-accent)', borderRadius: '50%', width: 18, height: 18, fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>N</span>
+        <span style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', borderRadius: '50%', width: 18, height: 18, fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>N</span>
         <span style={{ fontSize: 13, fontWeight: 600, color: k.text }}>Nudge</span>
         <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: k.dim, cursor: 'pointer', display: 'flex' }}><XIcon /></button>
       </div>
