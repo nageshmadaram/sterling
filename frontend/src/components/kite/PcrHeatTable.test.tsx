@@ -126,6 +126,52 @@ it('keeps the empty-selection state explicit rather than rendering phantom colum
   expect(screen.queryByRole('table', {name:'15-minute PCR readings'})).not.toBeInTheDocument();
 });
 
+it('renders compact five-row Flow Tape viewport, keeps older rows scrollable and exposes on-demand explanations', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
+  savePrefs({
+    ...DEFAULT_PREFS,
+    layout: 'table',
+    indices: ['NIFTY', 'SENSEX'],
+    sections: { ...DEFAULT_PREFS.sections, book: false, heat: false, tape: true, legend: false, read: false },
+  });
+  const times = ['09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45'];
+  const series = normalizePcrPayload({
+    series: Object.fromEntries(['NIFTY', 'SENSEX'].map((id, i) => [id, {
+      id, expiry: '2026-11-03', livePcr: 1.85 + i * .10,
+      spot: { ltp: 23000, changePer: 0, maxPain: null, vix: null, timestamp: '2026-10-30T15:30:00+05:30' },
+      marks: times.map((time, j) => mark(time, 1.25 + i * .10 + j * .10)), latest: null,
+    }]))
+  })!.series;
+  vi.mocked(fetchPcrDesk).mockResolvedValue({
+    asOf: '2026-10-30T15:30:00+05:30', source: 'snapshot', marketOpen: false, series,
+  });
+  render(<PcrPane />);
+  const viewport = await screen.findByRole('region', { name: 'Flow Tape entries' });
+  expect(viewport).toHaveAttribute('tabindex', '0');
+  const rows = viewport.querySelectorAll('tbody tr');
+  expect(rows).toHaveLength(times.length); // older data is never truncated or discarded
+  expect(rows[0]).toHaveTextContent('10:45');
+  expect(rows[rows.length - 1]).toHaveTextContent('09:15');
+  expect(screen.getByText(/Showing 5 of 7 rows/)).toBeInTheDocument();
+  expect(viewport.querySelectorAll('.kp-tape-reason summary').length).toBeGreaterThan(0);
+  expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).toHaveTextContent('NIFTY');
+  expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).not.toHaveTextContent('Buy CE');
+  fireEvent.click(screen.getByRole('button', { name: 'Newest first ↓' }));
+  const reversed = viewport.querySelectorAll('tbody tr');
+  expect(reversed[0]).toHaveTextContent('09:15');
+  expect(screen.getByText(/Scroll inside the table for newer observations/)).toBeInTheDocument();
+});
+
+it('uses the same minimal, aligned design in Flow Tape with a five-row scroll limit', () => {
+  expect(PCR_CSS).toContain('.kp-tape-viewport{width:100%;max-width:100%;max-height:246px;overflow:auto;');
+  expect(PCR_CSS).toContain('grid-template-columns:4.6ch minmax(0,1fr) auto');
+  expect(PCR_CSS).toContain('.kp-tape-reason summary{list-style:none;cursor:pointer');
+  expect(PCR_CSS).not.toContain('.kp-tape-row:nth-child(even) td{background:color-mix(');
+  expect(PCR_CSS).toContain('.kp-sheet-tape.one{width:100%;max-width:100%}');
+  expect(PCR_CSS).toContain('.kp-sheet-tape.one table{width:100%}');
+});
+
 it('fills the workspace width while preserving the mobile horizontal scroll viewport', () => {
   expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%;overflow:auto!important');
   expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-table{width:100%;table-layout:fixed}');
