@@ -211,7 +211,12 @@ export function EngineTerminal() {
   const [expandDetails, setExpandDetails] = useState(true);
   const [logLevel,setLogLevel]=useSavedSelection<string>('terminal.severity','all');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('kite_terminal_theme') === 'dark' ? 'dark' : 'light');
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem('kite_terminal_theme');
+    if (saved === 'dark' || saved === 'light') return saved;
+    const base = document.documentElement.dataset.theme;
+    return base === 'dark' || base === 'grey' ? 'dark' : 'light';
+  });
   // Read storage on every mount. The dock removes a minimized terminal from the
   // React tree, so a module-level snapshot can otherwise resurrect stale state
   // after a preset or Restore all has already switched it back to normal.
