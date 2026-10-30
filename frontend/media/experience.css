@@ -924,3 +924,106 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
     touch-action: manipulation;
   }
 }
+
+/*
+ * Shared Copilot-inspired refinement for Echo Radio and Space TV.
+ * Presentation-only layer; theme palettes, brand colors, players, overlays,
+ * native PiP, scroll behavior, and media actions retain their existing logic.
+ */
+:root {
+  --m-ui-radius-xs: 6px;
+  --m-ui-radius-sm: 9px;
+  --m-ui-radius-md: 12px;
+  --m-ui-radius-lg: 16px;
+  --m-ui-line: #ffffff29;
+  --m-ui-line-strong: #ffffff45;
+  --m-ui-hover: #ffffff14;
+  --m-ui-selected: #ffffff1f;
+  --m-ui-muted: #c5cbd0;
+  --m-ui-shadow: 0 12px 38px #0005;
+}
+:is(.theme-spotify,.theme-youtube,.theme-netflix,.mode-spotify,.mode-youtube,.mode-netflix) {
+  --media-radius: var(--m-ui-radius-md);
+}
+/* Browsing, search, library and settings: shared selectable controls. */
+:is(.tm-tabs button,.radio-all-chip,.tm-context button,.tm-quick button) {
+  border-radius: var(--m-ui-radius-sm);
+  touch-action: manipulation;
+}
+:is(.tm-tabs button,.radio-all-chip,.tm-context button,.tm-quick button):focus-visible {
+  outline: 2px solid var(--media-focus, #8bc4ff);
+  outline-offset: 2px;
+}
+:is(.tm-tabs button,.radio-all-chip,.tm-context button)[aria-pressed="true"],
+:is(.tm-tabs button,.radio-all-chip,.tm-context button)[aria-current="page"] {
+  box-shadow: inset 0 -2px currentColor;
+  font-weight: 650;
+}
+:is(.tm-tabs button,.radio-all-chip,.tm-context button):hover:not([disabled]) {
+  filter: brightness(1.12);
+}
+:is(.tm-search-suggestions,.radio-search-suggestions) {
+  border: 1px solid var(--m-ui-line);
+  border-radius: var(--m-ui-radius-md);
+  box-shadow: var(--m-ui-shadow);
+}
+:is(.tm-search-suggestions,.radio-search-suggestions) button:focus-visible {
+  outline: 2px solid var(--media-focus, #8bc4ff);
+  outline-offset: -2px;
+}
+:is(.tm-search-suggestions,.radio-search-suggestions) button:hover {
+  background: var(--m-ui-hover);
+}
+:is(.tm-cover,.tm-mix,.snap-card img) {
+  border-radius: var(--m-ui-radius-md);
+}
+/* Consistent section boundaries without resizing the media surface. */
+:is(.tm-now-more,.rnp-more,.media-comfort,.stream-health-dialog) {
+  border: 1px solid var(--m-ui-line);
+  border-radius: var(--m-ui-radius-lg);
+}
+:is(.tm-now-more,.rnp-more) :is(.tm-now-more-head,header) {
+  border-bottom: 1px solid var(--m-ui-line);
+  padding-bottom: 10px;
+}
+:is(#tv-now-playing,#mobile-player-sheet) .media-about {
+  border-color: var(--m-ui-line);
+}
+:is(.stream-health-dialog,.media-comfort) :is(button,select,input) {
+  border-radius: var(--m-ui-radius-sm);
+}
+:is(.stream-health-dialog,.media-comfort) :is(button,select,input):focus-visible {
+  outline: 2px solid var(--media-focus, #8bc4ff);
+  outline-offset: 2px;
+}
+/* Don't mark normal player controls as selected; only use real aria state. */
+#tv-mobile-nav button[aria-current="page"] {
+  color: var(--accent, currentColor);
+  box-shadow: inset 0 2px var(--accent, currentColor);
+}
+#tv-mobile-nav {
+  border-top: 1px solid var(--m-ui-line);
+}
+@media(max-width:767px) {
+  :is(.tm-tabs,.tm-context) {
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: 12px;
+    scrollbar-width: none;
+  }
+  :is(.tm-tabs button,.radio-all-chip,.tm-context button) {
+    min-height: 44px;
+  }
+  :is(.tm-search-suggestions,.radio-search-suggestions) {
+    max-height: min(55dvh,520px);
+  }
+  :is(.tm-now-more,.rnp-more) {
+    border-radius: var(--m-ui-radius-md);
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  :is(.tm-tabs button,.radio-all-chip,.tm-context button,.tm-quick button) {
+    transition: none !important;
+  }
+}
