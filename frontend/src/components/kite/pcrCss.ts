@@ -32,7 +32,9 @@ export const PCR_CSS = `
 .kite-pcr .kp-stack{display:flex;flex-direction:column;gap:10px}
 .kite-pcr .kp-sheet{overflow:auto;border:1px solid var(--k-border);border-radius:4px;background:var(--k-surface)}
 .kite-pcr .kp-sheet:not(.kp-sheet-heat):not(.kp-sheet-tape){overflow:visible}
-.kite-pcr .kp-sheet-heat,.kite-pcr .kp-sheet-tape{max-height:none;overflow:visible !important;border-radius:0;background:var(--k-surface)}
+.kite-pcr .kp-sheet-tape{max-height:none;overflow:visible !important;border-radius:0;background:var(--k-surface)}
+/* Heat table is an independently scrollable evidence surface with a sticky time/header axis. */
+.kite-pcr .kp-sheet-heat{max-height:min(72vh,660px);overflow:auto!important;border-radius:8px;background:var(--k-surface);scrollbar-gutter:stable;overscroll-behavior:contain}
 .kite-pcr table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed}
 .kite-pcr thead th{position:sticky;top:0;z-index:2;background:var(--k-surface);color:var(--k-dim);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px;text-align:center;border-bottom:1px solid var(--k-border);white-space:nowrap}
 .kite-pcr thead th:first-child{text-align:left;cursor:default;position:sticky;left:0;z-index:3}
@@ -74,7 +76,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-spot{display:flex;justify-content:flex-end;align-items:baseline;gap:8px;font-size:${ROW_METRICS.cellFontSize}px}
 .kite-pcr .kp-spot .ltp{min-width:8.5ch;text-align:right}
 .kite-pcr .kp-chg{min-width:5.2ch;text-align:right;font-size:${ROW_METRICS.cellFontSize}px}
-.kite-pcr .kp-sheet-heat col.c-time{width:72px}
+.kite-pcr .kp-sheet-heat col.c-time{width:88px}
 .kite-pcr .kp-sheet-heat.one{width:fit-content;max-width:100%}
 .kite-pcr .kp-sheet-heat.one table{width:auto}
 .kite-pcr .kp-sheet-heat.one col:not(.c-time){width:108px}
@@ -98,10 +100,10 @@ export const PCR_CSS = `
 .kite-pcr .kp-tape-why{font-size:11px;color:var(--k-dim);line-height:1.3}
 .kite-pcr .kp-tape-cell-quiet{display:flex;align-items:center;gap:6px;color:var(--k-dim);font-size:11px}
 .kite-pcr .kp-tape-td-empty{text-align:center;color:var(--k-dim)}
-.kite-pcr .kp-heat-row td{padding:0;text-align:center;border-bottom:0}
-.kite-pcr .kp-heat-row th{padding:4px 10px;font-variant-numeric:tabular-nums;border-bottom:0}
-.kite-pcr .kp-heat{display:inline-flex;align-items:center;justify-content:center;gap:5px;width:100%;font-size:12px;font-weight:500;padding:5px 4px;border-radius:0;min-height:26px;box-sizing:border-box}
-.kite-pcr .kp-heat-flow-tag{display:inline-block;padding:0 3px;font-size:9.5px;font-weight:600;letter-spacing:.02em;border-radius:2px;border:1px solid currentColor;line-height:1.2;white-space:nowrap}
+.kite-pcr .kp-heat-row td{padding:3px 8px;text-align:center;border-bottom:1px solid var(--k-border);background:var(--k-surface)}
+.kite-pcr .kp-heat-row th{padding:7px 12px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--k-border);background:var(--k-surface)}
+.kite-pcr .kp-heat{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:max-content;max-width:100%;min-width:102px;font-size:12px;font-weight:500;padding:5px 8px;border-radius:5px;min-height:30px;box-sizing:border-box}
+.kite-pcr .kp-heat-flow-tag{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;font-size:10px;font-weight:600;letter-spacing:0;border-radius:999px;border:1px solid transparent;line-height:1.35;white-space:nowrap}
 .kite-pcr .kp-delta{display:block;text-align:right;padding:5px 6px;font-size:12px;color:var(--k-dim)}
 .kite-pcr .kp-band-extreme-positive{background:#1b5e4a;color:#f4f4f5}
 .kite-pcr .kp-band-highly-positive{background:#2e7a64;color:#f4f4f5}
@@ -110,6 +112,31 @@ export const PCR_CSS = `
 .kite-pcr .kp-band-highly-negative{background:#c97a7a;color:#1a0c0c}
 .kite-pcr .kp-band-extreme-negative{background:#a33a3a;color:#f4f4f5}
 .kite-pcr .kp-band-empty{background:transparent;color:var(--k-text)}
+/* PCR heat readings: use Sterling tokens, not solid green/red cell backgrounds.
+   Band classes still convey the original PCR classification; only presentation changes. */
+.kite-pcr .kp-sheet-heat .kp-heat-table{border-collapse:separate;border-spacing:0}
+.kite-pcr .kp-sheet-heat .kp-heat-table thead th{height:38px;background:var(--k-surface);color:var(--k-text);font-size:11px;letter-spacing:.045em;font-weight:650;border-bottom:1px solid var(--k-border)}
+.kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{color:var(--k-dim)}
+.kite-pcr .kp-sheet-heat .kp-heat-table thead th[data-on="true"]{color:var(--k-orange)}
+.kite-pcr .kp-sheet-heat .kp-heat-row:nth-child(even) td,
+.kite-pcr .kp-sheet-heat .kp-heat-row:nth-child(even) th{background:color-mix(in srgb,var(--k-surface-hover) 24%,var(--k-surface))}
+.kite-pcr .kp-sheet-heat .kp-heat-row:hover td,
+.kite-pcr .kp-sheet-heat .kp-heat-row:hover th{background:color-mix(in srgb,var(--k-surface-hover) 50%,var(--k-surface))}
+.kite-pcr .kp-sheet-heat .kp-heat-row:last-child td,
+.kite-pcr .kp-sheet-heat .kp-heat-row:last-child th{border-bottom:0}
+.kite-pcr .kp-sheet-heat .kp-heat{--kp-band-accent:var(--k-border);--kp-band-fill:0%;border-left:3px solid var(--kp-band-accent);background:color-mix(in srgb,var(--kp-band-accent) var(--kp-band-fill),transparent);color:var(--k-text)}
+.kite-pcr .kp-sheet-heat .kp-heat.kp-band-positive{--kp-band-accent:var(--k-green);--kp-band-fill:5%}
+.kite-pcr .kp-sheet-heat .kp-heat.kp-band-highly-positive{--kp-band-accent:var(--k-green);--kp-band-fill:8%}
+.kite-pcr .kp-sheet-heat .kp-heat.kp-band-extreme-positive{--kp-band-accent:var(--k-green);--kp-band-fill:11%}
+.kite-pcr .kp-sheet-heat .kp-heat.kp-band-negative{--kp-band-accent:var(--k-red);--kp-band-fill:5%}
+.kite-pcr .kp-sheet-heat .kp-heat.kp-band-highly-negative{--kp-band-accent:var(--k-red);--kp-band-fill:8%}
+.kite-pcr .kp-sheet-heat .kp-heat.kp-band-extreme-negative{--kp-band-accent:var(--k-red);--kp-band-fill:11%}
+.kite-pcr .kp-sheet-heat .kp-heat.kp-band-empty{--kp-band-accent:transparent;color:var(--k-dim)}
+.kite-pcr .kp-sheet-heat .kp-heat-val{font-size:12.5px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;min-width:4ch;text-align:right;color:var(--k-text)}
+.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.ce{color:var(--k-green);background:color-mix(in srgb,var(--k-green) 10%,var(--k-surface));border-color:color-mix(in srgb,var(--k-green) 25%,var(--k-border))}
+.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.pe{color:var(--k-red);background:color-mix(in srgb,var(--k-red) 10%,var(--k-surface));border-color:color-mix(in srgb,var(--k-red) 25%,var(--k-border))}
+.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.wait{color:var(--k-dim);background:var(--k-surface-hover);border-color:var(--k-border)}
+.kite-pcr .kp-sheet-heat .kp-observation{font-size:10px;text-align:center;padding:0 6px 4px}
 .kite-pcr .kp-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:16px;clear:both}
 .kite-pcr .kp-read h2{margin:6px 0 4px;font-size:15px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
 .kite-pcr .kp-read .kp-sub{margin:0}
@@ -210,7 +237,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-sheet-head{align-items:flex-start;gap:12px}
 .kite-pcr .kp-tape-table thead th:first-child,.kite-pcr .kp-heat-table thead th:first-child{width:76px}
 .kite-pcr .kp-tape-cell-head{flex-wrap:wrap;align-items:baseline;gap:4px 8px}
-.kite-pcr .kp-tape-row:nth-child(even) td,.kite-pcr .kp-heat-row:nth-child(even) td{background:color-mix(in srgb,var(--k-surface-hover) 45%,var(--k-bg))}
+.kite-pcr .kp-tape-row:nth-child(even) td{background:color-mix(in srgb,var(--k-surface-hover) 45%,var(--k-bg))}
 .kite-pcr .kp-tape-why{white-space:normal;overflow-wrap:anywhere;line-height:1.5;margin-top:3px}
 @media(max-width:600px){
  .kite-pcr .kp-body{padding:8px!important}
@@ -221,7 +248,8 @@ export const PCR_CSS = `
  .kite-pcr .kp-tape-row td{padding:9px 6px;font-size:11px;vertical-align:top}
  .kite-pcr .kp-tape-cell-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
  .kite-pcr .kp-tape-cell-quiet{flex-wrap:wrap;gap:3px}
- .kite-pcr .kp-heat{flex-wrap:wrap;gap:3px;font-size:12px;min-height:40px}
- .kite-pcr .kp-heat-flow-tag{font-size:9px;white-space:normal}
+ .kite-pcr .kp-sheet-heat{max-height:min(65vh,560px);scrollbar-gutter:auto}
+ .kite-pcr .kp-sheet-heat .kp-heat{gap:4px;min-width:90px;font-size:11px;min-height:38px;padding:4px 5px}
+ .kite-pcr .kp-sheet-heat .kp-heat-flow-tag{font-size:9px;padding:2px 5px;white-space:nowrap}
 }
 `;
