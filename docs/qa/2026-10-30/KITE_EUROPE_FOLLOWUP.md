@@ -16,6 +16,8 @@ Scope: KITE-only presentation; no changes to TV, Radio, Kite execution, strategi
 - Added a Vitest token-definition and red/green invariance regression check.
 - Corrected the theme-evidence workflow to execute `europeTheme.test.ts` along with existing light/dark token tests.
 - Extended the Playwright desktop/mobile contrast matrix with attached DOMContentLoaded, load-event and first-contentful-paint timing observations. The fixture stubs authentication/API and therefore **cannot certify field performance**.
+- Fixed the repository-wide theme scanner's file-count semantics and added a full per-file KITE component inventory, including source files with zero matches; the scanner's generated output still requires execution on CI or a development host.
+- Added executable contrast assertions for Europe NRML badges, warnings, success/rejection status chips and option-chain strike labels. Deterministic palette calculations gave **5.55:1 to 8.19:1** for these five combinations; actual DOM contrast still needs browser evidence.
 
 Every UI replacement has the form `var(--kite-europe-..., ORIGINAL_VALUE)`. Thus the original literal remains the fallback in Light, Dark and Grey. The new variables exist only within the selector gated by **both** `data-workspace="kite"` and `data-appearance="europe"`.
 
