@@ -808,7 +808,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
 
   // Modes filter: SuperTrend trades one mode, and the board also lists the other modes'
   // signals (view-only), so filtering shows exactly the modes the user picks.
-  const [stModesRaw, setStModesRaw] = useSavedSelection<string>('supertrend.board.modes', '');
+  const [stModesRaw, setStModesRaw] = useSavedSelection<string>('supertrend.board.modes', '', undefined, 'local');
   const stModes = React.useMemo(() => (stModesRaw ? stModesRaw.split(',') : []) as TradeMode[], [stModesRaw]);
   const stMode = normalizeMode(cfg?.horizon_mode);
   const filteredRows = React.useMemo(() => {
