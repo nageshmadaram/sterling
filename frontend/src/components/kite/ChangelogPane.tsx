@@ -72,6 +72,7 @@ export function ChangelogPane(){
   const [query,setQuery]=useState('');
   const [area,setArea]=useState('All areas');
   const [category,setCategory]=useState('All changes');
+  const [year,setYear]=useState('All dates');
   const [pageSize,setPageSize]=useState(15);
   useEffect(()=>{
     const controller=new AbortController();
@@ -94,15 +95,17 @@ export function ChangelogPane(){
   const notes=history?.entries||[];
   const areas=useMemo(()=>['All areas',...new Set(notes.map(note=>note.area))],[notes]);
   const categories=useMemo(()=>['All changes',...new Set(notes.map(note=>note.category))],[notes]);
+  const years=useMemo(()=>['All dates',...new Set(notes.map(note=>note.date.slice(0,4)))],[notes]);
   const latest=notes[0];
   const visible=useMemo(()=>{
     const words=query.toLocaleLowerCase().trim();
     return notes.slice(1).filter(note=>
       (area==='All areas'||note.area===area)&&
       (category==='All changes'||note.category===category)&&
-      (!words||[note.title,note.summary,note.area,note.category,note.sha,
-        note.pr?`#${note.pr}`:'',...note.changes].join(' ').toLocaleLowerCase().includes(words)));
-  },[notes,area,category,query]);
+      (year==='All dates'||note.date.startsWith(year))&&
+      (!words||[note.title,note.summary,note.area,note.category,note.sha,note.date,
+        history?.version||'',note.pr?`#${note.pr}`:'',...note.changes].join(' ').toLocaleLowerCase().includes(words)));
+  },[notes,area,category,year,query,history?.version]);
   const resetPage=()=>setPageSize(15);
   return <section className="sterling-release-center kite-settings-hub" aria-label="Sterling Changelog">
     <div className="release-container">
@@ -141,11 +144,13 @@ export function ChangelogPane(){
         <div className="release-filters">
           <label className="release-search"><span>Search releases</span><input type="search" value={query}
             onChange={e=>{setQuery(e.target.value);resetPage();}}
-            placeholder="Search features, PRs or versions…"/></label>
+            placeholder="Search features, PRs, builds or dates…"/></label>
           <label><span>Feature area</span><select value={area} onChange={e=>{setArea(e.target.value);resetPage();}}>
             {areas.map(value=><option key={value}>{value}</option>)}</select></label>
           <label><span>Change type</span><select value={category} onChange={e=>{setCategory(e.target.value);resetPage();}}>
             {categories.map(value=><option key={value}>{value}</option>)}</select></label>
+          <label><span>Release year</span><select value={year} onChange={e=>{setYear(e.target.value);resetPage();}}>
+            {years.map(value=><option key={value}>{value}</option>)}</select></label>
         </div>
         <div className="release-list">
           {visible.slice(0,pageSize).map(note=><ReleaseCard key={note.sha} note={note} current={false} version={history.version}/>)}
