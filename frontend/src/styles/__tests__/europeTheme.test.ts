@@ -65,6 +65,21 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red-strong');
   });
 
+  it('declares KITE-only presentation surfaces without overriding trading semantics', () => {
+    const css = europeThemeCss();
+    for (const name of [
+      '--kite-europe-option-selected', '--kite-europe-option-strike-bg',
+      '--kite-europe-success-bg', '--kite-europe-warning-bg', '--kite-europe-danger-bg',
+      '--kite-europe-product-nrml-bg', '--kite-europe-product-mis-bg',
+      '--kite-europe-selected-row', '--kite-europe-terminal-title',
+      '--kite-europe-shadow-lg', '--kite-europe-backdrop-soft',
+    ]) {
+      expect(EUROPE_ALIASES).toHaveProperty(name);
+      expect(css).toContain(name + ':');
+    }
+    expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-green');
+    expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red');
+  });
   it('meets WCAG AA normal-text contrast on Europe panels and canvas', () => {
     for (const text of ['text-primary', 'text-secondary', 'text-tertiary', 'text-muted', 'success', 'warning', 'danger', 'info'] as const) {
       for (const background of ['bg-card', 'bg-base', 'bg-panel'] as const) {
