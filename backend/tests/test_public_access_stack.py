@@ -362,9 +362,10 @@ def test_cloudflare_only_launcher_preserves_dev_and_backend(monkeypatch,tmp_path
  monkeypatch.setattr(stack.subprocess,'Popen',spawn)
  monkeypatch.setattr(instance,'stop_child',lambda *_:None)
  instance.start_dev()
- assert created[0][0]==['npm','run','dev','--','--host','127.0.0.1',
-                          '--port','5174','--strictPort']
- assert created[0][1]['env']['API_TARGET']=='http://127.0.0.1:8000'
+ assert created[0][0]==['node',str(stack.ROOT/'scripts/serve_release_alias.mjs')]
+ assert created[0][1]['env']['STERLING_RELEASE_ALIAS_PORT']=='5174'
+ assert created[0][1]['env']['STERLING_WEB_PORT']=='5180'
+ assert instance.status['dev_mode']=='published_alias'
  assert instance.status['local_url']=='http://127.0.0.1:5180'
  assert instance.status['dev_url']=='http://127.0.0.1:5174'
  assert instance.children.keys()=={'dev'}
@@ -480,7 +481,7 @@ def test_up_is_idempotent_with_healthy_current_manager(monkeypatch,tmp_path,caps
  monkeypatch.setenv('STERLING_PUBLISH_REF','origin/main')
  monkeypatch.setenv('STERLING_PUBLISH_FETCH','1')
  monkeypatch.setattr(stack,'STATE',tmp_path)
- existing={'manager_pid':80808,'manager_protocol':4,'mode':'quick',
+ existing={'manager_pid':80808,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias',
   'dev_url':'http://127.0.0.1:5174','web_port':5180,'phase':'ready',
   'local_url':'http://127.0.0.1:5180',
   'release_ref':'origin/main','release_auto_fetch':True,
@@ -535,7 +536,7 @@ def test_up_preserves_bound_backend_during_reconnect(monkeypatch,tmp_path):
  monkeypatch.setenv('STERLING_PUBLISH_REF','origin/main')
  monkeypatch.setenv('STERLING_PUBLISH_FETCH','1')
  monkeypatch.setattr(stack,'STATE',tmp_path)
- old={'manager_pid':909,'manager_protocol':4,'mode':'quick','phase':'reconnecting',
+ old={'manager_pid':909,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias','phase':'reconnecting',
       'web_port':5180,'dev_url':'http://127.0.0.1:5174',
       'release_ref':'origin/main','release_auto_fetch':True}
  monkeypatch.setattr(stack,'read_state',lambda:old)
@@ -662,7 +663,7 @@ def test_up_reuses_manager_while_initializing_no_duplicate_start(monkeypatch,tmp
  monkeypatch.setenv('STERLING_UP_WAIT_SECONDS','0')
  monkeypatch.setattr(stack,'STATE',tmp_path)
  monkeypatch.setattr(stack,'read_state',lambda:{
-  'manager_pid':80808,'manager_protocol':4,'mode':'quick',
+  'manager_pid':80808,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias',
   'dev_url':'http://127.0.0.1:5174','web_port':5180,
   'phase':'starting','local_url':'http://127.0.0.1:5180',
    'release_ref':'origin/main','release_auto_fetch':True})
@@ -1369,7 +1370,7 @@ def test_up_reuses_healthy_supervisor_with_matching_enrolled_publisher(monkeypat
    'STERLING_PUBLISH_REF=origin/main\nSTERLING_PUBLISH_FETCH=1\n')
  monkeypatch.setattr(stack,'ROOT',root)
  monkeypatch.setattr(stack,'STATE',tmp_path/'stack-state')
- current={'manager_pid':92929,'manager_protocol':4,'mode':'quick',
+ current={'manager_pid':92929,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias',
           'phase':'ready','web_port':5180,'dev_url':'http://127.0.0.1:5174',
           'release_ref':'origin/main','release_auto_fetch':True,
           'public_ready':{'cloudflare':True},
@@ -1696,3 +1697,60 @@ def test_publisher_current_rejects_untrusted_or_incomplete_symlink_target(tmp_pa
  assert publisher.current()==''
  (incomplete/'index.html').write_text('MANAGED')
  assert publisher.current()=='b'*40
+
+
+def test_explicit_dev_hot_reload_isolated_worktree(monkeypatch,tmp_path):
+ from types import SimpleNamespace
+ monkeypatch.setattr(stack,'STATE',tmp_path)
+ instance=stack.Stack(SimpleNamespace(provider='local',hostname='',port=5180,
+                         dev=True,dev_port=5174,dev_hmr=True))
+ class Probe:
+  def __enter__(self):return self
+  def __exit__(self,*args):return False
+  def connect_ex(self,address):return 1
+ monkeypatch.setattr(stack.socket,'socket',lambda:Probe())
+ spawned=[]
+ class Process:
+  pid=321
+  def poll(self):return None
+ monkeypatch.setattr(stack.subprocess,'Popen',lambda command,**kw:(spawned.append(command),Process())[1])
+ monkeypatch.setattr(instance,'stop_child',lambda *_:None)
+ instance.start_dev()
+ assert spawned[0]==['npm','run','dev','--','--host','127.0.0.1',
+                     '--port','5174','--strictPort']
+ assert instance.status['dev_mode']=='hot_reload'
+
+
+def test_url_consistency_requires_actual_matching_release_sha(monkeypatch):
+ monkeypatch.setattr(stack,'_managed_web_owns_port',lambda state:True)
+ monkeypatch.setattr(stack,'_backend_listener_present',lambda:True)
+ monkeypatch.setattr(stack,'_backend_http_ready',lambda:True)
+ versions={'http://127.0.0.1:5180':'a'*40,
+           'http://127.0.0.1:5174':'a'*40,
+           'https://tunnel.example.test':'a'*40}
+ monkeypatch.setattr(stack,'_served_frontend_revision',
+                     lambda origin,**kwargs:versions.get(origin,''))
+ state={'phase':'ready','mode':'quick','dev_mode':'published_alias',
+        'local_url':'http://127.0.0.1:5180',
+        'dev_url':'http://127.0.0.1:5174',
+        'public_ready':{'cloudflare':True},
+        'urls':{'cloudflare':'https://tunnel.example.test'}}
+ assert stack.live_presentation_status(state,True)['url_consistency']=='consistent'
+ versions['http://127.0.0.1:5174']='b'*40
+ out=stack.live_presentation_status(state,True)
+ assert out['url_consistency']=='mismatch' and out['urls_consistent'] is False
+ versions['http://127.0.0.1:5174']='a'*40
+ versions['https://tunnel.example.test']=''
+ assert stack.live_presentation_status(state,True)['url_consistency']=='unverified'
+ state['dev_mode']='hot_reload'
+ assert stack.live_presentation_status(state,True)['url_consistency']=='isolated_hot_reload'
+
+
+def test_unrecognized_health_response_does_not_claim_release(monkeypatch):
+ def fake_fetch(url,timeout):
+  if '5174' in url:
+   return 200,'<html>Vite local checkout</html>'
+  return 200,'{"service":"sterling-web","ready":true,"release_commit":"'+('a'*40)+'"}'
+ monkeypatch.setattr(stack,'fetch',fake_fetch)
+ assert stack._served_frontend_revision('http://127.0.0.1:5174')==''
+ assert stack._served_frontend_revision('http://127.0.0.1:5180')=='a'*40
