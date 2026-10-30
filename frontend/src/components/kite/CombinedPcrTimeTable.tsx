@@ -32,6 +32,9 @@ export function CombinedPcrTimeTable({
     return observation?.pcr != null && isValidPrint(observation.pcr, metric);
   }));
   const ordered = sortOrder === "desc" ? [...visibleSlots].reverse() : visibleSlots;
+  const liveTimes = new Set(visibleSlots.filter(slot => cols.some(u =>
+    timeMaps.get(u.id)?.get(slot.hhmm)?.live,
+  )).map(slot => slot.hhmm));
   return (
     <section className="kp-sheet kp-sheet-combined" data-columns={cols.length} aria-label="Combined PCR and Flow Tape">
       <div className="kp-sheet-head">
@@ -63,10 +66,10 @@ export function CombinedPcrTimeTable({
               No 15-minute PCR observations for these indices.
             </td></tr>}
             {ordered.map(slot => (
-              <tr key={slot.hhmm} className="kp-combined-row" data-live={slot.live}>
-                <th scope="row" title={slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}>
+              <tr key={slot.hhmm} className="kp-combined-row" data-live={liveTimes.has(slot.hhmm)}>
+                <th scope="row" title={liveTimes.has(slot.hhmm) ? `Forming until ${slot.hhmm}` : slot.hhmm}>
                   {formatHhmm12(slot.hhmm)}
-                  {slot.live && <small className="kp-heat-live" aria-label="Forming interval">Live</small>}
+                  {liveTimes.has(slot.hhmm) && <small className="kp-heat-live" aria-label="Forming interval">Live</small>}
                 </th>
                 {cols.map(u => {
                   const mark = timeMaps.get(u.id)?.get(slot.hhmm);
