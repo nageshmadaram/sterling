@@ -88,3 +88,31 @@ jobs:
       - name: Native theme and API regressions
         working-directory: mobile
         run: npm test
+
+  media-player-visual:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --silent
+      - name: Install Chromium for actual player tests
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Test actual TV and Radio documents at mobile viewport
+        working-directory: frontend
+        run: npm run e2e:media
+      - name: Preserve failing media screenshot and browser traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-media-player-evidence
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: warn
