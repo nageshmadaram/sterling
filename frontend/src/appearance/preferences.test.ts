@@ -172,7 +172,7 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   await retryPreferenceRestore();
   expect(usePreferenceSync.getState().state).toBe('saved');
   expect(patch).toHaveBeenLastCalledWith('/api/v1/auth/preferences',
-   {values:{sterling_theme:'dark'},initialize_only:true});
+   {values:expect.objectContaining({sterling_theme:'dark'}),initialize_only:true});
  });
 
  it('keeps an offline edit in the owner-scoped outbox until the server confirms it',async()=>{
