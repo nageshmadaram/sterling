@@ -326,7 +326,7 @@ export function PcrPane() {
     return tapeSortOrder === "desc" ? [...rowsWithData].reverse() : rowsWithData;
   }, [heatSlots, cols, boards, tapeSortOrder]);
   const showSec = (id: SectionId) => prefs.sections[id];
-  const mixedTimeTable = showSec("heat") && showSec("tape")
+  const mixedTimeTable = prefs.showTimeTables && showSec("heat") && showSec("tape")
     && shouldMergePcrTimeTables(prefs.timeTableMode, cols.length, prefs.mergeLimit);
   const showTile = (id: TileField) => prefs.tile[id] !== false;
   const showCol = (id: ColId) => prefs.cols[id];
@@ -397,6 +397,11 @@ export function PcrPane() {
                       ))}
                     </div>
                     <h3>Time tables</h3>
+                    <label>
+                      <input type="checkbox" checked={prefs.showTimeTables}
+                        onChange={e => writePrefs(p => ({ ...p, showTimeTables: e.target.checked }))} />
+                      Show PCR &amp; Flow Tape tables
+                    </label>
                     <div className="kp-pref-chips" role="group" aria-label="Time table arrangement">
                       <button type="button" data-on={prefs.timeTableMode === "auto"}
                         aria-pressed={prefs.timeTableMode === "auto"}
@@ -558,11 +563,11 @@ export function PcrPane() {
                 </div>
               ) : null}
               {mixedTimeTable ? (
-                <CombinedPcrTimeTable cols={cols} slots={heatSlots} boards={boards}
+                <CombinedPcrTimeTable key={sessionIso || todayIso} cols={cols} slots={heatSlots} boards={boards}
                   metric={metric} sortOrder={tapeSortOrder}
                   onToggleSort={() => setTapeSortOrder(o => o === "desc" ? "asc" : "desc")} />
               ) : null}
-              {showSec("heat") && !mixedTimeTable ? (
+              {prefs.showTimeTables && showSec("heat") && !mixedTimeTable ? (
                 <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`} data-columns={cols.length} role="region" aria-label="PCR time grid" tabIndex={0}>
                   {cols.length === 0 ? (
                     <div className="kp-heat-empty" role="status">Select at least one index in Settings to view PCR readings.</div>
@@ -618,7 +623,7 @@ export function PcrPane() {
                   )}
                 </div>
               ) : null}
-              {showSec("tape") && !mixedTimeTable ? (
+              {prefs.showTimeTables && showSec("tape") && !mixedTimeTable ? (
                 <div className={`kp-sheet kp-sheet-tape${cols.length === 1 ? " one" : ""}`}>
                   <div className="kp-sheet-head">
                     <div>

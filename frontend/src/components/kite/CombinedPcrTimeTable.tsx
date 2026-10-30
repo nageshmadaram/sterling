@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describeFlow, formatHhmm12, formatPcr, isValidPrint, slotObservationLabel, FLOW_MOVE_MIN } from "../../lib/pcr/slots";
 import type { PcrIndex, PcrMetric, PcrSlot } from "../../lib/pcr/types";
 import { ideaKind } from "./pcrWidgets";
@@ -18,6 +19,9 @@ export function CombinedPcrTimeTable({
   sortOrder: "desc" | "asc";
   onToggleSort: () => void;
 }) {
+  // Only user-initiated Why toggles are persisted in component state. A live
+  // refresh must not close a manually expanded explanation.
+  const [reasonOverrides, setReasonOverrides] = useState<Record<string, boolean>>({});
   const timeMaps = new Map<PcrIndex, Map<string, PcrSlot>>(
     cols.map(u => [
       u.id, new Map<string, PcrSlot>(
@@ -35,6 +39,11 @@ export function CombinedPcrTimeTable({
   const liveTimes = new Set(visibleSlots.filter(slot => cols.some(u =>
     timeMaps.get(u.id)?.get(slot.hhmm)?.live,
   )).map(slot => slot.hhmm));
+  // Prefer the live forming interval. Outside market hours (or with no live
+  // print), "current" means the newest available observation, not wall time.
+  // Resolve independently of sort order so Oldest first remains correct.
+  const currentTime = [...visibleSlots].reverse().find(slot => liveTimes.has(slot.hhmm))?.hhmm
+    ?? visibleSlots[visibleSlots.length - 1]?.hhmm;
   return (
     <section className="kp-sheet kp-sheet-combined" data-columns={cols.length} aria-label="Combined PCR and Flow Tape">
       <div className="kp-sheet-head">
@@ -82,6 +91,8 @@ export function CombinedPcrTimeTable({
                     ? flow.action === "Buy CE" ? "CE" : flow.action === "Buy PE" ? "PE" : "WAIT"
                     : null;
                   const label = valid ? formatPcr(mark!.pcr!) : "—";
+                  const reasonKey = `${u.id}:${slot.hhmm}`;
+                  const reasonOpen = reasonOverrides[reasonKey] ?? slot.hhmm === currentTime;
                   return (
                     <td key={u.id} aria-label={`${u.label}: ${valid ? label : "no reading"}. ${flow?.action ?? "No new flow"}. ${mark ? slotObservationLabel(mark) : "No observation"}`}>
                       <div className="kp-combined-cell">
@@ -93,8 +104,19 @@ export function CombinedPcrTimeTable({
                           {flow?.move != null ? `${flow.move > 0 ? "+" : ""}${flow.move.toFixed(2)}` : "—"}
                         </span>
                         {flow ? (
-                          <details className="kp-tape-reason kp-combined-reason">
-                            <summary aria-label={`Explain ${u.short} flow at ${slot.hhmm}`}>Why</summary>
+                          <details className="kp-tape-reason kp-combined-reason" open={reasonOpen}>
+                            <summary
+                              aria-label={`Explain ${u.short} flow at ${slot.hhmm}`}
+                              aria-expanded={reasonOpen}
+                              onClick={event => {
+                                // Keep the current interval automatically open, while
+                                // allowing the user to close it or open older reasons.
+                                event.preventDefault();
+                                setReasonOverrides(prev => ({
+                                  ...prev, [reasonKey]: !(prev[reasonKey] ?? slot.hhmm === currentTime),
+                                }));
+                              }}
+                            >Why</summary>
                             <span>
                               {flow.from != null && flow.to != null
                                 ? `${flow.from.toFixed(2)} → ${flow.to.toFixed(2)} · `

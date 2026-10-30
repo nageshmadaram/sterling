@@ -274,6 +274,29 @@ it('allows changing table mode and threshold in the page settings without discar
   expect(loadPrefs().mergeLimit).toBe(3);
   expect(loadPrefs().indices).toEqual(['NIFTY', 'SENSEX']);
   expect(screen.getByRole('region', { name: 'Combined PCR time entries' })).toBeInTheDocument();
+
+  const visibility = screen.getByRole('checkbox', { name: 'Show PCR & Flow Tape tables' });
+  expect(visibility).toBeChecked();
+  fireEvent.click(visibility);
+  expect(visibility).not.toBeChecked();
+  expect(loadPrefs().showTimeTables).toBe(false);
+  expect(screen.queryByRole('region', { name: 'Combined PCR time entries' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'PCR time grid' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('region', { name: 'Flow Tape entries' })).not.toBeInTheDocument();
+  expect(loadPrefs().indices).toEqual(['NIFTY', 'SENSEX']);
+  expect(loadPrefs().mergeLimit).toBe(3);
+
+  // A hidden time-table area must remain hidden even when users select
+  // the "Separate" layout. Turning visibility back on restores both.
+  fireEvent.click(screen.getByRole('button', { name: 'Separate' }));
+  expect(screen.queryByRole('region', { name: 'PCR time grid' })).not.toBeInTheDocument();
+  fireEvent.click(visibility);
+  expect(visibility).toBeChecked();
+  expect(loadPrefs().timeTableMode).toBe('separate');
+  expect(screen.getByRole('region', { name: 'PCR time grid' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Flow Tape entries' })).toBeInTheDocument();
+  expect(loadPrefs().sections.heat).toBe(true);
+  expect(loadPrefs().sections.tape).toBe(true);
 });
 
 it('enforces 100%-wide containers in all layouts and preserves a scrollable five-row combined viewport', () => {
