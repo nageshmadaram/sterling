@@ -165,6 +165,10 @@
   --t-muted: var(--k-ink-5);
   --t-orange: var(--k-kite-orange);
   --t-blue: var(--k-blue-kite);
+  /* Legacy page controls must use Kite blue, even when opened outside a dock. */
+  --k-blue: var(--k-blue-kite);
+  --k-blue-fill: var(--k-blue-kite-fill);
+  --blue: var(--k-blue-kite);
   --t-green: var(--k-green);
   --t-red: var(--k-red);
   --brand: var(--k-brand);
