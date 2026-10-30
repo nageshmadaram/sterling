@@ -59,6 +59,16 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(root().dataset.appearance).toBe('default');
   });
 
+  it('keeps KITE brand orange even with the Europe navy appearance selected', () => {
+    const source = europeThemeCss();
+    expect(EUROPE_ALIASES['--k-brand']).toBe('var(--k-kite-orange)');
+    expect(EUROPE_ALIASES['--k-brand-fill']).toBe('var(--k-kite-orange-fill)');
+    expect(source).toContain('  --k-brand: var(--k-kite-orange);');
+    expect(source).toContain('  --k-brand-fill: var(--k-kite-orange-fill);');
+    // Europe keeps navy for general utility and non-brand controls.
+    expect(EUROPE_ALIASES['--k-blue']).toBe('var(--info)');
+  });
+
   it('preserves trading meaning: semantic theme never overrides buy/sell colour tokens', () => {
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-green');
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red');
