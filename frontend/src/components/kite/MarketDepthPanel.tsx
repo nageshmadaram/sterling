@@ -45,7 +45,7 @@ export function DepthLadder({ quote, levels = 5 }: { quote?: KiteQuoteLike; leve
         const b = buy[i] ?? {}; const s = sell[i] ?? {};
         return (
           <div key={i} style={{ display: 'flex', fontSize: 9.5, borderBottom: `1px solid ${k.surface}` }}>
-            <span style={{ ...cell, color: k.blue, fontWeight: 500 }}>{px(b.price)}</span>
+            <span style={{ ...cell, color: 'var(--k-blue-fill)', fontWeight: 500 }}>{px(b.price)}</span>
             <span style={{ ...cell, color: k.dim }}>{b.orders ?? '—'}</span>
             <span style={{ ...cell, color: k.text }}>{qty(b.quantity)}</span>
             <span style={{ ...cell, color: k.orange, fontWeight: 500 }}>{px(s.price)}</span>
@@ -56,7 +56,7 @@ export function DepthLadder({ quote, levels = 5 }: { quote?: KiteQuoteLike; leve
       })}
       <div style={{ display: 'flex', fontSize: 9.5, fontWeight: 700, padding: '3px 0', background: k.surface }}>
         <span style={{ ...cell, textAlign: 'left', color: k.blue }}>Total</span>
-        <span style={{ ...cell, color: k.blue }}>{num(quote?.buy_quantity).toLocaleString('en-IN')}</span>
+        <span style={{ ...cell, color: 'var(--k-blue-fill)' }}>{num(quote?.buy_quantity).toLocaleString('en-IN')}</span>
         <span style={{ flex: 1 }} />
         <span style={{ ...cell, textAlign: 'left', color: k.orange }}>Total</span>
         <span style={{ ...cell, color: k.orange }}>{num(quote?.sell_quantity).toLocaleString('en-IN')}</span>
