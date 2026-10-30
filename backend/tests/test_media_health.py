@@ -286,3 +286,31 @@ def test_removed_catalogue_item_cannot_globally_delist(store):
     with pytest.raises(ValueError,match='no longer'):
         store.update('a','tv','two','review')
     assert store.listing('a','tv')['review']==[]
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(('sqlite_message', 'status'), [
+    ('database or disk is full', 507),
+    ('database is locked', 503),
+])
+async def test_delist_api_reports_storage_failure_without_confirming_change(store, monkeypatch, sqlite_message, status):
+    import sqlite3
+    from fastapi import HTTPException
+    from app.api.v1.endpoints import media as media_endpoints
+    from app.core.auth import UserContext
+
+    store.sync('a', 'tv', [item('one')])
+    monkeypatch.setattr(media_endpoints, 'require_feature', lambda user, feature: None)
+
+    def fail_save(*args, **kwargs):
+        raise sqlite3.OperationalError(sqlite_message)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(media_endpoints.media_health, 'update', fail_save)
+        with pytest.raises(HTTPException) as captured:
+            await media_endpoints.health_action(
+                'tv', media_endpoints.HealthAction(action='review', key='one'), UserContext('a'))
+        assert captured.value.status_code == status
+        assert 'media changes were not saved' in str(captured.value.detail)
+    assert store.listing('a', 'tv')['review'] == []
