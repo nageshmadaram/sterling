@@ -344,10 +344,12 @@
   min-height: 36px;
 }
 /* Dialogs can be portaled outside .workspace-shell; use their unique classes. */
-.cdlg-overlay .cdlg-content {
+.cdlg-overlay .cdlg-panel {
   border: 1px solid var(--st-ui-line);
   border-radius: var(--st-ui-radius-overlay);
   box-shadow: var(--st-ui-shadow-overlay);
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
 }
 .cdlg-overlay .cdlg-actions button {
   min-height: 36px;
