@@ -49,6 +49,8 @@ export async function flushPreferences() {
     ? 'A preference was rejected by the Sterling backend (HTTP 422). Other changes remain queued; a backend update may be required.'
     : code===413
     ? 'A saved preference is too large for the database API (HTTP 413). Changes remain queued.'
+    : code===507
+    ? 'Sterling database storage is full (HTTP 507). Preferences remain queued; free disk space on the Sterling host before retrying.'
     : code===503
     ? 'Sterling database storage is unavailable (HTTP 503). Preferences remain queued locally; retry when storage is restored.'
     : code===401||code===403
