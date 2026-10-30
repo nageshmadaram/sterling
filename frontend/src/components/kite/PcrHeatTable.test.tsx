@@ -53,7 +53,7 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   });
   render(<PcrPane />);
   const table = await screen.findByRole('table', { name: '15-minute PCR readings' });
-  expect(within(table).getAllByRole('columnheader').map(node => node.textContent)).toEqual(['Time', 'Nifty', 'Sensex']);
+  expect(within(table).getAllByRole('columnheader').map(node => node.textContent)).toEqual(['Time', 'Nifty 50', 'Sensex']);
   const rows = [...table.querySelectorAll('tbody tr')];
   const first = rows.find(row => row.querySelector('th')?.textContent === '09:15');
   const second = rows.find(row => row.querySelector('th')?.textContent === '09:30');
@@ -102,7 +102,7 @@ it.each([
   expect(region).toHaveAttribute('tabindex', '0');
   const table = within(region).getByRole('table', {name: '15-minute PCR readings'});
   expect(within(table).getAllByRole('columnheader').map(h => h.textContent))
-    .toEqual(['Time', ...PCR_INDICES.filter(u => selected.includes(u.id)).map(u => u.short)]);
+    .toEqual(['Time', ...PCR_INDICES.filter(u => selected.includes(u.id)).map(u => u.label)]);
   const row = within(table).getAllByRole('row').find(r => r.querySelector('th[scope="row"]')?.textContent === '09:15');
   expect(row?.querySelectorAll('td')).toHaveLength(selected.length);
   selected.forEach(id => expect(row).toHaveTextContent((1.25 + PCR_INDICES.findIndex(u => u.id === id) * 0.1).toFixed(2)));
@@ -115,10 +115,9 @@ it('keeps the empty-selection state explicit rather than rendering phantom colum
     series: normalizePcrPayload({series:{},marketOpen:false})!.series,
   });
   render(<PcrPane />);
-  const region = await screen.findByRole('region', {name:'PCR time grid'});
-  expect(region).toHaveAttribute('data-columns','0');
-  expect(within(region).getByRole('status')).toHaveTextContent('Select at least one index');
-  expect(within(region).queryByRole('table')).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByText('Pick an index.')).toBeInTheDocument());
+  expect(screen.queryByRole('region', {name:'PCR time grid'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('table', {name:'15-minute PCR readings'})).not.toBeInTheDocument();
 });
 
 it('sizes the actual table to the user selection, with mobile horizontal scrolling', () => {
