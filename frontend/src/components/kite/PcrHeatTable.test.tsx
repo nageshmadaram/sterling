@@ -66,10 +66,11 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   await waitFor(() => expect(screen.getByRole('status', { name: 'PCR data status' })).toHaveTextContent('Historical PCR'));
 });
 
-it('aligns fixed PCR ratio and action lanes without borders, stripes or colored pills', () => {
-  expect(PCR_CSS).toContain('grid-template-columns:4.5ch 4ch');
-  expect(PCR_CSS).toContain('font-variant-numeric:tabular-nums;min-width:4.5ch;width:4.5ch;text-align:right');
-  expect(PCR_CSS).toContain('.kp-heat-flow-tag{display:block;padding:0;width:4ch;min-width:4ch');
+it('spreads the PCR table across the dock and separates fixed ratio/action lanes', () => {
+  expect(PCR_CSS).toContain('grid-template-columns:4.8ch minmax(4.6ch,max-content)');
+  expect(PCR_CSS).toContain('column-gap:12px');
+  expect(PCR_CSS).toContain('font-variant-numeric:tabular-nums;min-width:4.8ch;width:4.8ch;text-align:right');
+  expect(PCR_CSS).toContain('.kp-heat-flow-tag{display:block;padding:0;width:auto;min-width:4.6ch');
   expect(PCR_CSS).toContain('.kp-heat-flow-tag--empty{visibility:hidden}');
   expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat{border:0;background:transparent');
   expect(PCR_CSS).not.toContain('.kp-heat.kp-band-extreme-positive{--kp-band-accent:');
@@ -125,8 +126,10 @@ it('keeps the empty-selection state explicit rather than rendering phantom colum
   expect(screen.queryByRole('table', {name:'15-minute PCR readings'})).not.toBeInTheDocument();
 });
 
-it('sizes the actual table to the user selection, with mobile horizontal scrolling', () => {
-  expect(PCR_CSS).toContain('.kp-sheet-heat{width:fit-content;max-width:100%;overflow:auto!important');
-  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-table{width:max-content;table-layout:fixed}');
+it('fills the workspace width while preserving the mobile horizontal scroll viewport', () => {
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%;overflow:auto!important');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-table{width:100%;table-layout:fixed}');
   expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-height:min(65vh,560px)');
+  expect(PCR_CSS).toContain('.kp-body{flex:1;min-height:0;');
+  expect(PCR_CSS).toContain('.kp-desk{display:flex;flex-direction:column;height:100%;min-height:0}');
 });
