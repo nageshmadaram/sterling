@@ -332,11 +332,13 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                   aria-current={kiteNav === item.id ? 'page' : undefined}
                   onClick={() => handleKiteNav(item.id)}
                   style={{
-                    background: 'none', border: 'none', cursor: 'pointer',
+                    background: 'transparent', border: 'none', cursor: 'pointer',
+                    borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)' : '2px solid transparent',
+                    borderRadius: 0, boxSizing: 'border-box',
                     fontFamily: 'inherit', fontSize: 13, fontWeight: kiteNav === item.id ? 500 : 400,
-                    color: kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-text)',
+                    color: kiteNav === item.id ? 'var(--k-brand-fill)' : 'var(--k-text)',
                     padding: '0 9px', height: '100%',
-                    transition: 'color .15s ease',
+                    transition: 'color .15s ease, border-color .15s ease',
                   }}
                 >
                   {item.label}
