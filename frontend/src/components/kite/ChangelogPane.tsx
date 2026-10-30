@@ -8,7 +8,8 @@ const prUrl=(pr:number)=>`https://github.com/nageshmadaram/sterling/pull/${pr}`;
 const dateLabel=(value:string)=> {
   const date=new Date(value);
   return Number.isNaN(date.valueOf())?'Date unavailable':
-    date.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'});
+    date.toLocaleString(undefined,{day:'numeric',month:'short',year:'numeric',
+      hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZoneName:'short'});
 };
 const validHistory=(value:unknown):value is ReleaseHistory=>{
   if(!value||typeof value!=='object')return false;
@@ -40,7 +41,7 @@ function ReleaseCard({note,current,version}:{note:ReleaseNote;current:boolean;ve
     <p className="release-summary">{note.summary}</p>
     <dl className="release-card-meta">
       <div><dt>Version / build</dt><dd><code>{current?`v${version} · `:''}{note.sha.slice(0,12)}</code></dd></div>
-      <div><dt>Release date</dt><dd>{dateLabel(note.date)} <small>(commit)</small></dd></div>
+      <div><dt>Release date</dt><dd>{dateLabel(note.date)} {note.date&&<small>(commit)</small>}</dd></div>
       <div><dt>{note.sourceBranch?'Source branch':'Release branch'}</dt>
         <dd><code>{note.sourceBranch||note.branch}</code></dd></div>
       <div><dt>Reference</dt><dd>{note.pr?
@@ -96,7 +97,7 @@ export function ChangelogPane(){
   const notes=history?.entries||[];
   const areas=useMemo(()=>['All areas',...new Set(notes.map(note=>note.area))],[notes]);
   const categories=useMemo(()=>['All changes',...new Set(notes.map(note=>note.category))],[notes]);
-  const years=useMemo(()=>['All dates',...new Set(notes.map(note=>note.date.slice(0,4)))],[notes]);
+  const years=useMemo(()=>['All dates',...new Set(notes.map(note=>note.date.slice(0,4)).filter(Boolean))],[notes]);
   const latest=notes[0];
   const visible=useMemo(()=>{
     const words=query.toLocaleLowerCase().trim();
@@ -160,7 +161,7 @@ export function ChangelogPane(){
         {visible.length>pageSize&&<button className="release-show-more" type="button" onClick={()=>setPageSize(n=>n+20)}>
           Show more updates · {visible.length-pageSize} remaining
         </button>}
-        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Branch identifies either the recorded merge source or released <code>main</code> line; no source branch is guessed when unavailable. Release notes reflect recorded commit descriptions.</p>
+        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Times include seconds and the viewer's local timezone when available. The build timestamp records manifest generation, not deployment completion. Branch identifies either the recorded merge source or released <code>main</code> line; no source branch is guessed when unavailable. Release notes reflect recorded commit descriptions.</p>
       </>}
     </div>
   </section>;
