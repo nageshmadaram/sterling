@@ -74,6 +74,17 @@ describe('theme tokens', () => {
     expect(failures).toEqual([]);
   });
 
+  it('preserves the original Kite orange rather than recoloring its active borders', () => {
+    const token = (name: string) => THEME_TOKENS.find((entry) => entry[0] === name)!;
+    expect(token('brand')[1]).toBe('#f06428');
+    expect(token('orange')[1]).toBe('#ff5722');
+    expect(token('brand')[2]).toBe('#ff7a45');
+    // White text uses its own accessible background rather than a
+    // brand-destructive global recolor.
+    expect(contrast(token('brand-fill')[1], token('on-accent')[1])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('orange-fill')[1], token('on-accent')[1])).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('inverts on-accent, because the accents lighten for dark', () => {
     const [, light, dark] = THEME_TOKENS.find((t) => t[0] === 'on-accent')!;
     expect(luminance(light)).toBeGreaterThan(0.8);
@@ -83,7 +94,7 @@ describe('theme tokens', () => {
   it('reads accent-filled controls in dark', () => {
     // Every accent that a control actually fills with, paired with on-accent.
     const fgDark = THEME_TOKENS.find((t) => t[0] === 'on-accent')![2];
-    for (const filled of ['blue-kite', 'blue', 'blue-deep', 'brand', 'orange', 'green', 'violet', 'warn', 'amber-3']) {
+    for (const filled of ['blue-kite', 'blue', 'blue-deep', 'brand-fill', 'orange-fill', 'green', 'violet', 'warn', 'amber-3']) {
       const dark = THEME_TOKENS.find((t) => t[0] === filled)![2];
       expect(contrast(dark, fgDark), `${filled} dark`).toBeGreaterThan(4.5);
     }
@@ -92,7 +103,7 @@ describe('theme tokens', () => {
   it('keeps light-mode primary accent fills readable with on-accent text', () => {
     // No known-deficit allowlist: newly introduced contrast failures must fail CI.
     const foreground = THEME_TOKENS.find((t) => t[0] === 'on-accent')![1];
-    for (const filled of ['blue-kite', 'blue', 'blue-deep', 'brand', 'orange', 'green', 'violet', 'warn', 'amber-3']) {
+    for (const filled of ['blue-kite', 'blue', 'blue-deep', 'brand-fill', 'orange-fill', 'green', 'violet', 'warn', 'amber-3']) {
       const background = THEME_TOKENS.find((t) => t[0] === filled)![1];
       expect(contrast(background, foreground), `${filled} light`).toBeGreaterThanOrEqual(4.5);
     }
