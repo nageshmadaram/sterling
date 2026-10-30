@@ -27,6 +27,21 @@ for(const width of [390,1440])for(const mode of ['light','dark'])test(`GPT KITE 
  await page.getByRole('button',{name:'Close menu',exact:true}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
+ // Shared system is loaded for every routed view, regardless of base mode.
+ const visual=await page.evaluate(()=>{
+  const root=getComputedStyle(document.documentElement);
+  const shell=document.querySelector('.workspace-shell');
+  const shellStyle=shell?getComputedStyle(shell):null;
+  return {
+   radius:root.getPropertyValue('--st-ui-radius-sm').trim(),
+   border:root.getPropertyValue('--st-ui-line').trim(),
+   shellVisible:!!shell,
+   fontSize:shellStyle?.fontSize||'',
+  };
+ });
+ expect(visual.radius).toBe('8px');
+ expect(visual.border).not.toBe('');
+ expect(visual.shellVisible).toBe(true);
  // The selected workspace tab has a semantic state and a visible treatment.
  await expect(page.locator('.kite-topnav > button[aria-current="page"]')).toHaveCount(1);
  if(width===1440){
