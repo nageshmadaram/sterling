@@ -116,6 +116,8 @@ import asyncio
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.services import media_health
+from app.api.v1.endpoints.ui_preferences import _storage_unavailable
+
 
 class HealthStation(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -153,7 +155,10 @@ def _health_user(feature,user):
 async def health_list(feature:str,response:Response,user:UserContext=Depends(get_current_user)):
     _health_user(feature,user)
     response.headers['Cache-Control']='no-store, private'
-    result=await asyncio.to_thread(media_health.listing,user.user_id,feature)
+    try:
+        result=await asyncio.to_thread(media_health.listing,user.user_id,feature)
+    except sqlite3.Error as error:
+        raise _storage_unavailable(error) from error
     media_health.ensure_worker()
     return result
 
@@ -163,6 +168,7 @@ async def health_catalogue(feature:str,body:HealthCatalogue,user:UserContext=Dep
     if len(body.model_dump_json().encode())>512000: raise HTTPException(413,'Catalogue batch too large.')
     try: result=await asyncio.to_thread(media_health.sync,user.user_id,feature,[row.model_dump() for row in body.stations],body.digest,body.complete)
     except ValueError as error: raise HTTPException(422,str(error)) from error
+    except sqlite3.Error as error: raise _storage_unavailable(error) from error
     media_health.ensure_worker()
     return result
 
@@ -171,6 +177,7 @@ async def health_action(feature:str,body:HealthAction,user:UserContext=Depends(g
     _health_user(feature,user)
     try: result=await asyncio.to_thread(media_health.update,user.user_id,feature,body.key,body.action,body.interval_days,body.station.model_dump() if body.station else None,body.compact)
     except ValueError as error: raise HTTPException(422,str(error)) from error
+    except sqlite3.Error as error: raise _storage_unavailable(error) from error
     media_health.ensure_worker()
     return result
 
