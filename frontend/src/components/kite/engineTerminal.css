@@ -1,0 +1,248 @@
+/* Sterling event console: compact observability UI.
+ * Scope is limited to EngineTerminal. No changes to broker, orders, scans, or playback.
+ * Light palette follows the supplied log-console reference; dark remains legible. */
+.sterling-event-console {
+  --etc-bg: #f5f6f8;
+  --etc-panel: #e5e8ec;
+  --etc-header: #dfe3e8;
+  --etc-border: #d3d9e0;
+  --etc-text: #263341;
+  --etc-muted: #667587;
+  --etc-hover: #ebeff4;
+  --etc-chip: #e4e9f0;
+  --etc-accent: #245ca9;
+  --etc-error: #b23b47;
+  --etc-warning: #926306;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--etc-text);
+  background: var(--etc-bg);
+  font: 12px/1.45 var(--app-font, Inter, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+}
+.sterling-event-console[data-console-theme="dark"] {
+  --etc-bg: #121820;
+  --etc-panel: #202935;
+  --etc-header: #252f3c;
+  --etc-border: #364251;
+  --etc-text: #e4e9ef;
+  --etc-muted: #aab7c7;
+  --etc-hover: #202b38;
+  --etc-chip: #303d4e;
+  --etc-accent: #91b7ff;
+  --etc-error: #ff98a1;
+  --etc-warning: #f6cf7c;
+}
+.sterling-event-console button,
+.sterling-event-console select {
+  color: inherit;
+  font: inherit;
+}
+.sterling-event-console button:focus-visible,
+.sterling-event-console select:focus-visible,
+.sterling-event-console summary:focus-visible {
+  outline: 2px solid var(--etc-accent);
+  outline-offset: 2px;
+}
+.etc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 3px 12px;
+  border-bottom: 1px solid var(--etc-border);
+  background: var(--etc-header);
+  flex: none;
+}
+.etc-toolbar-label { font-weight: 650; letter-spacing: .01em; }
+.etc-toolbar-spacer { flex: 1; }
+.etc-count { color: var(--etc-muted); font-size: 11px; white-space: nowrap; }
+.etc-action {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 4px 8px;
+  min-height: 26px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.etc-action:hover:not(:disabled) { background: var(--etc-hover); }
+.etc-action:disabled { opacity: .45; cursor: default; }
+.etc-toolbar .etc-dismiss { border-color: var(--etc-border); background: var(--etc-panel); }
+.etc-log-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.etc-log-list { display: block; min-width: 0; }
+.etc-row {
+  display: grid;
+  grid-template-columns: 91px 78px 75px minmax(0,1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 5px 12px;
+  min-height: 29px;
+  border-bottom: 1px solid var(--etc-border);
+  border-left: 3px solid transparent;
+  background: var(--etc-bg);
+}
+.etc-row:hover { background: var(--etc-hover); }
+.etc-row[data-level="ERROR"] { border-left-color: var(--etc-error); }
+.etc-row[data-level="WARN"] { border-left-color: var(--etc-warning); }
+.etc-row[data-event-kind^="order_"] { border-left-color: var(--etc-accent); }
+.etc-time {
+  color: var(--etc-muted);
+  font: 10.5px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: nowrap;
+}
+.etc-source, .etc-kind {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 20px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--etc-chip);
+  color: var(--etc-text);
+  font: 600 10px/1.3 var(--app-font, Inter, system-ui, sans-serif);
+  white-space: nowrap;
+}
+.etc-source[data-source="backend"] { color: var(--etc-accent); }
+.etc-source[data-source="network"] { color: var(--etc-warning); }
+.etc-kind[data-level="ERROR"] { color: var(--etc-error); }
+.etc-kind[data-level="WARN"] { color: var(--etc-warning); }
+.etc-kind[data-level="SUCCESS"] { color: #21805c; }
+.sterling-event-console[data-console-theme="dark"] .etc-kind[data-level="SUCCESS"] { color: #74d7ab; }
+.etc-message {
+  min-width: 0;
+  color: var(--etc-text);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.etc-message > .etc-title { display: inline; }
+.etc-message details { margin: 2px 0 0; }
+.etc-message summary {
+  color: var(--etc-accent);
+  list-style-position: inside;
+  font-size: 10.5px;
+  cursor: pointer;
+  width: fit-content;
+}
+.etc-message pre {
+  margin: 4px 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--etc-border);
+  border-radius: 3px;
+  background: var(--etc-panel);
+  color: var(--etc-text);
+  font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.etc-empty {
+  padding: 22px 16px;
+  color: var(--etc-muted);
+  text-align: center;
+  font-size: 12px;
+}
+.etc-load-more {
+  border: 1px solid var(--etc-border);
+  background: var(--etc-panel);
+  color: var(--etc-text);
+  padding: 5px 10px;
+  margin: 9px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.etc-filterbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--etc-border);
+  background: var(--etc-panel);
+  flex: none;
+}
+.etc-filter-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.etc-filter-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--etc-muted);
+  margin-right: 3px;
+}
+.etc-filter {
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  min-height: 26px;
+  padding: 3px 7px;
+  font: 600 10.5px/1.3 var(--app-font, Inter, system-ui, sans-serif);
+}
+.etc-filter:hover { background: var(--etc-hover); }
+.etc-filter[aria-pressed="true"] {
+  color: var(--etc-accent);
+  border-color: var(--etc-border);
+  background: var(--etc-bg);
+}
+.etc-divider { width: 1px; height: 20px; background: var(--etc-border); }
+.etc-diagnostics {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--etc-border);
+  background: var(--etc-panel);
+  font-size: 11px;
+}
+.etc-diagnostics select {
+  max-width: 100%;
+  border: 1px solid var(--etc-border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  min-height: 28px;
+  background: var(--etc-bg);
+}
+.etc-diagnostics .etc-action { border-color: var(--etc-border); }
+.etc-statusbar {
+  border-top: 1px solid var(--etc-border);
+  background: var(--etc-header);
+  min-height: 30px;
+  flex: none;
+}
+@media (max-width: 700px) {
+  .etc-row { grid-template-columns: 80px 63px minmax(0,1fr); gap: 5px 7px; padding: 6px 8px; }
+  .etc-row .etc-kind { grid-column: 2; grid-row: 2; }
+  .etc-row .etc-message { grid-column: 3; grid-row: 1 / span 2; }
+  .etc-time { font-size: 10px; }
+  .etc-toolbar { padding-inline: 8px; }
+  .etc-filterbar { padding: 6px 8px; }
+  .etc-divider { display: none; }
+  .etc-count { font-size: 10px; }
+}
+@media (pointer: coarse) {
+  .etc-action, .etc-filter { min-height: 40px; }
+  .etc-message summary { min-height: 36px; display: inline-flex; align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sterling-event-console *, .sterling-event-console *::before, .sterling-event-console *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
