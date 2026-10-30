@@ -967,6 +967,26 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                       </button>
                     ))}
                     <div style={{ height: 1, background: 'var(--k-border-3)', margin: '10px 3px' }} />
+                    <div style={{ padding: '3px 5px 7px', fontSize: 10, fontWeight: 750, color: 'var(--k-dim-2)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Desktop dock visibility</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 5, marginBottom: 11 }}>
+                      {WORKSPACE_PANES.map((id) => {
+                        const hidden = layout.minimized.includes(id);
+                        const label = id === 'dashboard' ? 'Main dock' : panes[id].title;
+                        return (
+                          <button key={id} type="button" className="kw-menu-button"
+                            aria-label={`${hidden ? 'Restore' : 'Minimize'} ${label} dock`}
+                            aria-pressed={!hidden}
+                            onClick={() => hidden ? restore(id) : minimize(id)}
+                            style={{ padding: '9px 8px', minHeight: 46, borderColor: hidden ? 'var(--k-border-3)' : 'var(--k-border-strong-3)' }}>
+                            <PaneGlyph pane={id} size={15} />
+                            <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                              <strong style={{ fontSize: 11 }}>{label}</strong>
+                              <small style={{ fontSize: 9, color: hidden ? 'var(--k-faint)' : 'var(--k-green)' }}>{hidden ? 'Minimized' : 'Visible'}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                     <div style={{ padding: '3px 5px 7px', fontSize: 10, fontWeight: 750, color: 'var(--k-dim-2)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Dock controls</div>
                     <button type="button" className="kw-menu-button" onClick={() => { setMenuOpen(false); setCustomizeLayoutOpen(true); }}>
                       <PaneGlyph pane="dashboard" size={14} />

@@ -187,6 +187,16 @@ describe('KiteLayout advanced workspace', () => {
     expect(within(screen.getByLabelText('Watchlist pane')).getByTitle('Layout locked')).toBeInTheDocument();
   });
 
+  it('offers direct visibility controls for each dock in the footer Layout menu', () => {
+    renderLayout(props);
+    fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+    const menu = screen.getByRole('dialog', { name: 'Workspace layout menu' });
+    fireEvent.click(within(menu).getByRole('button', { name: 'Minimize Signals dock' }));
+    expect(screen.getByTitle('Restore Signals')).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Restore Signals dock' }));
+    expect(screen.getByLabelText('Signals pane')).toBeInTheDocument();
+  });
+
   it('places Layout immediately before the live engine status group', () => {
     renderLayout(props);
 
