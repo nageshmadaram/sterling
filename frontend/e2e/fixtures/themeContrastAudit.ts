@@ -1,0 +1,110 @@
+/**
+ * Computes actual foreground/background contrast for currently rendered DOM
+ * text. This is a visible-state audit, not proof of every dynamic state.
+ * Paints behind images/gradients and canvas-rendered text are UNKNOWN.
+ */
+export type ThemeContrastFinding = {
+  selector: string;
+  text: string;
+  ratio: number;
+  foreground: string;
+  background: string;
+  kind: 'text' | 'placeholder';
+};
+export type ThemeContrastReport = {
+  checked: number;
+  unknown: number;
+  violations: ThemeContrastFinding[];
+};
+
+export function auditVisibleThemeContrast(): ThemeContrastReport {
+  type RGB = { r: number; g: number; b: number; a: number };
+  const parse = (value: string): RGB | null => {
+    const match = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
+    if (!match) return null;
+    return {r: Number(match[1]), g: Number(match[2]), b: Number(match[3]), a: match[4] === undefined ? 1 : Number(match[4])};
+  };
+  const mix = (top: RGB, lower: RGB): RGB => ({
+    r: top.r * top.a + lower.r * (1 - top.a),
+    g: top.g * top.a + lower.g * (1 - top.a),
+    b: top.b * top.a + lower.b * (1 - top.a),
+    a: 1
+  });
+  const channel = (v: number) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  const lum = (c: RGB) => channel(c.r) * .2126 + channel(c.g) * .7152 + channel(c.b) * .0722;
+  const contrast = (a: RGB, b: RGB) => {
+    const high = Math.max(lum(a), lum(b));
+    const low = Math.min(lum(a), lum(b));
+    return (high + .05) / (low + .05);
+  };
+  const looksVisible = (el: Element) => {
+    if (!el.getClientRects().length || el.closest('[aria-hidden="true"],[inert]')) return false;
+    let current: Element | null = el;
+    while (current) {
+      const style = getComputedStyle(current);
+      if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+      current = current.parentElement;
+    }
+    return true;
+  };
+  const surface = (el: Element): RGB | null => {
+    const chain: Element[] = [];
+    for (let current: Element | null = el; current; current = current.parentElement) chain.push(current);
+    chain.reverse();
+    let base: RGB = {r:255,g:255,b:255,a:1};
+    for (const layer of chain) {
+      const computed = getComputedStyle(layer);
+      // A raster/photo or gradient cannot be reduced to one background colour.
+      if (computed.backgroundImage !== 'none') return null;
+      const bg = parse(computed.backgroundColor);
+      if (bg) base = mix(bg, base);
+    }
+    return base;
+  };
+  const selectorOf = (el: Element): string => {
+    const parts: string[] = [];
+    for (let current: Element | null = el; current && parts.length < 4; current = current.parentElement) {
+      const element = current as HTMLElement;
+      const id = element.id ? '#' + element.id.replace(/[^a-zA-Z0-9_-]/g, '') : '';
+      const cls = (typeof element.className === 'string' ? element.className : '').split(/\s+/).filter(Boolean).slice(0,2).join('.');
+      parts.unshift(element.tagName.toLowerCase() + id + (cls ? '.' + cls : ''));
+      if (id) break;
+    }
+    return parts.join(' > ');
+  };
+  let checked = 0, unknown = 0;
+  const violations: ThemeContrastFinding[] = [];
+  const elements = Array.from(document.body.querySelectorAll('*'));
+  for (const el of elements) {
+    if (el.matches('script,style,noscript,svg,canvas,img,video') || el.closest('svg,canvas')) continue;
+    if (!looksVisible(el)) continue;
+    const direct = [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE)
+      .map(n => n.textContent?.trim() ?? '').filter(Boolean).join(' ').trim();
+    const input = el.matches('input,textarea') ? el as HTMLInputElement : null;
+    const entries: Array<{text:string;kind:'text'|'placeholder';color:string}> = [];
+    if (direct) entries.push({text:direct,kind:'text',color:getComputedStyle(el).color});
+    if (input && input.placeholder && !input.value) {
+      entries.push({text:input.placeholder,kind:'placeholder',color:getComputedStyle(el,'::placeholder').color});
+    }
+    if (!entries.length) continue;
+    const bg = surface(el);
+    if (!bg) {unknown += entries.length;continue;}
+    for (const entry of entries) {
+      const color = parse(entry.color);
+      if (!color) {unknown++;continue;}
+      const foreground = mix(color,bg);
+      const ratio = contrast(foreground,bg);
+      checked++;
+      if (ratio < 4.5) violations.push({
+        selector:selectorOf(el), text:entry.text.slice(0,90),
+        ratio:Number(ratio.toFixed(2)), foreground:entry.color,
+        background:'rgb('+[bg.r,bg.g,bg.b].map(n=>Math.round(n)).join(', ')+')',
+        kind:entry.kind
+      });
+    }
+  }
+  return {checked,unknown,violations};
+}

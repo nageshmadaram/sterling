@@ -1,0 +1,90 @@
+name: Theme consistency evidence
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/src/styles/**'
+      - 'frontend/src/components/media/**'
+      - 'frontend/e2e/theme-contrast.spec.ts'
+      - 'frontend/e2e/fixtures/themeContrastAudit.ts'
+      - 'frontend/scripts/audit-theme-colors.mjs'
+      - 'mobile/**'
+      - '.github/workflows/theme-consistency.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tokens-and-inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Inventory theme literals across web, media and native mobile
+        run: node frontend/scripts/audit-theme-colors.mjs
+      - name: Upload exact source-line candidate inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-source-inventory
+          path: theme-audit-output/
+          if-no-files-found: warn
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --silent
+      - name: Verify token contrast and media search contracts
+        working-directory: frontend
+        run: npx vitest run src/styles/__tests__/theme.test.ts src/components/media/__tests__/MediaSearchLightTheme.test.tsx
+
+  desktop-mobile-contrast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci --silent
+      - name: Install Chromium for rendered verification
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Capture browser screenshots and measured contrast
+        working-directory: frontend
+        run: npx playwright test e2e/theme-contrast.spec.ts --project=chromium
+      - name: Upload visual regression evidence, including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: theme-browser-evidence
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: warn
+
+  native-theme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install native app dependencies
+        working-directory: mobile
+        run: npm ci --silent
+      - name: Native TypeScript verification
+        working-directory: mobile
+        run: npm run ts:check
+      - name: Native theme and API regressions
+        working-directory: mobile
+        run: npm test

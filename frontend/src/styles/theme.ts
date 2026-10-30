@@ -1,17 +1,13 @@
 /**
  * The app's colour tokens, in both themes.
  *
- * ## Why one token per distinct light value
+ * ## Semantic compatibility and accessibility
  *
- * The terminal was written against literal hex, ~1,600 of them, and a lot of
- * near-identical shades carry real meaning: `#4caf50` is a fill, `#2e7d32` is
- * the text you put on top of it, `#059669` is the emerald a different pane
- * chose. Collapsing them into one "green" would be a redesign of light mode
- * smuggled in under a dark-mode change.
- *
- * So every token's `light` value is byte-identical to the hex it replaces.
- * Light mode is provably unchanged — that is the whole point of the shape of
- * this file — and `dark` is the only new information.
+ * Tokens retain separate semantic purposes rather than conflating similarly
+ * coloured controls. Light values originally mirrored legacy literals; the
+ * 2026-10-30 accessibility audit intentionally darkens light-mode secondary
+ * text and the seven accent fills previously below WCAG AA contrast against
+ * white. Dark values and token names remain unchanged.
  *
  * ## Reading a token
  *
@@ -67,9 +63,9 @@ const SURFACES: readonly Token[] = [
 ];
 
 /**
- * The grey ramp inverts: what was the darkest ink becomes the brightest.
- * Kept as separate steps because the source used all of #333/#444/#555/#666/
- * #777/#888/#999/#aaa/#bbb to mean six different levels of importance.
+ * Text hierarchy preserves semantic token names; even faint small text must
+ * remain readable on white and raised light surfaces (WCAG AA >= 4.5:1).
+ * Disabled controls must be distinguished through state, not unreadable text.
  */
 const INK: readonly Token[] = [
   ['ink-1', '#333', '#f4f6fa'],
@@ -78,29 +74,29 @@ const INK: readonly Token[] = [
   ['ink-slate-2', '#334155', '#d6dbe5'],
   ['ink-3', '#555', '#c9cfdb'],
   ['ink-4', '#666', '#bcc3d0'],
-  ['ink-5', '#777', '#aeb6c3'],
-  ['ink-6', '#888', '#a8b0be'],
-  ['ink-slate-3', '#64748b', '#98a1b2'],
-  ['dim', '#9b9b9b', '#8b93a3'],
-  ['dim-2', '#999', '#8b93a3'],
-  ['ink-slate-4', '#94a3b8', '#7f8899'],
-  ['faint', '#aaa', '#848c99'],
-  ['faint-2', '#bbb', '#818997'],
-  ['faint-3', '#bdbdbd', '#7f8794'],
-  ['ink-7', '#8d8d8d', '#9aa2b0'],
-  ['faint-4', '#c6c6c6', '#7d8593'],
-  ['faint-5', '#ccc', '#7d8593'],
-  ['faint-6', '#cfcfcf', '#7d8593'],
+  ['ink-5', '#646464', '#aeb6c3'],
+  ['ink-6', '#656565', '#a8b0be'],
+  ['ink-slate-3', '#5d6b7d', '#98a1b2'],
+  ['dim', '#66686a', '#8b93a3'],
+  ['dim-2', '#666b6e', '#8b93a3'],
+  ['ink-slate-4', '#5e6c80', '#7f8899'],
+  ['faint', '#62676d', '#848c99'],
+  ['faint-2', '#63696e', '#818997'],
+  ['faint-3', '#646a6e', '#7f8794'],
+  ['ink-7', '#646668', '#9aa2b0'],
+  ['faint-4', '#65686b', '#7d8593'],
+  ['faint-5', '#66696c', '#7d8593'],
+  ['faint-6', '#666a6d', '#7d8593'],
 ];
 
 /**
- * Hues hold; lightness and a little saturation move, because a colour that
- * reads as "warning" on white reads as "mud" on near-black. Every one of these
- * clears WCAG AA (4.5:1) as small text on both dark surfaces.
+ * Accent hue and semantics persist across themes. Filled primary-control
+ * accents are darkened in light mode where needed for white foreground AA;
+ * dark accents use the existing dark --k-on-accent foreground.
  */
 const ACCENTS: readonly Token[] = [
-  ['blue', '#4184f3', '#5f9bff'],
-  ['blue-kite', '#387ed1', '#5b9ee8'],
+  ['blue', '#245fdb', '#5f9bff'],
+  ['blue-kite', '#2b6ba9', '#5b9ee8'],
   ['blue-strong', '#2563eb', '#5b8def'],
   ['blue-vivid', '#2962ff', '#5b85ff'],
   ['red', '#df514c', '#ef5350'],
@@ -109,19 +105,19 @@ const ACCENTS: readonly Token[] = [
   ['red-chart', '#f23645', '#ff5a68'],
   ['red-muted', '#cc4444', '#e0706c'],
   ['red-brick', '#c9433e', '#e56a66'],
-  ['green', '#4caf50', '#4ec96a'],
+  ['green', '#277d38', '#4ec96a'],
   ['green-deep', '#2e7d32', '#4fb356'],
   ['green-mint', '#44cc88', '#52d99a'],
   ['emerald', '#059669', '#34d399'],
   ['emerald-2', '#10b981', '#3ddba6'],
   ['amber', '#f5a623', '#ffb547'],
   ['amber-2', '#ff9800', '#ffab2e'],
-  ['amber-3', '#f59e0b', '#ffb03a'],
-  ['warn', '#d97706', '#f0951f'],
+  ['amber-3', '#995d00', '#ffb03a'],
+  ['warn', '#985400', '#f0951f'],
   ['warn-ink', '#8a6100', '#f0b755'],
   ['warn-deep', '#e65100', '#ff8a3d'],
-  ['orange', '#ff5722', '#ff7a45'],
-  ['brand', '#f06428', '#ff7a45'],
+  ['orange', '#b83a13', '#ff7a45'],
+  ['brand', '#b94714', '#ff7a45'],
   ['brand-deep', '#d35400', '#ff8544'],
   ['purple', '#9c27b0', '#c07ad4'],
   ['violet', '#7c3aed', '#a78bfa'],

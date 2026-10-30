@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { api } from '../services/api';
-import { useStore } from '../store/useStore';
-import { theme } from '../styles/theme';
+import { useStore, useTheme } from '../store/useStore';
+import { themeFor, type NativeThemePalette } from '../styles/theme';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function Header() {
+  const currentTheme = useTheme();
+  const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
+  const styles = React.useMemo(() => makeStyles(palette), [palette]);
   const { routerMode, setRouterMode } = useStore();
   const [algoEnabled, setAlgoEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -63,11 +66,11 @@ export default function Header() {
   const getModeStyles = () => {
     switch (routerMode) {
       case 'live':
-        return { bg: theme.colors.red, text: 'LIVE TRADING' };
+        return { bg: palette.colors.red, text: 'LIVE TRADING' };
       case 'shadow':
-        return { bg: theme.colors.amber, text: 'SHADOW TRADING' };
+        return { bg: palette.colors.amber, text: 'SHADOW TRADING' };
       default:
-        return { bg: theme.colors.blue, text: 'PAPER TRADING' };
+        return { bg: palette.colors.blue, text: 'PAPER TRADING' };
     }
   };
 
@@ -85,7 +88,7 @@ export default function Header() {
           <View style={[styles.badge, { backgroundColor: modeInfo.bg }]}>
             <Text style={styles.badgeText}>{modeInfo.text}</Text>
           </View>
-          <View style={[styles.statusDot, { backgroundColor: connected ? theme.colors.green : theme.colors.red }]} />
+          <View style={[styles.statusDot, { backgroundColor: connected ? palette.colors.green : palette.colors.red }]} />
         </View>
       </View>
 
@@ -93,7 +96,7 @@ export default function Header() {
         <View style={styles.statsContainer}>
           <View style={styles.statItem}>
             <Text style={styles.statLabel}>SYSTEM</Text>
-            <Text style={[styles.statVal, { color: connected ? theme.colors.green : theme.colors.red }]}>
+            <Text style={[styles.statVal, { color: connected ? palette.colors.green : palette.colors.red }]}>
               {connected ? 'ONLINE' : 'OFFLINE'}
             </Text>
           </View>
@@ -105,16 +108,16 @@ export default function Header() {
           disabled={loading}
         >
           {loading ? (
-            <ActivityIndicator size="small" color="#fff" />
+            <ActivityIndicator size="small" color={algoEnabled ? palette.colors.onAccent : palette.colors.textBright} />
           ) : (
             <>
               <Ionicons 
                 name={algoEnabled ? "play-circle" : "pause-circle"} 
                 size={16} 
-                color="#fff" 
+                color={algoEnabled ? palette.colors.onAccent : palette.colors.textBright} 
                 style={{ marginRight: 4 }} 
               />
-              <Text style={styles.algoButtonText}>
+              <Text style={[styles.algoButtonText, { color: algoEnabled ? palette.colors.onAccent : palette.colors.textBright }]}>
                 {algoEnabled ? 'ALGO RUNNING' : 'ALGO PAUSED'}
               </Text>
             </>
@@ -125,33 +128,33 @@ export default function Header() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   container: {
-    backgroundColor: theme.colors.bgHeader,
+    backgroundColor: palette.colors.bgHeader,
     paddingTop: 45, // Account for status bar spacing
-    paddingHorizontal: theme.spacing.md,
-    paddingBottom: theme.spacing.md,
+    paddingHorizontal: palette.spacing.md,
+    paddingBottom: palette.spacing.md,
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
+    borderBottomColor: palette.colors.border,
   },
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.sm,
+    marginBottom: palette.spacing.sm,
   },
   titleContainer: {
     flexDirection: 'column',
   },
   titleText: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
     fontSize: 18,
     fontWeight: '800',
     letterSpacing: 1.5,
-    fontFamily: theme.fonts.sans,
+    fontFamily: palette.fonts.sans,
   },
   subText: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 1,
@@ -167,7 +170,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   badgeText: {
-    color: '#ffffff',
+    color: palette.colors.onAccent,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.5,
@@ -187,17 +190,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   statItem: {
-    marginRight: theme.spacing.md,
+    marginRight: palette.spacing.md,
   },
   statLabel: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 8,
     fontWeight: '600',
   },
   statVal: {
     fontSize: 11,
     fontWeight: '700',
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
   },
   algoButton: {
     flexDirection: 'row',
@@ -207,13 +210,13 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   algoActive: {
-    backgroundColor: theme.colors.green,
+    backgroundColor: palette.colors.green,
   },
   algoInactive: {
-    backgroundColor: theme.colors.border,
+    backgroundColor: palette.colors.border,
   },
   algoButtonText: {
-    color: '#fff',
+    color: palette.colors.textBright,
     fontSize: 10,
     fontWeight: '800',
   },

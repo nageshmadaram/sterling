@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { theme } from '../styles/theme';
+import { themeFor, type NativeThemePalette } from '../styles/theme';
+import { useTheme } from '../store/useStore';
 
 interface MetricCardProps {
   label: string;
@@ -10,16 +11,19 @@ interface MetricCardProps {
 }
 
 export default function MetricCard({ label, value, subValue, type = 'neutral' }: MetricCardProps) {
+  const currentTheme = useTheme();
+  const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
+  const styles = React.useMemo(() => makeStyles(palette), [palette]);
   const getValueColor = () => {
     switch (type) {
       case 'green':
-        return theme.colors.green;
+        return palette.colors.green;
       case 'red':
-        return theme.colors.red;
+        return palette.colors.red;
       case 'amber':
-        return theme.colors.amber;
+        return palette.colors.amber;
       default:
-        return theme.colors.textBright;
+        return palette.colors.textBright;
     }
   };
 
@@ -34,19 +38,19 @@ export default function MetricCard({ label, value, subValue, type = 'neutral' }:
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   card: {
-    backgroundColor: theme.colors.bgCard,
-    borderColor: theme.colors.border,
+    backgroundColor: palette.colors.bgCard,
+    borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.md,
+    borderRadius: palette.borderRadius.md,
+    padding: palette.spacing.md,
     flex: 1,
     marginHorizontal: 4,
     minWidth: 100,
   },
   label: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -55,12 +59,12 @@ const styles = StyleSheet.create({
   value: {
     fontSize: 16,
     fontWeight: '800',
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
   },
   subValue: {
-    color: theme.colors.textDim,
+    color: palette.colors.textDim,
     fontSize: 10,
     marginTop: 2,
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
   },
 });

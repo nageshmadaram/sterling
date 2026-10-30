@@ -5,11 +5,14 @@ import {
 } from 'react-native';
 import Header from '../../src/components/Header';
 import { api } from '../../src/services/api';
-import { theme } from '../../src/styles/theme';
-import { useStore } from '../../src/store/useStore';
+import { themeFor, type NativeThemePalette } from '../../src/styles/theme';
+import { useStore, useTheme } from '../../src/store/useStore';
 
 
 export default function SettingsDashboard() {
+  const currentTheme = useTheme();
+  const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
+  const styles = React.useMemo(() => makeStyles(palette), [palette]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   
@@ -132,7 +135,7 @@ export default function SettingsDashboard() {
   if (loading) {
     return (
       <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color={theme.colors.blue} />
+        <ActivityIndicator size="large" color={palette.colors.blue} />
       </View>
     );
   }
@@ -142,12 +145,12 @@ export default function SettingsDashboard() {
       <Header />
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         
-        {loadError ? <View style={styles.card}><Text accessibilityRole="alert" style={{ color: theme.colors.red }}>{loadError}</Text><TouchableOpacity onPress={fetchSettings}><Text style={{ color: theme.colors.blue, paddingVertical: 12 }}>Refresh safety settings</Text></TouchableOpacity></View> : null}
+        {loadError ? <View style={styles.card}><Text accessibilityRole="alert" style={{ color: palette.colors.red }}>{loadError}</Text><TouchableOpacity onPress={fetchSettings}><Text style={{ color: palette.colors.blue, paddingVertical: 12 }}>Refresh safety settings</Text></TouchableOpacity></View> : null}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>BROKER ACCOUNT</Text>
           <Text style={styles.cardSubtitle}>Orders use your connected Kite account. Check account readiness and entry safeguards before trading.</Text>
           <TouchableOpacity onPress={() => useStore.getState().setSession('', '')}>
-            <Text style={{ color: theme.colors.blue, paddingVertical: 12 }}>Sign out</Text>
+            <Text style={{ color: palette.colors.blue, paddingVertical: 12 }}>Sign out</Text>
           </TouchableOpacity>
         </View>
 
@@ -166,8 +169,8 @@ export default function SettingsDashboard() {
                 value={killSwitch.enabled}
                 onValueChange={handleToggleKill}
                 disabled={busy || !killKnown}
-                trackColor={{ false: '#3f3f46', true: theme.colors.red }}
-                thumbColor={killSwitch.enabled ? '#fff' : '#a1a1aa'}
+                trackColor={{ false: palette.colors.border, true: palette.colors.red }}
+                thumbColor={killSwitch.enabled ? palette.colors.onAccent : palette.colors.textDim}
               />
             </View>
           </View>
@@ -182,7 +185,7 @@ export default function SettingsDashboard() {
               <Switch
                 value={dailyLoss.enabled}
                 onValueChange={(val) => setDailyLoss({ ...dailyLoss, enabled: val })}
-                trackColor={{ false: '#3f3f46', true: theme.colors.green }}
+                trackColor={{ false: palette.colors.border, true: palette.colors.green }}
               />
             </View>
 
@@ -193,7 +196,7 @@ export default function SettingsDashboard() {
                 value={String(dailyLoss.soft_warn_inr)}
                 onChangeText={(val) => setDailyLoss({ ...dailyLoss, soft_warn_inr: Number(val) || 0 })}
                 keyboardType="numeric"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={palette.colors.textMuted}
               />
             </View>
 
@@ -204,7 +207,7 @@ export default function SettingsDashboard() {
                 value={String(dailyLoss.hard_halt_inr)}
                 onChangeText={(val) => setDailyLoss({ ...dailyLoss, hard_halt_inr: Number(val) || 0 })}
                 keyboardType="numeric"
-                placeholderTextColor={theme.colors.textMuted}
+                placeholderTextColor={palette.colors.textMuted}
               />
             </View>
 
@@ -221,8 +224,8 @@ export default function SettingsDashboard() {
             <View style={styles.statusRow}>
               <Text style={styles.cardTitle}>Alert Bot Status</Text>
               <View style={styles.statusBadge}>
-                <View style={[styles.dot, { backgroundColor: telegram.reachable ? theme.colors.green : theme.colors.red }]} />
-                <Text style={[styles.statusText, { color: telegram.reachable ? theme.colors.green : theme.colors.red }]}>
+                <View style={[styles.dot, { backgroundColor: telegram.reachable ? palette.colors.green : palette.colors.red }]} />
+                <Text style={[styles.statusText, { color: telegram.reachable ? palette.colors.green : palette.colors.red }]}>
                   {telegram.reachable ? 'CONNECTED' : 'DISCONNECTED'}
                 </Text>
               </View>
@@ -234,7 +237,7 @@ export default function SettingsDashboard() {
                   CHAT ID{telegram.hint ? `  ·  TOKEN ···${telegram.hint}` : ''}
                 </Text>
                 <View style={[styles.input, { justifyContent: 'center' }]}>
-                  <Text style={{ color: theme.colors.textDim, fontFamily: theme.fonts.mono, fontSize: 13 }}>
+                  <Text style={{ color: palette.colors.textDim, fontFamily: palette.fonts.mono, fontSize: 13 }}>
                     {telegram.chat_id}
                   </Text>
                 </View>
@@ -254,10 +257,10 @@ export default function SettingsDashboard() {
                 <Text style={styles.saveButtonText}>MANAGE BOTS ↗</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={[styles.testButton, { backgroundColor: 'rgba(59, 130, 246, 0.15)', borderColor: theme.colors.blue, borderWidth: 1 }]}
+                style={[styles.testButton, { backgroundColor: palette.colors.bgHeader, borderColor: palette.colors.blue, borderWidth: 1 }]}
                 onPress={handleTestTelegram}
               >
-                <Text style={[styles.saveButtonText, { color: theme.colors.blue }]}>SEND TEST ↗</Text>
+                <Text style={[styles.saveButtonText, { color: palette.colors.blue }]}>SEND TEST ↗</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -293,28 +296,28 @@ export default function SettingsDashboard() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
+    backgroundColor: palette.colors.background,
   },
   center: {
     justifyContent: 'center',
     alignItems: 'center',
   },
   scrollContainer: {
-    padding: theme.spacing.md,
+    padding: palette.spacing.md,
     paddingBottom: 40,
   },
   section: {
-    marginBottom: theme.spacing.lg,
+    marginBottom: palette.spacing.lg,
   },
   sectionTitle: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1,
-    marginBottom: theme.spacing.sm,
+    marginBottom: palette.spacing.sm,
   },
   modeRow: {
     flexDirection: 'row',
@@ -323,10 +326,10 @@ const styles = StyleSheet.create({
   modeButton: {
     flex: 1,
     height: 44,
-    backgroundColor: theme.colors.bgCard,
+    backgroundColor: palette.colors.bgCard,
     borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.sm,
+    borderColor: palette.colors.border,
+    borderRadius: palette.borderRadius.sm,
     justifyContent: 'center',
     alignItems: 'center',
     marginHorizontal: 4,
@@ -336,11 +339,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   card: {
-    backgroundColor: theme.colors.bgCard,
-    borderColor: theme.colors.border,
+    backgroundColor: palette.colors.bgCard,
+    borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.md,
+    borderRadius: palette.borderRadius.md,
+    padding: palette.spacing.md,
   },
   switchRow: {
     flexDirection: 'row',
@@ -348,20 +351,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cardTitle: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
     fontSize: 13,
     fontWeight: '700',
   },
   cardSubtitle: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 10,
     marginTop: 2,
   },
   inputContainer: {
-    marginTop: theme.spacing.md,
+    marginTop: palette.spacing.md,
   },
   inputLabel: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 8,
     fontWeight: '800',
     letterSpacing: 0.5,
@@ -369,25 +372,25 @@ const styles = StyleSheet.create({
   },
   input: {
     height: 40,
-    backgroundColor: theme.colors.bgHeader,
-    borderColor: theme.colors.border,
+    backgroundColor: palette.colors.bgHeader,
+    borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: theme.borderRadius.sm,
-    paddingHorizontal: theme.spacing.sm,
-    color: theme.colors.textBright,
-    fontFamily: theme.fonts.mono,
+    borderRadius: palette.borderRadius.sm,
+    paddingHorizontal: palette.spacing.sm,
+    color: palette.colors.textBright,
+    fontFamily: palette.fonts.mono,
     fontSize: 13,
   },
   saveButton: {
     height: 38,
-    backgroundColor: theme.colors.border,
-    borderRadius: theme.borderRadius.sm,
+    backgroundColor: palette.colors.border,
+    borderRadius: palette.borderRadius.sm,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: theme.spacing.md,
+    marginTop: palette.spacing.md,
   },
   saveButtonText: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.5,
@@ -397,9 +400,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
-    paddingBottom: theme.spacing.sm,
-    marginBottom: theme.spacing.xs,
+    borderBottomColor: palette.colors.border,
+    paddingBottom: palette.spacing.sm,
+    marginBottom: palette.spacing.xs,
   },
   statusBadge: {
     flexDirection: 'row',
@@ -417,14 +420,14 @@ const styles = StyleSheet.create({
   },
   actionsRow: {
     flexDirection: 'row',
-    marginTop: theme.spacing.xs,
+    marginTop: palette.spacing.xs,
   },
   testButton: {
     height: 38,
-    borderRadius: theme.borderRadius.sm,
+    borderRadius: palette.borderRadius.sm,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: theme.spacing.md,
+    marginTop: palette.spacing.md,
     paddingHorizontal: 16,
   },
   diagRow: {
@@ -432,15 +435,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.03)',
+    borderBottomColor: palette.colors.border,
   },
   diagLabel: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 11,
   },
   diagValue: {
-    color: theme.colors.textDim,
+    color: palette.colors.textDim,
     fontSize: 11,
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
   },
 });
