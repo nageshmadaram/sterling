@@ -1,0 +1,96 @@
+import {execFileSync} from 'node:child_process';
+
+export type ReleaseArea = 'TV & Radio'|'Trading'|'Workspace'|'Accounts'|'Infrastructure'|'General';
+export type ReleaseNote = {
+  sha:string; title:string; date:string; branch:'main'; sourceBranch?:string; pr:number|null; issues?:number[];
+  area:ReleaseArea; category:'Feature'|'Fix'|'Improvement'|'Maintenance';
+  summary:string; changes:string[]; media:{alt:string;url:string}[];
+};
+export type ReleaseHistory = {
+  schema:1; buildSha:string; version:string; builtAt:string;
+  branch:'main'; historyComplete:boolean; historySource:'first-parent-git'|'partial-git'|'build-only';
+  entries:ReleaseNote[];
+};
+const SHA=/^[a-f0-9]{40}$/i;
+const skip=/^(?:co-authored-by|signed-off-by|reviewed-by|cherry-picked-from|merge-commit):/i;
+function cleanLine(line:string):string {
+  return line.replace(/[\u0000-\u001f\u007f-\u009f]/g,' ').replace(/\s+/g,' ').trim().slice(0,280);
+}
+function meta(subject:string):{area:ReleaseArea;category:ReleaseNote['category']} {
+  const prefix=/^(feat|fix|perf|refactor|docs|test|build|ci|chore|style)(?:\(([^)]{1,50})\))?:/i.exec(subject);
+  const kind=prefix?.[1]?.toLowerCase();
+  const scope=(prefix?.[2]||'')+' '+subject;
+  const area:ReleaseArea=/\b(tv|radio|media|iptv|player|epg)\b/i.test(scope)?'TV & Radio'
+    :/\b(trad|kite|order|signal|risk|snapback|supertrend|gamma|ema|market|backtest|portfolio)\w*/i.test(scope)?'Trading'
+    :/\b(auth|account|login|profile|user|security)\w*/i.test(scope)?'Accounts'
+    :/\b(deploy|release|host|build|ci|infra|tunnel|database|db)\w*/i.test(scope)?'Infrastructure'
+    :/\b(mobile|theme|nav|layout|ui|workspace|setting|terminal|design)\w*/i.test(scope)?'Workspace':'General';
+  return {area,category:kind==='feat'?'Feature':kind==='fix'?'Fix':kind==='perf'||kind==='refactor'||kind==='style'?'Improvement':'Maintenance'};
+}
+export function parseReleaseLog(raw:string):ReleaseNote[] {
+  const seen=new Set<string>();
+  const entries:ReleaseNote[]=[];
+  for(const record of raw.split('\x1e')){
+    const parts=record.replace(/^\n+/,'').split('\x1f');
+    if(parts.length<4)continue;
+    const [sha,date,rawTitle,...rest]=parts;
+    if(!SHA.test(sha)||seen.has(sha)||!/^\d{4}-\d{2}-\d{2}T/.test(date))continue;
+    seen.add(sha);
+    const originalTitle=cleanLine(rawTitle)||'Untitled commit';
+    const body=rest.join('\x1f');
+    const prMatch=/(?:\(#(\d+)\)|Merge pull request #(\d+)\b)/i.exec(originalTitle);
+    const pr=prMatch?Number(prMatch[1]||prMatch[2]):null;
+    const issues=[...body.matchAll(/\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?|refs?)\s+#(\d+)\b/gi)]
+      .map(match=>Number(match[1])).filter(n=>Number.isSafeInteger(n)&&n>0&&n!==pr);
+    const merge=/^Merge pull request #\d+ from [^/\s]+\/(\S+)/i.exec(originalTitle);
+    const sourceBranch=merge?.[1]?.slice(0,160);
+    const mergeSummary=body.split(/\r?\n/).map(cleanLine).find(line=>line&&!line.startsWith('*')&&!line.startsWith('-'));
+    const title=merge&&mergeSummary?`${mergeSummary} (#${pr})`:originalTitle;
+    const stripped=title.replace(/\s*\(#\d+\)\s*$/,'').trim();
+    const lines=body.split(/\r?\n/).map(line=>line.trim()).filter(line=>/^(?:[-*] |\d+[.)] )/.test(line))
+      .map(line=>cleanLine(line.replace(/^(?:[-*] |\d+[.)] )/,''))).filter(line=>line&&!skip.test(line)).slice(0,12);
+    const summary=cleanLine(stripped)||title;
+    const changes=lines.length?Array.from(new Set(lines)):[summary];
+    const media:ReleaseNote['media']=[];
+    const images=/!\[([^\]]{0,90})\]\((https:\/\/[^\s)]+\.(?:png|jpe?g|webp|gif)(?:\?[^\s)]*)?)\)/gi;
+    for(const match of body.matchAll(images)){
+      if(media.length>=4)break;
+      try{
+        const u=new URL(match[2]);
+        if(!['github.com','user-images.githubusercontent.com','raw.githubusercontent.com','githubusercontent.com'].includes(u.hostname))continue;
+        media.push({alt:cleanLine(match[1])||'Release screenshot',url:u.toString()});
+      }catch{/* Ignore malformed attachments. */}
+    }
+    entries.push({sha:sha.toLowerCase(),title,summary,date,branch:'main',
+      ...(sourceBranch?{sourceBranch}:{}),pr,issues:[...new Set(issues)].slice(0,8),changes,media,...meta(title)});
+  }
+  return entries;
+}
+export function createReleaseHistory(buildSha:string,version:string,readGit:(args:string[])=>string,
+  now=()=>new Date().toISOString()):ReleaseHistory {
+  let entries:ReleaseNote[]=[],historyComplete=false;
+  const valid=SHA.test(buildSha);
+  if(valid){
+    try {
+      entries=parseReleaseLog(readGit(['log',buildSha,'--first-parent','--no-show-signature',
+        '--pretty=format:%H%x1f%cI%x1f%s%x1f%b%x1e']));
+      historyComplete=readGit(['rev-parse','--is-shallow-repository']).trim()==='false'
+        && entries.length>0 && entries[0].sha===buildSha.toLowerCase();
+    }catch{/* Git-less archives still identify the current build. */}
+  }
+  if(!entries.length||entries[0]?.sha!==buildSha.toLowerCase()){
+    entries=[{sha:valid?buildSha.toLowerCase():'UNKNOWN',title:'Current application build',
+      summary:'Detailed commit history was not available when this artifact was built.',
+      date:now(),branch:'main',pr:null,issues:[],area:'Infrastructure',category:'Maintenance',
+      changes:['The application build identity is shown above.'],media:[]}];
+    historyComplete=false;
+  }
+  return {schema:1,buildSha:valid?buildSha.toLowerCase():'UNKNOWN',
+    version,builtAt:now(),branch:'main',historyComplete,
+    historySource:historyComplete?'first-parent-git':entries.length>1?'partial-git':'build-only',entries};
+}
+export function buildReleaseHistory(buildSha:string,version:string,root:string):ReleaseHistory {
+  return createReleaseHistory(buildSha,version,args=>execFileSync('git',args,{
+    cwd:root,encoding:'utf8',maxBuffer:64*1024*1024,timeout:15_000,
+  }));
+}

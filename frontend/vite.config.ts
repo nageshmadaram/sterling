@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import { defineConfig } from 'vite';
 import { resolveBuildSha } from './buildIdentity';
+import {buildReleaseHistory} from './buildChangelog';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
@@ -39,8 +41,30 @@ export default defineConfig({
       return html.replace('<script type="application/json" id="sterling-workspace-preloads">{}</script>',
         '<script type="application/json" id="sterling-workspace-preloads">'+JSON.stringify(routes)+'</script>');
     }},
-    generateBundle(){this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha})});},
-    configureServer(server) { server.middlewares.use(retirePlayerDocuments); },
+    generateBundle(){
+      this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha})});
+      const version=JSON.parse(readFileSync(path.resolve(import.meta.dirname,'package.json'),'utf8')).version as string;
+      // Snapshot the complete first-parent history of the *actually built*
+      // commit, rather than the latest remote branch. Git-less deployments
+      // still show an explicitly incomplete current-build fallback.
+      const history=buildReleaseHistory(buildSha,version,path.resolve(import.meta.dirname,'..'));
+      this.emitFile({type:'asset',fileName:'sterling-changelog.json',source:JSON.stringify(history)});
+    },
+    configureServer(server) {
+      // Dev uses the same SHA-anchored history contract as built releases,
+      // without relying on a production-only emitted asset.
+      server.middlewares.use((req,res,next)=>{
+        const pathname=new URL(req.url||'/', 'http://localhost').pathname;
+        if(pathname!=='/sterling-changelog.json'||!['GET','HEAD'].includes(req.method||'')){
+          next();return;
+        }
+        const version=JSON.parse(readFileSync(path.resolve(import.meta.dirname,'package.json'),'utf8')).version as string;
+        const history=buildReleaseHistory(buildSha,version,path.resolve(import.meta.dirname,'..'));
+        res.writeHead(200,{'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8'});
+        res.end(req.method==='HEAD'?'':JSON.stringify(history));
+      });
+      server.middlewares.use(retirePlayerDocuments);
+    },
     configurePreviewServer(server) { server.middlewares.use(retirePlayerDocuments); },
   }],
   // Every browser request uses the same origin; API_TARGET selects the local upstream.

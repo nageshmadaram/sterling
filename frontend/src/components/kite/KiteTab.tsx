@@ -49,6 +49,7 @@ const DataLakePane = lazy(() => import('./DataLakePane').then(m => ({ default: m
 const MarketDataPane = lazy(() => import('./MarketDataPane').then(m => ({ default: m.MarketDataPane })));
 const ConnectPane = lazy(() => import('./ConnectPane').then(m => ({ default: m.ConnectPane })));
 const HelpPane = lazy(() => import('./HelpPane').then(m => ({ default: m.HelpPane })));
+const ChangelogPane = lazy(() => import('./ChangelogPane').then(m => ({ default: m.ChangelogPane })));
 const MutualFundsPane = lazy(() => import('./MutualFundsPane').then(m => ({ default: m.MutualFundsPane })));
 const PortfolioPane = lazy(() => import('./PortfolioPane').then(m => ({ default: m.PortfolioPane })));
 const PositionsPane = lazy(() => import('./PositionsPane').then(m => ({ default: m.PositionsPane })));
@@ -254,6 +255,7 @@ export function KiteTab() {
     else if (nav === 'backtest') content = <UnifiedBacktestPane />;
     else if (nav === 'connect') content = <ConnectPane />;
     else if (nav === 'help') content = <HelpPane />;
+    else if (nav === 'changelog') content = <ChangelogPane />;
   }
 
   return (
