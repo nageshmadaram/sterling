@@ -285,7 +285,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           }
         }
         .kite-header-actions > * { flex-shrink: 0; }
-        .kite-desktop-theme-picker { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+        .kite-desktop-theme-picker { display: inline-flex; align-items: center; flex-shrink: 0; }
         @media (max-width: 900px) { .kite-desktop-theme-picker { display: none !important; } }
         .kite-topnav {
           display: flex; align-items: center; gap: 6px; height: 100%;
@@ -332,11 +332,13 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                   aria-current={kiteNav === item.id ? 'page' : undefined}
                   onClick={() => handleKiteNav(item.id)}
                   style={{
-                    background: 'none', border: 'none', cursor: 'pointer',
+                    background: 'transparent', border: 'none', cursor: 'pointer',
+                    borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)' : '2px solid transparent',
+                    borderRadius: 0, boxSizing: 'border-box',
                     fontFamily: 'inherit', fontSize: 13, fontWeight: kiteNav === item.id ? 500 : 400,
-                    color: kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-text)',
+                    color: kiteNav === item.id ? 'var(--k-brand-fill)' : 'var(--k-text)',
                     padding: '0 9px', height: '100%',
-                    transition: 'color .15s ease',
+                    transition: 'color .15s ease, border-color .15s ease',
                   }}
                 >
                   {item.label}
@@ -373,7 +375,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
 
 
             {/* Desktop KITE appearance selector. Mobile uses the Account menu. */}
-            <div className="kite-desktop-theme-picker"><ThemeToggle size={32} showEuropeShortcut /></div>
+            <div className="kite-desktop-theme-picker"><ThemeToggle size={32} /></div>
             {/* More options (three dots) */}
             <button onClick={() => setShowSettings(true)} title="More options" style={{
               background: 'none', border: '1px solid var(--t-border)', cursor: 'pointer',

@@ -1,3 +1,12 @@
+import { THEME_TOKENS } from './theme';
+
+const LIGHT_KITE_COLORS = new Map(THEME_TOKENS.map(([name, light]) => [name, light]));
+const lightKiteColor = (name: string): string => {
+  const value = LIGHT_KITE_COLORS.get(name);
+  if (!value) throw new Error(`Unknown canonical KITE token: ${name}`);
+  return value;
+};
+
 /**
  * KITE-only Europe theme tokens.
  *
@@ -57,12 +66,12 @@ export const EUROPE_ALIASES = {
   '--text-faint': 'var(--text-muted)',
   '--surface-overlay': 'var(--bg-overlay)',
   '--accent': 'var(--accent-primary)',
-  '--brand': 'var(--accent-primary)',
-  '--brand-1': 'var(--accent-primary)',
-  '--brand-2': 'var(--accent-secondary)',
-  '--brand-3': 'var(--accent-hover)',
-  '--brand-grad': 'linear-gradient(115deg, var(--accent-primary), var(--accent-secondary))',
-  '--blue': 'var(--info)',
+  '--brand': lightKiteColor('brand'),
+  '--brand-1': lightKiteColor('brand'),
+  '--brand-2': lightKiteColor('brand'),
+  '--brand-3': lightKiteColor('brand'),
+  '--brand-grad': `linear-gradient(95deg, ${lightKiteColor('brand')}, ${lightKiteColor('brand')})`, 
+  '--blue': lightKiteColor('blue'),
   '--k-bg': 'var(--bg-elevated)',
   '--k-surface': 'var(--bg-panel)',
   '--k-surface-2': 'var(--bg-subtle)',
@@ -108,22 +117,21 @@ export const EUROPE_ALIASES = {
   '--k-faint-4': 'var(--text-muted)',
   '--k-faint-5': 'var(--text-muted)',
   '--k-faint-6': 'var(--text-muted)',
-  // Europe can keep its navy utility accent without recoloring the
-  // pre-existing Zerodha/Kite blue identity elements.
-  '--k-blue': 'var(--info)',
-  '--k-blue-fill': 'var(--accent-primary)',
+  // KITE financial and trading controls retain exactly the Light-theme
+  // blue/blue-fill values; Europe only changes neutral surfaces and chrome.
+  '--k-blue': lightKiteColor('blue'),
+  '--k-blue-fill': lightKiteColor('blue-fill'),
   '--k-blue-kite': 'var(--k-kite-blue)',
   '--k-blue-kite-fill': 'var(--k-kite-blue-fill)',
-  // Preserve KITE's orange identity in every appearance. Europe navy still
-  // styles general controls via --accent-primary / --k-blue.
+  // Preserve the original KITE orange alongside buy/sell and status colours.
   '--k-brand': 'var(--k-kite-orange)',
   '--k-brand-fill': 'var(--k-kite-orange-fill)',
   '--k-brand-deep': '#d35400',
   '--k-on-accent': 'var(--text-inverse)',
-  '--k-warn': 'var(--warning)',
-  '--k-warn-ink': 'var(--warning)',
-  '--k-warn-deep': 'var(--warning)',
-  '--k-border-brand': 'var(--border-default)',
+  '--k-warn': lightKiteColor('warn'),
+  '--k-warn-ink': lightKiteColor('warn-ink'),
+  '--k-warn-deep': lightKiteColor('warn-deep'),
+  '--k-border-brand': lightKiteColor('border-brand'),
 } as const;
 
 /** CSS vars are scoped to KITE; no global theme state mutation. */
