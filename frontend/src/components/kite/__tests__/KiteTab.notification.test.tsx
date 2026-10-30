@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-vi.mock('../KiteLayout', () => ({ KiteLayout: ({content,activeNav,onNavClick}:any) => <><div data-testid="active-page">{activeNav}</div><button onClick={()=>onNavClick('orders')}>Go to orders</button>{content}</> }));
+vi.mock('../KiteLayout', () => ({ KiteLayout: ({content,activeNav,onNavClick,sidebar,rightSidebar,bottomBar,centerTopBar}:any) => <><div data-testid="active-page">{activeNav}</div><div data-testid="dock-presence">{[sidebar,rightSidebar,bottomBar,centerTopBar].every(Boolean) ? 'docked' : 'undocked'}</div><button onClick={()=>onNavClick('orders')}>Go to orders</button>{content}</> }));
 vi.mock('../KiteDashboard', () => ({ KiteDashboard: () => <div>Dashboard content</div> }));
 vi.mock('../PositionsPane', () => ({ PositionsPane: () => <div>Positions content</div> }));
 vi.mock('../PcrPane', () => ({ PcrPane: () => <div>PCR content</div> }));
@@ -48,4 +48,21 @@ it('allows ordinary navigation after opening a notification',async()=>{
  fireEvent.click(screen.getByRole('button',{name:'Go to orders'}));
  expect(await screen.findByText('Orders content')).toBeVisible();
  expect(JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav')!)).toBe('orders');
+});
+
+it('keeps the watchlist, signals, terminal and market strip mounted while changing the main dock page',async()=>{
+  render(<KiteTab/>);
+  expect(await screen.findByText('Dashboard content')).toBeVisible();
+  expect(screen.getByTestId('dock-presence')).toHaveTextContent('docked');
+  fireEvent.click(screen.getByRole('button',{name:'Go to orders'}));
+  expect(await screen.findByText('Orders content')).toBeVisible();
+  expect(screen.getByTestId('dock-presence')).toHaveTextContent('docked');
+});
+
+it('recovers a previously saved Journal page as Dashboard rather than an empty main dock', async () => {
+ sessionStorage.setItem('sterling.page.workspace.nav', JSON.stringify('journal'));
+ render(<KiteTab/>);
+ expect(await screen.findByText('Dashboard content')).toBeVisible();
+ expect(screen.getByTestId('active-page')).toHaveTextContent('dashboard');
+ expect(screen.getByTestId('dock-presence')).toHaveTextContent('docked');
 });
