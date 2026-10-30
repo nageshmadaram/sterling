@@ -285,6 +285,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           }
         }
         .kite-header-actions > * { flex-shrink: 0; }
+        .kite-desktop-theme-picker { display: inline-flex; align-items: center; flex-shrink: 0; }
+        @media (max-width: 900px) { .kite-desktop-theme-picker { display: none !important; } }
         .kite-topnav {
           display: flex; align-items: center; gap: 6px; height: 100%;
           min-width: 0; flex-shrink: 1;
