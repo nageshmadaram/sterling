@@ -18,7 +18,6 @@ export function CombinedPcrTimeTable({
   sortOrder: "desc" | "asc";
   onToggleSort: () => void;
 }) {
-  const ordered = sortOrder === "desc" ? [...slots].reverse() : slots;
   const timeMaps = new Map<PcrIndex, Map<string, PcrSlot>>(
     cols.map(u => [
       u.id, new Map<string, PcrSlot>(
@@ -26,6 +25,13 @@ export function CombinedPcrTimeTable({
       ),
     ] as const),
   );
+  // A selected index must have a valid print. Never populate the newest-first
+  // viewport with placeholder slots merely because an unrelated index exists.
+  const visibleSlots = slots.filter(slot => cols.some(u => {
+    const observation = timeMaps.get(u.id)?.get(slot.hhmm);
+    return observation?.pcr != null && isValidPrint(observation.pcr, metric);
+  }));
+  const ordered = sortOrder === "desc" ? [...visibleSlots].reverse() : visibleSlots;
   return (
     <section className="kp-sheet kp-sheet-combined" data-columns={cols.length} aria-label="Combined PCR and Flow Tape">
       <div className="kp-sheet-head">
@@ -53,6 +59,9 @@ export function CombinedPcrTimeTable({
             </tr>
           </thead>
           <tbody>
+            {ordered.length === 0 && <tr><td colSpan={cols.length + 1} className="kp-heat-empty">
+              No 15-minute PCR observations for these indices.
+            </td></tr>}
             {ordered.map(slot => (
               <tr key={slot.hhmm} className="kp-combined-row" data-live={slot.live}>
                 <th scope="row" title={slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}>
