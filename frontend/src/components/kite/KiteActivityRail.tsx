@@ -63,7 +63,7 @@ export function KiteActivityRail({
           borderRadius: 8,
           border: '1px solid rgba(240, 100, 40, 0.35)',
           background: 'rgba(240, 100, 40, 0.12)',
-          color: 'var(--k-brand)',
+          color: 'var(--k-brand-fill)',
           fontSize: 16,
           fontWeight: 800,
           cursor: 'pointer',
