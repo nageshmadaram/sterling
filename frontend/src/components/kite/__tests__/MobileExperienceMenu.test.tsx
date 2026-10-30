@@ -53,6 +53,7 @@ it('marks the selected Light, Dark or Europe appearance in the existing mobile m
   expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','true');
   expect(light).toHaveAttribute('aria-pressed','false');
   fireEvent.click(screen.getByRole('button',{name:/Europe/}));
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','false');
   fireEvent.click(screen.getByRole('button',{name:'☀ Light'}));
