@@ -98,18 +98,18 @@ const WORKSPACE_CSS = `
 @keyframes kl-scan-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @keyframes kw-pane-in { from { opacity: .65; transform: scale(.995); } to { opacity: 1; transform: scale(1); } }
 .kl-scan-dot { animation: kl-scan-pulse 1.1s ease-in-out infinite; }
-.kl-scan-text { background-image: linear-gradient(90deg,var(--k-brand-deep) 0%,var(--k-brand-deep) 38%,#ffb27a 50%,var(--k-brand-deep) 62%,var(--k-brand-deep) 100%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; animation:kl-scan-shimmer 1.6s linear infinite; }
+.kl-scan-text { background-image: linear-gradient(90deg,var(--k-brand-deep) 0%,var(--k-brand-deep) 38%,var(--k-orange) 50%,var(--k-brand-deep) 62%,var(--k-brand-deep) 100%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; animation:kl-scan-shimmer 1.6s linear infinite; }
 .kw-pane { animation: kw-pane-in .16s cubic-bezier(.2,.8,.2,1); }
-.kw-pane-control { width:26px; height:24px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:5px; color:#898989; background:transparent; cursor:pointer; transition:color .15s,background .15s,transform .15s; }
-.kw-pane-control:hover { color:var(--k-brand); background:rgba(240,100,40,.09); }
+.kw-pane-control { width:26px; height:24px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:5px; color:var(--k-ink-5); background:transparent; cursor:pointer; transition:color .15s,background .15s,transform .15s; }
+.kw-pane-control:hover { color:var(--k-brand); background:color-mix(in srgb,var(--k-brand) 9%,transparent); }
 .kw-pane-control:active { transform:scale(.92); }
-.kw-pane-control[aria-pressed="true"] { color:var(--k-brand); background:rgba(240,100,40,.11); }
+.kw-pane-control[aria-pressed="true"] { color:var(--k-brand); background:color-mix(in srgb,var(--k-brand) 11%,transparent); }
 .kw-resizer { position:absolute; z-index:40; touch-action:none; background:transparent; transition:background .15s,box-shadow .15s; }
-.kw-resizer:hover,.kw-resizer[data-active="true"] { background:rgba(240,100,40,.22); box-shadow:0 0 0 1px rgba(240,100,40,.08); }
-.kw-drop-zone { border:1px dashed rgba(240,100,40,.48); background:rgba(255,255,255,.72); color:#9a674f; font:600 11px/1 system-ui,sans-serif; letter-spacing:.02em; backdrop-filter:blur(5px); transition:background .14s,border-color .14s,transform .14s; }
-.kw-drop-zone:hover,.kw-drop-zone[data-active="true"] { border-color:var(--k-brand); background:rgba(240,100,40,.12); color:var(--k-brand-deep); transform:scale(.985); }
-.kw-dock-chip { height:26px; display:inline-flex; align-items:center; gap:7px; padding:0 10px; border:1px solid var(--k-border-strong-3); border-radius:7px; background:var(--k-bg); color:var(--k-ink-3); cursor:pointer; font:600 11px/1 system-ui,sans-serif; box-shadow:0 1px 2px rgba(0,0,0,.04); transition:border-color .15s,color .15s,transform .15s; }
-.kw-dock-chip:hover { color:var(--k-brand); border-color:rgba(240,100,40,.55); transform:translateY(-1px); }
+.kw-resizer:hover,.kw-resizer[data-active="true"] { background:color-mix(in srgb,var(--k-brand) 22%,transparent); box-shadow:0 0 0 1px color-mix(in srgb,var(--k-brand) 8%,transparent); }
+.kw-drop-zone { border:1px dashed color-mix(in srgb,var(--k-brand) 48%,transparent); background:color-mix(in srgb,var(--k-bg) 72%,transparent); color:var(--k-brand-deep); font:600 11px/1 system-ui,sans-serif; letter-spacing:.02em; backdrop-filter:blur(5px); transition:background .14s,border-color .14s,transform .14s; }
+.kw-drop-zone:hover,.kw-drop-zone[data-active="true"] { border-color:var(--k-brand); background:color-mix(in srgb,var(--k-brand) 12%,transparent); color:var(--k-brand-deep); transform:scale(.985); }
+.kw-dock-chip { height:26px; display:inline-flex; align-items:center; gap:7px; padding:0 10px; border:1px solid var(--k-border-strong-3); border-radius:7px; background:var(--k-bg); color:var(--k-ink-3); cursor:pointer; font:600 11px/1 system-ui,sans-serif; box-shadow:var(--shadow-xs,0 1px 2px rgba(0,0,0,.04)); transition:border-color .15s,color .15s,transform .15s; }
+.kw-dock-chip:hover { color:var(--k-brand); border-color:color-mix(in srgb,var(--k-brand) 55%,transparent); transform:translateY(-1px); }
 .kw-menu-button { width:100%; min-height:38px; padding:7px 9px; display:flex; align-items:center; gap:10px; text-align:left; border:1px solid transparent; border-radius:7px; background:transparent; color:var(--k-text); cursor:pointer; }
 .kw-menu-button:hover { border-color:var(--k-border-2); background:var(--k-surface-2); }
 .kw-pane[data-workspace-pane="terminal"] .kite-terminal-window-header { display:none !important; }
@@ -157,7 +157,7 @@ function PaneGlyph({ pane, size = 14 }: { pane: WorkspacePaneId; size?: number }
 
 function DragDots() {
   return (
-    <span aria-hidden="true" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: '#c2c2c2', flexShrink: 0 }}>
+    <span aria-hidden="true" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: 'var(--k-ink-5)', flexShrink: 0 }}>
       {Array.from({ length: 6 }).map((_, index) => <span key={index} style={{ width: 2.5, height: 2.5, borderRadius: '50%', background: 'currentColor' }} />)}
     </span>
   );
@@ -254,7 +254,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
     return (
       <span style={{ width: 42, height: 27, display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 24%', gap: 1, padding: 2, border: '1px solid var(--k-border-strong-3)', borderRadius: 4, background: 'var(--k-bg)', flexShrink: 0 }}>
         <i style={{ gridColumn: 1, gridRow: 1, background: 'var(--k-brand)', opacity: .72, borderRadius: 1 }} />
-        <i style={{ gridColumn: 1, gridRow: 2, background: '#d7d7d7', borderRadius: 1 }} />
+        <i style={{ gridColumn: 1, gridRow: 2, background: 'var(--k-border-strong)', borderRadius: 1 }} />
         <i style={{ gridColumn: 2, gridRow: '1 / 3', background: 'var(--k-faint-3)', borderRadius: 1 }} />
       </span>
     );
@@ -264,10 +264,10 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
   const bottom = preset === 'execution' ? '35%' : '27%';
   return (
     <span style={{ width: 42, height: 27, display: 'grid', gridTemplateColumns: `${left} 1fr ${right}`, gridTemplateRows: `1fr ${bottom}`, gap: 1, padding: 2, border: '1px solid var(--k-border-strong-3)', borderRadius: 4, background: 'var(--k-bg)', flexShrink: 0 }}>
-      <i style={{ gridColumn: 1, gridRow: '1 / 3', background: '#d7d7d7', borderRadius: 1 }} />
+      <i style={{ gridColumn: 1, gridRow: '1 / 3', background: 'var(--k-border-strong)', borderRadius: 1 }} />
       <i style={{ gridColumn: 2, gridRow: 1, background: 'var(--k-brand)', opacity: .72, borderRadius: 1 }} />
       <i style={{ gridColumn: 3, gridRow: '1 / 3', background: 'var(--k-faint-3)', borderRadius: 1 }} />
-      <i style={{ gridColumn: 2, gridRow: 2, background: '#8f8f8f', borderRadius: 1 }} />
+      <i style={{ gridColumn: 2, gridRow: 2, background: 'var(--k-ink-5)', borderRadius: 1 }} />
     </span>
   );
 }
@@ -480,7 +480,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   }, [isSimFullHeight]);
 
   const panes = useMemo<Record<WorkspacePaneId, PaneDefinition>>(() => ({
-    watchlist: { id: 'watchlist', title: 'Watchlist', shortTitle: 'Watchlist', accent: '#4f79ce', content: sidebar },
+    watchlist: { id: 'watchlist', title: 'Watchlist', shortTitle: 'Watchlist', accent: 'var(--k-blue)', content: sidebar },
     dashboard: {
       id: 'dashboard', title: mainViewTitle || titleCase(activeNav), shortTitle: 'Dashboard', accent: 'var(--k-brand)',
       content: (
@@ -500,8 +500,8 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         </div>
       ),
     },
-    signals: { id: 'signals', title: 'Signals', shortTitle: 'Signals', accent: '#16a066', content: rightSidebar },
-    terminal: { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', accent: '#7d63c5', content: bottomBar },
+    signals: { id: 'signals', title: 'Signals', shortTitle: 'Signals', accent: 'var(--k-green)', content: rightSidebar },
+    terminal: { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', accent: 'var(--k-violet)', content: bottomBar },
   }), [activeNav, mainViewTitle, sidebar, rightSidebar, bottomBar, centerTopBar, content, isSimFullHeight]);
 
   const available = useMemo(() => WORKSPACE_PANES.filter((id) => panes[id].content != null), [panes]);
@@ -837,7 +837,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
 
   const fullscreenWorkspace = !mobile && focus?.mode === 'fullscreen' && isVisible(focus.pane)
     ? createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 12000, padding: 8, background: '#efefef', fontFamily: k.fontFamily }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 12000, padding: 8, background: 'var(--k-surface-sunken)', fontFamily: k.fontFamily }}>
           <style>{WORKSPACE_CSS}</style>
           <SimFullscreenTag />
           {renderPane(focus.pane)}
