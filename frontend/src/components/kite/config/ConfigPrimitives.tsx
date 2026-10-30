@@ -6,7 +6,7 @@ import {
 import type { Applies, SectionId } from './registry';
 import { openSettingsSection } from './registry';
 
-const BLUE = 'var(--k-blue-kite)';
+const BLUE = 'var(--k-blue-kite-fill)';
 const AMBER = '#b06a13';
 
 const APPLIES_STYLE: Record<Applies, { label: string; color: string; background: string; border: string }> = {

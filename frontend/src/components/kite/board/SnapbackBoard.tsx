@@ -226,7 +226,7 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
           {scanBusy ? ' · live scan in progress; preview rows are view-only' : ''} · {selectedModes.length>1 ? selectedModes.join(' + ') : shortHorizon
             ? `${data?.config?.scalp_timeframe_minutes ?? 1}-minute bars · ${mode}` : 'daily bars'}
           {replay
-            ? <> · <strong style={{ color: k.blue }}>REPLAY · VIEW ONLY</strong></>
+            ? <> · <strong style={{ color: 'var(--k-blue-fill)' }}>REPLAY · VIEW ONLY</strong></>
             : researchOnly
             ? <> · <strong style={{ color: k.amber }}>TEST MODE · NO REAL ORDERS</strong></>
             : (autoCapability?.session?.length ?? 0) > 0

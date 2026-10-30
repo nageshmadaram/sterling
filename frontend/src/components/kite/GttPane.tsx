@@ -7,14 +7,14 @@ import { GttOptionsModal } from './GttOptionsModal';
 const S: Record<string, React.CSSProperties> = {
   emptyContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 100 },
   emptyTitle: { fontSize: 14, color: 'var(--k-dim)', marginBottom: 24, textAlign: 'center', lineHeight: '20px', maxWidth: 350 },
-  primaryBtn: { background: 'var(--k-blue-kite)', color: 'var(--k-on-accent)', padding: '10px 20px', borderRadius: 3, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 500 },
+  primaryBtn: { background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', padding: '10px 20px', borderRadius: 3, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 500 },
   th: { textAlign: 'left', color: 'var(--k-dim)', fontSize: 12, fontWeight: 400, padding: '12px 16px', borderBottom: '1px solid var(--k-surface-hover)' },
   td: { padding: '12px 16px', fontSize: 13, color: 'var(--k-text)', borderBottom: '1px solid var(--k-surface-hover)' },
 };
 
 const GTT_STATUS_COLOR: Record<string, { fg: string; bg: string }> = {
   active: { fg: 'var(--k-green)', bg: 'rgba(76, 175, 80, 0.1)' },
-  triggered: { fg: 'var(--k-blue-kite)', bg: 'rgba(56, 126, 209, 0.1)' },
+  triggered: { fg: 'var(--k-blue-kite-fill)', bg: 'rgba(56, 126, 209, 0.1)' },
   expired: { fg: 'var(--k-dim)', bg: 'rgba(155, 155, 155, 0.1)' },
   cancelled: { fg: 'var(--k-red)', bg: 'rgba(223, 81, 76, 0.1)' },
   deleted: { fg: 'var(--k-red)', bg: 'rgba(223, 81, 76, 0.1)' },
@@ -58,7 +58,7 @@ export function GttPane() {
             </svg>
           </div>
           <div style={S.emptyTitle}>
-            You have not created any triggers. <a href="#" style={{ color: 'var(--k-blue-kite)', textDecoration: 'none' }}>Learn more</a> about setting automatic stoploss and target orders for your holdings.
+            You have not created any triggers. <a href="#" style={{ color: 'var(--k-blue-kite-fill)', textDecoration: 'none' }}>Learn more</a> about setting automatic stoploss and target orders for your holdings.
           </div>
           <button style={S.primaryBtn} onClick={() => setCreateOpen(true)}>Create new GTT</button>
         </div>
@@ -76,7 +76,7 @@ export function GttPane() {
                   <td style={S.td}>{g.type}</td>
                   <td style={S.td}><span style={gttStatusStyle(g.status)}>{g.status}</span></td>
                   <td style={{ ...S.td, textAlign: 'right' }}>
-                    <span style={{ cursor: 'pointer', color: 'var(--k-blue-kite)', marginRight: 12 }} onClick={() => setOptionsGtt(g)}>Options</span>
+                    <span style={{ cursor: 'pointer', color: 'var(--k-blue-kite-fill)', marginRight: 12 }} onClick={() => setOptionsGtt(g)}>Options</span>
                   </td>
                 </tr>
               ))}

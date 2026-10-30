@@ -108,8 +108,12 @@ export const EUROPE_ALIASES = {
   '--k-faint-4': 'var(--text-muted)',
   '--k-faint-5': 'var(--text-muted)',
   '--k-faint-6': 'var(--text-muted)',
+  // Europe can keep its navy utility accent without recoloring the
+  // pre-existing Zerodha/Kite blue identity elements.
   '--k-blue': 'var(--info)',
-  '--k-blue-kite': 'var(--accent-primary)',
+  '--k-blue-fill': 'var(--accent-primary)',
+  '--k-blue-kite': 'var(--k-kite-blue)',
+  '--k-blue-kite-fill': 'var(--k-kite-blue-fill)',
   // Preserve KITE's orange identity in every appearance. Europe navy still
   // styles general controls via --accent-primary / --k-blue.
   '--k-brand': 'var(--k-kite-orange)',

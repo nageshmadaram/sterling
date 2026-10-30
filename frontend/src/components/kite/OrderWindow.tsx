@@ -599,7 +599,7 @@ function NudgePopup({ message, onClose }: { message: string; onClose: () => void
   return (
     <div style={{ position: 'absolute', top: -84, right: 6, width: 280, background: k.bg, borderRadius: 5, boxShadow: '0 4px 20px rgba(0,0,0,0.18)', border: `1px solid ${k.border}`, padding: '12px 14px', zIndex: 5 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-        <span style={{ background: k.blue, color: 'var(--k-bg)', borderRadius: '50%', width: 18, height: 18, fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>N</span>
+        <span style={{ background: 'var(--k-blue-fill)', color: 'var(--k-on-accent)', borderRadius: '50%', width: 18, height: 18, fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>N</span>
         <span style={{ fontSize: 13, fontWeight: 600, color: k.text }}>Nudge</span>
         <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: k.dim, cursor: 'pointer', display: 'flex' }}><XIcon /></button>
       </div>
@@ -666,7 +666,7 @@ function MarketDepth({ q, onClose }: { q: any; onClose: () => void }) {
         const b = buy[i] || {}; const s = sell[i] || {};
         return (
           <div key={i} style={{ display: 'flex', fontSize: 12, borderBottom: `1px solid ${k.surface}` }}>
-            <span style={{ ...cell, color: k.blue, fontWeight: 500 }}>{fmtPx(b.price)}</span>
+            <span style={{ ...cell, color: 'var(--k-blue-fill)', fontWeight: 500 }}>{fmtPx(b.price)}</span>
             <span style={{ ...cell, color: k.dim }}>{num(b.orders)}</span>
             <span style={{ ...cell, color: k.text }}>{num(b.quantity)}</span>
             <span style={{ ...cell, color: k.orange, fontWeight: 500 }}>{fmtPx(s.price)}</span>
@@ -677,7 +677,7 @@ function MarketDepth({ q, onClose }: { q: any; onClose: () => void }) {
       })}
       <div style={{ display: 'flex', fontSize: 12, fontWeight: 600, padding: '2px 0' }}>
         <span style={{ ...cell, textAlign: 'left', color: k.blue }}>Total</span>
-        <span style={{ ...cell, color: k.blue }}>{num(q?.buy_quantity).toLocaleString('en-IN')}</span>
+        <span style={{ ...cell, color: 'var(--k-blue-fill)' }}>{num(q?.buy_quantity).toLocaleString('en-IN')}</span>
         <span style={{ flex: 1 }} />
         <span style={{ ...cell, textAlign: 'left', color: k.orange }}>Total</span>
         <span style={{ ...cell, color: k.orange }}>{num(q?.sell_quantity).toLocaleString('en-IN')}</span>

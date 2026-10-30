@@ -93,7 +93,7 @@ export function BasketPane({ onClose }: { onClose: () => void }) {
           {entries.length === 0 && <div style={{ padding: 24, color: 'var(--k-dim)', fontSize: 13 }}>Basket is empty. Add orders from the order ticket or a watchlist row.</div>}
           {entries.map((e) => (
             <div key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 20px', borderBottom: '1px solid var(--k-surface)' }}>
-              <span style={{ width: 44, fontSize: 11, fontWeight: 700, color: e.side === 'BUY' ? k.blue : k.orange }}>{e.side}</span>
+              <span style={{ width: 44, fontSize: 11, fontWeight: 700, color: e.side === 'BUY' ? 'var(--k-blue-fill)' : k.orange }}>{e.side}</span>
               <span style={{ flex: 1, fontSize: 13, color: 'var(--k-text)' }}><InstrumentLabel symbol={`${e.exchange}:${e.symbol}`} /></span>
               <input type="number" min={1} value={e.qty} disabled={e.status === 'placed' || placingAll}
                 onChange={(ev) => update(e.id, { qty: Number(ev.target.value) })}
@@ -119,7 +119,7 @@ export function BasketPane({ onClose }: { onClose: () => void }) {
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 10 }}>
             <button onClick={clear} disabled={placingAll} style={{ background: 'var(--k-bg)', color: 'var(--k-text)', border: '1px solid var(--k-border)', borderRadius: 3, padding: '8px 16px', fontSize: 13, cursor: placingAll ? 'not-allowed' : 'pointer' }}>Clear</button>
             <button onClick={placeAll} disabled={entries.length === 0 || placingAll || allPlaced}
-              style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, padding: '8px 20px', fontSize: 13, fontWeight: 600, cursor: (entries.length === 0 || placingAll || allPlaced) ? 'not-allowed' : 'pointer', opacity: (entries.length === 0 || placingAll || allPlaced) ? 0.55 : 1 }}>
+              style={{ background: 'var(--k-blue-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '8px 20px', fontSize: 13, fontWeight: 600, cursor: (entries.length === 0 || placingAll || allPlaced) ? 'not-allowed' : 'pointer', opacity: (entries.length === 0 || placingAll || allPlaced) ? 0.55 : 1 }}>
               {placingAll ? 'Placing…' : allPlaced ? 'All placed' : 'Place Basket'}
             </button>
           </div>
