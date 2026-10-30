@@ -155,6 +155,49 @@ async function seededTv(page:Page){
  return frame;
 }
 
+// Design regression: verify styles on actual sandboxed media players, not
+// screenshots of the parent React shell or an unattached CSS selector.
+test('Copilot-style TV tab, inline guide and queue use bounded borders without altering navigation',async({page})=>{
+  const frame=await seededTv(page);
+  const selected=frame.locator('.tm-tabs [data-tm-action="live"]');
+  await expect(selected).toHaveAttribute('aria-pressed','true');
+  const tabStyle=await selected.evaluate(el=>{
+    const css=getComputedStyle(el);
+    return {radius:parseFloat(css.borderTopLeftRadius),selected:css.boxShadow};
+  });
+  expect(tabStyle.radius).toBeGreaterThanOrEqual(8);
+  expect(tabStyle.selected).toContain('inset');
+  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
+  const guide=frame.locator('#tv-now-playing .media-programme-section');
+  await expect(guide).toBeVisible();
+  await expect(guide).toContainText('Programme guide');
+  expect(await guide.evaluate(el=>getComputedStyle(el).borderTopWidth)).toBe('1px');
+  expect(await guide.locator('.tm-now-more-head').evaluate(el=>getComputedStyle(el).borderBottomWidth)).toBe('1px');
+  await frame.getByRole('button',{name:'Open Queue',exact:true}).click();
+  const next=frame.locator('#tm-queue-items button').first();
+  await expect(next).toBeVisible();
+  expect(await next.evaluate(el=>getComputedStyle(el).borderBottomWidth)).toBe('1px');
+  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 02');
+});
+
+test('Copilot-style Radio categories preserve selection and compact chip geometry',async({page})=>{
+  const frame=await openPlayer(page,'radio');
+  const all=frame.locator('#sp-mchip-all');
+  await expect(all).toHaveAttribute('aria-pressed','true');
+  const style=await all.evaluate(el=>{
+    const css=getComputedStyle(el);
+    return {radius:parseFloat(css.borderTopLeftRadius),height:el.getBoundingClientRect().height};
+  });
+  expect(style.radius).toBeGreaterThanOrEqual(8);
+  expect(style.height).toBeGreaterThanOrEqual(40);
+  await frame.locator('#sp-mchip-te').click();
+  await expect(frame.locator('html')).toHaveAttribute('data-radio-category','telugu');
+  await expect(all).toHaveAttribute('aria-pressed','false');
+  await frame.locator('#sp-mchip-all').click();
+  await expect(all).toHaveAttribute('aria-pressed','true');
+  await expect(frame.locator('#sp-recents-section')).toBeVisible();
+});
+
 test('TV queue order matches next, previous and explicit queued selection',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
