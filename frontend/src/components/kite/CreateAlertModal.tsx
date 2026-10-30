@@ -65,7 +65,7 @@ export function CreateAlertModal({ onClose }: { onClose: () => void }) {
         </div>
         <div style={{ display: 'flex', gap: 10, padding: '14px 18px', borderTop: `1px solid ${k.border}` }}>
           <button onClick={onClose} style={{ flex: 1, background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid ${k.border}`, borderRadius: 3, padding: '9px', fontSize: 13, cursor: 'pointer' }}>Cancel</button>
-          <button onClick={submit} disabled={create.isPending} style={{ flex: 1, background: 'var(--k-blue-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '9px', fontSize: 13, fontWeight: 600, cursor: create.isPending ? 'not-allowed' : 'pointer', opacity: create.isPending ? 0.6 : 1 }}>
+          <button onClick={submit} disabled={create.isPending} style={{ flex: 1, background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '9px', fontSize: 13, fontWeight: 600, cursor: create.isPending ? 'not-allowed' : 'pointer', opacity: create.isPending ? 0.6 : 1 }}>
             {create.isPending ? '…' : 'Create alert'}
           </button>
         </div>
