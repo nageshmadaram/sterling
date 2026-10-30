@@ -129,6 +129,7 @@ function EventRow({ ev, expandDetails }: { ev: ActivityEvent; expandDetails: boo
   const category = eventCategory(ev);
   const typeLabel = category === 'orders' ? 'Order' : meta.banner ? 'Event' : meta.level === 'ERROR' ? 'Error' : meta.level === 'WARN' ? 'Warning' : 'Log';
   const formatted = formatInstrumentText(ev.message);
+  const showKind = meta.banner || category === 'orders' || ev.kind.startsWith('api_');
   const [heading, ...detailLines] = formatted.split(/\r?\n/);
   return (
     <div className="etc-row" role="listitem" data-level={meta.level} data-event-kind={ev.kind}>
@@ -136,6 +137,7 @@ function EventRow({ ev, expandDetails }: { ev: ActivityEvent; expandDetails: boo
       <span className="etc-source" data-source={source}>{sourceLabel}</span>
       <span className="etc-kind" data-level={meta.level} title={meta.label}>{typeLabel}</span>
       <div className="etc-message">
+        {showKind && <strong className="etc-message-kind">{meta.label} · </strong>}
         <span className="etc-title">{heading}</span>
         {detailLines.length > 0 && <details key={expandDetails ? 'expanded' : 'collapsed'} open={expandDetails}>
           <summary>{detailLines.length} additional {detailLines.length === 1 ? 'line' : 'lines'}</summary>
