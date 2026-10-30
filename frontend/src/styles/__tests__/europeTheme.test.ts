@@ -69,6 +69,15 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(EUROPE_ALIASES['--k-blue']).toBe('var(--info)');
   });
 
+  it('keeps Kite blue identity separate from Europe navy utility controls', () => {
+    const css = europeThemeCss();
+    expect(EUROPE_ALIASES['--k-blue-kite']).toBe('var(--k-kite-blue)');
+    expect(EUROPE_ALIASES['--k-blue-kite-fill']).toBe('var(--k-kite-blue-fill)');
+    expect(EUROPE_ALIASES['--k-blue']).toBe('var(--info)');
+    expect(EUROPE_ALIASES['--k-blue-fill']).toBe('var(--accent-primary)');
+    expect(css).toContain('  --k-blue-kite: var(--k-kite-blue);');
+  });
+
   it('preserves trading meaning: semantic theme never overrides buy/sell colour tokens', () => {
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-green');
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red');
