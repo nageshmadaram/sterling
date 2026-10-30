@@ -19,9 +19,13 @@ export function CombinedPcrTimeTable({
   onToggleSort: () => void;
 }) {
   const ordered = sortOrder === "desc" ? [...slots].reverse() : slots;
-  const timeMaps = new Map(cols.map(u => [
-    u.id, new Map((boards?.[u.id] ?? []).map(slot => [slot.hhmm, slot])),
-  ] as const));
+  const timeMaps = new Map<PcrIndex, Map<string, PcrSlot>>(
+    cols.map(u => [
+      u.id, new Map<string, PcrSlot>(
+        (boards?.[u.id] ?? []).map(slot => [slot.hhmm, slot] as const),
+      ),
+    ] as const),
+  );
   return (
     <section className="kp-sheet kp-sheet-combined" data-columns={cols.length} aria-label="Combined PCR and Flow Tape">
       <div className="kp-sheet-head">
