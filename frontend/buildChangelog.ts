@@ -1,4 +1,4 @@
-import {execFileSync} from 'node:child_process';
+/** Pure release-log parser; Node process execution is owned by vite.config.ts. */
 
 export type ReleaseArea = 'TV & Radio'|'Trading'|'Workspace'|'Accounts'|'Infrastructure'|'General';
 export type ReleaseNote = {
@@ -88,9 +88,4 @@ export function createReleaseHistory(buildSha:string,version:string,readGit:(arg
   return {schema:1,buildSha:valid?buildSha.toLowerCase():'UNKNOWN',
     version,builtAt:now(),branch:'main',historyComplete,
     historySource:historyComplete?'first-parent-git':entries.length>1?'partial-git':'build-only',entries};
-}
-export function buildReleaseHistory(buildSha:string,version:string,root:string):ReleaseHistory {
-  return createReleaseHistory(buildSha,version,args=>execFileSync('git',args,{
-    cwd:root,encoding:'utf8',maxBuffer:64*1024*1024,timeout:15_000,
-  }));
 }
