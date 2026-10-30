@@ -77,6 +77,22 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         expect.soft(pageErrors,'Uncaught browser exceptions').toEqual([]);
         expect.soft(report.checked,'At least one visible text element must have been measured').toBeGreaterThan(0);
         expect(report.violations.slice(0,60),JSON.stringify({route,mode,width,checked:report.checked,unknown:report.unknown,total:report.violations.length})).toEqual([]);
+        // Regression: the Europe preset must actually be reachable from KITE,
+        // not merely registered in an unused React component.
+        if (route === '/kite' && mode === 'light') {
+          if (width > 900) {
+            await page.getByRole('button',{name:'Choose theme'}).click();
+            await expect(page.getByRole('menuitemradio',{name:/Europe/})).toBeVisible();
+            await page.getByRole('menuitemradio',{name:/Europe/}).click();
+          } else {
+            await page.getByRole('button',{name:'Menu'}).click();
+            await expect(page.getByRole('button',{name:/Europe/})).toBeVisible();
+            await page.getByRole('button',{name:/Europe/}).click();
+          }
+          await expect(page.locator('html')).toHaveAttribute('data-appearance','europe');
+          await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--kite-europe-option-selected').trim())).not.toBe('');
+          expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
+        }
       });
     }
   }
