@@ -21,8 +21,8 @@ function statusToKind(status: string): NotifKind {
 }
 
 const TITLE: Record<NotifKind, string> = {
-  placed: 'Order placed', open: 'Open', complete: 'Complete',
-  cancelled: 'Cancelled', rejected: 'Rejected', error: 'Order failed', info: 'Order update',
+  placed: 'Order placed', open: 'Order awaiting execution', complete: 'Order completed',
+  cancelled: 'Order cancelled', rejected: 'Order rejected', error: 'Order status uncertain', info: 'Order update',
 };
 
 // Live order postbacks (Kite -> stream WS) -> notification store. Active whenever the
@@ -39,7 +39,7 @@ function OrderUpdateBridge() {
       : kind === 'rejected' ? 'is rejected' : kind === 'open' ? 'is open' : 'updated';
     notifyOrder({
       kind, title: TITLE[kind],
-      message: `${side ? side + ' ' : ''}${update.tradingsymbol ?? 'Order'} ${verb}.`,
+      message: `${side ? side + ' ' : ''}${update.tradingsymbol ?? 'Order'} ${verb}. Broker status: ${update.status || 'not provided'}.`, 
       orderId: update.order_id,
     });
   }, [update]);
@@ -50,14 +50,15 @@ function Toast({ n }: { n: KiteNotif }) {
   const dismiss = useKiteNotifications((s) => s.dismiss);
   const color = COLOR[n.kind] ?? 'var(--k-blue-kite)';
   useEffect(() => {
-    const ttl = n.kind === 'rejected' || n.kind === 'error' ? 9000 : 6000;
-    const t = window.setTimeout(() => dismiss(n.id), ttl);
+    // Failed or uncertain orders require acknowledgement, not a vanishing toast.
+    if (n.kind === 'rejected' || n.kind === 'error') return;
+    const t = window.setTimeout(() => dismiss(n.id), 8000);
     return () => window.clearTimeout(t);
   }, [n.id, n.kind, dismiss]);
   return (
-    <div style={{
+    <div className="kite-notice" role={n.kind === 'error' || n.kind === 'rejected' ? 'alert' : 'status'} aria-atomic="true" style={{
       display: 'flex', background: 'var(--k-bg)', borderRadius: 8, overflow: 'hidden',
-      boxShadow: '0 8px 28px rgba(0,0,0,0.16)', border: '1px solid var(--k-border-3)',
+      boxShadow: 'var(--shadow-lg, 0 8px 28px rgba(0,0,0,0.16))', border: '1px solid var(--k-border-3)',
       minWidth: 300, maxWidth: 380, animation: 'kn-in .18s ease',
     }}>
       <div style={{ width: 6, background: color, flexShrink: 0 }} />
@@ -68,7 +69,12 @@ function Toast({ n }: { n: KiteNotif }) {
             style={{ background: 'none', border: 'none', color: 'var(--k-dim)', cursor: 'pointer', fontSize: 17, lineHeight: 1, padding: 0, flexShrink: 0 }}>×</button>
         </div>
         <div style={{ fontSize: 13, color: 'var(--k-text)', marginTop: 3, lineHeight: 1.45, wordBreak: 'break-word' }}>{formatInstrumentText(n.message)}</div>
-        {n.orderId && <div style={{ fontSize: 11, color: 'var(--k-dim)', marginTop: 6, fontFamily: 'monospace' }}>#{n.orderId}</div>}
+        {n.orderId && <div style={{ fontSize: 11, color: 'var(--k-dim)', marginTop: 6, fontFamily: 'monospace' }}>Order ID: {n.orderId}</div>}
+        {(n.kind === 'rejected' || n.kind === 'error') && <div style={{ fontSize: 12, color: 'var(--k-ink-4)', marginTop: 7 }}>Review broker details and current order status before submitting another order. A failed request does not establish that no order was placed.</div>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 9 }}>
+          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: 'orders' }))} style={{ background: 'none', border: 0, padding: 0, color: 'var(--k-blue-kite)', fontSize: 12, fontWeight: 650, cursor: 'pointer' }}>Open Orders</button>
+          <span style={{ color: 'var(--k-dim)', fontSize: 11 }}>{new Date(n.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        </div>
       </div>
     </div>
   );
