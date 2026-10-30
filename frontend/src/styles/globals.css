@@ -505,20 +505,25 @@ button, a, input, select, textarea,
 .st-parent-header,
 .st-group-header { transition: background .12s ease, box-shadow .12s ease; }
 
+/* Signal rows stay on the original neutral KITE surface on hover/focus.
+   Use a thin border for discoverability; no Europe/navy/green/red row fills. */
 .sb-row:hover,
 .st-leg-row:hover,
 .st-leg-tile:hover,
 .st-parent-header:hover,
-.st-group-header:hover { background: var(--k-surface-hover) !important; }
+.st-group-header:hover {
+  background: var(--k-bg) !important;
+  box-shadow: inset 0 0 0 1px var(--k-border);
+}
 
 .sb-row:focus-visible,
 .st-leg-row:focus-visible,
 .st-leg-tile:focus-visible,
 .st-parent-header:focus-visible,
 .st-group-header:focus-visible {
-  outline: none;
-  background: var(--k-surface-hover) !important;
-  box-shadow: inset 0 0 0 1px var(--k-blue);
+  outline: 2px solid var(--k-border-focus);
+  outline-offset: -2px;
+  background: var(--k-bg) !important;
 }
 
 /* A scrolling row hides its own bar: one under every row would out-shout the
@@ -532,7 +537,7 @@ button, a, input, select, textarea,
 .st-leg-row:active,
 .st-leg-tile:active,
 .st-parent-header:active,
-.st-group-header:active { background: var(--k-surface) !important; }
+.st-group-header:active { background: var(--k-bg) !important; }
 
 @media (prefers-reduced-motion: reduce) {
 
