@@ -4,14 +4,17 @@ import { useSavedSelection } from '../../hooks/useSavedSelection';
 import { fmtTimeIST } from '../../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
 import { k } from '../../styles/kiteUI';
+import { useTheme } from '../../store/useStore';
 import { useEngineActivity, useEngineServerLogs } from '../../hooks/useSterlingKiteEngine';
 import type { ActivityEvent } from '../../types/kiteEngine';
 
 type Theme = 'dark' | 'light';
 
+// Match the application theme; terminal-specific dark overrides were making
+// the console unreadable when the operator selected Light or Europe.
 const THEME = {
-  dark: { bg: '#0b0b0b', headerBg: '#111', border: '#1f1f1f', text: '#d8d8d8', dim: 'var(--k-ink-5)', headTxt: 'var(--k-hairline-3)', headDim: 'var(--k-faint-3)' },
-  light: { bg: 'var(--k-bg)', headerBg: 'var(--k-surface)', border: 'var(--k-border)', text: 'var(--k-ink-1)', dim: 'var(--k-dim)', headTxt: '#222', headDim: 'var(--k-ink-4)' },
+  dark: { bg: 'var(--k-bg)', headerBg: 'var(--k-surface)', border: 'var(--k-border)', text: 'var(--k-ink-1)', dim: 'var(--k-ink-5)', headTxt: 'var(--k-ink-1)', headDim: 'var(--k-ink-4)' },
+  light: { bg: 'var(--k-bg)', headerBg: 'var(--k-surface)', border: 'var(--k-border)', text: 'var(--k-ink-1)', dim: 'var(--k-ink-5)', headTxt: 'var(--k-ink-1)', headDim: 'var(--k-ink-4)' },
 };
 
 // One monospace stack for the whole terminal so log lines read like real logs.
@@ -85,10 +88,35 @@ const SERVER_KIND: Record<string, string> = {
 // banner sheen. Inline styles can't express @keyframes.
 const KT_CSS = `
 @keyframes kt-indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
-@keyframes kt-banner-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes kt-spinner { to { transform: rotate(360deg); } }
-.kt-spin-glyph { display: inline-block; animation: kt-spinner .9s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .kt-spin-glyph { animation: none; } }
+.kt-spin-glyph { display:inline-block; animation:kt-spinner .9s linear infinite; }
+.kt-console { display:flex; flex-direction:column; min-height:0; min-width:0; height:100%; background:var(--k-bg); color:var(--k-ink-1); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px; }
+.kt-console-toolbar { display:flex; align-items:center; gap:10px; min-height:32px; padding:0 11px; background:var(--k-surface); border-bottom:1px solid var(--k-border); flex-shrink:0; }
+.kt-console-action { color:var(--k-ink-3); background:transparent; border:0; border-radius:3px; padding:5px 6px; font:600 11px/1.15 system-ui,sans-serif; cursor:pointer; white-space:nowrap; }
+.kt-console-action:hover { background:var(--k-surface-2); color:var(--k-ink-1); }
+.kt-console-action:focus-visible,.kt-console-filter:focus-visible { outline:2px solid var(--k-brand); outline-offset:1px; }
+.kt-console-list { min-height:0; flex:1 1 auto; overflow:auto; container-type:inline-size; scrollbar-gutter:stable; }
+.kt-console-row { display:grid; grid-template-columns:94px 69px 59px 100px minmax(0,1fr); align-items:start; gap:9px; min-height:31px; padding:5px 9px; border-bottom:1px solid var(--k-border); color:var(--k-ink-2); line-height:1.6; }
+.kt-console-row:hover { background:var(--k-surface-2); }
+.kt-console-row[data-level="WARN"] { background:color-mix(in srgb, var(--k-warning,#d09a36) 6%, var(--k-bg)); }
+.kt-console-row[data-level="ERROR"] { background:color-mix(in srgb, var(--k-red,#d84545) 7%, var(--k-bg)); }
+.kt-console-time { color:var(--k-ink-5); font-size:10px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.kt-console-tag { display:inline-block; width:max-content; max-width:100%; border-radius:3px; padding:1px 5px; font:600 10px/1.45 system-ui,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:var(--k-surface-2); color:var(--k-ink-3); }
+.kt-console-tag--source { background:color-mix(in srgb, var(--k-blue,#4779d3) 12%, var(--k-bg)); color:var(--k-blue,#4779d3); }
+.kt-console-tag--level[data-level="WARN"] { background:color-mix(in srgb, var(--k-warning,#d09a36) 15%, var(--k-bg)); color:var(--k-ink-1); }
+.kt-console-tag--level[data-level="ERROR"] { background:color-mix(in srgb, var(--k-red,#d84545) 14%, var(--k-bg)); color:var(--k-red,#d84545); }
+.kt-console-message { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; color:var(--k-ink-1); }
+.kt-console-filters { display:flex; align-items:center; flex-wrap:wrap; column-gap:10px; row-gap:3px; min-height:30px; padding:3px 8px; flex-shrink:0; background:var(--k-surface); border-top:1px solid var(--k-border); font:11px/1.4 system-ui,sans-serif; }
+.kt-console-filtergroup { display:flex; align-items:center; gap:3px; min-width:0; }
+.kt-console-filterlabel { font-weight:600; font-size:10px; color:var(--k-ink-4); margin-right:2px; }
+.kt-console-filter { padding:3px 6px; border:1px solid transparent; border-radius:3px; background:transparent; color:var(--k-ink-4); cursor:pointer; font:500 10px/1.2 system-ui,sans-serif; white-space:nowrap; }
+.kt-console-filter[aria-pressed="true"] { color:var(--k-ink-1); background:var(--k-bg); border-color:var(--k-border-strong-3); font-weight:700; }
+.kt-console-filter:hover { color:var(--k-ink-1); }
+.kt-console-advanced { display:flex; gap:7px; align-items:center; flex-wrap:wrap; flex-shrink:0; padding:6px 9px; border-bottom:1px solid var(--k-border); color:var(--k-ink-3); font:11px/1.4 system-ui,sans-serif; background:var(--k-surface); }
+.kt-console-advanced select,.kt-console-advanced button { background:var(--k-bg); color:var(--k-ink-1); border:1px solid var(--k-border-strong-3); border-radius:4px; padding:3px 7px; font:inherit; }
+@container (max-width:700px) { .kt-console-row { grid-template-columns:90px 62px 52px minmax(0,1fr); gap:6px; } .kt-console-category { display:none; } }
+@container (max-width:420px) { .kt-console-row { grid-template-columns:75px 52px minmax(0,1fr); gap:5px; padding:5px 7px; } .kt-console-time { font-size:9px; } .kt-console-tag--level { display:none; } }
+@media (prefers-reduced-motion:reduce) { .kt-spin-glyph { animation:none; } }
 `;
 
 function hhmmss(ms: number): string {
