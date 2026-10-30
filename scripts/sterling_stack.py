@@ -693,6 +693,28 @@ class CommittedFrontend:
                            timeout=600,check=True)
         self.lock_stamp.write_text(digest)
 
+    @staticmethod
+    def validate_built_release(built, sha):
+        """Reject partial/mismatched assets before swapping public symlinks.
+
+        Both metadata files are emitted by Vite from STERLING_BUILD_SHA. One
+        bad archive/build must never cause all users to see an incorrect
+        Changelog or a half-built frontend.
+        """
+        if not (built/'index.html').is_file():
+            raise RuntimeError('Committed build did not produce index.html')
+        for filename, field in [('sterling-build.json','sha'),
+                                ('sterling-changelog.json','buildSha')]:
+            path=built/filename
+            if path.is_symlink() or not path.is_file():
+                raise RuntimeError('Published build metadata is missing')
+            try:
+                data=json.loads(path.read_text())
+                if not isinstance(data,dict) or data.get(field)!=sha:
+                    raise ValueError('wrong SHA')
+            except (OSError,ValueError,TypeError) as error:
+                raise RuntimeError('Published build metadata does not match commit') from error
+
     def _replace_incomplete_unpublished_release(self, sha):
         """Reclaim only an incomplete release, never the active frontend.
 
@@ -751,8 +773,7 @@ class CommittedFrontend:
                                stdout=log,stderr=log,
                                timeout=360,check=True)
             built=self.frontend/'dist'
-            if not (built/'index.html').is_file():
-                raise RuntimeError('Committed build did not produce index.html')
+            self.validate_built_release(built,sha)
             self._require_release_headroom()
             self.releases.mkdir(parents=True,exist_ok=True)
             staged=self.releases/(sha+'.tmp')
@@ -1248,6 +1269,9 @@ def main():
             'release_commit':live.get('release_commit',''),
             'release_stale':live.get('release_stale',False),
             'release_error':live.get('release_error',''),
+            'release_failure_reason':live.get('release_failure_reason',''),
+            'release_target_commit':live.get('release_target_commit',''),
+            'release_update_pending':live.get('release_update_pending',False),
         },indent=2))
         return
     if args.command in {'stop','rotate'}:
