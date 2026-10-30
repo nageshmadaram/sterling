@@ -22,10 +22,26 @@ let retry: ReturnType<typeof setInterval> | undefined;
 let installed = false;
 let generation = 0;
 let hydrating = false;
+let needsRestore = false;
+let restoring = false;
 const originalSet = Storage.prototype.setItem;
 const originalRemove = Storage.prototype.removeItem;
 export const usePreferenceSync = create<{ state: 'loading'|'saved'|'pending'|'error'; error: string }> (()=>({state:'loading',error:''}));
 const outbox = (uid:string) => `sterling.preferences.pending.v1.${uid}`;
+function savedOutbox(uid:string):Values {
+ let values:Values={};
+ try{const parsed:unknown=JSON.parse(localStorage.getItem(outbox(uid))??'{}');
+  if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))values=parsed as Values;
+ }catch{/* retain on disk for later recovery */}
+ return Object.fromEntries(Object.entries(values).filter(([key,value])=>
+  isPreferenceKey(key)&&(value===null||(typeof value==='string'&&
+   new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000)))));
+}
+function persistOutbox(uid:string) {originalSet.call(localStorage,outbox(uid),JSON.stringify(pending));}
+function startRetryTimer() {
+ clearInterval(retry);
+ retry=setInterval(()=>{if(needsRestore)void retryPreferenceRestore();else void flushPreferences();},5000);
+}
 function snapshot(): Values { const values:Values={}; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i)!;if(isPreferenceKey(key))values[key]=localStorage.getItem(key);} return values; }
 function uiState() { const s=useStore.getState();return {selectedUnderlying:s.selectedUnderlying,tradingMode:s.tradingMode,routerMode:s.routerMode,theme:s.theme,appMode:s.appMode,engineMode:s.engineMode,sterlingV2:s.sterlingV2,zoomLevel:s.zoomLevel,density:s.density,autoFitDensity:s.autoFitDensity}; }
 function queue(key:string,value:string|null) { if(!owner||hydrating||!isPreferenceKey(key))return;pending[key]=value;originalSet.call(localStorage,outbox(owner),JSON.stringify(pending));usePreferenceSync.setState({state:'pending',error:''});clearTimeout(timer);timer=setTimeout(()=>void flushPreferences(),250); }
@@ -38,6 +54,7 @@ function install() {
  window.addEventListener('online',()=>void flushPreferences());
 }
 export async function flushPreferences() {
+ if(needsRestore){void retryPreferenceRestore();return;}
  if(!owner||busy||!Object.keys(pending).length)return;
  const uid=owner, batch={...pending};busy=true;
  try { await api.patch<Response>(URL,{values:batch});
@@ -61,7 +78,7 @@ export async function flushPreferences() {
  }
  finally {busy=false;if(owner===uid&&Object.keys(pending).length&&usePreferenceSync.getState().state!=='error')timer=setTimeout(()=>void flushPreferences(),250);}
 }
-export function stopPreferenceSync(){generation++;owner='';clearTimeout(timer);clearInterval(retry);}
+export function stopPreferenceSync(){generation++;owner='';needsRestore=false;clearTimeout(timer);clearInterval(retry);}
 async function hydrateStores() {
  useExperienceOptions.setState({options:readExperienceOptions()});
  const kiteRaw=localStorage.getItem('kite-settings');useKiteSettings.setState(useKiteSettings.getInitialState());if(kiteRaw!==null)originalSet.call(localStorage,'kite-settings',kiteRaw);else originalRemove.call(localStorage,'kite-settings');await useKiteSettings.persist.rehydrate();
@@ -83,36 +100,122 @@ async function hydrateStores() {
  try{useAppearance.getState().replace(validateAppearance(JSON.parse(read('sterling_appearance_v1','{}'))));}catch{useAppearance.getState().replace(DEFAULT_APPEARANCE);}
  const prefs=loadPrefs();useReplayStore.setState({open:prefs.open,mode:prefs.mode,prevMode:prefs.mode,height:prefs.height,tab:prefs.tab,draft:initialDraft()});
 }
+/** Restore remote preferences after offline startup. Never clear locally queued edits
+ * until the backend confirms them, and never overwrite edits made while awaiting
+ * the response. The authenticated session gate remains the access authority. */
+export async function retryPreferenceRestore() {
+ if(!needsRestore||!owner||restoring)return;
+ const uid=owner,run=generation;restoring=true;
+ try{
+  let result=await api.get<Response>(URL);
+  if(run!==generation||owner!==uid)return;
+  if(!result.initialized) {
+   result=await api.patch<Response>(URL,{values:{},initialize_only:true});
+   if(run!==generation||owner!==uid)return;
+  }
+  // Capture only the current owner's outbox. A save succeeds only with an
+  // explicit server acknowledgement; newer edits made during flight remain.
+  const batch={...pending};
+  if(Object.keys(batch).length) {
+   result=await api.patch<Response>(URL,{values:batch});
+   if(run!==generation||owner!==uid)return;
+   for(const [key,value] of Object.entries(batch))if(pending[key]===value)delete pending[key];
+   persistOutbox(uid);
+  }
+  if(run!==generation||owner!==uid)return;
+  // The server is authoritative for unchanged keys. The local outbox wins for
+  // edits made since the request started, including explicit removals.
+  hydrating=true;
+  try{
+   for(const key of Object.keys(snapshot()))originalRemove.call(localStorage,key);
+   for(const [key,value] of Object.entries(result.values))
+    if(isPreferenceKey(key)&&value!==null)originalSet.call(localStorage,key,value);
+   for(const [key,value] of Object.entries(pending))
+    if(value===null)originalRemove.call(localStorage,key);
+    else originalSet.call(localStorage,key,value);
+   await hydrateStores();
+  }finally{hydrating=false;}
+  if(run!==generation||owner!==uid)return;
+  needsRestore=false;
+  window.dispatchEvent(new Event('sterling-preferences-hydrated'));
+  usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});
+  // The validated stores may normalize preferences as they hydrate.
+  for(const [key,value] of Object.entries(snapshot()))
+   if(result.values[key]!==value&&!(key in pending))queue(key,value);
+ }catch(failure){
+  if(run===generation&&owner===uid)usePreferenceSync.setState({state:'error',
+   error:'Your saved settings database is still unreachable. Sterling is using local settings for this account; changes remain queued for retry.'});
+ }finally{restoring=false;}
+}
 export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>) {
  stopPreferenceSync();const run=generation;install();usePreferenceSync.setState({state:'loading',error:''});
  const prior=localStorage.getItem(OWNER);
  const mediaFits=(key:string,value:unknown)=>typeof value==='string'&&new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000);
- // Back up the current browser's preferences before changing ownership/restoring.
+ // Preserve an account's last-good snapshot before touching any cache keys.
  if(prior)originalSet.call(localStorage,`sterling.preferences.backup.v1.${prior}`,JSON.stringify(snapshot()));
- let result=await (load?load():api.get<Response>(URL));if(run!==generation)return;
- const migratable=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>!MEDIA_PREFERENCE_KEYS.has(key)||mediaFits(key,value)));
- if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await api.patch<Response>(URL,{values:initial,initialize_only:true});}
- if(run!==generation)return;
- // Migrate this owner's existing media library once, including accounts that
- // already had appearance preferences before media sync was introduced.
- if(!prior||prior===uid){
-  const media=Object.fromEntries(Object.entries(migratable).filter(([key])=>MEDIA_PREFERENCE_KEYS.has(key)&&!(key in result.values)));
-  // Unowned v13 TV keys cannot be attributed to the current account.
-  // Preserve them for explicit recovery, but never restore them automatically.
-  if(Object.keys(media).length){result=await api.patch<Response>(URL,{values:media});if(run!==generation)return;}
+ let result:Response|undefined;
+ try{
+  result=await (load?load():api.get<Response>(URL));if(run!==generation)return;
+  const migratable=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>!MEDIA_PREFERENCE_KEYS.has(key)||mediaFits(key,value)));
+  if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await api.patch<Response>(URL,{values:initial,initialize_only:true});}
+  if(run!==generation)return;
+  if(!prior||prior===uid){
+   const media=Object.fromEntries(Object.entries(migratable).filter(([key])=>MEDIA_PREFERENCE_KEYS.has(key)&&!(key in result!.values)));
+   // Legacy unowned TV v13 keys remain excluded by the key allowlist.
+   if(Object.keys(media).length){result=await api.patch<Response>(URL,{values:media});if(run!==generation)return;}
+  }
+  const queued=savedOutbox(uid);
+  if(Object.keys(queued).length){result=await api.patch<Response>(URL,{values:queued});if(run!==generation)return;originalRemove.call(localStorage,outbox(uid));}
+  if(run!==generation)return;
+  hydrating=true;
+  try{
+   for(const key of Object.keys(snapshot()))originalRemove.call(localStorage,key);
+   for(const [key,value] of Object.entries(result!.values))if(isPreferenceKey(key)&&value!==null)originalSet.call(localStorage,key,value);
+   await hydrateStores();originalSet.call(localStorage,OWNER,uid);
+  }finally{hydrating=false;}
+  if(run!==generation)return;
+  owner=uid;pending={};needsRestore=false;
+  window.dispatchEvent(new Event('sterling-preferences-hydrated'));
+  usePreferenceSync.setState({state:'saved',error:''});startRetryTimer();
+  const after=snapshot();for(const [key,value] of Object.entries(after))if(result!.values[key]!==value)queue(key,value);
+ }catch(failure){
+  if(run!==generation)return;
+  const status=(failure as {status?:number})?.status;
+  // Do not turn an expired/forbidden session into a preference-only bypass.
+  if(status===401||status===403)throw failure;
+  const cachedOwner=prior===uid;
+  const queued=savedOutbox(uid);
+  // If GET succeeded, its values are authoritative; otherwise only load
+  // cache already attributed to this exact user. Never display the previous
+  // user's cache or an unowned browser's legacy settings.
+  hydrating=true;
+  try{
+   if(result||!cachedOwner){
+    for(const key of Object.keys(snapshot()))originalRemove.call(localStorage,key);
+    if(result)for(const [key,value] of Object.entries(result.values))
+     if(isPreferenceKey(key)&&value!==null)originalSet.call(localStorage,key,value);
+   }
+   for(const [key,value] of Object.entries(queued)){
+    if(value===null)originalRemove.call(localStorage,key);
+    else originalSet.call(localStorage,key,value);
+   }
+   await hydrateStores();
+   originalSet.call(localStorage,OWNER,uid);
+  }finally{hydrating=false;}
+  if(run!==generation)return;
+  owner=uid;pending=queued;needsRestore=true;
+  // If a migration failed after a successful GET, retain the same owner's
+  // not-yet-imported media rather than quietly losing it on a later refresh.
+  if(result&&cachedOwner){
+   const backup=JSON.parse(localStorage.getItem(`sterling.preferences.backup.v1.${uid}`)||'{}') as Values;
+   for(const [key,value] of Object.entries(backup))
+    if(MEDIA_PREFERENCE_KEYS.has(key)&&!(key in result.values)&&!(key in pending)&&mediaFits(key,value))
+     pending[key]=value;
+   persistOutbox(uid);
+  }
+  usePreferenceSync.setState({state:'error',error:
+   'Preferences database unavailable (HTTP '+(status??'network')+'). Sterling is using settings for this account locally; unsaved changes will retry automatically.'});
+  window.dispatchEvent(new Event('sterling-preferences-hydrated'));
+  startRetryTimer();
  }
- let queued:Values={};try{queued=JSON.parse(localStorage.getItem(outbox(uid))??'{}');}catch{/* corrupt outbox */}
- queued=Object.fromEntries(Object.entries(queued).filter(([key,value])=>isPreferenceKey(key)&&(typeof value==='string'||value===null)&&(!MEDIA_PREFERENCE_KEYS.has(key)||value===null||mediaFits(key,value))));
- if(Object.keys(queued).length) {const r=await api.patch<Response>(URL,{values:queued});result=r;originalRemove.call(localStorage,outbox(uid));}
- if(run!==generation)return;
- hydrating=true;
- try {
-  for(const key of Object.keys(snapshot()))originalRemove.call(localStorage,key);
-  for(const [key,value] of Object.entries(result.values))if(isPreferenceKey(key)&&value!==null)originalSet.call(localStorage,key,value);
-  await hydrateStores();originalSet.call(localStorage,OWNER,uid);
- }finally{hydrating=false;}
- if(run!==generation)return;
- owner=uid;pending={};window.dispatchEvent(new Event('sterling-preferences-hydrated'));usePreferenceSync.setState({state:'saved',error:''});retry=setInterval(()=>void flushPreferences(),5000);
- // Persist validated defaults/migrations generated during hydration as well.
- const after=snapshot();for(const [key,value] of Object.entries(after))if(result.values[key]!==value)queue(key,value);
 }
