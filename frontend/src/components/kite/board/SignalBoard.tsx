@@ -24,7 +24,7 @@ import type { BoardDayMove, BoardOrigin, BoardSignal, BoardStatus, EngineId } fr
 import { MODE_LABEL } from './boardTypes';
 import { StatCard, StatCardGrid } from './StatCard';
 import {
-  DAY_HEAD_METRICS, EDGE_METRICS, HEAD_METRICS, LEG_BG, LEG_INDENT, PARENT_METRICS, ROW_METRICS,
+  DAY_HEAD_METRICS, EDGE_METRICS, HEAD_METRICS, LEG_INDENT, PARENT_METRICS, ROW_METRICS,
   SIGNAL_LEFT_COLUMNS, SIGNAL_RIGHT_COLUMNS, instrumentFlex,
 } from './signalRowSpec';
 import { DraggableColHeader, makeHscrollSync } from './tableMechanics';
@@ -958,7 +958,7 @@ function EmaEvidenceStrip({ signal }: { signal: BoardSignal }) {
 }
 
 function Row({
-  signal, columns, open, onToggle, renderDetail, onOpenDetail, striped,
+  signal, columns, open, onToggle, renderDetail, onOpenDetail,
   depth = 0, legCount, marks, nowMs, rowScroll = false, renderRowActions,
   renderTrade, renderChart,
 }: {
