@@ -143,6 +143,13 @@ Each item below requires both desktop/mobile, keyboard/touch, light/dark, and no
 
 **REVIEW ONLY.** The shared design migration is implemented as source code but is **not app-wide visually certified**. Keep the pull request draft and do not merge/publish until execution evidence covers this register.
 
+## Granular media continuation
+
+- TV and Radio source-specific controls are now tracked separately in [MEDIA_ARTIFACT_REDESIGN_REVIEW.md](MEDIA_ARTIFACT_REDESIGN_REVIEW.md), including 23 TV/Radio artifacts and their required normal/error/mobile interaction checks.
+- Shared media CSS now covers tab selections, inline programme guide headings/items, Queue rows, About and delist controls, and stream diagnostics tabs without changing underlying playback or gesture logic.
+- Two real-player Playwright assertions were added to `frontend/e2e/media/spotify.spec.ts`, but **not executed**; their addition does not certify browser appearance.
+- The TV and Radio release/UI acceptance status remains pending actual desktop, mobile, and stream verification.
+
 ## Current integration increment
 
 - Review branch: `design/app-wide-copilot-integration-20261030`; draft PR [#324](https://github.com/nageshmadaram/sterling/pull/324).
