@@ -8,6 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { THEME_TOKENS, themeCss, readThemeHex } from '../theme';
 import { k } from '../kiteUI';
+import kiteTabSource from '../../components/kite/KiteTab.tsx?raw';
 
 const HEX = /^#[0-9a-f]{3,8}$/;
 
@@ -120,6 +121,13 @@ describe('theme tokens', () => {
         expect(contrast(light, bg), `${name} on ${bg}`).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+});
+
+describe('Kite tab visual identity', () => {
+  it('keeps the active underline in original brand orange and uses contrast-safe text', () => {
+    expect(kiteTabSource).toContain("borderBottom: active ? '2px solid var(--k-brand)'");
+    expect(kiteTabSource).toContain("color: active ? 'var(--k-brand-fill)'");
   });
 });
 
