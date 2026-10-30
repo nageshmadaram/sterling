@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import terminal from '../../../pages/SimpleTerminal.tsx?raw';
 import europeCss from '../../../styles/europe.css?raw';
 import globalsCss from '../../../styles/globals.css?raw';
+import polishCss from '../../../styles/copilotPolish.css?raw';
 import profileSource from '../ProfileMenu.tsx?raw';
 import watchlistSource from '../SterlingWatchList.tsx?raw';
 
@@ -11,6 +12,10 @@ it('keeps selected Dashboard, Orders and other top-level KITE tabs underlined', 
   expect(europeCss).toContain('border-bottom-color: var(--k-brand) !important');
   expect(europeCss).not.toMatch(/\.kite-topnav > button\):hover:not\(:disabled\)\s*\{\s*background:/);
   expect(globalsCss).toContain('background: transparent !important;');
+  expect(polishCss).toContain('border-bottom-color: var(--k-brand) !important');
+  expect(polishCss).toContain('height: 100% !important');
+  expect(polishCss).not.toContain('clearly-selected quiet pills');
+
 });
 
 it('never auto-focuses watchlist search on mount', () => {
