@@ -194,9 +194,11 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
   // user's cache or an unowned browser's legacy settings.
   hydrating=true;
   try{
-   if(result||!cachedOwner){
+   // A remote DB that has never initialized has no authoritative settings.
+   // Preserve the verified owner's cache if the initialize write just failed.
+   if((result?.initialized??false)||!cachedOwner){
     for(const key of Object.keys(snapshot()))originalRemove.call(localStorage,key);
-    if(result)for(const [key,value] of Object.entries(result.values))
+    if(result?.initialized)for(const [key,value] of Object.entries(result.values))
      if(isPreferenceKey(key)&&value!==null)originalSet.call(localStorage,key,value);
    }
    for(const [key,value] of Object.entries(queued)){
