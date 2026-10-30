@@ -55,7 +55,7 @@ function Toast({ n }: { n: KiteNotif }) {
     return () => window.clearTimeout(t);
   }, [n.id, n.kind, dismiss]);
   return (
-    <div style={{
+    <div className="kite-notification-toast" data-kind={n.kind} role="status" style={{
       display: 'flex', background: 'var(--k-bg)', borderRadius: 8, overflow: 'hidden',
       boxShadow: '0 8px 28px rgba(0,0,0,0.16)', border: '1px solid var(--k-border-3)',
       minWidth: 300, maxWidth: 380, animation: 'kn-in .18s ease',
@@ -64,7 +64,7 @@ function Toast({ n }: { n: KiteNotif }) {
       <div style={{ padding: '12px 14px', flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <span style={{ color, fontSize: 15, fontWeight: 700 }}>{n.title}</span>
-          <button onClick={() => dismiss(n.id)} aria-label="Dismiss"
+          <button type="button" className="kite-notification-dismiss" onClick={() => dismiss(n.id)} aria-label={`Dismiss ${n.title} notification`}
             style={{ background: 'none', border: 'none', color: 'var(--k-dim)', cursor: 'pointer', fontSize: 17, lineHeight: 1, padding: 0, flexShrink: 0 }}>×</button>
         </div>
         <div style={{ fontSize: 13, color: 'var(--k-text)', marginTop: 3, lineHeight: 1.45, wordBreak: 'break-word' }}>{formatInstrumentText(n.message)}</div>
@@ -83,7 +83,7 @@ export function KiteNotifications() {
     <>
       <OrderUpdateBridge />
       {createPortal(
-        <div style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 100000, display: 'flex', flexDirection: 'column', gap: 10, pointerEvents: 'none' }}>
+        <div className="kite-notification-stack" style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 100000, display: 'flex', flexDirection: 'column', gap: 10, pointerEvents: 'none' }}>
           <style>{'@keyframes kn-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }'}</style>
           {items.map((n) => (
             <div key={n.id} style={{ pointerEvents: 'auto' }}><Toast n={n} /></div>
