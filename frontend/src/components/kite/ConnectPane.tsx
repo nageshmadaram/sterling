@@ -114,7 +114,7 @@ function KiteTroubleshooter() {
         }}
       >
         <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ color: 'var(--k-brand)', fontWeight: 800 }}>⚡</span>
+          <span style={{ color: 'var(--k-brand-fill)', fontWeight: 800 }}>⚡</span>
           <span>Kite Login Troubleshooter & Step-by-Step Fixes</span>
         </span>
         <span style={{ fontSize: 10, color: 'var(--k-ink-6)', fontWeight: 600 }}>{open ? 'Hide ▲' : 'Show Guide ▼'}</span>
@@ -176,7 +176,7 @@ function KiteTroubleshooter() {
 
           {activeTab === 'not_enabled' && (
             <div style={{ fontSize: 11.5, color: 'var(--k-text)', lineHeight: 1.6 }}>
-              <div style={{ fontWeight: 700, color: 'var(--k-brand)', marginBottom: 6, fontSize: 11 }}>
+              <div style={{ fontWeight: 700, color: 'var(--k-brand-fill)', marginBottom: 6, fontSize: 11 }}>
                 Account Authentication & Ownership
               </div>
               <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
