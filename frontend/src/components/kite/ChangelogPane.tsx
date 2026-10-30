@@ -40,7 +40,7 @@ function ReleaseCard({note,current,version}:{note:ReleaseNote;current:boolean;ve
     <h3>{note.title}</h3>
     <p className="release-summary">{note.summary}</p>
     <dl className="release-card-meta">
-      <div><dt>Version / build</dt><dd><code>v{version}+{note.sha.slice(0,12)}</code></dd></div>
+      <div><dt>Version / build</dt><dd><code>{current?`v${version} · `:''}{note.sha.slice(0,12)}</code></dd></div>
       <div><dt>Release date</dt><dd>{dateLabel(note.date)} <small>(commit)</small></dd></div>
       <div><dt>Branch</dt><dd><code>{note.branch}</code></dd></div>
       <div><dt>Reference</dt><dd>{note.pr?
