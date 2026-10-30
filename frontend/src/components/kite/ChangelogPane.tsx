@@ -46,7 +46,8 @@ function ReleaseCard({note,current,version}:{note:ReleaseNote;current:boolean;ve
         <dd><code>{note.sourceBranch||note.branch}</code></dd></div>
       <div><dt>Reference</dt><dd>{note.pr?
         <a href={prUrl(note.pr)} target="_blank" rel="noopener noreferrer">PR #{note.pr} ↗</a>:
-        <a href={commitUrl(note.sha)} target="_blank" rel="noopener noreferrer">Commit {note.sha.slice(0,7)} ↗</a>}</dd></div>
+        <a href={commitUrl(note.sha)} target="_blank" rel="noopener noreferrer">Commit {note.sha.slice(0,7)} ↗</a>}
+        {note.issues?.map(issue=><React.Fragment key={issue}>{' · '}<a href={`https://github.com/nageshmadaram/sterling/issues/${issue}`} target="_blank" rel="noopener noreferrer">Issue #{issue} ↗</a></React.Fragment>)}</dd></div>
     </dl>
     <div className="release-card-actions">
       <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>
@@ -105,7 +106,7 @@ export function ChangelogPane(){
       (category==='All changes'||note.category===category)&&
       (year==='All dates'||note.date.startsWith(year))&&
       (!words||[note.title,note.summary,note.area,note.category,note.sha,note.date,
-        history?.version||'',note.pr?`#${note.pr}`:'',...note.changes].join(' ').toLocaleLowerCase().includes(words)));
+        history?.version||'',note.pr?`#${note.pr}`:'',...(note.issues||[]).map(issue=>`#${issue}`),...note.changes].join(' ').toLocaleLowerCase().includes(words)));
   },[notes,area,category,year,query,history?.version]);
   const resetPage=()=>setPageSize(15);
   return <section className="sterling-release-center kite-settings-hub" aria-label="Sterling Changelog">
