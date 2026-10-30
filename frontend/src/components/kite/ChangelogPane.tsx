@@ -68,7 +68,7 @@ function ReleaseCard({note,guide,current,version}:{note:ReleaseNote;guide:UserRe
         <div><dt>Now</dt><dd>{guide.after}</dd></div>
         <div className="release-impact-verify"><dt>How to check in Sterling</dt><dd>{guide.verify}</dd></div>
       </dl>
-      {!guide.documented&&<p className="release-evidence-note">Limited historical detail: exact earlier behavior and an in-app verification result have not been established for this entry. Section and device labels reflect the recorded wording, not proven compatibility.</p>}
+      {!guide.documented&&<p className="release-evidence-note">Some before/after or verification details may be missing from this historical record. Suggested checks are not proof of a successful runtime test. Section and device labels reflect recorded wording.</p>}
       <h4>{categoryLabel(note.category)} · Recorded technical details</h4>
       <p className="release-technical-title">Commit: {note.title}</p>
       <ul>{note.changes.map((change,i)=><li key={i}>{change}</li>)}</ul>
