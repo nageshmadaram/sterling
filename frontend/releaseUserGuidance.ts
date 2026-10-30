@@ -101,7 +101,7 @@ export function describeReleaseForUsers(note:ReleaseNote):UserReleaseGuide {
     /^(?:chore|ci|test|build)\b/i.test(note.title)?'Maintenance update':'Updated';
   const headline=`${prefix}: ${subject}`;
   // Only curated, unambiguous records receive specific past behavior claims.
-  const recorded=RECORDED_GUIDES.find(rule=>rule.match.test(text));
+  const recorded=RECORDED_GUIDES.find(rule=>rule.match.test(note.title));
   const hint=SECTION_HINT[sections[0]]||SECTION_HINT['Other changes'];
   const firstChange=note.changes.find(change=>
     change.trim()&&change.trim()!==note.summary.trim()&&change.trim()!==subject);
