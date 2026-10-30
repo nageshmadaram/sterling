@@ -889,3 +889,35 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   }
   #mobile-player-sheet .radio-mobile-art{transition:none!important;}
 }
+
+/* Copilot-inspired media surface polish: shared geometry and selection only.
+ * Preserve Spotify/Netflix/YouTube palette, media controls and player sizing. */
+:root { --media-polish-divider: #ffffff26; --media-polish-hover: #ffffff12; }
+:is(.tm-tabs button, .radio-all-chip, .tm-quick button) {
+  border-radius: 9px;
+}
+:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button)[aria-selected="true"],
+:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button)[aria-current="page"],
+:is(.tm-tabs button, .radio-all-chip)[aria-pressed="true"] {
+  background: var(--media-polish-hover);
+  box-shadow: inset 0 -2px currentColor;
+}
+:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button):focus-visible {
+  outline: 2px solid var(--media-focus, #8bc4ff);
+  outline-offset: 2px;
+}
+#tv-now-playing :is(.media-programme-section, .media-about),
+#mobile-player-sheet .media-about {
+  border-color: var(--media-polish-divider);
+}
+#tv-now-playing .media-programme-section .tm-now-more-head,
+#mobile-player-sheet .media-about header {
+  border-bottom: 1px solid var(--media-polish-divider);
+  padding-bottom: 8px;
+}
+@media (max-width: 767px) {
+  .tm-tabs button { min-height: 44px; }
+  :is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button) {
+    touch-action: manipulation;
+  }
+}
