@@ -245,6 +245,85 @@
 .workspace-shell .sterling-theme-menu { min-width: 0; }
 .workspace-shell .profile-panel { overflow-wrap: anywhere; }
 
+/* Navigation settings: ordered options that do not rely on emoji or
+   ambiguous selected colors. Existing reorder and visibility logic stays local. */
+.workspace-shell .sterling-nav-settings-list {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-md);
+  overflow: hidden;
+  background: var(--k-bg);
+}
+.workspace-shell .sterling-nav-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--st-ui-line);
+}
+.workspace-shell .sterling-nav-settings-row:last-child { border-bottom: 0; }
+.workspace-shell .sterling-nav-settings-row:hover { background: var(--st-ui-surface-hover); }
+.workspace-shell .sterling-nav-settings-label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.workspace-shell .sterling-nav-settings-label>input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.workspace-shell .sterling-nav-settings-label>svg { flex: none; color: var(--k-ink-4); }
+.workspace-shell .sterling-nav-settings-label>span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.workspace-shell .sterling-nav-settings-label>small {
+  flex: none;
+  color: var(--k-ink-5);
+  font-size: 10px;
+}
+.workspace-shell .sterling-nav-settings-actions {
+  display: flex;
+  gap: 5px;
+  flex: none;
+}
+.workspace-shell .sterling-nav-settings-actions button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-sm);
+  background: var(--k-bg);
+  color: var(--k-text);
+  cursor: pointer;
+}
+.workspace-shell .sterling-nav-settings-actions button:hover:not(:disabled) {
+  background: var(--st-ui-surface-hover);
+}
+.workspace-shell .sterling-nav-settings-actions button:disabled {
+  opacity: .35;
+  cursor: not-allowed;
+}
+.workspace-shell .sterling-nav-settings-restore { margin-top: 12px; }
+@media (max-width: 520px) {
+  .workspace-shell .sterling-nav-settings-label { gap: 7px; }
+  .workspace-shell .sterling-nav-settings-label>small { display: none; }
+  .workspace-shell .sterling-nav-settings-row { padding: 8px; gap: 6px; }
+  .workspace-shell .sterling-nav-settings-actions button {
+    min-width: var(--st-ui-touch);
+    min-height: var(--st-ui-touch);
+  }
+}
+
 /* 06 — Administration: search, directory, responsive details and cards.
    Respect access/authorization flags; these are presentation-only selectors. */
 .workspace-shell .administration { min-width: 0; }
