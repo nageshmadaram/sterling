@@ -34,6 +34,30 @@ function blend(a: string, b: string, ratio: number): string {
   const parse = (s: string) => s.slice(1).match(/.{2}/g)!.map(v => parseInt(v, 16));
   return '#' + parse(a).map((v, i) => Math.round(v * (1 - ratio) + parse(b)[i] * ratio).toString(16).padStart(2, '0')).join('');
 }
+/** Keep custom accent foreground pairs legible without silently changing
+ * the canonical Kite colors when a user selects an ordinary preset. */
+function accentFill(accent: string, base: string): string {
+  const foreground = base === 'light' ? '#ffffff' : '#0f1115';
+  const destination = base === 'light' ? '#000000' : '#ffffff';
+  const luminance = (hex: string): number => {
+    const rgb = hex.slice(1).match(/.{2}/g)!.map(channel => {
+      const v = parseInt(channel, 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+  };
+  const ratio = (a: string, b: string): number => {
+    const x = luminance(a), y = luminance(b);
+    return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+  };
+  if (ratio(accent, foreground) >= 4.5) return accent;
+  // Bounded monotone blend toward maximum foreground contrast.
+  for (let step = 1; step <= 100; step++) {
+    const candidate = blend(accent, destination, step / 100);
+    if (ratio(candidate, foreground) >= 4.5) return candidate;
+  }
+  return destination;
+}
 /** Applies only visual tokens. Trading semantics and execution state are untouched. */
 export function applyAppearance(settings: Appearance, base: string, workspace = 'kite'): void {
   if (typeof document === 'undefined') return;
@@ -69,13 +93,22 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('brand-2', accent);
     put('brand-3', accent);
     put('brand-grad', `linear-gradient(95deg, ${accent}, ${accent})`);
-    // Preset accents can style general utility controls and backgrounds, but
-    // must not silently recolor the historical Kite orange/blue identities.
-    for (const name of ['brand', 'k-blue', 'blue']) put(name, accent);
-    // An explicit custom accent is a user choice, not a theme audit or
-    // preset default, and is intentionally allowed to customize Kite colors.
+    // Presets can style utility chrome but never rewrite Kite's canonical
+    // blue, orange, buy/sell or warning tokens.
+    for (const name of ['brand', 'blue']) put(name, accent);
     if (settings.accent) {
-      for (const name of ['k-brand', 'k-brand-deep', 'k-blue-kite']) put(name, accent);
+      // An explicit user's custom accent may recolor Kite identity, but must
+      // update the WHOLE palette family, including accessible inverse fills.
+      // A partial override made borders one hue and primary buttons another.
+      const fill = accentFill(settings.accent, base);
+      for (const name of [
+        'k-brand', 'k-brand-deep', 'k-orange', 'k-kite-orange',
+        'k-blue', 'k-blue-kite', 'k-kite-blue',
+      ]) put(name, accent);
+      for (const name of [
+        'k-brand-fill', 'k-orange-fill', 'k-kite-orange-fill',
+        'k-blue-fill', 'k-blue-kite-fill', 'k-kite-blue-fill',
+      ]) put(name, fill);
     }
   }
   const font = settings.font === 'preset' ? p?.font ?? 'inter' : settings.font;
