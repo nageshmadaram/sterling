@@ -175,7 +175,7 @@ export function KiteCommandPalette({
             background: 'var(--k-surface-3)',
           }}
         >
-          <span style={{ fontSize: 16, color: 'var(--k-brand)' }}>🔍</span>
+          <span style={{ fontSize: 16, color: 'var(--k-brand-fill)' }}>🔍</span>
           <input
             ref={inputRef}
             value={query}
