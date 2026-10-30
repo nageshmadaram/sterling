@@ -122,6 +122,7 @@ export type Prefs = {
   layout: Layout;
   timeTableMode: TimeTableMode;
   mergeLimit: number;
+  showTimeTables: boolean;
   sections: Record<SectionId, boolean>;
   tile: Record<TileField, boolean>;
   cols: Record<ColId, boolean>;
@@ -133,6 +134,7 @@ export const DEFAULT_PREFS: Prefs = {
   layout: "tiles",
   timeTableMode: "auto",
   mergeLimit: 2,
+  showTimeTables: true,
   sections: { book: true, heat: true, tape: true, legend: true, read: true },
   tile: {
     ...Object.fromEntries(TILE_FIELDS.map((f) => [f.id, true])),
@@ -148,6 +150,7 @@ function clonePrefs(p: Prefs): Prefs {
     layout: p.layout,
     timeTableMode: normalizeTimeTableMode(p.timeTableMode),
     mergeLimit: normalizeMergeLimit(p.mergeLimit),
+    showTimeTables: p.showTimeTables !== false,
     sections: { ...p.sections },
     tile: { ...p.tile },
     cols: { ...p.cols },
@@ -181,6 +184,7 @@ export function loadPrefs(): Prefs {
             layout: oldP.layout === "table" ? "table" : "tiles",
             timeTableMode: normalizeTimeTableMode(oldP.timeTableMode),
             mergeLimit: normalizeMergeLimit(oldP.mergeLimit),
+            showTimeTables: oldP.showTimeTables !== false,
             sections: { ...DEFAULT_PREFS.sections, ...oldP.sections },
             tile: { ...DEFAULT_PREFS.tile, ...oldP.tile, tape: false },
             cols: { ...DEFAULT_PREFS.cols, ...oldP.cols },
@@ -202,6 +206,7 @@ export function loadPrefs(): Prefs {
       layout: p.layout === "table" ? "table" : "tiles",
       timeTableMode: normalizeTimeTableMode(p.timeTableMode),
       mergeLimit: normalizeMergeLimit(p.mergeLimit),
+      showTimeTables: p.showTimeTables !== false,
       sections: { ...DEFAULT_PREFS.sections, ...p.sections },
       tile: { ...DEFAULT_PREFS.tile, ...p.tile },
       cols: { ...DEFAULT_PREFS.cols, ...p.cols },
