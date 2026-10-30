@@ -277,9 +277,10 @@ it('allows changing table mode and threshold in the page settings without discar
 });
 
 it('enforces 100%-wide containers in all layouts and preserves a scrollable five-row combined viewport', () => {
-  for (const cls of ['.kp-sheet-heat', '.kp-sheet-tape', '.kp-sheet-combined', '.kp-combined-viewport']) {
-    expect(PCR_CSS).toMatch(new RegExp(cls.replace('.', '\\.') + '\\{[^}]*width:100%'));
-  }
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%');
+  expect(PCR_CSS).toContain('.kp-sheet-tape{width:100%;min-width:0}');
+  expect(PCR_CSS).toContain('.kp-sheet-combined{width:100%;max-width:100%');
+  expect(PCR_CSS).toContain('.kp-combined-viewport{width:100%;max-width:100%');
   expect(PCR_CSS).toContain('.kp-combined-viewport{width:100%;max-width:100%;max-height:296px;overflow:auto;');
   expect(PCR_CSS).toContain('.kp-combined-table{width:100%;table-layout:fixed;');
   expect(PCR_CSS).toContain('.kp-combined-cell{display:grid;grid-template-columns:5ch 4.6ch 6ch auto;');
