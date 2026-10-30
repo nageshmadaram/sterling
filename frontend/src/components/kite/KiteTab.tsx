@@ -29,6 +29,7 @@ import {
   WatchlistStartupBoundary,
 } from './KiteStartupSurfaces';
 import { KiteInteractionMotion } from './KiteInteractionMotion';
+import { KitePaneErrorBoundary } from './KitePaneErrorBoundary';
 import { k } from '../../styles/kiteUI';
 import { type SignalChartData } from '../../types/kiteEngine';
 import { hasUnsavedDraft } from './config/unsavedDraftGuard';
@@ -284,7 +285,9 @@ export function KiteTab() {
               <KiteTicker onOpenChart={(symbol) => handleOpenInstrument(symbol, 'chart')} />
             </TickerStartupBoundary></div>
           ) : null}
-          content={<Suspense fallback={<div role="status" className="kite-section-loading">Loading section…</div>}>{content}</Suspense>}
+          content={<KitePaneErrorBoundary resetKey={`${nav}|${moreTab}|${instrumentView?.symbol ?? ''}|${setupView?.token ?? ''}|${detailView?.token ?? ''}|${boardDetail?.id ?? ''}`}>
+            <Suspense fallback={<div role="status" className="kite-section-loading">Loading section…</div>}>{content}</Suspense>
+          </KitePaneErrorBoundary>}
           onBasketClick={() => setBasketOpen(true)}
           basketCount={basketCount}
         />
