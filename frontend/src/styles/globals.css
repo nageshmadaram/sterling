@@ -2260,3 +2260,158 @@ body[data-mobile-style="app"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterl
     padding:5px 7px;gap:5px;
   }
 }
+
+
+/* KITE theme selector: one menu, three unambiguous checked states.
+   These cues apply identically to Light, Dark and Europe. */
+.sterling-theme-menu [role="menuitemradio"][aria-checked="true"] {
+  background: var(--k-surface-2);
+  color: var(--k-text);
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 var(--k-brand);
+}
+.sterling-theme-menu .sterling-theme-selected-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  min-width: 18px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--k-brand-fill);
+}
+.account-theme button[aria-pressed="true"] {
+  border-color: var(--k-brand) !important;
+  box-shadow: inset 0 -2px 0 var(--k-brand);
+  font-weight: 700;
+}
+.account-theme button[aria-pressed="true"]::after {
+  content: "✓";
+  margin-left: 5px;
+  color: var(--k-brand-fill);
+  font-weight: 800;
+}
+/* Do not cover the familiar orange active underline with button-like
+   backgrounds in either the original or Europe KITE navigation. */
+.workspace-shell.is-kite .kite-topnav > button,
+.workspace-shell.is-kite .more-tabs > button {
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+.workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  border-bottom: 2px solid var(--k-brand) !important;
+}
+.workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
+  border-bottom-color: var(--k-brand) !important;
+}
+/* Profile & security: scrollable, predictable layout for small screens and
+   keyboard users. Retains every existing security guard and API workflow. */
+body > .sterling-profile-modal {
+  overflow-y: auto;
+  padding: clamp(8px, 2vw, 20px) !important;
+  background: rgba(0,0,0,.66) !important;
+}
+body > .sterling-profile-modal > .profile-panel {
+  position: relative;
+  width: min(520px, 100%) !important;
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100dvh - 32px) !important;
+  padding: clamp(16px, 3vw, 26px) !important;
+  color: var(--k-text);
+  background: var(--k-bg);
+  border: 1px solid var(--k-border);
+  border-radius: 12px;
+  box-shadow: 0 20px 55px rgba(0,0,0,.24);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.sterling-profile-modal .profile-panel h2 {
+  margin: 0 46px 5px 0;
+  font-size: 19px;
+  line-height: 1.3;
+}
+.sterling-profile-modal .profile-panel .sterling-profile-intro {
+  margin: 0 0 12px;
+  color: var(--k-dim);
+  font-size: 12px;
+}
+.sterling-profile-modal .profile-panel > button[aria-label="Close profile"] {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  float: none;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--k-border);
+}
+.sterling-profile-modal .profile-panel label {
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 550;
+  line-height: 1.4;
+}
+.sterling-profile-modal .profile-panel label > input:not([type="file"]) {
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  border: 1px solid var(--k-border);
+  background: var(--k-bg);
+  color: var(--k-text);
+}
+.sterling-profile-modal .profile-panel details {
+  border-top: 1px solid var(--k-border);
+  padding: 10px 0;
+  margin-top: 9px;
+}
+.sterling-profile-modal .profile-panel details summary {
+  min-height: 38px;
+  display: list-item;
+  padding: 8px 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--k-text);
+  cursor: pointer;
+}
+.sterling-profile-modal .profile-panel details > button {
+  white-space: normal;
+  text-align: center;
+  min-height: 38px;
+}
+.sterling-profile-modal .profile-panel .profile-primary-action {
+  background: var(--k-blue-fill);
+  color: var(--k-on-accent);
+  border-color: var(--k-blue-fill);
+  font-weight: 650;
+}
+.sterling-profile-modal .profile-panel button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+.sterling-profile-modal .profile-panel :is(button,summary,input):focus-visible {
+  outline: 2px solid var(--k-border-focus);
+  outline-offset: 2px;
+}
+@media (max-width: 540px) {
+  body > .sterling-profile-modal { padding: 8px !important; }
+  body > .sterling-profile-modal > .profile-panel {
+    width: 100% !important;
+    max-height: calc(100dvh - 16px) !important;
+    padding: 16px !important;
+  }
+  .sterling-profile-modal .profile-panel .sterling-profile-photo-editor {
+    align-items: flex-start !important;
+    gap: 10px !important;
+  }
+  .sterling-profile-modal .profile-panel .sterling-profile-photo-editor > div {
+    flex: 1 1 180px;
+    min-width: 0;
+  }
+  .sterling-profile-modal .profile-panel .sterling-profile-photo-actions button,
+  .sterling-profile-modal .profile-panel .sterling-profile-photo-actions label {
+    min-height: 38px;
+  }
+}
