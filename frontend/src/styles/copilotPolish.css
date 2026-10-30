@@ -46,7 +46,7 @@
   box-shadow: var(--polish-shadow);
 }
 .workspace-shell :is(.workspace-card, .chooser-option):hover {
-  border-color: var(--k-brand-fill);
+  border-color: var(--k-brand);
 }
 .workspace-shell :is(.workspace-card, .chooser-option):focus-visible {
   outline: 2px solid var(--k-brand);
@@ -97,16 +97,15 @@
   border-color: var(--polish-line);
 }
 
-/* Main KITE destinations (Dashboard, PCR, Orders, Holdings, etc.) use
-   a text-only active state. Never draw a selection underline or pill; preserve
-   aria-current, contrast and keyboard focus across all appearance presets. */
+/* Main KITE destinations use the original bright orange text AND bottom
+   underline, not maroon text or filled pills. Applies to every top-level tab. */
 .workspace-shell.is-kite .kite-topnav {
   gap: 3px !important;
   padding: 0;
 }
 .workspace-shell.is-kite .kite-topnav > button {
   border: 0 !important;
-  border-bottom: 0 !important;
+  border-bottom: 2px solid transparent !important;
   border-radius: 0 !important;
   background: transparent !important;
   height: 100% !important;
@@ -116,12 +115,12 @@
 }
 .workspace-shell.is-kite .kite-topnav > button:hover {
   background: transparent !important;
-  color: var(--k-brand-fill) !important;
+  color: var(--k-brand) !important;
 }
 .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
   background: transparent !important;
-  border-bottom: 0 !important;
-  color: var(--k-brand-fill) !important;
+  border-bottom: 2px solid var(--k-brand) !important;
+  color: var(--k-brand) !important;
   font-weight: 650 !important;
 }
 .workspace-shell.is-kite .sterling-desktop-tools [role="menu"] {
@@ -173,10 +172,11 @@
 .workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
   background: transparent !important;
   border-bottom: 2px solid var(--k-brand) !important;
+  color: var(--k-brand) !important;
   box-shadow: none !important;
 }
 .workspace-shell.is-kite .mobile-pane-tabs [role="tab"][aria-selected="true"] {
-  color: var(--k-brand-fill);
+  color: var(--k-brand);
   background: transparent;
   border-bottom: 2px solid var(--k-brand);
 }
