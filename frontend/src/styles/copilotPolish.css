@@ -46,7 +46,7 @@
   box-shadow: var(--polish-shadow);
 }
 .workspace-shell :is(.workspace-card, .chooser-option):hover {
-  border-color: var(--k-brand);
+  border-color: var(--k-brand-fill);
 }
 .workspace-shell :is(.workspace-card, .chooser-option):focus-visible {
   outline: 2px solid var(--k-brand);
@@ -169,7 +169,7 @@
   box-shadow: inset 0 -2px var(--k-brand);
 }
 .workspace-shell.is-kite .mobile-pane-tabs [role="tab"][aria-selected="true"] {
-  color: var(--k-brand);
+  color: var(--k-brand-fill);
   background: var(--polish-soft);
 }
 .workspace-shell.is-kite :is(.settings-page-header, .signal-pane-header) {
@@ -180,7 +180,7 @@
   font-weight: 650;
 }
 .workspace-shell :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
-  border-color: var(--k-brand) !important;
+  border-color: var(--k-brand-fill) !important;
   outline: 2px solid var(--k-brand) !important;
   outline-offset: 2px !important;
 }
