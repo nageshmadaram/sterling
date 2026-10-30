@@ -44,3 +44,49 @@ it('Home dismisses every nested mobile overlay without invoking Back',()=>{
  expect(closeUpper).toHaveBeenCalledOnce();
  rendered.unmount();
 });
+
+
+it('restores an explicitly persisted SuperTrend mode filter after unmount and refresh',()=>{
+ const first=renderHook(()=>useSavedSelection<string>('supertrend.board.modes','',undefined,'local'));
+ expect(first.result.current[0]).toBe('');
+ act(()=>first.result.current[1]('scalping,swing'));
+ expect(localStorage.getItem('sterling.board.filters.v1.supertrend.board.modes')).toBe('"scalping,swing"');
+ first.unmount();
+ const restored=renderHook(()=>useSavedSelection<string>('supertrend.board.modes','',undefined,'local'));
+ expect(restored.result.current[0]).toBe('scalping,swing');
+ expect(isPreferenceKey('sterling.board.filters.v1.supertrend.board.modes')).toBe(true);
+});
+
+it('restores each signal board independently and never persists unrequested ephemeral selections',()=>{
+ const snapback=renderHook(()=>useSavedSelection<string>('snapback.modes','',undefined,'local'));
+ act(()=>snapback.result.current[1]('intraday'));
+ snapback.unmount();
+ const other=renderHook(()=>useSavedSelection<string>('gamma_move.modes','',undefined,'local'));
+ expect(other.result.current[0]).toBe('');
+ other.unmount();
+ expect(renderHook(()=>useSavedSelection<string>('snapback.modes','',undefined,'local')).result.current[0]).toBe('intraday');
+ const temporary=renderHook(()=>useSavedSelection<string>('board.query',''));
+ act(()=>temporary.result.current[1]('NIFTY'));temporary.unmount();
+ expect(renderHook(()=>useSavedSelection<string>('board.query','')).result.current[0]).toBe('');
+ expect(localStorage.getItem('sterling.board.filters.v1.board.query')).toBeNull();
+});
+
+it('restores display toggles, functional updates and saved Snapback scan mode choices',()=>{
+ const ended=renderHook(()=>useSavedSelection<boolean>('snapback.ended',false,undefined,'local'));
+ act(()=>ended.result.current[1](previous=>!previous));
+ expect(ended.result.current[0]).toBe(true);
+ ended.unmount();
+ expect(renderHook(()=>useSavedSelection<boolean>('snapback.ended',false,undefined,'local')).result.current[0]).toBe(true);
+ const scans=renderHook(()=>useSavedSelection<string>('snapback.scanModes','',undefined,'local'));
+ act(()=>scans.result.current[1]('["scalp","swing"]'));scans.unmount();
+ expect(renderHook(()=>useSavedSelection<string>('snapback.scanModes','',undefined,'local')).result.current[0]).toBe('["scalp","swing"]');
+});
+
+it('keeps a corrupted or blocked persisted preference from breaking the board',()=>{
+ localStorage.setItem('sterling.board.filters.v1.supertrend.board.modes','{');
+ expect(renderHook(()=>useSavedSelection<string>('supertrend.board.modes','',undefined,'local')).result.current[0]).toBe('');
+ localStorage.setItem('sterling.board.filters.v1.snapback.today','"unexpected string"');
+ expect(renderHook(()=>useSavedSelection<boolean>('snapback.today',true,undefined,'local')).result.current[0]).toBe(true);
+ expect(isPreferenceKey('sterling.board.filters.v1.snapback.today')).toBe(true);
+ expect(isPreferenceKey('sterling.page.workspace.nav')).toBe(false);
+});

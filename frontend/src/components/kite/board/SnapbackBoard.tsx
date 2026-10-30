@@ -130,7 +130,7 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
   const execute = useExecuteSnapbackSignal();
   const data = snapshot.data;
   const mode = data?.trading_mode ?? data?.config?.trading_mode ?? 'swing';
-  const [savedModes, setSavedModes] = useSavedSelection<string>('snapback.scanModes', '');
+  const [savedModes, setSavedModes] = useSavedSelection<string>('snapback.scanModes', '', undefined, 'local');
   let selectedModes: string[] = [];
   try { selectedModes = JSON.parse(savedModes || '[]').filter((m:string)=>['swing','scalp','intraday','ultra_scalping','overnight'].includes(m)); } catch { /* use configured mode */ }
   if (!selectedModes.length) selectedModes = [mode];
