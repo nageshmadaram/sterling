@@ -524,24 +524,24 @@ export function PcrPane() {
                 </div>
               ) : null}
               {showSec("heat") ? (
-                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`}>
-                  <table className="kp-heat-table">
+                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`} data-columns={cols.length} role="region" aria-label="PCR time grid" tabIndex={0}>
+                  <table className="kp-heat-table" aria-label="PCR values and signals by 15-minute slot">
                     <colgroup>
                       <col className="c-time" />
                       {cols.map((u) => <col key={u.id} />)}
                     </colgroup>
                     <thead>
                       <tr>
-                        <th>Time</th>
+                        <th scope="col">Time</th>
                         {cols.map((u) => (
-                          <th key={u.id} data-on={!showAll && index === u.id}>{u.short}</th>
+                          <th scope="col" key={u.id} data-on={!showAll && index === u.id}>{u.short}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {heatSlots.map((slot, row) => (
                         <tr key={slot.hhmm} className="kp-heat-row" data-live={slot.live}>
-                          <th>{slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}</th>
+                          <th scope="row">{slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}</th>
                           {cols.map((u) => {
                             const s = boards?.[u.id]?.[row];
                             const flow =
