@@ -513,7 +513,7 @@ button, a, input, select, textarea,
 .st-parent-header:hover,
 .st-group-header:hover {
   background: var(--k-bg) !important;
-  box-shadow: inset 0 0 0 1px var(--k-border);
+  box-shadow: none;
 }
 
 .sb-row:focus-visible,
@@ -553,7 +553,7 @@ button, a, input, select, textarea,
 .sb-tab:focus-visible { outline: 2px solid var(--k-blue); outline-offset: -2px; }
 
 .sb-tool { transition: background .12s ease, color .12s ease, border-color .12s ease; }
-.sb-tool:hover:not(:disabled) { background: var(--k-surface-hover) !important; color: var(--k-text) !important; }
+.sb-tool:hover:not(:disabled) { background: transparent !important; color: var(--k-text) !important; }
 .sb-tool:focus-visible { outline: 2px solid var(--k-blue); outline-offset: 1px; }
 
 /* Reserved for a live engine that has something armed — motion that means
@@ -1362,13 +1362,22 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 @media(prefers-reduced-motion:reduce) { .sterling-signal-board .sb-row { animation:none !important; transition:none !important; } }
 
 /* The same toolbar controls on desktop and mobile. */
-.strategy-inline-controls .sb-tool,.strategy-inline-controls>[role=switch],.strategy-primary-actions>button {
+.strategy-inline-controls>[role=switch],.strategy-primary-actions>button {
   box-sizing:border-box; min-height:32px !important; height:32px !important;
   padding:6px 8px !important; border:1px solid var(--k-border) !important; border-radius:5px !important;
   background:var(--k-bg); color:var(--k-text); font-family:var(--app-font,system-ui) !important;
   font-size:11px !important; font-weight:500 !important; line-height:1.2; letter-spacing:0 !important;
 }
-.strategy-inline-controls .sb-tool:focus-visible,.signal-select-menu button:focus-visible { outline:2px solid var(--k-brand); outline-offset:2px; }
+
+/* Low-chrome signal table controls. Keep the focus ring and selection text;
+   leave strong emphasis for real safety warnings and trading actions. */
+.strategy-inline-controls .sb-tool {
+  box-sizing:border-box; min-height:32px; height:32px; padding:6px 8px !important;
+  border:0 !important; border-radius:0 !important; background:transparent !important;
+  font-family:var(--app-font,system-ui) !important; font-size:11px !important;
+  line-height:1.2; letter-spacing:0 !important;
+}
+.strategy-inline-controls .sb-tool:focus-visible,.signal-select-menu button:focus-visible { outline:2px solid var(--k-brand-fill); outline-offset:2px; }
 .strategy-inline-controls [aria-label="Visible columns"],.signal-select-menu {
   font-family:var(--app-font,system-ui); border:1px solid var(--k-border) !important;
   border-radius:8px !important; background:var(--k-bg); color:var(--k-text); padding:6px !important;
@@ -1378,10 +1387,10 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .signal-select-menu [role=option] { min-height:36px; font-family:inherit; font-size:12px; padding:8px !important; }
 .strategy-options-panel select,.strategy-options-panel input[type=date] { min-height:36px; padding:6px 8px; border:1px solid var(--k-border); border-radius:5px; background:var(--k-bg); color:var(--k-text); font:inherit; }
 
-.sterling-signal-board .sb-head { font-size:11px !important; font-weight:500 !important; letter-spacing:.02em !important; }
+.sterling-signal-board .sb-head { font-size:10px !important; font-weight:600 !important; letter-spacing:.02em !important; }
 .sterling-signal-board .sb-row [data-cell] { font-size:13px; }
 .sterling-signal-board .sb-name { color:var(--k-text) !important; }
-.sterling-signal-board .sb-origin { display:inline-flex; flex-shrink:0; padding:2px 5px; border-radius:3px; background:var(--k-surface-2); color:var(--k-dim); font-size:10px !important; font-weight:500 !important; line-height:1.4; white-space:nowrap; }
+.sterling-signal-board .sb-origin { display:inline-flex; flex-shrink:0; padding:0; border-radius:0; background:transparent; color:var(--k-dim); font-size:10px !important; font-weight:500 !important; line-height:1.4; white-space:nowrap; }
 
 /* User and broker accounts: compact summaries, details on demand. */
 .account-hub{display:grid;gap:14px;container-type:inline-size}

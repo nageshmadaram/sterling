@@ -315,12 +315,14 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-function Pill({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) {
+function Pill({ tone, children, title, emphasized = false }: { tone: string; children: React.ReactNode; title?: string; emphasized?: boolean }) {
   return (
     <span title={title} style={{
-      fontSize: 8.5, fontWeight: 700, letterSpacing: '.04em', color: tone,
-      background: tint(tone, 12), border: `1px solid ${tint(tone, 35)}`,
-      borderRadius: 3, padding: '1px 4px', whiteSpace: 'nowrap',
+      display: 'inline-block', fontSize: 10, fontWeight: emphasized ? 700 : 550,
+      letterSpacing: 0, color: tone, whiteSpace: 'nowrap',
+      background: emphasized ? tint(tone, 10) : 'transparent',
+      border: emphasized ? `1px solid ${tint(tone, 30)}` : '0',
+      borderRadius: 2, padding: emphasized ? '1px 4px' : 0,
     }}>
       {children}
     </span>
@@ -349,10 +351,9 @@ function Marks({ marks }: { marks?: readonly BoardOrigin[] }) {
       {marks.map((m) => (
         <Tip key={`${m.label}-${m.tone}`} text={m.hint ? `${m.label} — ${m.hint}` : m.label}>
           <span style={{
-            flexShrink: 0, padding: '0 4px', borderRadius: 3, fontSize: 8, fontWeight: 700,
-            letterSpacing: '.04em', whiteSpace: 'nowrap',
-            color: ORIGIN_TONE[m.tone], background: tint(ORIGIN_TONE[m.tone], 10),
-            border: `1px solid ${tint(ORIGIN_TONE[m.tone], 30)}`,
+            flexShrink: 0, padding: 0, borderRadius: 0, fontSize: 10, fontWeight: 550,
+            letterSpacing: 0, whiteSpace: 'nowrap',
+            color: ORIGIN_TONE[m.tone], background: 'transparent', border: 0,
           }}>
             {m.label}
           </span>
@@ -484,8 +485,8 @@ function cellContent(
               <Tip text={`${signal.origin.label} — ${signal.origin.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[signal.origin.tone], border: `1px solid ${tint(ORIGIN_TONE[signal.origin.tone], 34)}`,
-                  borderRadius: 2, padding: '0 3px', whiteSpace: 'nowrap', outlineOffset: 2,
+                  color: ORIGIN_TONE[signal.origin.tone], border: 0,
+                  borderRadius: 0, padding: 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
                   {signal.origin.label}
                 </span>
@@ -498,9 +499,9 @@ function cellContent(
               <Tip key={flag.label} text={`${flag.label} — ${flag.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[flag.tone], background: tint(ORIGIN_TONE[flag.tone], 10),
-                  border: `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}`,
-                  borderRadius: 2, padding: '0 3px', whiteSpace: 'nowrap', outlineOffset: 2,
+                  color: ORIGIN_TONE[flag.tone], background: SAFETY_FLAGS.has(flag.label) ? tint(ORIGIN_TONE[flag.tone], 10) : 'transparent',
+                  border: SAFETY_FLAGS.has(flag.label) ? `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}` : '0',
+                  borderRadius: 2, padding: SAFETY_FLAGS.has(flag.label) ? '0 3px' : 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
                   {flag.label}
                 </span>
@@ -542,7 +543,7 @@ function cellContent(
       if (!NOTABLE_STATUS.has(signal.status)) {
         return { node: STATUS_LABEL[signal.status], color: k.dim };
       }
-      return { node: <Pill tone={STATUS_TONE[signal.status]}>{STATUS_LABEL[signal.status]}</Pill> };
+      return { node: <Pill tone={STATUS_TONE[signal.status]} emphasized>{STATUS_LABEL[signal.status]}</Pill> };
     }
     case 'exchange':
       return { node: signal.instrument.exchange || '—', color: k.dim };
@@ -1121,7 +1122,7 @@ function Row({
       </div>
       {open && <EmaEvidenceStrip signal={signal} />}
       {open && (
-        <div style={{ padding: 10, background: k.surface, borderBottom: `2px solid ${k.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ padding: 10, background: k.surface, borderBottom: `1px solid ${k.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
           {detailsOnly && <div className="sb-strategy-evidence" style={{ fontSize: 11, color: k.dim, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {signal.origin && <span title={signal.origin.hint}>{signal.origin.label}</span>}
             <Marks marks={signal.marks} />
