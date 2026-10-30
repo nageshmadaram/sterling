@@ -2,7 +2,6 @@ import React, {useEffect,useMemo,useState} from 'react';
 import type {ReleaseHistory,ReleaseNote} from '../../../buildChangelog';
 import './ChangelogPane.css';
 
-const SHA=/^[a-f0-9]{40}$/i;
 const BUILT_SHA=String(import.meta.env.VITE_BUILD_SHA||'UNKNOWN').toLowerCase();
 const commitUrl=(sha:string)=>`https://github.com/nageshmadaram/sterling/commit/${sha}`;
 const prUrl=(pr:number)=>`https://github.com/nageshmadaram/sterling/pull/${pr}`;
