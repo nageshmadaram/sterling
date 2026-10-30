@@ -126,6 +126,7 @@ Each item below requires both desktop/mobile, keyboard/touch, light/dark, and no
 - Radio/TV: library, categories, search suggestions, player, PiP, queue, guides, Wind Down, delisted list, playback errors.
 - Profiles/auth: sign-in, photo crop, profile security, permission requests, session expiry, accessibility.
 - Terminal: source/type/severity filters, multiline details, timestamps, dismiss action, diagnostic download and scan status.
+- Command Palette: portal-safe surface and search stroke icon, current result row, empty state, keyboard Up/Down/Enter/Escape and mobile focus containment.
 - Insets: responsive safe-area and minimum tap targets, horizontal overflow, orientation and zoom.
 
 ## Known failure modes and mitigations
@@ -158,3 +159,10 @@ Each item below requires both desktop/mobile, keyboard/touch, light/dark, and no
 - Updated dashboard calendar source semantics, neutral settings rail states, live order toast accessibility and responsive styling, and modal panel borders.
 - CI checks are reported as failed with zero execution steps in the retrieved job summaries, so test outcomes are **unverified**. TypeScript build and browser/device visual acceptance have not been completed.
 - Release decision remains REVIEW ONLY; do not merge or deploy until executable evidence passes.
+
+## Continuation: TV/Radio and Command Palette styling
+
+- Committed granular CSS refinements for selected TV/Radio tabs, inline EPG rows and headings, Queue rows, About/delist controls, and diagnostic dialog focus/selected states.
+- Added two targeted actual-player Playwright cases in `frontend/e2e/media/spotify.spec.ts` for TV selected tab/guide/queue boundaries and Radio category chip selection and sizing.
+- Unified global Command Palette icon, modal border, keyboard guidance and empty results; added assertions to `frontend/e2e/gpt-theme.spec.ts`.
+- The media screens and states are itemized in `MEDIA_ARTIFACT_REDESIGN_REVIEW.md`. No build, browser, video/audio or device test was executed in this connector-only pass. Every newly added test remains **unverified**, not PASS.
