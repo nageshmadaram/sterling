@@ -25,15 +25,6 @@
   --polish-hover: #2a3240;
   --polish-shadow: 0 1px 3px #0003;
 }
-:root[data-workspace="kite"][data-appearance="gpt"] .workspace-shell {
-  --polish-canvas: var(--bg);
-  --polish-panel: var(--k-bg);
-  --polish-line: var(--k-border);
-  --polish-soft: var(--k-surface-2);
-  --polish-hover: var(--k-surface-hover);
-  --polish-radius: var(--appearance-radius, 10px);
-}
-
 /* Consistent shell/navigation in KITE, TV, Radio, and the launcher. */
 .workspace-shell .workspace-header,
 .workspace-shell .sterling-header {

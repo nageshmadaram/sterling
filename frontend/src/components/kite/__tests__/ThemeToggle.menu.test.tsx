@@ -26,8 +26,10 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/Dark/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
- expect(screen.getByRole('menuitemradio',{name:/GPT/})).toHaveFocus();
- fireEvent.click(screen.getByRole('menuitemradio',{name:/GPT/}));
- expect(useAppearance.getState().settings.preset).toBe('gpt');
+ expect(screen.getByRole('menuitemradio',{name:/Light/})).toHaveFocus();
+ expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();
+ fireEvent.click(screen.getByRole('menuitemradio',{name:/Dark/}));
+ expect(useAppearance.getState().settings.preset).toBe('');
+ expect(useStore.getState().theme).toBe('dark');
  expect(trigger).toHaveFocus();
 });

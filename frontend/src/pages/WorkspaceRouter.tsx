@@ -1,7 +1,6 @@
 import {useLayoutEffect} from 'react';
 import {useAppearance, applyAppearance} from '../appearance/store';
 import {useTheme} from '../store/useStore';
-import '../styles/gpt.css';
 import '../styles/copilotPolish.css';
 import {MediaDeck} from './MediaDeck';
 import {StartupPending} from '../components/StartupCurtain';

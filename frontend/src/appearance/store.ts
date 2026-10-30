@@ -12,7 +12,10 @@ export function validateAppearance(raw: unknown): Appearance {
     if (!allowed.includes(r[key] as T)) throw new Error(`Invalid ${key}.`);
     return r[key] as T;
   };
-  const preset = one('preset', ['', ...THEME_PRESETS.map(p => p.id)], '');
+  // A previous build offered "gpt". Retire it without rejecting the entire
+  // saved preference package (fonts, motion, accents, corner settings, etc.).
+  // Unknown other preset IDs still fail validation.
+  const preset = r.preset === 'gpt' ? '' : one('preset', ['', ...THEME_PRESETS.map(p => p.id)], '');
   const accent = typeof r.accent === 'string' ? r.accent : '';
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('Accent must be a six-digit hex colour.');
   return { base: one('base', ['light', 'dark', 'grey'], 'light'), preset, accent, font: one('font', ['preset', ...Object.keys(FONTS)] as Array<FontId | 'preset'>, 'preset'),
@@ -40,13 +43,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius']) root.style.removeProperty(`--${name}`);
   root.dataset.workspace = workspace;
   const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
-  // GPT follows the base mode and is deliberately limited to KITE.
-  const selected = candidate?.id === 'gpt'
-    ? workspace === 'kite'
-      ? { ...candidate, dark: base !== 'light', ...(base === 'light' ? { bg: '#f9f9f9', surface: '#ffffff', text: '#202123', accent: '#2457a7' } : {}) }
-      : undefined
-    : candidate;
-  const p = selected && (selected.dark ? base !== 'light' : base === 'light') ? selected : undefined;
+  const p = candidate && (candidate.dark ? base !== 'light' : base === 'light') ? candidate : undefined;
   root.dataset.appearance = p?.id ?? 'default';
   root.dataset.appearanceMotion = settings.motion;
   root.dataset.appearanceBackground = settings.background;

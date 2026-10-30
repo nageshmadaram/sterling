@@ -16,7 +16,7 @@ export function AppearanceSettings() {
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
   const [preview, setPreview] = useState<ThemePreset | null>(null);
   useEffect(() => { if (preview) return () => previewTrigger.current?.focus(); }, [preview]);
-  const current = THEME_PRESETS.find(p => p.id === settings.preset && (p.id === 'gpt' || p.dark === (base !== 'light')));
+  const current = THEME_PRESETS.find(p => p.id === settings.preset && p.dark === (base !== 'light'));
   const choose = (p: ThemePreset) => { setTheme(p.dark ? 'dark' : 'light'); update({ preset: p.id, base: p.dark ? 'dark' : 'light', background: p.family === 'Nothing' ? 'dots' : p.family === 'Apple' ? 'glow' : 'plain' }); setPreview(null); setMessage(`${p.name} applied.`); };
   const shown = THEME_PRESETS.filter(p => (family === 'All' || p.family === family) && (!favoritesOnly || settings.favorites.includes(p.id)) && `${p.name} ${p.family}`.toLowerCase().includes(search.toLowerCase()));
   return <section className="appearance-settings" aria-label="Themes and appearance">
