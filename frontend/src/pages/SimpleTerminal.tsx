@@ -335,7 +335,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                     background: 'transparent', border: 0, cursor: 'pointer',
                     borderRadius: 0, boxSizing: 'border-box',
                     fontFamily: 'inherit', fontSize: 13, fontWeight: kiteNav === item.id ? 650 : 400,
-                    color: kiteNav === item.id ? 'var(--k-brand-fill)' : 'var(--k-text)',
+                    color: kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-text)',
+                    borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)' : '2px solid transparent',
                     padding: '0 9px', height: '100%',
                     transition: 'color .15s ease',
                   }}
@@ -348,7 +349,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
               <button type="button" aria-haspopup="menu" aria-expanded={toolsOpen}
                 onClick={() => setToolsOpen(open => !open)}
                 style={{ height: 30, border: '1px solid var(--t-border)', background: 'transparent',
-                  color: overflow.some(item => item.id === kiteNav) ? 'var(--k-brand-fill)' : 'var(--t-text)',
+                  color: overflow.some(item => item.id === kiteNav) ? 'var(--k-brand)' : 'var(--t-text)',
                   padding: '0 10px', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}>
                 Tools ▾
               </button>
@@ -363,7 +364,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                   style={{ display: 'block', width: '100%', padding: '9px 12px',
                     textAlign: 'left', border: 0, borderRadius: 5, cursor: 'pointer',
                     background: kiteNav === item.id ? 'var(--k-surface-2)' : 'transparent',
-                    color: kiteNav === item.id ? 'var(--k-brand-fill)' : 'var(--k-text)' }}>
+                    color: kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-text)' }}>
                   {item.label}
                 </button>)}
               </div>}
