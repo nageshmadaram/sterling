@@ -13,7 +13,7 @@ export type UserReleaseGuide={
 };
 
 const SECTION_RULES:[string,RegExp][]=[
-  ['UI & Navigation',/\b(?:ui|ux|theme|colour|color|contrast|layout|navigation|navbar|sidebar|header|footer|modal|dialog|window|overlay|drawer|popover|search|styling|responsive|button|tooltip|menu|panel|appearance)\b/i],
+  ['UI & Navigation',/\b(?:ui|ux|theme|colour|color|contrast|layout|navigation|navbar|sidebar|header|footer|modal|dialog|window|overlay|drawer|popover|search|styling|responsive|button|tooltip|menu|panel|appearance|changelog)\b/i],
   ['TV & Radio',/\b(?:tv|radio|media|iptv|epg|player|channel|station|stream|audio|video|queue|pip|miniplayer|playback)\b/i],
   ['Trading & Signals',/\b(?:kite|trading|order|signal|snapback|supertrend|gamma|ema|strategy|portfolio|backtest|broker|market|risk)\w*/i],
   ['Accounts & Access',/\b(?:auth|account|login|profile|permission|access|security|mfa|session|password)\w*/i],
@@ -55,7 +55,7 @@ const SECTION_HINT:Record<string,string>={
 };
 type Detail={before:string;after:string;verify:string;whatChanged:string};
 const RECORDED_GUIDES:{match:RegExp;detail:Detail}[]=[
-  {match:/\b(?:light.theme|light.mode)\b.*\b(?:tv|radio|media|search)\b|\btv\/?radio search fields\b/i,
+  {match:/(?:light.theme|light.mode).*search.*(?:tv|radio|media)|(?:tv|radio|media).*search.*(?:light.theme|light.mode)|tv\/?radio search fields/i,
    detail:{
      whatChanged:'TV and Radio search now follows the Light theme, including suggestions and the phone search screen.',
      before:'Search fields and suggestions could remain dark while Sterling was in Light mode.',
@@ -91,7 +91,8 @@ export function describeReleaseForUsers(note:ReleaseNote):UserReleaseGuide {
   const text=[note.title,note.summary,...note.changes].join(' ');
   const sections=SECTION_RULES.filter(([,pattern])=>pattern.test(text)).map(([label])=>label);
   if(!sections.length)sections.push(AREA_SECTION[note.area]||'Other changes');
-  const device=deviceFromRecord(text);
+  const device=/light.theme tv\/radio search fields|changelog.*(?:full.*timestamp|user.facing|plain.english|before.after)/i.test(note.title)
+    ? 'Mobile + desktop' : deviceFromRecord(text);
   const subject=plainSubject(note.title)||'Update details not recorded';
   const prefix=/^fix\b/i.test(note.title)?'Fixed':
     /^feat\b/i.test(note.title)?'Added':
