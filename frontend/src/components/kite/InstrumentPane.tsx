@@ -760,7 +760,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             then rebuild moments later once the GET resolved with a real zoom -
             visible as "loads at one zoom, snaps to another" a beat later. */}
         {(signalData || zoomResolved) && (
-          <ChartRenderBoundary resetKey={instrumentKey}>
+          <ChartRenderBoundary resetKey={instrumentKey} onError={() => setIsSwitching(false)}>
           <TradingViewKiteChart
             symbol={symbol}
             rawCandles={chartRawCandles}
