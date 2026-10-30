@@ -84,64 +84,43 @@ const SERVER_KIND: Record<string, string> = {
 };
 
 
-// Console styles and the indeterminate progress animation are scoped to the dock.
+// Terminal surface: logs own the available height; all operator controls live in one footer.
 const KT_CSS = `
-@keyframes kt-indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
-@keyframes kt-spinner { to { transform: rotate(360deg); } }
-.kt-spin-glyph { display:inline-block; animation:kt-spinner .9s linear infinite; }
-.kt-console { display:flex; flex-direction:column; min-height:0; min-width:0; height:100%; background:var(--k-bg); color:var(--k-ink-1); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px; }
-.kt-console-toolbar { display:flex; align-items:center; gap:10px; min-height:32px; padding:0 11px; background:var(--k-surface); border-bottom:1px solid var(--k-border); flex-shrink:0; }
-.kt-console-action { color:var(--k-ink-3); background:transparent; border:0; border-radius:3px; padding:5px 6px; font:600 11px/1.15 system-ui,sans-serif; cursor:pointer; white-space:nowrap; }
+.kt-console { display:flex; flex-direction:column; min-height:0; min-width:0; height:100%; container-type:inline-size; background:var(--k-bg); color:var(--k-ink-1); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11px; }
+.kt-console-action { color:var(--k-ink-3); background:transparent; border:0; border-radius:4px; padding:6px 8px; font:600 11px/1.2 system-ui,sans-serif; cursor:pointer; }
 .kt-console-action:hover { background:var(--k-surface-2); color:var(--k-ink-1); }
-.kt-console-action:focus-visible,.kt-console-filter:focus-visible { outline:2px solid var(--k-brand); outline-offset:1px; }
 .kt-console-list { min-height:0; flex:1 1 auto; overflow:auto; container-type:inline-size; scrollbar-gutter:stable; }
 .kt-console-row { display:grid; grid-template-columns:94px 69px 59px 100px minmax(0,1fr); align-items:start; gap:9px; min-height:31px; padding:5px 9px; border-bottom:1px solid var(--k-border); color:var(--k-ink-2); line-height:1.6; }
 .kt-console-row:hover { background:var(--k-surface-2); }
-.kt-console-row[data-level="WARN"] { background:color-mix(in srgb, var(--k-warning,#d09a36) 6%, var(--k-bg)); }
-.kt-console-row[data-level="ERROR"] { background:color-mix(in srgb, var(--k-red,#d84545) 7%, var(--k-bg)); }
+.kt-console-row[data-level='WARN'] { background:color-mix(in srgb, var(--k-warning,#d09a36) 6%, var(--k-bg)); }
+.kt-console-row[data-level='ERROR'] { background:color-mix(in srgb, var(--k-red,#d84545) 7%, var(--k-bg)); }
 .kt-console-time { color:var(--k-ink-5); font-size:10px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .kt-console-tag { display:inline-block; width:max-content; max-width:100%; border-radius:3px; padding:1px 5px; font:600 10px/1.45 system-ui,sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:var(--k-surface-2); color:var(--k-ink-3); }
 .kt-console-tag--source { background:color-mix(in srgb, var(--k-blue,#4779d3) 12%, var(--k-bg)); color:var(--k-blue,#4779d3); }
-.kt-console-tag--level[data-level="WARN"] { background:color-mix(in srgb, var(--k-warning,#d09a36) 15%, var(--k-bg)); color:var(--k-ink-1); }
-.kt-console-tag--level[data-level="ERROR"] { background:color-mix(in srgb, var(--k-red,#d84545) 14%, var(--k-bg)); color:var(--k-red,#d84545); }
+.kt-console-tag--level[data-level='WARN'] { background:color-mix(in srgb, var(--k-warning,#d09a36) 15%, var(--k-bg)); color:var(--k-ink-1); }
+.kt-console-tag--level[data-level='ERROR'] { background:color-mix(in srgb, var(--k-red,#d84545) 14%, var(--k-bg)); color:var(--k-red,#d84545); }
 .kt-console-message { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; color:var(--k-ink-1); }
-.kt-console-filters { display:flex; align-items:center; flex-wrap:wrap; column-gap:10px; row-gap:3px; min-height:30px; padding:3px 8px; flex-shrink:0; background:var(--k-surface); border-top:1px solid var(--k-border); font:11px/1.4 system-ui,sans-serif; }
-.kt-console-filtergroup { display:flex; align-items:center; gap:3px; min-width:0; }
-.kt-console-filterlabel { font-weight:600; font-size:10px; color:var(--k-ink-4); margin-right:2px; }
-.kt-console-filter { padding:3px 6px; border:1px solid transparent; border-radius:3px; background:transparent; color:var(--k-ink-4); cursor:pointer; font:500 10px/1.2 system-ui,sans-serif; white-space:nowrap; }
-.kt-console-filter[aria-pressed="true"] { color:var(--k-ink-1); background:var(--k-bg); border-color:var(--k-border-strong-3); font-weight:700; }
-.kt-console-filter:hover { color:var(--k-ink-1); }
-.kt-console-advanced { display:flex; gap:7px; align-items:center; flex-wrap:wrap; flex-shrink:0; padding:6px 9px; border-bottom:1px solid var(--k-border); color:var(--k-ink-3); font:11px/1.4 system-ui,sans-serif; background:var(--k-surface); }
-.kt-console-advanced select,.kt-console-advanced button { background:var(--k-bg); color:var(--k-ink-1); border:1px solid var(--k-border-strong-3); border-radius:4px; padding:3px 7px; font:inherit; }
-@container (max-width:700px) { .kt-console-row { grid-template-columns:90px 62px 52px minmax(0,1fr); gap:6px; } .kt-console-category { display:none; } }
-@container (max-width:420px) { .kt-console-row { grid-template-columns:75px 52px minmax(0,1fr); gap:5px; padding:5px 7px; } .kt-console-time { font-size:9px; } .kt-console-tag--level { display:none; } }
-@media (prefers-reduced-motion:reduce) { .kt-spin-glyph { animation:none; } }
+.kt-console-footer { display:flex; align-items:center; gap:9px; flex-shrink:0; min-width:0; padding:7px 10px; background:var(--k-surface); border-top:1px solid var(--k-border); font:11px/1.3 system-ui,sans-serif; }
+.kt-console-footer-summary { display:flex; align-items:center; flex:1 1 130px; min-width:0; gap:6px; white-space:nowrap; color:var(--k-ink-3); }
+.kt-console-status-label { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.kt-console-count { color:var(--k-ink-5); font-variant-numeric:tabular-nums; flex-shrink:0; }
+.kt-console-footer-actions { display:flex; align-items:center; gap:6px; flex-shrink:0; min-width:0; margin-left:auto; }
+.kt-console-select,.kt-console-button { background:var(--k-bg); color:var(--k-ink-2); border:1px solid var(--k-border-strong-3, var(--k-border)); border-radius:5px; min-height:28px; font:500 11px/1.2 system-ui,sans-serif; }
+.kt-console-select { max-width:123px; min-width:0; padding:4px 6px; cursor:pointer; }
+.kt-console-button { padding:5px 9px; white-space:nowrap; cursor:pointer; }
+.kt-console-button:hover,.kt-console-select:hover { background:var(--k-surface-2); color:var(--k-ink-1); }
+.kt-console-button[aria-pressed='true'] { background:color-mix(in srgb, var(--k-blue,#4779d3) 11%, var(--k-bg)); border-color:var(--k-blue,#4779d3); color:var(--k-ink-1); }
+.kt-console-button:disabled { opacity:.45; cursor:default; }
+.kt-console-action:focus-visible,.kt-console-button:focus-visible,.kt-console-select:focus-visible { outline:2px solid var(--k-brand); outline-offset:2px; }
+@container (max-width:700px) { .kt-console-row { grid-template-columns:90px 62px 52px minmax(0,1fr); gap:6px; } .kt-console-category { display:none; } .kt-console-footer { flex-wrap:wrap; gap:5px; padding:6px 8px; } .kt-console-footer-summary { flex:1 1 100%; } .kt-console-footer-actions { width:100%; margin-left:0; justify-content:space-between; flex-wrap:wrap; } }
+@container (max-width:420px) { .kt-console-row { grid-template-columns:75px 52px minmax(0,1fr); gap:5px; padding:5px 7px; } .kt-console-time { font-size:9px; } .kt-console-tag--level { display:none; } .kt-console-select { max-width:105px; padding:4px; } .kt-console-button { padding:5px 6px; } }
 `;
 
 function hhmmss(ms: number): string {
   return fmtTimeIST(ms);
 }
 
-function fmtCountdown(nextMs: number): string {
-  if (!nextMs) return '—';
-  const s = Math.max(0, Math.round((nextMs - Date.now()) / 1000));
-  if (s <= 0) return 'due now';
-  return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
-}
-
-// Pull an "x / y" fraction out of the scanning label (e.g. "Scanning 12/50…")
-// for a determinate progress bar. Returns null when no fraction is present.
-function parseProgress(label?: string): { done: number; total: number; pct: number } | null {
-  if (!label) return null;
-  const m = label.match(/(\d+)\s*\/\s*(\d+)/);
-  if (!m) return null;
-  const done = Number(m[1]);
-  const total = Number(m[2]);
-  if (!total || total < done) return null;
-  return { done, total, pct: Math.min(100, Math.round((done / total) * 100)) };
-}
-
-// A compact console row, modeled on the reference screenshot. All labels
+// A compact console row,// A compact console row, modeled on the reference screenshot. All labels
 // derive from real backend/engine diagnostic kinds, never synthetic events.
 export function terminalEventPresentation(ev: ActivityEvent) {
   const meta = KIND_META[ev.kind] ?? { level: 'INFO' as Level, emoji: '', label: ev.kind.toUpperCase() };
@@ -181,29 +160,7 @@ function Line({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
   );
 }
 
-// ── Progress bar ─────────────────────────────────────────────────────────────
-function ProgressBar({ label, t }: { label?: string; t: typeof THEME.dark }) {
-  const prog = parseProgress(label);
-  return (
-    <div style={{ position: 'relative', height: 3, background: t.border, overflow: 'hidden', flexShrink: 0 }}>
-      {prog ? (
-        <div style={{
-          height: '100%', width: `${prog.pct}%`, background: k.green,
-          boxShadow: `0 0 6px ${k.green}`, transition: 'width .35s ease',
-        }} />
-      ) : (
-        // Indeterminate: a travelling stripe.
-        <div style={{
-          position: 'absolute', top: 0, left: 0, height: '100%', width: '35%',
-          background: `linear-gradient(90deg, transparent, ${k.green}, transparent)`,
-          animation: 'kt-indet 1.1s linear infinite',
-        }} />
-      )}
-    </div>
-  );
-}
-
-// Retain the terminal's legacy window controls for Mac Stage mode. The standard
+// Retain the terminal's legacy window controls// Retain the terminal's legacy window controls for Mac Stage mode. The standard
 // docked workspace hides this header via `.kite-terminal-window-header` because
 // its shared pane chrome owns minimize/maximize/fullscreen there.
 export const TERMINAL_MODE_KEY = 'kite_terminal_mode';
@@ -227,8 +184,6 @@ export function EngineTerminal() {
       message: 'Backend logs unavailable: ' + redactDiagnostic(String(serverLogError)) } : null);
   }, [serverLogError]);
   const [logSource,setLogSource]=useSavedSelection<string>('terminal.source','engine');
-  const [typeFilter,setTypeFilter]=useState<'all' | 'WARN' | 'ERROR'>('all');
-  const [showLogViews,setShowLogViews]=useState(false);
   const [logLevel,setLogLevel]=useSavedSelection<string>('terminal.severity','all');
   const scrollRef = useRef<HTMLDivElement>(null);
   const appTheme = useTheme();
@@ -280,7 +235,6 @@ export function EngineTerminal() {
   const events = [...(data?.events ?? []), ...diagnosticEvents]
     .filter(ev => (showServerLogs || sourceOf(ev) === 'engine') && (logSource === 'all' || sourceOf(ev) === logSource))
     .filter(ev => logLevel === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === logLevel)
-    .filter(ev => typeFilter === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === typeFilter)
     .filter(ev => ev.ts_ms > clearedBefore)
     .sort((a, b) => a.ts_ms - b.ts_ms);
   const olderLogCount = Math.max(0, events.length - visibleLogLimit);
@@ -313,6 +267,7 @@ export function EngineTerminal() {
     setLogSource(source);
     setLogLevel('all');
   };
+
   return (
     <div className="kt-console" data-testid="sterling-terminal-console"
       style={{ height: mode === 'minimized' ? 'auto' : '100%', fontFamily: MONO }}>
@@ -320,107 +275,67 @@ export function EngineTerminal() {
       {mode === 'minimized' ? (
         <button type="button" className="kt-console-action" title="Expand terminal"
           style={{ minHeight: 30, textAlign: 'left' }} onClick={() => setMode('normal')}>
-          <span style={{ color: dot }}>●</span> Terminal · {events.length} entries · Expand
+          <span style={{ color: dot }} aria-hidden="true">●</span> Terminal · {events.length} entries · Expand
         </button>
       ) : (
         <>
-          <div className="kt-console-toolbar" aria-label="Terminal event actions">
-            <button type="button" className="kt-console-action" onClick={clearLog}
-              title="Hide displayed entries; does not delete server or trade records"
-              disabled={events.length === 0} style={{ opacity: events.length ? 1 : .55 }}>
-              Dismiss all
-            </button>
-            <span style={{ height: 14, borderLeft: '1px solid var(--k-border)' }} aria-hidden="true" />
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', color: t.dim, fontSize: 10 }}>
-              <span aria-hidden="true" style={{ color: dot }}>●</span>
-              {scanning ? data?.scanning_label || 'Scanning…' : data?.auto_scan ? 'Auto scan' : 'Idle'}
-              {!scanning && data?.last_scan_ms ? ' · Last ' + hhmmss(data.last_scan_ms) : ''}
-              {!scanning && data?.auto_scan && data?.next_scan_ms ? ' · Next ' + fmtCountdown(data.next_scan_ms) : ''}
-            </span>
-            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', flexShrink: 0, gap: 8 }}>
-              <span title="Visible entries" style={{ color: t.dim, fontVariantNumeric: 'tabular-nums' }} aria-label={events.length + ' visible terminal events'}>
-                <span aria-hidden="true" style={{ color: k.blue }}>ⓘ</span> {events.length}
-              </span>
-              <button type="button" className="kt-console-action" onClick={() => setMode('minimized')}
-                title="Minimize terminal" aria-label="Minimize terminal">⌄</button>
-            </div>
-          </div>
-          {scanning && <ProgressBar label={data?.scanning_label} t={t} />}
-          {showLogViews && (
-            <div className="kt-console-advanced" role="group" aria-label="Terminal log views">
-              {([['engine','Engine activity'],['backend','Backend logs'],['frontend','Frontend logs'],
-                ['network','Network logs'],['all','All logs']] as const).map(([source,label]) => (
-                <button key={source} type="button" aria-pressed={logSource === source}
-                  onClick={() => selectSource(source)}>{label}</button>
-              ))}
-            </div>
-          )}
-          {showServerLogs && (
-            <div className="kt-console-advanced" role="group" aria-label="Diagnostics controls">
-              <strong>Diagnostics</strong>
-              <select aria-label="Log source" value={logSource} onChange={e => setLogSource(e.target.value)}>
-                <option value="all">All sources</option><option value="engine">System</option>
-                <option value="frontend">App</option><option value="backend">Backend</option>
-                <option value="network">Network</option>
-              </select>
-              <select aria-label="Log severity" value={logLevel} onChange={e => { setLogLevel(e.target.value); setTypeFilter('all'); }}>
-                {['all','DEBUG','INFO','SUCCESS','WARN','ERROR'].map(level => <option key={level} value={level}>
-                  {level === 'all' ? 'All levels' : level}
-                </option>)}
-              </select>
-              <button type="button" onClick={exportLogs}>Download capture</button>
-              <span style={{ color: t.dim }}>Read-only · bounded capture</span>
-            </div>
-          )}
           <div ref={scrollRef} className="kt-console-list" role="log"
             aria-label="Sterling terminal events" aria-live="off" onScroll={e => {
               const el = e.currentTarget;
               followTail.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
             }}>
-            {olderLogCount > 0 && (
-              <button type="button" className="kt-console-action" onClick={() => {
-                followTail.current = false;
-                setVisibleLogLimit(n => n + 120);
-              }}>Show older logs ({olderLogCount} available)</button>
-            )}
             {events.length === 0
               ? <div style={{ padding: 12, color: t.dim }}>{showServerLogs ? 'No diagnostics match these filters.' : 'Waiting for background scan…'}</div>
               : displayedEvents.map((ev, i) => <Line key={ev.ts_ms + ':' + i} ev={ev} t={t} />)}
           </div>
-          <div className="kt-console-filters" aria-label="Terminal filters">
-            <div className="kt-console-filtergroup" role="group" aria-label="Filter event type">
-              <span className="kt-console-filterlabel">Types:</span>
-              {([['all','Log'],['WARN','Warnings'],['ERROR','Errors']] as const).map(([value,label]) => (
-                <button key={value} type="button" className="kt-console-filter" aria-pressed={typeFilter === value}
-                  onClick={() => { setTypeFilter(value); setLogLevel('all'); }}>{label}</button>
-              ))}
+          <footer className="kt-console-footer" aria-label="Terminal controls">
+            <div className="kt-console-footer-summary" title={scanning ? data?.scanning_label || 'Scanning' : data?.auto_scan ? 'Automatic scan enabled' : 'Scanner idle'}>
+              <span aria-hidden="true" style={{ color: dot }}>●</span>
+              <span className="kt-console-status-label">
+                {scanning ? data?.scanning_label || 'Scanning…' : data?.auto_scan ? 'Auto scan' : 'Idle'}
+              </span>
+              <span className="kt-console-count" aria-label={events.length + ' matching terminal entries'}>{events.length} entries</span>
             </div>
-            <span style={{ height: 13, borderLeft: '1px solid var(--k-border)' }} aria-hidden="true" />
-            <div className="kt-console-filtergroup" role="group" aria-label="Filter event source">
-              <span className="kt-console-filterlabel">Sources:</span>
-              {([['engine','System'],['frontend','App'],['backend','Backend'],
-                ['network','Network'],['all','All']] as const).map(([source,label]) => (
-                <button key={source} type="button" className="kt-console-filter"
-                  aria-pressed={logSource === source}
-                  onClick={() => selectSource(source)}>{label}</button>
-              ))}
-            </div>
-            <div style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center' }}>
-              <button type="button" className="kt-console-filter" aria-label="Terminal log views"
-                title="Engine, backend, frontend and network log views" aria-expanded={showLogViews}
-                onClick={() => setShowLogViews(v => !v)}>Views</button>
-              <button type="button" className="kt-console-filter" aria-label="Toggle diagnostics"
-                title={showServerLogs ? 'Stop diagnostic capture' : 'Capture backend, app and network logs'}
+            <div className="kt-console-footer-actions">
+              <select className="kt-console-select" aria-label="Log source" title="Select log source"
+                value={logSource} onChange={e => selectSource(e.target.value)}>
+                <option value="engine">System</option>
+                <option value="frontend">App</option>
+                <option value="backend">Backend</option>
+                <option value="network">Network</option>
+                <option value="all">All sources</option>
+              </select>
+              <select className="kt-console-select" aria-label="Log severity" title="Select log severity"
+                value={logLevel} onChange={e => setLogLevel(e.target.value)}>
+                <option value="all">All levels</option>
+                <option value="DEBUG">Debug</option>
+                <option value="INFO">Log</option>
+                <option value="SUCCESS">Success</option>
+                <option value="WARN">Warnings</option>
+                <option value="ERROR">Errors</option>
+              </select>
+              <button type="button" className="kt-console-button" aria-label="Toggle diagnostics capture"
+                title={showServerLogs ? 'Disable backend, app and network diagnostics' : 'Enable backend, app and network diagnostics'}
                 aria-pressed={showServerLogs} onClick={() => {
                   if (!showServerLogs) setCaptureStart(Date.now());
-                  setShowServerLogs(v => !v);
+                  setShowServerLogs(value => !value);
                   setLogSource(showServerLogs ? 'engine' : 'all');
                   setLogLevel('all');
                 }}>{showServerLogs ? 'Capture on' : 'Capture'}</button>
-              <button type="button" className="kt-console-filter" title="Clear terminal" onClick={clearLog}
-                disabled={events.length === 0}>Clear</button>
+              <button type="button" className="kt-console-button" aria-label="Download diagnostics capture"
+                title="Export a bounded, redacted JSON diagnostic report" onClick={exportLogs}>Export</button>
+              <button type="button" className="kt-console-button" aria-label="Clear terminal display"
+                title="Hide displayed entries; does not delete server or trade records"
+                onClick={clearLog} disabled={events.length === 0}>Clear</button>
+              {olderLogCount > 0 && (
+                <button type="button" className="kt-console-button" aria-label="Show older terminal entries"
+                  title={olderLogCount + ' older entries are available'} onClick={() => {
+                    followTail.current = false;
+                    setVisibleLogLimit(n => n + 120);
+                  }}>Older</button>
+              )}
             </div>
-          </div>
+          </footer>
         </>
       )}
     </div>
