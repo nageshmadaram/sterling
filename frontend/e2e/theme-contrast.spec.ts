@@ -60,6 +60,25 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         await expect(page.locator('html')).toHaveAttribute('data-theme',mode === 'europe' ? 'light' : mode,{timeout:30000});
         await expect(page.locator('html')).toHaveAttribute('data-appearance',mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
         await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
+        // Computed style, not merely a saved preference: Europe must be active
+        // only on the actual KITE page and absent on media/admin/home routes.
+        const euroPresentation = await page.evaluate(() => {
+          const style = getComputedStyle(document.documentElement);
+          return {
+            optionSelected: style.getPropertyValue('--kite-europe-option-selected').trim(),
+            shadow: style.getPropertyValue('--kite-europe-shadow-lg').trim(),
+            ordersStatus: style.getPropertyValue('--kite-europe-danger-bg').trim(),
+          };
+        });
+        if (mode === 'europe' && route === '/kite') {
+          expect(euroPresentation.optionSelected).toBeTruthy();
+          expect(euroPresentation.shadow).toBeTruthy();
+          expect(euroPresentation.ordersStatus).toBeTruthy();
+        } else {
+          expect(euroPresentation, 'No Europe style leakage outside selected KITE appearance').toEqual({
+            optionSelected: '', shadow: '', ordersStatus: '',
+          });
+        }
         await expect(page.getByRole('heading',{name:'Access could not be verified'})).toHaveCount(0);
         // Prevent screenshotting the initial loading curtain instead of the app.
         if (route === '/') await expect(page.locator('main.workspace-launcher')).toBeVisible({timeout:30000});
