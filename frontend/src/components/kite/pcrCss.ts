@@ -190,7 +190,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:16px;clear:both}
 .kite-pcr .kp-read h2{margin:6px 0 4px;font-size:15px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
 .kite-pcr .kp-read .kp-sub{margin:0}
-.kite-pcr .kp-read-play{margin-top:10px;padding:8px 10px;background:var(--k-surface-hover);border:1px solid var(--k-border)}
+.kite-pcr .kp-read-play{margin-top:10px;padding:2px 0;background:transparent;border:0;border-radius:0;box-shadow:none}
 .kite-pcr .kp-read-play .kp-play-tag{display:block;font-size:11px;font-weight:600;margin-bottom:2px}
 .kite-pcr .kp-conv{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:12px}
 .kite-pcr .kp-conv .lab{font-size:11px;color:var(--k-dim)}
