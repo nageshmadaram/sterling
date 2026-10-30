@@ -156,7 +156,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-prefs.kp-data-info{width:min(320px,calc(100vw - 32px));border-radius:8px}
 .kite-pcr .kp-data-info-body{padding:12px;display:flex;flex-direction:column;gap:10px}
 .kite-pcr .kp-info-button{color:var(--k-dim)}
-.kite-pcr .kp-info-button[aria-expanded="true"]{color:var(--k-brand)}
+.kite-pcr .kp-info-button[aria-expanded="true"]{color: var(--k-brand-fill)}
 .kite-pcr .kp-tools{position:relative;display:flex;align-items:center;gap:6px}
 .kite-pcr .kp-gear{border:0;background:var(--k-surface);color:var(--k-dim);width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;border-radius:0}
 .kite-pcr .kp-gear:hover{color:var(--k-text);border-color:var(--k-text)}
