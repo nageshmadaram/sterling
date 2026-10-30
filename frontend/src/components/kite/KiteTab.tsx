@@ -1,4 +1,3 @@
-import {StartupPending} from '../StartupCurtain';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -30,6 +29,7 @@ import {
   WatchlistStartupBoundary,
 } from './KiteStartupSurfaces';
 import { KiteInteractionMotion } from './KiteInteractionMotion';
+import { KitePaneErrorBoundary } from './KitePaneErrorBoundary';
 import { k } from '../../styles/kiteUI';
 import { type SignalChartData } from '../../types/kiteEngine';
 import { hasUnsavedDraft } from './config/unsavedDraftGuard';
@@ -106,7 +106,7 @@ function MorePane({ activeTab, onTabChange }: { activeTab: MoreTab; onTabChange:
         })}
       </div>
       <div style={{ flex: 1, overflow: 'auto' }}>
-        <Suspense fallback={<StartupPending/>}>
+        <Suspense fallback={<div role="status" className="kite-section-loading">Loading section…</div>}>
           {activeTab === 'bids' && <BidsPane />}
           {activeTab === 'funds' && <FundsPane />}
           {activeTab === 'mf' && <MutualFundsPane />}
@@ -285,7 +285,9 @@ export function KiteTab() {
               <KiteTicker onOpenChart={(symbol) => handleOpenInstrument(symbol, 'chart')} />
             </TickerStartupBoundary></div>
           ) : null}
-          content={<Suspense fallback={<StartupPending/>}>{content}</Suspense>}
+          content={<KitePaneErrorBoundary resetKey={`${nav}|${moreTab}|${instrumentView?.symbol ?? ''}|${setupView?.token ?? ''}|${detailView?.token ?? ''}|${boardDetail?.id ?? ''}`}>
+            <Suspense fallback={<div role="status" className="kite-section-loading">Loading section…</div>}>{content}</Suspense>
+          </KitePaneErrorBoundary>}
           onBasketClick={() => setBasketOpen(true)}
           basketCount={basketCount}
         />
@@ -293,7 +295,7 @@ export function KiteTab() {
         <PendingGttProtectionWatcher />
         <KiteSessionGuard onOpenAccountSettings={() => openSettingsSection('account')} />
         <KiteAuthOverlay />
-        <Suspense fallback={<StartupPending/>}>
+        <Suspense fallback={<div role="status" className="kite-section-loading">Loading section…</div>}>
         {isOpen && options && <OrderWindow options={options} onClose={closeOrderWindow} />}
         {basketOpen && <BasketPane onClose={() => setBasketOpen(false)} />}
         </Suspense>

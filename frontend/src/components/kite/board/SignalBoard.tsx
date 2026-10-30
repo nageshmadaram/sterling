@@ -24,7 +24,7 @@ import type { BoardDayMove, BoardOrigin, BoardSignal, BoardStatus, EngineId } fr
 import { MODE_LABEL } from './boardTypes';
 import { StatCard, StatCardGrid } from './StatCard';
 import {
-  DAY_HEAD_METRICS, EDGE_METRICS, HEAD_METRICS, LEG_BG, LEG_INDENT, PARENT_METRICS, ROW_METRICS,
+  DAY_HEAD_METRICS, EDGE_METRICS, HEAD_METRICS, LEG_INDENT, PARENT_METRICS, ROW_METRICS,
   SIGNAL_LEFT_COLUMNS, SIGNAL_RIGHT_COLUMNS, instrumentFlex,
 } from './signalRowSpec';
 import { DraggableColHeader, makeHscrollSync } from './tableMechanics';
@@ -774,8 +774,14 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
       tabIndex={0}
       aria-expanded={expanded}
       aria-label={`${signal.underlying} ${signal.direction}, ${legCount} contract${legCount === 1 ? '' : 's'}, ${STATUS_LABEL[signal.status]}`}
-      onClick={onToggle}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
+      onClick={(e) => {
+        // A click on a nested trade, chart or detail control must not expand
+        // its parent row. Preserve row click/keyboard toggling elsewhere.
+        if (e.target !== e.currentTarget &&
+            (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea')) return;
+        onToggle();
+      }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
       className="sb-row sb-parent"
       style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
@@ -952,7 +958,7 @@ function EmaEvidenceStrip({ signal }: { signal: BoardSignal }) {
 }
 
 function Row({
-  signal, columns, open, onToggle, renderDetail, onOpenDetail, striped,
+  signal, columns, open, onToggle, renderDetail, onOpenDetail,
   depth = 0, legCount, marks, nowMs, rowScroll = false, renderRowActions,
   renderTrade, renderChart,
 }: {
@@ -997,8 +1003,14 @@ function Row({
             ? `${signal.underlying} ${signal.direction}, ${legCount} contract${legCount === 1 ? '' : 's'}, ${STATUS_LABEL[signal.status]}`
             : `${signal.underlying} ${signal.instrument.optionType ?? ''} ${STATUS_LABEL[signal.status]}`
         }
-        onClick={onToggle}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
+        onClick={(e) => {
+        // A click on a nested trade, chart or detail control must not expand
+        // its parent row. Preserve row click/keyboard toggling elsewhere.
+        if (e.target !== e.currentTarget &&
+            (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea')) return;
+        onToggle();
+      }}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
         className={`sb-row${isLeg ? ' sb-leg' : ''}${rowScroll ? ' sb-row-scroll' : ''}`}
         onScroll={rowScroll ? SB_HSCROLL : undefined}
         style={{
@@ -1012,16 +1024,14 @@ function Row({
           minHeight: ROW_METRICS.legHeight,
           cursor: 'pointer',
           outlineOffset: -2,
-          borderBottom: `1px solid ${signal.instrument.kind === 'option' ? 'transparent' : k.border}`,
+          borderBottom: `1px solid ${k.border}`,
           // The left accent marks the OPEN row only. It used to carry the
           // direction on every row, which put a saturated band down the whole
           // board and left nothing to mark the row you had actually opened —
           // direction is already stated by the pill beside the symbol.
           borderLeftWidth: 3, borderLeftStyle: 'solid', borderLeftColor: open ? k.blue : 'transparent',
-          // Alternating shade separates rows the way the old Adaptive Edge
-          // table did, without a coloured edge on each one. Legs share one
-          // shade so a group reads as a block rather than a stripe pattern.
-          background: open ? k.surfaceHover : signal.instrument.kind === 'option' ? LEG_BG : striped ? LEG_BG : k.bg,
+          // Neutral KITE rows: no zebra fills, Europe tint or option-leg shade.
+          background: k.bg,
           fontWeight: isParent ? 600 : 400,
           // A closed row is a record, not a live position: dimmed and labelled
           // "Closed" in its Exit rule cell. No strike-through; users read it as an error.
@@ -1464,7 +1474,8 @@ export function SignalBoard({
                         minHeight: ROW_METRICS.legHeight,
                         padding: `0 16px 0 ${16 + INDENT}px`,
                         borderLeft: '3px solid transparent',
-                        background: LEG_BG,
+                        background: k.bg,
+                        borderBottom: `1px solid ${k.border}`,
                         fontSize: ROW_METRICS.cellFontSize, color: k.dim,
                       }}
                     >

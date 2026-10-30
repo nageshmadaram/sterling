@@ -117,13 +117,36 @@ describe('how much colour a row spends', () => {
     expect((opened.container.querySelector('.sb-row') as HTMLElement).style.borderLeftColor).toContain('--k-blue');
   });
 
-  it('uses the same option-row shade as SuperTrend legs', () => {
+  it('uses the original neutral KITE background for all signal rows', () => {
     const { container } = show([sig({ id: 'a' }), sig({ id: 'b' })]);
-    const [first, second] = [...container.querySelectorAll('.sb-row')] as HTMLElement[];
-    expect(first.style.background).toBe(second.style.background);
-    expect(first.style.background).not.toBe('');
+    const rows = [...container.querySelectorAll('.sb-row')] as HTMLElement[];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.style.background).toBe('var(--k-bg)');
+      expect(row.style.borderBottom).not.toContain('transparent');
+    }
+    const expanded = show([sig({ id: 'c' })], { openId: 'c' });
+    const selected = expanded.container.querySelector('.sb-row') as HTMLElement;
+    expect(selected.style.background).toBe('var(--k-bg)');
   });
 
+
+
+  it('does not toggle a signal when the user clicks a nested chart control', () => {
+    const toggle = vi.fn();
+    const openChart = vi.fn();
+    const { container } = show([sig()], {
+      onToggle: toggle,
+      renderChart: () => <button type="button" onClick={openChart}>Open chart</button>,
+    });
+    const chart = screen.getByRole('button', { name: 'Open chart' });
+    fireEvent.click(chart);
+    fireEvent.keyDown(chart, { key: 'Enter' });
+    expect(openChart).toHaveBeenCalledTimes(1);
+    expect(toggle).not.toHaveBeenCalled();
+    fireEvent.click(container.querySelector('.sb-row')!);
+    expect(toggle).toHaveBeenCalledWith('a');
+  });
   it('badges a status only when it is an exception', () => {
     // Running / watching / ended are the normal state of a board. If every row
     // carries a badge the badge stops meaning anything.

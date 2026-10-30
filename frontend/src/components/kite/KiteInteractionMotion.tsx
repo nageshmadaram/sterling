@@ -1,16 +1,6 @@
 import React from 'react';
 import { useKiteSettings } from '../../store/useKiteSettings';
 
-const ROW_SELECTOR = [
-  '[data-motion-row]',
-  '.mw-item',
-  '.st-parent-row',
-  '.st-leg-row',
-  '.kv-rows > *',
-  'tbody > tr',
-  '[role="row"]',
-].join(',');
-
 const MOTION_CSS = `
 .kite-motion-enabled {
   --km-fast: 90ms;
@@ -95,10 +85,14 @@ const MOTION_CSS = `
     box-shadow: inset 2px 0 0 var(--km-accent);
   }
 
+  /* Signal tables are neutral even under custom motion styles. */
   .kite-motion-enabled .st-parent-header:hover,
   .kite-motion-enabled .st-group-header:hover,
   .kite-motion-enabled .st-parent-row:hover,
-  .kite-motion-enabled .st-leg-row:hover,
+  .kite-motion-enabled .st-leg-row:hover {
+    background-color: var(--k-bg) !important;
+    box-shadow: inset 0 0 0 1px var(--k-border);
+  }
   .kite-motion-enabled .kv-rows > *:hover {
     background-color: var(--km-list-surface) !important;
     box-shadow: inset 2px 0 0 var(--km-accent);
@@ -194,14 +188,6 @@ function normalizeStyle(style: string) {
   return style;
 }
 
-function matchingRows(node: Node): HTMLElement[] {
-  if (!(node instanceof HTMLElement)) return [];
-  const rows: HTMLElement[] = [];
-  if (node.matches(ROW_SELECTOR)) rows.push(node);
-  node.querySelectorAll<HTMLElement>(ROW_SELECTOR).forEach((row) => rows.push(row));
-  return rows;
-}
-
 export function KiteInteractionMotion({ children }: { children: React.ReactNode }) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const style = useKiteSettings((state) => state.loaderStyle);
@@ -215,25 +201,11 @@ export function KiteInteractionMotion({ children }: { children: React.ReactNode 
     document.body.classList.add('kite-motion-enabled');
     document.body.dataset.motionStyle = normalizeStyle(style);
 
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const observer = new MutationObserver((records) => {
-      if (reduced) return;
-      for (const record of records) {
-        if (record.type !== 'childList') continue;
-        for (const node of Array.from(record.addedNodes)) {
-          for (const row of matchingRows(node)) {
-            row.classList.remove('km-row-enter');
-            void row.offsetWidth;
-            row.classList.add('km-row-enter');
-            window.setTimeout(() => row.classList.remove('km-row-enter'), 260);
-          }
-        }
-      }
-    });
-
-    observer.observe(root, { childList: true, subtree: true });
+    // Never observe and synchronously reflow new signal/table rows. The old
+    // MutationObserver read offsetWidth for EVERY inserted row, producing
+    // O(rows) forced layouts during a market snapshot and on row expansion.
+    // CSS alone handles lightweight pointer and focus feedback.
     return () => {
-      observer.disconnect();
       document.body.classList.remove('kite-motion-enabled');
       delete document.body.dataset.motionStyle;
     };
