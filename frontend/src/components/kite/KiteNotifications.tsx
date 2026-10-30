@@ -7,8 +7,8 @@ import { useKiteNotifications, notifyOrder, type KiteNotif, type NotifKind } fro
 // Kite's own colour language: cancelled=blue, complete=green, rejected=red,
 // open/pending=amber, placed=blue.
 const COLOR: Record<NotifKind, string> = {
-  placed: 'var(--k-blue-kite)', open: 'var(--k-amber)', complete: 'var(--k-green)',
-  cancelled: 'var(--k-blue-kite)', rejected: 'var(--k-red-strong)', error: 'var(--k-red-strong)', info: 'var(--k-blue-kite)',
+  placed: 'var(--k-blue-kite-fill)', open: 'var(--k-amber)', complete: 'var(--k-green)',
+  cancelled: 'var(--k-blue-kite-fill)', rejected: 'var(--k-red-strong)', error: 'var(--k-red-strong)', info: 'var(--k-blue-kite-fill)',
 };
 
 function statusToKind(status: string): NotifKind {
@@ -48,7 +48,7 @@ function OrderUpdateBridge() {
 
 function Toast({ n }: { n: KiteNotif }) {
   const dismiss = useKiteNotifications((s) => s.dismiss);
-  const color = COLOR[n.kind] ?? 'var(--k-blue-kite)';
+  const color = COLOR[n.kind] ?? 'var(--k-blue-kite-fill)';
   useEffect(() => {
     // Failed or uncertain orders require acknowledgement, not a vanishing toast.
     if (n.kind === 'rejected' || n.kind === 'error') return;
@@ -72,7 +72,7 @@ function Toast({ n }: { n: KiteNotif }) {
         {n.orderId && <div style={{ fontSize: 11, color: 'var(--k-dim)', marginTop: 6, fontFamily: 'monospace' }}>Order ID: {n.orderId}</div>}
         {(n.kind === 'rejected' || n.kind === 'error') && <div style={{ fontSize: 12, color: 'var(--k-ink-4)', marginTop: 7 }}>Review broker details and current order status before submitting another order. A failed request does not establish that no order was placed.</div>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 9 }}>
-          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: 'orders' }))} style={{ background: 'none', border: 0, padding: 0, color: 'var(--k-blue-kite)', fontSize: 12, fontWeight: 650, cursor: 'pointer' }}>Open Orders</button>
+          <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: 'orders' }))} style={{ background: 'none', border: 0, padding: 0, color: 'var(--k-blue-kite-fill)', fontSize: 12, fontWeight: 650, cursor: 'pointer' }}>Open Orders</button>
           <span style={{ color: 'var(--k-dim)', fontSize: 11 }}>{new Date(n.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </div>
       </div>
