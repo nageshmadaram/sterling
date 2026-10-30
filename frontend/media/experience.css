@@ -897,9 +897,12 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   border-radius: 9px;
 }
 :is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button)[aria-selected="true"],
-:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button)[aria-current="page"],
-:is(.tm-tabs button, .radio-all-chip)[aria-pressed="true"] {
+:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button)[aria-current="page"] {
   background: var(--media-polish-hover);
+  box-shadow: inset 0 -2px currentColor;
+}
+/* Media themes own active fill colours (for example Spotify green). */
+:is(.tm-tabs button, .radio-all-chip)[aria-pressed="true"] {
   box-shadow: inset 0 -2px currentColor;
 }
 :is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button):focus-visible {
