@@ -15,25 +15,35 @@ describe('Appearance packages',()=>{
  it('imports a valid package and restores defaults',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByText('Save, share & restore appearance'));fireEvent.change(screen.getByRole('textbox',{name:'Appearance package'}),{target:{value:JSON.stringify({...DEFAULT_APPEARANCE,preset:'matrix',base:'dark',motion:'off'})}});fireEvent.click(screen.getByRole('button',{name:'Import package'}));expect(useAppearance.getState().settings.motion).toBe('off');fireEvent.click(screen.getByRole('button',{name:'Restore defaults'}));expect(useStore.getState().theme).toBe('light');expect(useAppearance.getState().settings.preset).toBe('');});
 });
 
-describe('GPT KITE scope',()=>{
- it('supports both base modes and restores stock tokens outside KITE',()=>{
+describe('retired appearance preset migration',()=>{
+ it('removes GPT from the gallery but keeps all existing supported themes',()=>{
+  expect(THEME_PRESETS.some(p=>p.id==='gpt')).toBe(false);
+  render(<AppearanceSettings/>);
+  expect(screen.queryByRole('button',{name:'Apply GPT'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Apply Matrix'})).toBeInTheDocument();
+ });
+ it('migrates saved GPT to Classic without losing unrelated preferences',()=>{
+  const saved=validateAppearance({...DEFAULT_APPEARANCE,preset:'gpt',base:'dark',
+   motion:'off',background:'dots',corners:'soft',accent:'#123456',
+   favorites:['gpt','matrix','aubergine']});
+  expect(saved.preset).toBe('');
+  expect(saved.base).toBe('dark');
+  expect(saved.motion).toBe('off');
+  expect(saved.background).toBe('dots');
+  expect(saved.corners).toBe('soft');
+  expect(saved.accent).toBe('#123456');
+  expect(saved.favorites).toEqual(['matrix','aubergine']);
+  expect(()=>validateAppearance({...DEFAULT_APPEARANCE,preset:'unknown'})).toThrow();
+ });
+ it('does not activate GPT style overrides on any workspace',()=>{
   const root=document.documentElement;
   for(const base of ['light','dark'] as const){
-   applyAppearance({...DEFAULT_APPEARANCE,preset:'gpt'},base,'kite');
-   expect(root.dataset.appearance).toBe('gpt');
-   expect(root.style.getPropertyValue('--k-bg')).toBe(base==='light'?'#ffffff':'#212121');
-   expect(root.style.getPropertyValue('--k-red')).toBe('');
-   for(const workspace of ['tv','radio','administration','home']){
+   for(const workspace of ['kite','tv','radio','administration','home']){
     applyAppearance({...DEFAULT_APPEARANCE,preset:'gpt'},base,workspace);
     expect(root.dataset.appearance).toBe('default');
     expect(root.style.getPropertyValue('--k-bg')).toBe('');
     expect(root.style.getPropertyValue('--brand')).toBe('');
    }
   }
- });
- it('makes GPT selectable without adding a favourite',()=>{
-  render(<AppearanceSettings/>);
-  fireEvent.click(screen.getByRole('button',{name:'Apply GPT'}));
-  expect(useAppearance.getState().settings.preset).toBe('gpt');
  });
 });
