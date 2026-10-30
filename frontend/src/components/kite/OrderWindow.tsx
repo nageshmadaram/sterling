@@ -389,7 +389,7 @@ export function OrderWindow({ options, onClose }: Props) {
               <div onMouseDown={(e) => e.stopPropagation()} style={{ minWidth: 0, flex: '0 1 auto', maxWidth: '70%', cursor: 'default' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 15, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden' }}>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={fullSym} onColor={accent} /></span>
-                  <button onClick={() => setSearchOpen((o) => !o)} title="Search instrument" style={{ background: searchOpen ? 'rgba(255,255,255,0.25)' : 'none', border: 'none', color: 'var(--k-bg)', cursor: 'pointer', display: 'flex', padding: 3, borderRadius: 3, flexShrink: 0 }}><Icons.Search /></button>
+                  <button onClick={() => setSearchOpen((o) => !o)} title="Search instrument" style={{ background: searchOpen ? 'var(--kite-europe-header-hover, rgba(255,255,255,0.25))' : 'none', border: 'none', color: 'var(--k-bg)', cursor: 'pointer', display: 'flex', padding: 3, borderRadius: 3, flexShrink: 0 }}><Icons.Search /></button>
                 </div>
                 <div style={{ fontSize: 11.5, opacity: 0.92, marginTop: 3 }}>{instr.exchange}{instr.lastPrice > 0 ? `  ${inr(instr.lastPrice)}` : ''}</div>
               </div>
@@ -400,8 +400,8 @@ export function OrderWindow({ options, onClose }: Props) {
                     N<span style={{ position: 'absolute', top: -5, right: -5, background: k.amber, color: 'var(--k-bg)', borderRadius: '50%', width: 13, height: 13, fontSize: 9, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>1</span>
                   </button>
                 )}
-                <div onClick={() => setSide(side === 'BUY' ? 'SELL' : 'BUY')} title={side === 'BUY' ? 'Switch to Sell' : 'Switch to Buy'} style={{ width: 44, height: 23, borderRadius: 12, background: 'rgba(255,255,255,0.35)', cursor: 'pointer', position: 'relative' }}>
-                  <div style={{ position: 'absolute', top: 3, left: side === 'BUY' ? 3 : 24, width: 17, height: 17, borderRadius: '50%', background: 'var(--k-bg)', boxShadow: '0 1px 2px rgba(0,0,0,0.3)', transition: 'left .15s' }} />
+                <div onClick={() => setSide(side === 'BUY' ? 'SELL' : 'BUY')} title={side === 'BUY' ? 'Switch to Sell' : 'Switch to Buy'} style={{ width: 44, height: 23, borderRadius: 12, background: 'var(--kite-europe-switch-track, rgba(255,255,255,0.35))', cursor: 'pointer', position: 'relative' }}>
+                  <div style={{ position: 'absolute', top: 3, left: side === 'BUY' ? 3 : 24, width: 17, height: 17, borderRadius: '50%', background: 'var(--k-bg)', boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,0.3))', transition: 'left .15s' }} />
                 </div>
               </div>
             </div>
@@ -566,7 +566,7 @@ export function OrderWindow({ options, onClose }: Props) {
   );
 
   // Card chrome shared by both paths (background, radius, shadow, layout).
-  const cardStyle: React.CSSProperties = { width: '100%', background: k.bg, borderRadius: 4, boxShadow: '0 6px 34px rgba(0,0,0,0.22)', display: 'flex', flexDirection: 'column', overflow: 'hidden' };
+  const cardStyle: React.CSSProperties = { width: '100%', background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 6px 34px rgba(0,0,0,0.22))', display: 'flex', flexDirection: 'column', overflow: 'hidden' };
 
   const searchOverlay = searchOpen && (
     <InstrumentSearchOverlay symbol={instr.symbol} accent={accent} onPick={selectInstrument} onClose={() => setSearchOpen(false)} />
@@ -597,7 +597,7 @@ export function OrderWindow({ options, onClose }: Props) {
 // ── nudge popup ──────────────────────────────────────────────────────────────
 function NudgePopup({ message, onClose }: { message: string; onClose: () => void }) {
   return (
-    <div style={{ position: 'absolute', top: -84, right: 6, width: 280, background: k.bg, borderRadius: 5, boxShadow: '0 4px 20px rgba(0,0,0,0.18)', border: `1px solid ${k.border}`, padding: '12px 14px', zIndex: 5 }}>
+    <div style={{ position: 'absolute', top: -84, right: 6, width: 280, background: k.bg, borderRadius: 5, boxShadow: 'var(--kite-europe-shadow-lg, 0 4px 20px rgba(0,0,0,0.18))', border: `1px solid ${k.border}`, padding: '12px 14px', zIndex: 5 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
         <span style={{ background: k.blue, color: 'var(--k-bg)', borderRadius: '50%', width: 18, height: 18, fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>N</span>
         <span style={{ fontSize: 13, fontWeight: 600, color: k.text }}>Nudge</span>
@@ -654,7 +654,7 @@ function MarketDepth({ q, onClose }: { q: any; onClose: () => void }) {
   const buy = q?.depth?.buy || []; const sell = q?.depth?.sell || [];
   const cell: React.CSSProperties = { flex: 1, textAlign: 'right', fontVariantNumeric: 'tabular-nums', padding: '5px 10px' };
   return (
-    <div style={{ width: 430, marginLeft: 8, background: k.bg, borderRadius: 4, boxShadow: '0 6px 34px rgba(0,0,0,0.18)', overflow: 'hidden', fontFamily: k.fontFamily }}>
+    <div style={{ width: 430, marginLeft: 8, background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 6px 34px rgba(0,0,0,0.18))', overflow: 'hidden', fontFamily: k.fontFamily }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '13px 14px', borderBottom: `1px solid ${k.border}` }}>
         <span style={{ fontSize: 14, fontWeight: 600, color: k.text }}>Market depth</span>
         <button onClick={onClose} style={{ background: 'none', border: 'none', color: k.dim, cursor: 'pointer', display: 'flex' }}><XIcon /></button>
@@ -701,8 +701,8 @@ function InstrumentSearchOverlay({ symbol, accent, onPick, onClose }: {
   const loading = active.isFetching || query.trim() !== dq;
   return (
     <>
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.06)', zIndex: 100110 }} />
-      <div style={{ position: 'fixed', top: 84, left: '50%', transform: 'translateX(-50%)', width: 560, maxWidth: '92vw', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 100111, overflow: 'hidden', fontFamily: k.fontFamily }}>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--kite-europe-backdrop-soft, rgba(0,0,0,0.06))', zIndex: 100110 }} />
+      <div style={{ position: 'fixed', top: 84, left: '50%', transform: 'translateX(-50%)', width: 560, maxWidth: '92vw', background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 10px 44px rgba(0,0,0,0.28))', zIndex: 100111, overflow: 'hidden', fontFamily: k.fontFamily }}>
         <SearchBox query={query} onQuery={setQuery} accent={accent} results={active.data?.instruments} loading={loading} error={active.error as Error | null} onPick={onPick} />
       </div>
     </>
