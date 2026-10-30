@@ -88,6 +88,8 @@ export function KiteCommandPalette({
     { id: 'nav-pcr', category: 'Navigation', title: 'PCR Analytics', subtitle: 'Put-Call Ratio live sentiment & strike distribution', icon: '📈', onSelect: () => onNavClick('pcr') },
     { id: 'nav-backtest', category: 'Navigation', title: 'Unified Backtest Engine', subtitle: 'Historical strategy backtester', icon: '🔬', onSelect: () => onNavClick('backtest') },
     { id: 'nav-data', category: 'Navigation', title: 'Data Lake & TrueData', subtitle: 'Data feeds, historical ticks & market storage', icon: '💾', onSelect: () => onNavClick('data') },
+    { id: 'nav-help', category: 'Navigation', title: 'Help', subtitle: 'Operator help and guidance', icon: '❔', onSelect: () => onNavClick('help') },
+    { id: 'nav-changelog', category: 'Navigation', title: 'Changelog', subtitle: 'Current build, new features and release history', icon: '📰', onSelect: () => onNavClick('changelog') },
 
     // Docks Management
     { id: 'dock-watchlist', category: 'Docks', title: 'Toggle Watchlist Dock (Left)', subtitle: 'Show or hide the left watchlist dock', icon: '🗂', onSelect: () => onToggleDock?.('watchlist') },
