@@ -104,8 +104,9 @@ const ACCENTS: readonly Token[] = [
   ['kite-blue', '#387ed1', '#5b9ee8'],
   // Used only for normal-size foreground text and white-on-blue controls.
   ['blue-fill', '#245fdb', '#5f9bff'],
-  ['blue-kite-fill', '#2b6ba9', '#5b9ee8'],
-  ['kite-blue-fill', '#2b6ba9', '#5b9ee8'],
+  // Near-canonical Kite blue (#387ed1), minimally adjusted for 4.5:1 white-button text.
+  ['blue-kite-fill', '#3578c6', '#5b9ee8'],
+  ['kite-blue-fill', '#3578c6', '#5b9ee8'],
   ['blue-strong', '#2563eb', '#5b8def'],
   ['blue-vivid', '#2962ff', '#5b85ff'],
   ['red', '#df514c', '#ef5350'],
