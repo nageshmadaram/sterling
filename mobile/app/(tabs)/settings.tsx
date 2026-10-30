@@ -4,6 +4,7 @@ import {
   TextInput, TouchableOpacity, Alert, ActivityIndicator 
 } from 'react-native';
 import Header from '../../src/components/Header';
+import { ThemePicker } from '../../src/components/ThemePicker';
 import { api } from '../../src/services/api';
 import { themeFor, type NativeThemePalette } from '../../src/styles/theme';
 import { useStore, useTheme } from '../../src/store/useStore';
@@ -144,6 +145,7 @@ export default function SettingsDashboard() {
     <View style={styles.container}>
       <Header />
       <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <ThemePicker />
         
         {loadError ? <View style={styles.card}><Text accessibilityRole="alert" style={{ color: palette.colors.red }}>{loadError}</Text><TouchableOpacity onPress={fetchSettings}><Text style={{ color: palette.colors.blue, paddingVertical: 12 }}>Refresh safety settings</Text></TouchableOpacity></View> : null}
         <View style={styles.section}>
