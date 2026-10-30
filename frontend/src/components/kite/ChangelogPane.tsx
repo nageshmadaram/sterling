@@ -42,7 +42,8 @@ function ReleaseCard({note,current,version}:{note:ReleaseNote;current:boolean;ve
     <dl className="release-card-meta">
       <div><dt>Version / build</dt><dd><code>{current?`v${version} · `:''}{note.sha.slice(0,12)}</code></dd></div>
       <div><dt>Release date</dt><dd>{dateLabel(note.date)} <small>(commit)</small></dd></div>
-      <div><dt>Branch</dt><dd><code>{note.branch}</code></dd></div>
+      <div><dt>{note.sourceBranch?'Source branch':'Release branch'}</dt>
+        <dd><code>{note.sourceBranch||note.branch}</code></dd></div>
       <div><dt>Reference</dt><dd>{note.pr?
         <a href={prUrl(note.pr)} target="_blank" rel="noopener noreferrer">PR #{note.pr} ↗</a>:
         <a href={commitUrl(note.sha)} target="_blank" rel="noopener noreferrer">Commit {note.sha.slice(0,7)} ↗</a>}</dd></div>
@@ -159,7 +160,7 @@ export function ChangelogPane(){
         {visible.length>pageSize&&<button className="release-show-more" type="button" onClick={()=>setPageSize(n=>n+20)}>
           Show more updates · {visible.length-pageSize} remaining
         </button>}
-        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Branch indicates the released <code>main</code> line; source feature branches are shown only when recorded in linked PRs. Release notes reflect recorded commit descriptions.</p>
+        <p className="release-disclaimer">Build identifiers are exact Git commit SHAs. Historical dates are commit timestamps, not independent deployment receipts. Branch identifies either the recorded merge source or released <code>main</code> line; no source branch is guessed when unavailable. Release notes reflect recorded commit descriptions.</p>
       </>}
     </div>
   </section>;
