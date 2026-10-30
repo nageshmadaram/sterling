@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import { defineConfig } from 'vite';
 import { resolveBuildSha } from './buildIdentity';
+import {buildReleaseHistory} from './buildChangelog';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
@@ -39,7 +41,15 @@ export default defineConfig({
       return html.replace('<script type="application/json" id="sterling-workspace-preloads">{}</script>',
         '<script type="application/json" id="sterling-workspace-preloads">'+JSON.stringify(routes)+'</script>');
     }},
-    generateBundle(){this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha})});},
+    generateBundle(){
+      this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha})});
+      const version=JSON.parse(readFileSync(path.resolve(import.meta.dirname,'package.json'),'utf8')).version as string;
+      // Snapshot the complete first-parent history of the *actually built*
+      // commit, rather than the latest remote branch. Git-less deployments
+      // still show an explicitly incomplete current-build fallback.
+      const history=buildReleaseHistory(buildSha,version,path.resolve(import.meta.dirname,'..'));
+      this.emitFile({type:'asset',fileName:'sterling-changelog.json',source:JSON.stringify(history)});
+    },
     configureServer(server) { server.middlewares.use(retirePlayerDocuments); },
     configurePreviewServer(server) { server.middlewares.use(retirePlayerDocuments); },
   }],
