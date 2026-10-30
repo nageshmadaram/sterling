@@ -50,3 +50,22 @@ it('shows Europe as a built-in theme and applies it without a favourite',()=>{
  expect(screen.queryByRole('menu')).toBeNull();
  expect(trigger).toHaveFocus();
 });
+
+
+it('makes Europe discoverable as a one-click KITE desktop action while retaining the theme menu',()=>{
+ useAppearance.getState().update({preset:'',base:'dark',accent:''});
+ useStore.getState().setTheme('dark');
+ render(<ThemeToggle showEuropeShortcut/>);
+ const quick=screen.getByRole('button',{name:'Europe theme'});
+ expect(quick).toBeVisible();
+ expect(quick).toHaveAttribute('aria-pressed','false');
+ fireEvent.click(quick);
+ expect(useAppearance.getState().settings.preset).toBe('europe');
+ expect(useAppearance.getState().settings.base).toBe('light');
+ expect(useStore.getState().theme).toBe('light');
+ expect(quick).toHaveAttribute('aria-pressed','true');
+ fireEvent.click(screen.getByRole('button',{name:'Choose theme'}));
+ expect(screen.getByRole('menuitemradio',{name:/Europe/})).toHaveAttribute('aria-checked','true');
+ fireEvent.click(screen.getByRole('menuitemradio',{name:/Dark/}));
+ expect(quick).toHaveAttribute('aria-pressed','false');
+});
