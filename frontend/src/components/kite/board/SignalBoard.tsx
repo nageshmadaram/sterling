@@ -944,7 +944,7 @@ function EmaEvidenceStrip({ signal }: { signal: BoardSignal }) {
       padding: '5px 16px 7px 31px', borderBottom: `1px solid ${k.border}`,
       background: k.surface, fontSize: 10, color: k.dim, lineHeight: 1.5 }}>
     <span style={{ fontWeight: 700, color: k.text }}>{type}</span>
-    <span style={{ fontWeight: 700, color: k.blue }}>{mode}</span>
+    <span style={{ fontWeight: 700, color: 'var(--k-blue-fill)' }}>{mode}</span>
     {stats.map(stat => <span key={stat.label}>
       {stat.label}: <strong style={{ color: k.text, fontVariantNumeric: 'tabular-nums' }}>{stat.value ?? '—'}</strong>
     </span>)}
