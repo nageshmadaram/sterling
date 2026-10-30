@@ -34,7 +34,7 @@ function MoonIcon() {
   );
 }
 
-export function ThemeToggle({ size = 32 }: { size?: number }) {
+export function ThemeToggle({ size = 32, showEuropeShortcut = false }: { size?: number; showEuropeShortcut?: boolean }) {
   const theme = useTheme();
   const {settings,update} = useAppearance();
   const setTheme = useSetTheme();
@@ -61,7 +61,16 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
     return()=>{document.removeEventListener('mousedown',close);document.removeEventListener('keydown',key);};
   },[open]);
   const choose=(preset:string,base:'light'|'dark')=>{update({preset,base,accent:''});setTheme(base);setOpen(false);anchor.current?.focus();};
-  return <><button ref={anchor} type="button" aria-label="Choose theme" title="Choose theme" aria-haspopup="menu" aria-expanded={open} className="sk-theme-toggle"
+  return <>{showEuropeShortcut && <button type="button" className="sk-europe-shortcut"
+    aria-label="Europe theme" aria-pressed={settings.preset==='europe' && theme==='light'}
+    title="Switch KITE to Europe (Light and Dark remain available)"
+    onClick={() => { update({preset:'europe',base:'light',accent:''}); setTheme('light'); setOpen(false); }}
+    style={{height:size,display:'inline-flex',alignItems:'center',justifyContent:'center',
+      padding:'0 9px',borderRadius:6,font:'inherit',fontSize:11,fontWeight:600,
+      border:'1px solid var(--k-border)',background:'var(--k-bg)',
+      color:'var(--k-text)',cursor:'pointer',whiteSpace:'nowrap'}}>
+      ◈ Europe
+    </button>}<button ref={anchor} type="button" aria-label="Choose theme" title="Choose theme" aria-haspopup="menu" aria-expanded={open} className="sk-theme-toggle"
     onClick={()=>{const rect=anchor.current!.getBoundingClientRect();setPosition({top:toLayoutPx(rect.bottom+6),right:toLayoutPx(window.innerWidth-rect.right)});setOpen(!open);}}
     style={{width:size,height:size,border:0,background:'none',color:'var(--k-text)',display:'inline-flex',alignItems:'center',justifyContent:'center',cursor:'pointer'}}>
     {theme==='light'?<MoonIcon/>:<SunIcon/>}</button>
