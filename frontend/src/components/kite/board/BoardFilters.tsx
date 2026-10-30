@@ -13,7 +13,7 @@ import { layoutViewport, toLayoutPx } from '../../../styles/applyViewportScale';
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { COLUMNS, type ColumnId } from './SignalBoard';
-import { k, tint } from '../../../styles/kiteUI';
+import { k } from '../../../styles/kiteUI';
 import type { BoardView } from './useBoardView';
 import { useSimNowMs } from '../../../hooks/useReplayStore';
 import { MODE_LABEL, TRADE_MODES, sessionDayKey, type TradeMode } from './boardTypes';
