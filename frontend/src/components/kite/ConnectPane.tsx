@@ -156,7 +156,7 @@ function KiteTroubleshooter() {
               <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <li>
                   <strong>Check Subscription Status:</strong> Log into{' '}
-                  <a href="https://developers.kite.trade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--k-blue-kite)', textDecoration: 'underline' }}>
+                  <a href="https://developers.kite.trade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--k-blue-kite-fill)', textDecoration: 'underline' }}>
                     developers.kite.trade
                   </a>
                   . Ensure your Kite Connect app status is <strong>Active</strong> (monthly credits active). If expired, renew subscription.
@@ -195,7 +195,7 @@ function KiteTroubleshooter() {
 
           {activeTab === 'token_expired' && (
             <div style={{ fontSize: 11.5, color: 'var(--k-text)', lineHeight: 1.6 }}>
-              <div style={{ fontWeight: 700, color: 'var(--k-blue-kite)', marginBottom: 6, fontSize: 11 }}>
+              <div style={{ fontWeight: 700, color: 'var(--k-blue-kite-fill)', marginBottom: 6, fontSize: 11 }}>
                 Token Handshake & Checksum
               </div>
               <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
