@@ -42,6 +42,20 @@ describe('Evidence-bounded, user-facing changelog guide for the entire history',
     expect(guide.verify).toMatch(/may not produce a visible UI difference/i);
     expect(guide.before).toMatch(/Not described/i);
   });
+  it('uses explicitly documented before, after, and how-to-check fields when supplied',()=>{
+    const note=sample('feat(media): improve radio controls',[
+      'Before: The queue was not visible on the radio screen',
+      'After: The queue is visible beside playback',
+      'How to check: Open Radio and tap Queue',
+      'What changed: Radio users can now view the queue',
+    ]);
+    const guide=describeReleaseForUsers(note);
+    expect(guide.before).toBe('The queue was not visible on the radio screen.');
+    expect(guide.after).toBe('The queue is visible beside playback.');
+    expect(guide.verify).toBe('Open Radio and tap Queue.');
+    expect(guide.whatChanged).toBe('Radio users can now view the queue.');
+    expect(guide.documented).toBe(true);
+  });
   it('covers an older release using the same guide format as the current build',()=>{
     const old=sample('feat(radio): enable queue favorites (#101)',['Add favorites to the radio queue']);
     old.sha='b'.repeat(40);
