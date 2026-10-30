@@ -1,6 +1,8 @@
 import { MobileBuyLabel } from './KiteActionButtons';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useTheme } from '../../store/useStore';
+import { useAppearance } from '../../appearance/store';
+import { EUROPE_CHART_COLOR_OVERRIDES } from '../../styles/europeTheme';
 import { k, Icons, tint } from '../../styles/kiteUI';
 import { useCandles } from '../../hooks/useCandles';
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
@@ -199,6 +201,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   });
   const [isHA, setIsHA] = useState(() => (signalData ? true : (globalChartStateCache?.isHA ?? false)));
   const appTheme = useTheme();
+  const isEurope = useAppearance(s => s.settings.preset === 'europe' && s.settings.base === 'light');
   const [isDark, setIsDark] = useState(appTheme !== 'light');
   useEffect(() => setIsDark(appTheme !== 'light'), [appTheme]);
 
@@ -331,7 +334,12 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   }, []);
 
   const theme = React.useMemo(() => {
-    if (!isDark) return { ...k, bg: '#ffffff', surface: '#f9f9f9', surfaceHover: '#f1f1f1', border: '#e0e0e0', text: '#131722', dim: '#787b86', blue: '#387ed1', red: '#f23645', green: '#089981', amber: '#d29922', orange: '#f0883e', cyan: '#008b8b', purple: '#8e44ad' };
+    if (!isDark) {
+      const classicLight = { ...k, bg: '#ffffff', surface: '#f9f9f9', surfaceHover: '#f1f1f1', border: '#e0e0e0', text: '#131722', dim: '#787b86', blue: '#387ed1', red: '#f23645', green: '#089981', amber: '#d29922', orange: '#f0883e', cyan: '#008b8b', purple: '#8e44ad' };
+      // Unlike DOM styles, TradingViewKiteChart also uses these in canvas APIs.
+      // Preserve financial red/green and indicator palettes in every theme.
+      return isEurope ? { ...classicLight, ...EUROPE_CHART_COLOR_OVERRIDES } : classicLight;
+    }
     return {
       ...k,
       bg: '#0d1117',
@@ -348,7 +356,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
       cyan: '#39c5cf',
       purple: '#bc8cff',
     };
-  }, [isDark]);
+  }, [isDark, isEurope]);
 
   // Simple position for current symbol (approx match)
   const symbolPos = React.useMemo(() => {
