@@ -7,8 +7,8 @@ import { useKiteNotifications, notifyOrder, type KiteNotif, type NotifKind } fro
 // Kite's own colour language: cancelled=blue, complete=green, rejected=red,
 // open/pending=amber, placed=blue.
 const COLOR: Record<NotifKind, string> = {
-  placed: 'var(--k-blue-kite)', open: 'var(--k-amber)', complete: 'var(--k-green)',
-  cancelled: 'var(--k-blue-kite)', rejected: 'var(--k-red-strong)', error: 'var(--k-red-strong)', info: 'var(--k-blue-kite)',
+  placed: 'var(--k-blue-kite)', open: 'var(--kite-europe-warning, var(--k-amber))', complete: 'var(--kite-europe-success, var(--k-green))',
+  cancelled: 'var(--k-blue-kite)', rejected: 'var(--kite-europe-danger, var(--k-red-strong))', error: 'var(--kite-europe-danger, var(--k-red-strong))', info: 'var(--k-blue-kite)',
 };
 
 function statusToKind(status: string): NotifKind {
