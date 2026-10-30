@@ -61,14 +61,15 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
     const chain: Element[] = [];
     for (let current: Element | null = el; current; current = current.parentElement) chain.push(current);
     chain.reverse();
-    let base: RGB = {r:255,g:255,b:255,a:1};
+    const scheme = styleOf(document.documentElement).colorScheme;
+    const darkCanvas = scheme.split(/\s+/)[0] === 'dark';
+    let base: RGB = darkCanvas ? {r:0,g:0,b:0,a:1} : {r:255,g:255,b:255,a:1};
     let uncertain = false;
     for (const layer of chain) {
       const computed = styleOf(layer);
       // A later fully opaque solid surface can cover a gradient below it.
       const bg = parse(computed.backgroundColor);
       if (bg && bg.a >= 1) uncertain = false;
-      else if (computed.backgroundImage !== 'none') uncertain = true;
       if (computed.backgroundImage !== 'none') uncertain = true;
       if (bg) base = mix(bg, base);
     }
@@ -105,6 +106,14 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
       entries.push({text:input.placeholder,kind:'placeholder',color:getComputedStyle(el,'::placeholder').color});
     }
     if (!entries.length) continue;
+    // Fractional opacity on any ancestor blends the entire subtree into
+    // backdrop pixels. Without compositing that scene, its contrast is unknown.
+    let fractionalOpacity = false;
+    for (let parent: Element | null = el; parent; parent = parent.parentElement) {
+      const opacity = Number(styleOf(parent).opacity);
+      if (opacity > 0 && opacity < 1) { fractionalOpacity = true; break; }
+    }
+    if (fractionalOpacity) { unknown += entries.length; continue; }
     const bg = surface(el);
     if (!bg) {unknown += entries.length;continue;}
     for (const entry of entries) {
