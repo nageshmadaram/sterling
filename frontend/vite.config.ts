@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import { defineConfig } from 'vite';
 import { resolveBuildSha } from './buildIdentity';
-import {buildReleaseHistory} from './buildChangelog';
+import {createReleaseHistory} from './buildChangelog';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
@@ -23,6 +23,14 @@ const buildSha=resolveBuildSha(() => {
       if (path.resolve(root, 'frontend') !== path.resolve(import.meta.dirname)) throw new Error('Archived frontend build');
       return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
     }, process.env.STERLING_BUILD_SHA);
+
+// Only Vite's Node build process can run Git; the parser shared with the UI
+// remains pure, so the frontend tsconfig does not require @types/node.
+function buildReleaseHistory(buildSha:string,version:string,root:string){
+  return createReleaseHistory(buildSha,version,args=>execFileSync('git',args,{
+    cwd:root,encoding:'utf8',maxBuffer:64*1024*1024,timeout:15_000,
+  }));
+}
 
 export default defineConfig({
   plugins: [react(), {
