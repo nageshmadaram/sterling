@@ -285,3 +285,39 @@ it('enforces 100%-wide containers in all layouts and preserves a scrollable five
   expect(PCR_CSS).toContain('.kp-combined-table{width:100%;table-layout:fixed;');
   expect(PCR_CSS).toContain('.kp-combined-cell{display:grid;grid-template-columns:5ch 4.6ch 6ch auto;');
 });
+
+it('uses the selected Sensex timeline when Nifty is unavailable and does not shift missing index readings', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
+  savePrefs({
+    ...DEFAULT_PREFS,
+    indices: ['SENSEX', 'MIDCPNIFTY'],
+    timeTableMode: 'auto',
+    mergeLimit: 2,
+    sections: { ...DEFAULT_PREFS.sections, book: false, heat: true, tape: true, legend: false, read: false },
+  });
+  const series = normalizePcrPayload({
+    series: {
+      SENSEX: {
+        id: 'SENSEX', expiry: '2026-11-05', livePcr: 1.58,
+        spot: { ltp: 74000, changePer: 0, maxPain: null, vix: null, timestamp: '2026-10-30T15:30:00+05:30' },
+        marks: [mark('09:15', 1.40), mark('09:30', 1.58)], latest: null,
+      },
+    },
+  })!.series;
+  vi.mocked(fetchPcrDesk).mockResolvedValue({
+    asOf: '2026-10-30T15:30:00+05:30', source: 'snapshot',
+    marketOpen: false, series,
+  });
+  render(<PcrPane />);
+  const table = await screen.findByRole('table', { name: 'Combined 15-minute PCR and Flow Tape' });
+  expect(within(table).getAllByRole('columnheader').map(h => h.textContent))
+    .toEqual(['Time', 'Sensex', 'Midcap Nifty']);
+  const rows = [...table.querySelectorAll('tbody tr')];
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toHaveTextContent('09:30');
+  expect(rows[0].querySelectorAll('td')[0]).toHaveTextContent('1.58');
+  expect(rows[0].querySelectorAll('td')[1]).toHaveTextContent('—');
+  expect(rows[1]).toHaveTextContent('09:15');
+  expect(rows[1].querySelectorAll('td')[0]).toHaveTextContent('1.40');
+});
