@@ -274,7 +274,7 @@ html[data-theme="dark"] .kite-astro,.dark .kite-astro,[data-theme="dark"] .kite-
   cursor: pointer;
   white-space: nowrap;
 }
-.ko-btn-buy { color: var(--k-blue-fill, #245fdb); }
+.ko-btn-buy { color: var(--k-blue-kite-fill, #2b6ba9); }
 .ko-btn-buy:hover { text-decoration: underline; }
 .ko-btn-buy:disabled { opacity: 0.45; cursor: not-allowed; text-decoration: none; }
 .ko-btn-close { color: var(--k-red-strong, #df514c); }
@@ -298,7 +298,7 @@ html[data-theme="dark"] .kite-astro,.dark .kite-astro,[data-theme="dark"] .kite-
 .ko-ticket p { margin: 0 0 6px; }
 .ko-ticket-act { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .ko-ticket-act .ko-btn-buy, .ko-ticket-act .ko-btn-close { height: 26px; padding: 0 12px; color: #fff; text-decoration: none; }
-.ko-ticket-act .ko-btn-buy { background: var(--k-blue-fill, #245fdb); }
+.ko-ticket-act .ko-btn-buy { background: var(--k-blue-kite-fill, #2b6ba9); }
 .ko-ticket-act .ko-btn-close { background: var(--k-red-strong, #df514c); }
 
 .ko-buy {
