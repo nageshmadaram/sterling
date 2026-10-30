@@ -64,7 +64,20 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('text-primary',p.text); put('text-muted',blend(p.text,p.surface,.15)); put('text-dim',blend(p.text,p.surface,.24)); put('text-faint',blend(p.text,p.surface,.32));
   }
   const accent = europeOutsideKite ? '' : (settings.accent || (p?.id === 'europe' ? '' : p?.accent));
-  if (accent) { put('brand-1',accent); put('brand-2',accent); put('brand-3',accent); put('brand-grad',`linear-gradient(95deg, ${accent}, ${accent})`); for (const name of ['k-brand','k-brand-deep','brand','k-blue','k-blue-kite','blue']) put(name, accent); }
+  if (accent) {
+    put('brand-1', accent);
+    put('brand-2', accent);
+    put('brand-3', accent);
+    put('brand-grad', `linear-gradient(95deg, ${accent}, ${accent})`);
+    // Preset accents can style general utility controls and backgrounds, but
+    // must not silently recolor the historical Kite orange/blue identities.
+    for (const name of ['brand', 'k-blue', 'blue']) put(name, accent);
+    // An explicit custom accent is a user choice, not a theme audit or
+    // preset default, and is intentionally allowed to customize Kite colors.
+    if (settings.accent) {
+      for (const name of ['k-brand', 'k-brand-deep', 'k-blue-kite']) put(name, accent);
+    }
+  }
   const font = settings.font === 'preset' ? p?.font ?? 'inter' : settings.font;
   put('app-font',FONTS[font]); put('k-font',FONTS[font]);
   put('appearance-radius', `${settings.corners === 'square' ? 0 : settings.corners === 'soft' ? 18 : p?.radius ?? 9}px`);
