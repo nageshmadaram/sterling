@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 const get=vi.fn(),patch=vi.fn();
 vi.mock('../utils/api',()=>({api:{get:(...args:unknown[])=>get(...args),patch:(...args:unknown[])=>patch(...args)}}));
-import { startPreferenceSync,stopPreferenceSync,flushPreferences,usePreferenceSync } from './preferences';
+import { startPreferenceSync,stopPreferenceSync,flushPreferences,retryPreferenceRestore,usePreferenceSync } from './preferences';
 import { useKiteSettings } from '../store/useKiteSettings';
 import { isPreferenceKey } from './preferenceKeys';
 beforeEach(()=>{stopPreferenceSync();localStorage.clear();get.mockReset();patch.mockReset();patch.mockResolvedValue({values:{},initialized:true});});
@@ -115,4 +115,100 @@ it('identifies permanent validation failures instead of claiming a transient DB 
  patch.mockResolvedValue({values:{sterling_theme:'dark'},initialized:true});
  await flushPreferences();
  expect(usePreferenceSync.getState().state).toBe('saved');
+});
+
+
+describe('non-blocking preference startup when SQLite is unavailable',()=>{
+ const unavailable=()=>Object.assign(new Error('Database unavailable'),{status:503});
+
+ it('opens with a verified owner cache and restores database values when the connection returns',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockRejectedValueOnce(unavailable());
+  await expect(startPreferenceSync('alice')).resolves.toBeUndefined();
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  expect(usePreferenceSync.getState().state).toBe('error');
+  expect(usePreferenceSync.getState().error).toMatch(/database unavailable/i);
+  get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
+  await retryPreferenceRestore();
+  expect(localStorage.getItem('sterling_theme')).toBe('light');
+  expect(usePreferenceSync.getState().state).toBe('saved');
+ });
+
+ it('does not reveal previous user settings during fallback or recovery',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','dark');
+  localStorage.setItem('sterling.tv.streamos_favs_v14','["alice-private"]');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('bob');
+  expect(localStorage.getItem('sterling.tv.streamos_favs_v14')).toBeNull();
+  expect(localStorage.getItem('sterling_theme')).toBe('light');
+  expect(localStorage.getItem('sterling.preferences.owner.v1')).toBe('bob');
+  get.mockResolvedValueOnce({values:{sterling_theme:'grey'},initialized:true});
+  await retryPreferenceRestore();
+  expect(localStorage.getItem('sterling_theme')).toBe('grey');
+  expect(localStorage.getItem('sterling.tv.streamos_favs_v14')).toBeNull();
+ });
+
+ it('does not trust an unowned legacy cache if the settings API is down',async()=>{
+  localStorage.setItem('sterling.tv.streamos_favs_v14','["unowned"]');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('new-account');
+  expect(localStorage.getItem('sterling.tv.streamos_favs_v14')).toBeNull();
+  expect(localStorage.getItem('sterling_theme')).toBe('light');
+ });
+
+ it('preserves verified cached preferences when first database initialization cannot write',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockResolvedValueOnce({values:{},initialized:false});
+  patch.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('alice');
+  expect(usePreferenceSync.getState().state).toBe('error');
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  get.mockResolvedValueOnce({values:{},initialized:false});
+  patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:!!Object.keys(body.values).length}));
+  await retryPreferenceRestore();
+  expect(usePreferenceSync.getState().state).toBe('saved');
+  expect(patch).toHaveBeenLastCalledWith('/api/v1/auth/preferences',
+   {values:expect.objectContaining({sterling_theme:'dark'}),initialize_only:true});
+ });
+
+ it('keeps an offline edit in the owner-scoped outbox until the server confirms it',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','light');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('alice');
+  localStorage.setItem('sterling_theme','dark');
+  expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
+  get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
+  patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
+  await retryPreferenceRestore();
+  expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  expect(usePreferenceSync.getState().state).toBe('saved');
+ });
+
+ it('does not bypass operator authentication on a 401 settings response',async()=>{
+  get.mockRejectedValueOnce(Object.assign(new Error('Unauthorized'),{status:401}));
+  await expect(startPreferenceSync('alice')).rejects.toMatchObject({status:401});
+  expect(usePreferenceSync.getState().state).not.toBe('saved');
+ });
+
+ it('retains offline changes when retry still fails and succeeds on a later retry',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('alice');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockRejectedValueOnce(unavailable());
+  await retryPreferenceRestore();
+  expect(usePreferenceSync.getState().state).toBe('error');
+  expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
+  get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
+  patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
+  await retryPreferenceRestore();
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  expect(usePreferenceSync.getState().state).toBe('saved');
+ });
 });
