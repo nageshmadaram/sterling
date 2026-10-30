@@ -298,7 +298,7 @@ export function SignalImpactCalculator({ data, onBuy, updatedAt, headless }: Pro
                   <td data-label="Trade" style={td('left')}>
                     {onBuy && (
                       <button onClick={() => onBuy(r.leg)} title="Buy this strike"
-                        style={{ fontSize: 11, padding: '5px 12px', background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 5, cursor: 'pointer', fontWeight: 700, letterSpacing: 0.3 }}>
+                        style={{ fontSize: 11, padding: '5px 12px', background: 'var(--k-blue-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 5, cursor: 'pointer', fontWeight: 700, letterSpacing: 0.3 }}>
                         B
                       </button>
                     )}
