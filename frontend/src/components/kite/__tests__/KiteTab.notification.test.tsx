@@ -58,3 +58,11 @@ it('keeps the watchlist, signals, terminal and market strip mounted while changi
   expect(await screen.findByText('Orders content')).toBeVisible();
   expect(screen.getByTestId('dock-presence')).toHaveTextContent('docked');
 });
+
+it('recovers a previously saved Journal page as Dashboard rather than an empty main dock', async () => {
+ sessionStorage.setItem('sterling.page.workspace.nav', JSON.stringify('journal'));
+ render(<KiteTab/>);
+ expect(await screen.findByText('Dashboard content')).toBeVisible();
+ expect(screen.getByTestId('active-page')).toHaveTextContent('dashboard');
+ expect(screen.getByTestId('dock-presence')).toHaveTextContent('docked');
+});

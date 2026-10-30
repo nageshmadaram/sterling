@@ -146,7 +146,7 @@ export function KiteTab() {
   useKiteAutoSession();
 
   useEffect(() => {
-    if (!userNavigatedRef.current && preferredSection && preferredSection !== nav) {
+    if (!userNavigatedRef.current && preferredSection && NAV_OPTIONS.some(([id]) => id === preferredSection) && preferredSection !== nav) {
       setNav(preferredSection);
     }
   }, [preferredSection, nav]);
