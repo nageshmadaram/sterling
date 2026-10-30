@@ -304,7 +304,13 @@ export function PcrPane() {
   const showAll = picked.length === PCR_INDICES.length;
   const cols = PCR_INDICES.filter((u) => picked.includes(u.id));
   const sumRows = deskRows.filter((r) => picked.includes(r.id));
-  const heatSlots = showAll || cols.length !== 1 ? axis : (boards?.[cols[0].id] ?? grid);
+  // Every index uses the same canonical 15-minute buckets. Prefer the
+  // selected indices' available timeline, not an unselected NIFTY series:
+  // sparse responses may contain only SENSEX/Bank/Midcap observations.
+  const selectedAxis = cols
+    .map(u => boards?.[u.id])
+    .find((slots): slots is PcrSlot[] => Array.isArray(slots) && slots.length > 0);
+  const heatSlots = selectedAxis ?? axis;
   const insight = useMemo(() => readPcr(grid, series?.spot.changePer ?? null), [grid, series?.spot.changePer]);
   const displayTapeSlots = useMemo(() => {
     const rowsWithData: { slot: PcrSlot; rowIdx: number }[] = [];
