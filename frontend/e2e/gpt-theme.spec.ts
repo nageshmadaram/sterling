@@ -42,6 +42,18 @@ for(const width of [390,1440])for(const mode of ['light','dark'])test(`GPT KITE 
  expect(visual.radius).toBe('8px');
  expect(visual.border).not.toBe('');
  expect(visual.shellVisible).toBe(true);
+ // The command palette is portaled to document.body: check its actual panel,
+ // keyboard entry point and empty-state accessibility across desktop/mobile.
+ await page.evaluate(()=>window.dispatchEvent(new Event('kite-open-command-palette')));
+ const command=page.getByRole('dialog',{name:'Global Command Palette'});
+ await expect(command).toBeVisible();
+ await expect(command.locator('.sterling-command-panel')).toHaveCSS('border-top-width','1px');
+ await expect(command.locator('.sterling-command-search-icon svg')).toBeVisible();
+ const commandInput=command.getByRole('textbox',{name:'Search commands and symbols'});
+ await commandInput.fill('___no_such_sterling_command___');
+ await expect(command.getByRole('status')).toContainText('No matching commands or symbols');
+ await command.getByRole('button',{name:'Close command palette'}).click();
+ await expect(command).toBeHidden();
  // The selected workspace tab has a semantic state and a visible treatment.
  await expect(page.locator('.kite-topnav > button[aria-current="page"]')).toHaveCount(1);
  if(width===1440){
