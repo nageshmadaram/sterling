@@ -64,3 +64,17 @@
  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false] [data-cell=instrument]{font-size:12px!important}
  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false] [data-mobile-label]::before{font-size:9px!important;margin-bottom:1px}
 }
+
+/* Optional KITE bundles render a readable, neutral, local loading state.
+   Never block the authenticated workspace with a second full-screen curtain. */
+.workspace-shell.is-kite .kite-section-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: 16px;
+  color: var(--k-dim);
+  background: var(--k-bg);
+  font: inherit;
+  font-size: 12px;
+}
