@@ -12,14 +12,13 @@ describe('Appearance packages',()=>{
  it('restores stock tokens and preserves trading semantic colours',()=>{const root=document.documentElement;applyAppearance({...DEFAULT_APPEARANCE,preset:'matrix'},'dark');expect(root.style.getPropertyValue('--k-bg')).toBe(THEME_PRESETS.find(p=>p.id==='matrix')!.surface);expect(root.style.getPropertyValue('--k-green')).toBe('');expect(root.style.getPropertyValue('--k-red')).toBe('');applyAppearance(DEFAULT_APPEARANCE,'light');expect(root.style.getPropertyValue('--k-bg')).toBe('');});
  it('does not silently recolor original Kite blue and orange when a preset is selected',()=>{
   const root=document.documentElement;
-  const preset=THEME_PRESETS.find(p=>p.id==='matrix')!;
   applyAppearance({...DEFAULT_APPEARANCE,preset:'matrix'},'dark','kite');
   expect(root.style.getPropertyValue('--k-brand')).toBe('');
   expect(root.style.getPropertyValue('--k-blue-kite')).toBe('');
   expect(root.style.getPropertyValue('--k-kite-orange')).toBe('');
   expect(root.style.getPropertyValue('--k-kite-blue')).toBe('');
-  // The preset may color generic chrome, not Kite's visual identity.
-  expect(root.style.getPropertyValue('--brand')).toBe(preset.accent);
+  // Preset backgrounds/fonts may vary; no implicit accent can recolor Kite's chrome.
+  expect(root.style.getPropertyValue('--brand')).toBe('');
   expect(root.style.getPropertyValue('--k-blue')).toBe('');
   expect(root.style.getPropertyValue('--k-brand-fill')).toBe('');
   // Deliberately chosen custom accents update both decoration and solid fills.

@@ -6,16 +6,18 @@ import polishCss from '../../../styles/copilotPolish.css?raw';
 import profileSource from '../ProfileMenu.tsx?raw';
 import watchlistSource from '../SterlingWatchList.tsx?raw';
 
-it('removes selection underlines from top-level Dashboard/PCR/Orders/Kite navigation', () => {
+it('keeps Kite orange text and underlines on every selected top-level destination', () => {
   expect(terminal).toContain('className="kite-topnav"');
   expect(terminal).toContain("aria-current={kiteNav === item.id ? 'page' : undefined}");
-  expect(terminal).not.toContain('borderBottom: kiteNav === item.id');
+  expect(terminal).toContain("borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)'");
+  expect(terminal).toContain("color: kiteNav === item.id ? 'var(--k-brand)'");
   expect(terminal).toContain('fontWeight: kiteNav === item.id ? 650 : 400');
-  // All three layers must agree; none may reinstate an active underline.
+  // Inline styles and both CSS layers must agree on the bright orange underline.
   expect(polishCss).toContain('.kite-topnav > button[aria-current="page"]');
-  expect(polishCss).toMatch(/\.kite-topnav > button\[aria-current="page"\]\s*\{[^}]*border-bottom:\s*0 !important/s);
-  expect(europeCss).toMatch(/\.kite-topnav > button\[aria-current="page"\]\s*\{[^}]*border-bottom:\s*0 !important/s);
-  expect(europeCss).not.toMatch(/\.kite-topnav > button\[aria-current="page"\],[^}]*border-bottom-color:\s*var\(--k-brand\)/s);
+  expect(polishCss).toMatch(/\.kite-topnav > button\[aria-current="page"\]\s*\{[^}]*border-bottom:\s*2px solid var\(--k-brand\) !important/s);
+  expect(europeCss).toMatch(/\.kite-topnav > button\[aria-current="page"\]\s*\{[^}]*border-bottom:\s*2px solid var\(--k-brand\) !important/s);
+  expect(europeCss).toContain('color: var(--k-brand) !important;');
+  expect(polishCss).not.toContain('color: var(--k-brand-fill) !important;');
   // Retain keyboard discoverability; do not replace text items with pills.
   expect(polishCss).toContain('border-radius: 0 !important;');
   expect(polishCss).toContain('height: 100% !important;');

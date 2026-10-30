@@ -18,6 +18,36 @@
   --polish-dialog-shadow: 0 12px 28px color-mix(in srgb, var(--k-ink-1) 16%, transparent);
   --polish-radius: 10px;
 }
+/* Workspace-scoped identity: legacy generic blue/Gemini gradients and preset
+   accents must never recolor KITE page buttons or selected chrome. Leave TV,
+   Radio and all order-status colours unchanged. */
+.workspace-shell.is-kite {
+  --k-blue: var(--k-blue-kite);
+  --k-blue-fill: var(--k-blue-kite-fill);
+  --blue: var(--k-blue-kite);
+  --brand: var(--k-brand);
+  --brand-1: var(--k-kite-orange);
+  --brand-2: var(--k-blue-kite);
+  --brand-3: var(--k-green);
+  --brand-grad: linear-gradient(95deg, var(--brand-1), var(--brand-2) 52%, var(--brand-3));
+}
+/* Bright orange for shared mobile widgets only while the Kite workspace is
+   active; TV and Radio retain their existing independent control palettes. */
+:root[data-workspace="kite"] :is(
+  .mobile-style-switch button[aria-pressed="true"],
+  .mobile-experience-sheet .mobile-install-button,
+  .mobile-refresh-indicator,
+  .session-restore-art,
+  .session-restore-steps span[data-active="true"]
+) {
+  color: var(--k-brand);
+}
+:root[data-workspace="kite"] :is(
+  .mobile-experience-sheet .mobile-install-button,
+  .mobile-experience-sheet nav button[aria-current="page"]
+) {
+  border-color: var(--k-brand);
+}
 /* Consistent shell/navigation in KITE, TV, Radio, and the launcher. */
 .workspace-shell .workspace-header,
 .workspace-shell .sterling-header {
@@ -46,7 +76,7 @@
   box-shadow: var(--polish-shadow);
 }
 .workspace-shell :is(.workspace-card, .chooser-option):hover {
-  border-color: var(--k-brand-fill);
+  border-color: var(--k-brand);
 }
 .workspace-shell :is(.workspace-card, .chooser-option):focus-visible {
   outline: 2px solid var(--k-brand);
@@ -97,16 +127,15 @@
   border-color: var(--polish-line);
 }
 
-/* Main KITE destinations (Dashboard, PCR, Orders, Holdings, etc.) use
-   a text-only active state. Never draw a selection underline or pill; preserve
-   aria-current, contrast and keyboard focus across all appearance presets. */
+/* Main KITE destinations use the original bright orange text AND bottom
+   underline, not maroon text or filled pills. Applies to every top-level tab. */
 .workspace-shell.is-kite .kite-topnav {
   gap: 3px !important;
   padding: 0;
 }
 .workspace-shell.is-kite .kite-topnav > button {
   border: 0 !important;
-  border-bottom: 0 !important;
+  border-bottom: 2px solid transparent !important;
   border-radius: 0 !important;
   background: transparent !important;
   height: 100% !important;
@@ -116,12 +145,12 @@
 }
 .workspace-shell.is-kite .kite-topnav > button:hover {
   background: transparent !important;
-  color: var(--k-brand-fill) !important;
+  color: var(--k-brand) !important;
 }
 .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
   background: transparent !important;
-  border-bottom: 0 !important;
-  color: var(--k-brand-fill) !important;
+  border-bottom: 2px solid var(--k-brand) !important;
+  color: var(--k-brand) !important;
   font-weight: 650 !important;
 }
 .workspace-shell.is-kite .sterling-desktop-tools [role="menu"] {
@@ -173,10 +202,11 @@
 .workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
   background: transparent !important;
   border-bottom: 2px solid var(--k-brand) !important;
+  color: var(--k-brand) !important;
   box-shadow: none !important;
 }
 .workspace-shell.is-kite .mobile-pane-tabs [role="tab"][aria-selected="true"] {
-  color: var(--k-brand-fill);
+  color: var(--k-brand);
   background: transparent;
   border-bottom: 2px solid var(--k-brand);
 }
@@ -188,7 +218,7 @@
   font-weight: 650;
 }
 .workspace-shell :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
-  border-color: var(--k-brand-fill) !important;
+  border-color: var(--k-brand) !important;
   outline: 2px solid var(--k-brand) !important;
   outline-offset: 2px !important;
 }

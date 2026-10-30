@@ -60,7 +60,7 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(root().dataset.appearance).toBe('default');
   });
 
-  it('keeps KITE brand orange even with the Europe navy appearance selected', () => {
+  it('keeps KITE orange with Europe appearance selected', () => {
     const source = europeThemeCss();
     expect(EUROPE_ALIASES['--k-brand']).toBe('var(--k-kite-orange)');
     expect(EUROPE_ALIASES['--k-brand-fill']).toBe('var(--k-kite-orange-fill)');
@@ -70,13 +70,15 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(EUROPE_ALIASES['--k-blue']).toBe('#4184f3');
   });
 
-  it('keeps Kite blue identity separate from Europe navy utility controls', () => {
+  it('aligns Europe action buttons with Kite blue without changing trading semantics', () => {
     const css = europeThemeCss();
     expect(EUROPE_ALIASES['--k-blue-kite']).toBe('var(--k-kite-blue)');
     expect(EUROPE_ALIASES['--k-blue-kite-fill']).toBe('var(--k-kite-blue-fill)');
     expect(EUROPE_ALIASES['--k-blue']).toBe('#4184f3');
     expect(EUROPE_ALIASES['--k-blue-fill']).toBe('#245fdb');
     expect(css).toContain('  --k-blue-kite: var(--k-kite-blue);');
+    expect(EUROPE_TOKENS['accent-primary']).toBe('#3578c6');
+    expect(EUROPE_TOKENS['accent-secondary']).toBe('#387ed1');
   });
 
   it('retains the exact original Light-theme financial/trading blue, orange and warning tokens', () => {
