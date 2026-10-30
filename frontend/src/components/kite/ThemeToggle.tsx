@@ -1,13 +1,8 @@
 /**
- * The app-level light/dark switch.
- *
- * One control, one job. The status bar's three-way DK/GR/LT picker still
- * exists for the grey shell, but the thing a user reaches for a dozen times a
- * day should not make them think about a third option.
- *
- * The icon shows the theme you will GET, not the one you are in — a sun means
- * "click for light". That reads correctly whether or not you can see the
- * current state, which matters on a terminal that is mostly dark chrome.
+ * One KITE appearance selector with Light, Dark and Europe choices.
+ * Selected state is explicitly marked in the same popover for all three,
+ * without a redundant standalone Europe control or a second theme menu.
+ * The icon stays compact to preserve the existing terminal header layout.
  */
 import React from 'react';
 import { useTheme, useSetTheme } from '../../store/useStore';
