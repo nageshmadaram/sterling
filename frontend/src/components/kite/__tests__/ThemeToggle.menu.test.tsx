@@ -26,10 +26,27 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/Dark/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/Europe/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/Light/})).toHaveFocus();
  expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();
  fireEvent.click(screen.getByRole('menuitemradio',{name:/Dark/}));
  expect(useAppearance.getState().settings.preset).toBe('');
  expect(useStore.getState().theme).toBe('dark');
+ expect(trigger).toHaveFocus();
+});
+
+
+it('shows Europe as a built-in theme and applies it without a favourite',()=>{
+ render(<ThemeToggle/>);
+ const trigger=screen.getByRole('button',{name:'Choose theme'});
+ fireEvent.click(trigger);
+ const europe=screen.getByRole('menuitemradio',{name:/Europe/});
+ expect(europe).toBeTruthy();
+ fireEvent.click(europe);
+ expect(useAppearance.getState().settings.preset).toBe('europe');
+ expect(useAppearance.getState().settings.base).toBe('light');
+ expect(useStore.getState().theme).toBe('light');
+ expect(screen.queryByRole('menu')).toBeNull();
  expect(trigger).toHaveFocus();
 });
