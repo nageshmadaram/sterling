@@ -119,7 +119,7 @@ export function BasketPane({ onClose }: { onClose: () => void }) {
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 10 }}>
             <button onClick={clear} disabled={placingAll} style={{ background: 'var(--k-bg)', color: 'var(--k-text)', border: '1px solid var(--k-border)', borderRadius: 3, padding: '8px 16px', fontSize: 13, cursor: placingAll ? 'not-allowed' : 'pointer' }}>Clear</button>
             <button onClick={placeAll} disabled={entries.length === 0 || placingAll || allPlaced}
-              style={{ background: 'var(--k-blue-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '8px 20px', fontSize: 13, fontWeight: 600, cursor: (entries.length === 0 || placingAll || allPlaced) ? 'not-allowed' : 'pointer', opacity: (entries.length === 0 || placingAll || allPlaced) ? 0.55 : 1 }}>
+              style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '8px 20px', fontSize: 13, fontWeight: 600, cursor: (entries.length === 0 || placingAll || allPlaced) ? 'not-allowed' : 'pointer', opacity: (entries.length === 0 || placingAll || allPlaced) ? 0.55 : 1 }}>
               {placingAll ? 'Placing…' : allPlaced ? 'All placed' : 'Place Basket'}
             </button>
           </div>
