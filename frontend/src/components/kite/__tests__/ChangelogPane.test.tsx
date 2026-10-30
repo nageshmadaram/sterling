@@ -44,6 +44,27 @@ describe('Sterling release center',()=>{
     expect(screen.getByText(/No earlier releases match/)).toBeInTheDocument();
     expect(screen.getByRole('heading',{name:/Better Radio controls/})).toBeInTheDocument();
   });
+  it('renders local commit and build times with seconds and timezone across history',async()=>{
+    render(<ChangelogPane/>);
+    await screen.findByRole('heading',{name:/Better Radio controls/});
+    const localTimestamp=(value:string)=>new Date(value).toLocaleString(undefined,{
+      day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',
+      second:'2-digit',hourCycle:'h23',timeZoneName:'short',
+    });
+    expect(document.querySelector('.release-hero-footer')).toHaveTextContent(localTimestamp(manifest.builtAt));
+    expect(document.querySelector('.release-card-current .release-card-date')).toHaveTextContent(localTimestamp(manifest.entries[0].date));
+    expect(document.querySelector('.release-card-current .release-card-meta')).toHaveTextContent(localTimestamp(manifest.entries[0].date));
+    expect(document.querySelector('.release-list .release-card-date')).toHaveTextContent(localTimestamp(manifest.entries[1].date));
+  });
+  it('does not assign an invented commit time when history lacks it',async()=>{
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({
+      ...manifest,entries:[{...manifest.entries[0],date:''}],
+    })}));
+    render(<ChangelogPane/>);
+    await screen.findByRole('heading',{name:/Better Radio controls/});
+    expect(document.querySelector('.release-card-current .release-card-date')).toHaveTextContent('Date unavailable');
+    expect(document.querySelector('.release-card-current .release-card-meta')).not.toHaveTextContent('(commit)');
+  });
   it('refuses a manifest from another build instead of displaying stale notes',async()=>{
     vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({...manifest,buildSha:previous})}));
     render(<ChangelogPane/>);
