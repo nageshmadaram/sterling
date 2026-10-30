@@ -147,6 +147,33 @@
   color: var(--t-text);
 }
 
+/* Kite branding contract: use the canonical Zerodha-family palette already
+   supplied by theme.ts. The previous terminal used Google blue and teal
+   alongside purple/pink generic brand accents, so removing the hazy gradient
+   exposed a mismatched color system. Keep solid surfaces but restore the
+   original orange / Kite blue / trading green across Light, Dark and Grey.
+   Do not affect TV/Radio modes, which have independent media palettes. */
+.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) {
+  --t-bg: var(--k-bg);
+  --t-bg2: var(--k-surface);
+  --t-bg3: var(--k-surface-hover);
+  --t-border: var(--k-border);
+  --t-br2: var(--k-border-strong);
+  --t-text: var(--k-text);
+  --t-bright: var(--k-ink-1);
+  --t-dim: var(--k-dim);
+  --t-muted: var(--k-ink-5);
+  --t-orange: var(--k-kite-orange);
+  --t-blue: var(--k-blue-kite);
+  --t-green: var(--k-green);
+  --t-red: var(--k-red);
+  --brand: var(--k-brand);
+  --brand-1: var(--k-kite-orange);
+  --brand-2: var(--k-blue-kite);
+  --brand-3: var(--k-green);
+  --brand-grad: linear-gradient(95deg, var(--brand-1) 0%, var(--brand-2) 52%, var(--brand-3) 100%);
+}
+
 /* Bloomberg-dense overrides for SignalsTable inside terminal */
 .term-signals-wrap {
   font-size: 11px;
