@@ -91,3 +91,15 @@ def test_tv_subtitle_appearance_is_durable_and_owner_scoped(client):
     assert c.patch('/preferences', json={'values': {'sterling.tv.auth': 'secret'}}).status_code == 422
     app.dependency_overrides[get_current_user] = lambda: UserContext('alice')
     assert c.get('/preferences').json()['values'][key] == value
+
+
+
+def test_board_filter_preference_from_frontend_outbox_is_accepted(client):
+    c, _ = client
+    key = 'sterling.board.filters.v1.nifty'
+    response = c.patch('/preferences', json={'values': {key: '{"indices":["NIFTY"],"enabled":true}'}})
+    assert response.status_code == 200, response.text
+    assert c.get('/preferences').json()['values'][key] == '{"indices":["NIFTY"],"enabled":true}'
+    # Only bounded, well-formed filter suffixes are allowed.
+    assert c.patch('/preferences', json={'values': {'sterling.board.filters.v1.bad/key': '{}'}}).status_code == 422
+    assert c.patch('/preferences', json={'values': {'sterling.auth.access': 'token'}}).status_code == 422
