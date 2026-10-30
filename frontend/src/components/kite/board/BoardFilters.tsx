@@ -40,16 +40,16 @@ export function FilterToggle({ on, label, hint, onChange }: {
       className="sb-tool"
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 7px',
-        border: `1px solid ${on ? tint(k.blue, 45) : k.border}`, borderRadius: 4,
-        background: on ? tint(k.blue, 10) : 'transparent',
-        color: on ? k.blue : k.dim,
-        fontFamily: 'inherit', fontSize: 9, fontWeight: 700, letterSpacing: '.05em',
+        border: 0, borderRadius: 0,
+        background: 'transparent',
+        color: on ? 'var(--k-blue-kite-fill)' : k.dim,
+        fontFamily: 'inherit', fontSize: 10, fontWeight: on ? 650 : 500, letterSpacing: 0,
         cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0,
       }}
     >
       <span aria-hidden style={{
         width: 5, height: 5, borderRadius: '50%', flexShrink: 0,
-        background: on ? k.blue : k.border,
+        background: on ? 'var(--k-blue-kite-fill)' : 'transparent',
       }} />
       {label}
     </button>
@@ -159,10 +159,10 @@ export function ColumnsMenu({ items: allItems, onShowAll, buttonText = 'Columns'
         className="sb-tool"
         style={{
           display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 7px',
-          border: `1px solid ${hiddenCount ? tint(k.blue, 45) : k.border}`, borderRadius: 4,
-          background: hiddenCount ? tint(k.blue, 10) : 'transparent',
-          color: hiddenCount ? k.blue : k.dim,
-          fontFamily: 'inherit', fontSize: 9, fontWeight: 700, letterSpacing: '.05em', cursor: 'pointer',
+          border: 0, borderRadius: 0,
+          background: 'transparent',
+          color: hiddenCount ? 'var(--k-blue-kite-fill)' : k.dim,
+          fontFamily: 'inherit', fontSize: 10, fontWeight: hiddenCount ? 650 : 500, letterSpacing: 0, cursor: 'pointer',
         }}
       >
         <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
