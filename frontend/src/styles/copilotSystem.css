@@ -1,0 +1,384 @@
+/*
+ * Sterling unified visual language — Copilot-inspired, not a branded clone.
+ * Structural/interaction polish for the 82 registered user-task views.
+ *
+ * Scope: presentation only. Preserve execution, strategy, broker, data,
+ * authorization, video/audio and fullscreen mechanics.
+ */
+:root {
+  --st-ui-radius-xs: 5px;
+  --st-ui-radius-sm: 8px;
+  --st-ui-radius-md: 11px;
+  --st-ui-radius-lg: 14px;
+  --st-ui-radius-overlay: 16px;
+  --st-ui-space-1: 4px;
+  --st-ui-space-2: 8px;
+  --st-ui-space-3: 12px;
+  --st-ui-space-4: 16px;
+  --st-ui-space-5: 20px;
+  --st-ui-space-6: 24px;
+  --st-ui-action: 36px;
+  --st-ui-touch: 44px;
+  --st-ui-ring-width: 2px;
+  --st-ui-ease: cubic-bezier(.2,.7,.2,1);
+}
+:root[data-theme="light"], :root:not([data-theme]) {
+  --st-ui-canvas: #f6f7f9;
+  --st-ui-surface: #fff;
+  --st-ui-surface-muted: #f7f8fa;
+  --st-ui-surface-hover: #edf1f5;
+  --st-ui-selected: #e9eef5;
+  --st-ui-line: #dce2e9;
+  --st-ui-line-strong: #cbd4df;
+  --st-ui-ink: #263241;
+  --st-ui-ink-muted: #5b6879;
+  --st-ui-shadow: 0 2px 10px #1326410d;
+  --st-ui-shadow-overlay: 0 20px 65px #101c3033;
+}
+:root[data-theme="dark"], :root[data-theme="grey"] {
+  --st-ui-canvas: #11161e;
+  --st-ui-surface: #1a202a;
+  --st-ui-surface-muted: #222b36;
+  --st-ui-surface-hover: #2a3543;
+  --st-ui-selected: #293748;
+  --st-ui-line: #354150;
+  --st-ui-line-strong: #465468;
+  --st-ui-ink: #e7edf5;
+  --st-ui-ink-muted: #b2becd;
+  --st-ui-shadow: 0 2px 10px #0003;
+  --st-ui-shadow-overlay: 0 20px 65px #0008;
+}
+/* The GPT appearance already derives its colors from the active base mode.
+   Reuse those, without replacing its palette or stock theme restoration. */
+:root[data-appearance="gpt"] {
+  --st-ui-canvas: var(--bg);
+  --st-ui-surface: var(--k-bg);
+  --st-ui-surface-muted: var(--k-surface-2);
+  --st-ui-surface-hover: var(--k-surface-hover);
+  --st-ui-selected: var(--k-surface-2);
+  --st-ui-line: var(--k-border);
+  --st-ui-line-strong: var(--k-border-strong-3);
+  --st-ui-ink: var(--k-text);
+  --st-ui-ink-muted: var(--k-ink-5);
+}
+
+/* 01 — Universal predictable keyboard and touch behavior. */
+:where(.workspace-shell, .sterling-signin) :is(button,a,summary,input,select,textarea,[tabindex]):focus-visible {
+  outline: var(--st-ui-ring-width) solid var(--k-brand, #3a71b5);
+  outline-offset: 2px;
+}
+:where(.workspace-shell, .sterling-signin) :is(button,summary,[role="tab"],[role="menuitem"]) {
+  touch-action: manipulation;
+}
+:where(.workspace-shell, .sterling-signin) :is(button,input,textarea,select)[disabled] {
+  cursor: not-allowed;
+}
+:where(.workspace-shell, .sterling-signin) :is(input,select,textarea) {
+  accent-color: var(--k-brand, #3a71b5);
+}
+:where(.workspace-shell, .sterling-signin) :is([role="alert"],[role="status"],.workspace-error,.signin-error) {
+  overflow-wrap: anywhere;
+}
+:where(.workspace-shell, .sterling-signin) :is(input,select,textarea,button) {
+  max-width: 100%;
+}
+:where(.workspace-shell, .sterling-signin) :is(h1,h2,h3) {
+  text-wrap: balance;
+  letter-spacing: -.025em;
+}
+:where(.workspace-shell, .sterling-signin) :is(table, .sb-row, .ow-num) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 02 — Shared header, workspace switch and launcher. */
+.workspace-shell .workspace-header {
+  border-color: var(--st-ui-line) !important;
+  background: var(--k-bg);
+}
+.workspace-shell .workspace-wordmark { letter-spacing: .10em; }
+.workspace-shell .workspace-current:not(button) { color: var(--st-ui-ink-muted); }
+.workspace-shell :is(.workspace-cycle,.account-menu-trigger) {
+  border: 1px solid transparent !important;
+  border-radius: var(--st-ui-radius-sm) !important;
+}
+.workspace-shell :is(.workspace-cycle,.account-menu-trigger):hover {
+  background: var(--st-ui-surface-hover) !important;
+  border-color: var(--st-ui-line) !important;
+}
+.workspace-shell :is(.workspace-chooser,.workspace-launcher,.workspace-state,.workspace-access-state) {
+  min-width: 0;
+}
+.workspace-shell :is(.chooser-option,.chooser-management,.workspace-card) {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-md);
+  background: var(--k-bg);
+  box-shadow: var(--st-ui-shadow);
+}
+.workspace-shell :is(.chooser-option,.chooser-management,.workspace-card):hover {
+  border-color: var(--k-brand);
+}
+.workspace-shell .chooser-icon {
+  color: var(--k-brand);
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-sm);
+}
+.workspace-shell .workspace-state {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-lg);
+  background: var(--k-bg);
+}
+.workspace-shell .workspace-state :is(button,a) {
+  border-radius: var(--st-ui-radius-sm);
+}
+
+/* 03 — Consistent tab grammar. Explicit aria state wins over color alone. */
+.workspace-shell :is(.admin-tabs,.directory-detail-tabs,.more-tabs,.kd-calendar-tabs) {
+  scrollbar-width: thin;
+  scroll-padding: 10px;
+}
+.workspace-shell :is(
+  .admin-tabs button,.directory-detail-tabs button,
+  .more-tabs>button,.kd-calendar-tabs button,
+  .kite-topnav>button
+) {
+  min-width: 0;
+  border-radius: var(--st-ui-radius-sm);
+  white-space: nowrap;
+  transition: background-color .15s var(--st-ui-ease),border-color .15s var(--st-ui-ease);
+}
+.workspace-shell :is(
+  .admin-tabs button,.directory-detail-tabs button,
+  .more-tabs>button,.kd-calendar-tabs button,
+  .kite-topnav>button
+):hover {
+  background: var(--st-ui-surface-hover);
+}
+.workspace-shell :is(
+  .admin-tabs button,.directory-detail-tabs button,
+  .more-tabs>button,.kd-calendar-tabs button,
+  .kite-topnav>button
+)[aria-current="page"],
+.workspace-shell :is(.more-tabs>button,.kd-calendar-tabs button)[aria-selected="true"] {
+  font-weight: 700;
+  background: var(--st-ui-selected) !important;
+  color: var(--k-text) !important;
+}
+.workspace-shell :is(.admin-tabs,.directory-detail-tabs) button[aria-current="page"] {
+  border-bottom-color: var(--k-brand);
+}
+
+/* 04 — KITE: headers, dense docks, dashboard and signal context.
+   Do NOT style cells, direction colors, entry buttons or order confirmations. */
+.workspace-shell.is-kite .sterling-workspace-shell { min-width: 0; }
+.workspace-shell.is-kite .kw-pane {
+  border-color: var(--st-ui-line) !important;
+  border-radius: var(--st-ui-radius-md) !important;
+  box-shadow: var(--st-ui-shadow) !important;
+  background: var(--k-bg);
+}
+.workspace-shell.is-kite .kw-pane>div:first-child {
+  background: var(--st-ui-surface-muted) !important;
+  border-bottom: 1px solid var(--st-ui-line) !important;
+}
+.workspace-shell.is-kite :is(.kw-pane-control,.kw-menu-button,.kw-dock-chip) {
+  border-radius: var(--st-ui-radius-sm);
+}
+.workspace-shell.is-kite :is(.kw-pane-control,.kw-menu-button,.kw-dock-chip):hover {
+  background: var(--st-ui-surface-hover);
+}
+.workspace-shell.is-kite :is(.kd-margin-card,.kd-calendar,.kd-market-chart,.kd-empty-holdings) {
+  border-radius: var(--st-ui-radius-sm);
+}
+.workspace-shell.is-kite :is(.kd-margin-card,.kd-calendar,.kd-market-chart) {
+  border-color: var(--st-ui-line);
+}
+.workspace-shell.is-kite .kd-empty-holdings {
+  color: var(--k-ink-5);
+}
+.workspace-shell.is-kite :is(.kd-calendar-tabs,.kd-market-select) {
+  min-width: 0;
+}
+.workspace-shell.is-kite .sb-head-row {
+  border-bottom-color: var(--st-ui-line);
+}
+.workspace-shell.is-kite :is(.sb-strategy-evidence,.sb-day) {
+  min-width: 0;
+}
+.workspace-shell.is-kite .sterling-order-ticket {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+/* 05 — KITE settings and content forms. */
+.workspace-shell :is(.settings-page-header,.kite-settings-content-wrapper,.settings-editor) {
+  min-width: 0;
+}
+.workspace-shell :is(.bac-card,.bac-disclosure,.account-hub,.account-section,.appearance-panel) {
+  border-color: var(--st-ui-line);
+  border-radius: var(--st-ui-radius-md);
+}
+.workspace-shell :is(.bac-btn,.bac-input,.bac-form input,.bac-form select,.bac-form textarea) {
+  border-radius: var(--st-ui-radius-sm);
+}
+.workspace-shell .kite-settings-layout>nav button {
+  border-radius: var(--st-ui-radius-sm) !important;
+}
+.workspace-shell .kite-settings-layout>nav button[aria-current="page"],
+.workspace-shell .kite-settings-layout>nav button[aria-selected="true"] {
+  background: var(--st-ui-selected) !important;
+  color: var(--k-text) !important;
+  box-shadow: inset 3px 0 var(--k-brand);
+}
+.workspace-shell :is(.bac-input,.profile-panel input:not([type="file"]),.administration input:not([type="checkbox"])):focus-visible {
+  border-color: var(--k-brand);
+}
+.workspace-shell :is(.account-menu,.sterling-theme-menu,.workspace-dialog,.profile-panel,.cdlg-panel,.appearance-modal>div) {
+  border: 1px solid var(--st-ui-line) !important;
+  border-radius: var(--st-ui-radius-overlay) !important;
+  box-shadow: var(--st-ui-shadow-overlay) !important;
+}
+.workspace-shell :is(.account-menu button,.sterling-theme-menu button)[aria-pressed="true"],
+.workspace-shell :is(.account-menu button,.sterling-theme-menu button)[aria-current="page"] {
+  background: var(--st-ui-selected);
+  font-weight: 650;
+}
+.workspace-shell .sterling-theme-menu { min-width: 0; }
+.workspace-shell .profile-panel { overflow-wrap: anywhere; }
+
+/* 06 — Administration: search, directory, responsive details and cards.
+   Respect access/authorization flags; these are presentation-only selectors. */
+.workspace-shell .administration { min-width: 0; }
+.workspace-shell .administration :is(.admin-summary,.directory-bulk,.admin-request-card,.admin-connection,.directory-activity article,.admin-workspace-access-grid) {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-md);
+}
+.workspace-shell .administration :is(.directory-person,.admin-sections button) {
+  border-radius: var(--st-ui-radius-sm);
+}
+.workspace-shell .administration :is(.directory-person.selected,.admin-sections button[aria-current="page"]) {
+  background: var(--st-ui-selected);
+  box-shadow: inset 3px 0 var(--k-brand);
+}
+.workspace-shell .administration :is(.directory-person,.admin-sections button):hover {
+  background: var(--st-ui-surface-hover);
+}
+.workspace-shell .administration :is(.directory-search,.directory-detail,.admin-content) {
+  min-width: 0;
+}
+.workspace-shell .administration :is(.admin-empty,.workspace-empty) {
+  color: var(--st-ui-ink-muted);
+}
+.workspace-shell .administration .directory-avatar {
+  border: 1px solid var(--st-ui-line);
+}
+.workspace-shell .administration .admin-summary>div,
+.workspace-shell .administration .admin-summary>button {
+  min-width: 0;
+}
+
+/* Page-level icon/text alignment and current selection. */
+.workspace-shell .administration .admin-sections button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.workspace-shell .administration .admin-sections button svg {
+  flex: none;
+  opacity: .82;
+}
+.workspace-shell .administration .admin-sections button[aria-current="page"] svg {
+  opacity: 1;
+}
+.workspace-shell.is-kite .kd-calendar-tabs button.active {
+  color: var(--k-text) !important;
+  background: var(--st-ui-selected) !important;
+  box-shadow: inset 0 -2px var(--k-brand);
+  font-weight: 650;
+}
+
+/* 07 — Shared empty/error/feedback surfaces and long text constraints. */
+.workspace-shell :is(.admin-empty,.kd-empty-mini,.kd-empty-holdings,.workspace-empty) {
+  overflow-wrap: anywhere;
+}
+.workspace-shell :is(.account-menu,.workspace-dialog,.profile-panel,.cdlg-panel) {
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+}
+.workspace-shell :is(.sterling-media-settings-popover,.sterling-media-suggestions) {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-md);
+}
+
+/* 08 — Identity, security, access states and profile image tooling. */
+.sterling-signin .signin-card {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-lg);
+  box-shadow: var(--st-ui-shadow);
+  background: var(--k-bg);
+}
+.sterling-signin :is(.signin-password,.signin-card input:not([type="checkbox"])) {
+  border-radius: var(--st-ui-radius-sm);
+}
+.sterling-signin .signin-submit {
+  border-radius: var(--st-ui-radius-sm);
+  min-height: 44px;
+}
+.workspace-shell .workspace-access-state {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-lg);
+  background: var(--k-bg);
+  max-width: min(720px,calc(100vw - 24px));
+  box-shadow: var(--st-ui-shadow);
+  margin-inline: auto;
+}
+.workspace-shell :is(.sterling-profile-photo-editor,.sterling-photo-cropper,.sterling-crop-layout,.sterling-crop-preview-wrap) {
+  min-width: 0;
+  max-width: 100%;
+}
+.workspace-shell .sterling-photo-cropper {
+  border-radius: var(--st-ui-radius-md);
+  border-color: var(--st-ui-line);
+}
+.workspace-shell :is(.sterling-crop-actions button,.sterling-profile-photo-actions button) {
+  border-radius: var(--st-ui-radius-sm);
+  min-height: 36px;
+}
+/* Dialogs can be portaled outside .workspace-shell; use their unique classes. */
+.cdlg-overlay .cdlg-content {
+  border: 1px solid var(--st-ui-line);
+  border-radius: var(--st-ui-radius-overlay);
+  box-shadow: var(--st-ui-shadow-overlay);
+}
+.cdlg-overlay .cdlg-actions button {
+  min-height: 36px;
+  border-radius: var(--st-ui-radius-sm);
+}
+.cdlg-overlay :is(button,input):focus-visible {
+  outline: 2px solid var(--k-brand);
+  outline-offset: 2px;
+}
+
+/* 09 — Responsive: keep trading rows narrow and their hierarchy readable. */
+@media (max-width: 900px) {
+  .workspace-shell .administration :is(.admin-content,.directory-detail) { min-width: 0; }
+  .workspace-shell.is-kite .kw-pane { border-radius: var(--st-ui-radius-xs) !important; }
+  .workspace-shell.is-kite .kite-topnav>button { min-height: 36px; }
+  .workspace-shell :is(.workspace-header,.sterling-header) { min-width: 0; }
+  .workspace-shell .workspace-header nav { min-width: 0; }
+  .workspace-shell :is(.workspace-dialog,.profile-panel,.cdlg-panel) { max-width: calc(100vw - 16px); }
+}
+@media (pointer: coarse) {
+  .workspace-shell :is(
+    .workspace-header button,.account-menu-trigger,.workspace-cycle,
+    .mobile-pane-tabs>button,.sterling-media-icon-button
+  ) { min-height: var(--st-ui-touch); }
+  .workspace-shell :is(.admin-sections button,.kite-settings-layout>nav button) {
+    min-height: var(--st-ui-touch) !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.workspace-shell,.sterling-signin) :is(button,summary,[role="tab"],.kw-pane,.workspace-card) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
