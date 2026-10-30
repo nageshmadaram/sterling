@@ -81,22 +81,37 @@ export const PCR_CSS = `
 .kite-pcr .kp-sheet-heat.one table{width:100%}
 .kite-pcr .kp-sheet-heat.one col:not(.c-time){width:108px}
 .kite-pcr .kp-sheet-tape col.c-time{width:78px}
-.kite-pcr .kp-sheet-tape.one{width:fit-content;max-width:100%}
-.kite-pcr .kp-sheet-tape.one table{width:auto}
-.kite-pcr .kp-sheet-tape.one col:not(.c-time){width:260px}
+.kite-pcr .kp-sheet-tape.one{width:100%;max-width:100%}
+.kite-pcr .kp-sheet-tape.one table{width:100%}
+.kite-pcr .kp-sheet-tape.one col:not(.c-time){width:auto}
 .kite-pcr .kp-sheet-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--k-border);background:var(--k-surface)}
 .kite-pcr .kp-sheet-title{font-size:12px;font-weight:700;letter-spacing:-.01em;margin:0}
-.kite-pcr .kp-sort-toggle{border:1px solid var(--k-border);background:var(--k-bg);color:var(--k-dim);padding:2px 7px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;border-radius:2px;transition:all .15s ease}
-.kite-pcr .kp-sort-toggle:hover{color:var(--k-text);border-color:var(--k-dim)}
-.kite-pcr .kp-tape-table{width:100%;border-collapse:collapse;background:var(--k-surface)}
-.kite-pcr .kp-tape-table th{position:sticky;top:0;z-index:2;background:var(--k-surface);padding:8px 10px;font-size:11px;border-bottom:1px solid var(--k-border);text-align:left}
+.kite-pcr .kp-sort-toggle{border:0;background:transparent;color:var(--k-dim);padding:4px 2px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;border-radius:0;transition:color .15s ease}
+.kite-pcr .kp-sort-toggle:hover{color:var(--k-brand-fill)}
+.kite-pcr .kp-tape-table{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--k-surface)}
+.kite-pcr .kp-tape-table thead th{position:sticky;top:0;z-index:2;background:var(--k-surface);height:36px;padding:8px 10px;font-size:11px;font-weight:600;color:var(--k-dim);border-bottom:1px solid var(--k-border);text-align:left;white-space:nowrap}
 .kite-pcr .kp-tape-table tbody tr{background:var(--k-surface)}
-.kite-pcr .kp-tape-table tbody th{position:sticky;left:0;z-index:1;background:var(--k-surface);font-variant-numeric:tabular-nums;font-size:11px;color:var(--k-dim);font-weight:600;padding:6px 10px;border-bottom:1px solid var(--k-border);white-space:nowrap}
+.kite-pcr .kp-tape-table tbody th{position:sticky;left:0;z-index:1;background:var(--k-surface);height:42px;font-variant-numeric:tabular-nums;font-size:11px;color:var(--k-dim);font-weight:500;padding:6px 10px;border-bottom:1px solid color-mix(in srgb,var(--k-border) 45%,transparent);white-space:nowrap}
 .kite-pcr .kp-tape-th{display:flex;align-items:center;gap:6px;font-weight:700}
-.kite-pcr .kp-tape-row td{padding:6px 10px;border-bottom:1px solid var(--k-border);vertical-align:top;font-size:11.5px;line-height:1.3;text-align:left;background:var(--k-surface)}
-.kite-pcr .kp-tape-cell{display:flex;flex-direction:column;gap:2px}
-.kite-pcr .kp-tape-cell-head{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}
-.kite-pcr .kp-tape-move{font-variant-numeric:tabular-nums;font-size:11px;color:var(--k-dim)}
+/* Five recent 15-minute observations are visible by default. All older
+   rows remain in the DOM and can be scrolled with wheel, touch or keyboard. */
+.kite-pcr .kp-tape-viewport{width:100%;max-width:100%;max-height:246px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.kite-pcr .kp-tape-viewport:focus-visible{outline:2px solid var(--k-brand-fill);outline-offset:-2px}
+.kite-pcr .kp-sheet-tape{width:100%;min-width:0}
+.kite-pcr .kp-tape-table col.c-time{width:84px}
+.kite-pcr .kp-tape-action{display:inline-block;min-width:4.6ch;white-space:nowrap;font-weight:600;font-size:10px}
+.kite-pcr .kp-tape-cell-head--quiet{grid-template-columns:4.6ch minmax(0,1fr)}
+.kite-pcr .kp-tape-reason{position:relative;align-self:center;min-width:0}
+.kite-pcr .kp-tape-reason summary{list-style:none;cursor:pointer;color:var(--k-dim);font-size:10px;white-space:nowrap}
+.kite-pcr .kp-tape-reason summary::-webkit-details-marker{display:none}
+.kite-pcr .kp-tape-reason summary:hover,.kite-pcr .kp-tape-reason summary:focus-visible{color:var(--k-brand-fill)}
+.kite-pcr .kp-tape-reason[open]{grid-column:1 / -1}
+.kite-pcr .kp-tape-reason[open] > span{display:block;max-width:100%;padding:4px 0 2px;font-size:11px;font-weight:400;white-space:normal;overflow-wrap:anywhere;color:var(--k-dim)}
+.kite-pcr .kp-tape-scroll-hint{margin:0;padding:6px 12px;color:var(--k-dim);font-size:10px;line-height:1.35}
+.kite-pcr .kp-tape-row td{height:42px;padding:7px 10px;border-bottom:1px solid color-mix(in srgb,var(--k-border) 45%,transparent);vertical-align:middle;font-size:11.5px;line-height:1.3;text-align:left;background:var(--k-surface)}
+.kite-pcr .kp-tape-cell{display:block;min-width:0}
+.kite-pcr .kp-tape-cell-head{display:grid;grid-template-columns:4.6ch minmax(0,1fr) auto;align-items:center;column-gap:12px;min-width:0}
+.kite-pcr .kp-tape-move{font-variant-numeric:tabular-nums;font-size:11px;color:var(--k-text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kite-pcr .kp-tape-why{font-size:11px;color:var(--k-dim);line-height:1.3}
 .kite-pcr .kp-tape-cell-quiet{display:flex;align-items:center;gap:6px;color:var(--k-dim);font-size:11px}
 .kite-pcr .kp-tape-td-empty{text-align:center;color:var(--k-dim)}
@@ -240,10 +255,10 @@ export const PCR_CSS = `
   .kite-pcr .kp-notes{grid-template-columns:1fr}
 }
 
-.kite-pcr .kp-sheet-head{align-items:flex-start;gap:12px}
+.kite-pcr .kp-sheet-head{align-items:center;gap:12px}
 .kite-pcr .kp-tape-table thead th:first-child,.kite-pcr .kp-heat-table thead th:first-child{width:76px}
-.kite-pcr .kp-tape-cell-head{flex-wrap:wrap;align-items:baseline;gap:4px 8px}
-.kite-pcr .kp-tape-row:nth-child(even) td{background:color-mix(in srgb,var(--k-surface-hover) 45%,var(--k-bg))}
+.kite-pcr .kp-tape-cell-head{align-items:center;column-gap:12px}
+.kite-pcr .kp-tape-row:nth-child(even) td{background:var(--k-surface)}
 .kite-pcr .kp-tape-why{white-space:normal;overflow-wrap:anywhere;line-height:1.5;margin-top:3px}
 @media(max-width:600px){
  .kite-pcr .kp-body{padding:8px!important}
@@ -251,8 +266,8 @@ export const PCR_CSS = `
  .kite-pcr .kp-tape-table thead th:first-child,.kite-pcr .kp-heat-table thead th:first-child{width:58px}
  .kite-pcr thead th{font-size:10px;letter-spacing:0;padding:8px 4px;white-space:normal}
  .kite-pcr tbody th{font-size:10px;padding:8px 4px;white-space:normal}
- .kite-pcr .kp-tape-row td{padding:9px 6px;font-size:11px;vertical-align:top}
- .kite-pcr .kp-tape-cell-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+ .kite-pcr .kp-tape-row td{padding:7px 8px;font-size:11px;vertical-align:middle}
+ .kite-pcr .kp-tape-cell-head{display:grid;grid-template-columns:4.6ch minmax(0,1fr) auto;align-items:center;column-gap:8px}
  .kite-pcr .kp-tape-cell-quiet{flex-wrap:wrap;gap:3px}
  .kite-pcr .kp-sheet-heat{width:100%;max-height:min(65vh,560px);scrollbar-gutter:auto}
  .kite-pcr .kp-sheet-heat .kp-heat{column-gap:10px;grid-template-columns:4.8ch minmax(4.6ch,max-content);min-width:0;font-size:11px;min-height:32px;padding:4px 0}
