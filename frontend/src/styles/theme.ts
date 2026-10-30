@@ -121,10 +121,14 @@ const ACCENTS: readonly Token[] = [
   // white text on an orange-filled button pass WCAG.
   ['orange', '#ff5722', '#ff7a45'],
   ['brand', '#f06428', '#ff7a45'],
+  // Dedicated identity tokens: alternate appearance presets must not convert
+  // the Zerodha/Kite orange accent into the preset's generic blue/navy.
+  ['kite-orange', '#f06428', '#ff7a45'],
   // On solid controls use these separately contrast-tested fills alongside
   // --k-on-accent. The canonical Kite orange remains unchanged.
   ['orange-fill', '#b83a13', '#ff7a45'],
   ['brand-fill', '#b94714', '#ff7a45'],
+  ['kite-orange-fill', '#b94714', '#ff7a45'],
   ['brand-deep', '#d35400', '#ff8544'],
   ['purple', '#9c27b0', '#c07ad4'],
   ['violet', '#7c3aed', '#a78bfa'],
