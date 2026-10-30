@@ -230,8 +230,15 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
      pending[key]=value;
    persistOutbox(uid);
   }
+  const explanation=status===422
+   ? 'Preferences migration was rejected by the backend (HTTP 422).'
+   : status===413
+   ? 'Saved preferences exceed the server size limit (HTTP 413).'
+   : status===507
+   ? 'Sterling database storage is full (HTTP 507).'
+   : 'Preferences database could not be reached (HTTP '+(status??'network')+').';
   usePreferenceSync.setState({state:'error',error:
-   'Preferences database unavailable (HTTP '+(status??'network')+'). Sterling is using settings for this account locally; unsaved changes will retry automatically.'});
+   explanation+' Sterling is using this account\'s local settings; unsaved changes are queued for retry.'});
   window.dispatchEvent(new Event('sterling-preferences-hydrated'));
   startRetryTimer();
  }
