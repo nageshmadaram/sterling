@@ -139,6 +139,12 @@ export const PCR_CSS = `
 .kite-pcr .kp-sheet-heat .kp-observation{font-size:10px;text-align:center;padding:0 6px 4px}
 
 /* Columns come from the user's chosen index subset (1–5), never a fixed pair. */
+/* Compact to the active column count on desktop, scroll in narrow docks.
+   The table's existing per-column minWidth remains the source of truth. */
+.kite-pcr .kp-sheet-heat{width:fit-content;max-width:100%;overflow:auto!important;scrollbar-gutter:stable}
+.kite-pcr .kp-sheet-heat .kp-heat-table{width:max-content;table-layout:fixed}
+.kite-pcr .kp-sheet-heat:focus-visible{outline:2px solid var(--k-orange);outline-offset:2px}
+
 .kite-pcr .kp-sheet-heat col.c-time{width:96px}
 .kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}
 .kite-pcr .kp-sheet-heat .kp-heat-table thead th:not(:first-child){overflow:hidden;text-overflow:ellipsis}
@@ -258,7 +264,7 @@ export const PCR_CSS = `
  .kite-pcr .kp-tape-row td{padding:9px 6px;font-size:11px;vertical-align:top}
  .kite-pcr .kp-tape-cell-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
  .kite-pcr .kp-tape-cell-quiet{flex-wrap:wrap;gap:3px}
- .kite-pcr .kp-sheet-heat{max-height:min(65vh,560px);scrollbar-gutter:auto}
+ .kite-pcr .kp-sheet-heat{width:100%;max-height:min(65vh,560px);scrollbar-gutter:auto}
  .kite-pcr .kp-sheet-heat .kp-heat{gap:4px;min-width:90px;font-size:11px;min-height:38px;padding:4px 5px}
  .kite-pcr .kp-sheet-heat .kp-heat-flow-tag{font-size:9px;padding:2px 5px;white-space:nowrap}
  .kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}

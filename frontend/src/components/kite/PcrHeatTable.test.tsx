@@ -5,6 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import { PcrPane } from './PcrPane';
 import { PCR_CSS } from './pcrCss';
 import { DEFAULT_PREFS, savePrefs } from './pcrWidgets';
+import { PCR_INDICES, type PcrIndex } from '../../lib/pcr/types';
 import { fetchPcrDesk, normalizePcrPayload } from '../../lib/pcr/fetchPcr';
 
 vi.mock('../../lib/pcr/fetchPcr', async () => ({
@@ -52,7 +53,7 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   });
   render(<PcrPane />);
   const table = await screen.findByRole('table', { name: '15-minute PCR readings' });
-  expect(within(table).getAllByRole('columnheader').map(node => node.textContent)).toEqual(['Time', 'Nifty', 'Sensex']);
+  expect(within(table).getAllByRole('columnheader').map(node => node.textContent)).toEqual(['Time', 'Nifty 50', 'Sensex']);
   const rows = [...table.querySelectorAll('tbody tr')];
   const first = rows.find(row => row.querySelector('th')?.textContent === '09:15');
   const second = rows.find(row => row.querySelector('th')?.textContent === '09:30');
@@ -71,4 +72,56 @@ it('uses Sterling-theme tokens for compact band indicators instead of full-cell 
   expect(PCR_CSS).toContain('.kp-heat.kp-band-extreme-negative{--kp-band-accent:var(--k-red)');
   expect(PCR_CSS).toContain('width:max-content;max-width:100%;min-width:102px');
   expect(PCR_CSS).toContain('max-height:min(65vh,560px)');
+});
+
+
+it.each([
+ ['one', ['NIFTY'] as PcrIndex[]],
+ ['three', ['NIFTY', 'BANKNIFTY', 'SENSEX'] as PcrIndex[]],
+ ['all five', PCR_INDICES.map(u => u.id)],
+])('renders the %s user-selected index columns with their original PCR marks', async (_label, selected) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
+  savePrefs({
+    ...DEFAULT_PREFS,
+    indices: selected,
+    sections: {...DEFAULT_PREFS.sections, book: false, tape: false, legend: false, read: false, heat: true},
+  });
+  const raw = Object.fromEntries(PCR_INDICES.map((u, i) => [u.id, {
+    id: u.id, expiry: '2026-11-03', livePcr: 1.25 + i * 0.1,
+    spot: {ltp: 23000, changePer: 0, maxPain: null, vix: null, timestamp: '2026-10-30T15:30:00+05:30'},
+    marks: [mark('09:15', 1.25 + i * 0.1)], latest: null,
+  }]));
+  const series = normalizePcrPayload({series: raw})!.series;
+  vi.mocked(fetchPcrDesk).mockResolvedValue({
+    asOf: '2026-10-30T15:30:00+05:30', source: 'snapshot', marketOpen: false, series,
+  });
+  render(<PcrPane />);
+  const region = await screen.findByRole('region', {name: 'PCR time grid'});
+  expect(region).toHaveAttribute('data-columns', String(selected.length));
+  expect(region).toHaveAttribute('tabindex', '0');
+  const table = within(region).getByRole('table', {name: '15-minute PCR readings'});
+  expect(within(table).getAllByRole('columnheader').map(h => h.textContent))
+    .toEqual(['Time', ...PCR_INDICES.filter(u => selected.includes(u.id)).map(u => u.label)]);
+  const row = within(table).getAllByRole('row').find(r => r.querySelector('th[scope="row"]')?.textContent === '09:15');
+  expect(row?.querySelectorAll('td')).toHaveLength(selected.length);
+  selected.forEach(id => expect(row).toHaveTextContent((1.25 + PCR_INDICES.findIndex(u => u.id === id) * 0.1).toFixed(2)));
+});
+
+it('keeps the empty-selection state explicit rather than rendering phantom columns', async () => {
+  savePrefs({...DEFAULT_PREFS, indices: [], sections:{...DEFAULT_PREFS.sections,heat:true}});
+  vi.mocked(fetchPcrDesk).mockResolvedValue({
+    asOf:'2026-10-30T15:30:00+05:30', source:'snapshot', marketOpen:false,
+    series: normalizePcrPayload({series:{},marketOpen:false})!.series,
+  });
+  render(<PcrPane />);
+  await waitFor(() => expect(screen.getByText('Pick an index.')).toBeInTheDocument());
+  expect(screen.queryByRole('region', {name:'PCR time grid'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('table', {name:'15-minute PCR readings'})).not.toBeInTheDocument();
+});
+
+it('sizes the actual table to the user selection, with mobile horizontal scrolling', () => {
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:fit-content;max-width:100%;overflow:auto!important');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-table{width:max-content;table-layout:fixed}');
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-height:min(65vh,560px)');
 });
