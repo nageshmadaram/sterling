@@ -304,6 +304,11 @@
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
+        if(await reconcileManual(k,!wasDelisted,error)){
+          const message=name+' saved and verified after reconnecting.';
+          if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
+          notify(message);return;
+        }
         const message=(wasDelisted?'Restore':'Delist')+' failed: '+(error?.message||'Service unavailable.');
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message,true);
@@ -508,6 +513,11 @@
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
+        if(await reconcileManual(k,!wasDelisted,error)){
+          const message=name+' saved and verified after reconnecting.';
+          if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
+          notify(message);return;
+        }
         const message=(wasDelisted?'Restore':'Delist')+' failed: '+(error?.message||'Service unavailable.');
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message,true);
