@@ -524,7 +524,7 @@ export function PcrPane() {
                 </div>
               ) : null}
               {showSec("heat") ? (
-                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`} data-columns={cols.length}>
+                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`} data-columns={cols.length} role="region" aria-label="PCR time grid" tabIndex={0}>
                   {cols.length === 0 ? (
                     <div className="kp-heat-empty" role="status">Select at least one index in Settings to view PCR readings.</div>
                   ) : (
