@@ -1512,7 +1512,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
                   type="button"
                   onClick={() => setCfg.mutate({ engine_enabled: true })}
                   disabled={setCfg.isPending}
-                  style={{ minHeight: 32, padding: '0 14px', border: `1px solid ${k.blue}`, borderRadius: 6, background: setCfg.isPending ? 'var(--k-bg)' : k.blue, color: setCfg.isPending ? k.blue : 'var(--k-bg)', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: setCfg.isPending ? 'wait' : 'pointer' }}
+                  style={{ minHeight: 32, padding: '0 14px', border: `1px solid ${k.blue}`, borderRadius: 6, background: setCfg.isPending ? 'var(--k-bg)' : 'var(--k-blue-fill)', color: setCfg.isPending ? 'var(--k-blue-fill)' : 'var(--k-on-accent)', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: setCfg.isPending ? 'wait' : 'pointer' }}
                 >
                   {setCfg.isPending ? 'Turning on…' : 'Turn on SuperTrend'}
                 </button>
@@ -1592,7 +1592,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
                 <div style={{ fontSize: 12, fontWeight: 600, color: k.text, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <span>Scanning in background…</span>
                   {signals?.scanning_label && (
-                    <span style={{ fontSize: 11, color: k.blue, fontWeight: 500 }}>
+                    <span style={{ fontSize: 11, color: 'var(--k-blue-fill)', fontWeight: 500 }}>
                       ({signals.scanning_label})
                     </span>
                   )}
