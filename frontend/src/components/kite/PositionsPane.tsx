@@ -21,7 +21,7 @@ import { EnginePositionsPane } from './EnginePositionsPane';
 import type { InstrumentTab } from './InstrumentPane';
 
 const C = {
-  text: 'var(--k-text)', muted: 'var(--k-dim)', border: '#ededed', hover: 'var(--k-surface-2)',
+  text: 'var(--k-text)', muted: 'var(--k-dim)', border: 'var(--kite-europe-border, #ededed)', hover: 'var(--k-surface-2)',
   blue: 'var(--k-blue-kite)', green: 'var(--k-green)', red: 'var(--k-red)',
 };
 
@@ -33,9 +33,9 @@ const color = (v: number) => v > 0 ? C.green : v < 0 ? C.red : C.muted;
 
 function ProductPill({ product }: { product: string }) {
   const style = product === 'NRML'
-    ? { background: 'rgba(200,86,162,.10)', color: '#c856a2' }
+    ? { background: 'var(--kite-europe-product-nrml-bg, rgba(200,86,162,.10))', color: 'var(--kite-europe-product-nrml-ink, #c856a2)' }
     : product === 'MIS'
-      ? { background: 'rgba(56,126,209,.10)', color: C.blue }
+      ? { background: 'var(--kite-europe-product-mis-bg, rgba(56,126,209,.10))', color: C.blue }
       : { background: 'var(--k-surface-hover)', color: C.muted };
   return <span style={{ ...style, padding: '2px 7px', borderRadius: 2, fontSize: 10, fontWeight: 500 }}>{product}</span>;
 }
@@ -66,8 +66,8 @@ function PositionInfo({ position, onClose }: { position: any; onClose: () => voi
   const q: any = data?.[sym];
   return (
     <>
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.08)', zIndex: 1200 }} />
-      <div style={{ position: 'fixed', top: 90, left: '50%', transform: 'translateX(-50%)', width: 430, maxWidth: '92vw', background: 'var(--k-bg)', boxShadow: '0 10px 35px rgba(0,0,0,.25)', zIndex: 1201, borderRadius: 4 }}>
+      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--kite-europe-backdrop-soft, rgba(0,0,0,.08))', zIndex: 1200 }} />
+      <div style={{ position: 'fixed', top: 90, left: '50%', transform: 'translateX(-50%)', width: 430, maxWidth: '92vw', background: 'var(--k-bg)', boxShadow: 'var(--kite-europe-shadow-xl, 0 10px 35px rgba(0,0,0,.25))', zIndex: 1201, borderRadius: 4 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '14px 16px', borderBottom: `1px solid ${C.border}` }}><strong style={{ fontSize: 14 }}><InstrumentLabel symbol={position.tradingsymbol} /></strong><button onClick={onClose} style={{ border: 0, background: 'transparent', cursor: 'pointer' }}>✕</button></div>
         <div style={{ padding: 16, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, fontSize: 12 }}>
           <span>Product</span><b>{position.product}</b><span>Qty</span><b>{position.quantity}</b><span>Entry</span><b>{num(position.average_price).toFixed(2)}</b><span>LTP</span><b>{num(position.last_price).toFixed(2)}</b><span>P&amp;L</span><b style={{ color: color(num(position.pnl)) }}>{money(num(position.pnl))}</b><span>Open</span><b>{num(position.quantity) !== 0 ? 'Yes' : 'No'}</b>
@@ -194,7 +194,7 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
             <tbody>{filtered.map((p: any) => {
               const qty = num(p.quantity); const open = qty !== 0; const k = keyOf(p); const selectedRow = selected.has(k);
               const chg = open && num(p.average_price) > 0 ? (num(p.last_price) - num(p.average_price)) / num(p.average_price) * 100 : 0;
-              return <tr key={k} className="pos-row" style={{ background: selectedRow ? 'rgba(56,126,209,.05)' : undefined, opacity: open ? 1 : .82 }}>
+              return <tr key={k} className="pos-row" style={{ background: selectedRow ? 'var(--kite-europe-selected-row, rgba(56,126,209,.05))' : undefined, opacity: open ? 1 : .82 }}>
                 <td style={{ ...td, textAlign: 'center' }}><input type="checkbox" aria-label={`Select ${p.tradingsymbol} ${p.product}`} checked={selectedRow} disabled={!open} onChange={() => setSelected((current) => { const next = new Set(current); next.has(k) ? next.delete(k) : next.add(k); return next; })} title={!open ? 'Closed position' : undefined} /></td>
                 <td style={td}><ProductPill product={p.product} /></td>
                 <td style={{ ...td, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={p.tradingsymbol} /><span style={{ marginLeft: 6, fontSize: 9, color: C.muted, background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 2 }}>{p.exchange}</span>{!open && <span style={{ marginLeft: 6, fontSize: 9, color: C.muted }}>CLOSED</span>}</td>
@@ -214,7 +214,7 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
         <details open={engineOpen} onToggle={(e) => setEngineOpen((e.currentTarget as HTMLDetailsElement).open)} style={{ borderTop: `1px solid ${C.border}`, marginTop: 22, paddingTop: 10 }}><summary style={{ cursor: 'pointer', fontSize: 12 }}>Engine Positions</summary><EnginePositionsPane /></details>
       </div>
 
-      {menu && menuPosition && <div onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', top: menu.top, left: menu.left, width: 190, background: 'var(--k-bg)', border: `1px solid ${C.border}`, boxShadow: '0 5px 18px rgba(0,0,0,.18)', zIndex: 1300, padding: '5px 0', borderRadius: 3 }}>
+      {menu && menuPosition && <div onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', top: menu.top, left: menu.left, width: 190, background: 'var(--k-bg)', border: `1px solid ${C.border}`, boxShadow: 'var(--kite-europe-shadow-lg, 0 5px 18px rgba(0,0,0,.18))', zIndex: 1300, padding: '5px 0', borderRadius: 3 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: `1px solid ${C.border}`, paddingBottom: 4, marginBottom: 4 }}><div className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'SELL' : 'BUY'); setMenu(null); }}>↪ Exit</div><div className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'BUY' : 'SELL'); setMenu(null); }}>＋ Add</div></div>
         <div className="pos-menu-item" onClick={() => { setConvertKey(keyOf(menuPosition)); setMenu(null); }}>◫ Convert</div>
         <div className="pos-menu-item" onClick={() => { setInfo(menuPosition); setMenu(null); }}>ⓘ Info</div>
