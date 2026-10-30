@@ -80,6 +80,19 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-green');
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red');
   });
+  it('maintains normal-text contrast in Europe status chips and option-chain strike', () => {
+    const badgePairs: Array<[string, string]> = [
+      [EUROPE_ALIASES['--kite-europe-product-nrml-ink'], EUROPE_ALIASES['--kite-europe-product-nrml-bg']],
+      [EUROPE_TOKENS.warning, EUROPE_ALIASES['--kite-europe-warning-bg']],
+      [EUROPE_TOKENS.success, EUROPE_ALIASES['--kite-europe-success-bg']],
+      [EUROPE_TOKENS.danger, EUROPE_ALIASES['--kite-europe-danger-bg']],
+      [EUROPE_TOKENS['text-inverse'], EUROPE_TOKENS['text-secondary']],
+    ];
+    for (const [foreground, background] of badgePairs) {
+      expect(contrast(foreground, background), foreground + '/' + background).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('meets WCAG AA normal-text contrast on Europe panels and canvas', () => {
     for (const text of ['text-primary', 'text-secondary', 'text-tertiary', 'text-muted', 'success', 'warning', 'danger', 'info'] as const) {
       for (const background of ['bg-card', 'bg-base', 'bg-panel'] as const) {
