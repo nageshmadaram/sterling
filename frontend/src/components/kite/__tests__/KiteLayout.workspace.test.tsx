@@ -269,7 +269,7 @@ describe('EngineTerminal workspace synchronization', () => {
     render(<EngineTerminal />);
     const list = screen.getByRole('list', {name:'Terminal events'});
     expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-    expect(list.querySelector('.etc-time')?.textContent).toMatch(/\\.123$/);
+    expect(list.querySelector('.etc-time')?.textContent).toMatch(/\.123$/);
     expect(within(list).getAllByText('Engine')).toHaveLength(3);
     const types = screen.getByRole('group', {name:'Event types'});
     fireEvent.click(within(types).getByRole('button', {name:'Orders'}));
@@ -285,7 +285,7 @@ describe('EngineTerminal workspace synchronization', () => {
 
   it('expands and collapses multiline event detail without mutating source events', () => {
     mockTerminalActivity = {scanning: false,events:[
-      {ts_ms:1700000000123,kind:'info',message:'Startup event\\nBuild step one\\nBuild step two'},
+      {ts_ms:1700000000123,kind:'info',message:'Startup event\nBuild step one\nBuild step two'},
     ]};
     render(<EngineTerminal />);
     const detail = screen.getByText('2 additional lines').closest('details');
@@ -294,7 +294,7 @@ describe('EngineTerminal workspace synchronization', () => {
     expect(screen.getByText('2 additional lines').closest('details')).not.toHaveAttribute('open');
     fireEvent.click(screen.getByRole('button',{name:'Expand details'}));
     expect(screen.getByText('2 additional lines').closest('details')).toHaveAttribute('open');
-    expect(mockTerminalActivity.events[0].message).toBe('Startup event\\nBuild step one\\nBuild step two');
+    expect(mockTerminalActivity.events[0].message).toBe('Startup event\nBuild step one\nBuild step two');
   });
 
   it('re-reads normal mode after a minimized terminal is restored while unmounted', () => {
