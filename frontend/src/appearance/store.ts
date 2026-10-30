@@ -15,12 +15,7 @@ export function validateAppearance(raw: unknown): Appearance {
   // A previous build offered "gpt". Retire it without rejecting the entire
   // saved preference package (fonts, motion, accents, corner settings, etc.).
   // Unknown other preset IDs still fail validation.
-  const savedPreset = r.preset === 'gpt' ? '' : r.preset;
-  const preset = savedPreset == null ? '' : (
-    typeof savedPreset === 'string' && ['', ...THEME_PRESETS.map(p => p.id)].includes(savedPreset)
-      ? savedPreset
-      : (() => { throw new Error('Invalid preset.'); })()
-  );
+  const preset = r.preset === 'gpt' ? '' : one('preset', ['', ...THEME_PRESETS.map(p => p.id)], '');
   const accent = typeof r.accent === 'string' ? r.accent : '';
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('Accent must be a six-digit hex colour.');
   return { base: one('base', ['light', 'dark', 'grey'], 'light'), preset, accent, font: one('font', ['preset', ...Object.keys(FONTS)] as Array<FontId | 'preset'>, 'preset'),
