@@ -27,6 +27,19 @@ for(const width of [390,1440])for(const mode of ['light','dark'])test(`GPT KITE 
  await page.getByRole('button',{name:'Close menu',exact:true}).click();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
+ // The selected workspace tab has a semantic state and a visible treatment.
+ await expect(page.locator('.kite-topnav > button[aria-current="page"]')).toHaveCount(1);
+ if(width===1440){
+  const pane=page.locator('.kw-pane').first();
+  if(await pane.count()){
+   const radius=await pane.evaluate(el=>parseFloat(getComputedStyle(el).borderTopLeftRadius));
+   expect(radius).toBeGreaterThanOrEqual(8);
+   const border=await pane.evaluate(el=>getComputedStyle(el).borderTopWidth);
+   expect(border).toBe('1px');
+  }
+  const rail=page.locator('aside[aria-label="VS Code Activity Rail"]');
+  if(await rail.count())await expect(rail.locator('[data-testid^="rail-"][aria-current="page"]')).toHaveCount(1);
+ }
  await page.screenshot({path:info.outputPath(`gpt-kite-${width}.png`),fullPage:true});
  // Enumerate and inspect every top-level KITE page with the actual runtime.
  await page.getByRole('button',{name:'Menu',exact:true}).click();
