@@ -271,7 +271,7 @@ describe('EngineTerminal workspace synchronization', () => {
     const list = screen.getByRole('list', {name:'Terminal events'});
     expect(within(list).getAllByRole('listitem')).toHaveLength(4);
     expect(list.querySelector('.etc-time')?.textContent).toMatch(/\.123$/);
-    expect(within(list).getAllByText('Engine')).toHaveLength(3);
+    expect(within(list).getAllByText('Engine')).toHaveLength(4);
     const types = screen.getByRole('group', {name:'Event types'});
     fireEvent.click(within(types).getByRole('button', {name:'Orders'}));
     expect(screen.getByText('Order event fixture')).toBeInTheDocument();
