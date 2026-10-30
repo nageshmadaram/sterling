@@ -137,6 +137,16 @@ export const PCR_CSS = `
 .kite-pcr .kp-sheet-heat .kp-heat-flow-tag.pe{color:var(--k-red);background:color-mix(in srgb,var(--k-red) 10%,var(--k-surface));border-color:color-mix(in srgb,var(--k-red) 25%,var(--k-border))}
 .kite-pcr .kp-sheet-heat .kp-heat-flow-tag.wait{color:var(--k-dim);background:var(--k-surface-hover);border-color:var(--k-border)}
 .kite-pcr .kp-sheet-heat .kp-observation{font-size:10px;text-align:center;padding:0 6px 4px}
+
+/* Columns come from the user's chosen index subset (1–5), never a fixed pair. */
+.kite-pcr .kp-sheet-heat col.c-time{width:96px}
+.kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}
+.kite-pcr .kp-sheet-heat .kp-heat-table thead th:not(:first-child){overflow:hidden;text-overflow:ellipsis}
+.kite-pcr .kp-sheet-heat .kp-heat-row th{white-space:nowrap}
+.kite-pcr .kp-sheet-heat .kp-heat-live{display:inline-flex;align-items:center;margin-left:5px;padding:1px 4px;border-radius:3px;background:color-mix(in srgb,var(--k-orange) 11%,var(--k-surface));color:var(--k-orange);font-size:9px;font-weight:600;vertical-align:middle}
+.kite-pcr .kp-sheet-heat .kp-heat-empty{padding:24px 16px;color:var(--k-dim);font-size:12px;text-align:center}
+.kite-pcr .kp-sheet-heat:focus-within{outline-offset:2px}
+
 .kite-pcr .kp-notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-top:16px;clear:both}
 .kite-pcr .kp-read h2{margin:6px 0 4px;font-size:15px;font-weight:600;letter-spacing:-.02em;line-height:1.3}
 .kite-pcr .kp-read .kp-sub{margin:0}
@@ -251,5 +261,6 @@ export const PCR_CSS = `
  .kite-pcr .kp-sheet-heat{max-height:min(65vh,560px);scrollbar-gutter:auto}
  .kite-pcr .kp-sheet-heat .kp-heat{gap:4px;min-width:90px;font-size:11px;min-height:38px;padding:4px 5px}
  .kite-pcr .kp-sheet-heat .kp-heat-flow-tag{font-size:9px;padding:2px 5px;white-space:nowrap}
+ .kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}
 }
 `;
