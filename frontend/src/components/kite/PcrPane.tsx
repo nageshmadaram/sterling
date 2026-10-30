@@ -35,10 +35,11 @@ import { formatIstIsoDate, getIstParts } from "../../lib/astro/time";
 import { useKiteQuote } from "../../hooks/useKite";
 import { underlyingQuoteKey } from "./board/boardTypes";
 import { PCR_CSS } from "./pcrCss";
+import { CombinedPcrTimeTable } from "./CombinedPcrTimeTable";
 import {
   IndexTile, Path, ideaKind, playHint, moveTxt, stanceLab, fmtLtp, nowMinutes,
   type DeskRow, type FlowTapeItem, type TileField, type SectionId, type ColId, type Prefs,
-  SECTIONS, TABLE_COLS, loadPrefs, savePrefs, expiryLong,
+  SECTIONS, TABLE_COLS, loadPrefs, savePrefs, expiryLong, shouldMergePcrTimeTables,
 } from "./pcrWidgets";
 
 export function PcrPane() {
@@ -319,6 +320,8 @@ export function PcrPane() {
     return tapeSortOrder === "desc" ? [...rowsWithData].reverse() : rowsWithData;
   }, [heatSlots, cols, boards, tapeSortOrder]);
   const showSec = (id: SectionId) => prefs.sections[id];
+  const mixedTimeTable = showSec("heat") && showSec("tape")
+    && shouldMergePcrTimeTables(prefs.timeTableMode, cols.length, prefs.mergeLimit);
   const showTile = (id: TileField) => prefs.tile[id] !== false;
   const showCol = (id: ColId) => prefs.cols[id];
   const toggleSec = (id: SectionId) => writePrefs((p) => ({ ...p, sections: { ...p.sections, [id]: !p.sections[id] } }));
@@ -387,6 +390,31 @@ export function PcrPane() {
                         <button key={u.id} type="button" data-on={picked.includes(u.id)} onClick={() => toggleIndex(u.id)}>{u.short}</button>
                       ))}
                     </div>
+                    <h3>Time tables</h3>
+                    <div className="kp-pref-chips" role="group" aria-label="Time table arrangement">
+                      <button type="button" data-on={prefs.timeTableMode === "auto"}
+                        aria-pressed={prefs.timeTableMode === "auto"}
+                        onClick={() => writePrefs(p => ({ ...p, timeTableMode: "auto" }))}>Auto-merge</button>
+                      <button type="button" data-on={prefs.timeTableMode === "separate"}
+                        aria-pressed={prefs.timeTableMode === "separate"}
+                        onClick={() => writePrefs(p => ({ ...p, timeTableMode: "separate" }))}>Separate</button>
+                      <button type="button" data-on={prefs.timeTableMode === "mixed"}
+                        aria-pressed={prefs.timeTableMode === "mixed"}
+                        onClick={() => writePrefs(p => ({ ...p, timeTableMode: "mixed" }))}>All mixed</button>
+                    </div>
+                    <label className="kp-merge-limit-label">
+                      Auto-merge when up to
+                      <select aria-label="Maximum indices for auto-merge"
+                        value={prefs.mergeLimit}
+                        onChange={e => writePrefs(p => ({ ...p, mergeLimit: Number(e.target.value) }))}>
+                        {PCR_INDICES.map((_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                      </select>
+                      indices selected
+                    </label>
+                    <p className="kp-sub kp-merge-help">
+                      Default: merge for 1–2 indices; more selections use two tables.
+                      Separate always shows two. All mixed always uses one 100%-width time table.
+                    </p>
                     <h3>View</h3>
                     <div className="kp-pref-chips">
                       <button type="button" data-on={pathOn} onClick={() => writePrefs((p) => ({ ...p, path: !p.path }))}>Path</button>
@@ -523,7 +551,12 @@ export function PcrPane() {
                   </table>
                 </div>
               ) : null}
-              {showSec("heat") ? (
+              {mixedTimeTable ? (
+                <CombinedPcrTimeTable cols={cols} slots={heatSlots} boards={boards}
+                  metric={metric} sortOrder={tapeSortOrder}
+                  onToggleSort={() => setTapeSortOrder(o => o === "desc" ? "asc" : "desc")} />
+              ) : null}
+              {showSec("heat") && !mixedTimeTable ? (
                 <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`} data-columns={cols.length} role="region" aria-label="PCR time grid" tabIndex={0}>
                   {cols.length === 0 ? (
                     <div className="kp-heat-empty" role="status">Select at least one index in Settings to view PCR readings.</div>
@@ -579,7 +612,7 @@ export function PcrPane() {
                   )}
                 </div>
               ) : null}
-              {showSec("tape") ? (
+              {showSec("tape") && !mixedTimeTable ? (
                 <div className={`kp-sheet kp-sheet-tape${cols.length === 1 ? " one" : ""}`}>
                   <div className="kp-sheet-head">
                     <div>
