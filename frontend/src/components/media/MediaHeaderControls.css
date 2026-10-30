@@ -22,13 +22,13 @@
    search surfaces even in Sterling light mode. This also styles the mobile
    body portal, which carries the same data-media-theme attribute. */
 :root[data-theme="light"] .sterling-media-quick-actions[data-media-theme]{
-  --media-search-bg:var(--k-bg,#fff);
-  --media-search-bar:var(--k-surface-4,#f5f5f5);
-  --media-search-text:var(--k-ink-1,#252a32);
-  --media-search-muted:#596575;
-  --media-search-hover:var(--k-surface-hover,#edf1f5);
-  --media-search-border:var(--k-border-strong,#dce1e7);
-  --media-search-action:var(--k-surface-2,#fafafa);
+  --media-search-bg:var(--k-bg);
+  --media-search-bar:var(--k-surface-4);
+  --media-search-text:var(--k-ink-1);
+  --media-search-muted:var(--k-ink-slate-3);
+  --media-search-hover:var(--k-surface-hover);
+  --media-search-border:var(--k-border-strong);
+  --media-search-action:var(--k-surface-2);
   color-scheme:light;
 }
 :root[data-theme="light"] .sterling-media-quick-actions .sterling-media-expanded-search{
@@ -63,13 +63,13 @@
   color:var(--media-search-text)!important;border-color:var(--media-search-border)!important;
 }
 :root[data-theme="light"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-icon-button{
-  color:var(--k-text,#303640)!important;
+  color:var(--k-text)!important;
 }
 :root[data-theme="light"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-icon-button:is(:hover,[aria-expanded=true]){
-  background:var(--k-surface-hover,#edf1f5)!important;
+  background:var(--k-surface-hover)!important;
 }
 :root[data-theme="light"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-icon-button:focus-visible{
-  outline-color:var(--k-brand,#2563eb)!important;
+  outline-color:var(--k-brand)!important;
 }
 
 .sterling-media-quick-actions .sterling-media-expanded-search{background:var(--media-search-bar)!important;color:var(--media-search-text)!important;border-color:#ffffff23!important;}

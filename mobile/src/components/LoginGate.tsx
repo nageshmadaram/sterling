@@ -1,9 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Button, KeyboardAvoidingView, Platform, Text, TextInput, View } from 'react-native';
-import { useStore } from '../store/useStore';
-import { theme } from '../styles/theme';
+import { useStore, useTheme } from '../store/useStore';
+import { themeFor } from '../styles/theme';
 
 export default function LoginGate({ children }: { children: React.ReactNode }) {
+  const currentTheme = useTheme();
+  const palette = themeFor(currentTheme);
   const token = useStore(s => s.authToken);
   const host = useStore(s => s.apiHost);
   const [server, setServer] = useState(host);
@@ -54,14 +56,14 @@ export default function LoginGate({ children }: { children: React.ReactNode }) {
     }
   };
   if (token) return <>{children}</>;
-  const input = { color: theme.colors.textBright, borderColor: theme.colors.border, borderWidth: 1, padding: 12, marginVertical: 8, borderRadius: 6 };
-  return <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'center', backgroundColor: theme.colors.background, padding: 24 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  const input = { color: palette.colors.textBright, borderColor: palette.colors.border, borderWidth: 1, padding: 12, marginVertical: 8, borderRadius: 6 };
+  return <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'center', backgroundColor: palette.colors.background, padding: 24 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View>
-      <Text style={{ color: theme.colors.textBright, fontSize: 24, marginBottom: 20 }}>Sign in to Sterling</Text>
-      <TextInput accessibilityLabel="Server address" placeholder="https://your-sterling-server" placeholderTextColor={theme.colors.textMuted} style={input} value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" editable={!busy} />
-      <TextInput accessibilityLabel="Username" placeholder="Username" placeholderTextColor={theme.colors.textMuted} style={input} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} editable={!busy} />
-      <TextInput accessibilityLabel="Password" placeholder="Password" placeholderTextColor={theme.colors.textMuted} style={input} value={password} onChangeText={setPassword} secureTextEntry editable={!busy} onSubmitEditing={login} />
-      {error ? <Text accessibilityRole="alert" style={{ color: theme.colors.red, marginVertical: 12 }}>{error}</Text> : null}
+      <Text style={{ color: palette.colors.textBright, fontSize: 24, marginBottom: 20 }}>Sign in to Sterling</Text>
+      <TextInput accessibilityLabel="Server address" placeholder="https://your-sterling-server" placeholderTextColor={palette.colors.textMuted} style={input} value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" editable={!busy} />
+      <TextInput accessibilityLabel="Username" placeholder="Username" placeholderTextColor={palette.colors.textMuted} style={input} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} editable={!busy} />
+      <TextInput accessibilityLabel="Password" placeholder="Password" placeholderTextColor={palette.colors.textMuted} style={input} value={password} onChangeText={setPassword} secureTextEntry editable={!busy} onSubmitEditing={login} />
+      {error ? <Text accessibilityRole="alert" style={{ color: palette.colors.red, marginVertical: 12 }}>{error}</Text> : null}
       {busy ? <ActivityIndicator /> : <Button title="Sign in" onPress={login} />}
     </View>
   </KeyboardAvoidingView>;

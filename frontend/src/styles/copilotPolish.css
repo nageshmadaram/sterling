@@ -8,22 +8,15 @@
  * Tokens deliberately follow the current theme and appearance preset.
  */
 .workspace-shell {
-  --polish-canvas: #f6f7f9;
+  /* Design-system roles resolve for light, dark and grey automatically. */
+  --polish-canvas: var(--k-surface-sunken-2);
   --polish-panel: var(--k-bg);
-  --polish-line: #e2e5e9;
-  --polish-soft: #f0f2f5;
-  --polish-hover: #e9edf2;
-  --polish-shadow: 0 1px 3px #1720330b;
+  --polish-line: var(--k-border-slate-strong);
+  --polish-soft: var(--k-surface-slate);
+  --polish-hover: color-mix(in srgb, var(--k-ink-1) 13%, var(--k-bg));
+  --polish-shadow: 0 1px 3px color-mix(in srgb, var(--k-ink-1) 8%, transparent);
+  --polish-dialog-shadow: 0 12px 28px color-mix(in srgb, var(--k-ink-1) 16%, transparent);
   --polish-radius: 10px;
-}
-:root[data-theme="dark"] .workspace-shell,
-:root[data-theme="grey"] .workspace-shell {
-  --polish-canvas: #11151c;
-  --polish-panel: var(--k-bg);
-  --polish-line: #343b46;
-  --polish-soft: #222833;
-  --polish-hover: #2a3240;
-  --polish-shadow: 0 1px 3px #0003;
 }
 /* Consistent shell/navigation in KITE, TV, Radio, and the launcher. */
 .workspace-shell .workspace-header,
@@ -130,7 +123,7 @@
   border-color: var(--polish-line) !important;
   border-radius: 12px !important;
   padding: 6px !important;
-  box-shadow: 0 12px 28px #0002 !important;
+  box-shadow: var(--polish-dialog-shadow) !important;
 }
 .workspace-shell.is-kite .sterling-desktop-tools [role="menuitem"] {
   border-radius: 7px !important;

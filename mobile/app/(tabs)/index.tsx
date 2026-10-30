@@ -7,7 +7,8 @@ import { useFocusEffect } from 'expo-router';
 import Header from '../../src/components/Header';
 import OrderModal from '../../src/components/OrderModal';
 import { api } from '../../src/services/api';
-import { theme } from '../../src/styles/theme';
+import { themeFor, type NativeThemePalette } from '../../src/styles/theme';
+import { useTheme } from '../../src/store/useStore';
 import { Ionicons } from '@expo/vector-icons';
 
 type SubTab = 'WATCHLIST' | 'POSITIONS' | 'HOLDINGS' | 'ORDERS';
@@ -22,6 +23,9 @@ type SubTab = 'WATCHLIST' | 'POSITIONS' | 'HOLDINGS' | 'ORDERS';
 type WatchRow = { symbol: string; name: string; price: number | null; change: number | null };
 
 export default function IndianMarketsTerminal() {
+  const currentTheme = useTheme();
+  const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
+  const styles = React.useMemo(() => makeStyles(palette), [palette]);
   const [activeTab, setActiveTab] = useState<SubTab>('WATCHLIST');
   const [watchlist, setWatchlist] = useState<WatchRow[]>([]);
   const [positions, setPositions] = useState<any[]>([]);
@@ -147,7 +151,7 @@ export default function IndianMarketsTerminal() {
               <View style={styles.rightAligned}>
                 <Text style={styles.priceVal}>{priced ? `₹${item.price!.toFixed(2)}` : 'No quote'}</Text>
                 {item.change != null && (
-                  <Text style={[styles.changeText, { color: item.change >= 0 ? theme.colors.green : theme.colors.red }]}>
+                  <Text style={[styles.changeText, { color: item.change >= 0 ? palette.colors.green : palette.colors.red }]}>
                     {item.change >= 0 ? '+' : ''}{item.change.toFixed(2)}%
                   </Text>
                 )}
@@ -160,7 +164,7 @@ export default function IndianMarketsTerminal() {
   };
 
   const renderPositions = () => {
-    if (loading) return <ActivityIndicator style={styles.loader} size="large" color={theme.colors.orange} />;
+    if (loading) return <ActivityIndicator style={styles.loader} size="large" color={palette.colors.orange} />;
 
     if (positions.length === 0) {
       return (
@@ -168,7 +172,7 @@ export default function IndianMarketsTerminal() {
           contentContainerStyle={styles.emptyContainer}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          <Ionicons name="briefcase-outline" size={48} color={theme.colors.textMuted} />
+          <Ionicons name="briefcase-outline" size={48} color={palette.colors.textMuted} />
           <Text style={styles.emptyText}>No Active Positions</Text>
         </ScrollView>
       );
@@ -189,7 +193,7 @@ export default function IndianMarketsTerminal() {
               </View>
               <View style={styles.rightAligned}>
                 <Text style={styles.priceVal}>LTP: ₹{item.last_price}</Text>
-                <Text style={[styles.pnlText, { color: pnl >= 0 ? theme.colors.green : theme.colors.red }]}>
+                <Text style={[styles.pnlText, { color: pnl >= 0 ? palette.colors.green : palette.colors.red }]}>
                   ₹{pnl >= 0 ? '+' : ''}{pnl.toFixed(2)}
                 </Text>
               </View>
@@ -201,7 +205,7 @@ export default function IndianMarketsTerminal() {
   };
 
   const renderHoldings = () => {
-    if (loading) return <ActivityIndicator style={styles.loader} size="large" color={theme.colors.orange} />;
+    if (loading) return <ActivityIndicator style={styles.loader} size="large" color={palette.colors.orange} />;
 
     if (holdings.length === 0) {
       return (
@@ -209,7 +213,7 @@ export default function IndianMarketsTerminal() {
           contentContainerStyle={styles.emptyContainer}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          <Ionicons name="wallet-outline" size={48} color={theme.colors.textMuted} />
+          <Ionicons name="wallet-outline" size={48} color={palette.colors.textMuted} />
           <Text style={styles.emptyText}>No Holdings Found</Text>
         </ScrollView>
       );
@@ -232,7 +236,7 @@ export default function IndianMarketsTerminal() {
               </View>
               <View style={styles.rightAligned}>
                 <Text style={styles.priceVal}>₹{currentVal.toFixed(2)}</Text>
-                <Text style={[styles.pnlText, { color: pnl >= 0 ? theme.colors.green : theme.colors.red }]}>
+                <Text style={[styles.pnlText, { color: pnl >= 0 ? palette.colors.green : palette.colors.red }]}>
                   {pnl >= 0 ? '+' : ''}{((pnl / investedVal) * 100).toFixed(2)}%
                 </Text>
               </View>
@@ -244,7 +248,7 @@ export default function IndianMarketsTerminal() {
   };
 
   const renderOrders = () => {
-    if (loading) return <ActivityIndicator style={styles.loader} size="large" color={theme.colors.orange} />;
+    if (loading) return <ActivityIndicator style={styles.loader} size="large" color={palette.colors.orange} />;
 
     if (orders.length === 0) {
       return (
@@ -252,7 +256,7 @@ export default function IndianMarketsTerminal() {
           contentContainerStyle={styles.emptyContainer}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          <Ionicons name="receipt-outline" size={48} color={theme.colors.textMuted} />
+          <Ionicons name="receipt-outline" size={48} color={palette.colors.textMuted} />
           <Text style={styles.emptyText}>No Placed Orders</Text>
         </ScrollView>
       );
@@ -264,7 +268,7 @@ export default function IndianMarketsTerminal() {
         keyExtractor={(item) => item.order_id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         renderItem={({ item }) => {
-          const statusColor = item.status === 'COMPLETE' ? theme.colors.green : item.status === 'REJECTED' ? theme.colors.red : theme.colors.amber;
+          const statusColor = item.status === 'COMPLETE' ? palette.colors.green : item.status === 'REJECTED' ? palette.colors.red : palette.colors.amber;
           return (
             <View style={styles.cardRow}>
               <View>
@@ -287,7 +291,7 @@ export default function IndianMarketsTerminal() {
   return (
     <View style={styles.container}>
       <Header />
-      {error ? <Text accessibilityRole="alert" style={{ color: theme.colors.red, padding: 12 }}>{error} Displayed values may be out of date.</Text> : null}
+      {error ? <Text accessibilityRole="alert" style={{ color: palette.colors.red, padding: 12 }}>{error} Displayed values may be out of date.</Text> : null}
       {renderSubTabs()}
 
       <View style={styles.contentContainer}>
@@ -306,16 +310,16 @@ export default function IndianMarketsTerminal() {
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: theme.colors.background,
+    backgroundColor: palette.colors.background,
   },
   subTabContainer: {
     flexDirection: 'row',
-    backgroundColor: theme.colors.bgHeader,
+    backgroundColor: palette.colors.bgHeader,
     borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
+    borderBottomColor: palette.colors.border,
   },
   subTabButton: {
     flex: 1,
@@ -325,40 +329,40 @@ const styles = StyleSheet.create({
     borderBottomColor: 'transparent',
   },
   subTabActive: {
-    borderBottomColor: theme.colors.orange,
+    borderBottomColor: palette.colors.orange,
   },
   subTabText: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.5,
   },
   subTabTextActive: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
   },
   contentContainer: {
     flex: 1,
-    padding: theme.spacing.sm,
+    padding: palette.spacing.sm,
   },
   cardRow: {
-    backgroundColor: theme.colors.bgCard,
-    borderColor: theme.colors.border,
+    backgroundColor: palette.colors.bgCard,
+    borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.md,
-    marginBottom: theme.spacing.sm,
+    borderRadius: palette.borderRadius.md,
+    padding: palette.spacing.md,
+    marginBottom: palette.spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
   symbolText: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
     fontSize: 13,
     fontWeight: '800',
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
   },
   nameText: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 10,
     marginTop: 2,
   },
@@ -366,21 +370,21 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   priceVal: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
     fontSize: 13,
     fontWeight: '700',
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
   },
   changeText: {
     fontSize: 11,
     fontWeight: '700',
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
     marginTop: 2,
   },
   pnlText: {
     fontSize: 12,
     fontWeight: '800',
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
     marginTop: 2,
   },
   statusBadge: {
@@ -404,7 +408,7 @@ const styles = StyleSheet.create({
     paddingVertical: 100,
   },
   emptyText: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 13,
     fontWeight: '700',
     marginTop: 12,

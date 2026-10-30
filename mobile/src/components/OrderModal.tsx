@@ -4,7 +4,8 @@ import {
   TouchableWithoutFeedback, Keyboard, ActivityIndicator, Alert 
 } from 'react-native';
 import { api } from '../services/api';
-import { theme } from '../styles/theme';
+import { themeFor, type NativeThemePalette } from '../styles/theme';
+import { useTheme } from '../store/useStore';
 import { Ionicons } from '@expo/vector-icons';
 
 interface OrderModalProps {
@@ -14,6 +15,9 @@ interface OrderModalProps {
 }
 
 export default function OrderModal({ visible, onClose, symbol }: OrderModalProps) {
+  const currentTheme = useTheme();
+  const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
+  const styles = React.useMemo(() => makeStyles(palette), [palette]);
   const [side, setSide] = useState<'BUY' | 'SELL'>('BUY');
   const [orderType, setOrderType] = useState<'MARKET' | 'LIMIT'>('MARKET');
   const [quantity, setQuantity] = useState('10');
@@ -86,7 +90,7 @@ export default function OrderModal({ visible, onClose, symbol }: OrderModalProps
                   <Text style={styles.subtitle}>{symbol} • KITE</Text>
                 </View>
                 <TouchableOpacity onPress={onClose}>
-                  <Ionicons name="close" size={24} color={theme.colors.textDim} />
+                  <Ionicons name="close" size={24} color={palette.colors.textDim} />
                 </TouchableOpacity>
               </View>
 
@@ -95,20 +99,20 @@ export default function OrderModal({ visible, onClose, symbol }: OrderModalProps
                 <TouchableOpacity 
                   style={[
                     styles.tabButton, 
-                    side === 'BUY' ? { backgroundColor: theme.colors.green } : styles.tabInactive
+                    side === 'BUY' ? { backgroundColor: palette.colors.green } : styles.tabInactive
                   ]}
                   onPress={() => setSide('BUY')}
                 >
-                  <Text style={styles.tabText}>BUY</Text>
+                  <Text style={[styles.tabText, side === 'BUY' && {color: palette.colors.onAccent}]}>BUY</Text>
                 </TouchableOpacity>
                 <TouchableOpacity 
                   style={[
                     styles.tabButton, 
-                    side === 'SELL' ? { backgroundColor: theme.colors.red } : styles.tabInactive
+                    side === 'SELL' ? { backgroundColor: palette.colors.red } : styles.tabInactive
                   ]}
                   onPress={() => setSide('SELL')}
                 >
-                  <Text style={styles.tabText}>SELL</Text>
+                  <Text style={[styles.tabText, side === 'SELL' && {color: palette.colors.onAccent}]}>SELL</Text>
                 </TouchableOpacity>
               </View>
 
@@ -166,7 +170,7 @@ export default function OrderModal({ visible, onClose, symbol }: OrderModalProps
                     value={quantity}
                     onChangeText={setQuantity}
                     keyboardType="number-pad"
-                    placeholderTextColor={theme.colors.textMuted}
+                    placeholderTextColor={palette.colors.textMuted}
                   />
 
                   <TouchableOpacity style={styles.qtyAdjBtn} onPress={() => handleAdjustQty(1)}>
@@ -187,7 +191,7 @@ export default function OrderModal({ visible, onClose, symbol }: OrderModalProps
                     value={price}
                     onChangeText={setPrice}
                     keyboardType="numeric"
-                    placeholderTextColor={theme.colors.textMuted}
+                    placeholderTextColor={palette.colors.textMuted}
                   />
                 </View>
               )}
@@ -196,13 +200,13 @@ export default function OrderModal({ visible, onClose, symbol }: OrderModalProps
               <TouchableOpacity 
                 style={[
                   styles.submitBtn, 
-                  { backgroundColor: side === 'BUY' ? theme.colors.green : theme.colors.red }
+                  { backgroundColor: side === 'BUY' ? palette.colors.green : palette.colors.red }
                 ]}
                 onPress={handleSubmit}
                 disabled={loading}
               >
                 {loading ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color={palette.colors.onAccent} />
                 ) : (
                   <Text style={styles.submitBtnText}>
                     PLACE {side} ORDER
@@ -217,42 +221,42 @@ export default function OrderModal({ visible, onClose, symbol }: OrderModalProps
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: palette.colors.overlayScrim,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: theme.colors.bgCard,
-    borderTopLeftRadius: theme.borderRadius.lg,
-    borderTopRightRadius: theme.borderRadius.lg,
-    padding: theme.spacing.lg,
-    borderTopColor: theme.colors.border,
+    backgroundColor: palette.colors.bgCard,
+    borderTopLeftRadius: palette.borderRadius.lg,
+    borderTopRightRadius: palette.borderRadius.lg,
+    padding: palette.spacing.lg,
+    borderTopColor: palette.colors.border,
     borderTopWidth: 1,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.md,
+    marginBottom: palette.spacing.md,
   },
   title: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
     fontSize: 18,
     fontWeight: '800',
   },
   subtitle: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 11,
     fontWeight: '600',
     marginTop: 2,
   },
   tabRow: {
     flexDirection: 'row',
-    borderRadius: theme.borderRadius.md,
+    borderRadius: palette.borderRadius.md,
     overflow: 'hidden',
-    marginBottom: theme.spacing.md,
+    marginBottom: palette.spacing.md,
   },
   tabButton: {
     flex: 1,
@@ -261,10 +265,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabInactive: {
-    backgroundColor: theme.colors.bgHeader,
+    backgroundColor: palette.colors.bgHeader,
   },
   tabText: {
-    color: '#ffffff',
+    color: palette.colors.textBright,
     fontWeight: '800',
     fontSize: 14,
     letterSpacing: 0.5,
@@ -273,42 +277,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: theme.spacing.md,
+    marginBottom: palette.spacing.md,
   },
   sectionLabel: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 10,
     fontWeight: '700',
   },
   segmentContainer: {
     flexDirection: 'row',
-    backgroundColor: theme.colors.bgHeader,
-    borderRadius: theme.borderRadius.sm,
+    backgroundColor: palette.colors.bgHeader,
+    borderRadius: palette.borderRadius.sm,
     padding: 2,
     borderWidth: 1,
-    borderColor: theme.colors.border,
+    borderColor: palette.colors.border,
   },
   segment: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: theme.borderRadius.sm,
+    borderRadius: palette.borderRadius.sm,
   },
   segmentActive: {
-    backgroundColor: theme.colors.border,
+    backgroundColor: palette.colors.border,
   },
   segmentText: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 10,
     fontWeight: '700',
   },
   segmentTextActive: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
   },
   inputContainer: {
-    marginBottom: theme.spacing.md,
+    marginBottom: palette.spacing.md,
   },
   inputLabel: {
-    color: theme.colors.textMuted,
+    color: palette.colors.textMuted,
     fontSize: 10,
     fontWeight: '700',
     marginBottom: 6,
@@ -318,43 +322,43 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   qtyAdjBtn: {
-    backgroundColor: theme.colors.bgHeader,
-    borderColor: theme.colors.border,
+    backgroundColor: palette.colors.bgHeader,
+    borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: theme.borderRadius.sm,
+    borderRadius: palette.borderRadius.sm,
     paddingHorizontal: 8,
     paddingVertical: 10,
     marginRight: 4,
   },
   qtyAdjText: {
-    color: theme.colors.textBright,
+    color: palette.colors.textBright,
     fontSize: 10,
     fontWeight: '700',
-    fontFamily: theme.fonts.mono,
+    fontFamily: palette.fonts.mono,
   },
   textInput: {
     flex: 1,
-    backgroundColor: theme.colors.bgHeader,
-    borderColor: theme.colors.border,
+    backgroundColor: palette.colors.bgHeader,
+    borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: theme.borderRadius.sm,
-    color: theme.colors.textBright,
-    fontFamily: theme.fonts.mono,
+    borderRadius: palette.borderRadius.sm,
+    color: palette.colors.textBright,
+    fontFamily: palette.fonts.mono,
     fontSize: 14,
-    paddingHorizontal: theme.spacing.md,
+    paddingHorizontal: palette.spacing.md,
     paddingVertical: 8,
     marginRight: 4,
     textAlign: 'center',
   },
   submitBtn: {
     height: 48,
-    borderRadius: theme.borderRadius.md,
+    borderRadius: palette.borderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: theme.spacing.md,
+    marginTop: palette.spacing.md,
   },
   submitBtnText: {
-    color: '#ffffff',
+    color: palette.colors.onAccent,
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 1,

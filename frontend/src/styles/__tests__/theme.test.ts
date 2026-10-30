@@ -1,10 +1,9 @@
 /**
  * The theme's load-bearing invariants.
  *
- * The migration that introduced these tokens rewrote ~2,000 literal colours
- * across the app. It was only safe because of one property — every token's
- * light value is the exact hex it replaced — so that property is worth a test
- * rather than a comment.
+ * The migration that introduced these tokens rewrote ~2,000 literal colours.
+ * These tests now enforce legibility in BOTH appearance modes rather than
+ * pinning historic sub-AA light-mode values as an expected failing list.
  */
 import { describe, it, expect } from 'vitest';
 import { THEME_TOKENS, themeCss, readThemeHex } from '../theme';
@@ -90,15 +89,26 @@ describe('theme tokens', () => {
     }
   });
 
-  it('records which filled accents were already illegible in light', () => {
-    // These predate the theme work: the app has always drawn white on them,
-    // and this migration kept light mode byte-identical rather than quietly
-    // restyling brand colours. Pinned so the debt stays visible and so a NEW
-    // failing pair shows up here as a diff instead of shipping unnoticed.
-    const fgLight = THEME_TOKENS.find((t) => t[0] === 'on-accent')![1];
-    const failing = ['blue-kite', 'blue', 'blue-deep', 'brand', 'orange', 'green', 'violet', 'warn', 'amber-3']
-      .filter((n) => contrast(THEME_TOKENS.find((t) => t[0] === n)![1], fgLight) < 4.5);
-    expect(failing).toEqual(['blue-kite', 'blue', 'brand', 'orange', 'green', 'warn', 'amber-3']);
+  it('keeps light-mode primary accent fills readable with on-accent text', () => {
+    // No known-deficit allowlist: newly introduced contrast failures must fail CI.
+    const foreground = THEME_TOKENS.find((t) => t[0] === 'on-accent')![1];
+    for (const filled of ['blue-kite', 'blue', 'blue-deep', 'brand', 'orange', 'green', 'violet', 'warn', 'amber-3']) {
+      const background = THEME_TOKENS.find((t) => t[0] === filled)![1];
+      expect(contrast(background, foreground), `${filled} light`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('keeps all text hierarchy tokens readable on common light surfaces', () => {
+    // Evaluates normal-size text against the canvas, cards and the common
+    // hover/selected background; a pale "muted" label is still text.
+    const backgrounds = ['bg', 'surface', 'surface-hover']
+      .map((name) => THEME_TOKENS.find((t) => t[0] === name)![1]);
+    const names = /^(text|ink-|dim|faint)/;
+    for (const [name, light] of THEME_TOKENS.filter(([token]) => names.test(token))) {
+      for (const bg of backgrounds) {
+        expect(contrast(light, bg), `${name} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });
 
