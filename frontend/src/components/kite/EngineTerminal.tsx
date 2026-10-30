@@ -33,8 +33,8 @@ const LEVEL_META: Record<Level, { color: string }> = {
   ERROR:   { color: k.red },
 };
 
-// Each event `kind` maps to a level + a kind-specific emoji/label. `banner: true`
-// kinds render as full-width section dividers rather than ordinary log lines.
+// Preserve legacy severity/category metadata while rendering every kind as a
+// consistent compact row; scanning transitions no longer consume wide banners.
 const KIND_META: Record<string, { level: Level; emoji: string; label: string; banner?: boolean }> = {
   scan_start:    { level: 'INFO',    emoji: '🔍', label: 'SCAN START', banner: true },
   scan_done:     { level: 'SUCCESS', emoji: '🏁', label: 'SCAN DONE',  banner: true },
@@ -84,8 +84,7 @@ const SERVER_KIND: Record<string, string> = {
 };
 
 
-// Injected once — keyframes for the indeterminate progress stripe and the
-// banner sheen. Inline styles can't express @keyframes.
+// Console styles and the indeterminate progress animation are scoped to the dock.
 const KT_CSS = `
 @keyframes kt-indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 @keyframes kt-spinner { to { transform: rotate(360deg); } }
@@ -164,10 +163,13 @@ export function terminalEventPresentation(ev: ActivityEvent) {
 
 function Line({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
   const view = terminalEventPresentation(ev);
-  const timestamp = hhmmss(ev.ts_ms) + '.' + String(Math.abs(ev.ts_ms) % 1000).padStart(3, '0');
+  const validTime = Number.isFinite(ev.ts_ms);
+  const timestamp = validTime
+    ? hhmmss(ev.ts_ms) + '.' + String(Math.abs(ev.ts_ms) % 1000).padStart(3, '0')
+    : '—';
   return (
     <div className="kt-console-row" data-level={view.level} data-source={view.source}>
-      <time className="kt-console-time" dateTime={new Date(ev.ts_ms).toISOString()}
+      <time className="kt-console-time" dateTime={validTime ? new Date(ev.ts_ms).toISOString() : undefined}
         title="Event time (IST)">{timestamp}</time>
       <span className="kt-console-tag kt-console-tag--source">{view.source}</span>
       <span className="kt-console-tag kt-console-tag--level" data-level={view.level}>{view.type}</span>
@@ -361,7 +363,7 @@ export function EngineTerminal() {
                 <option value="frontend">App</option><option value="backend">Backend</option>
                 <option value="network">Network</option>
               </select>
-              <select aria-label="Log severity" value={logLevel} onChange={e => setLogLevel(e.target.value)}>
+              <select aria-label="Log severity" value={logLevel} onChange={e => { setLogLevel(e.target.value); setTypeFilter('all'); }}>
                 {['all','DEBUG','INFO','SUCCESS','WARN','ERROR'].map(level => <option key={level} value={level}>
                   {level === 'all' ? 'All levels' : level}
                 </option>)}
@@ -390,7 +392,7 @@ export function EngineTerminal() {
               <span className="kt-console-filterlabel">Types:</span>
               {([['all','Log'],['WARN','Warnings'],['ERROR','Errors']] as const).map(([value,label]) => (
                 <button key={value} type="button" className="kt-console-filter" aria-pressed={typeFilter === value}
-                  onClick={() => setTypeFilter(value)}>{label}</button>
+                  onClick={() => { setTypeFilter(value); setLogLevel('all'); }}>{label}</button>
               ))}
             </div>
             <span style={{ height: 13, borderLeft: '1px solid var(--k-border)' }} aria-hidden="true" />
