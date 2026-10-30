@@ -14,6 +14,8 @@ Scope: KITE-only presentation; no changes to TV, Radio, Kite execution, strategi
 - **Watchlist:** selection hover and floating menu shadows use Europe tokens while existing search, sort and data access remain unchanged.
 - **Engine terminal:** only the *light* terminal header text can inherit Europe foreground. Independent dark console and log colour modes are untouched.
 - Added a Vitest token-definition and red/green invariance regression check.
+- Corrected the theme-evidence workflow to execute `europeTheme.test.ts` along with existing light/dark token tests.
+- Extended the Playwright desktop/mobile contrast matrix with attached DOMContentLoaded, load-event and first-contentful-paint timing observations. The fixture stubs authentication/API and therefore **cannot certify field performance**.
 
 Every UI replacement has the form `var(--kite-europe-..., ORIGINAL_VALUE)`. Thus the original literal remains the fallback in Light, Dark and Grey. The new variables exist only within the selector gated by **both** `data-workspace="kite"` and `data-appearance="europe"`.
 
@@ -43,7 +45,7 @@ These counts are raw matches, not defects, test results or proof that every lite
 | KITE source changes committed | DONE | Review branch only |
 | Legacy fallback for Light, Dark and Grey | SOURCE CONTRACT | Not yet screenshot-verified |
 | Trading red/green token override absent | SOURCE CONTRACT + TEST AUTHORED | Vitest execution pending |
-| CI/Vite/TypeScript build | NOT VERIFIED | GitHub Actions queued/pending |
+| CI/Vite/TypeScript build | NOT VERIFIED | Europe unit test is now included in the theme workflow; execution still pending |
 | Desktop and mobile screenshots, keyboard, screen reader | NOT VERIFIED | Needs browser/device execution |
 | Complete component-by-component UI audit | INCOMPLETE | Seven high-priority residual files migrated here; remaining surfaces not exhaustively inspected |
 | Terminal/chart data rendering | UNCHANGED | Visual library colour compatibility not independently validated |
