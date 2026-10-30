@@ -1,7 +1,7 @@
 import React from 'react';
 
 /** Isolate a failed optional chart from the rest of the authenticated trading UI. */
-type Props = { children: React.ReactNode; resetKey: string };
+type Props = { children: React.ReactNode; resetKey: string; onError?: () => void };
 type State = { error: Error | null };
 
 export class ChartRenderBoundary extends React.Component<Props, State> {
@@ -13,6 +13,7 @@ export class ChartRenderBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: Error) {
     console.error('[Sterling chart render failed]', error.message);
+    this.props.onError?.();
   }
 
   componentDidUpdate(previous: Props) {
