@@ -14,6 +14,7 @@ export type ThemeContrastFinding = {
 export type ThemeContrastReport = {
   checked: number;
   unknown: number;
+  exempt: number;
   violations: ThemeContrastFinding[];
 };
 
@@ -40,11 +41,17 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
     const low = Math.min(lum(a), lum(b));
     return (high + .05) / (low + .05);
   };
+  const styleCache = new WeakMap<Element, CSSStyleDeclaration>();
+  const styleOf = (el: Element) => {
+    let value = styleCache.get(el);
+    if (!value) {value = getComputedStyle(el); styleCache.set(el,value);}
+    return value;
+  };
   const looksVisible = (el: Element) => {
     if (!el.getClientRects().length || el.closest('[aria-hidden="true"],[inert]')) return false;
     let current: Element | null = el;
     while (current) {
-      const style = getComputedStyle(current);
+      const style = styleOf(current);
       if (style.display === 'none' || style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
       current = current.parentElement;
     }
@@ -55,14 +62,17 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
     for (let current: Element | null = el; current; current = current.parentElement) chain.push(current);
     chain.reverse();
     let base: RGB = {r:255,g:255,b:255,a:1};
+    let uncertain = false;
     for (const layer of chain) {
-      const computed = getComputedStyle(layer);
-      // A raster/photo or gradient cannot be reduced to one background colour.
-      if (computed.backgroundImage !== 'none') return null;
+      const computed = styleOf(layer);
+      // A later fully opaque solid surface can cover a gradient below it.
       const bg = parse(computed.backgroundColor);
+      if (bg && bg.a >= 1) uncertain = false;
+      else if (computed.backgroundImage !== 'none') uncertain = true;
+      if (computed.backgroundImage !== 'none') uncertain = true;
       if (bg) base = mix(bg, base);
     }
-    return base;
+    return uncertain ? null : base;
   };
   const selectorOf = (el: Element): string => {
     const parts: string[] = [];
@@ -75,17 +85,22 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
     }
     return parts.join(' > ');
   };
-  let checked = 0, unknown = 0;
+  let checked = 0, unknown = 0, exempt = 0;
   const violations: ThemeContrastFinding[] = [];
   const elements = Array.from(document.body.querySelectorAll('*'));
   for (const el of elements) {
     if (el.matches('script,style,noscript,svg,canvas,img,video') || el.closest('svg,canvas')) continue;
     if (!looksVisible(el)) continue;
+    // WCAG 1.4.3 explicitly exempts inactive user-interface components.
+    if (el.matches(':disabled,[aria-disabled="true"]') || el.closest('[disabled],[aria-disabled="true"]')) {
+      exempt++;
+      continue;
+    }
     const direct = [...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE)
       .map(n => n.textContent?.trim() ?? '').filter(Boolean).join(' ').trim();
     const input = el.matches('input,textarea') ? el as HTMLInputElement : null;
     const entries: Array<{text:string;kind:'text'|'placeholder';color:string}> = [];
-    if (direct) entries.push({text:direct,kind:'text',color:getComputedStyle(el).color});
+    if (direct) entries.push({text:direct,kind:'text',color:styleOf(el).color});
     if (input && input.placeholder && !input.value) {
       entries.push({text:input.placeholder,kind:'placeholder',color:getComputedStyle(el,'::placeholder').color});
     }
@@ -96,9 +111,14 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
       const color = parse(entry.color);
       if (!color) {unknown++;continue;}
       const foreground = mix(color,bg);
+      const computed = styleOf(el);
+      // WCAG AA allows 3:1 for bold text >= 14pt (18.67px), or normal >= 18pt (24px).
+      const px = parseFloat(computed.fontSize) || 16;
+      const weight = Number(computed.fontWeight) || (computed.fontWeight === 'bold' ? 700 : 400);
+      const minimum = entry.kind === 'text' && (px >= 24 || (px >= 18.67 && weight >= 700)) ? 3 : 4.5;
       const ratio = contrast(foreground,bg);
       checked++;
-      if (ratio < 4.5) violations.push({
+      if (ratio < minimum) violations.push({
         selector:selectorOf(el), text:entry.text.slice(0,90),
         ratio:Number(ratio.toFixed(2)), foreground:entry.color,
         background:'rgb('+[bg.r,bg.g,bg.b].map(n=>Math.round(n)).join(', ')+')',
@@ -106,5 +126,5 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
       });
     }
   }
-  return {checked,unknown,violations};
+  return {checked,unknown,exempt,violations};
 }
