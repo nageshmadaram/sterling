@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import MediaWorkspace from '../MediaWorkspace';
+import {MediaDeck} from '../MediaDeck';
+import type {SessionPolicy} from '../WorkspaceRouter';
 
 vi.mock('../../components/tv/TvWorkspace', () => ({
   TvWorkspace: () => <div>TV mock player</div>,
@@ -55,4 +57,24 @@ it('keeps only active controls and reattaches them after returning from Kite',as
  rerender(<MediaWorkspace feature="radio"/>);
  await waitFor(()=>expect(replacement.querySelector('[aria-label="Search radio stations"]')).not.toBeNull());
  expect(replacement.querySelectorAll('[aria-label="Search radio stations"]')).toHaveLength(1);
+});
+
+it('uses the real lazy TV/Radio workspace within one React renderer',async()=>{
+  // A duplicated React dispatcher crashes immediately at MediaWorkspace's
+  // first useState; don't mock the lazy MediaWorkspace itself in this test.
+  const original=window.matchMedia;
+  Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:()=>({
+    matches:true,addEventListener(){},removeEventListener(){},
+  })});
+  const session:SessionPolicy={user_id:'demo',username:'demo',role:'user',
+    administrator:false,policy_revision:1,features:{kite:true,tv:true,radio:true}};
+  try{
+    const view=render(<MediaDeck current="tv" session={session}/>);
+    expect(await screen.findByText('TV mock player')).toBeInTheDocument();
+    view.rerender(<MediaDeck current="radio" session={session}/>);
+    expect(await screen.findByText('Radio mock player')).toBeInTheDocument();
+    expect(screen.queryByText('TV mock player')).toBeNull();
+  }finally{
+    Object.defineProperty(window,'matchMedia',{configurable:true,writable:true,value:original});
+  }
 });
