@@ -90,7 +90,7 @@ const KT_CSS = `
 .kt-console-action { color:var(--k-ink-3); background:transparent; border:0; border-radius:4px; padding:6px 8px; font:600 11px/1.2 system-ui,sans-serif; cursor:pointer; }
 .kt-console-action:hover { background:var(--k-surface-2); color:var(--k-ink-1); }
 .kt-console-list { min-height:0; flex:1 1 auto; overflow:auto; container-type:inline-size; scrollbar-gutter:stable; }
-.kt-console-row { display:grid; grid-template-columns:94px 69px 59px 100px minmax(0,1fr); align-items:start; gap:9px; min-height:31px; padding:5px 9px; border-bottom:1px solid var(--k-border); color:var(--k-ink-2); line-height:1.6; }
+.kt-console-row { display:grid; grid-template-columns:94px 69px 59px minmax(0,1fr); align-items:start; gap:9px; min-height:31px; padding:5px 9px; border-bottom:1px solid var(--k-border); color:var(--k-ink-2); line-height:1.6; }
 .kt-console-row:hover { background:var(--k-surface-2); }
 .kt-console-row[data-level='WARN'] { background:color-mix(in srgb, var(--k-warning,#d09a36) 6%, var(--k-bg)); }
 .kt-console-row[data-level='ERROR'] { background:color-mix(in srgb, var(--k-red,#d84545) 7%, var(--k-bg)); }
@@ -112,7 +112,7 @@ const KT_CSS = `
 .kt-console-button[aria-pressed='true'] { background:color-mix(in srgb, var(--k-blue,#4779d3) 11%, var(--k-bg)); border-color:var(--k-blue,#4779d3); color:var(--k-ink-1); }
 .kt-console-button:disabled { opacity:.45; cursor:default; }
 .kt-console-action:focus-visible,.kt-console-button:focus-visible,.kt-console-select:focus-visible { outline:2px solid var(--k-brand); outline-offset:2px; }
-@container (max-width:700px) { .kt-console-row { grid-template-columns:90px 62px 52px minmax(0,1fr); gap:6px; } .kt-console-category { display:none; } .kt-console-footer { flex-wrap:wrap; gap:5px; padding:6px 8px; } .kt-console-footer-summary { flex:1 1 100%; } .kt-console-footer-actions { width:100%; margin-left:0; justify-content:space-between; flex-wrap:wrap; } }
+@container (max-width:700px) { .kt-console-row { grid-template-columns:90px 62px 52px minmax(0,1fr); gap:6px; } .kt-console-footer { flex-wrap:wrap; gap:5px; padding:6px 8px; } .kt-console-footer-summary { flex:1 1 100%; } .kt-console-footer-actions { width:100%; margin-left:0; justify-content:space-between; flex-wrap:wrap; } }
 @container (max-width:420px) { .kt-console-row { grid-template-columns:75px 52px minmax(0,1fr); gap:5px; padding:5px 7px; } .kt-console-time { font-size:9px; } .kt-console-tag--level { display:none; } .kt-console-select { max-width:105px; padding:4px; } .kt-console-button { padding:5px 6px; } }
 `;
 
@@ -120,7 +120,7 @@ function hhmmss(ms: number): string {
   return fmtTimeIST(ms);
 }
 
-// A compact console row,// A compact console row, modeled on the reference screenshot. All labels
+// A compact console row, modeled on the reference screenshot. All labels
 // derive from real backend/engine diagnostic kinds, never synthetic events.
 export function terminalEventPresentation(ev: ActivityEvent) {
   const meta = KIND_META[ev.kind] ?? { level: 'INFO' as Level, emoji: '', label: ev.kind.toUpperCase() };
@@ -152,7 +152,6 @@ function Line({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
         title="Event time (IST)">{timestamp}</time>
       <span className="kt-console-tag kt-console-tag--source">{view.source}</span>
       <span className="kt-console-tag kt-console-tag--level" data-level={view.level}>{view.type}</span>
-      <span className="kt-console-tag kt-console-category" title={view.category}>{view.category}</span>
       <span className="kt-console-message" style={{ color: view.level === 'ERROR' ? LEVEL_META.ERROR.color : t.text }}>
         {formatInstrumentText(ev.message)}
       </span>
@@ -160,7 +159,7 @@ function Line({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
   );
 }
 
-// Retain the terminal's legacy window controls// Retain the terminal's legacy window controls for Mac Stage mode. The standard
+// Retain the terminal's legacy window controls for Mac Stage mode. The standard
 // docked workspace hides this header via `.kite-terminal-window-header` because
 // its shared pane chrome owns minimize/maximize/fullscreen there.
 export const TERMINAL_MODE_KEY = 'kite_terminal_mode';
@@ -223,13 +222,13 @@ export function EngineTerminal() {
     ? (serverLogs?.logs ?? []).map((l) => ({
         ts_ms: l.ts_ms,
         kind: SERVER_KIND[l.level] ?? 'srv_info',
-        message: `Backend · ${l.name}: ${l.message}`,
+        message: `${l.name}: ${l.message}`,
       }))
     : [];
   const diagnosticEvents: ActivityEvent[] = showServerLogs ? [...serverEvents, ...frontendLogs.map(l => ({
     ts_ms: l.ts_ms,
     kind: (SERVER_KIND[l.level === 'WARN' ? 'WARNING' : l.level] || 'srv_info').replace('srv_', l.source === 'network' ? 'net_' : 'ui_'),
-    message: `${l.source === 'network' ? 'Network' : 'Frontend'}: ${l.message}`,
+    message: l.message,
   })), ...(backendFailure ? [backendFailure] : [])] : [];
   const sourceOf = (ev: ActivityEvent) => ev.kind.startsWith('ui_') ? 'frontend' : ev.kind.startsWith('net_') ? 'network' : ev.kind.startsWith('srv_') ? 'backend' : 'engine';
   const events = [...(data?.events ?? []), ...diagnosticEvents]
