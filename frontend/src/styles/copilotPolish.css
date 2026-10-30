@@ -201,7 +201,7 @@
   font-weight: 650;
 }
 .workspace-shell :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus-visible {
-  border-color: var(--k-brand-fill) !important;
+  border-color: var(--k-brand) !important;
   outline: 2px solid var(--k-brand) !important;
   outline-offset: 2px !important;
 }
