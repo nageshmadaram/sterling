@@ -35,7 +35,7 @@ function PerEngineEntryExit() {
         <span style={{ display: 'block', color: TEXT, fontSize: 12, fontWeight: 700 }}>{label}</span>
         <span style={{ display: 'block', color: MUTED, fontSize: 10.5, lineHeight: 1.35, marginTop: 2 }}>{note}</span>
       </span>
-      <span aria-hidden style={{ color: 'var(--k-brand)', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>→</span>
+      <span aria-hidden style={{ color: 'var(--k-brand-fill)', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>→</span>
     </button>
   );
   return (
