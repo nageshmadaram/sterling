@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 
 export type ReleaseArea = 'TV & Radio'|'Trading'|'Workspace'|'Accounts'|'Infrastructure'|'General';
 export type ReleaseNote = {
-  sha:string; title:string; date:string; branch:'main'; sourceBranch?:string; pr:number|null;
+  sha:string; title:string; date:string; branch:'main'; sourceBranch?:string; pr:number|null; issues?:number[];
   area:ReleaseArea; category:'Feature'|'Fix'|'Improvement'|'Maintenance';
   summary:string; changes:string[]; media:{alt:string;url:string}[];
 };
@@ -40,6 +40,8 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
     const body=rest.join('\x1f');
     const prMatch=/(?:\(#(\d+)\)|Merge pull request #(\d+)\b)/i.exec(originalTitle);
     const pr=prMatch?Number(prMatch[1]||prMatch[2]):null;
+    const issues=[...body.matchAll(/\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?|refs?)\s+#(\d+)\b/gi)]
+      .map(match=>Number(match[1])).filter(n=>Number.isSafeInteger(n)&&n>0&&n!==pr);
     const merge=/^Merge pull request #\d+ from [^/\s]+\/(\S+)/i.exec(originalTitle);
     const sourceBranch=merge?.[1]?.slice(0,160);
     const mergeSummary=body.split(/\r?\n/).map(cleanLine).find(line=>line&&!line.startsWith('*')&&!line.startsWith('-'));
@@ -60,7 +62,7 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
       }catch{/* Ignore malformed attachments. */}
     }
     entries.push({sha:sha.toLowerCase(),title,summary,date,branch:'main',
-      ...(sourceBranch?{sourceBranch}:{}),pr,changes,media,...meta(title)});
+      ...(sourceBranch?{sourceBranch}:{}),pr,issues:[...new Set(issues)].slice(0,8),changes,media,...meta(title)});
   }
   return entries;
 }
@@ -79,7 +81,7 @@ export function createReleaseHistory(buildSha:string,version:string,readGit:(arg
   if(!entries.length||entries[0]?.sha!==buildSha.toLowerCase()){
     entries=[{sha:valid?buildSha.toLowerCase():'UNKNOWN',title:'Current application build',
       summary:'Detailed commit history was not available when this artifact was built.',
-      date:now(),branch:'main',pr:null,area:'Infrastructure',category:'Maintenance',
+      date:now(),branch:'main',pr:null,issues:[],area:'Infrastructure',category:'Maintenance',
       changes:['The application build identity is shown above.'],media:[]}];
     historyComplete=false;
   }
