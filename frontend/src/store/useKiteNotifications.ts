@@ -22,13 +22,21 @@ interface State {
   clear: () => void;
 }
 
-const MAX = 4; // keep the stack small; oldest toasts drop off the bottom
+// Keep transient notices bounded, but NEVER evict an unacknowledged rejection
+// or ambiguous broker order result. A later informational toast must not
+// obscure risk that the broker may already have accepted an order.
+const MAX_TRANSIENT = 4;
+const requiresAcknowledgement = (kind: NotifKind) => kind === 'rejected' || kind === 'error';
+function retainNotices(items: KiteNotif[]): KiteNotif[] {
+  let transient = 0;
+  return items.filter(item => requiresAcknowledgement(item.kind) || ++transient <= MAX_TRANSIENT);
+}
 
 export const useKiteNotifications = create<State>((set) => ({
   items: [],
   push: (n) => {
     const id = `kn_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    set((s) => ({ items: [{ ...n, id, ts: Date.now() }, ...s.items].slice(0, MAX) }));
+    set((s) => ({ items: retainNotices([{ ...n, id, ts: Date.now() }, ...s.items]) }));
     return id;
   },
   dismiss: (id) => set((s) => ({ items: s.items.filter((x) => x.id !== id) })),
