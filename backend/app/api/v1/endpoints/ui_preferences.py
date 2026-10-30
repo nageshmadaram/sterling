@@ -1,6 +1,7 @@
 """Owner-scoped durable UI preferences; never broker authority or credentials."""
 import json
 import re
+import sqlite3
 import time
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -25,13 +26,24 @@ def _table(c):
 def owner(user: UserContext) -> str:
     return user.owner_uid or user.user_id
 
+def _storage_unavailable(error: sqlite3.Error) -> HTTPException:
+    # No database paths or raw SQLite exceptions in client responses.
+    message = str(error).lower()
+    if 'database or disk is full' in message or 'disk full' in message:
+        return HTTPException(507, 'Sterling database storage is full. Free disk space and retry; preferences were not saved.')
+    return HTTPException(503, 'Sterling preferences database is unavailable or locked. Your browser keeps pending changes; retry after storage recovers.')
+
+
 @router.get('')
 def read_preferences(user: UserContext = Depends(get_current_user)):
     if not db.is_available():
         raise HTTPException(503, 'Preference database unavailable')
-    with db._conn() as c:
-        _table(c)
-        rows = c.execute('SELECT key,value FROM ui_preferences WHERE owner_uid=?', (owner(user),)).fetchall()
+    try:
+        with db._conn() as c:
+            _table(c)
+            rows = c.execute('SELECT key,value FROM ui_preferences WHERE owner_uid=?', (owner(user),)).fetchall()
+    except sqlite3.Error as error:
+        raise _storage_unavailable(error) from error
     return {'values': {r['key']: r['value'] for r in rows}, 'initialized': bool(rows)}
 
 @router.patch('')
@@ -43,12 +55,15 @@ def write_preferences(body: PreferencePatch, user: UserContext = Depends(get_cur
     for key, value in body.values.items():
         if not permitted(key) or (value is not None and len(value.encode()) > (500_000 if key.startswith('sterling.tv.') else 200_000)):
             raise HTTPException(422, 'Unsupported preference key or value size')
-    with db._conn() as c:
-        _table(c)
-        c.execute('BEGIN IMMEDIATE')
-        existing = c.execute('SELECT 1 FROM ui_preferences WHERE owner_uid=? LIMIT 1', (owner(user),)).fetchone()
-        if not (body.initialize_only and existing):
-            for key, value in body.values.items():
-                c.execute('INSERT INTO ui_preferences(owner_uid,key,value,updated_ms) VALUES(?,?,?,?) ON CONFLICT(owner_uid,key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms', (owner(user), key, value, int(time.time()*1000)))
-        rows = c.execute('SELECT key,value FROM ui_preferences WHERE owner_uid=?', (owner(user),)).fetchall()
+    try:
+        with db._conn() as c:
+            _table(c)
+            c.execute('BEGIN IMMEDIATE')
+            existing = c.execute('SELECT 1 FROM ui_preferences WHERE owner_uid=? LIMIT 1', (owner(user),)).fetchone()
+            if not (body.initialize_only and existing):
+                for key, value in body.values.items():
+                    c.execute('INSERT INTO ui_preferences(owner_uid,key,value,updated_ms) VALUES(?,?,?,?) ON CONFLICT(owner_uid,key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms', (owner(user), key, value, int(time.time()*1000)))
+            rows = c.execute('SELECT key,value FROM ui_preferences WHERE owner_uid=?', (owner(user),)).fetchall()
+    except sqlite3.Error as error:
+        raise _storage_unavailable(error) from error
     return {'values': {r['key']: r['value'] for r in rows}, 'initialized': bool(rows)}
