@@ -27,15 +27,15 @@ const S: Record<string, React.CSSProperties> = {
 };
 
 const STATUS_COLOR: Record<string, { fg: string; bg: string }> = {
-  COMPLETE: { fg: 'var(--k-green)', bg: 'rgba(76, 175, 80, 0.1)' },
-  OPEN: { fg: 'var(--k-amber-2)', bg: 'rgba(255, 152, 0, 0.1)' },
-  'TRIGGER PENDING': { fg: 'var(--k-amber-2)', bg: 'rgba(255, 152, 0, 0.1)' },
-  CANCELLED: { fg: 'var(--k-red)', bg: 'rgba(223, 81, 76, 0.1)' },
-  REJECTED: { fg: 'var(--k-red)', bg: 'rgba(223, 81, 76, 0.1)' },
+  COMPLETE: { fg: 'var(--k-green)', bg: 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' },
+  OPEN: { fg: 'var(--k-amber-2)', bg: 'var(--kite-europe-warning-bg, rgba(255, 152, 0, 0.1))' },
+  'TRIGGER PENDING': { fg: 'var(--k-amber-2)', bg: 'var(--kite-europe-warning-bg, rgba(255, 152, 0, 0.1))' },
+  CANCELLED: { fg: 'var(--k-red)', bg: 'var(--kite-europe-danger-bg, rgba(223, 81, 76, 0.1))' },
+  REJECTED: { fg: 'var(--k-red)', bg: 'var(--kite-europe-danger-bg, rgba(223, 81, 76, 0.1))' },
 };
 
 function statusStyle(status: string): React.CSSProperties {
-  const c = STATUS_COLOR[status] ?? { fg: 'var(--k-dim)', bg: 'rgba(155, 155, 155, 0.1)' };
+  const c = STATUS_COLOR[status] ?? { fg: 'var(--k-dim)', bg: 'var(--kite-europe-neutral-bg, rgba(155, 155, 155, 0.1))' };
   return { padding: '2px 6px', background: c.bg, color: c.fg, borderRadius: 3, fontSize: 11 };
 }
 
@@ -95,7 +95,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
             <tr onClick={() => setExpandedId(expandedId === o.order_id ? null : o.order_id)} style={{ cursor: 'pointer' }}>
               <td style={S.td}>{o.order_timestamp}</td>
               <td style={{ ...S.td, color: o.transaction_type === 'BUY' ? 'var(--k-green)' : 'var(--k-red-strong)' }}>
-                <span style={{ padding: '2px 6px', background: o.transaction_type === 'BUY' ? 'rgba(76, 175, 80, 0.1)' : 'rgba(229, 57, 53, 0.1)', borderRadius: 3, fontSize: 11 }}>{o.transaction_type}</span>
+                <span style={{ padding: '2px 6px', background: o.transaction_type === 'BUY' ? 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' : 'var(--kite-europe-danger-bg, rgba(229, 57, 53, 0.1))', borderRadius: 3, fontSize: 11 }}>{o.transaction_type}</span>
               </td>
               <td style={{...S.td, whiteSpace: 'nowrap'}}>
                 <span style={{ color: 'var(--k-text)', marginRight: 8 }}><InstrumentLabel symbol={o.tradingsymbol} /></span>
@@ -147,7 +147,7 @@ function BasketsPane({ onOpenBasket }: { onOpenBasket: () => void }) {
       <div style={S.emptyContainer}>
         <div style={{ marginBottom: 24 }}>
           <svg width="84" height="84" viewBox="0 0 24 24" fill="none">
-            <path d="M4 8l2 12h12l2-12H4z" fill="#f8f8f8" stroke="var(--k-border-strong)" strokeWidth="1" strokeLinejoin="round" />
+            <path d="M4 8l2 12h12l2-12H4z" fill="var(--kite-europe-orders-icon-bg, #f8f8f8)" stroke="var(--k-border-strong)" strokeWidth="1" strokeLinejoin="round" />
             <path d="M8 8V6a4 4 0 018 0v2" stroke="var(--k-border-strong)" strokeWidth="1" strokeLinecap="round" />
             <path d="M6 11h12M7 14h10M8 17h8" stroke="var(--k-border-strong)" strokeWidth="1" strokeLinecap="round" strokeDasharray="1 2" />
             <text x="12" y="15" fill="var(--k-border-strong)" fontSize="5" fontWeight="bold" textAnchor="middle" style={{ letterSpacing: 1 }}>000</text>
