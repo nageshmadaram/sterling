@@ -66,7 +66,7 @@
 .release-card-meta code{font-size:10px}
 .release-card-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:13px}
 .release-card-actions button{border:0;background:transparent;padding:8px 0;cursor:pointer;
-  color:var(--rc-accent);font:700 11px inherit}
+  color:var(--rc-accent);font-size:11px;font-weight:700;font-family:inherit}
 .release-card-actions button span{margin-left:8px}
 .release-card-actions>a{font-size:11px}
 .release-detail{padding:13px 16px 6px;margin-top:9px;background:var(--rc-inset);border-radius:10px;animation:rc-reveal .16s ease-out}
