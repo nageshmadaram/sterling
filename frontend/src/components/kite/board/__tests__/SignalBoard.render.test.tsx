@@ -59,6 +59,33 @@ describe('SignalBoard rendering', () => {
     expect(row.style.gridTemplateColumns).toBe(header.style.gridTemplateColumns);
   });
 
+  it('keeps headings and numeric values aligned in the compact table', () => {
+    const { container } = show([sig({ status: 'watching' }), sig({ id: 'second', status: 'ended' })]);
+    const header = container.querySelector('.sb-head-row') as HTMLElement;
+    const rows = [...container.querySelectorAll('.sb-row:not(.sb-parent)')] as HTMLElement[];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.style.gap).toBe(header.style.gap);
+      expect(row.style.alignItems).toBe('center');
+      for (const id of ['entry', 'stop', 'trail', 'ltp']) {
+        const cell = row.querySelector(`[data-cell="${id}"]`) as HTMLElement;
+        expect(cell.style.textAlign).toBe('right');
+        expect(cell.style.fontVariantNumeric).toBe('tabular-nums');
+      }
+    }
+    expect(header.style.background).toBe('var(--k-bg)');
+  });
+
+  it('uses text-only contract labels but keeps exceptional status alerts distinct', () => {
+    const { container } = show([sig({ status: 'watching' })]);
+    const direction = within(container.querySelector('.sb-row') as HTMLElement).getByText('CE · LONG');
+    expect(direction.style.border).toBe('0px');
+    expect(direction.style.background).toBe('transparent');
+    const { container: exceptional } = show([sig({ status: 'error' })]);
+    const status = within(exceptional.querySelector('.sb-row') as HTMLElement).getByText(STATUS_LABEL.error);
+    expect(status.style.background).not.toBe('transparent');
+  });
+
   it('shows a requested column even when nothing fills it', () => {
     // Nothing here trails, and the TSL column stays: an empty cell says this
     // engine does not trail, and every board keeps the same columns so moving
