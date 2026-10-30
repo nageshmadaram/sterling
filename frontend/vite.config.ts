@@ -50,7 +50,21 @@ export default defineConfig({
       const history=buildReleaseHistory(buildSha,version,path.resolve(import.meta.dirname,'..'));
       this.emitFile({type:'asset',fileName:'sterling-changelog.json',source:JSON.stringify(history)});
     },
-    configureServer(server) { server.middlewares.use(retirePlayerDocuments); },
+    configureServer(server) {
+      // Dev uses the same SHA-anchored history contract as built releases,
+      // without relying on a production-only emitted asset.
+      server.middlewares.use((req,res,next)=>{
+        const pathname=new URL(req.url||'/', 'http://localhost').pathname;
+        if(pathname!=='/sterling-changelog.json'||!['GET','HEAD'].includes(req.method||'')){
+          next();return;
+        }
+        const version=JSON.parse(readFileSync(path.resolve(import.meta.dirname,'package.json'),'utf8')).version as string;
+        const history=buildReleaseHistory(buildSha,version,path.resolve(import.meta.dirname,'..'));
+        res.writeHead(200,{'Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8'});
+        res.end(req.method==='HEAD'?'':JSON.stringify(history));
+      });
+      server.middlewares.use(retirePlayerDocuments);
+    },
     configurePreviewServer(server) { server.middlewares.use(retirePlayerDocuments); },
   }],
   // Every browser request uses the same origin; API_TARGET selects the local upstream.
