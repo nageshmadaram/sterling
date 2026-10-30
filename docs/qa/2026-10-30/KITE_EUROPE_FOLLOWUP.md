@@ -32,6 +32,8 @@ Heuristic regex: `#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)`. A value in
 | EngineTerminal.tsx | 5 | 5 | 1 |
 | **7-file subset total** | **84** | **84** | **47** |
 
+**Deterministic legacy-equivalence check (source only):** all seven edited component files were compared against the exact pre-change PR #330 merge baseline. After unwrapping each `var(--kite-europe-..., ORIGINAL_VALUE)` reference with a parenthesis-aware parser, each file was byte-for-byte identical to its baseline. All **47/47** new references preserve their original literal fallbacks. This is not a browser rendering, accessibility or trading workflow result.
+
 These counts are raw matches, not defects, test results or proof that every literal should be eliminated. In particular the large chart palette remains hardcoded by design pending visual/chart-library validation.
 
 ## Current acceptance evidence and uncompleted work
