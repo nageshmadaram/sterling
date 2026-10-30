@@ -117,6 +117,31 @@ export const EUROPE_ALIASES = {
   '--k-warn-ink': 'var(--warning)',
   '--k-warn-deep': 'var(--warning)',
   '--k-border-brand': 'var(--border-default)',
+  // KITE presentation-only refinements. Every component supplies a literal
+  // fallback so the existing Light, Dark and Grey renderings are unchanged.
+  '--kite-europe-option-selected': 'var(--accent-soft)',
+  '--kite-europe-option-muted-overlay': 'rgba(23, 33, 47, 0.04)',
+  '--kite-europe-option-strike-bg': 'var(--text-secondary)',
+  '--kite-europe-shadow-xs': 'var(--shadow-xs)',
+  '--kite-europe-shadow-md': 'var(--shadow-md)',
+  '--kite-europe-shadow-lg': 'var(--shadow-lg)',
+  '--kite-europe-shadow-xl': 'var(--shadow-xl)',
+  '--kite-europe-header-hover': 'rgba(255, 255, 255, 0.25)',
+  '--kite-europe-switch-track': 'rgba(255, 255, 255, 0.35)',
+  '--kite-europe-backdrop-soft': 'rgba(23, 33, 47, 0.10)',
+  '--kite-europe-success-bg': '#e8f6ee',
+  '--kite-europe-warning-bg': '#fff3df',
+  '--kite-europe-danger-bg': '#ffedf0',
+  '--kite-europe-neutral-bg': 'var(--bg-subtle)',
+  '--kite-europe-orders-icon-bg': 'var(--bg-subtle)',
+  '--kite-europe-border': 'var(--border-subtle)',
+  '--kite-europe-product-nrml-bg': '#f3edf9',
+  '--kite-europe-product-nrml-ink': '#75409b',
+  '--kite-europe-product-mis-bg': 'var(--accent-soft)',
+  '--kite-europe-selected-row': 'rgba(36, 90, 155, 0.08)',
+  '--kite-europe-warning': 'var(--warning)',
+  '--kite-europe-watchlist-row-hover': 'rgba(36, 90, 155, 0.07)',
+  '--kite-europe-terminal-title': 'var(--text-primary)',
 } as const;
 
 /** CSS vars are scoped to KITE; no global theme state mutation. */
