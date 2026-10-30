@@ -18,7 +18,14 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           localStorage.setItem('sterling_theme_default_migrated_v1', 'true');
           sessionStorage.setItem('sterling.auth.access', 'theme-audit-fixture');
         }, mode);
-        let preferences: Record<string,string> = {};
+        let preferences: Record<string,string> = {
+          sterling_theme: mode === 'europe' ? 'light' : mode,
+          sterling_theme_default_migrated_v1: 'true',
+          ...(mode === 'europe' ? { sterling_appearance_v1: JSON.stringify({
+            base: 'light', preset: 'europe', font: 'preset', motion: 'system',
+            background: 'plain', corners: 'preset', accent: '', favorites: []
+          }) } : {}),
+        };
         await page.route('**/api/v1/**', async request => {
           const pathname = new URL(request.request().url()).pathname;
           if (pathname === '/api/v1/auth/preferences' && request.request().method() === 'PATCH') {
