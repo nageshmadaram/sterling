@@ -16,20 +16,10 @@ const THEME = {
 };
 
 // One monospace stack for the whole terminal so log lines read like real logs.
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace';
-
 // ── Log levels (color-coded) ────────────────────────────────────────────────
 // Standard severity ladder. `color` is resolved against app tokens; DEBUG falls
 // back to the theme's dim grey so it recedes.
 type Level = 'DEBUG' | 'INFO' | 'SUCCESS' | 'WARN' | 'ERROR';
-
-const LEVEL_META: Record<Level, { color: string }> = {
-  DEBUG:   { color: k.dim },
-  INFO:    { color: k.blue },
-  SUCCESS: { color: k.green },
-  WARN:    { color: k.amber },
-  ERROR:   { color: k.red },
-};
 
 // Each event `kind` maps to a level + a kind-specific emoji/label. `banner: true`
 // kinds render as full-width section dividers rather than ordinary log lines.
@@ -133,7 +123,7 @@ function eventTime(ms: number): string {
   return `${hhmmss(ms)}.${new Date(ms).getMilliseconds().toString().padStart(3, '0')}`;
 }
 function EventRow({ ev, expandDetails }: { ev: ActivityEvent; expandDetails: boolean }) {
-  const meta = KIND_META[ev.kind] ?? { level: 'INFO' as Level, emoji: '', label: ev.kind.toUpperCase() };
+  const meta: { level: Level; label: string; banner?: boolean } = KIND_META[ev.kind] ?? { level: 'INFO', label: ev.kind.toUpperCase() };
   const source = eventSource(ev);
   const sourceLabel = source === 'engine' ? 'Engine' : source === 'backend' ? 'Backend' : source === 'frontend' ? 'Frontend' : 'Network';
   const category = eventCategory(ev);
