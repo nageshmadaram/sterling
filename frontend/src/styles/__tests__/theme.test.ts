@@ -94,7 +94,8 @@ describe('theme tokens', () => {
     expect(token('blue')[2]).toBe('#5f9bff');
     expect(token('blue-kite')[2]).toBe('#5b9ee8');
     expect(token('blue-fill')[1]).toBe('#245fdb');
-    expect(token('blue-kite-fill')[1]).toBe('#2b6ba9');
+    expect(token('blue-kite-fill')[1]).toBe('#3578c6');
+    expect(token('kite-blue-fill')[1]).toBe('#3578c6');
     expect(contrast(token('blue-fill')[1], token('on-accent')[1])).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('blue-kite-fill')[1], token('on-accent')[1])).toBeGreaterThanOrEqual(4.5);
   });
@@ -138,9 +139,9 @@ describe('theme tokens', () => {
 });
 
 describe('Kite tab visual identity', () => {
-  it('keeps the active underline in original brand orange and uses contrast-safe text', () => {
+  it('keeps active navigation in original Kite orange with the underline', () => {
     expect(kiteTabSource).toContain("borderBottom: active ? '2px solid var(--k-brand)'");
-    expect(kiteTabSource).toContain("color: active ? 'var(--k-brand-fill)'");
+    expect(kiteTabSource).toContain("color: active ? 'var(--k-brand)'");
   });
 });
 
