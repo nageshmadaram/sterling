@@ -110,7 +110,11 @@ export async function retryPreferenceRestore() {
   let result=await api.get<Response>(URL);
   if(run!==generation||owner!==uid)return;
   if(!result.initialized) {
-   result=await api.patch<Response>(URL,{values:{},initialize_only:true});
+   // This account's local cache was explicitly isolated before fallback.
+   // Do not discard it if the database is empty after a server restart.
+   const initial=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>
+    value===null||(typeof value==='string'&&new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000))));
+   result=await api.patch<Response>(URL,{values:initial,initialize_only:true});
    if(run!==generation||owner!==uid)return;
   }
   // Capture only the current owner's outbox. A save succeeds only with an
