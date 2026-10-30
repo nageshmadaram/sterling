@@ -8,18 +8,18 @@ export const PCR_CSS = `
 .kite-pcr .kp-head-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-bottom:8px}
 .kite-pcr .kp-kicker{margin:0;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--k-dim);font-weight:500}
 .kite-pcr h1.kp-title{margin:0;margin-right:auto;font-size:16px;font-weight:600;letter-spacing:-.02em;line-height:1;color:var(--k-text)}
-.kite-pcr .kp-seg{display:flex;border:1px solid var(--k-border);background:var(--k-surface);overflow:hidden;height:28px}
+.kite-pcr .kp-seg{display:flex;border:0;background:transparent;overflow:hidden;height:28px}
 .kite-pcr .kp-seg button{border:0;background:none;color:var(--k-dim);padding:0 10px;font-size:12px;cursor:pointer;font-family:inherit}
-.kite-pcr .kp-seg button[data-on="true"]{background:var(--k-surface-hover);color:var(--k-text);font-weight:500}
+.kite-pcr .kp-seg button[data-on="true"]{background:transparent;color:var(--k-brand-fill);font-weight:650}
 .kite-pcr .kp-nav{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px}
 .kite-pcr .kp-idx{display:flex;flex-wrap:wrap;gap:4px}
-.kite-pcr .kp-idx button{border:1px solid var(--k-border);background:var(--k-surface);color:var(--k-text);border-radius:3px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit}
-.kite-pcr .kp-idx button[data-on="true"]{border-color:var(--k-orange);background:var(--k-orange);color:#fff;font-weight:500}
-.kite-pcr .kp-tabs{display:flex;border:0;background:var(--k-surface);overflow:hidden;height:32px;border-radius:0}
+.kite-pcr .kp-idx button{border:0;background:transparent;color:var(--k-dim);border-radius:0;padding:5px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+.kite-pcr .kp-idx button[data-on="true"]{background:transparent;color:var(--k-brand-fill);font-weight:650}
+.kite-pcr .kp-tabs{display:flex;border:0;background:transparent;overflow:hidden;height:32px;border-radius:0}
 .kite-pcr .kp-tabs button{border:0;background:none;color:var(--k-dim);padding:0 10px;font-size:12px;cursor:pointer;font-family:inherit}
-.kite-pcr .kp-tabs button[data-on="true"]{background:var(--k-surface-hover);color:var(--k-text);font-weight:500}
+.kite-pcr .kp-tabs button[data-on="true"]{background:transparent;color:var(--k-brand-fill);font-weight:650}
 .kite-pcr .kp-body{flex:1;padding:10px 16px 16px;overflow:auto}
-.kite-pcr .kp-card{border:1px solid var(--k-border);background:var(--k-surface);border-radius:0;padding:12px}
+.kite-pcr .kp-card{border:0;background:transparent;border-radius:0;padding:12px}
 .kite-pcr .kp-sub{margin:0;font-size:12px;color:var(--k-dim);line-height:1.45}
 .kite-pcr .text-up{color:var(--k-green)}
 .kite-pcr .text-down{color:var(--k-red)}
@@ -30,11 +30,11 @@ export const PCR_CSS = `
 .kite-pcr .kp-st.fights{color:var(--k-red)}
 .kite-pcr .kp-st.quiet{color:var(--k-dim)}
 .kite-pcr .kp-stack{display:flex;flex-direction:column;gap:10px}
-.kite-pcr .kp-sheet{overflow:auto;border:1px solid var(--k-border);border-radius:4px;background:var(--k-surface)}
+.kite-pcr .kp-sheet{overflow:auto;border:0;border-radius:0;background:var(--k-surface)}
 .kite-pcr .kp-sheet:not(.kp-sheet-heat):not(.kp-sheet-tape){overflow:visible}
 .kite-pcr .kp-sheet-tape{max-height:none;overflow:visible !important;border-radius:0;background:var(--k-surface)}
 /* Heat table is an independently scrollable evidence surface with a sticky time/header axis. */
-.kite-pcr .kp-sheet-heat{max-height:min(72vh,660px);overflow:auto!important;border-radius:8px;background:var(--k-surface);scrollbar-gutter:stable;overscroll-behavior:contain}
+.kite-pcr .kp-sheet-heat{max-height:min(72vh,660px);overflow:auto!important;border-radius:0;background:var(--k-surface);scrollbar-gutter:stable;overscroll-behavior:contain}
 .kite-pcr table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed}
 .kite-pcr thead th{position:sticky;top:0;z-index:2;background:var(--k-surface);color:var(--k-dim);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px;text-align:center;border-bottom:1px solid var(--k-border);white-space:nowrap}
 .kite-pcr thead th:first-child{text-align:left;cursor:default;position:sticky;left:0;z-index:3}
@@ -63,10 +63,10 @@ export const PCR_CSS = `
 .kite-pcr .kp-pcr{font-size:${ROW_METRICS.cellFontSize}px;font-weight:400;letter-spacing:0}
 .kite-pcr .kp-pcr-wrap{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px}
 .kite-pcr .kp-pcr-val{font-variant-numeric:tabular-nums;font-weight:500}
-.kite-pcr .kp-flow-pill{display:inline-flex;align-items:center;padding:1px 5px;font-size:10.5px;font-weight:600;letter-spacing:.02em;border-radius:2px;line-height:1.2;white-space:nowrap;border:1px solid currentColor}
-.kite-pcr .kp-flow-pill.wait{border-color:var(--k-border);color:var(--k-dim);background:var(--k-surface-hover)}
-.kite-pcr .kp-flow-pill.ce{border-color:var(--k-green);color:var(--k-green);background:rgba(38,166,154,.1)}
-.kite-pcr .kp-flow-pill.pe{border-color:var(--k-red);color:var(--k-red);background:rgba(239,83,80,.1)}
+.kite-pcr .kp-flow-pill{display:inline-flex;align-items:center;padding:0;font-size:10.5px;font-weight:500;letter-spacing:0;border-radius:0;line-height:1.2;white-space:nowrap;border:0;background:transparent}
+.kite-pcr .kp-flow-pill.wait{color:var(--k-dim)}
+.kite-pcr .kp-flow-pill.ce{color:var(--k-green)}
+.kite-pcr .kp-flow-pill.pe{color:var(--k-red)}
 .kite-pcr .kp-play{font-weight:400;letter-spacing:0;white-space:nowrap;font-size:${ROW_METRICS.cellFontSize}px}
 .kite-pcr .kp-play-cell{position:relative}
 .kite-pcr .kp-tip{display:none;position:absolute;left:8px;top:calc(100% - 2px);z-index:6;background:var(--k-surface);border:1px solid var(--k-border);color:var(--k-text);padding:5px 8px;font-size:${ROW_METRICS.cellFontSize}px;font-weight:400;white-space:nowrap;border-radius:3px;box-shadow:0 6px 16px rgba(0,0,0,.18);pointer-events:none}
@@ -102,8 +102,8 @@ export const PCR_CSS = `
 .kite-pcr .kp-tape-td-empty{text-align:center;color:var(--k-dim)}
 .kite-pcr .kp-heat-row td{padding:3px 8px;text-align:center;border-bottom:1px solid var(--k-border);background:var(--k-surface)}
 .kite-pcr .kp-heat-row th{padding:7px 12px;font-variant-numeric:tabular-nums;border-bottom:1px solid var(--k-border);background:var(--k-surface)}
-.kite-pcr .kp-heat{display:inline-flex;align-items:center;justify-content:center;gap:7px;width:max-content;max-width:100%;min-width:102px;font-size:12px;font-weight:500;padding:5px 8px;border-radius:5px;min-height:30px;box-sizing:border-box}
-.kite-pcr .kp-heat-flow-tag{display:inline-flex;align-items:center;justify-content:center;padding:2px 7px;font-size:10px;font-weight:600;letter-spacing:0;border-radius:999px;border:1px solid transparent;line-height:1.35;white-space:nowrap}
+.kite-pcr .kp-heat{display:grid;grid-template-columns:4.5ch 4ch;align-items:center;justify-content:center;column-gap:9px;width:100%;max-width:100%;min-width:0;font-size:12px;font-weight:500;padding:5px 0;border:0;border-radius:0;min-height:32px;box-sizing:border-box}
+.kite-pcr .kp-heat-flow-tag{display:block;padding:0;width:4ch;min-width:4ch;font-size:10px;font-weight:600;letter-spacing:0;border:0;border-radius:0;background:transparent;line-height:1.35;white-space:nowrap;text-align:left}
 .kite-pcr .kp-delta{display:block;text-align:right;padding:5px 6px;font-size:12px;color:var(--k-dim)}
 .kite-pcr .kp-band-extreme-positive{background:#1b5e4a;color:#f4f4f5}
 .kite-pcr .kp-band-highly-positive{background:#2e7a64;color:#f4f4f5}
@@ -112,30 +112,21 @@ export const PCR_CSS = `
 .kite-pcr .kp-band-highly-negative{background:#c97a7a;color:#1a0c0c}
 .kite-pcr .kp-band-extreme-negative{background:#a33a3a;color:#f4f4f5}
 .kite-pcr .kp-band-empty{background:transparent;color:var(--k-text)}
-/* PCR heat readings: use Sterling tokens, not solid green/red cell backgrounds.
-   Band classes still convey the original PCR classification; only presentation changes. */
+/* Low-chrome PCR evidence: fixed ratio and action lanes. No shaded bands,
+   state pills, left-edge color rails or zebra-striping; status is plain text. */
 .kite-pcr .kp-sheet-heat .kp-heat-table{border-collapse:separate;border-spacing:0}
-.kite-pcr .kp-sheet-heat .kp-heat-table thead th{height:38px;background:var(--k-surface);color:var(--k-text);font-size:11px;letter-spacing:.045em;font-weight:650;border-bottom:1px solid var(--k-border)}
-.kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{color:var(--k-dim)}
-.kite-pcr .kp-sheet-heat .kp-heat-table thead th[data-on="true"]{color:var(--k-orange)}
-.kite-pcr .kp-sheet-heat .kp-heat-row:nth-child(even) td,
-.kite-pcr .kp-sheet-heat .kp-heat-row:nth-child(even) th{background:color-mix(in srgb,var(--k-surface-hover) 24%,var(--k-surface))}
-.kite-pcr .kp-sheet-heat .kp-heat-row:hover td,
-.kite-pcr .kp-sheet-heat .kp-heat-row:hover th{background:color-mix(in srgb,var(--k-surface-hover) 50%,var(--k-surface))}
-.kite-pcr .kp-sheet-heat .kp-heat-row:last-child td,
-.kite-pcr .kp-sheet-heat .kp-heat-row:last-child th{border-bottom:0}
-.kite-pcr .kp-sheet-heat .kp-heat{--kp-band-accent:var(--k-border);--kp-band-fill:0%;border-left:3px solid var(--kp-band-accent);background:color-mix(in srgb,var(--kp-band-accent) var(--kp-band-fill),transparent);color:var(--k-text)}
-.kite-pcr .kp-sheet-heat .kp-heat.kp-band-positive{--kp-band-accent:var(--k-green);--kp-band-fill:5%}
-.kite-pcr .kp-sheet-heat .kp-heat.kp-band-highly-positive{--kp-band-accent:var(--k-green);--kp-band-fill:8%}
-.kite-pcr .kp-sheet-heat .kp-heat.kp-band-extreme-positive{--kp-band-accent:var(--k-green);--kp-band-fill:11%}
-.kite-pcr .kp-sheet-heat .kp-heat.kp-band-negative{--kp-band-accent:var(--k-red);--kp-band-fill:5%}
-.kite-pcr .kp-sheet-heat .kp-heat.kp-band-highly-negative{--kp-band-accent:var(--k-red);--kp-band-fill:8%}
-.kite-pcr .kp-sheet-heat .kp-heat.kp-band-extreme-negative{--kp-band-accent:var(--k-red);--kp-band-fill:11%}
-.kite-pcr .kp-sheet-heat .kp-heat.kp-band-empty{--kp-band-accent:transparent;color:var(--k-dim)}
-.kite-pcr .kp-sheet-heat .kp-heat-val{font-size:12.5px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;min-width:4ch;text-align:right;color:var(--k-text)}
-.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.ce{color:var(--k-green);background:color-mix(in srgb,var(--k-green) 10%,var(--k-surface));border-color:color-mix(in srgb,var(--k-green) 25%,var(--k-border))}
-.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.pe{color:var(--k-red);background:color-mix(in srgb,var(--k-red) 10%,var(--k-surface));border-color:color-mix(in srgb,var(--k-red) 25%,var(--k-border))}
-.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.wait{color:var(--k-dim);background:var(--k-surface-hover);border-color:var(--k-border)}
+.kite-pcr .kp-sheet-heat .kp-heat-table thead th{height:36px;background:var(--k-surface);color:var(--k-dim);font-size:11px;letter-spacing:0;font-weight:600;border-bottom:1px solid var(--k-border)}
+.kite-pcr .kp-sheet-heat .kp-heat-table thead th[data-on="true"]{color:var(--k-brand-fill)}
+.kite-pcr .kp-sheet-heat .kp-heat-row th,.kite-pcr .kp-sheet-heat .kp-heat-row td{background:var(--k-surface);border-bottom:1px solid color-mix(in srgb,var(--k-border) 45%,transparent)}
+.kite-pcr .kp-sheet-heat .kp-heat-row:last-child td,.kite-pcr .kp-sheet-heat .kp-heat-row:last-child th{border-bottom:0}
+.kite-pcr .kp-sheet-heat .kp-heat-row td{padding:2px 8px;vertical-align:middle}
+.kite-pcr .kp-sheet-heat .kp-heat-row th{padding:4px 10px;vertical-align:middle}
+.kite-pcr .kp-sheet-heat .kp-heat{border:0;background:transparent;color:var(--k-text)}
+.kite-pcr .kp-sheet-heat .kp-heat-val{font-size:12px;font-weight:550;letter-spacing:0;font-variant-numeric:tabular-nums;min-width:4.5ch;width:4.5ch;text-align:right;color:var(--k-text)}
+.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.ce{color:var(--k-green);background:transparent}
+.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.pe{color:var(--k-red);background:transparent}
+.kite-pcr .kp-sheet-heat .kp-heat-flow-tag.wait{color:var(--k-dim);background:transparent}
+.kite-pcr .kp-sheet-heat .kp-heat-flow-tag--empty{visibility:hidden}
 .kite-pcr .kp-sheet-heat .kp-observation{font-size:10px;text-align:center;padding:0 6px 4px}
 
 /* Columns come from the user's chosen index subset (1–5), never a fixed pair. */
@@ -143,7 +134,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}
 .kite-pcr .kp-sheet-heat .kp-heat-table thead th:not(:first-child){overflow:hidden;text-overflow:ellipsis}
 .kite-pcr .kp-sheet-heat .kp-heat-row th{white-space:nowrap}
-.kite-pcr .kp-sheet-heat .kp-heat-live{display:inline-flex;align-items:center;margin-left:5px;padding:1px 4px;border-radius:3px;background:color-mix(in srgb,var(--k-orange) 11%,var(--k-surface));color:var(--k-orange);font-size:9px;font-weight:600;vertical-align:middle}
+.kite-pcr .kp-sheet-heat .kp-heat-live{display:inline-flex;align-items:center;margin-left:5px;padding:0;border-radius:0;background:transparent;color:var(--k-brand-fill);font-size:9px;font-weight:600;vertical-align:middle}
 .kite-pcr .kp-sheet-heat .kp-heat-empty{padding:24px 16px;color:var(--k-dim);font-size:12px;text-align:center}
 .kite-pcr .kp-sheet-heat:focus-within{outline-offset:2px}
 
@@ -215,14 +206,14 @@ export const PCR_CSS = `
 .kite-pcr .kp-prefs .kp-pref-row{display:flex;gap:6px;margin-bottom:4px}
 .kite-pcr .kp-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
 .kite-pcr .kp-tiles.one{grid-template-columns:minmax(280px,420px)}
-.kite-pcr .kp-tile{border:1px solid var(--k-border);background:var(--k-surface);padding:14px;display:flex;flex-direction:column;gap:8px}
+.kite-pcr .kp-tile{border:0;background:transparent;padding:14px;display:flex;flex-direction:column;gap:8px}
 .kite-pcr .kp-tile-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .kite-pcr .kp-tile-name{font-size:13px;font-weight:600;color:var(--k-text)}
 .kite-pcr .kp-tile-tag{font-size:11px;font-weight:600;letter-spacing:.04em}
 .kite-pcr .kp-tile-hero{display:flex;align-items:stretch;justify-content:space-between;gap:12px;margin:2px 0 4px}
-.kite-pcr .kp-tile-pcr{font-size:40px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.04em;line-height:1;padding:6px 10px;border-radius:3px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center}
+.kite-pcr .kp-tile-pcr{font-size:32px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1.1;padding:0;border:0;border-radius:0;background:transparent!important;color:var(--k-text)!important;flex-shrink:0;display:inline-flex;align-items:center;justify-content:flex-start}
 .kite-pcr .kp-tile-side{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;gap:4px;min-width:0;margin-left:auto;padding:1px 0}
-.kite-pcr .kp-tile-action{font-size:18px;font-weight:750;letter-spacing:.01em;line-height:1.2;white-space:nowrap;text-align:left}
+.kite-pcr .kp-tile-action{font-size:14px;font-weight:600;letter-spacing:0;line-height:1.2;white-space:nowrap;text-align:left}
 .kite-pcr .kp-tile-action.ce{color:var(--k-green)}
 .kite-pcr .kp-tile-action.pe{color:var(--k-red)}
 .kite-pcr .kp-tile-action.wait{color:var(--k-text);opacity:.88}
@@ -259,8 +250,8 @@ export const PCR_CSS = `
  .kite-pcr .kp-tape-cell-head{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
  .kite-pcr .kp-tape-cell-quiet{flex-wrap:wrap;gap:3px}
  .kite-pcr .kp-sheet-heat{max-height:min(65vh,560px);scrollbar-gutter:auto}
- .kite-pcr .kp-sheet-heat .kp-heat{gap:4px;min-width:90px;font-size:11px;min-height:38px;padding:4px 5px}
- .kite-pcr .kp-sheet-heat .kp-heat-flow-tag{font-size:9px;padding:2px 5px;white-space:nowrap}
+ .kite-pcr .kp-sheet-heat .kp-heat{column-gap:7px;grid-template-columns:4.5ch 4ch;min-width:0;font-size:11px;min-height:32px;padding:4px 0}
+ .kite-pcr .kp-sheet-heat .kp-heat-flow-tag{font-size:9px;padding:0;white-space:nowrap}
  .kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}
 }
 `;
