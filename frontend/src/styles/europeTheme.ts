@@ -139,6 +139,8 @@ export const EUROPE_ALIASES = {
   '--kite-europe-product-nrml-ink': '#75409b',
   '--kite-europe-product-mis-bg': 'var(--accent-soft)',
   '--kite-europe-selected-row': 'rgba(36, 90, 155, 0.08)',
+  '--kite-europe-success': 'var(--success)',
+  '--kite-europe-danger': 'var(--danger)',
   '--kite-europe-warning': 'var(--warning)',
   '--kite-europe-watchlist-row-hover': 'rgba(36, 90, 155, 0.07)',
   '--kite-europe-terminal-title': 'var(--text-primary)',
