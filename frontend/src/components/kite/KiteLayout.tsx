@@ -44,7 +44,7 @@ import { paneActionsSlotId } from './PaneHeaderActions';
 import { useMobileExperience } from '../../store/useMobileExperience';
 import { SimFullscreenTag } from '../sim/SimFullscreenTag';
 
-export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'journal' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog';
+export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
 
 interface KiteLayoutProps {
@@ -482,7 +482,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const panes = useMemo<Record<WorkspacePaneId, PaneDefinition>>(() => ({
     watchlist: { id: 'watchlist', title: 'Watchlist', shortTitle: 'Watchlist', accent: 'var(--k-blue)', content: sidebar },
     dashboard: {
-      id: 'dashboard', title: mainViewTitle || titleCase(activeNav), shortTitle: 'Dashboard', accent: 'var(--k-brand)',
+      id: 'dashboard', title: mainViewTitle || titleCase(activeNav), shortTitle: 'Main dock', accent: 'var(--k-brand)',
       content: (
         <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
           {centerTopBar && !isSimFullHeight && <div style={{ flexShrink: 0 }}>{centerTopBar}</div>}
@@ -914,7 +914,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
           )}
         </div>
 
-        <footer className="sterling-workspace-footer" style={{ position: 'relative', height: FOOTER_HEIGHT, flexShrink: 0, display: 'flex', alignItems: 'center', padding: '0 12px', gap: 9, borderTop: '1px solid var(--k-border-strong-4)', background: 'color-mix(in srgb, var(--k-bg) 98%, transparent)', zIndex: 150 }}>
+        <footer className="sterling-workspace-footer" style={{ position: 'relative', height: FOOTER_HEIGHT, flexShrink: 0, display: 'flex', alignItems: 'center', padding: '0 10px', gap: 8, borderTop: '1px solid var(--k-border-strong-4)', background: 'var(--k-bg)', zIndex: 150, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             {onBasketClick && (
               <button type="button" className="kw-pane-control" onClick={onBasketClick} title="Basket" aria-label="Open basket" style={{ position: 'relative' }}>
@@ -924,7 +924,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             )}
           </div>
 
-          <div aria-label="Minimized panes and Kite status" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 10, maxWidth: '70%', overflow: 'hidden' }}>
+          <div aria-label="Minimized panes and Kite status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>
             <KiteFooterStatus onOpenSession={() => toggleKiteStatusCard()} />
             <span style={{ width: 1, height: 14, background: 'var(--k-border)', flexShrink: 0 }} />
             <ReplayFooterChip />
@@ -946,7 +946,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             ) : null}
           </div>
 
-          <div aria-label="Workspace and engine status" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--k-ink-5)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+          <div aria-label="Workspace and engine status" style={{ flex: '0 1 auto', maxWidth: mobile ? '42%' : '50%', minWidth: 0, overflow: 'hidden', marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--k-ink-5)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
             {(
               <div ref={menuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: 2 }}>
                 <button type="button" className="kw-dock-chip" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} title="Open workspace layouts">

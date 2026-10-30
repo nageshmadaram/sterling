@@ -213,14 +213,6 @@ async def _application_lifespan(app: FastAPI):
 
     log.info("Startup complete")
 
-    # >>> trade-journal-backfill: first boot only, import trades that closed before the journal existed
-    try:
-        from app.services import trade_journal_backfill as _tj_backfill
-        _tj_backfill.run_once()
-    except Exception as _exc:  # noqa: BLE001 - the journal never blocks startup
-        log.warning("trade journal backfill skipped: %s", _exc)
-    # <<< trade-journal-backfill
-
     import asyncio
 
     # Kite tick stream: restart it if its task dies.
@@ -732,11 +724,6 @@ def create_app() -> FastAPI:
     from app.api.v1.endpoints.sim import router as sim_router
     app.include_router(sim_router, prefix="/api/v1")
     # <<< simulation-mode
-
-    # >>> trade-journal: read-only per-trade detail for live and simulated trades (/api/v1/journal/*)
-    from app.api.v1.endpoints.journal import router as journal_router
-    app.include_router(journal_router, prefix="/api/v1")
-    # <<< trade-journal
 
     # Telegram Mini App (TMA) frontend & endpoints
     from app.api.v1.endpoints.tma import router as tma_router

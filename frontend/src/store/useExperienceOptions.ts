@@ -4,7 +4,7 @@ export const EXPERIENCE_KEY = 'sterling.experience.options.v1';
 export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
-  ['journal','Journal'], ['more','Markets'], ['data','Data'],
+  ['more','Markets'], ['data','Data'],
   ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Changelog'],
 ] as const;
 export type TickerContent = 'graph'|'pcr'|'both'|'badge'|'detail'|'price';

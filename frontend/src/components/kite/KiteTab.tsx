@@ -1,4 +1,4 @@
-import {useExperienceOptions} from '../../store/useExperienceOptions';
+import {NAV_OPTIONS, useExperienceOptions} from '../../store/useExperienceOptions';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import { notificationDestination } from '../../lib/notificationDestination';
@@ -61,7 +61,6 @@ const BacktestPane = lazy(() => import('./BacktestPane').then(m => ({ default: m
 const UnifiedBacktestPane = lazy(() => import('../backtest/UnifiedBacktestPane').then(m => ({ default: m.UnifiedBacktestPane })));
 const AstroPane = lazy(() => import('./AstroPane').then(m => ({ default: m.AstroPane })));
 const PcrPane = lazy(() => import('./PcrPane').then(m => ({ default: m.PcrPane })));
-const JournalTab = lazy(() => import('../journal/JournalTab').then(m => ({ default: m.JournalTab })));
 const LiveOperationsPanel = lazy(() => import('./LiveOperationsPanel').then(m => ({ default: m.LiveOperationsPanel })));
 
 const PriceRulesPanel = lazy(() => import('./PriceRulesPanel').then(m => ({ default: m.PriceRulesPanel })));
@@ -128,6 +127,11 @@ export function KiteTab() {
   const userNavigatedRef = useRef(Boolean(notificationNav) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
   const [nav, setNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', notificationNav);
   const [moreTab, setMoreTab] = useSavedSelection<MoreTab>('workspace.moreTab', 'bids');
+  // Retired destinations may still exist in a user's persisted workspace selection.
+  // Resolve them before subsequent navigation instead of rendering an empty main pane.
+  useEffect(() => {
+    if (!NAV_OPTIONS.some(([id]) => id === nav)) setNav('dashboard');
+  }, [nav, setNav]);
   const [instrumentView, setInstrumentView] = useState<{ symbol: string; tab: InstrumentTab; trailTarget?: 'fast' | 'mid' | 'slow'; signalData?: SignalChartData } | null>(null);
   const [setupView, setSetupView] = useState<{ token: number; underlying: string } | null>(null);
   const [detailView, setDetailView] = useState<{ token: number; underlying: string; timestamp_ms: number; source?: string } | null>(null);
@@ -249,7 +253,6 @@ export function KiteTab() {
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
     else if (nav === 'positions') content = <PositionsPane onOpenInstrument={handleOpenInstrument} />;
-    else if (nav === 'journal') content = <JournalTab />;
     else if (nav === 'more') content = <MorePane activeTab={moreTab} onTabChange={setMoreTab} />;
     else if (nav === 'data') content = <DataLakePane />;
     else if (nav === 'backtest') content = <UnifiedBacktestPane />;
@@ -265,12 +268,12 @@ export function KiteTab() {
           activeNav={nav}
           mainViewTitle={mainViewTitle}
           onNavClick={handleNavClick}
-          sidebar={nav === 'dashboard' ? (
+          sidebar={
             <WatchlistStartupBoundary>
               <SterlingWatchListWithHoldingsSync onOpenInstrument={handleOpenInstrument} />
             </WatchlistStartupBoundary>
-          ) : null}
-          rightSidebar={nav === 'dashboard' ? (
+          }
+          rightSidebar={
             <EngineStartupBoundary>
               <AdaptiveEdgeRightSidebar
                 onSelectSignal={(sel) => { setInstrumentView(null); setSetupView(null); setDetailView(sel); }}
@@ -278,13 +281,13 @@ export function KiteTab() {
                 onOpenChart={handleOpenInstrument}
               />
             </EngineStartupBoundary>
-          ) : null}
-          bottomBar={nav === 'dashboard' ? <EngineTerminal /> : null}
-          centerTopBar={nav === 'dashboard' ? (
+          }
+          bottomBar={<EngineTerminal />}
+          centerTopBar={
             <div className="workspace-market-strip" data-page={nav}><TickerStartupBoundary>
               <KiteTicker onOpenChart={(symbol) => handleOpenInstrument(symbol, 'chart')} />
             </TickerStartupBoundary></div>
-          ) : null}
+          }
           content={<KitePaneErrorBoundary resetKey={`${nav}|${moreTab}|${instrumentView?.symbol ?? ''}|${setupView?.token ?? ''}|${detailView?.token ?? ''}|${boardDetail?.id ?? ''}`}>
             <Suspense fallback={<div role="status" className="kite-section-loading">Loading section…</div>}>{content}</Suspense>
           </KitePaneErrorBoundary>}
