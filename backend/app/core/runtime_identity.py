@@ -109,14 +109,23 @@ def ui_compatibility(frontend_sha: str):
         if frontend == backend:
             _COMPAT_CACHE[key] = "ok"
         else:
-            try:
-                rc = subprocess.run(["git", "merge-base", "--is-ancestor", frontend, backend],
-                                    cwd=ROOT, capture_output=True, timeout=3, check=False).returncode
-            except (OSError, subprocess.SubprocessError):
-                rc = None
-            # 1 = not an ancestor; anything else (unknown object, no git) stays unknown.
-            status = {0: "ok", 1: "backend_older"}.get(rc, "unknown")
-            if status == "unknown":
+            def ancestor(left: str, right: str) -> bool | None:
+                try:
+                    rc = subprocess.run(
+                        ["git", "merge-base", "--is-ancestor", left, right],
+                        cwd=ROOT, capture_output=True, timeout=3, check=False,
+                    ).returncode
+                except (OSError, subprocess.SubprocessError):
+                    return None
+                return {0: True, 1: False}.get(rc)
+
+            # A non-ancestor result alone cannot establish order: commits may
+            # belong to different branches, or be absent from this checkout.
+            # Only proven ancestry allows a compatibility decision.
+            if ancestor(frontend, backend) is True:
+                _COMPAT_CACHE[key] = "ok"
+            elif ancestor(backend, frontend) is True:
+                _COMPAT_CACHE[key] = "backend_older"
+            else:
                 return result
-            _COMPAT_CACHE[key] = status
     return {**result, "status": _COMPAT_CACHE[key]}
