@@ -66,12 +66,37 @@ def test_publish_refuses_ui_newer_than_backend(monkeypatch, tmp_path):
     assert stack.release_failure_reason(blocked.value) == "BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
 
 
-@pytest.mark.parametrize("skew", ["ok", "unknown"])
-def test_publish_promotes_when_backend_contains_ui_or_cannot_tell(monkeypatch, tmp_path, skew):
+def test_publish_promotes_only_after_proving_backend_compatibility(monkeypatch, tmp_path):
     publisher = _publisher(tmp_path, monkeypatch, previous="a" * 40)
-    monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: skew)
+    monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: "ok")
     assert publisher.publish() == ("b" * 40, True)
     assert publisher.pointer.resolve().name == "b" * 40
+
+
+@pytest.mark.parametrize("skew", ["unknown", "backend_older"])
+def test_publish_preserves_last_good_ui_when_backend_unverified(monkeypatch, tmp_path, skew):
+    publisher = _publisher(tmp_path, monkeypatch, previous="a" * 40)
+    monkeypatch.delenv("STERLING_PUBLISH_ALLOW_BACKEND_SKEW", raising=False)
+    monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: skew)
+    with pytest.raises(stack.BackendSkewBlocked) as error:
+        publisher.publish()
+    assert not publisher.pointer.exists()
+    assert stack.release_failure_reason(error.value) == (
+        "BACKEND_COMPATIBILITY_UNVERIFIED_CHECK_BACKEND" if skew == "unknown"
+        else "BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
+    )
+
+
+@pytest.mark.parametrize("returncode", [1, 128])
+def test_diverged_or_missing_git_history_never_claims_backend_is_older(monkeypatch, returncode):
+    monkeypatch.setattr(
+        stack.subprocess, "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=returncode),
+    )
+    assert stack.backend_ui_skew("a" * 40, "b" * 40) == "unknown"
+    monkeypatch.setattr(identity, "_BOOT", {"checkout_sha_at_start": "b" * 40})
+    monkeypatch.setattr(identity, "_COMPAT_CACHE", {})
+    assert identity.ui_compatibility("a" * 40)["status"] == "unknown"
 
 
 def test_operator_override_and_first_release_still_promote(monkeypatch, tmp_path):
