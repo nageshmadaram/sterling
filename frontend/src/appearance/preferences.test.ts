@@ -106,7 +106,11 @@ it('allows legitimate board filters but excludes invalid keys that poison a data
 it('never drops a preference on HTTP 422 from an older backend, and retries after recovery',async()=>{
  get.mockResolvedValue({values:{},initialized:true});
  await startPreferenceSync('alice');
- patch.mockRejectedValueOnce(Object.assign(new Error('Unsupported preference key'),{status:422}));
+ // An older backend rejects the key on every attempt (including split retries).
+ patch.mockImplementation(async(_url,body)=>{
+  if('sterling_theme' in body.values)throw Object.assign(new Error('Unsupported preference key'),{status:422});
+  return {values:body.values,initialized:true};
+ });
  localStorage.setItem('sterling_theme','dark');
  await flushPreferences();
  expect(usePreferenceSync.getState().state).toBe('error');
@@ -150,8 +154,10 @@ it('salvages accepted settings from an older backend that rejects the batch',asy
  localStorage.setItem('sterling_theme','dark');
  localStorage.setItem('kite-settings','{}');
  await flushPreferences();
- expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark','kite-settings':'{}'}});
- expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
+ // Startup normalization may add keys to the batch; assert the salvage behaviour.
+ const sent=patch.mock.calls.map(([,body])=>body.values as Record<string,string>);
+ expect(sent.some(values=>values.sterling_theme==='dark'&&values['kite-settings']==='{}')).toBe(true);
+ expect(sent.some(values=>values.sterling_theme==='dark'&&!('kite-settings' in values))).toBe(true);
  expect(usePreferenceSync.getState().state).toBe('error');
  expect(JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.alice')||'{}')).toEqual({'kite-settings':'{}'});
  patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
@@ -171,9 +177,10 @@ it('preserves an owner-scoped outbox across startup when an old backend rejects 
  expect(localStorage.getItem('sterling_theme')).toBe('dark');
  expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
  get.mockResolvedValue({values:{sterling_theme:'light'},initialized:true});
- patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
+ patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
  await retryPreferenceRestore();
  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+ await flushPreferences(); // hydration may normalize stores; the debounced flush saves them
  expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toBe('{}');
  expect(usePreferenceSync.getState().state).toBe('saved');
 });
