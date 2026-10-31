@@ -165,3 +165,34 @@ def test_preflight_is_read_only_and_redacted(identities):
     assert report['administrator_ids'] == ['default']
     assert 'password' not in str(report)
     assert path.read_bytes() == before
+
+
+def test_schema_init_waits_for_a_concurrent_writer_instead_of_failing(identities):
+    """A CLI process (sterlingctl freeze/doctor) runs this init against the live
+    database while the backend writes. A deferred BEGIN read a snapshot, then
+    failed with 'database is locked' on its first write once the backend had
+    committed; busy_timeout cannot retry a stale snapshot."""
+    import threading
+    import time
+
+    holding, release = threading.Event(), threading.Event()
+
+    def backend_writer():
+        other = sqlite3.connect(db._DB_PATH, timeout=30.0)
+        other.execute('PRAGMA journal_mode=WAL')
+        other.execute('BEGIN IMMEDIATE')
+        other.execute("UPDATE users SET updated_at_ms=updated_at_ms+1 WHERE id='member'")
+        holding.set()
+        release.wait(5)
+        time.sleep(0.2)
+        other.commit()
+        other.close()
+
+    writer = threading.Thread(target=backend_writer)
+    writer.start()
+    assert holding.wait(5)
+    release.set()
+    try:
+        user_store._init_table()
+    finally:
+        writer.join()
