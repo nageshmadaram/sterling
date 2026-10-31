@@ -30,11 +30,22 @@ it('does not ask about dev or unknown builds',()=>{
  expect(mock.get).not.toHaveBeenCalled();
 });
 
-it('rechecks backend status and safely retries unsaved settings on demand',async()=>{
- answer('backend_older');show();
+it('rechecks backend status and safely retries queued changes after backend recovery',async()=>{
+ mock.get.mockResolvedValueOnce({backend_sha:backend,frontend_sha:ui,status:'backend_older'});
+ mock.get.mockResolvedValueOnce({backend_sha:ui,frontend_sha:ui,status:'ok'});
+ show();
  expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Check backend compatibility and retry settings'}));
  await vi.waitFor(()=>expect(mock.get).toHaveBeenCalledTimes(2));
  await vi.waitFor(()=>expect(mock.restore).toHaveBeenCalledTimes(1));
  expect(mock.flush).toHaveBeenCalledTimes(1);
+ expect(screen.queryByTestId('sterling-backend-skew')).toBeNull();
+});
+it('checks but does not flood an already-known older backend with rejected writes',async()=>{
+ answer('backend_older');show();
+ expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Check backend compatibility and retry settings'}));
+ await vi.waitFor(()=>expect(mock.get).toHaveBeenCalledTimes(2));
+ expect(mock.restore).not.toHaveBeenCalled();
+ expect(mock.flush).not.toHaveBeenCalled();
 });
