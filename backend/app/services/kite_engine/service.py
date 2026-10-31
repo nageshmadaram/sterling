@@ -588,6 +588,71 @@ async def available_fo_capital(client) -> float:
         return 0.0
 
 
+def _num(v) -> float:
+    try:
+        f = float(v or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    return f if math.isfinite(f) else 0.0
+
+
+async def account_equity_inr(client, uid: str, *, strict: bool = True) -> tuple:
+    """``(equity_inr, source)`` — the figure the drawdown breaker is fed.
+
+    Equity, not F&O margin: ``available_fo_capital`` (``live_balance``) falls as
+    margin and premium are blocked, so a breaker fed it reads every new position
+    as a drawdown and every exit as a recovery. Equity is instead
+    ``opening_balance + intraday_payin - payout`` (the account's start-of-day cash,
+    unaffected by margin blocking) ``+ today's realized P&L + unrealized MTM of open
+    positions`` (broker net book, ``live_safety.refresh_open_mtm``). When the broker
+    reports no opening balance it falls back to ``live_balance/cash + unrealized``.
+    Raises when the margins cannot be read, and (``strict``, i.e. live) when the
+    position book cannot; a paper account without a book counts its MTM as 0.
+    """
+    margins = await client.get_margins("equity")
+    if not isinstance(margins, dict):
+        raise RuntimeError("margins unreadable")
+    avail = margins.get("available") or {}
+    util = margins.get("utilised") or {}
+    try:
+        mtm = await live_safety.refresh_open_mtm(uid, client)
+    except Exception:  # noqa: BLE001
+        if strict:
+            raise
+        mtm = 0.0
+    opening = _num(avail.get("opening_balance"))
+    if opening > 0:
+        base = opening + _num(avail.get("intraday_payin")) - _num(util.get("payout"))
+        return (base + float(state.daily_realized_pnl(uid)) + mtm,
+                "opening_balance+payin-payout+realized+unrealized")
+    cash = _num(avail.get("live_balance") or avail.get("cash"))
+    return cash + mtm, "cash+unrealized"
+
+
+async def _flatten_on_daily_loss(client, uid: str, why: str) -> int:
+    """Opt-in (``DailyLossConfig.flatten_on_breach``): request exits for every open
+    SuperTrend position through the monitor's normal exit path. Exits are never
+    blocked by any breaker. Returns how many exit requests were acknowledged."""
+    sent = 0
+    for p in positions.open_positions(uid):
+        if p.status != positions.OPEN or p.exit_order_id:
+            continue
+        key = f"{p.exchange}:{p.symbol}"
+        ltp = float(p.stop_premium or p.fill_price or 0.0)
+        try:
+            q = await client.get_ltp([key])
+            ltp = float((q or {}).get(key, {}).get("last_price") or ltp)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("ltp fallback for %s: %s", key, exc)
+        try:
+            if await monitor._exit_position(client, uid, p, ltp, price_stop_exit=False,
+                                            reason=f"daily-loss flatten: {why}"):
+                sent += 1
+        except Exception as exc:  # noqa: BLE001
+            state.log(uid, "order_failed", f"{p.symbol}: daily-loss flatten exit failed: {exc}")
+    return sent
+
+
 _IV_ASSUMPTION = 0.18  # fixed BS IV for delta translation (matches the study harness)
 
 
@@ -936,6 +1001,34 @@ def _make_place_cb(client, uid: str):
                 )
                 return
 
+        # ── portfolio drawdown breaker: FIRST risk gate, on account equity ─────
+        # Updated before every other risk gate (daily loss, filters, sizing,
+        # liquidity) so its peak/state track every evaluation, and a tripped breaker
+        # refuses the entry before anything else is asked. Only the structural
+        # preconditions above (signal mode, broker mode, live capital/stop policy)
+        # precede it. Fed equity (``account_equity_inr``), never the F&O margin
+        # figure. An unreadable equity read refuses a live entry.
+        dd_mult = 1.0
+        if cfg.wire_risk_infra:
+            try:
+                equity, eq_src = await account_equity_inr(
+                    client, uid, strict=client_mode is False)
+            except Exception as exc:  # noqa: BLE001
+                equity, eq_src = None, f"unreadable: {exc}"
+            if equity is None or not math.isfinite(equity) or equity <= 0:
+                if client_mode is False:
+                    state.log(uid, "order_blocked",
+                              f"{row.underlying}: account equity unavailable ({eq_src}) — "
+                              f"drawdown breaker cannot run, auto-entry skipped")
+                    return
+            else:
+                dd_mult, brk = state.drawdown_multiplier(uid, float(equity))
+                if dd_mult <= 0.0:
+                    state.log(uid, "order_blocked",
+                              f"{row.underlying}: circuit breaker [{brk}] on equity "
+                              f"₹{equity:.0f} — new entries halted")
+                    return
+
         # Release scope is SuperTrend + Gamma-Unwind + Snapback.
         # Retired Navigator state is neither an execution gate nor a dependency
         # of SuperTrend origination in this release.
@@ -967,12 +1060,29 @@ def _make_place_cb(client, uid: str):
         # ── INR daily-loss breaker (opt-in): halt new entries after a bad day ───
         if getattr(cfg, "max_daily_loss_pct", None) is not None:
             cap0 = live_capital if live_capital is not None else await available_fo_capital(client)
-            day_pnl = state.daily_realized_pnl(uid)
+            # Realized + unrealized: an open book deep in MTM loss is a loss. The
+            # MTM snapshot is the one the breaker above just refreshed; without a
+            # fresh one, a live entry re-reads it and refuses if it cannot.
+            mtm = live_safety.open_mtm_inr(uid)
+            if mtm is None:
+                try:
+                    mtm = await live_safety.refresh_open_mtm(uid, client)
+                except Exception as exc:  # noqa: BLE001
+                    if getattr(client, "_is_paper", None) is not True:
+                        state.log(uid, "order_blocked",
+                                  f"{row.underlying}: open-position MTM unreadable ({exc}) — auto-entry skipped")
+                        return
+                    mtm = 0.0
+            day_pnl = state.daily_realized_pnl(uid) + float(mtm or 0.0)
             from app.services.shared_risk import daily_loss_limit
             daily_limit = daily_loss_limit(uid, cap0, cfg.max_daily_loss_pct)
             if cap0 > 0 and day_pnl < 0 and (-day_pnl) >= daily_limit:
                 state.log(uid, "order_blocked",
-                          f"{row.underlying}: daily loss ₹{-day_pnl:.0f} ≥ ₹{daily_limit:.0f} — new entries halted for today")
+                          f"{row.underlying}: daily loss ₹{-day_pnl:.0f} (realized+unrealized) ≥ "
+                          f"₹{daily_limit:.0f} — new entries halted for today")
+                if live_safety.daily_loss_config(uid).flatten_on_breach:
+                    await _flatten_on_daily_loss(
+                        client, uid, f"₹{-day_pnl:.0f} ≥ ₹{daily_limit:.0f}")
                 return
 
         # ── vehicle selection (directional mode; OFF ⇒ existing behavior) ──────
@@ -1208,20 +1318,13 @@ def _make_place_cb(client, uid: str):
                 state.log(uid, "info", f"{row.underlying} {trade_symbol} entry skipped — {why}")
                 return
 
-        # ── portfolio drawdown breaker (opt-in; only ever downsizes or halts) ──
+        # ── portfolio drawdown breaker: apply the WARNING downsize ─────────────
+        # The breaker itself was updated (and a HALT refused) first in this path.
         if cfg.wire_risk_infra:
-            cap = capital if capital is not None else (
-                live_capital if live_capital is not None else await available_fo_capital(client)
-            )
-            mult, brk = state.drawdown_multiplier(uid, cap)
-            if mult <= 0.0:
-                state.log(uid, "order_blocked",
-                          f"{row.underlying}: circuit breaker [{brk}] — new entries halted")
-                return
-            if mult < 1.0:
-                lots = max(1, int(lots * mult))
+            if dd_mult < 1.0:
+                lots = max(1, int(lots * dd_mult))
                 qty = lots * trade_lot if trade_lot > 0 else qty
-                state.log(uid, "info", f"{row.underlying}: breaker [{brk}] → size ×{mult:.1f} ({lots} lot)")
+                state.log(uid, "info", f"{row.underlying}: drawdown breaker → size ×{dd_mult:.1f} ({lots} lot)")
 
             # correlation penalty: downsize an entry correlated with an open position
             open_assets = [op.underlying for op in positions.open_positions(uid)
@@ -2687,7 +2790,7 @@ async def scan_user(client, uid: str, *, interval_s: float = SCAN_INTERVAL_S) ->
             place_cb=place_cb,
             deriv_universe=deriv_universe, confluence_universe=confluence_universe,
             log_cb=lambda msg: state.log(uid, "info", msg),
-            close_feed=((lambda name, close: state.feed_correlation(uid, name, close))
+            close_feed=((lambda name, close, ts=None: state.feed_correlation(uid, name, close, bar_ts_ms=ts))
                         if cfg_model.wire_risk_infra else None))
         snap = scanner.snapshot(uid)
         # Release scope is intentionally limited to SuperTrend, Gamma-Unwind,

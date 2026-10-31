@@ -1,7 +1,14 @@
 """
 Adaptive calibration service. Persisted to SQLite.
-Updated on every evaluate() call for IVR; updated on every position close for win_rate.
+IVR via record_ivr(); win_rate via record_trade(), which is called on every
+SuperTrend position close (paper, sim and live all close through
+``kite_engine.positions.close``) by ``record_position_close``.
+
+Never construct or import the singleton directly: obtain it through
+``get_calibration_service`` (a FastAPI ``Depends`` provider, and the provider the
+position registry is injected with).
 """
+import math
 import json
 import sqlite3
 import time
@@ -24,6 +31,7 @@ class CalibrationService:
         self._db_path = db_path
         self._ivr_history: dict = {}
         self._closed_trades: deque = deque(maxlen=self.WIN_RATE_N)
+        self._ensure_tables()
         self._load_from_db()
 
     # ── IVR percentile ──────────────────────────────────────────────────
@@ -89,6 +97,17 @@ class CalibrationService:
         c.row_factory = sqlite3.Row
         return c
 
+    def _ensure_tables(self) -> None:
+        try:
+            with self._conn() as c:
+                c.execute("CREATE TABLE IF NOT EXISTS calibration_state ("
+                          "underlying TEXT PRIMARY KEY, ivr_history_json TEXT, updated_at TIMESTAMP)")
+                c.execute("CREATE TABLE IF NOT EXISTS calibration_trades ("
+                          "id INTEGER PRIMARY KEY AUTOINCREMENT, pnl_pct REAL, regime TEXT, "
+                          "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+        except Exception as exc:
+            log.warning("calibration tables unavailable: %s", exc)
+
     def _persist_ivr(self, underlying: str) -> None:
         try:
             hist = list(self._ivr_history.get(underlying, []))
@@ -129,3 +148,38 @@ class CalibrationService:
                     self._closed_trades.append({'pnl': t["pnl_pct"], 'regime': t["regime"], 'ts': 0})
         except Exception as exc:
             log.debug("calibration load from db (expected on first run): %s", exc)
+
+
+# ── Singleton provider (dependency injection) ─────────────────────────────────
+calibration_service: "CalibrationService | None" = None
+
+
+def get_calibration_service() -> CalibrationService:
+    """The process singleton, created on first use in the app database file.
+
+    Use as ``Depends(get_calibration_service)`` in endpoints; services receive it
+    through the same provider rather than importing the class.
+    """
+    global calibration_service
+    if calibration_service is None:
+        from app.services import db
+        calibration_service = CalibrationService(db_path=db._DB_PATH)
+    return calibration_service
+
+
+def record_position_close(entry: float, exit_price: float, direction: str = "long",
+                          regime: str = "unknown", *, service: "CalibrationService | None" = None) -> bool:
+    """Record one closed trade's return (%) for the adaptive win-rate.
+
+    Skipped (returns False) when either price is unknown: a fabricated 0% or -100%
+    would bias the win-rate the sizing layer reads."""
+    try:
+        entry, exit_price = float(entry or 0.0), float(exit_price or 0.0)
+    except (TypeError, ValueError):
+        return False
+    if not (math.isfinite(entry) and math.isfinite(exit_price)) or entry <= 0 or exit_price <= 0:
+        return False
+    sign = -1.0 if str(direction).lower() == "short" else 1.0
+    pnl_pct = (exit_price - entry) / entry * 100.0 * sign
+    (service or get_calibration_service()).record_trade(pnl_pct, regime or "unknown")
+    return True

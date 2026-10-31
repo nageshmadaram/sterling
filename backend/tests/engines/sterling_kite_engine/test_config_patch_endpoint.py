@@ -25,14 +25,14 @@ async def test_patch_changes_only_the_named_field():
     uid = "patch_one"
     state.reset(uid)
     state.set_config(uid, EngineConfigModel(
-        stop_mode="broker", max_lots=7, risk_pct=2.5, auto_execute=True))
+        stop_mode="broker", max_lots=7, risk_pct=1.5, auto_execute=True))
 
     got = await patch_config({"stop_mode": "monitor"}, user=_User(uid))
 
     assert got.stop_mode == "monitor"
     # Everything else survives untouched.
     assert got.max_lots == 7
-    assert got.risk_pct == 2.5
+    assert got.risk_pct == 1.5
     assert got.auto_execute is True
 
 
