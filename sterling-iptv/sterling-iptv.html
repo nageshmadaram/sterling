@@ -333,6 +333,7 @@
    lock-screen controls. Each app passes an adapter; features it does not ask for stay off. */
 (()=>{
  const DAY=86400000;
+ const mounts=new Map();
  const el=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  const dayKey=t=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
  const clock=ms=>{const s=Math.max(0,Math.round(ms/1000));return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
@@ -362,11 +363,19 @@
   <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
-  const publishDelistSetting=()=>window.SterlingStreamHealth?.setQueueDelistVisibility?.(a.kind,saved.showDelistBesideQueue===true);
-  $('[data-mx-delist-queue]').addEventListener('change',e=>{
-    saved.showDelistBesideQueue=e.target.checked===true;
+  const publishDelistSetting=()=>{
+    const enabled=saved.showDelistBesideQueue===true;
+    window.SterlingStreamHealth?.setQueueDelistVisibility?.(a.kind,enabled);
+    window.dispatchEvent(new CustomEvent('sterling.media.delist-placement',{detail:{kind:a.kind,enabled}}));
+  };
+  // One owner-scoped preference, shared by the primary Settings menu and the
+  // detailed Extras panel. Both update the same allowlisted persisted key.
+  const setShowDelistBesideQueue=enabled=>{
+    saved.showDelistBesideQueue=enabled===true;
+    $('[data-mx-delist-queue]').checked=saved.showDelistBesideQueue;
     publishDelistSetting();persist();
-  });
+  };
+  $('[data-mx-delist-queue]').addEventListener('change',e=>setShowDelistBesideQueue(e.target.checked));
   // Host preferences are delivered asynchronously to this isolated iframe.
   // Read them after hydration, preserving the user's setting.
   window.addEventListener('message',event=>{
@@ -508,9 +517,11 @@
   dialog.addEventListener('click',e=>{const action=e.target.closest('[data-mx]')?.dataset.mx;
    if(action==='close')close();else if(action==='surprise'){surprise();close();}else if(action==='export')exportBackup();else if(action==='import')$('[data-mx-file]').click();
    else if(action==='alarm-use'){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;saved.alarm.on=true;persist();render();}}});
-  return Object.freeze({open,close,surprise,setSleep});
+  const api=Object.freeze({open,close,surprise,setSleep,getShowDelistBesideQueue:()=>saved.showDelistBesideQueue===true,setShowDelistBesideQueue});
+  if(['tv','radio'].includes(a.kind))mounts.set(a.kind,api);
+  return api;
  }
- window.SterlingMediaExtras=Object.freeze({mount});
+ window.SterlingMediaExtras=Object.freeze({mount,forKind:kind=>mounts.get(kind)||null});
 })();
 
 </script>
@@ -570,7 +581,7 @@
 <script>
 /* Host-authenticated, database-backed catalogue checks. No bearer enters this frame. */
 (()=>{
- let config,revision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0,interval_days:30},panel,attached=false;
+ let config,revision=0,manualRevision=0,sequence=0,pending=new Map(),review=new Map(),entries=new Map(),busy=false,lastSync=0,stats={total:0,due:0,interval_days:30},panel,attached=false;
   const recentReports=new Map();
   const delistedName=()=>config?.kind==='tv'?'Delisted channels':'Delisted stations';
  const request=(op,body)=>new Promise((resolve,reject)=>{
@@ -586,7 +597,7 @@
  async function catalogue(){
   const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
   const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
-  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group});
+  for(const station of items){if(++processed%150===0)await yieldUI();const k=key(station);if(!k||k.length>2048)continue;const title=config.name(station)||'Untitled';const group=norm(title)+'|'+norm(config.context?.(station));let urls=groups.get(group);if(!urls){urls=new Set();groups.set(group,urls);}for(const url of config.sources(station)||[]){try{const u=new URL(url);if(['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&u.href.length<=4096)urls.add(u.href);}catch{}}nextEntries.set(k,{key:k,name:title.slice(0,240),group,station});
     if(config.kind==='tv'&&title){if(!indexedNames.has(title))indexedNames.set(title,station);else if(indexedNames.get(title)?.url!==station.url)indexedNames.set(title,false);}}
   const out=[];let digest=2166136261;
   processed=0;
@@ -595,34 +606,63 @@
   if(guideRefresh)guideRefresh();
   return {stations:out,digest:'catalogue-v1:'+out.length+':'+(digest>>>0).toString(16)};
  }
+ function acceptIfCurrent(result,version){if(version===manualRevision)accept(result);}
  function accept(result){const before=[...review.keys()].join('|');stats=result;review=new Map((result.review||[]).map(row=>[row.key,row]));if(before!==[...review.keys()].join('|')){revision++;config.changed?.();}aboutRefresh?.();radioRefresh?.();render();}
  async function synchronize(force=false){
   if(busy||!config||(!force&&Date.now()-lastSync<900000))return;busy=true;
   try{
-   const status=await request('list');accept(status);
+   const initialRevision=manualRevision;
+   const status=await request('list');acceptIfCurrent(status,initialRevision);
    if(!force && document.hidden)return;
    const data=await catalogue();
    if(status.digest!==data.digest){
     let batch=[],bytes=0;
     const flush=async()=>{if(!batch.length)return;await request('sync',{stations:batch,digest:data.digest});batch=[];bytes=0;await new Promise(resolve=>setTimeout(resolve,100));};
     for(const station of data.stations){const size=new TextEncoder().encode(JSON.stringify(station)).length;if(batch.length>=100||bytes+size>440000)await flush();batch.push(station);bytes+=size;}await flush();
-    await request('sync',{stations:[],digest:data.digest,complete:true});accept(await request('list'));
+    await request('sync',{stations:[],digest:data.digest,complete:true});
+    const version=manualRevision;acceptIfCurrent(await request('list'),version);
    }
    lastSync=Date.now();note('Catalogue synchronized. Checks run in the background, one stream at a time.');
   }catch(error){note(error.message);}finally{busy=false;render();}
  }
  function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
+ // A request can time out after SQLite commits. Read the authoritative state
+ // before allowing a manual retry, so a confirmed Delist is not reported as a
+ // failed save or submitted twice. Never assume success without a fresh GET.
+ async function reconcileManual(k,expectedReview,error){
+  if(!/reconnect|timed out|network|failed to fetch|HTTP 5[0-9][0-9]|service is busy/i.test(String(error?.message||'')))return false;
+  try{
+   const listing=await request('list');
+   if(!Array.isArray(listing?.review))return false;
+   if(listing.review.some(row=>row.key===k)!==expectedReview)return false;
+   accept(listing);
+   return true;
+  }catch{return false;}
+ }
  async function action(operation,key=null,interval_days=null){
+    const manual=operation==='review'||operation==='restore';
     try{
-      const result=await request('action',{action:operation,key,interval_days});
-      accept(result);
-      if(operation==='review'&&!review.has(key))throw Error('Delist was not confirmed. Try again.');
-      if(operation==='restore'&&review.has(key))throw Error('Restore was not confirmed. Try again.');
-      if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
-      const name=entries.get(key)?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
-      const message=operation==='review'?name+' moved to Delisted.':operation==='restore'?name+' restored to available list.':operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
+      const entry=key?entries.get(key):null;
+      const name=entry?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
+      const station=manual&&entry?.station?selectedStationPayload(entry.station,key,name):null;
+      const previous=manual?review.has(key):false;
+      const result=await request('action',{action:operation,key,interval_days,
+        ...(manual?{compact:true,...(station?{station}:{})}:{})});
+      if(manual)confirmManual(result,key,name,previous);
+      else{
+        accept(result);
+        if(operation==='interval'&&stats.interval_days!==interval_days)throw Error('Automatic check interval was not saved.');
+      }
+      const shared=stats.shared_pool_version===1;
+      const message=operation==='review'?name+(shared?' shared with Sterling Delisted.':' delisted locally; shared pool requires a backend update.'):operation==='restore'?name+(shared?' restored across Sterling.':' restored locally.'):operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
       note(message);if(['review','restore','refresh','interval'].includes(operation))notify(message);
-    }catch(error){note(error.message);notify(error.message,true);}
+    }catch(error){
+      if(manual&&key&&await reconcileManual(key,operation==='review',error)){
+        const message='Delist change saved and verified after reconnecting.';
+        note(message);notify(message);return;
+      }
+      note(error.message);notify(error.message,true);
+    }
   }
  function render(){
     if(!panel?.open)return;
@@ -632,7 +672,8 @@
     const all=mode==='delisted'?[...review.values()]:[...entries.values()].filter(item=>!review.has(item.key));
     const filtered=all.filter(item=>item.name.toLowerCase().includes(query));
     panel.querySelector('[data-health-summary]').textContent=
-      (stats.total||0)+' saved · '+review.size+' delisted · '+(stats.due||0)+' queued';
+      (stats.total||0)+' saved · '+review.size+' delisted · '+(stats.due||0)+' queued · '+
+      (stats.shared_pool_version===1?'Shared across Sterling users':'Shared pool requires backend update');
     panel.querySelector('[data-health-interval]').value=String(stats.interval_days||30);
     for(const button of panel.querySelectorAll('[data-health-mode]')){
       const active=button.dataset.healthMode===mode;
@@ -714,7 +755,8 @@
     }
     if(!panel.open){panel._resetSheet?.();panel.showModal();}
     panel.dataset.displayFingerprint='';render();
-    void request('list').then(accept).catch(error=>note(error.message));
+    const version=manualRevision;
+    void request('list').then(result=>acceptIfCurrent(result,version)).catch(error=>note(error.message));
     setTimeout(()=>void synchronize(),250);
   }
   const indexedNames=new Map();
@@ -727,7 +769,7 @@
     const candidate=title?indexedNames.get(title):null;
     return candidate&&candidate!==false?candidate:null;
   }
-  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{};
+  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
   // This preference adds a shortcut. About remains the always-available
   // default placement, including when the Queue shortcut is turned off.
   function refreshQueueShortcut(){
@@ -760,6 +802,10 @@
   function selectedRadioStation(){
     if(config?.kind!=='radio')return null;
     if(typeof config.active==='function')return config.active()||null;
+    // The current radio player publishes its exact station object when it
+    // updates the Now Playing view. Do not guess by title (multiple stations
+    // can legitimately share a display name).
+    if(activeRadioStation)return activeRadioStation;
     // Legacy backend HTML does not yet expose an active adapter. Resolve the
     // visible current title only when unique; never delist an ambiguous station.
     const title=document.getElementById('sheet-about-title')?.textContent?.trim();
@@ -771,6 +817,32 @@
       found=station;
     }
     return found;
+  }
+  function selectedStationPayload(station,k,name){
+    const sources=[];
+    for(const raw of config.sources(station)||[]){
+      try{
+        const url=new URL(raw);
+        if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.href.length>4096)continue;
+        if(!sources.includes(url.href))sources.push(url.href);
+      }catch{}
+      if(sources.length>=64)break;
+    }
+    return sources.length?{key:k,name,sources}:null;
+  }
+  function confirmManual(result,k,name,previous){
+    if(!result||result.key!==k||!['review','available'].includes(result.status)
+        ||(result.status==='review')===previous)
+      throw Error('The change was not confirmed. Try again.');
+    const delisted=result.status==='review',row={key:k,name:result.name||name,reason:result.reason||'Moved manually'};
+    if(result.shared_pool_version===1)stats.shared_pool_version=1;
+    entries.set(k,{key:k,name:row.name});
+    if(delisted)review.set(k,row);
+    else review.delete(k);
+    revision++;manualRevision++;
+    aboutRefresh?.();radioRefresh?.();render();
+    setTimeout(()=>config.changed?.(),0);
+    return delisted;
   }
   function installRadioDelist(){
     if(config?.kind!=='radio')return;
@@ -804,18 +876,20 @@
       const wasDelisted=review.has(k);
       radioBusy=k;radioRefresh();feedback.textContent=(wasDelisted?'Restoring ':'Delisting ')+name+'…';
       try{
-        if(!entries.has(k)){
-          const sources=(config.sources(station)||[]).filter(Boolean).slice(0,64);
-          if(!sources.length)throw Error('No valid sources saved for this station.');
-          await request('sync',{stations:[{key:k,name,sources}]});
-          entries.set(k,{key:k,name});
-        }
-        accept(await request('action',{action:wasDelisted?'restore':'review',key:k}));
-        if(review.has(k)===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(review.has(k)?' moved to Delisted Stations.':' restored to available stations.');
+        const selected=selectedStationPayload(station,k,name);
+        if(!selected&&!entries.has(k))throw Error('No valid sources saved for this station.');
+        const result=await request('action',{action:wasDelisted?'restore':'review',key:k,
+          ...(selected?{station:selected}:{}),compact:true});
+        const isDelisted=confirmManual(result,k,name,wasDelisted);
+        const message=name+(isDelisted?(stats.shared_pool_version===1?' shared in Sterling Delisted Stations.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
+        if(await reconcileManual(k,!wasDelisted,error)){
+          const message=name+' saved and verified after reconnecting.';
+          if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
+          notify(message);return;
+        }
         const message=(wasDelisted?'Restore':'Delist')+' failed: '+(error?.message||'Service unavailable.');
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message,true);
@@ -824,6 +898,51 @@
     const title=document.getElementById('sheet-about-title');
     if(title)new MutationObserver(radioRefresh).observe(title,{childList:true,characterData:true,subtree:true});
     radioRefresh();
+  }
+  function installPrimaryPlayerSetting(){
+    const kind=config?.kind;
+    const paint=()=>{
+      const menu=kind==='tv'?document.getElementById('tv-mobile-sheet'):
+        document.getElementById('radio-features-sheet');
+      if(!menu)return;
+      if(kind==='tv'){
+        if(!menu.classList.contains('tm-sheet-open'))return;
+        if(menu.querySelector('.tm-sheet-title h2')?.textContent?.trim()!=='Your TV, your way')return;
+      }else if(!menu.open)return;
+      const extras=window.SterlingMediaExtras?.forKind?.(kind)||
+        (kind==='tv'?window.tvExtras:null);
+      const heading=menu.querySelector(kind==='tv'?'.tm-sheet-title':'header');
+      if(!heading||!extras)return;
+      let input=menu.querySelector('[data-media-queue-toggle]');
+      if(!input){
+        // Even on a backend HTML version that predates the primary Settings
+        // switch, the frontend-only publisher can add it to the real menu.
+        const label=el('label',null,'mx-preference-toggle media-queue-setting');
+        label.innerHTML='<span><strong>Show Delist beside Queue</strong><small>Off: Delist stays in About this '+(kind==='tv'?'channel':'station')+'</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue">';
+        heading.after(label);input=label.querySelector('input');
+        input.addEventListener('change',()=>extras.setShowDelistBesideQueue?.(input.checked));
+      }
+      input.checked=extras.getShowDelistBesideQueue?.()===true;
+    };
+    if(kind==='tv'){
+      const menu=document.getElementById('tv-mobile-sheet');
+      if(menu)new MutationObserver(paint).observe(menu,{childList:true});
+    }else{
+      // The new Radio features sheet is injected after the protected Radio
+      // document boots. Run on the next frame after the options action.
+      document.addEventListener('click',event=>{
+        if(event.target instanceof Element&&event.target.closest('[data-radio-click="82"]'))
+          requestAnimationFrame(paint);
+      },true);
+    }
+    window.addEventListener('sterling.media.delist-placement',event=>{
+      if(event.detail?.kind!==kind)return;
+      const input=document.querySelector(kind==='tv'
+        ?'#tv-mobile-sheet [data-media-queue-toggle]'
+        :'#radio-features-sheet [data-media-queue-toggle]');
+      if(input)input.checked=event.detail.enabled===true;
+    });
+    paint();
   }
   function enforcePlayerLayout(){
     // A frontend publication precedes (and must not restart) backend TV/Radio
@@ -966,20 +1085,20 @@
       const wasDelisted=review.has(k);
       busyKey=k;updateToggle();feedback.textContent=(wasDelisted?'Restoring ':'Delisting ')+name+'…';
       try{
-        if(!entries.has(k)){
-          const sources=(config.sources(ch)||[]).filter(Boolean).slice(0,64);
-          if(!sources.length)throw Error('No valid sources saved for this channel.');
-          await request('sync',{stations:[{key:k,name,sources}]});
-          entries.set(k,{key:k,name});
-        }
-        const result=await request('action',{action:wasDelisted?'restore':'review',key:k});
-        accept(result);
-        const isDelisted=review.has(k);
-        if(isDelisted===wasDelisted)throw Error('The change was not confirmed. Try again.');
-        const message=name+(isDelisted?' moved to Delisted Channels.':' restored to available channels.');
+        const selected=selectedStationPayload(ch,k,name);
+        if(!selected&&!entries.has(k))throw Error('No valid sources saved for this channel.');
+        const result=await request('action',{action:wasDelisted?'restore':'review',key:k,
+          ...(selected?{station:selected}:{}),compact:true});
+        const isDelisted=confirmManual(result,k,name,wasDelisted);
+        const message=name+(isDelisted?(stats.shared_pool_version===1?' shared in Sterling Delisted Channels.':' delisted locally; shared pool requires backend update.'):(stats.shared_pool_version===1?' restored across Sterling.':' restored locally.'));
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
+        if(await reconcileManual(k,!wasDelisted,error)){
+          const message=name+' saved and verified after reconnecting.';
+          if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
+          notify(message);return;
+        }
         const message=(wasDelisted?'Restore':'Delist')+' failed: '+(error?.message||'Service unavailable.');
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message,true);
@@ -1069,15 +1188,39 @@
     if(now-(recentReports.get(tag)||0)<60000)return;
     recentReports.set(tag,now);
     if(recentReports.size>300)recentReports.clear();
+    const version=manualRevision;
     void (async()=>{try{
       if(!entries.has(k)){
         const sources=config.sources(station).filter(Boolean);
         if(sources.length)await request('sync',{stations:[{key:k,name:config.name(station).slice(0,240),sources}]});
       }
-      accept(await request('action',{action:success?'playing':'failed',key:k}));
+      acceptIfCurrent(await request('action',{action:success?'playing':'failed',key:k}),version);
     }catch(error){recentReports.delete(tag);if(panel?.open)note(error.message);}})();
   }
 
+  function disableTvSwipeToMinimize(){
+    if(config?.kind!=='tv'||!window.matchMedia?.('(max-width: 1023px), (pointer: coarse)').matches)return;
+    const panel=document.getElementById('tv-now-playing');
+    if(!panel||panel.dataset.swipeDismissDisabled==='true')return;
+    panel.dataset.swipeDismissDisabled='true';
+    let start=null;
+    panel.addEventListener('touchstart',event=>{
+      start=event.touches.length===1&&!event.target.closest('button,input,select,textarea,a')
+        ?{x:event.touches[0].clientX,y:event.touches[0].clientY}:null;
+    },{capture:true,passive:true});
+    panel.addEventListener('touchend',event=>{
+      if(!start||!event.changedTouches.length){start=null;return;}
+      const dx=event.changedTouches[0].clientX-start.x;
+      const dy=event.changedTouches[0].clientY-start.y;
+      start=null;
+      // The old backend TV template still minimizes for downward swipes over
+      // ~85px. Block only those gesture completions before its touchend
+      // listener; never cancel native scroll or interfere with tap controls.
+      // There is deliberately NO allowed downward distance, however long.
+      if(dy>=75&&Math.abs(dx)<dy/2)event.stopImmediatePropagation();
+    },{capture:true,passive:true});
+    panel.addEventListener('touchcancel',()=>{start=null;},{capture:true,passive:true});
+  }
   /* The committed media iframe can outlive the frontend release that owns its
    * inline scroll handlers. Capture just the active player scroller before the
    * old template's target-phase handler writes a BODY-wide CSS variable on
@@ -1138,7 +1281,7 @@
     },{capture:true,passive:true});
   }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installMobileScrollPriority();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();disableTvSwipeToMinimize();installMobileScrollPriority();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
@@ -1150,10 +1293,18 @@
     setTimeout(()=>void synchronize(),5000);
     // Reconcile catalogue changes without repeatedly walking thousands of items on the UI thread.
     setInterval(()=>{if(!document.hidden)void synchronize();},900000);
-    setInterval(()=>{if(panel?.open&&!busy)void request('list').then(accept).catch(error=>note(error.message));},10000);
+    // A delist by another Sterling user must appear without a page reload;
+    // only fetch the small per-user status projection, never resync the full
+    // catalogue on every poll. Hidden/inactive media pages remain idle.
+    setInterval(()=>{if(!document.hidden&&!busy)void request('list').then(accept).catch(()=>{});},60000);
+    setInterval(()=>{if(panel?.open&&!busy){const version=manualRevision;void request('list').then(result=>acceptIfCurrent(result,version)).catch(error=>note(error.message));}},10000);
   },open,report,setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
     showDelistBesideQueue=enabled;refreshQueueShortcut();
+  },radioStationChanged(station){
+    if(config?.kind!=='radio')return;
+    // Exact identity is preferred over a catalogue-wide title lookup.
+    activeRadioStation=station||null;radioRefresh();
   },refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);
@@ -1196,9 +1347,9 @@
 
 </script>
   <script>
-/* One gesture owner for native settings sheets and the shared media players.
-   A grabber/header uses pointer capture, including mouse; content keeps normal
-   scrolling and starts a dismiss gesture only when its scroll position is zero. */
+/* One gesture owner for dismissible settings dialogs only.
+   TV and Radio full-screen players must never minimize on a downward swipe.
+   Their native scrolling and dedicated close/minimize buttons stay intact. */
 (()=>{
  const entries=[{selector:'dialog[open]',close:panel=>panel.close()}];
  const register=(selector,close)=>entries.push({selector,close});
@@ -1209,19 +1360,27 @@
  const paint=()=>{raf=0;if(gesture?.on)gesture.panel.style.transform=`translate3d(0,${Math.max(-Math.max(0,gesture.top-12),gesture.dy)}px,0)`;};
  function begin(target,x,y,pointer){
   if(!(target instanceof Element)||target.closest('input,select,textarea,button,a,[data-no-swipe]'))return;
+  // Protected backend Radio documents may still register the full player as
+  // dismissible. Refuse those registrations without needing a backend restart.
+  if(target.closest('#mobile-player-sheet,#sw-player-window'))return;
   const owner=match(target);if(!owner||scrolled(target,owner.panel))return;
+  if(owner.panel.id==='mobile-player-sheet'||owner.panel.id==='sw-player-window')return;
   gesture={...owner,x,y,dy:0,t:performance.now(),top:owner.panel.getBoundingClientRect().top,on:false,pointer};
  }
  function move(x,y,event){
   const g=gesture;if(!g)return;const dy=y-g.y,dx=x-g.x;
-  if(!g.on){if(Math.abs(dy)<8&&Math.abs(dx)<8)return;if(Math.abs(dx)>Math.abs(dy)||(g.pointer==null&&dy<0)){gesture=null;return;}
-   g.on=true;g.panel.style.transition='none';g.panel.style.willChange='transform';}
+  if(!g.on){
+   if(Math.abs(dy)<8&&Math.abs(dx)<8)return;
+   if(Math.abs(dx)>Math.abs(dy)||(g.pointer==null&&dy<0)){gesture=null;return;}
+   g.on=true;g.panel.style.transition='none';g.panel.style.willChange='transform';
+  }
   if(event.cancelable)event.preventDefault();g.dy=dy;if(!raf)raf=requestAnimationFrame(paint);
  }
  function end(cancelled=false){
   const g=gesture;gesture=null;if(!g)return;
   if(raf){cancelAnimationFrame(raf);raf=0;}
   if(!g.on){reset(g.panel);return;}
+  // Only auxiliary settings dialogs retain swipe-to-close.
   const dismiss=!cancelled&&(g.dy>90||(g.dy>36&&g.dy/Math.max(1,performance.now()-g.t)>.55));
   if(dismiss){try{g.close(g.panel);}finally{reset(g.panel);}}
   else{if(!cancelled&&g.pointer&&g.dy<-55&&g.panel.matches('dialog'))g.panel.dataset.sheetExpanded='true';reset(g.panel);}
@@ -3153,6 +3312,41 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   #mobile-player-sheet .radio-mobile-art{transition:none!important;}
 }
 
+/* Copilot-inspired media surface polish: shared geometry and selection only.
+ * Preserve Spotify/Netflix/YouTube palette, media controls and player sizing. */
+:root { --media-polish-divider: #ffffff26; --media-polish-hover: #ffffff12; }
+:is(.tm-tabs button, .radio-all-chip, .tm-quick button) {
+  border-radius: 9px;
+}
+:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button)[aria-selected="true"],
+:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button)[aria-current="page"] {
+  background: var(--media-polish-hover);
+  box-shadow: inset 0 -2px currentColor;
+}
+/* Media themes own active fill colours (for example Spotify green). */
+:is(.tm-tabs button, .radio-all-chip)[aria-pressed="true"] {
+  box-shadow: inset 0 -2px currentColor;
+}
+:is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button):focus-visible {
+  outline: 2px solid var(--media-focus, #8bc4ff);
+  outline-offset: 2px;
+}
+#tv-now-playing :is(.media-programme-section, .media-about),
+#mobile-player-sheet .media-about {
+  border-color: var(--media-polish-divider);
+}
+#tv-now-playing .media-programme-section .tm-now-more-head,
+#mobile-player-sheet .media-about header {
+  border-bottom: 1px solid var(--media-polish-divider);
+  padding-bottom: 8px;
+}
+@media (max-width: 767px) {
+  .tm-tabs button { min-height: 44px; }
+  :is(.tm-tabs button, .radio-all-chip, #tv-mobile-nav button) {
+    touch-action: manipulation;
+  }
+}
+
 </style>
   <script>
 /* Shared, session-only listening comfort. Never changes saved sound settings. */
@@ -3314,30 +3508,36 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 </script>
 <style>
 html[data-color-scheme=light],html[data-color-scheme=light] body{
+  /* Canonical embedded-player light palette: independent of player skin. */
+  --media-canvas:#f7f9fc;
+  --media-muted:#526074;
+  --media-transport-bg:#1b3035;
+  --media-transport-ink:#fff;
+  --media-control-border:#b8c4d2;
   color-scheme:light;--bg-outer:#f1f3f6;--bg-canvas:#fff;--surface:#fff;--surface-1:#f8f9fb;--surface-2:#eef1f5;--surface-3:#e3e8ee;--elevated:#fff;--elevated-hover:#eef1f5;--menu-bg:#fff;--border:#dce1e8;--border-strong:#b6c0ce;--text-primary:#151b26;--text-secondary:#4d5869;--text-muted:#647084;
   --sp-bg:#fff;--sp-surface:#f4f6f9;--sp-card:#eef1f5;--sp-card-hover:#e1e6ed;--sp-sub:#4d5869;--ytm-bg:#fff;--ytm-player:#edf1f5;--ytm-sub:#4d5869;
-  background:#f7f9fc!important;color:#151b26!important;
+  background:var(--media-canvas)!important;color:var(--text-primary)!important;
 }
 html[data-color-scheme=light] :is(.bg-black,.bg-zinc-900,.bg-neutral-900,[class*="bg-[#0"],[class*="bg-[#1"],[class*="bg-[#2"]){background-color:#f4f6f9!important}
-html[data-color-scheme=light] :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100){color:#151b26!important}
-html[data-color-scheme=light] :is(.text-gray-400,.text-gray-500,.text-zinc-400,.text-neutral-400){color:#526074!important}
-html[data-color-scheme=light] :is(input,select,textarea){color:#151b26;background-color:#fff;border-color:#c9d1dd}
-html[data-color-scheme=light] :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player){background-color:var(--sp-surface)!important;color:#151b26!important}
+html[data-color-scheme=light] :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100){color:var(--text-primary)!important}
+html[data-color-scheme=light] :is(.text-gray-400,.text-gray-500,.text-zinc-400,.text-neutral-400){color:var(--media-muted)!important}
+html[data-color-scheme=light] :is(input,select,textarea){color:var(--text-primary);background-color:#fff;border-color:#c9d1dd}
+html[data-color-scheme=light] :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player){background-color:var(--sp-surface)!important;color:var(--text-primary)!important}
 /* Native video and artwork retain their original colors. */
 html.radio-hosted body>div>header.hidden.lg\:flex{display:none!important}
 html.radio-hosted :is(.sps-avatar,[data-radio-avatar],#sp-avatar){display:none!important}
 html.radio-hosted header>div>div>button[data-radio-click="28"]{display:none!important}
-html[data-color-scheme=light] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg){background:#f7f9fc!important;color:#151b26!important}
-html[data-color-scheme=light] body.mode-spotify #spotify-app main.sp-canvas-bg{background:#f7f9fc!important}
-html[data-color-scheme=light] body :is(#spotify-app,#ytmusic-app)>header{background:#f7f9fc!important;color:#151b26!important;border-color:#dce1e8!important}
-html[data-color-scheme=light] body :is(.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav){background:#edf1f6!important;color:#151b26!important;border-color:#dce1e8!important}
-html[data-color-scheme=light] body :is(.tm-context button,.tm-tabs button){background:#dce4ee;color:#151b26}
+html[data-color-scheme=light] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg){background:var(--media-canvas)!important;color:var(--text-primary)!important}
+html[data-color-scheme=light] body.mode-spotify #spotify-app main.sp-canvas-bg{background:var(--media-canvas)!important}
+html[data-color-scheme=light] body :is(#spotify-app,#ytmusic-app)>header{background:var(--media-canvas)!important;color:var(--text-primary)!important;border-color:var(--border)!important}
+html[data-color-scheme=light] body :is(.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav){background:#edf1f6!important;color:var(--text-primary)!important;border-color:var(--border)!important}
+html[data-color-scheme=light] body :is(.tm-context button,.tm-tabs button){background:#dce4ee;color:var(--text-primary)}
 html[data-color-scheme=light] body :is(.tm-context,.tm-tabs) button[aria-pressed=true]{background:#1ed760;color:#071b0f}
-html[data-color-scheme=light] body :is(.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#tv-mobile-nav button[aria-current=page]){color:#151b26!important}
-html[data-color-scheme=light] body :is(.tm-album small,.tm-section-title button,.sps-root small,[class*="text-[#b3"],[class*="text-[#aaa"]){color:#526074!important}
+html[data-color-scheme=light] body :is(.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#tv-mobile-nav button[aria-current=page]){color:var(--text-primary)!important}
+html[data-color-scheme=light] body :is(.tm-album small,.tm-section-title button,.sps-root small,[class*="text-[#b3"],[class*="text-[#aaa"]){color:var(--media-muted)!important}
 html[data-color-scheme=light] body :is(#tv-mobile-mini,.solid-sp-miniplayer){background:#e2ece6!important;color:#14231c!important;box-shadow:0 4px 14px #0002!important;border-color:#c4d6c9!important}
-html[data-color-scheme=light] #app-workspace #main-scroll{background:#f7f9fc!important}
-html[data-color-scheme=light] #tv-mobile-home .tm-section-title h2{color:#151b26!important}
+html[data-color-scheme=light] #app-workspace #main-scroll{background:var(--media-canvas)!important}
+html[data-color-scheme=light] #tv-mobile-home .tm-section-title h2{color:var(--text-primary)!important}
 html[data-color-scheme=light] #tv-mobile-mini :is(strong,span,button,small){color:#14231c!important}
 html:not([data-color-scheme="light"]) :is(#mobile-player-sheet,.solid-sp-miniplayer)[style*="--sps-artwork-backdrop"]{
   background:var(--sps-artwork-backdrop)!important;
@@ -3371,7 +3571,7 @@ html[data-color-scheme="light"] body #mobile-player-sheet
 }
 html[data-color-scheme="light"] body #mobile-player-sheet
   :is(.radio-np-timeline,.radio-np-device,.radio-np-actions button) {
-  color:#526074!important;
+  color:var(--media-muted)!important;
 }
 html[data-color-scheme="light"] body #tv-now-playing
   :is(.tm-now-copy h2,.tm-now-copy p,.tm-now-head,.tm-now-footer,.tm-timeline-label,.tm-now-more){
@@ -3384,12 +3584,12 @@ html[data-color-scheme="light"] body :is(#mobile-player-sheet,#tv-now-playing)
 }
 html[data-color-scheme="light"] body :is(#mobile-player-sheet,#tv-now-playing)
   :is(.radio-np-controls [data-radio-click="56"],.tm-big-play) {
-  background:#1b3035!important;
-  color:#fff!important;
+  background:var(--media-transport-bg)!important;
+  color:var(--media-transport-ink)!important;
 }
 html[data-color-scheme="light"] body :is(#mobile-player-sheet,#tv-now-playing)
   :is(.radio-np-controls [data-radio-click="56"],.tm-big-play) :is(svg,i) {
-  color:#fff!important;
+  color:var(--media-transport-ink)!important;
 }
 html[data-color-scheme="light"] body :is(#mobile-player-sheet,#tv-now-playing)
   :is(.tm-timeline-track,.rnp-live-track){
@@ -3401,31 +3601,31 @@ html[data-color-scheme="light"] body :is(#mobile-player-sheet,#tv-now-playing)
 /* Discovery shelves and category pills use the same light surfaces as Recents. */
 html[data-color-scheme="light"] body #spotify-app :is(.rh-row,.radio-collection-shelf,.radio-world-shelf)>header {
   background:transparent!important;
-  color:#151b26!important;
+  color:var(--text-primary)!important;
 }
 html[data-color-scheme="light"] body :is(.rh-row h2,.rh-card strong,.radio-source-group h3) {
-  color:#151b26!important;
+  color:var(--text-primary)!important;
 }
 html[data-color-scheme="light"] body :is(.rh-all,.rh-card small) {
-  color:#526074!important;
+  color:var(--media-muted)!important;
 }
 html[data-color-scheme="light"] body :is(.rh-card:hover,.rh-card:focus-visible) {
   background:#e5ebf2!important;
 }
 html[data-color-scheme="light"] body :is(.radio-desktop-chips,.radio-source-group>header) {
-  background:#f7f9fc!important;
+  background:var(--media-canvas)!important;
 }
 html[data-color-scheme="light"] body :is([id^="sp-chip-"],[id^="sp-mchip-"],[id^="ytm-chip-"],.radio-sub-chips button,.radio-genre-chips button) {
   min-height:44px;
-  border:1px solid #b8c4d2!important;
+  border:1px solid var(--media-control-border)!important;
   border-radius:999px;
   background:#fff!important;
   color:#243247!important;
 }
 html[data-color-scheme="light"] body :is([id^="sp-chip-"],[id^="sp-mchip-"],[id^="ytm-chip-"],.radio-sub-chips button,.radio-genre-chips button)[aria-pressed="true"] {
   background:#151b26!important;
-  border-color:#151b26!important;
-  color:#fff!important;
+  border-color:var(--text-primary)!important;
+  color:var(--media-transport-ink)!important;
   font-weight:700;
 }
 
@@ -3457,7 +3657,7 @@ html[data-color-scheme="light"] :is(#startup-modal,#audio-dsp-modal)>div
 html[data-color-scheme="light"] :is(#startup-modal,#audio-dsp-modal)>div
   :is(button,select,input) {color:#172333;}
 html[data-color-scheme="light"] :is(#startup-modal,#audio-dsp-modal)>div
-  button.bg-white {color:#fff!important;background:#233e50!important;}
+  button.bg-white {color:var(--media-transport-ink)!important;background:#233e50!important;}
 html[data-color-scheme="light"] :is(#startup-modal,#audio-dsp-modal)>div
   :is(input,select) {background:#fff!important;color:#172333!important;border:1px solid #b9c5d5!important;}
 
@@ -3467,23 +3667,23 @@ html[data-color-scheme=light] body{
  --text-main:#151b26;--text-dim:#526074;--text-sub:#526074;--border:#ccd5df;
 }
 html[data-color-scheme=light] body :is(#player-stage,#watch-columns,#left-watch-column,#mobile-sticky-player-wrap){background:transparent!important;box-shadow:none!important;}
-html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below,#spotify-app aside,#ytmusic-app aside){background:#f4f6f9!important;background-image:none!important;color:#151b26!important;}
-html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below) :is(h1,h2,h3,h4,button,strong){color:#151b26!important;}
-html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below) :is(p,small){color:#526074!important;}
+html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below,#spotify-app aside,#ytmusic-app aside){background:#f4f6f9!important;background-image:none!important;color:var(--text-primary)!important;}
+html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below) :is(h1,h2,h3,h4,button,strong){color:var(--text-primary)!important;}
+html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below) :is(p,small){color:var(--media-muted)!important;}
 html[data-color-scheme=light] body dialog:is(.media-comfort,.media-settings-dialog,.radio-source-dialog,.mx-dialog){background:#f8fafc!important;background-image:none!important;color:#152130!important;border-color:#c9d4df!important;color-scheme:light;}
 html[data-color-scheme=light] body dialog:is(.media-comfort,.media-settings-dialog,.radio-source-dialog,.mx-dialog) :is(h2,h3,h4,strong,p,small,label,button,span,dt,dd){color:inherit;}
 html[data-color-scheme=light] body dialog :is(.media-timer-options button,.mx-setting,.mx-secondary,.mx-stat,.mx-keys dt){background:#e8eef4!important;border-color:#c9d4df!important;color:#152130!important;}
 html[data-color-scheme=light] body dialog :is(.media-sheet-handle,.media-comfort-handle){background:#81919f;}
-html[data-color-scheme=light] body dialog :is(.mx-note,.mx-empty,.media-comfort-note,.media-timer-status){color:#526074!important;}
+html[data-color-scheme=light] body dialog :is(.mx-note,.mx-empty,.media-comfort-note,.media-timer-status){color:var(--media-muted)!important;}
 html[data-color-scheme=light] body #tv-mobile-sheet .tm-sheet-content{background:#f8fafc!important;color:#152130!important;color-scheme:light;}
 html[data-color-scheme=light] body #tv-mobile-sheet :is(h2,strong,label,button,span,svg){color:inherit;}
-html[data-color-scheme=light] body #tv-mobile-sheet :is(.tm-feature-note,small){color:#526074!important;}
+html[data-color-scheme=light] body #tv-mobile-sheet :is(.tm-feature-note,small){color:var(--media-muted)!important;}
 html[data-color-scheme=light] body #tv-mobile-sheet .tm-sheet-handle::after{background:#81919f;}
-html[data-color-scheme=light] body :is([class*="text-white/"],[class*="text-[#b3"],[class*="text-[#a7"],[class*="text-[#aaa"]){color:#526074!important;}
+html[data-color-scheme=light] body :is([class*="text-white/"],[class*="text-[#b3"],[class*="text-[#a7"],[class*="text-[#aaa"]){color:var(--media-muted)!important;}
 html[data-color-scheme=light] body [class*="text-[#1ed760]"]{color:#126139!important;}
 /* Playback controls remain legible over the unchanged native picture. */
 html[data-color-scheme=light] body #video-surface-card #custom-video-hud,
-html[data-color-scheme=light] body #video-surface-card #custom-video-hud :is(button,svg,span,div,i){color:#fff!important;}
+html[data-color-scheme=light] body #video-surface-card #custom-video-hud :is(button,svg,span,div,i){color:var(--media-transport-ink)!important;}
 html[data-color-scheme=light] body :is(.rnp-more,.tm-now-more){background:#e8eef4!important;color:#152130!important;border-color:#d4dee7!important;}
 html[data-color-scheme=light] body .media-scroll-strip>div{background:#f8fafc;color:#152130;box-shadow:0 1px 0 #ccd5df;}
 html[data-color-scheme=light] body :is(.radio-play-glyph,.tm-big-play svg){color:inherit;}
@@ -3491,10 +3691,10 @@ html[data-color-scheme=light] body :is(.radio-play-glyph,.tm-big-play svg){color
 /* Match the home-canvas selector, including its search state, and switch instantly to avoid dark-to-light interpolation beneath
    already-dark text when the host changes appearance. */
 html[data-color-scheme=light]:not(.radio-searching) body.mode-spotify #spotify-app main.sp-canvas-bg,
-html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app main.sp-canvas-bg{background:#f7f9fc!important;background-image:none!important;color:#151b26!important;transition:none!important;}
+html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app main.sp-canvas-bg{background:var(--media-canvas)!important;background-image:none!important;color:var(--text-primary)!important;transition:none!important;}
 
 /* Artwork captions sit over the image, in either application theme. */
-html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(strong,span){color:#fff!important;}
+html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(strong,span){color:var(--media-transport-ink)!important;}
 /* Theme changes must not fade play controls through an unreadable grey state. */
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
@@ -7773,7 +7973,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       };
       sheet.querySelector('[data-tm-action="queue-more"]').addEventListener('click',appendQueue);appendQueue();
     } else {
-      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
+      // The primary TV options sheet is the actual mobile Settings entry point.
+      // Keep this switch visible here, not buried under the Extras sub-menu.
+      const shortcutEnabled=window.tvExtras?.getShowDelistBesideQueue?.()===true;
+      const shortcutSetting=`<label class="mx-preference-toggle media-queue-setting"><span><strong>Show Delist beside Queue</strong><small>Off: Delist remains in About this channel</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue" ${shortcutEnabled?'checked':''}></label>`;
+      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${shortcutSetting}${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
     }
     if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
@@ -7963,8 +8167,19 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(button.dataset.tmCategory){const cat=button.dataset.tmCategory;if(cat==='recent')run('history');else if(cat==='verified')catalog('live','verified');else if(cat==='all')catalog('live','all');else if(cat==='indian')run('indian');else if(cat==='favs')run('library');else catalog('live','all',cat);return;}
     run(button.dataset.tmAction);
   });
-  sheet.addEventListener('change',async e=>{if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
+  sheet.addEventListener('change',async e=>{
+    if(e.target.matches?.('[data-media-queue-toggle]')){
+      window.tvExtras?.setShowDelistBesideQueue?.(e.target.checked);
+      return;
+    }
+    if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
   sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
+  window.addEventListener('sterling.media.delist-placement',event=>{
+    if(event.detail?.kind!=='tv')return;
+    const switcher=sheet.querySelector('[data-media-queue-toggle]');
+    if(switcher)switcher.checked=event.detail.enabled===true;
+  });
+
   document.getElementById('tm-search-input').addEventListener('focus',()=>publishSuggestions(searchInputEl.value));
   document.getElementById('tm-search-input').addEventListener('input',e=>applySearch(e.target.value));
   document.getElementById('tm-search-input').addEventListener('keydown',e=>{if(e.key==='Enter'){const hasMatch=getRankedSearchMatches(searchInputEl.value).length>0;triggerSearchNow();if(hasMatch){clearSelectionSearch();if(currentTheme==='spotify')setExpanded(true);}e.target.blur();}});
@@ -8176,26 +8391,24 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   video.addEventListener('playing',revealControls);
   document.addEventListener('fullscreenchange',revealControls);
 
-  function installPlayerSwipes(element,onDirection) {
-    let start=null;
-    element.addEventListener('touchstart',e=>{
-      if(e.touches.length!==1||e.target.closest('button,input,select,a'))return;
-      start={x:e.touches[0].clientX,y:e.touches[0].clientY};
+  // The expanded TV player never minimizes on swipe-down, even from its
+  // header or while scrolling channel recommendations. The explicit close
+  // button and other navigation actions still own the minimize behavior.
+  // Keep only swipe-up on the compact player to reopen Now Playing.
+  {
+    let miniSwipe=null;
+    mini.addEventListener('touchstart',e=>{
+      miniSwipe=e.touches.length===1&&!e.target.closest('button,input,select,a')
+        ?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
     },{passive:true});
-    element.addEventListener('touchend',e=>{
-      if(!start||!e.changedTouches.length)return;
-      const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
-      start=null;
-      if(Math.abs(dy)>85&&Math.abs(dx)<Math.abs(dy)/2)onDirection(dy>0?'down':'up');
+    mini.addEventListener('touchend',e=>{
+      if(!miniSwipe||!e.changedTouches.length){miniSwipe=null;return;}
+      const dx=e.changedTouches[0].clientX-miniSwipe.x,dy=e.changedTouches[0].clientY-miniSwipe.y;
+      miniSwipe=null;
+      if(dy< -100&&Math.abs(dx)<Math.abs(dy)/2&&!expanded)setExpanded(true);
     },{passive:true});
-    element.addEventListener('touchcancel',()=>{start=null;},{passive:true});
+    mini.addEventListener('touchcancel',()=>{miniSwipe=null;},{passive:true});
   }
-  installPlayerSwipes(now,dir=>{
-    if(dir==='down'&&expanded){setExpanded(false);view='home';schedule();}
-  });
-  installPlayerSwipes(mini,dir=>{
-    if(dir==='up'&&!expanded)setExpanded(true);
-  });
   if(hydrated)restoreUi();
   window.addEventListener('sterling-artwork-update',()=>{
     document.querySelectorAll('[data-tm-channel]').forEach(tile=>{const ch=allChannels.find(ch=>ch.url===tile.dataset.tmChannel);if(ch)tile.querySelectorAll('img').forEach(img=>img.src=artwork(ch));});
