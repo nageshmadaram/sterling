@@ -106,7 +106,7 @@ ul.tight{margin:0;padding-left:20px;display:grid;gap:5px}
 
 <section aria-labelledby="rem">
   <h2 id="rem">Remediation status: evening of 31 Oct</h2>
-  <p>Every code finding is fixed in <a href="https://github.com/nageshmadaram/sterling/pull/370">PR #370</a> (<code>fix/go-live-gaps</code>, up to date with <code>main</code>). Backend: 12,842 passed, 0 failed. Frontend: 2,681/2,681 passed, and <code>tsc</code> is clean. <b>Not yet merged or deployed.</b> GitHub CI could not start because of an account billing problem, so the merge needs your click. The running engine is unchanged.</p>
+  <p>Every code finding is fixed in <a href="https://github.com/nageshmadaram/sterling/pull/370">PR #370</a>, which is <b>merged and deployed</b>: backend and UI both run <code>794f2c2</code> as of 21:03 IST on 31 Oct. Backend: 12,842 passed, 0 failed. Frontend: 2,681/2,681 passed, and <code>tsc</code> is clean. Follow-up <a href="https://github.com/nageshmadaram/sterling/pull/372">PR #372</a> fixes the <code>status</code> account load and adds this report to the repo. After the deploy, doctor fails only on the steps that need you: the kill switch, the alert channel test, and restore-check. GitHub CI still cannot start because of a billing problem.</p>
   <div class="tbl">
   <table>
     <thead><tr><th>Finding</th><th>State</th><th>What changed</th></tr></thead>
@@ -139,10 +139,11 @@ ul.tight{margin:0;padding-left:20px;display:grid;gap:5px}
   <p>The same list ships in the repo as <code>docs/operator/GO_LIVE_CHECKLIST.md</code>. Ticks here are saved in this browser only.</p>
   <ul class="tight check-live" id="todo-list">
     <li><label><input type="checkbox" id="t0"> <b>Fix GitHub billing</b> so CI can run (Settings → Billing &amp; plans).</label></li>
-    <li><label><input type="checkbox" id="t1"> <b>Merge PR #370</b> into <code>main</code>.</label></li>
-    <li><label><input type="checkbox" id="t2"> <b>Park the work in progress</b> in the main checkout (<code>dev</code> has uncommitted edits in <code>kite.py</code> and three tests). The backend runs from that tree.</label></li>
-    <li><label><input type="checkbox" id="t3"> <b>Confirm the broker is flat</b> in the Kite app, then update the checkout to <code>main</code> and <b>restart the backend</b>. This loads the <code>.env</code> fix.</label></li>
-    <li><label><input type="checkbox" id="t4"> <b>Check UI and backend match:</b> <code>./sterling.sh status</code> shows no release error or pending update.</label></li>
+    <li><label><input type="checkbox" id="t1" checked disabled> <b>Merge PR #370</b> into <code>main</code>. Done.</label></li>
+    <li><label><input type="checkbox" id="t2" checked disabled> <b>Deploy:</b> checkout at <code>794f2c2</code>, backend restarted 21:03 IST, <code>.env</code> binding loaded. Done.</label></li>
+    <li><label><input type="checkbox" id="t3" checked disabled> <b>UI and backend match:</b> publisher promoted <code>794f2c2</code> with no skew. Done.</label></li>
+    <li><label><input type="checkbox" id="t4"> <b>Merge PR #372</b>, the <code>status</code> account-load fix plus this report.</label></li>
+    <li><label><input type="checkbox" id="t12"> <b>Start the Snapback evidence experiment</b> (experiment ID, dataset start, frozen settings) if you want Snapback evidence. This is the remaining <code>reconciliation RECOVERY_REQUIRED</code> cause.</label></li>
     <li><label><input type="checkbox" id="t5"> <b>Add an alert channel</b> (Settings → Alert channels) and receive the test on your phone.</label></li>
     <li><label><input type="checkbox" id="t6"> <b>Freeze the release</b>, then run <code>sterlingctl backup</code> and <code>restore-check</code> until it prints PASSED.</label></li>
     <li><label><input type="checkbox" id="t7"> <b>Record the failure drills:</b> broker disconnect, mid-session restart, storage fault.</label></li>
