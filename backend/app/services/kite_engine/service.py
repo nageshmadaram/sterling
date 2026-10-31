@@ -807,9 +807,25 @@ async def _resolve_deep_itm(client, item, row, cfg) -> Optional[_ResolvedTrade]:
         delta=delta, strike=float(pick.strike), expiry=str(pick.expiry))
 
 
+#: A signal stays executable for this long after its bar CLOSES. The floor covers the
+#: bar-close scan grace (~3s) plus one scan of the lane: at 1m, a TTL of one bar (60s)
+#: left no room for the scan that produced the row, so 1m signals expired before they
+#: could be placed. The cap keeps hourly at its historical 10 minutes.
+ENTRY_TTL_MIN_S = 90
+ENTRY_TTL_MAX_S = 600
+
+
+def entry_ttl_seconds(timeframe_minutes: int) -> int:
+    """Seconds after bar close during which a closed-bar signal may still enter."""
+    return min(max(int(timeframe_minutes) * 60, ENTRY_TTL_MIN_S), ENTRY_TTL_MAX_S)
+
+
 def entry_data_block_reason(row, *, exchange: str, buffer_minutes: int) -> str:
     if getattr(row, "scan_refresh_state", None):
         return "signal_refresh_" + row.scan_refresh_state
+    if getattr(row, "developing", False) is True:
+        # Forming-bar preview: it can repaint before the bar closes.
+        return "developing_bar_signal"
     reason = market_hours.entry_block_reason(
         exchange=exchange, cash_signal=row.source != "derivatives", buffer_minutes=buffer_minutes)
     if reason:
@@ -821,8 +837,9 @@ def entry_data_block_reason(row, *, exchange: str, buffer_minutes: int) -> str:
         signal_at = datetime.fromtimestamp(row.timestamp_ms / 1000, _IST)
         now = datetime.now(_IST)
         age_after_close = (now - signal_at).total_seconds() - minutes * 60
-        # Smaller intervals expire at the next bar; hourly retains its 10m TTL.
-        ttl = min(minutes * 60, 600)
+        # Measured from bar close: one bar, floored for the scan budget (1m → 90s),
+        # capped so hourly retains its 10m TTL.
+        ttl = entry_ttl_seconds(minutes)
         if signal_at.date() != now.date() or not (0 <= age_after_close <= ttl):
             return "stale_or_unclosed_signal"
         # Signal timestamps are bar opens, never after the continuous session.
@@ -1119,7 +1136,7 @@ def _make_place_cb(client, uid: str):
                 sized = sizing.size_future_position(
                     entry_price=entry_px, stop_price=stop_px, lot_size=trade_lot,
                     available_capital=capital, risk_pct=effective_risk_pct, max_lots=cfg.max_lots,
-                    allow_min_lot_over_risk=allow_min_lot)
+                    allow_min_lot_over_risk=allow_min_lot, underlying=row.underlying)
                 if _blocked(sized):
                     return
                 if sized.qty > 0:
@@ -1136,7 +1153,7 @@ def _make_place_cb(client, uid: str):
                 sized = sizing.size_position(
                     entry_premium=entry_px, stop_premium=stop_px, lot_size=trade_lot,
                     available_capital=capital, risk_pct=effective_risk_pct, max_lots=cfg.max_lots,
-                    allow_min_lot_over_risk=allow_min_lot)
+                    allow_min_lot_over_risk=allow_min_lot, underlying=row.underlying)
                 if _blocked(sized):
                     return
                 if sized.qty > 0:
@@ -1157,6 +1174,7 @@ def _make_place_cb(client, uid: str):
                 risk_pct=effective_risk_pct,
                 max_lots=cfg.max_lots,
                 allow_min_lot_over_risk=allow_min_lot,
+                underlying=row.underlying,
             )
             if _blocked(sized):
                 return
@@ -2951,10 +2969,46 @@ async def _mode_deadline_loop() -> None:
         await asyncio.sleep(5)
 
 
+#: Wake this long after a bar closes, so the broker has published the closed bar.
+BAR_CLOSE_GRACE_S = 3.0
+
+
+def next_bar_close_delay_s(now: datetime, timeframe_minutes: int, *,
+                           grace_s: float = BAR_CLOSE_GRACE_S) -> float:
+    """Seconds from ``now`` until the next ``timeframe_minutes`` bar close + grace.
+
+    Bars are anchored to the 09:15 IST open; the session's last bar is truncated at
+    the continuous close (the same clamp ``drop_forming`` applies), so it is scanned
+    at that close rather than at a 60m grid point after the market has shut. After
+    the close this targets the next day's first bar; the caller caps the sleep, and
+    holidays/weekends are left to the loop's own closed-market gate.
+    """
+    from datetime import time as clock
+    local = now.astimezone(_IST)
+    step = timedelta(minutes=max(1, int(timeframe_minutes)))
+    for day_offset in (0, 1):
+        day = local.date() + timedelta(days=day_offset)
+        session_open = datetime.combine(day, clock(9, 15), tzinfo=_IST)
+        try:
+            close_at = market_hours.continuous_close(day, "NSE", cas_eligible=True)
+        except Exception:  # noqa: BLE001
+            close_at = clock(15, 30)
+        session_close = datetime.combine(day, close_at, tzinfo=_IST)
+        boundary = session_open
+        while boundary < session_close:
+            boundary = min(boundary + step, session_close)
+            fire_at = boundary + timedelta(seconds=grace_s)
+            if fire_at > local:
+                return (fire_at - local).total_seconds()
+    return float(step.total_seconds())
+
+
 async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
-    """Background task: scan all connected accounts every ``interval_s`` seconds.
-    Runs one initial scan regardless of market hours (to seed the DB cache), then
-    gates subsequent iterations on market-open only."""
+    """Background task: scan all connected accounts, aligned to bar closes.
+    Each wake is the earliest next bar close (+ ``BAR_CLOSE_GRACE_S``) across the
+    active lanes, never later than ``interval_s``. Runs one initial scan regardless
+    of market hours (to seed the DB cache), then gates subsequent iterations on
+    market-open only."""
     global _auto_running
     _auto_running = True
     deadline_task = asyncio.create_task(_mode_deadline_loop(), name='supertrend-mode-deadlines')
@@ -2966,20 +3020,27 @@ async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
                         and (time.time() - _last_scan_wall_s) < _CATCHUP_STALE_S):
                     await asyncio.sleep(30)  # check market hours every 30s when closed
                     continue
+                pass_started = time.monotonic()
                 await _scan_all_connected_once()
+                log.info("kite-engine auto-scan pass took %.1fs",
+                         time.monotonic() - pass_started)
             except Exception as exc:  # noqa: BLE001
                 log.warning("kite-engine auto-scan iteration error: %s", exc)
             cadence = interval_s
             try:
                 from app.core.mode_execution import timeframe_minutes
                 from app.services.exchanges.kite import accounts as kite_accounts
+                lane_minutes = set()
                 for account in kite_accounts._load_from_db():
                     if account.connected and account.is_active:
                         cfg = state.get_effective_config(account.user_id)
-                        cadence = min(cadence, timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes) * 60)
+                        lane_minutes.add(timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes))
+                now = datetime.now(_IST)
+                for minutes in lane_minutes:
+                    cadence = min(cadence, next_bar_close_delay_s(now, minutes))
             except Exception:
                 pass
-            await asyncio.sleep(cadence)
+            await asyncio.sleep(max(0.5, cadence))
     except asyncio.CancelledError:
         log.info("kite-engine auto-scan loop stopped")
         raise

@@ -139,6 +139,15 @@ class EngineSignalRow(BaseModel):
     #: A row from a mode SuperTrend is not set to trade in: shown so the board can filter by
     #: mode, never offered for entry (switch the strategy's mode to trade it).
     view_only: bool = False
+    #: A confluence transition seen only on the still-FORMING bar. Shown so the board
+    #: can preview it, but it can repaint before the bar closes: never active, never
+    #: fresh, never auto-executed. The closed-bar scan decides once the bar closes.
+    developing: bool = False
+    #: Entry-direction policy for rows read off the underlying chart. The frozen core
+    #: has ``allow_short=False``, so spot/confluence lanes only ever buy CE; this makes
+    #: that visible instead of leaving a missing PE row to read as "no bear setup".
+    #: None = not applicable (premium-chart rows, legacy cached rows).
+    direction_policy: Optional[Literal["long_only"]] = None
 
 
 class SignalsResponse(BaseModel):
