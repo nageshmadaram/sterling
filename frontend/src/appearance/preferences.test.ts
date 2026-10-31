@@ -4,7 +4,7 @@ vi.mock('../utils/api',()=>({api:{get:(...args:unknown[])=>get(...args),patch:(.
 import { startPreferenceSync,stopPreferenceSync,flushPreferences,retryPreferenceRestore,usePreferenceSync } from './preferences';
 import { useKiteSettings } from '../store/useKiteSettings';
 import { isPreferenceKey } from './preferenceKeys';
-beforeEach(()=>{stopPreferenceSync();localStorage.clear();get.mockReset();patch.mockReset();patch.mockResolvedValue({values:{},initialized:true});});
+beforeEach(()=>{stopPreferenceSync();localStorage.clear();get.mockReset();patch.mockReset();patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));});
 afterEach(()=>stopPreferenceSync());
 describe('Database preferences',()=>{
  it('excludes credentials and broker protection state',()=>{expect(isPreferenceKey('sterling.auth.access')).toBe(false);expect(isPreferenceKey('sterling.kite.pending-protection.v1')).toBe(false);expect(isPreferenceKey('sterling_appearance_v1')).toBe(true);});
@@ -101,6 +101,37 @@ it('allows legitimate board filters but excludes invalid keys that poison a data
  expect(isPreferenceKey('sterling.board.hidden.v2.user-layout')).toBe(true);
  expect(isPreferenceKey('sterling.board.filters.v1.bad/key')).toBe(false);
  expect(isPreferenceKey('sterling.board.filters.v1.')).toBe(false);
+});
+
+it('never reports saved when HTTP 200 omits the submitted preference',async()=>{
+ get.mockResolvedValue({values:{},initialized:true});
+ await startPreferenceSync('alice');
+ patch.mockResolvedValueOnce({values:{},initialized:true});
+ localStorage.setItem('sterling_theme','dark');
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(usePreferenceSync.getState().error).toContain('HTTP 422');
+ expect(JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.alice')||'{}')).toEqual({sterling_theme:'dark'});
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toBe('{}');
+});
+
+it('keeps unsupported media imports durable when bootstrap is rejected',async()=>{
+ const key='sterling.tv.streamos_favs_v14',value='["test-station"]';
+ localStorage.setItem('sterling.preferences.owner.v1','alice');
+ localStorage.setItem(key,value);
+ get.mockResolvedValue({values:{sterling_theme:'light'},initialized:true});
+ patch.mockRejectedValueOnce(Object.assign(new Error('Legacy media key'),{status:422}));
+ await startPreferenceSync('alice');
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(localStorage.getItem(key)).toBe(value);
+ expect(JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.alice')||'{}')).toMatchObject({[key]:value});
+ get.mockResolvedValue({values:{sterling_theme:'light'},initialized:true});
+ patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:'light',...body.values},initialized:true}));
+ await retryPreferenceRestore();
+ expect(localStorage.getItem(key)).toBe(value);
+ expect(usePreferenceSync.getState().state).toBe('saved');
 });
 
 it('never drops a preference on HTTP 422 from an older backend, and retries after recovery',async()=>{
