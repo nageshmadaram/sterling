@@ -45,11 +45,28 @@ function rejectedPatchError(keys:string[]):Error & {status:number}{
 function serverRejected(result:Response,batch:Values):string[]{
  return Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key));
 }
+type PatchAttempt={result:Response|undefined;rejected:string[]};
+/** Legacy backends reject entire PATCH batches on the first unknown key.
+ * Split a *small* failed batch so supported keys (including media/delists)
+ * can still persist. Never repeat unlimited requests for a huge batch. */
+async function compatiblePatch(batch:Values):Promise<PatchAttempt>{
+ try{
+  const result=await api.patch<Response>(URL,{values:batch});
+  return {result,rejected:serverRejected(result,batch)};
+ }catch(error){
+  if((error as {status?:number})?.status!==422)throw error;
+  const entries=Object.entries(batch);
+  if(entries.length<=1||entries.length>12)return {result:undefined,rejected:entries.map(([key])=>key)};
+  const mid=Math.floor(entries.length/2);
+  const left=await compatiblePatch(Object.fromEntries(entries.slice(0,mid)));
+  const right=await compatiblePatch(Object.fromEntries(entries.slice(mid)));
+  return {result:right.result??left.result,rejected:[...left.rejected,...right.rejected]};
+ }
+}
 /** Settle only accepted keys. Retain rejected and edited-in-flight keys in the
  * owner-scoped outbox until the backend accepts them after an update. */
 async function sendBatch(uid:string,batch:Values):Promise<Response>{
- const result=await api.patch<Response>(URL,{values:batch});
- const rejected=serverRejected(result,batch);
+ const {result,rejected}=await compatiblePatch(batch);
  if(owner===uid){
   const blocked=new Set(rejected);
   for(const [key,value] of Object.entries(batch))
@@ -60,6 +77,7 @@ async function sendBatch(uid:string,batch:Values):Promise<Response>{
   console.warn('Sterling backend rejected settings; retaining their pending changes:',rejected);
   throw rejectedPatchError(rejected);
  }
+ if(!result)throw rejectedPatchError(Object.keys(batch));
  return result;
 }
 function failureMessage(code:number|undefined):string{
@@ -208,9 +226,10 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
   }
   const queued=savedOutbox(uid);
   if(Object.keys(queued).length){
-   result=await api.patch<Response>(URL,{values:queued});
+   const attempted=await compatiblePatch(queued);
    if(run!==generation)return;
-   const rejected=serverRejected(result,queued);
+   if(attempted.result)result=attempted.result;
+   const rejected=attempted.rejected;
    if(rejected.length){
     // Accepted values are durable; retry only entries actually rejected.
     const outstanding=Object.fromEntries(rejected.map(key=>[key,queued[key]])) as Values;
