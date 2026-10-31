@@ -661,6 +661,10 @@ def _production_mode(
     if safety.get("new_risk_allowed") is None:
         return "UNKNOWN"
 
+    # The durable kill switch (execution_control HALTED) halts entries exactly as
+    # the environment switch does; reporting LIVE beside it hid a three-day halt.
+    if safety.get("safety_state") == "HALTED":
+        return "LIVE_HALTED"
     if safety.get("live_execution_enabled"):
         return "LIVE"
     return "LIVE_HALTED"

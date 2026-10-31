@@ -289,3 +289,9 @@ class TestTheEndpoint:
         assert len(body["lanes"]) == 12
         assert body["certification"]["waived"] is True
         assert response.headers["cache-control"] == "no-store"
+
+
+def test_a_durable_kill_switch_reads_as_live_halted_not_live():
+    safety = {"safety_state": "HALTED", "execution_control_state": "CLEAN",
+              "new_risk_allowed": False, "live_execution_enabled": True}
+    assert agg._production_mode(safety, {}) == "LIVE_HALTED"
