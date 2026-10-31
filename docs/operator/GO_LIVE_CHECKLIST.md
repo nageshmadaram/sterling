@@ -1,8 +1,13 @@
 # Go-live checklist
 
-From the trader QA of 31 Oct 2026. Every code finding from that review is fixed
-on `main`. Only the steps below, which need a person, a broker session or a
-market session, remain. Tick them in order; each says how to prove it is done.
+From the trader QA of 31 Oct 2026. Source remediations from PRs #370 and
+#372 are merged; follow-up preference and release-compatibility hardening
+is in draft PR #373 and is NOT deployed by merely updating GitHub. Historical
+test counts in the QA report are not certification for a later release SHA.
+
+Do not enable live entries from a clean HTTP health check, matching frontend
+and backend SHA, or an offline test run alone. Complete the operator checks
+and record acceptance against the EXACT running release SHA.
 
 ## A. Deploy the fixes (outside market hours, broker flat)
 
@@ -20,6 +25,19 @@ market session, remain. Tick them in order; each says how to prove it is done.
 - [ ] **A4. Confirm the UI and backend run the same release.**
       `./sterling.sh status` shows `release_update_pending: false` and no
       `release_error`. The publisher refuses a UI newer than the backend.
+- [ ] **A5. Record read-only release-parity evidence.** From the running
+      Sterling checkout, run `python3 scripts/sterling_release_audit.py
+      --doctor`. Verify `runtime_parity: PASS`, `checks.doctor: PASS`,
+      and the backend, gateway build and checkout all equal the pinned
+      release SHA. A nonzero exit is a blocker. This command never places
+      orders, releases the kill switch, or certifies live trading; CI,
+      restore, alerts, drills, broker exposure and acceptance still require
+      separate evidence.
+- [ ] **A6. Verify public/mobile endpoints after local parity.** Confirm the
+      current HTTPS Cloudflare address from `./sterling.sh urls` serves the
+      same `/sterling-build.json` SHA and that signed-in TV/Radio settings
+      actually persist after refresh and a second-device reload. Do not
+      reuse an expired Cloudflare URL or copy credentials into evidence.
 
 ## B. Before the first live session
 
