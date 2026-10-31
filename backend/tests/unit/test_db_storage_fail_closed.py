@@ -101,3 +101,11 @@ def test_a_non_storage_error_does_not_engage_safe_mode(storage, monkeypatch):
             conn.execute("SELECT 1")
     assert db.storage_fault() == {}
     assert storage.service.read().active is False
+
+
+def test_an_application_permission_refusal_is_not_a_storage_fault():
+    import errno
+    from app.services import db
+    assert db.is_storage_fault(PermissionError("Designated administrator access required.")) is False
+    assert db.is_storage_fault(PermissionError(errno.EACCES, "Permission denied", "/data/sterling.db")) is True
+    assert db.is_storage_fault(OSError(errno.EIO, "Input/output error")) is True

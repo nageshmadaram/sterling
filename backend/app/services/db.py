@@ -728,7 +728,11 @@ _retry_timer = None
 def is_storage_fault(exc: BaseException) -> bool:
     """Whether ``exc`` means the durable file itself is failing (not a query/schema bug)."""
     if isinstance(exc, OSError):
-        return True
+        # A real filesystem failure carries an errno. Application code raises
+        # PermissionError("...administrator access required") without one; that
+        # is an authorization refusal, and treating it as a disk fault let one
+        # unauthorized request engage SAFE_MODE for every strategy.
+        return exc.errno is not None
     if isinstance(exc, sqlite3.DatabaseError):
         text = str(exc).lower()
         return any(marker in text for marker in _STORAGE_FAULT_MARKERS)
