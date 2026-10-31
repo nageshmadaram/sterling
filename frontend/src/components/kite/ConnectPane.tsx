@@ -1,6 +1,7 @@
 import { useConfigurationCapabilities, configurationAllowed } from '../../hooks/useConfigurationCapabilities';
 import { FeedTestSettings } from './FeedTestSettings';
 import { PushSettings } from './PushSettings';
+import { NotificationChannelsSettings } from './NotificationChannelsSettings';
 import { NavigationSettings } from './NavigationSettings';
 import { SpectrumSettings } from './SpectrumSettings';
 import { usePreferenceSync, flushPreferences } from '../../appearance/preferences';
@@ -1047,6 +1048,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   notifications: <Icons.Bell />,
   experience: <Icons.Settings />,
   push: <Icons.Settings />,
+  alertChannels: <Icons.Bell />,
   feedTest: <Icons.Settings />,
   dataLake: <Icons.Settings />,
 };
@@ -1080,6 +1082,8 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
     pageDescription: 'Exchanges, funds, charges and live ticker tools.' },
   { id: 'notifications', label: 'Notifications', eyebrow: 'Kite Telegram alerts', group: 'Platform',
     pageDescription: 'Kite signal destinations and Telegram alerts.' },
+  { id: 'alertChannels', label: 'Alert channels', eyebrow: 'Telegram, push, email, chat & more', group: 'Platform',
+    pageDescription: 'Where Sterling alerts go, which severities each channel gets, and a test button for each.' },
   { id: 'push', label: 'Push notifications', eyebrow: 'Mobile & browser alerts', group: 'Platform', pageDescription: 'Devices, permissions, quiet hours and notification categories.' },
   { id: 'experience', label: 'Experience', eyebrow: 'Themes, fonts & motion', group: 'Platform',
     pageDescription: 'Themes, typography, backgrounds, motion and workspace preferences.' },
@@ -1373,6 +1377,9 @@ export function ConnectPane() {
             )}
 
             {section === 'push' && <PushSettings />}
+            {section === 'alertChannels' && (sim
+              ? <SimDeniedNote what="Alert channels" why="They deliver the owner's live alerts and are set from the LIVE view." />
+              : <NotificationChannelsSettings />)}
             {section === 'feedTest' && <FeedTestSettings />}
             {section === 'experience' && (
               <>

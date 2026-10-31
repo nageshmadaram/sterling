@@ -101,7 +101,7 @@ describe('one authenticated socket per tab', () => {
     expect(ws.channels()).toEqual([]);          // nothing subscribed before auth_ok
 
     ws.recv({ type: 'auth_ok', user_id: 'u1' });
-    expect(ws.channels()).toEqual(['kite_ticks:u1', 'kite_orders:u1']);
+    expect(ws.channels()).toEqual(['kite_ticks:u1', 'kite_orders:u1', 'notifications:u1']);
 
     offTicks(); offOrders(); offMore();
   });

@@ -399,6 +399,10 @@ async def _application_lifespan(app: FastAPI):
 
     from app.services.notifications.web_push import run as run_web_push
     web_push_task = asyncio.create_task(run_web_push())
+    # Universal alert delivery (in-app, Telegram, web push, Apprise). Independent
+    # of trading: a delivery failure never touches an order path.
+    from app.services.notifications.notification_router import notification_router
+    notification_task = asyncio.create_task(notification_router.run(), name="notification-router")
 
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
@@ -415,7 +419,8 @@ async def _application_lifespan(app: FastAPI):
     yield
 
     web_push_task.cancel()
-    await asyncio.gather(web_push_task, return_exceptions=True)
+    notification_task.cancel()
+    await asyncio.gather(web_push_task, notification_task, return_exceptions=True)
 
     try:
         _orch = getattr(app.state, "orchestrator", None)

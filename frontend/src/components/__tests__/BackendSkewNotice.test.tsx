@@ -3,11 +3,12 @@ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {BackendSkewNotice,type ReleaseCompat} from '../BackendSkewNotice';
 const ui='a164fcd8014a533df4b47a2edb2abae6c19dffa1',backend='8fa98e3f879491f9914c5da04af45ecefcb13ddb';
-const mock=vi.hoisted(()=>({get:vi.fn()}));
+const mock=vi.hoisted(()=>({get:vi.fn(),flush:vi.fn(async()=>{}),restore:vi.fn(async()=>{})}));
 vi.mock('../../utils/api',()=>({api:{get:mock.get}}));
+vi.mock('../../appearance/preferences',()=>({flushPreferences:mock.flush,retryPreferenceRestore:mock.restore}));
 const show=(built=ui)=>render(<QueryClientProvider client={new QueryClient()}><BackendSkewNotice built={built}/></QueryClientProvider>);
 const answer=(status:ReleaseCompat['status'])=>mock.get.mockResolvedValue({backend_sha:backend,frontend_sha:ui,status});
-beforeEach(()=>mock.get.mockReset());
+beforeEach(()=>{mock.get.mockReset();mock.flush.mockClear();mock.restore.mockClear();});
 afterEach(cleanup);
 
 it('warns, without blocking, when the backend predates this UI build',async()=>{
@@ -27,4 +28,13 @@ it.each(['ok','unknown'] as const)('stays silent when compatibility is %s',async
 it('does not ask about dev or unknown builds',()=>{
  show('UNKNOWN');
  expect(mock.get).not.toHaveBeenCalled();
+});
+
+it('rechecks backend status and safely retries unsaved settings on demand',async()=>{
+ answer('backend_older');show();
+ expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Check backend compatibility and retry settings'}));
+ await vi.waitFor(()=>expect(mock.get).toHaveBeenCalledTimes(2));
+ await vi.waitFor(()=>expect(mock.restore).toHaveBeenCalledTimes(1));
+ expect(mock.flush).toHaveBeenCalledTimes(1);
 });
