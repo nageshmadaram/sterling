@@ -71,10 +71,10 @@ async function bootstrapPatch(uid:string,batch:Values,initializeOnly=false):Prom
  if(initializeOnly){
   try{
    const result=await api.patch<Response>(URL,{values:batch,initialize_only:true});
-   // initialize_only deliberately does not overwrite existing owner settings:
-   // a pre-existing database is a successful no-op. Explicit rejections are
-   // never a no-op, and must remain in the authenticated owner's outbox.
-   const rejected=Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key));
+   // A concurrent account initialization can make initialize_only a no-op.
+   // Preserve any values this response did NOT confirm; never silently discard
+   // a user's local settings on startup, even when the PATCH returned HTTP 200.
+   const rejected=serverRejected(result,batch);
    if(rejected.length){preserveRejectedBootstrap(uid,batch,rejected);throw rejectedPatchError(rejected);}
    return result;
   }catch(error){
