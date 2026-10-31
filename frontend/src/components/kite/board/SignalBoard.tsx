@@ -757,6 +757,13 @@ export function visibleColumns(signals: readonly BoardSignal[], requested: reado
  * does have goes on two sides: what it is on the left, what you should know
  * about it on the right.
  */
+/** True when a row click landed on a control nested inside the row. */
+function isNestedControlClick(e: React.MouseEvent<HTMLElement>): boolean {
+  if (e.target === e.currentTarget) return false;
+  const hit = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
+  return hit != null && hit !== e.currentTarget && e.currentTarget.contains(hit);
+}
+
 function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs }: {
   signal: BoardSignal;
   legCount: number;
@@ -778,8 +785,9 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
       onClick={(e) => {
         // A click on a nested trade, chart or detail control must not expand
         // its parent row. Preserve row click/keyboard toggling elsewhere.
-        if (e.target !== e.currentTarget &&
-            (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea')) return;
+        // The row is itself role="button", so `closest` must stop below it or
+        // every click on row text is swallowed and the row never expands.
+        if (isNestedControlClick(e)) return;
         onToggle();
       }}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
@@ -1007,8 +1015,9 @@ function Row({
         onClick={(e) => {
         // A click on a nested trade, chart or detail control must not expand
         // its parent row. Preserve row click/keyboard toggling elsewhere.
-        if (e.target !== e.currentTarget &&
-            (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea')) return;
+        // The row is itself role="button", so `closest` must stop below it or
+        // every click on row text is swallowed and the row never expands.
+        if (isNestedControlClick(e)) return;
         onToggle();
       }}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}

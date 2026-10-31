@@ -174,6 +174,19 @@ describe('how much colour a row spends', () => {
     fireEvent.click(container.querySelector('.sb-row')!);
     expect(toggle).toHaveBeenCalledWith('a');
   });
+
+  it('expands when the user clicks plain text inside the row', () => {
+    // The row is itself role="button"; a nested-control guard that matches the
+    // row would swallow every text click and hide the entry-guard detail.
+    const toggle = vi.fn();
+    const { container } = show([sig()], { onToggle: toggle });
+    const row = container.querySelector('.sb-row') as HTMLElement;
+    const text = Array.from(row.querySelectorAll('span'))
+      .find((el) => el.children.length === 0 && (el.textContent ?? '').trim() !== '' && !el.closest('button'));
+    expect(text).toBeTruthy();
+    fireEvent.click(text!);
+    expect(toggle).toHaveBeenCalledWith('a');
+  });
   it('badges a status only when it is an exception', () => {
     // Running / watching / ended are the normal state of a board. If every row
     // carries a badge the badge stops meaning anything.
