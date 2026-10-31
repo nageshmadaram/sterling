@@ -148,6 +148,24 @@ async def test_a_provider_that_raises_means_no_market_data():
         await src.book("NFO", "NIFTY2611325000CE")
 
 
+async def test_a_lost_owner_session_is_recorded_for_status_and_a_real_price_clears_it():
+    q.forget_health()
+
+    def provider():
+        raise RuntimeError("token expired")
+    with pytest.raises(q.MarketDataUnavailable):
+        await q.QuoteSource(provider, owner="default", use_websocket=False).book("NFO", "NIFTY2611325000CE")
+    health = q.market_data_health("sim:default")
+    assert "Kite session is unavailable" in health["error"] and health["error_ms"] > 0
+    assert health["last_good_ms"] == 0
+    src, real, _ = _source()
+    real.set_quote(OPT, 101.0, bid=100.9, ask=101.2, qty=450)
+    await src.book("NFO", "NIFTY2611325000CE")
+    health = q.market_data_health("default")
+    assert health["error"] == "" and health["last_good_ms"] > 0
+    q.forget_health()
+
+
 async def test_a_simulated_client_or_another_owners_client_is_never_a_price_source():
     class Sim:
         _is_simulated = True

@@ -1,5 +1,5 @@
 """Simulation view: ``X-Sterling-View: simulation`` scopes every request to the virtual tenant,
-for the owner only, and routes that act on global or broker state refuse (403) there."""
+for the caller's OWN tenant only, and routes that act on global or broker state refuse (403) there."""
 from __future__ import annotations
 
 import pytest
@@ -70,38 +70,36 @@ async def test_an_unknown_view_is_a_client_error_not_a_silent_live_view():
     assert err.value.status_code == 400
 
 
-async def test_only_the_owner_may_enter_the_simulation_view():
-    with pytest.raises(auth.HTTPException) as err:
-        await auth.get_current_user(_request(headers={**VIEW, "X-User-Id": "someone-else"}))
-    assert err.value.status_code == 403 and "owner" in err.value.detail
+async def test_any_user_enters_only_their_own_simulation_view():
+    ctx = await auth.get_current_user(_request(headers={**VIEW, "X-User-Id": "someone-else"}))
+    assert (ctx.user_id, ctx.owner_uid, ctx.view) == ("sim:someone-else", "someone-else", "simulation")
+    assert ctx.user_id != SIM_UID                           # never the owner's tenant
 
 
-async def test_an_admin_who_is_not_the_owner_is_refused(monkeypatch):
+async def test_an_admin_who_is_not_the_configured_owner_gets_their_own_tenant(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "test")
     user_store.clear()
     user_store._loaded = True
     user_store._users["boss"] = user_store._User(id="boss", username="boss", role="admin", token_version=1)
     bearer = {"Authorization": "Bearer " + tokens.mint_access("boss", "boss", "admin", 1)}
     assert (await auth.get_current_user(_request(headers=bearer))).user_id == "boss"
-    with pytest.raises(auth.HTTPException) as err:
-        await auth.get_current_user(_request(headers={**bearer, **VIEW}))
-    assert err.value.status_code == 403
-    # ...unless the deployment names that admin as its owner
-    monkeypatch.setenv("STERLING_OWNER_UID", "boss")
+    ctx = await auth.get_current_user(_request(headers={**bearer, **VIEW}))
+    assert (ctx.user_id, ctx.owner_uid) == ("sim:boss", "boss")
+    # ...and naming another owner in the deployment changes nothing about whose tenant it is
+    monkeypatch.setenv("STERLING_OWNER_UID", "someone-else")
     ctx = await auth.get_current_user(_request(headers={**bearer, **VIEW}))
     assert (ctx.user_id, ctx.owner_uid) == ("sim:boss", "boss")
     user_store.clear()
 
 
-async def test_a_non_admin_owner_id_is_still_refused(monkeypatch):
+async def test_a_non_admin_user_gets_their_own_tenant_and_keeps_their_role(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "test")
     user_store.clear()
     user_store._loaded = True
-    user_store._users["default"] = user_store._User(id="default", username="d", role="trader", token_version=1)
-    bearer = {"Authorization": "Bearer " + tokens.mint_access("default", "d", "trader", 1)}
-    with pytest.raises(auth.HTTPException) as err:
-        await auth.get_current_user(_request(headers={**bearer, **VIEW}))
-    assert err.value.status_code == 403
+    user_store._users["sterling"] = user_store._User(id="sterling", username="s", role="user", token_version=1)
+    bearer = {"Authorization": "Bearer " + tokens.mint_access("sterling", "s", "user", 1)}
+    ctx = await auth.get_current_user(_request(headers={**bearer, **VIEW}))
+    assert (ctx.user_id, ctx.owner_uid, ctx.role) == ("sim:sterling", "sterling", "user")
     user_store.clear()
 
 

@@ -9,7 +9,8 @@ const post = vi.fn();
 vi.mock('../../utils/api', () => ({ api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a), post: (...a: unknown[]) => post(...a) } }));
 
 import {
-  SIM_STATUS_KEY, STALL_AFTER_MS, describeSimError, isOwnerDenied, modeOf, simRunState, simulatedStrategies,
+  DENIED_BACKOFF_MS, SESSION_DOWN_TEXT, SIM_STATUS_KEY, STALL_AFTER_MS, describeSimError, isOwnerDenied, isSessionDown,
+  modeOf, simRunState, simulatedStrategies,
   useResetSimulation, useSetSimCapital, useSetStrategyMode, useSimStatus, type SimStatus,
 } from '../useSim';
 import { useViewStore } from '../../store/useViewStore';
@@ -56,6 +57,26 @@ describe('useSimStatus', () => {
     const { wrapper } = setup();
     renderHook(() => useSimStatus(false), { wrapper });
     expect(get).not.toHaveBeenCalled();
+  });
+
+  it('backs off after a 403 instead of polling every few seconds, and a new mount does not ask again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      get.mockRejectedValue(apiError(403, { code: 'owner_only', message: 'x' }));
+      const { wrapper } = setup();
+      const { result } = renderHook(() => useSimStatus(), { wrapper });
+      await waitFor(() => expect(result.current.isError).toBe(true));
+      expect(get).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      expect(get).toHaveBeenCalledTimes(1);                       // 12 polls at the normal 5-15 s cadence
+      renderHook(() => useSimStatus(), { wrapper });               // another component mounts the hook
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+      expect(get).toHaveBeenCalledTimes(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(DENIED_BACKOFF_MS); });
+      expect(get.mock.calls.length).toBeGreaterThanOrEqual(2);    // it does look again, rarely
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -162,6 +183,25 @@ describe('simRunState', () => {
     const r = simRunState(s, NOW);
     expect(r.key).toBe('paused');
     expect(r.detail).toMatch(/not logged in/);
+  });
+
+  it("is paused with a log-in instruction when the owner's Kite session is down, even after the close", () => {
+    const s = status({
+      cycle_error: "The owner's Kite session is unavailable: token expired", paused: true,
+      paused_reason: 'owner_session_down',
+      runtime: { running: true, last_pass_ms: NOW - 3_600_000, session_open: false },
+    });
+    const r = simRunState(s, NOW);
+    expect(r).toMatchObject({ key: 'paused', tone: 'warn', detail: SESSION_DOWN_TEXT });
+    expect(isSessionDown(s)).toBe(true);
+    expect(isSessionDown(status({ cycle_error: 'No active Kite account' }))).toBe(true);
+    expect(isSessionDown(status())).toBe(false);
+  });
+
+  it('is paused, saying why, when the cycle failed for another reason', () => {
+    const r = simRunState(status({ cycle_error: 'history read failed', paused: true, paused_reason: 'cycle_error' }), NOW);
+    expect(r.key).toBe('paused');
+    expect(r.detail).toMatch(/history read failed/);
   });
 
   it('is starting before the first pass, and while the status is loading', () => {

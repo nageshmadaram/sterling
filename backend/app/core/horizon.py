@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal, Mapping
 
+from app.core.intraday_session import INTRADAY_FLAT_BY_HHMM
+
 
 class HorizonMode(StrEnum):
     """The only mode values an authoritative evidence row may carry."""
@@ -151,12 +153,12 @@ DurationUnit = Literal["seconds", "trading_sessions"]
 
 #: Hard square-off for every mode that may not carry risk overnight (IST).
 #: A strategy-specific rule may be stricter; it may never be looser.
-SESSION_SQUARE_OFF_IST = "15:20"
+SESSION_SQUARE_OFF_IST = INTRADAY_FLAT_BY_HHMM
 
 #: NSE/BSE regular session length used as the intraday hard ceiling. In
 #: practice ``force_close_time`` binds first; this exists so an entry recorded
 #: with a broken clock still has a finite hard limit.
-_SESSION_SECONDS = 6 * 3600 + 5 * 60  # 09:15 -> 15:20 IST
+_SESSION_SECONDS = 6 * 3600  # 09:15 -> 15:15 IST
 
 
 @dataclass(frozen=True)

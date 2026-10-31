@@ -266,19 +266,14 @@ def requested_view(request: Request) -> str:
     raise HTTPException(status_code=400, detail=f"Unknown view {raw!r}")
 
 
-def _owner_uid() -> str:
-    from app.services.simulation.tenant import configured_owner_uid
-
-    return configured_owner_uid()
-
-
 def scope_to_simulation(ctx: UserContext) -> UserContext:
-    """The simulation view of the owner ``ctx``; 403 for anyone else.
+    """The simulation view of ``ctx``: the caller's OWN virtual tenant (``sim:<ctx.user_id>``).
 
-    Only the owner (the administrator whose id is the configured owner) may look at, and act
-    inside, the virtual tenant: it shares the owner's broker data feed and chat.
+    Every signed-in user owns exactly one virtual tenant, priced through their own broker session.
+    The tenant is derived from the authenticated identity alone, so no caller can ever reach
+    another user's tenant.
     """
-    if ctx.role != "admin" or ctx.user_id != _owner_uid():
+    if _sim.is_sim_uid(ctx.user_id) or not str(ctx.user_id or "").strip():
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                             detail="Simulation view is available to the owner only")
     return UserContext(user_id=_sim.sim_uid(ctx.user_id), username=ctx.username, role=ctx.role,

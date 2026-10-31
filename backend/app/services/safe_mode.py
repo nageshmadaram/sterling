@@ -53,10 +53,12 @@ class SafeModeTrigger:
     RUNTIME_IDENTITY_MISMATCH = "RUNTIME_IDENTITY_MISMATCH"
     UNRESOLVED_ORDER = "UNRESOLVED_ORDER"
     EXECUTION_DISCREPANCY = "EXECUTION_DISCREPANCY"
+    #: The durable trading database could not be opened or written (disk I/O).
+    STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE"
     OPERATOR = "OPERATOR"
 
     ALL = frozenset({
-        SAFETY_STATE_UNAVAILABLE,
+        SAFETY_STATE_UNAVAILABLE, STORAGE_UNAVAILABLE,
         UNKNOWN_BROKER_EXPOSURE, POSITION_MISMATCH, RECONCILIATION_FAILURE,
         PROTECTION_MISSING, PROTECTION_FAILURE, EVIDENCE_WRITER_FAILURE,
         MARKET_DATA_INTEGRITY, RUNTIME_IDENTITY_MISMATCH, UNRESOLVED_ORDER,
@@ -99,6 +101,27 @@ class SafeModeState:
 
     def as_dict(self) -> dict[str, Any]:
         return asdict(self)
+
+
+def _with_storage_fault(state: SafeModeState) -> SafeModeState:
+    """A live storage fault blocks new entries even when the safe-mode file could not be
+    written (it may sit on the same failing disk). Exits are never gated by SAFE_MODE."""
+    try:
+        from app.services import db
+
+        fault = db.storage_fault()
+    except Exception:  # noqa: BLE001 - no storage module, no overlay
+        return state
+    if not fault or SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers:
+        return state
+    return SafeModeState(
+        state=SAFE_MODE,
+        triggers=tuple(sorted(set(state.triggers) | {SafeModeTrigger.STORAGE_UNAVAILABLE})),
+        reason=state.reason if state.active else f"trading database unavailable: {fault.get('error', '')}",
+        entered_at=state.entered_at if state.active else None,
+        updated_at=datetime.now(timezone.utc).isoformat(),
+        runtime_sha=state.runtime_sha,
+    )
 
 
 class SafeModeService:
@@ -149,14 +172,14 @@ class SafeModeService:
                 runtime_sha=self._runtime_sha,
             )
 
-        return SafeModeState(
+        return _with_storage_fault(SafeModeState(
             state=state,
             triggers=tuple(blob.get("triggers") or ()),
             reason=blob.get("reason", ""),
             entered_at=blob.get("entered_at"),
             updated_at=blob.get("updated_at", ""),
             runtime_sha=blob.get("runtime_sha", ""),
-        )
+        ))
 
     def _unavailable(self, reason: str) -> SafeModeState:
         """The state to report when the durable state cannot be read at all."""
