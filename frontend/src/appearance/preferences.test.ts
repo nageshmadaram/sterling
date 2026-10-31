@@ -126,6 +126,7 @@ it('preserves fresh-owner settings when initialization claims applied but no val
  get.mockResolvedValue({values:{},initialized:true});
  patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
  await retryPreferenceRestore();
+ await flushPreferences(); // hydration may normalize stores; the debounced flush saves them
  expect(usePreferenceSync.getState().state).toBe('saved');
  expect(localStorage.getItem('sterling_theme')).toBe('dark');
 });
@@ -135,14 +136,16 @@ it('does not overwrite settings another device initialized concurrently',async()
  get.mockResolvedValue({values:{},initialized:false});
  patch.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true,initialize_applied:false});
  await startPreferenceSync('new-owner');
+ await flushPreferences();
  expect(localStorage.getItem('sterling_theme')).toBe('light');
+ expect(patch.mock.calls.slice(1).some(([,body])=>'sterling_theme' in body.values)).toBe(false);
  expect(localStorage.getItem('sterling.preferences.pending.v1.new-owner')??'{}').toBe('{}');
  expect(usePreferenceSync.getState().state).toBe('saved');
 });
 
 it('never reports saved when HTTP 200 omits the submitted preference',async()=>{
  get.mockResolvedValue({values:{},initialized:true});
- await startPreferenceSync('alice');
+ await startPreferenceSync('alice');await flushPreferences();
  patch.mockResolvedValueOnce({values:{},initialized:true});
  localStorage.setItem('sterling_theme','dark');
  await flushPreferences();
@@ -167,6 +170,7 @@ it('keeps unsupported media imports durable when bootstrap is rejected',async()=
  get.mockResolvedValue({values:{sterling_theme:'light'},initialized:true});
  patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:'light',...body.values},initialized:true}));
  await retryPreferenceRestore();
+ await flushPreferences();
  expect(localStorage.getItem(key)).toBe(value);
  expect(usePreferenceSync.getState().state).toBe('saved');
 });
@@ -193,7 +197,7 @@ it('never drops a preference on HTTP 422 from an older backend, and retries afte
 
 it('does not mark partially rejected values as saved; retries only rejected keys',async()=>{
  get.mockResolvedValue({values:{},initialized:true});
- await startPreferenceSync('alice');
+ await startPreferenceSync('alice');await flushPreferences();
  const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
  localStorage.setItem('sterling.pcr.desk.v2','x'.repeat(200001));
  expect(localStorage.getItem('sterling.preferences.pending.v1.alice')??'').not.toContain('sterling.pcr.desk.v2');
@@ -274,7 +278,7 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   await expect(startPreferenceSync('alice')).resolves.toBeUndefined();
   expect(localStorage.getItem('sterling_theme')).toBe('dark');
   expect(usePreferenceSync.getState().state).toBe('error');
-  expect(usePreferenceSync.getState().error).toMatch(/storage is unavailable \(HTTP 503\)/i);
+  expect(usePreferenceSync.getState().error).toMatch(/could not be reached \(HTTP 503\)/i);
   get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
   await retryPreferenceRestore();
   expect(localStorage.getItem('sterling_theme')).toBe('light');
@@ -330,7 +334,7 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   localStorage.setItem('sterling_theme','dark');
   expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
   get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
-  patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
+  patch.mockImplementation(async(_url,body)=>({values:{...body.values},initialized:true}));
   await retryPreferenceRestore();
   expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
   expect(localStorage.getItem('sterling_theme')).toBe('dark');
@@ -354,7 +358,7 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   expect(usePreferenceSync.getState().state).toBe('error');
   expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
   get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
-  patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
+  patch.mockImplementation(async(_url,body)=>({values:{...body.values},initialized:true}));
   await retryPreferenceRestore();
   expect(localStorage.getItem('sterling_theme')).toBe('dark');
   await flushPreferences();
