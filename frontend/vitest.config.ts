@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    css: { include: [/\.css\?raw$/] },
     setupFiles: './src/test/setup.ts',
     exclude: ['**/node_modules/**', '**/dist/**', 'e2e/**', '**/*.e2e.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
   },
