@@ -2,6 +2,7 @@
 from __future__ import annotations
 import hashlib
 import os
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -76,3 +77,46 @@ def diagnostics(frontend_sha: str = "", frontend_contract: str = ""):
     return {**boot, "current_checkout_sha": current, "frontend_build_sha": frontend_sha or None,
             "compatible": not reasons, "blockers": reasons,
             "provenance_scope": "startup source snapshot; immutable release artifacts still required"}
+
+
+_SHA_RE = re.compile(r"[a-f0-9]{40,64}")
+_COMPAT_CACHE: dict = {}
+
+
+def running_sha():
+    """Commit whose code this process loaded at startup (no I/O after boot)."""
+    boot = _BOOT or {}
+    for value in (boot.get("checkout_sha_at_start"), boot.get("declared_runtime_sha")):
+        if isinstance(value, str) and _SHA_RE.fullmatch(value):
+            return value
+    return None
+
+
+def ui_compatibility(frontend_sha: str):
+    """Is the UI's commit contained in the backend's commit?
+
+    A published UI ahead of this backend sends request shapes the backend may
+    reject (2026-10-31: every preference PATCH returned 422). ``backend_older``
+    means the backend must be updated and restarted; ``unknown`` never blocks.
+    """
+    frontend = (frontend_sha or "").strip().lower()
+    backend = running_sha()
+    result = {"backend_sha": backend, "frontend_sha": frontend or None, "status": "unknown"}
+    if not backend or not _SHA_RE.fullmatch(frontend):
+        return result
+    key = (frontend, backend)
+    if key not in _COMPAT_CACHE:
+        if frontend == backend:
+            _COMPAT_CACHE[key] = "ok"
+        else:
+            try:
+                rc = subprocess.run(["git", "merge-base", "--is-ancestor", frontend, backend],
+                                    cwd=ROOT, capture_output=True, timeout=3, check=False).returncode
+            except (OSError, subprocess.SubprocessError):
+                rc = None
+            # 1 = not an ancestor; anything else (unknown object, no git) stays unknown.
+            status = {0: "ok", 1: "backend_older"}.get(rc, "unknown")
+            if status == "unknown":
+                return result
+            _COMPAT_CACHE[key] = status
+    return {**result, "status": _COMPAT_CACHE[key]}

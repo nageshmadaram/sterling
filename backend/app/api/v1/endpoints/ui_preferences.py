@@ -40,6 +40,12 @@ def _storage_unavailable(error: sqlite3.Error, subject: str = 'preferences') -> 
     return HTTPException(503, f'Sterling database is unavailable or locked; {label} were not saved. Retry when storage recovers.')
 
 
+@router.get('/release-compat')
+def release_compat(frontend_sha: str = '', _user: UserContext = Depends(get_current_user)):
+    """Tell the UI when this backend predates it, before writes fail with 422."""
+    from app.core.runtime_identity import ui_compatibility
+    return ui_compatibility(frontend_sha[:64])
+
 @router.get('')
 def read_preferences(user: UserContext = Depends(get_current_user)):
     if not db.is_available():
