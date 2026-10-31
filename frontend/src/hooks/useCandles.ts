@@ -14,12 +14,6 @@ export interface OHLCVBar {
   as_of?: number;
 }
 
-/** When the bars are stored fallbacks, the time (epoch s) of the newest one; otherwise null. */
-export function candlesStaleAsOf(bars: readonly OHLCVBar[] | undefined): number | null {
-  const last = bars?.[bars.length - 1];
-  return last?.stale ? (last.as_of ?? last.time) : null;
-}
-
 const TF_SECONDS: Record<string, number> = {
   '1m': 60, '5m': 300, '15m': 900,
   '1H': 3600, '4H': 14400, 'D': 86400,
