@@ -1535,7 +1535,7 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 @media(prefers-reduced-motion:reduce){.cdlg-overlay,.cdlg-panel{animation:none!important}}
 
 /* Spectrum Home, compact mobile header and reliable mobile drawer. */
-.sterling-home-button:focus-visible,.sterling-mobile-controls button:focus-visible {
+.sterling-home-button:focus-visible,.sterling-mobile-controls > button:focus-visible {
   outline:2px solid var(--k-brand); outline-offset:3px;
 }
 .sterling-mobile-header-actions { display:none; }
@@ -1543,7 +1543,8 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
   .sterling-desktop-tools { display:none !important; }
   .sterling-mobile-header-actions { display:flex; align-items:center; flex:0 0 auto; }
   .sterling-mobile-controls { display:flex; align-items:center; gap:2px; }
-  .sterling-mobile-controls button { display:inline-flex; align-items:center; justify-content:center;
+  /* Header icons only: the account menu dialog renders inside this container. */
+  .sterling-mobile-controls > button { display:inline-flex; align-items:center; justify-content:center;
     width:36px; height:40px; min-width:36px; border:0; border-radius:6px;
     background:transparent; color:var(--k-text); cursor:pointer; font-size:22px; }
   .sterling-header-row .sk-theme-toggle { display:none !important; }
@@ -1708,7 +1709,7 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
   .sterling-mobile-command-row .sterling-mobile-controls {
     display:flex; align-items:center; gap:8px;
   }
-  .sterling-mobile-command-row .sterling-mobile-controls button {
+  .sterling-mobile-command-row .sterling-mobile-controls > button {
     min-height:40px; min-width:40px;
   }
   .sterling-return-home { min-width:36px; min-height:36px; }
