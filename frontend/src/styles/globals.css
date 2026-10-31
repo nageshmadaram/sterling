@@ -2239,7 +2239,11 @@ body[data-mobile-style="app"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterl
   inset:auto auto calc(10px + env(safe-area-inset-bottom,0px))
     calc(10px + env(safe-area-inset-left,0px));
   border-color:var(--k-warning,#d29922);
+  flex-wrap:wrap;
+  max-width:min(430px,calc(100vw - 20px));
 }
+.sterling-backend-skew > span {flex:1 1 100%}
+.sterling-backend-skew button:first-of-type {flex:1 1 auto}
 .sterling-release-update button {
   flex:0 0 auto;min-width:32px;min-height:32px;padding:5px 8px;
   border:1px solid var(--k-border);background:var(--k-surface-2);
@@ -2252,6 +2256,10 @@ body[data-mobile-style="app"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterl
   .sterling-release-update {
     max-width:min(280px,calc(100vw - 16px));font-size:10.5px;
     padding:5px 7px;gap:5px;
+  }
+  .sterling-backend-skew {
+    max-width:min(340px,calc(100vw - 16px));
+    bottom:calc(64px + env(safe-area-inset-bottom,0px));
   }
 }
 
