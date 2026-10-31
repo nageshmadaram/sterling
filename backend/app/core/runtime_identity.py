@@ -95,9 +95,9 @@ def running_sha():
 def ui_compatibility(frontend_sha: str):
     """Is the UI's commit contained in the backend's commit?
 
-    A published UI ahead of this backend sends request shapes the backend may
-    reject (2026-10-31: every preference PATCH returned 422). ``backend_older``
-    means the backend must be updated and restarted; ``unknown`` never blocks.
+    The backend must demonstrably contain the published UI commit. An
+    unrelated history or missing Git object is not proof that either side is
+    older; the publishing gate must treat unknown compatibility as unsafe.
     """
     frontend = (frontend_sha or "").strip().lower()
     backend = running_sha()
@@ -109,14 +109,22 @@ def ui_compatibility(frontend_sha: str):
         if frontend == backend:
             _COMPAT_CACHE[key] = "ok"
         else:
-            try:
-                rc = subprocess.run(["git", "merge-base", "--is-ancestor", frontend, backend],
-                                    cwd=ROOT, capture_output=True, timeout=3, check=False).returncode
-            except (OSError, subprocess.SubprocessError):
-                rc = None
-            # 1 = not an ancestor; anything else (unknown object, no git) stays unknown.
-            status = {0: "ok", 1: "backend_older"}.get(rc, "unknown")
-            if status == "unknown":
+            def is_ancestor(older: str, newer: str) -> bool | None:
+                try:
+                    rc = subprocess.run(
+                        ["git", "merge-base", "--is-ancestor", older, newer],
+                        cwd=ROOT, capture_output=True, timeout=3, check=False,
+                    ).returncode
+                except (OSError, subprocess.SubprocessError):
+                    return None
+                return {0: True, 1: False}.get(rc)
+
+            # A return code of 1 means "not an ancestor", not "backend older".
+            # Repositories on divergent branches can yield 1 in both directions.
+            if is_ancestor(frontend, backend) is True:
+                _COMPAT_CACHE[key] = "ok"
+            elif is_ancestor(backend, frontend) is True:
+                _COMPAT_CACHE[key] = "backend_older"
+            else:
                 return result
-            _COMPAT_CACHE[key] = status
     return {**result, "status": _COMPAT_CACHE[key]}

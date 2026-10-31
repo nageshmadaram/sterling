@@ -31,7 +31,9 @@ def release_failure_reason(error):
     if isinstance(error, ReleaseStorageBlocked):
         return 'DISK_RESERVE_BELOW_2_GIB'
     if isinstance(error, BackendSkewBlocked):
-        return 'BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND'
+        return ('BACKEND_COMPATIBILITY_UNVERIFIED_CHECK_BACKEND'
+                if 'unknown' in str(error) else
+                'BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND')
     if isinstance(error, subprocess.TimeoutExpired):
         return 'PUBLISH_OPERATION_TIMEOUT'
     if isinstance(error, subprocess.CalledProcessError):
@@ -623,22 +625,27 @@ def backend_runtime_sha():
 
 
 def backend_ui_skew(ui_sha, backend_sha):
-    """'ok' if the backend contains the UI commit, 'backend_older' if not.
+    """Prove that the running backend contains the target UI commit.
 
-    The backend runs from the local working tree while the UI follows
-    origin/main. A UI ahead of the backend sends request shapes the backend
-    rejects (2026-10-31: every preference PATCH returned 422). Anything we
-    cannot prove either way is 'unknown'.
+    Divergent Git histories and missing commit objects are UNKNOWN, not proof
+    of an older backend. The existing-release publisher must retain the last
+    good UI when compatibility cannot be established.
     """
     if not (ui_sha and backend_sha):return 'unknown'
     if ui_sha==backend_sha:return 'ok'
-    try:
-        rc=subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',ui_sha,backend_sha],
-                          timeout=12,check=False,
-                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
-    except (OSError,subprocess.SubprocessError):
-        return 'unknown'
-    return {0:'ok',1:'backend_older'}.get(rc,'unknown')
+
+    def is_ancestor(older,newer):
+        try:
+            rc=subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',older,newer],
+                              timeout=12,check=False,
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
+        except (OSError,subprocess.SubprocessError):
+            return None
+        return {0:True,1:False}.get(rc)
+
+    if is_ancestor(ui_sha,backend_sha) is True:return 'ok'
+    if is_ancestor(backend_sha,ui_sha) is True:return 'backend_older'
+    return 'unknown'
 
 
 def backend_skew_allowed():
@@ -890,12 +897,14 @@ class CommittedFrontend:
             # Never delete the directory the gateway is currently serving.
             self._replace_incomplete_unpublished_release(sha)
             staged.rename(existing)
-        # Checked just before the swap, so a retry after the backend restarts
-        # promotes the already-built release at once. With no release at all,
-        # serving a skewed UI beats serving nothing; status reports the skew.
-        if (previous_sha and not backend_skew_allowed() and
-                backend_ui_skew(sha,backend_runtime_sha())=='backend_older'):
-            raise BackendSkewBlocked('Backend does not contain the UI commit')
+        # Checked just before promotion: retain the last-known-good UI unless
+        # backend compatibility is proven. The already-built release retries
+        # after restart; first installations and explicit operator overrides
+        # retain their existing behavior.
+        if previous_sha and not backend_skew_allowed():
+            compatibility=backend_ui_skew(sha,backend_runtime_sha())
+            if compatibility!='ok':
+                raise BackendSkewBlocked('backend compatibility '+compatibility)
         tmp=STATE/'published.next'
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(existing,target_is_directory=True)
