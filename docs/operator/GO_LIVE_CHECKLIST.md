@@ -1,8 +1,9 @@
 # Go-live checklist
 
 Based on the trader QA of 31 Oct 2026. **GitHub snapshot (1 Nov 2026 IST):
-PRs #370, #372, #373, #375, #376 and #377 are merged; main was
-`dc8afe1aa0868d123a1ac9527fb4471e07908caa` at verification.**
+PRs #370, #372, #373, #375, #376, #377 and #378 are merged; main was
+`8e53730b23064dcde3b26fa7f966e0e1effa81e9` at verification.**
+This is a historical GitHub source snapshot, NOT an approved release pin.
 This snapshot is not a statement about what is running. Re-check main and
 select a release SHA at execution time. PR #373 was merged despite queued
 required CI jobs; do not interpret merge status as CI, deployment, or
@@ -18,8 +19,11 @@ and record acceptance against the EXACT running release SHA.
 - [ ] **A0. Restore GitHub Actions and qualify the exact release SHA.**
       On 1 Nov 2026 the PR #373 and #377 Actions jobs were still queued
       without completed passing results; the reported GitHub account
-      billing/spending-limit problem needs an account owner to resolve
-      (Settings → Billing & plans). Once runners start, run required CI,
+      billing/spending-limit message needs an account owner to inspect job
+      annotations, payment status, spending limits, and Actions policy
+      before establishing the exact cause (Settings → Billing and licensing).
+      GitHub repository source changes cannot repair account billing.
+      Once runners actually execute steps, run required CI,
       Regression Gate, Snapback release gate, and URL parity checks against
       the **selected final release commit**, not only the older PR head.
       Record completed PASS results and any review findings. If CI is
@@ -40,10 +44,15 @@ and record acceptance against the EXACT running release SHA.
       still engaged.** Pin the approved commit SHA in `PINNED_RELEASE_SHA`
       (40 hex characters), verify `git rev-parse HEAD` equals that SHA,
       then run:
-      
+
       ```bash
+      test "$(git rev-parse --verify HEAD)" = "$PINNED_RELEASE_SHA" || exit 1
       python3 scripts/sterling_release_audit.py --expected-ref "$PINNED_RELEASE_SHA"
       ```
+
+      The pin must already be explicitly approved and must not be auto-set
+      from the moving `main` branch. This parity check runs without
+      `--doctor` and keeps the kill switch engaged.
       
       Verify `runtime_parity: PASS`, and `checkout_sha`,
       `backend_sha`, `frontend_sha` all equal that pinned SHA. Nonzero
@@ -70,12 +79,39 @@ and record acceptance against the EXACT running release SHA.
 - [ ] **B2. Freeze the release for the exact running and approved SHA,**
       not a historical tag or automatically advanced `main`. Verify the
       freeze resolves to the same backend, checkout and gateway commit
-      established in A5. Then run `scripts/sterlingctl backup` and
-      `scripts/sterlingctl restore-check`. Proof: restore-check prints
-      PASSED **for the selected SHA**; a refused restore-check or a
-      mismatched freeze is a blocker.
-- [ ] **B3. Record the failure drills** (`scripts/sterlingctl drills`): broker
-      disconnect, backend restart mid-session, storage fault.
+      established in A5. Confirm the working tree is clean, create an
+      **immutable local Git tag on that exact SHA**, and set
+      `STERLING_RELEASE_TAG` to that tag. `scripts/sterlingctl freeze`
+      refuses a missing/mismatched tag or dirty tree; it also requests a
+      **fresh broker exposure snapshot**. Independently verify a broker-flat
+      account with zero pending orders before freezing. If exposure is
+      unreadable, not flat, or inconsistent, STOP even if the freeze command
+      prints advisory/waived certification gates. A successful freeze is
+      **not** a go-live authorization. Then run, in order:
+      `scripts/sterlingctl backup`,
+      `scripts/sterlingctl restore-check`,
+      `scripts/sterlingctl verify`. Record exit codes, release tag/SHA,
+      manifest and backup identity, checksums, and evidence timestamps.
+      Only an isolated restore proof of PASSED for the selected SHA counts;
+      a refused restore, mismatched freeze, or failed verify is a blocker.
+- [ ] **B3. Execute and record the failure drills under controlled,
+      non-live conditions.** `scripts/sterlingctl drills` is a **read-only
+      report** of existing records; it does NOT execute the drills.
+      The release registry declares **12 scenarios**:
+      `power_loss`, `broker_disconnect`, `stale_feed`,
+      `submit_ack_lost`, `partial_fill`, `missing_protection`,
+      `disk_full`, `evidence_db_failure`,
+      `restart_with_open_position`,
+      `safe_mode_during_pending_entry`, `backup_corruption`,
+      and `clock_anomaly`. Use the isolated drill harness/approved
+      rehearsal environment; never inject disk faults, broker disconnects
+      or process restarts into a production session with exposure.
+      For each **actually observed** test, save a timestamped log/artifact
+      and record it via
+      `scripts/sterlingctl drills record KEY PASS OBSERVER "observed outcome" EVIDENCE_REF`.
+      A PASS requires both observation and an evidence reference; do not
+      create placeholder PASS records. Re-run `scripts/sterlingctl drills`;
+      any FAIL or UNKNOWN keeps the drill gate blocked for this SHA.
 - [ ] **B4. Run `scripts/sterlingctl doctor` and inspect each check.**
       No FAILED and no COULD NOT CHECK, apart from `execution_control_state`
       while the kill switch is intentionally engaged. Its nonzero
@@ -86,9 +122,12 @@ and record acceptance against the EXACT running release SHA.
 - [ ] **B5. Start the Snapback evidence experiment** if you want Snapback
       evidence: set `STERLING_EXPERIMENT_ID` and `STERLING_DATASET_START`, and
       freeze the Snapback settings you will trade. Until then `sterlingctl
-      status` shows `reconciliation RECOVERY_REQUIRED (config_identity,
-      dataset_start, evidence_meta)` and the evidence runner stays off. Live
-      exits are unaffected.
+      status` may show `reconciliation RECOVERY_REQUIRED (config_identity,
+      dataset_start, evidence_meta)` and the evidence runner stays off.
+      Verify the **current** status; do not assume those fields are the
+      only possible recovery causes. Do not start the experiment by
+      clearing safety flags or reusing evidence from a different SHA/config.
+      Live exits must remain unaffected.
 
 ## C. Every trading day
 
@@ -103,7 +142,11 @@ and record acceptance against the EXACT running release SHA.
       evidence A0-A6, required B checks, broker exposure review, a fresh
       Kite session, Doctor otherwise clean, and Simulation D1 completed
       for the first pilot. Record the owner, reason, timestamp, approved
-      strategy, lot limit and rollback authority. Verify `safe status`
+      strategy, lot limit and rollback authority. For a first pilot, D1
+      (a full Simulation session) must be completed **before** C3 despite
+      the checklist section order. The canonical G0–G9 release/account/
+      deployment/strategy/config authority must be independently accepted;
+      Doctor alone cannot grant new-entry permission. Verify `safe status`
       shows `KILL SWITCH released` and the banner reads LIVE. **Neither
       this action nor a LIVE banner certifies general production authority.**
       Re-engage SAFE_MODE on any failed precondition or incident.
@@ -157,6 +200,7 @@ and record acceptance against the EXACT running release SHA.
 | Cloudflare and second-device preferences | Current HTTPS endpoint + persistence round-trip; no secrets |
 | Simulation | Full-session report for trading owner, exact SHA |
 | Controlled live pilot | Separate approval, minimum lot, scoped strategy and report |
+| Canonical new-entry authority | Independent G0–G9 evidence where applicable; exact release/account/deployment/strategy/config, reviewer and expiry |
 | Final release acceptance | Named independent approver, timestamp and explicit decision |
 
 **Default decision: NO-GO.** An empty, missing, stale, inconsistent or
