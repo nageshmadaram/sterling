@@ -735,6 +735,9 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
  monkeypatch.setattr(publisher,'_dependencies',lambda:None)
  fail=[False]
  def simulated_build(command,**kwargs):
+  # The publisher verifies the target descends from the prior published release.
+  if command[:4]==['git','-C',str(stack.ROOT),'merge-base']:
+   return SimpleNamespace(returncode=0)
   assert command==['npm','run','build']
   assert kwargs['env']['STERLING_BUILD_SHA']==current[0]
   assert not (publisher.frontend/'dist/leftover.js').exists()
@@ -999,7 +1002,7 @@ def test_up_dashboard_is_prominent_and_prints_only_verified_urls(monkeypatch,cap
  state={
   'phase':'ready','release_ref':'main','release_commit':'a'*40,
   'local_url':'http://127.0.0.1:5180',
-  'dev_url':'http://127.0.0.1:5174','dev_mode':'hot_reload',
+  'dev_url':'http://127.0.0.1:5174',
   'public_ready':{'cloudflare':True,'ngrok':False},
   'urls':{'cloudflare':'https://cf.example.test',
           'ngrok':'https://OLD-UNVERIFIED.ngrok-free.app'},
@@ -1015,7 +1018,11 @@ def test_up_dashboard_is_prominent_and_prints_only_verified_urls(monkeypatch,cap
  assert 'http://127.0.0.1:5174' in out
  assert 'main · aaaaaaaaaaaa' in out
  assert '\x1b[' not in out
- assert 'uncommitted edits' in out
+ # Non-HMR development address serves the same immutable release by default.
+ assert 'same immutable release on 5174, 5180 and Cloudflare' in out
+ state['dev_mode']='hot_reload'
+ stack.print_up_dashboard(state,reused=True,gateway_ready=True)
+ assert 'uncommitted edits' in capsys.readouterr().out
 
 
 def test_up_dashboard_contains_ansi_colors_only_for_terminal(monkeypatch,capsys):
