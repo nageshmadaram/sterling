@@ -208,7 +208,7 @@ def _init_table() -> None:
         raise RuntimeError("kite account database unavailable")
     try:
         with db._conn() as c:
-            c.execute("BEGIN")
+            c.execute("BEGIN IMMEDIATE")
             try:
                 c.execute("""
                     CREATE TABLE IF NOT EXISTS kite_accounts (
