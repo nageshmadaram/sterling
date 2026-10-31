@@ -91,6 +91,22 @@ describe('signal-board horizontal scrolling', () => {
   });
 });
 
+/**
+ * jsdom 24 doesn't guarantee PointerEvent is constructible. Build a bubbling
+ * pointer event with explicit pointerType/button so React's pointer handler
+ * sees the same fields as desktop and mobile browsers.
+ */
+function dispatchPointer(target: EventTarget, type: string, pointerType: string) {
+  const event = new Event(type, { bubbles: true });
+  Object.defineProperties(event, {
+    pointerType: { value: pointerType },
+    button: { value: 0 },
+    clientX: { value: 12 },
+    clientY: { value: 12 },
+  });
+  fireEvent(target, event);
+}
+
 describe('draggable signal headers on touch devices', () => {
   it('does not intercept a finger swipe with drag listeners', () => {
     const { container, unmount } = render(
@@ -101,9 +117,29 @@ describe('draggable signal headers on touch devices', () => {
     const header = container.querySelector('[data-col-key]') as HTMLElement;
     expect(header.style.touchAction).toBe('auto');
     const listener = vi.spyOn(document, 'addEventListener');
-    fireEvent.pointerDown(header, { pointerType: 'touch', button: 0 });
+    dispatchPointer(header, 'pointerdown', 'touch');
     expect(listener.mock.calls.filter(([name]) => name === 'pointermove')).toHaveLength(0);
     listener.mockRestore();
+    unmount();
+  });
+
+  it('preserves mouse column reordering listeners and cleans up on pointer cancellation', () => {
+    const { container, unmount } = render(
+      <DraggableColHeader group="left" colKey="instrument" width={140} reorder={vi.fn()}>
+        Instrument
+      </DraggableColHeader>,
+    );
+    const header = container.querySelector('[data-col-key]') as HTMLElement;
+    const attached = vi.spyOn(document, 'addEventListener');
+    const detached = vi.spyOn(document, 'removeEventListener');
+    dispatchPointer(header, 'pointerdown', 'mouse');
+    expect(attached.mock.calls.some(([name]) => name === 'pointermove')).toBe(true);
+    expect(attached.mock.calls.some(([name]) => name === 'pointercancel')).toBe(true);
+    dispatchPointer(document, 'pointercancel', 'mouse');
+    expect(detached.mock.calls.some(([name]) => name === 'pointermove')).toBe(true);
+    expect(detached.mock.calls.some(([name]) => name === 'pointercancel')).toBe(true);
+    attached.mockRestore();
+    detached.mockRestore();
     unmount();
   });
 });
