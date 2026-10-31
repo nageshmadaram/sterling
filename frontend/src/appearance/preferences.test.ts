@@ -139,6 +139,27 @@ it('does not mark partially rejected values as saved; retries only rejected keys
  warn.mockRestore();
 });
 
+it('salvages accepted settings from an older backend that rejects the batch',async()=>{
+ get.mockResolvedValue({values:{},initialized:true});
+ await startPreferenceSync('alice');
+ patch.mockImplementation(async(_url,body)=>{
+  const keys=Object.keys(body.values);
+  if(keys.includes('kite-settings'))throw Object.assign(new Error('422 legacy key'),{status:422});
+  return {values:body.values,initialized:true};
+ });
+ localStorage.setItem('sterling_theme','dark');
+ localStorage.setItem('kite-settings','{}');
+ await flushPreferences();
+ expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark','kite-settings':'{}'}});
+ expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.alice')||'{}')).toEqual({'kite-settings':'{}'});
+ patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toBe('{}');
+});
+
 it('preserves an owner-scoped outbox across startup when an old backend rejects replay',async()=>{
  localStorage.setItem('sterling.preferences.owner.v1','alice');
  localStorage.setItem('sterling.preferences.pending.v1.alice',JSON.stringify({sterling_theme:'dark'}));
