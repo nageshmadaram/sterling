@@ -93,6 +93,10 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci --silent
+      # npm test's pretest hook builds these; invoking vitest directly skips it.
+      - name: Build media styles
+        working-directory: frontend
+        run: npm run media:styles
       - name: Run Vitest
         working-directory: frontend
         run: npx vitest run --coverage=false
