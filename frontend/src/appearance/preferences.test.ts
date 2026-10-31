@@ -115,10 +115,10 @@ it('does not overwrite newer owner-queued edits with a rejected bootstrap snapsh
  expect(localStorage.getItem('sterling_theme')).toBe('dark');
 });
 
-it('preserves fresh-owner settings when initialize-only returns 200 without storing them',async()=>{
+it('preserves fresh-owner settings when initialization claims applied but no value was saved',async()=>{
  localStorage.setItem('sterling_theme','dark');
  get.mockResolvedValue({values:{},initialized:false});
- patch.mockResolvedValueOnce({values:{},initialized:true});
+ patch.mockResolvedValueOnce({values:{},initialized:true,initialize_applied:true});
  await startPreferenceSync('new-owner');
  expect(usePreferenceSync.getState().state).toBe('error');
  expect(localStorage.getItem('sterling_theme')).toBe('dark');
@@ -128,6 +128,16 @@ it('preserves fresh-owner settings when initialize-only returns 200 without stor
  await retryPreferenceRestore();
  expect(usePreferenceSync.getState().state).toBe('saved');
  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+});
+
+it('does not overwrite settings another device initialized concurrently',async()=>{
+ localStorage.setItem('sterling_theme','dark');
+ get.mockResolvedValue({values:{},initialized:false});
+ patch.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true,initialize_applied:false});
+ await startPreferenceSync('new-owner');
+ expect(localStorage.getItem('sterling_theme')).toBe('light');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.new-owner')??'{}').toBe('{}');
+ expect(usePreferenceSync.getState().state).toBe('saved');
 });
 
 it('never reports saved when HTTP 200 omits the submitted preference',async()=>{
