@@ -501,7 +501,14 @@ button, a, input, select, textarea,
 /* A scrolling row hides its own bar: one under every row would out-shout the
  * data it belongs to. The header scrolls with them, so the columns stay lined up
  * without a visible track. */
-.sb-row-scroll, .sb-head-row, .st-row-scroll, .st-header-row { scrollbar-width: none; }
+/* Horizontal gestures stay inside their signal table instead of dragging
+ * the enclosing dashboard/dock. Never animate programmatic scrollLeft sync. */
+.sb-row-scroll, .sb-head-row, .st-row-scroll, .st-header-row {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  scroll-behavior: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .sb-row-scroll::-webkit-scrollbar,
 .sb-head-row::-webkit-scrollbar { display: none; }
 
