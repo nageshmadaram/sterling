@@ -6,6 +6,9 @@ market session, remain. Tick them in order; each says how to prove it is done.
 
 ## A. Deploy the fixes (outside market hours, broker flat)
 
+- [ ] **A0. Restore GitHub Actions.** Jobs are not starting: "recent account
+      payments have failed or your spending limit needs to be increased"
+      (Settings → Billing & plans). Then re-run CI on the PR and merge it.
 - [ ] **A1. Confirm the broker is flat.** Open the Kite app and check that
       there are no open positions and no pending orders.
 - [ ] **A2. Update the checkout that runs the backend to `main`.** Commit or
