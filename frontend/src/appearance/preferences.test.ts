@@ -103,6 +103,21 @@ it('allows legitimate board filters but excludes invalid keys that poison a data
  expect(isPreferenceKey('sterling.board.filters.v1.')).toBe(false);
 });
 
+it('preserves fresh-owner settings when initialize-only returns 200 without storing them',async()=>{
+ localStorage.setItem('sterling_theme','dark');
+ get.mockResolvedValue({values:{},initialized:false});
+ patch.mockResolvedValueOnce({values:{},initialized:true});
+ await startPreferenceSync('new-owner');
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(localStorage.getItem('sterling_theme')).toBe('dark');
+ expect(JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.new-owner')||'{}')).toMatchObject({sterling_theme:'dark'});
+ get.mockResolvedValue({values:{},initialized:true});
+ patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
+ await retryPreferenceRestore();
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ expect(localStorage.getItem('sterling_theme')).toBe('dark');
+});
+
 it('never reports saved when HTTP 200 omits the submitted preference',async()=>{
  get.mockResolvedValue({values:{},initialized:true});
  await startPreferenceSync('alice');
