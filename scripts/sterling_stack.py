@@ -31,7 +31,8 @@ def release_failure_reason(error):
     if isinstance(error, ReleaseStorageBlocked):
         return 'DISK_RESERVE_BELOW_2_GIB'
     if isinstance(error, BackendSkewBlocked):
-        return 'BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND'
+        return ('BACKEND_COMPATIBILITY_UNVERIFIED_CHECK_BACKEND' if
+                'unknown' in str(error) else 'BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND')
     if isinstance(error, subprocess.TimeoutExpired):
         return 'PUBLISH_OPERATION_TIMEOUT'
     if isinstance(error, subprocess.CalledProcessError):
@@ -632,13 +633,22 @@ def backend_ui_skew(ui_sha, backend_sha):
     """
     if not (ui_sha and backend_sha):return 'unknown'
     if ui_sha==backend_sha:return 'ok'
-    try:
-        rc=subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',ui_sha,backend_sha],
-                          timeout=12,check=False,
-                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
-    except (OSError,subprocess.SubprocessError):
-        return 'unknown'
-    return {0:'ok',1:'backend_older'}.get(rc,'unknown')
+
+    def ancestor(left, right):
+        try:
+            rc=subprocess.run(
+                ['git','-C',str(ROOT),'merge-base','--is-ancestor',left,right],
+                timeout=12,check=False,
+                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+            ).returncode
+        except (OSError,subprocess.SubprocessError):
+            return None
+        return {0:True,1:False}.get(rc)
+
+    if ancestor(ui_sha,backend_sha) is True:return 'ok'
+    if ancestor(backend_sha,ui_sha) is True:return 'backend_older'
+    # An unrelated branch or a missing commit is NOT proof of an older backend.
+    return 'unknown'
 
 
 def backend_skew_allowed():
@@ -893,9 +903,15 @@ class CommittedFrontend:
         # Checked just before the swap, so a retry after the backend restarts
         # promotes the already-built release at once. With no release at all,
         # serving a skewed UI beats serving nothing; status reports the skew.
-        if (previous_sha and not backend_skew_allowed() and
-                backend_ui_skew(sha,backend_runtime_sha())=='backend_older'):
-            raise BackendSkewBlocked('Backend does not contain the UI commit')
+        if previous_sha and not backend_skew_allowed():
+            # Do not replace a known-good UI unless the running backend is
+            # positively proven to contain the target release. An unreachable
+            # backend or unrelated source tree cannot establish compatibility.
+            compatibility=backend_ui_skew(sha,backend_runtime_sha())
+            if compatibility!='ok':
+                raise BackendSkewBlocked(
+                    'Backend compatibility is '+compatibility+'; retain the previous UI'
+                )
         tmp=STATE/'published.next'
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(existing,target_is_directory=True)
