@@ -379,8 +379,19 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
         live = [a for a in rows if not getattr(a, "is_paper", True)]
         if not live:
             return False, f"{len(rows)} account(s) configured, none of them live"
+        from datetime import datetime, timedelta, timezone
+
+        # An account row is not a session: Kite invalidates every token at its
+        # daily reset, and only a token still inside that window can trade.
         names = ", ".join(str(getattr(a, "kite_user_id", "") or a.id) for a in live)
-        return True, f"live account(s): {names}"
+        stale = [a for a in live if not a.token_is_live]
+        if stale:
+            ist = timezone(timedelta(hours=5, minutes=30))
+            last = max(int(getattr(a, "last_login_at_ms", 0) or 0) for a in stale)
+            seen = datetime.fromtimestamp(last / 1000, ist).strftime("%Y-%m-%d %H:%M IST") if last else "never"
+            who = ", ".join(str(getattr(a, "kite_user_id", "") or a.id) for a in stale)
+            return False, f"Kite session expired for {who} (last login {seen}); log in before 09:15"
+        return True, f"live account(s): {names}, token inside its validity window"
 
     def _market_freshness():
         """Ticks arriving, not merely a socket that is open.
@@ -494,6 +505,9 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
         from app.services import db
 
         db.init()
+        halts = db.halted_execution_controls()
+        if halts:
+            return False, "KILL SWITCH ENGAGED, new entries blocked: " + "; ".join(db.describe_halt(h) for h in halts)
         control = db.get_execution_control()
         recovery = str(control.get("recovery_state") or "").upper()
         if not recovery:

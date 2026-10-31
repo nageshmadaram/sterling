@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import List
 
 from app.core.logging import get_logger
@@ -1358,6 +1359,31 @@ def risk_state_ready() -> bool:
 
 def credentials_ready() -> bool:
     return _available
+
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def halted_execution_controls() -> list[dict]:
+    """Every durable HALTED row: what blocks new entries regardless of safe mode."""
+    if not _available:
+        raise ControlPlaneUnavailableError("Cannot read execution control: Database unavailable")
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT scope, uid, account_id, reason_code, reason, actor, updated_ms"
+            " FROM execution_control WHERE operator_state='HALTED' ORDER BY updated_ms"
+        ).fetchall()
+    return [dict(zip(("scope", "uid", "account_id", "reason_code", "reason", "actor", "updated_ms"), r)) for r in rows]
+
+
+def describe_halt(row: dict) -> str:
+    """One line an operator can act on: where, why, who, since when."""
+    since = ""
+    if row.get("updated_ms"):
+        since = datetime.fromtimestamp(int(row["updated_ms"]) / 1000, IST).strftime("%Y-%m-%d %H:%M IST")
+    where = "everyone" if (row.get("uid"), row.get("account_id")) == ("default", "default") else f"{row.get('uid')}/{row.get('account_id')}"
+    return (f"{row.get('reason_code') or 'halted'} for {where}: {row.get('reason') or 'no reason recorded'}"
+            f" (by {row.get('actor') or 'unknown'}{', since ' + since if since else ''})")
 
 
 def get_execution_control(
