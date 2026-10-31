@@ -30,11 +30,43 @@ it('does not ask about dev or unknown builds',()=>{
  expect(mock.get).not.toHaveBeenCalled();
 });
 
-it('rechecks backend status and safely retries unsaved settings on demand',async()=>{
- answer('backend_older');show();
+it('rechecks backend status and retries only after a confirmed upgrade',async()=>{
+ mock.get
+  .mockResolvedValueOnce({backend_sha:backend,frontend_sha:ui,status:'backend_older'})
+  .mockResolvedValueOnce({backend_sha:ui,frontend_sha:ui,status:'ok'});
+ show();
  expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Check backend compatibility and retry settings'}));
  await vi.waitFor(()=>expect(mock.get).toHaveBeenCalledTimes(2));
  await vi.waitFor(()=>expect(mock.restore).toHaveBeenCalledTimes(1));
  expect(mock.flush).toHaveBeenCalledTimes(1);
+});
+
+it.each(['backend_older','unknown'] as const)(
+ 'never retries settings when fresh backend compatibility is %s',async status=>{
+ mock.get
+  .mockResolvedValueOnce({backend_sha:backend,frontend_sha:ui,status:'backend_older'})
+  .mockResolvedValueOnce({backend_sha:backend,frontend_sha:ui,status});
+ show();
+ expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Check backend compatibility and retry settings'}));
+ await vi.waitFor(()=>expect(mock.get).toHaveBeenCalledTimes(2));
+ if(status==='backend_older'){
+  await vi.waitFor(()=>expect(screen.getByRole('button',{name:'Check backend compatibility and retry settings'})).not.toBeDisabled());
+ }else{
+  await vi.waitFor(()=>expect(screen.queryByTestId('sterling-backend-skew')).toBeNull());
+ }
+ expect(mock.restore).not.toHaveBeenCalled();
+ expect(mock.flush).not.toHaveBeenCalled();
+});
+
+it('shows a previously dismissed incompatibility again for a newly published UI',async()=>{
+ answer('backend_older');
+ const mounted=show();
+ expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Dismiss backend version notice'}));
+ expect(screen.queryByTestId('sterling-backend-skew')).toBeNull();
+ const newer='b164fcd8014a533df4b47a2edb2abae6c19dffa1';
+ mounted.rerender(<QueryClientProvider client={new QueryClient()}><BackendSkewNotice built={newer}/></QueryClientProvider>);
+ expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
 });
