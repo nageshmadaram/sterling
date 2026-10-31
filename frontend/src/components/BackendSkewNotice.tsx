@@ -14,7 +14,8 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   queryFn:()=>api.get<ReleaseCompat>('/api/v1/auth/preferences/release-compat?frontend_sha='+encodeURIComponent(built)),
   enabled,retry:false,staleTime:60_000,refetchInterval:120_000,
  });
- if(!enabled||data?.status!=='backend_older'||dismissed===data.backend_sha)return null;
+ const mismatchId=built+':'+(data?.backend_sha||'unknown');
+ if(!enabled||data?.status!=='backend_older'||dismissed===mismatchId)return null;
  const backend=(data.backend_sha||'unknown').slice(0,8);
  const checkAgain=async()=>{
   if(checking)return;
@@ -35,6 +36,6 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   <button type="button" aria-label="Check backend compatibility and retry settings" disabled={checking} onClick={()=>void checkAgain()}>
    {checking?'Checking…':'Check again'}
   </button>
-  <button type="button" aria-label="Dismiss backend version notice" onClick={()=>setDismissed(data.backend_sha||'')}>×</button>
+  <button type="button" aria-label="Dismiss backend version notice" onClick={()=>setDismissed(mismatchId)}>×</button>
  </aside>;
 }
