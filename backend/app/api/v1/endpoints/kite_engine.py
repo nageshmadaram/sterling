@@ -211,13 +211,24 @@ def _gate_autoexec(uid: str, was_on: bool, now_on: bool, force: bool) -> None:
         })
 
 
+def _gate_risk_infra(user: UserContext, was_on: bool, now_on: bool) -> None:
+    """Turning off the drawdown breaker and correlation sizing is an administrator
+    decision, like loosening the daily-loss limit. Turning it on stays open."""
+    if not (was_on and not now_on):
+        return
+    if user.role != "admin":
+        raise HTTPException(403, "Administrator privileges required to turn off portfolio "
+                                 "risk guards (wire_risk_infra)")
+    log.warning("wire_risk_infra turned OFF for %s by %s", user.user_id, user.username)
+
+
 @router.post("/config")
 async def set_config(body: EngineConfigModel,
                      force: bool = False,
                      user: UserContext = Depends(get_current_user)) -> EngineConfigModel:
-    _gate_autoexec(user.user_id,
-                   bool(state.get_config(user.user_id).auto_execute),
-                   bool(body.auto_execute), force)
+    current = state.get_config(user.user_id)
+    _gate_autoexec(user.user_id, bool(current.auto_execute), bool(body.auto_execute), force)
+    _gate_risk_infra(user, bool(current.wire_risk_infra), bool(body.wire_risk_infra))
     return state.set_config(user.user_id, body)
 
 
@@ -246,6 +257,7 @@ async def patch_config(body: dict,
     merged = EngineConfigModel(**{**current, **body})
     _gate_autoexec(user.user_id, bool(current.get("auto_execute")),
                    bool(merged.auto_execute), force)
+    _gate_risk_infra(user, bool(current.get("wire_risk_infra")), bool(merged.wire_risk_infra))
     # Re-validate through the model so field validators still run on the merged
     # result (scan_expiries_stocks is forced to monthly, target_delta is bounded).
     return state.set_config(user.user_id, merged)
@@ -261,6 +273,40 @@ async def apply_production_config(user: UserContext = Depends(get_current_user))
     """Apply the sweep-validated, fail-safe production configuration preset."""
     prod_cfg = EngineConfigModel.production()
     return state.set_config(user.user_id, prod_cfg)
+
+
+@router.get("/risk/drawdown-breaker")
+async def get_drawdown_breaker(user: UserContext = Depends(get_current_user)) -> dict:
+    """The persisted portfolio drawdown breaker: peak equity, last state, thresholds."""
+    cfg = state.get_config(user.user_id)
+    return {"enabled": bool(cfg.wire_risk_infra), **state.drawdown_status(user.user_id)}
+
+
+class DrawdownResetRequest(BaseModel):
+    equity_inr: float
+    reason: str
+
+
+@router.post("/risk/drawdown-breaker/reset")
+async def reset_drawdown_breaker(body: DrawdownResetRequest,
+                                 user: UserContext = Depends(get_current_user)) -> dict:
+    """Re-seed the breaker peak at the given equity (administrator only).
+
+    The peak is persisted, so a HALT survives restarts and only clears when equity
+    recovers. A payout or a deliberate restart of the drawdown budget needs this.
+    """
+    if user.role != "admin":
+        raise HTTPException(403, "Administrator privileges required to reset the drawdown breaker")
+    reason = (body.reason or "").strip()
+    if len(reason) < 3:
+        raise HTTPException(400, "A reason is required to reset the drawdown breaker")
+    try:
+        rec = state.reset_drawdown_breaker(user.user_id, float(body.equity_inr))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    log.warning("Drawdown breaker reset for %s by %s at ₹%.0f: %s",
+                user.user_id, user.username, body.equity_inr, reason)
+    return {"enabled": bool(state.get_config(user.user_id).wire_risk_infra), **rec}
 
 
 @router.get("/readiness")

@@ -19,6 +19,8 @@ from app.services import db
 from app.services import trade_journal_adapters as _journal
 
 log = logging.getLogger(__name__)
+#: ``log`` is rebound below to the activity log, so module diagnostics use this name.
+_logger = logging.getLogger(__name__)
 
 _ACTIVITY_MAX = 2000
 
@@ -47,7 +49,37 @@ def get_config(uid: str) -> EngineConfigModel:
             saved = db.get_config(f"kite_engine_config_{uid}")
             _config[uid] = EngineConfigModel.model_validate_json(saved) if saved else EngineConfigModel()
         except Exception:_config[uid] = EngineConfigModel()
+        _config[uid] = _migrate_risk_infra(uid, _config[uid])
     return _config[uid]
+
+#: One-time marker per user. Configs saved while ``wire_risk_infra`` still defaulted
+#: to False carried that False forward on every later save, so production ran with
+#: the drawdown breaker and correlation sizing off. The first load after this
+#: release turns it back on once; an operator who turns it off afterwards is honoured.
+_RISK_INFRA_MIGRATION_KEY = "kite_engine_risk_infra_migrated_{uid}"
+
+def _migrate_risk_infra(uid: str, cfg: EngineConfigModel) -> EngineConfigModel:
+    key = _RISK_INFRA_MIGRATION_KEY.format(uid=uid)
+    try:
+        if db.get_config(key):
+            return cfg
+    except Exception:
+        return cfg
+    if not cfg.wire_risk_infra:
+        migrated = cfg.model_copy(update={"wire_risk_infra": True})
+        try:
+            db.set_config_strict(f"kite_engine_config_{uid}", migrated.model_dump_json())
+        except Exception as exc:  # noqa: BLE001 - keep the stored value; retry next load
+            _logger.error("SuperTrend %s: could not re-enable wire_risk_infra (%s); retrying on next load", uid, exc)
+            return cfg
+        _logger.warning("SuperTrend %s: stored config had wire_risk_infra=False; re-enabled the drawdown "
+                    "breaker and correlation sizing (one-time migration)", uid)
+        cfg = migrated
+    try:
+        db.set_config(key, str(int(time.time() * 1000)))
+    except Exception:
+        pass
+    return cfg
 
 def get_effective_config(uid: str) -> EngineConfigModel:
     from app.services.shared_risk import supertrend_config
@@ -104,11 +136,53 @@ def auto_open_underlyings(uid:str)->Set[str]:return set(_load_auto_open(uid))
 def reconcile_auto_open(uid:str,broker_slots:Set[str])->Set[str]:
     reconciled=_load_auto_open(uid)&set(broker_slots);_auto_open[uid]=reconciled;_persist_auto_open(uid);return reconciled
 
+#: Durable breaker record: the equity peak and last state. The state is a function
+#: of the peak, so persisting the peak is what makes a HALT survive a restart; the
+#: state and timestamps are kept for operators.
+_BREAKER_KEY = "kite_engine_drawdown_{uid}"
+
+def _load_breaker(uid:str,portfolio_value:float)->DrawdownCircuitBreaker:
+    peak=portfolio_value
+    try:
+        raw=db.get_config(_BREAKER_KEY.format(uid=uid))
+        if raw:
+            saved=float(json.loads(raw).get("peak") or 0.0)
+            if isfinite(saved) and saved>0:peak=max(saved,portfolio_value)
+    except Exception as exc:  # noqa: BLE001
+        _logger.error("SuperTrend %s: drawdown breaker record unreadable (%s); seeding at current equity", uid, exc)
+    return DrawdownCircuitBreaker(CircuitBreakerConfig(),peak)
+
+def _persist_breaker(uid:str,brk:DrawdownCircuitBreaker,portfolio_value:float)->None:
+    payload=json.dumps({"peak":brk.peak,"state":brk.state.value,"equity":portfolio_value,
+                        "updated_ms":int(time.time()*1000)})
+    try:db.set_config_strict(_BREAKER_KEY.format(uid=uid),payload)
+    except Exception as exc:  # noqa: BLE001 - the in-memory breaker still gates this process
+        _logger.error("SuperTrend %s: drawdown breaker could not be persisted (%s); a restart would forget it", uid, exc)
+
 def drawdown_multiplier(uid:str,portfolio_value:float)->tuple:
     if portfolio_value<=0:return 1.0,"clear"
-    brk=_breakers.get(uid)
-    if brk is None:brk=DrawdownCircuitBreaker(CircuitBreakerConfig(),portfolio_value);_breakers[uid]=brk
-    st=brk.update(portfolio_value);return brk.size_multiplier(),st.value
+    brk=_breakers.get(uid);fresh=brk is None
+    if fresh:brk=_load_breaker(uid,portfolio_value);_breakers[uid]=brk
+    old_peak,old_state=brk.peak,brk.state
+    st=brk.update(portfolio_value)
+    if fresh or brk.peak!=old_peak or st!=old_state:_persist_breaker(uid,brk,portfolio_value)
+    return brk.size_multiplier(),st.value
+
+def drawdown_status(uid:str)->dict:
+    """The durable breaker record, for operators. Empty when it has never run."""
+    try:
+        raw=db.get_config(_BREAKER_KEY.format(uid=uid))
+        rec=json.loads(raw) if raw else {}
+    except Exception:rec={}
+    cfg=CircuitBreakerConfig()
+    return {**rec,"warn_dd":cfg.warn_dd,"halt_dd":cfg.halt_dd,"reset_dd":cfg.reset_dd}
+
+def reset_drawdown_breaker(uid:str,equity:float)->dict:
+    """Re-seed the peak at ``equity`` (an administrator decision, e.g. after a payout)."""
+    if not (isfinite(equity) and equity>0):raise ValueError("equity must be a positive number")
+    brk=DrawdownCircuitBreaker(CircuitBreakerConfig(),equity);brk.update(equity)
+    _breakers[uid]=brk;_persist_breaker(uid,brk,equity)
+    return drawdown_status(uid)
 
 def _ist_today_iso()->str:
     from datetime import datetime,timezone,timedelta
@@ -374,7 +448,7 @@ def load_signal_cache(uid:str):
 def reset(uid:str="")->None:
     if uid:
         _config.pop(uid,None);_activity.pop(uid,None);_status.pop(uid,None);_auto_open.pop(uid,None);_breakers.pop(uid,None);_correlation.pop(uid,None);[_correlation_last_ts.pop(k,None) for k in [k for k in _correlation_last_ts if k[0]==uid]];_daily_pnl.pop(uid,None)
-        try:db.set_config(f"kite_engine_daily_pnl_{uid}","")
+        try:db.set_config(f"kite_engine_daily_pnl_{uid}","");db.set_config(_BREAKER_KEY.format(uid=uid),"")
         except Exception:pass
     else:
         _config.clear();_activity.clear();_status.clear();_auto_open.clear();_breakers.clear();_correlation.clear();_correlation_last_ts.clear();_daily_pnl.clear()

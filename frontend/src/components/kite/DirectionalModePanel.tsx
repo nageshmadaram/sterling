@@ -136,7 +136,7 @@ const DEFAULTS = {
   futures_expiry: 'near',
   adx_min: null as number | null,
   atr_pct_min: null as number | null,
-  wire_risk_infra: false,
+  wire_risk_infra: true,
 };
 const PROFILE_LABEL: Record<ProfileId, string> = {
   otm: 'OTM', atm: 'ATM', slight_itm: 'Slight ITM', deep_itm: 'Deep ITM', futures: 'Futures',
