@@ -66,12 +66,37 @@ def test_publish_refuses_ui_newer_than_backend(monkeypatch, tmp_path):
     assert stack.release_failure_reason(blocked.value) == "BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
 
 
-@pytest.mark.parametrize("skew", ["ok", "unknown"])
-def test_publish_promotes_when_backend_contains_ui_or_cannot_tell(monkeypatch, tmp_path, skew):
+def test_publish_promotes_only_when_backend_is_proven_compatible(monkeypatch, tmp_path):
     publisher = _publisher(tmp_path, monkeypatch, previous="a" * 40)
-    monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: skew)
+    monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: "ok")
     assert publisher.publish() == ("b" * 40, True)
     assert publisher.pointer.resolve().name == "b" * 40
+
+
+@pytest.mark.parametrize("skew", ["unknown", "backend_older"])
+def test_publish_retains_current_ui_if_backend_compatibility_is_not_proven(monkeypatch, tmp_path, skew):
+    publisher = _publisher(tmp_path, monkeypatch, previous="a" * 40)
+    monkeypatch.delenv("STERLING_PUBLISH_ALLOW_BACKEND_SKEW", raising=False)
+    monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: skew)
+    with pytest.raises(stack.BackendSkewBlocked) as blocked:
+        publisher.publish()
+    assert not publisher.pointer.exists()
+    reason=stack.release_failure_reason(blocked.value)
+    assert reason == (
+        "BACKEND_COMPATIBILITY_UNVERIFIED_CHECK_BACKEND" if skew=="unknown" else
+        "BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
+    )
+
+
+def test_unrelated_release_ancestry_is_unknown(monkeypatch):
+    from types import SimpleNamespace
+    def unrelated(*args, **kwargs):
+        return SimpleNamespace(returncode=1)
+    monkeypatch.setattr(stack.subprocess, "run", unrelated)
+    assert stack.backend_ui_skew("a"*40, "b"*40) == "unknown"
+    monkeypatch.setattr(identity, "_COMPAT_CACHE", {})
+    monkeypatch.setattr(identity, "_BOOT", {"checkout_sha_at_start":"b"*40})
+    assert identity.ui_compatibility("a"*40)["status"] == "unknown"
 
 
 def test_operator_override_and_first_release_still_promote(monkeypatch, tmp_path):
