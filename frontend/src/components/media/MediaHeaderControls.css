@@ -143,3 +143,41 @@ body.sterling-media-search-open{overflow:hidden!important;}
 @media(min-width:768px) and (max-width:1023px){
   .sterling-mobile-search-overlay .sterling-media-suggestions{padding-inline:max(20px,calc((100vw - 640px)/2))!important;}
 }
+
+/* Copilot-inspired outer-shell media search and account affordances. Player
+   iframe palettes/actions are independent and are not modified here. */
+.sterling-media-quick-actions .sterling-media-expanded-search {
+  border-radius: 10px !important;
+  box-shadow: 0 2px 12px #00000015;
+}
+.sterling-media-quick-actions .sterling-media-icon-button {
+  border-radius: 9px !important;
+}
+.sterling-media-quick-actions .sterling-media-icon-button:hover {
+  background: var(--media-search-hover,#282828) !important;
+}
+.sterling-media-quick-actions .sterling-media-settings-popover,
+.sterling-media-quick-actions .sterling-media-suggestions {
+  border: 1px solid #ffffff29;
+  border-radius: 12px !important;
+  box-shadow: 0 16px 48px #0006;
+}
+.sterling-media-quick-actions .sterling-media-settings-popover button[aria-checked="true"],
+.sterling-media-quick-actions .sterling-media-settings-popover button[aria-pressed="true"],
+.sterling-media-quick-actions .sterling-media-suggestions [role="option"][aria-selected="true"] {
+  background: var(--media-search-hover,#282828) !important;
+  box-shadow: inset 3px 0 var(--media-search-focus,#8bc4ff);
+}
+.sterling-media-quick-actions :is(button,input,[role="option"]):focus-visible {
+  outline: 2px solid var(--media-search-focus,#8bc4ff);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+ .sterling-media-quick-actions .sterling-media-expanded-search {
+   max-width: calc(100vw - 16px);
+   min-width: 0;
+ }
+ .sterling-media-quick-actions .sterling-media-settings-popover {
+   max-width: calc(100vw - 16px);
+ }
+}

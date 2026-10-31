@@ -150,6 +150,7 @@ export function KiteCommandPalette({
       onClick={onClose}
     >
       <div
+        className="sterling-command-panel"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: 'min(640px, calc(100vw - 32px))',
@@ -165,6 +166,7 @@ export function KiteCommandPalette({
       >
         {/* Search Header */}
         <div
+          className="sterling-command-search"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -174,9 +176,10 @@ export function KiteCommandPalette({
             background: 'var(--k-surface-3)',
           }}
         >
-          <span style={{ fontSize: 16, color: 'var(--k-brand)' }}>🔍</span>
+          <span aria-hidden="true" className="sterling-command-search-icon" style={{ color: 'var(--k-brand)' }}><NavigationIcon id="search" size={19} /></span>
           <input
             ref={inputRef}
+            aria-label="Search commands and symbols"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -225,6 +228,7 @@ export function KiteCommandPalette({
 
         {/* Results List */}
         <div
+          className="sterling-command-results"
           style={{
             flex: 1,
             overflowY: 'auto',
@@ -232,7 +236,7 @@ export function KiteCommandPalette({
           }}
         >
           {filtered.length === 0 ? (
-            <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--k-dim)', fontSize: 12 }}>
+            <div className="sterling-command-empty" role="status" style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--k-dim)', fontSize: 12 }}>
               No matching commands or symbols found for "{query}"
             </div>
           ) : (
@@ -242,6 +246,8 @@ export function KiteCommandPalette({
                 <button
                   key={item.id}
                   type="button"
+                  className="sterling-command-option"
+                  data-active={active ? 'true' : undefined}
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => handleSelect(item)}
                   style={{
@@ -252,7 +258,7 @@ export function KiteCommandPalette({
                     gap: 12,
                     textAlign: 'left',
                     border: 0,
-                    background: active ? 'rgba(240, 100, 40, 0.12)' : 'transparent',
+                    background: active ? 'var(--st-ui-selected, var(--k-surface-2))' : 'transparent',
                     borderLeft: active ? '3px solid var(--k-brand)' : '3px solid transparent',
                     cursor: 'pointer',
                     transition: 'background 0.12s',
@@ -291,6 +297,7 @@ export function KiteCommandPalette({
 
         {/* Footer shortcuts helper */}
         <div
+          className="sterling-command-footer"
           style={{
             padding: '7px 16px',
             borderTop: '1px solid var(--k-border-2)',

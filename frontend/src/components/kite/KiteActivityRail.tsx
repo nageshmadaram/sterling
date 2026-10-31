@@ -60,8 +60,8 @@ export function KiteActivityRail({
           width: 34,
           height: 34,
           borderRadius: 8,
-          border: '1px solid rgba(240, 100, 40, 0.35)',
-          background: 'rgba(240, 100, 40, 0.12)',
+          border: '1px solid var(--k-border)',
+          background: 'var(--k-surface-2)',
           color: 'var(--k-brand)',
           fontSize: 16,
           fontWeight: 800,
@@ -70,10 +70,10 @@ export function KiteActivityRail({
           alignItems: 'center',
           justifyContent: 'center',
           marginBottom: 12,
-          boxShadow: '0 0 10px rgba(240, 100, 40, 0.2)',
+          boxShadow: 'none',
         }}
       >
-        ⯵
+        <NavigationIcon id="command" size={18} />
       </button>
 
       {/* Main Activity Rail Navigation Items */}
@@ -94,7 +94,7 @@ export function KiteActivityRail({
                 height: 38,
                 borderRadius: 8,
                 border: 0,
-                background: active ? 'rgba(240, 100, 40, 0.18)' : 'transparent',
+                background: active ? 'var(--k-surface-2)' : 'transparent',
                 color: active ? 'var(--k-brand)' : 'var(--k-ink-5, #94a3b8)',
                 fontSize: 16,
                 cursor: 'pointer',
@@ -102,7 +102,7 @@ export function KiteActivityRail({
                 alignItems: 'center',
                 justifyContent: 'center',
                 position: 'relative',
-                transition: 'all 0.15s ease-in-out',
+                transition: 'color .15s ease, background-color .15s ease',
               }}
             >
               {active && (
@@ -145,7 +145,7 @@ export function KiteActivityRail({
             justifyContent: 'center',
           }}
         >
-          🎨
+          <NavigationIcon id="settings" size={18} />
         </button>
 
         <button
@@ -167,7 +167,7 @@ export function KiteActivityRail({
             justifyContent: 'center',
           }}
         >
-          👤
+          <NavigationIcon id="account" size={18} />
         </button>
       </div>
     </aside>

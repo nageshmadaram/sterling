@@ -186,7 +186,7 @@ function IpoCalendar({ ipos, corporateActions }: { ipos: any[]; corporateActions
   const rows = [...ipos, ...corporateActions].slice(0, 9);
   return (
     <section className="kd-calendar">
-      <div className="kd-calendar-tabs"><button className="active">Upcoming IPOs</button><button disabled title="Feed unavailable">Economic Calendar</button><button disabled title="Feed unavailable">Earnings Calendar</button></div>
+      <div className="kd-calendar-tabs" role="group" aria-label="Market calendar sources"><button type="button" className="active" aria-current="page">Upcoming IPOs</button><button type="button" disabled title="Feed unavailable">Economic Calendar</button><button type="button" disabled title="Feed unavailable">Earnings Calendar</button></div>
       <div className="kd-calendar-body">
         <small>IPO / CORPORATE ACTION FEED</small>
         {rows.length ? rows.map((row, index) => (

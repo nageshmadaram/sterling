@@ -56,7 +56,7 @@ function Toast({ n }: { n: KiteNotif }) {
     return () => window.clearTimeout(t);
   }, [n.id, n.kind, dismiss]);
   return (
-    <div className="kite-notice" role={n.kind === 'error' || n.kind === 'rejected' ? 'alert' : 'status'} aria-atomic="true" style={{
+    <div className="kite-notice kite-notification-toast" data-kind={n.kind} role={n.kind === 'error' || n.kind === 'rejected' ? 'alert' : 'status'} aria-atomic="true" style={{
       display: 'flex', background: 'var(--k-bg)', borderRadius: 8, overflow: 'hidden',
       boxShadow: 'var(--shadow-lg, 0 8px 28px rgba(0,0,0,0.16))', border: '1px solid var(--k-border-3)',
       minWidth: 0, width: '100%', maxWidth: '100%', animation: 'kn-in .18s ease',
@@ -65,7 +65,7 @@ function Toast({ n }: { n: KiteNotif }) {
       <div style={{ padding: '12px 14px', flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
           <span style={{ color, fontSize: 15, fontWeight: 700 }}>{n.title}</span>
-          <button onClick={() => dismiss(n.id)} aria-label="Dismiss"
+          <button type="button" className="kite-notification-dismiss" onClick={() => dismiss(n.id)} aria-label={`Dismiss ${n.title} notification`}
             style={{ background: 'none', border: 'none', color: 'var(--k-dim)', cursor: 'pointer', fontSize: 17, lineHeight: 1, padding: 0, flexShrink: 0 }}>×</button>
         </div>
         <div style={{ fontSize: 13, color: 'var(--k-text)', marginTop: 3, lineHeight: 1.45, wordBreak: 'break-word' }}>{formatInstrumentText(n.message)}</div>
@@ -89,7 +89,7 @@ export function KiteNotifications() {
     <>
       <OrderUpdateBridge />
       {createPortal(
-        <div role="region" aria-label="Kite order notifications" tabIndex={items.length ? 0 : -1} style={{
+        <div className="kite-notification-stack" role="region" aria-label="Kite order notifications" tabIndex={items.length ? 0 : -1} style={{
           position: 'fixed', right: 'max(12px, env(safe-area-inset-right))',
           bottom: 'max(12px, env(safe-area-inset-bottom))',
           width: 'min(380px, calc(100vw - 24px))',

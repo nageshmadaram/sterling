@@ -11,5 +11,11 @@ const paths:Record<string,string>={
   connect:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
   help:'M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 18h.01 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   changelog:'M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h3 M16 15h1',
+  settings:'M4 6h16 M4 12h16 M4 18h16 M7 3v6 M17 9v6 M11 15v6',
+  account:'M19 20a7 7 0 0 0-14 0 M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10 M3 20h18',
+  command:'M4 12h16 M12 4l8 8-8 8',
+  'move-up':'M12 20V4 M5 11l7-7 7 7',
+  'move-down':'M12 4v16 M5 13l7 7 7-7',
+  search:'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16 M17 17l5 5',
 };
 export function NavigationIcon({id,size=18}:{id:string;size?:number}){return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[id]||paths.more}/></svg>;}
