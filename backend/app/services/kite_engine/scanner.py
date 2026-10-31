@@ -1119,8 +1119,10 @@ class KiteEngineScanner:
                     if log_cb:
                         log_cb(f"⚠ {item.name}: spot unavailable (candles + quote both empty) — derivatives skipped")
                     return
-                if close_feed:
-                    close_feed(item.name, spot)
+                # Correlation series take FINALIZED 1H closes only: the quote
+                # fallback above is a live LTP, not a bar close, so it is never fed.
+                if close_feed and under:
+                    close_feed(item.name, float(under[-1].close), int(under[-1].timestamp_ms))
                 option_rows = nfo_rows if item.option_exchange == "NFO" else bfo_rows
                 chain = chain_rows_for(option_rows, item.tradingsymbol, today)
                 _expiry = expiry_types_indices if (expiry_types_indices is not None and item.is_index) else expiry_types_stocks if (expiry_types_stocks is not None and not item.is_index) else expiry_types

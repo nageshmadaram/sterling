@@ -38,12 +38,16 @@ class DailyLossConfig:
     hard_halt_inr:float=-1500.0
     soft_warn_usd:Optional[float]=None
     hard_halt_usd:Optional[float]=None
+    # Opt-in: once realized + unrealized reaches ``hard_halt_inr``, the engine also
+    # requests exits for its open positions through the normal exit path. Off by
+    # default -- the halt itself only ever blocks NEW entries; exits are never blocked.
+    flatten_on_breach:bool=False
     def __post_init__(self):
         if self.soft_warn_usd is not None:self.soft_warn_inr=float(self.soft_warn_usd)
         if self.hard_halt_usd is not None:self.hard_halt_inr=float(self.hard_halt_usd)
         if self.hard_halt_inr>=0 or self.soft_warn_inr>=0 or self.soft_warn_inr<self.hard_halt_inr:raise ValueError("daily-loss thresholds must be negative with soft_warn >= hard_halt")
     def as_dict(self)->Dict[str,Any]:
-        return {"enabled":bool(self.enabled),"soft_warn_inr":float(self.soft_warn_inr),"hard_halt_inr":float(self.hard_halt_inr)}
+        return {"enabled":bool(self.enabled),"soft_warn_inr":float(self.soft_warn_inr),"hard_halt_inr":float(self.hard_halt_inr),"flatten_on_breach":bool(self.flatten_on_breach)}
 _DAILY_LOSS_CFG=DailyLossConfig()
 _DAILY_LOSS_KEY="daily_loss_cfg_"
 
@@ -87,7 +91,7 @@ def daily_loss_config(uid:str|None=None)->DailyLossConfig:
     if not raw:return _DAILY_LOSS_CFG
     try:
         d=json.loads(raw)
-        return DailyLossConfig(enabled=bool(d["enabled"]),soft_warn_inr=float(d["soft_warn_inr"]),hard_halt_inr=float(d["hard_halt_inr"]))
+        return DailyLossConfig(enabled=bool(d["enabled"]),soft_warn_inr=float(d["soft_warn_inr"]),hard_halt_inr=float(d["hard_halt_inr"]),flatten_on_breach=bool(d.get("flatten_on_breach",False)))
     except Exception as exc:                                       # noqa: BLE001
         log.warning("daily-loss config for %s is unusable, falling back to the default: %s",uid,exc)
         return _DAILY_LOSS_CFG
@@ -134,14 +138,76 @@ def _account_daily_pnl_inr(uid:str|None)->float|None:
     # read must never be interpreted as a zero loss and allow a new live order.
     return float(state.daily_realized_pnl_strict(uid))
 
-def daily_loss_state(positions=None, *, uid:str|None=None):
-    pnl=_account_daily_pnl_inr(uid) if uid else daily_realized_pnl_inr(positions or [])
+# ── Unrealized MTM of open positions ─────────────────────────────────────────
+# The daily-loss halt used to read realized P&L only, so an open book could sit
+# far beyond ``hard_halt_inr`` in mark-to-market loss and still be allowed to
+# add exposure. The broker's own position book (``get_positions_raw()["net"]``,
+# the same source the /kite/positions panel shows) is the MTM source. Reading it
+# needs the async client, so callers that hold one refresh a per-account snapshot
+# (``refresh_open_mtm``) and the synchronous safety check reads it back.
+_OPEN_MTM:Dict[str,tuple]={}
+#: A snapshot older than this is not a mark: it is treated as absent.
+OPEN_MTM_MAX_AGE_MS=5*60*1000
+
+def record_open_mtm(uid:str,mtm_inr:float,*,ts_ms:int|None=None)->None:
+    if not uid:return
+    _OPEN_MTM[uid]=(int(ts_ms if ts_ms is not None else time.time()*1000),float(mtm_inr))
+
+def open_mtm_inr(uid:str|None,*,now_ms:int|None=None)->float|None:
+    """Latest unrealized MTM (INR) of the account's open positions, or None when no
+    fresh snapshot exists."""
+    if not uid:return None
+    e=_OPEN_MTM.get(uid)
+    if not e:return None
+    now=int(now_ms if now_ms is not None else time.time()*1000)
+    if now-e[0]>OPEN_MTM_MAX_AGE_MS:return None
+    return e[1]
+
+def unrealized_from_net_positions(net)->float:
+    """Sum the unrealized MTM of OPEN rows (quantity != 0) in a Kite ``net`` book.
+
+    Kite's ``pnl``/``m2m`` include the day's realized leg, which the realized
+    accumulator already counts, so only ``unrealised`` is used; when a row lacks
+    it, it is derived from ``(last_price - average_price) * quantity * multiplier``.
+    """
+    total=0.0
+    for r in net or []:
+        try:
+            qty=int(r.get("quantity") or 0)
+            if qty==0:continue
+            u=r.get("unrealised")
+            if u is None:
+                mult=float(r.get("multiplier") or 1.0)
+                u=(float(r.get("last_price") or 0.0)-float(r.get("average_price") or 0.0))*qty*mult
+            total+=float(u)
+        except (TypeError,ValueError,AttributeError):
+            continue
+    return round(total,2)
+
+async def refresh_open_mtm(uid:str,client)->float:
+    """Read the broker book and record the account's unrealized MTM. Raises on a
+    failed read; the caller decides whether that blocks the entry."""
+    raw=await client.get_positions_raw()
+    mtm=unrealized_from_net_positions((raw or {}).get("net") or [])
+    record_open_mtm(uid,mtm)
+    return mtm
+
+def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|None=None):
+    """Today's loss level from realized P&L PLUS unrealized MTM of open positions.
+
+    ``unrealized_inr`` is the caller's fresh MTM when it has one; otherwise the
+    account's latest snapshot (``refresh_open_mtm``) is used, and with neither the
+    MTM leg is 0 and ``mtm_known`` is False.
+    """
     pnl_pos = daily_realized_pnl_inr(positions or [])
     if uid:
         pnl_acct = _account_daily_pnl_inr(uid)
-        pnl = min(pnl_acct, pnl_pos) if pnl_acct is not None else pnl_pos
+        realized = min(pnl_acct, pnl_pos) if pnl_acct is not None else pnl_pos
     else:
-        pnl = pnl_pos
+        realized = pnl_pos
+    mtm = unrealized_inr if unrealized_inr is not None else open_mtm_inr(uid)
+    mtm_known = mtm is not None
+    pnl = round(float(realized) + float(mtm or 0.0), 2)
     # The account's own thresholds when it has any, the process default otherwise.
     # Read per call rather than cached: this runs a few times a minute at most, and
     # a threshold someone has just tightened has to bind on the next order, not
@@ -151,7 +217,7 @@ def daily_loss_state(positions=None, *, uid:str|None=None):
     if cfg.enabled:
         if pnl<=cfg.hard_halt_inr:level="halt"
         elif pnl<=cfg.soft_warn_inr:level="warning"
-    return {"pnl_inr":pnl,"pnl_usd":pnl,"level":level,"enabled":cfg.enabled,"soft_warn_inr":cfg.soft_warn_inr,"hard_halt_inr":cfg.hard_halt_inr,"soft_warn_usd":cfg.soft_warn_inr,"hard_halt_usd":cfg.hard_halt_inr}
+    return {"pnl_inr":pnl,"pnl_usd":pnl,"realized_pnl_inr":round(float(realized),2),"unrealized_pnl_inr":round(float(mtm or 0.0),2),"mtm_known":mtm_known,"level":level,"enabled":cfg.enabled,"soft_warn_inr":cfg.soft_warn_inr,"hard_halt_inr":cfg.hard_halt_inr,"soft_warn_usd":cfg.soft_warn_inr,"hard_halt_usd":cfg.hard_halt_inr,"flatten_on_breach":bool(cfg.flatten_on_breach)}
 
 def make_idempotency_key(*parts):return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:32]
 def check_idempotency(key):
@@ -266,22 +332,8 @@ def assert_safe_to_trade(positions, idempotency_key=None, *, check_daily_loss=Tr
         return SafetyDecision(False, f"Safety evaluation failed closed: {exc}", "safety_unknown")
 
 
-@dataclass
-class PerSymbolCapConfig:max_per_symbol:int=3
-_PER_SYMBOL_CFG=PerSymbolCapConfig()
-def configure_per_symbol_cap(cfg):
-    global _PER_SYMBOL_CFG;_PER_SYMBOL_CFG=cfg
-def open_count_for_symbol(positions,sym):
-    n=0
-    for p in positions:
-        s=getattr(getattr(p,"status",None),"value",getattr(p,"status",None))
-        if s in ("open","partially_closed","pending") and str(getattr(p,"underlying","")).upper()==sym.upper():n+=1
-    return n
-def per_symbol_cap_breach(sym,positions):
-    n=open_count_for_symbol(positions,sym);return f"per-symbol cap reached: {n}/{_PER_SYMBOL_CFG.max_per_symbol} open on {sym.upper()}" if n>=_PER_SYMBOL_CFG.max_per_symbol else None
-
 def reset_all_for_tests():
-    _KILL_SWITCH.update({"enabled":False,"reason":"","set_ts_ms":0});_IDEMPOTENCY_CACHE.clear();_RETRY_QUEUE.clear()
+    _KILL_SWITCH.update({"enabled":False,"reason":"","set_ts_ms":0});_IDEMPOTENCY_CACHE.clear();_RETRY_QUEUE.clear();_OPEN_MTM.clear()
     global _DAILY_LOSS_CFG;_DAILY_LOSS_CFG=DailyLossConfig()
     try:
         from app.services import db

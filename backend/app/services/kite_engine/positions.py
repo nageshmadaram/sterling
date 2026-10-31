@@ -508,6 +508,32 @@ def claim_realized(uid: str, symbol: str) -> bool:
     return True
 
 
+def _default_calibration_provider():
+    from app.services.calibration import get_calibration_service
+    return get_calibration_service()
+
+
+#: Injected CalibrationService provider (tests swap it via ``set_calibration_provider``).
+_calibration_provider = _default_calibration_provider
+
+
+def set_calibration_provider(provider) -> None:
+    """Inject the CalibrationService provider; ``None`` restores the default."""
+    global _calibration_provider
+    _calibration_provider = provider or _default_calibration_provider
+
+
+def _record_calibration(p: "OpenPosition", entry: float, exit_price: float) -> None:
+    """CalibrationService.record_trade() on every close. Never affects the close."""
+    try:
+        from app.services.calibration import record_position_close
+        record_position_close(entry, exit_price, p.direction,
+                              regime=str(getattr(p, "vehicle", "") or "unknown"),
+                              service=_calibration_provider())
+    except Exception as exc:  # noqa: BLE001
+        log.warning("calibration record_trade failed for %s: %s", p.symbol, exc)
+
+
 def close(uid: str, symbol: str, reason: str = "", *, exit_price: float = 0.0) -> Optional[OpenPosition]:
     """Mark a position closed. ``exit_price`` (average premium per unit, when the broker
     reported one) lets the alert state the exit and the realized P&L; without it the
@@ -525,6 +551,7 @@ def close(uid: str, symbol: str, reason: str = "", *, exit_price: float = 0.0) -
         _journal.st_closed_fallback(uid, p, exit_price, p.exit_reason)
         from app.services.kite_engine import lifecycle_alerts as _alerts
         entry = float(p.fill_price or p.entry_premium or 0.0)
+        _record_calibration(p, entry, exit_price)
         pnl = _alerts.realized_pnl(entry, exit_price, p.qty, p.direction)
         text = str(p.exit_reason or "")
         stop_out = any(w in text.lower() for w in ("stop", "breach", "trail", "gtt"))

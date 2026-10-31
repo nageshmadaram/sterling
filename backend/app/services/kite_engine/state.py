@@ -36,6 +36,9 @@ _status: Dict[str, _Status] = {}
 _auto_open: Dict[str, Set[str]] = {}
 _breakers: Dict[str, DrawdownCircuitBreaker] = {}
 _correlation: Dict[str, CorrelationTracker] = {}
+#: (uid, asset) -> timestamp of the last 1H bar fed, so a re-scan of the same
+#: finalized bar does not append a duplicate close (a zero return) to the series.
+_correlation_last_ts: Dict[tuple, int] = {}
 _daily_pnl: Dict[str, tuple] = {}
 
 def get_config(uid: str) -> EngineConfigModel:
@@ -258,8 +261,14 @@ def daily_realized_pnl_strict(uid:str,*,day_iso:str|None=None)->float:
     paper=cur[1] if cur and cur[0]==day else 0.0
     return paper+_event_realized(uid,day)+_ledger_realized(uid,day)
 
-def feed_correlation(uid:str,asset:str,close:float)->None:
+def feed_correlation(uid:str,asset:str,close:float,*,bar_ts_ms:int|None=None)->None:
+    """Append one FINALIZED 1H close. With ``bar_ts_ms`` a bar already fed (or an
+    older one) is ignored."""
     if close<=0:return
+    if bar_ts_ms is not None:
+        k=(uid,asset);last=_correlation_last_ts.get(k)
+        if last is not None and int(bar_ts_ms)<=last:return
+        _correlation_last_ts[k]=int(bar_ts_ms)
     trk=_correlation.get(uid)
     if trk is None:trk=CorrelationTracker(assets=[]);_correlation[uid]=trk
     trk.update(asset,float(close))
@@ -364,8 +373,8 @@ def load_signal_cache(uid:str):
 
 def reset(uid:str="")->None:
     if uid:
-        _config.pop(uid,None);_activity.pop(uid,None);_status.pop(uid,None);_auto_open.pop(uid,None);_breakers.pop(uid,None);_correlation.pop(uid,None);_daily_pnl.pop(uid,None)
+        _config.pop(uid,None);_activity.pop(uid,None);_status.pop(uid,None);_auto_open.pop(uid,None);_breakers.pop(uid,None);_correlation.pop(uid,None);[_correlation_last_ts.pop(k,None) for k in [k for k in _correlation_last_ts if k[0]==uid]];_daily_pnl.pop(uid,None)
         try:db.set_config(f"kite_engine_daily_pnl_{uid}","")
         except Exception:pass
     else:
-        _config.clear();_activity.clear();_status.clear();_auto_open.clear();_breakers.clear();_correlation.clear();_daily_pnl.clear()
+        _config.clear();_activity.clear();_status.clear();_auto_open.clear();_breakers.clear();_correlation.clear();_correlation_last_ts.clear();_daily_pnl.clear()

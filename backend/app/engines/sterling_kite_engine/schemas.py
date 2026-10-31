@@ -350,6 +350,10 @@ Vehicle = Literal["otm_options", "deep_itm_options", "futures"]
 DeepItmMoneyness = Literal["ITM5", "ITM10", "ITM15", "ITM20"]
 
 
+#: Hard ceiling on per-trade risk (% of capital).
+MAX_RISK_PCT = 2.0
+
+
 class EngineConfigModel(BaseModel):
     horizon_mode: Literal['ultra_scalping', 'scalping', 'intraday', 'overnight', 'swing'] = 'swing'
     signal_timeframe_minutes: Optional[int] = None
@@ -568,14 +572,27 @@ class EngineConfigModel(BaseModel):
     # by the same rule, disables live automatic entry until it is set again.
     max_daily_loss_pct: Optional[float] = 2.0
     # ── Risk infrastructure wiring ────────────────────────────────────────────
-    # Wires the drawdown circuit breaker + correlation penalty into sizing.
-    wire_risk_infra: bool = False
+    # Wires the drawdown circuit breaker (checked FIRST on every automatic entry,
+    # fed account equity) + correlation penalty into sizing. ON by default: a live
+    # account must not run without its portfolio drawdown halt.
+    wire_risk_infra: bool = True
 
     @field_validator("risk_pct")
     @classmethod
     def _risk_pct_bounds(cls, v):
-        # Clamp to a sane 0.1%–25% band; 0/negative would size to nothing.
-        return min(25.0, max(0.1, float(v)))
+        # Clamp to 0.1%–MAX_RISK_PCT. 0/negative would size to nothing; anything
+        # above 2% of capital per trade is outside the live risk policy. This model
+        # does not distinguish paper from live, so the cap applies everywhere. It
+        # clamps rather than raises: a stored config that fails validation is
+        # replaced wholesale by defaults (state.get_config), which would silently
+        # discard every other setting.
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            raise ValueError("risk_pct must be a number (percent of capital per trade)")
+        if f != f:
+            raise ValueError("risk_pct must be a finite number")
+        return min(MAX_RISK_PCT, max(0.1, f))
 
     @field_validator("max_lots")
     @classmethod
