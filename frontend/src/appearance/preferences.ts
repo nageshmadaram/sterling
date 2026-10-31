@@ -37,23 +37,35 @@ function savedOutbox(uid:string):Values {
   isPreferenceKey(key)&&(value===null||typeof value==='string')&&fitsPreference(key,value)));
 }
 function persistOutbox(uid:string) {try{originalSet.call(localStorage,outbox(uid),JSON.stringify(pending));}catch{/* quota: pending stays in memory and keeps retrying */}}
-/** Send a batch and settle it. Keys the server acknowledged OR permanently
- * rejected (unsupported/oversized, HTTP 422) leave the outbox, so one bad
- * entry can never block later saves. Edits made in flight stay queued. */
-async function sendBatch(uid:string,batch:Values):Promise<Response|undefined>{
- let result:Response|undefined;
- try{result=await api.patch<Response>(URL,{values:batch});}
- catch(failure){if((failure as {status?:number})?.status!==422)throw failure;}
+/** A rejected write is not acknowledgement. An older backend may respond
+ * HTTP 422 to an entire batch even though the newer UI considers every key valid. */
+function rejectedPatchError(keys:string[]):Error & {status:number}{
+ return Object.assign(new Error('Backend rejected preference keys: '+keys.join(', ')),{status:422});
+}
+function serverRejected(result:Response,batch:Values):string[]{
+ return Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key));
+}
+/** Settle only accepted keys. Retain rejected and edited-in-flight keys in the
+ * owner-scoped outbox until the backend accepts them after an update. */
+async function sendBatch(uid:string,batch:Values):Promise<Response>{
+ const result=await api.patch<Response>(URL,{values:batch});
+ const rejected=serverRejected(result,batch);
  if(owner===uid){
-  for(const [key,value] of Object.entries(batch))if(pending[key]===value)delete pending[key];
+  const blocked=new Set(rejected);
+  for(const [key,value] of Object.entries(batch))
+   if(!blocked.has(key)&&pending[key]===value)delete pending[key];
   persistOutbox(uid);
  }
- const rejected=result?Object.keys(result.rejected??{}):Object.keys(batch);
- if(rejected.length)console.warn('Sterling kept these settings on this device only (not accepted by the server):',rejected);
+ if(rejected.length){
+  console.warn('Sterling backend rejected settings; retaining their pending changes:',rejected);
+  throw rejectedPatchError(rejected);
+ }
  return result;
 }
 function failureMessage(code:number|undefined):string{
- return code===413
+ return code===422
+  ? 'The backend rejected these settings (HTTP 422). Changes remain queued on this device. Update the backend and retry.'
+  : code===413
   ? 'A saved preference is too large for the database API (HTTP 413). Changes remain queued.'
   : code===507
   ? 'Sterling database storage is full (HTTP 507). Preferences remain queued; free disk space on the Sterling host before retrying.'
@@ -195,7 +207,18 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
    if(Object.keys(media).length){result=await api.patch<Response>(URL,{values:media});if(run!==generation)return;}
   }
   const queued=savedOutbox(uid);
-  if(Object.keys(queued).length){result=await api.patch<Response>(URL,{values:queued});if(run!==generation)return;originalRemove.call(localStorage,outbox(uid));}
+  if(Object.keys(queued).length){
+   result=await api.patch<Response>(URL,{values:queued});
+   if(run!==generation)return;
+   const rejected=serverRejected(result,queued);
+   if(rejected.length){
+    // Accepted values are durable; retry only entries actually rejected.
+    const outstanding=Object.fromEntries(rejected.map(key=>[key,queued[key]])) as Values;
+    originalSet.call(localStorage,outbox(uid),JSON.stringify(outstanding));
+    throw rejectedPatchError(rejected);
+   }
+   originalRemove.call(localStorage,outbox(uid));
+  }
   if(run!==generation)return;
   hydrating=true;
   try{
