@@ -6,7 +6,6 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    css: { include: [/\.css\?raw$/] },
     setupFiles: './src/test/setup.ts',
     // Vitest blanks CSS it does not process, so `*.css?raw` imports used by
     // stylesheet contract tests resolved to ''. Process only raw CSS reads.
