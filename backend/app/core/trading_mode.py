@@ -1,6 +1,8 @@
 from dataclasses import dataclass
 from enum import Enum
 
+from app.core.intraday_session import INTRADAY_FLAT_BY_HHMM
+
 
 class TrailMode(str, Enum):
     ATR = "atr"
@@ -29,9 +31,9 @@ class TradingModeConfig:
     rr_target: float
     partial_25_pct: float
     partial_50_pct: float
-    # IST equity-market session timestamp ("15:25" = 3:25pm). Used by
+    # IST equity-market session timestamp ("15:15" = 3:15pm). Used by
     # Zerodha-shaped (NSE) adapters to force-close intraday positions
-    # before market close.
+    # before the broker's own MIS square-off (see app.core.intraday_session).
     force_close_time: str | None
     max_hold_bars: int
     position_pct: float
@@ -57,7 +59,7 @@ MODES: dict[str, TradingModeConfig] = {
         stop_atr_mult=1.0, trail_mode=TrailMode.PERCENTAGE,
         trail_atr_mult=0.5, trail_pct=0.5,
         rr_target=1.0, partial_25_pct=0.05, partial_50_pct=0.10,
-        force_close_time="15:25", max_hold_bars=15,
+        force_close_time=INTRADAY_FLAT_BY_HHMM, max_hold_bars=15,
         position_pct=0.01, max_concurrent=3, poll_interval_s=5,
         hybrid_st_weight=0.5,
     ),
@@ -70,7 +72,7 @@ MODES: dict[str, TradingModeConfig] = {
         stop_atr_mult=1.5, trail_mode=TrailMode.SUPERTREND,
         trail_atr_mult=1.0, trail_pct=1.0,
         rr_target=1.5, partial_25_pct=0.08, partial_50_pct=0.15,
-        force_close_time="15:20", max_hold_bars=48,
+        force_close_time=INTRADAY_FLAT_BY_HHMM, max_hold_bars=48,
         position_pct=0.025, max_concurrent=4, poll_interval_s=30,
         hybrid_st_weight=0.5,
     ),

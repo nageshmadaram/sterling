@@ -200,15 +200,21 @@ function IpoCalendar({ ipos, corporateActions }: { ipos: any[]; corporateActions
   );
 }
 
+/** A position's P&L. `??`, not `||`: a broker P&L of exactly 0 is a value, not a reason to show M2M. */
+export function positionPnl(row: any): number {
+  const value = Number(row?.pnl ?? row?.m2m ?? row?.unrealised ?? 0);
+  return Number.isFinite(value) ? value : 0;
+}
+
 function PositionsChart({ positions }: { positions: any[] }) {
   const visible = positions.filter((row) => Number(row.quantity || row.net_quantity || 0) !== 0).slice(0, 12);
-  const max = Math.max(1, ...visible.map((row) => Math.abs(Number(row.pnl || row.m2m || row.unrealised || 0))));
+  const max = Math.max(1, ...visible.map((row) => Math.abs(positionPnl(row))));
   return (
     <section className="kd-positions-chart">
       <h3>ⓘ Positions ({visible.length})</h3>
       <div className="kd-position-bars">
         {visible.length ? visible.map((row) => {
-          const value = Number(row.pnl || row.m2m || row.unrealised || 0);
+          const value = positionPnl(row);
           const width = Math.max(3, Math.abs(value) / max * 100);
           return <div className="kd-position-row" key={symbolOf(row)}><span>{labelOf(row)} ({row.product || 'NRML'})</span><i><b className={value >= 0 ? 'positive-bg' : 'negative-bg'} style={{ width: `${width}%` }} /></i></div>;
         }) : <div className="kd-empty-mini">No open positions.</div>}

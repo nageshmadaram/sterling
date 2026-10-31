@@ -9,6 +9,7 @@ vi.mock('../PcrPane', () => ({ PcrPane: () => <div>PCR content</div> }));
 vi.mock('../OrdersPane', () => ({ OrdersPane: () => <div>Orders content</div> }));
 vi.mock('../SterlingWatchListWithHoldingsSync', () => ({ SterlingWatchListWithHoldingsSync: () => null }));
 vi.mock('../KiteNotifications', () => ({ KiteNotifications: () => null }));
+vi.mock('../NotificationCentre', () => ({ NotificationCentre: () => null, NotificationBell: () => null }));
 vi.mock('../PendingGttProtectionWatcher', () => ({ PendingGttProtectionWatcher: () => null }));
 vi.mock('../KiteSessionGuard', () => ({ KiteSessionGuard: () => null }));
 vi.mock('../KiteLoader', () => ({ KiteAuthOverlay: () => null }));

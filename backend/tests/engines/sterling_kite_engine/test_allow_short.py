@@ -120,7 +120,10 @@ def test_the_long_rows_are_byte_identical_either_way(path):
     on = [r for r in _rows(path, allow_short=True) if r.direction == "long"]
     assert len(off) == len(on) and off
     for a, b in zip(off, on):
-        assert a.model_dump() == b.model_dump()
+        # ``direction_policy`` only labels the gate itself; every trading field matches.
+        assert a.direction_policy == "long_only" and b.direction_policy is None
+        assert (a.model_dump(exclude={"direction_policy"})
+                == b.model_dump(exclude={"direction_policy"}))
 
 
 # ── The trap ─────────────────────────────────────────────────────────────────

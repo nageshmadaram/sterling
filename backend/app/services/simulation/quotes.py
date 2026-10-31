@@ -43,6 +43,34 @@ class MarketDataUnavailable(PermissionError):
     """No real price could be obtained. Fail closed: nothing is filled, nothing is invented."""
 
 
+# ── per-owner market-data health (what /sim/status shows) ─────────────────────────────────
+#: ``owner -> {"error", "error_ms", "last_good_ms"}``. A pass that cannot reach the owner's
+#: session fails closed (nothing is priced); this keeps that failure visible instead of
+#: letting it vanish inside a background loop.
+_health: Dict[str, Dict[str, Any]] = {}
+
+
+def note_unavailable(owner: str, message: str) -> None:
+    if owner:
+        _health.setdefault(owner_uid(owner), {}).update(error=str(message), error_ms=int(time.time() * 1000))
+
+
+def note_market_data(owner: str) -> None:
+    """A real price was obtained for ``owner``: any pause is over."""
+    if owner:
+        _health.setdefault(owner_uid(owner), {}).update(error="", error_ms=0, last_good_ms=int(time.time() * 1000))
+
+
+def market_data_health(owner: str) -> Dict[str, Any]:
+    state = _health.get(owner_uid(owner)) or {}
+    return {"error": str(state.get("error") or ""), "error_ms": int(state.get("error_ms") or 0),
+            "last_good_ms": int(state.get("last_good_ms") or 0)}
+
+
+def forget_health() -> None:
+    _health.clear()
+
+
 class InstrumentNotFound(KiteInputError):
     """The contract is not in the exchange's instrument master."""
 
@@ -156,11 +184,14 @@ async def resolve_real_client(provider: RealClientProvider, *, owner: str = "") 
         value = provider()
         if inspect.isawaitable(value):
             value = await value
-    except MarketDataUnavailable:
+    except MarketDataUnavailable as exc:
+        note_unavailable(owner, str(exc))
         raise
     except Exception as exc:  # noqa: BLE001 - whatever the provider says, the answer is "no data"
+        note_unavailable(owner, f"The owner's Kite session is unavailable: {exc}")
         raise MarketDataUnavailable(f"The owner's Kite session is unavailable: {exc}") from exc
     if value is None:
+        note_unavailable(owner, "The owner's Kite session is unavailable: no real client")
         raise MarketDataUnavailable("The owner's Kite session is unavailable: no real client")
     if getattr(value, "_is_simulated", False):
         raise MarketDataUnavailable("A simulated client cannot be the market-data source of a simulation")
@@ -350,6 +381,8 @@ class QuoteSource:
         for key in list(out):
             if self._stale(out[key], wall):
                 del out[key]
+        if out:
+            note_market_data(self.owner)
         missing = [k for k in wanted if k not in out]
         if missing and strict:
             raise MarketDataUnavailable(f"No real price available for {', '.join(missing)}")
@@ -363,4 +396,5 @@ class QuoteSource:
 __all__ = [
     "MarketDataUnavailable", "InstrumentNotFound", "Book", "InstrumentMeta", "QuoteSource",
     "book_from_quote", "resolve_real_client", "default_tick_reader", "split_key",
+    "market_data_health", "note_market_data", "note_unavailable", "forget_health",
 ]

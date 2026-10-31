@@ -73,7 +73,8 @@ it('shows a helpful selection prompt instead of an empty time-only table', async
   vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
   configure([]);
   const { container } = render(<PcrPane />);
-  expect(await screen.findByText('Select at least one index in Settings to view PCR readings.')).toBeVisible();
-  expect(container.querySelector('.kp-sheet-heat')).toHaveAttribute('data-columns', '0');
+  // With nothing selected, the desk-level prompt replaces every PCR table.
+  expect(await screen.findByText('Pick an index.')).toBeVisible();
+  expect(container.querySelector('.kp-sheet-heat')).toBeNull();
   expect(screen.queryByRole('table', { name: '15-minute PCR readings' })).not.toBeInTheDocument();
 });

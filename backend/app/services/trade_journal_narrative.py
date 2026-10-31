@@ -399,7 +399,7 @@ SKIP_REASONS: Dict[str, str] = {
     "zero_size": "The position size worked out to zero.",
     "disabled": "The strategy is switched off.",
     "swing_not_allowed_live": "Swing holds are not entered live: no broker stop before the first target.",
-    "intraday_entry_cutoff": "Intraday entries stop at 15:20.",
+    "intraday_entry_cutoff": "Intraday entries stop at 15:00.",
     "live_intraday_broker_protection_required": "Live intraday entries need a broker-held stop.",
     "live_execution_disabled": "Live execution is not enabled.",
     "reference_swing_protection_unavailable": "Swing holds have no broker stop, so live Gamma skips them.",

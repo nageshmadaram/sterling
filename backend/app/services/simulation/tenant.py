@@ -26,7 +26,10 @@ DEFAULT_OWNER_UID = "default"
 
 
 def configured_owner_uid() -> str:
-    """The real uid whose Simulation this process runs (``default`` unless configured)."""
+    """The real uid whose Simulation this process boots at startup (``default`` unless configured).
+
+    Any other signed-in user gets their OWN tenant (``sim:<their uid>``) on first use; a tenant is
+    always derived from the caller's own identity, never from a request body or another user."""
     value = (os.environ.get(OWNER_UID_ENV) or "").strip()
     if value and identity.is_sim_uid(value):
         raise ValueError(f"{OWNER_UID_ENV} must be a real user id, not a simulation tenant")
@@ -110,14 +113,29 @@ async def recovery_loop(owner: str, *, interval_s: float = 30.0, max_cycles: int
     cycles = 0
     while max_cycles is None or cycles < max_cycles:
         cycles += 1
-        try:
-            if _needs_recovery(owner):
-                await recover_tenant(owner)
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            log.warning("simulation recovery cycle failed: %s", exc)
+        for each in _tenant_owners(owner):
+            try:
+                if _needs_recovery(each):
+                    await recover_tenant(each)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - one tenant never stops another's recovery
+                log.warning("simulation recovery cycle failed for %s: %s", each, exc)
         await asyncio.sleep(interval_s)
+
+
+def _tenant_owners(owner: str) -> list[str]:
+    """``owner`` first, then every other user who has booted their own Simulation (has a sim account)."""
+    owners = [owner]
+    try:
+        from app.services.exchanges.kite import accounts as kite_accounts
+        from app.services.simulation.ledger import get_ledger
+
+        owners += [o for o in get_ledger().owners()
+                   if o != owner and not identity.is_sim_uid(o) and kite_accounts.sim_account_for(o) is not None]
+    except Exception as exc:  # noqa: BLE001 - the configured owner is still recovered
+        log.debug("simulation recovery: tenant list unavailable: %s", exc)
+    return owners
 
 
 # ─── risk limits scaled to virtual capital ───────────────────────────────────

@@ -3,6 +3,7 @@ import { useKiteGtts } from '../../hooks/useKite';
 import { InstrumentLabel } from './InstrumentLabel';
 import { CreateGttModal } from './CreateGttModal';
 import { GttOptionsModal } from './GttOptionsModal';
+import { KITE_WEB_URL, LIVE_ONLY_IN_KITE, useIsLiveKiteAccount } from './liveAccount';
 
 const S: Record<string, React.CSSProperties> = {
   emptyContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 100 },
@@ -31,6 +32,7 @@ export function GttPane() {
   const { data: gtts } = useKiteGtts(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [optionsGtt, setOptionsGtt] = useState<any | null>(null);
+  const isLive = useIsLiveKiteAccount();
 
   useEffect(() => {
     if (!optionsGtt || !gtts) return;
@@ -42,6 +44,7 @@ export function GttPane() {
 
   return (
     <>
+      {isLive && <div role="note" style={{ margin: '12px 16px', fontSize: 12, color: 'var(--k-dim)' }}>{LIVE_ONLY_IN_KITE} <a href={KITE_WEB_URL} target="_blank" rel="noreferrer">Open in Kite</a></div>}
       {(!gtts || gtts.length === 0) ? (
         <div style={S.emptyContainer}>
           <div style={{ marginBottom: 24 }}>
@@ -60,7 +63,7 @@ export function GttPane() {
           <div style={S.emptyTitle}>
             You have not created any triggers. <a href="#" style={{ color: 'var(--k-blue-kite-fill)', textDecoration: 'none' }}>Learn more</a> about setting automatic stoploss and target orders for your holdings.
           </div>
-          <button style={S.primaryBtn} onClick={() => setCreateOpen(true)}>Create new GTT</button>
+          {!isLive && <button style={S.primaryBtn} onClick={() => setCreateOpen(true)}>Create new GTT</button>}
         </div>
       ) : (
         <div style={{ padding: '0 16px' }}>
@@ -76,7 +79,7 @@ export function GttPane() {
                   <td style={S.td}>{g.type}</td>
                   <td style={S.td}><span style={gttStatusStyle(g.status)}>{g.status}</span></td>
                   <td style={{ ...S.td, textAlign: 'right' }}>
-                    <span style={{ cursor: 'pointer', color: 'var(--k-blue-kite-fill)', marginRight: 12 }} onClick={() => setOptionsGtt(g)}>Options</span>
+                    {!isLive && <span style={{ cursor: 'pointer', color: 'var(--k-blue-kite-fill)', marginRight: 12 }} onClick={() => setOptionsGtt(g)}>Options</span>}
                   </td>
                 </tr>
               ))}
@@ -84,8 +87,8 @@ export function GttPane() {
           </table>
         </div>
       )}
-      {createOpen && <CreateGttModal onClose={() => setCreateOpen(false)} />}
-      {optionsGtt && <GttOptionsModal gtt={optionsGtt} onClose={() => setOptionsGtt(null)} />}
+      {createOpen && !isLive && <CreateGttModal onClose={() => setCreateOpen(false)} />}
+      {optionsGtt && !isLive && <GttOptionsModal gtt={optionsGtt} onClose={() => setOptionsGtt(null)} />}
     </>
   );
 }

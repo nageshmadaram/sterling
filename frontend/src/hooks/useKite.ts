@@ -620,6 +620,12 @@ export function usePlaceKiteOrder() {
       const amo = data?.variety === 'amo' || data?.amo === true;
       const awaitingFill = data?.execution_state === 'ACKNOWLEDGED';
       const unprotected = data?.protected === false && !awaitingFill;
+      if (data?.deduplicated) {
+        // The server refused a repeat of an order it already sent; nothing new reached Zerodha.
+        notifyOrder({ kind: 'info', title: 'Duplicate order not sent',
+          message: data?.message || `Already submitted as ${data?.order_id}.`, orderId: data?.order_id });
+        return;
+      }
       notifyOrder({
         kind: unprotected ? 'info' : 'open',
         title: amo ? 'AMO acknowledged — awaiting session'

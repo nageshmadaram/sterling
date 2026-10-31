@@ -8,6 +8,7 @@ import { KiteDashboard } from './KiteDashboard';
 import { SterlingWatchListWithHoldingsSync } from './SterlingWatchListWithHoldingsSync';
 import type { InstrumentTab } from './InstrumentPane';
 import { KiteNotifications } from './KiteNotifications';
+import { NotificationCentre } from './NotificationCentre';
 import { PendingGttProtectionWatcher } from './PendingGttProtectionWatcher';
 import { KiteSessionGuard } from './KiteSessionGuard';
 import { KiteAuthOverlay } from './KiteLoader';
@@ -295,6 +296,7 @@ export function KiteTab() {
           basketCount={basketCount}
         />
         <KiteNotifications />
+        <NotificationCentre />
         <PendingGttProtectionWatcher />
         <KiteSessionGuard onOpenAccountSettings={() => openSettingsSection('account')} />
         <KiteAuthOverlay />

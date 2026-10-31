@@ -379,8 +379,19 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
         live = [a for a in rows if not getattr(a, "is_paper", True)]
         if not live:
             return False, f"{len(rows)} account(s) configured, none of them live"
+        from datetime import datetime, timedelta, timezone
+
+        # An account row is not a session: Kite invalidates every token at its
+        # daily reset, and only a token still inside that window can trade.
         names = ", ".join(str(getattr(a, "kite_user_id", "") or a.id) for a in live)
-        return True, f"live account(s): {names}"
+        stale = [a for a in live if not a.token_is_live]
+        if stale:
+            ist = timezone(timedelta(hours=5, minutes=30))
+            last = max(int(getattr(a, "last_login_at_ms", 0) or 0) for a in stale)
+            seen = datetime.fromtimestamp(last / 1000, ist).strftime("%Y-%m-%d %H:%M IST") if last else "never"
+            who = ", ".join(str(getattr(a, "kite_user_id", "") or a.id) for a in stale)
+            return False, f"Kite session expired for {who} (last login {seen}); log in before 09:15"
+        return True, f"live account(s): {names}, token inside its validity window"
 
     def _market_freshness():
         """Ticks arriving, not merely a socket that is open.
@@ -494,6 +505,9 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
         from app.services import db
 
         db.init()
+        halts = db.halted_execution_controls()
+        if halts:
+            return False, "KILL SWITCH ENGAGED, new entries blocked: " + "; ".join(db.describe_halt(h) for h in halts)
         control = db.get_execution_control()
         recovery = str(control.get("recovery_state") or "").upper()
         if not recovery:
@@ -526,6 +540,48 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
             return None, reason
         return False, reason
 
+    def _notification_channels():
+        """At least one channel must be able to reach a human with a CRITICAL alert."""
+        import time
+
+        from app.services import db
+        from app.services.notifications import notification_router as nr
+
+        db.init()
+        now_ms = int(time.time() * 1000)
+
+        def _ago(ms: int) -> str:
+            if not ms:
+                return "never delivered"
+            minutes = max(0, (now_ms - ms) // 60000)
+            if minutes < 120:
+                return f"last delivered {minutes}m ago"
+            return f"last delivered {minutes // 60}h ago"
+
+        rows = []
+        for uid in nr.known_uids():
+            for channel in nr.notification_router.channel_status(uid):
+                if channel["kind"] == "in_app":
+                    continue  # needs an open tab: never counts as reaching a human
+                rows.append((uid, channel))
+        listing = "; ".join(
+            f"{c['id']}[{uid}] {'ready' if c['available'] else c['status']}, {_ago(c['last_success_ms'])}"
+            for uid, c in rows if c["enabled"] and (c["available"] or c["kind"] == "apprise")
+        ) or "none configured"
+        capable = [c for _uid, c in rows if c["critical_capable"]]
+        verified = [c for c in capable if c["last_success_ms"]]
+        if not capable:
+            return False, (
+                "no channel can deliver a CRITICAL alert: configure Telegram, web push or "
+                "STERLING_NOTIFY_URLS (docs/operator/ALERTS.md); channels: " + listing
+            )
+        if not verified:
+            return False, (
+                f"{len(capable)} CRITICAL-capable channel(s) configured but none has delivered "
+                "yet; press 'Send test' in Settings → Alert channels; channels: " + listing
+            )
+        return True, f"{len(verified)} verified CRITICAL channel(s); channels: {listing}"
+
     add("broker_flatness", _broker_flatness)
     add("deployment_identity", _deployment_identity)
     add("broker_session", _broker_session)
@@ -539,6 +595,7 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
     add("static_egress", _static_egress)
     add("account_binding", _account_binding)
     add("release_certification", _release_certification)
+    add("notification_channels", _notification_channels)
     return tuple(checks)
 
 

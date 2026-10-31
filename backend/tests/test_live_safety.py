@@ -149,6 +149,40 @@ class TestIdempotency:
         record_idempotency("", "ORD-X")
         assert check_idempotency("") is None
 
+    def test_reserve_blocks_a_second_claim_while_in_flight(self) -> None:
+        assert live_safety.reserve_idempotency("k-r") is None
+        prior = live_safety.reserve_idempotency("k-r")
+        assert live_safety.is_in_flight(prior)
+        assert "already being submitted" in live_safety.duplicate_message("k-r", prior)
+        # The composite gate sees the in-flight claim as a duplicate too.
+        assert assert_safe_to_trade(positions=[], idempotency_key="k-r").code == "duplicate_order"
+
+    def test_release_frees_only_an_in_flight_reservation(self) -> None:
+        live_safety.reserve_idempotency("k-f")
+        live_safety.release_idempotency("k-f")
+        assert check_idempotency("k-f") is None
+        record_idempotency("k-done", "ORD-9")
+        live_safety.release_idempotency("k-done")
+        assert check_idempotency("k-done") == "ORD-9"
+
+    def test_completed_order_keeps_60s_window_with_clear_message(self, monkeypatch) -> None:
+        live_safety.reserve_idempotency("k-c")
+        record_idempotency("k-c", "ORD-42")
+        assert live_safety.reserve_idempotency("k-c") == "ORD-42"
+        msg = live_safety.duplicate_message("k-c")
+        assert "Duplicate of order ORD-42 submitted" in msg and "s ago" in msg
+        later = time.time() + 61
+        monkeypatch.setattr(live_safety.time, "time", lambda: later)
+        assert live_safety.reserve_idempotency("k-c") is None
+
+    def test_in_flight_reservation_outlives_completed_window_but_is_bounded(self, monkeypatch) -> None:
+        live_safety.reserve_idempotency("k-slow")
+        base = time.time()
+        monkeypatch.setattr(live_safety.time, "time", lambda: base + 120)
+        assert live_safety.is_in_flight(check_idempotency("k-slow"))
+        monkeypatch.setattr(live_safety.time, "time", lambda: base + 301)
+        assert check_idempotency("k-slow") is None
+
 
 # ─── 4. Retry queue ────────────────────────────────────────────────────────
 

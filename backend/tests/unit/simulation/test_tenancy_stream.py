@@ -1,4 +1,4 @@
-"""The WebSocket speaks for the virtual tenant only when asked (?view=simulation) and only for the owner."""
+"""The WebSocket speaks for a virtual tenant only when asked (?view=simulation), and only the caller's OWN one."""
 from __future__ import annotations
 
 import pytest
@@ -102,17 +102,22 @@ def test_first_frame_auth_without_the_view_stays_live(client):
         assert ws.receive_json()["user_id"] == OWNER
 
 
-def test_first_frame_auth_of_a_non_owner_is_refused_the_simulation_view(client):
+def test_first_frame_auth_of_another_user_scopes_to_their_own_sim_tenant(client):
     trader = tokens.mint_access("trader_uid", "t", "trader", 1)
     with client.websocket_connect(SIM_URL) as ws:
         ws.send_json({"action": "auth", "token": trader})
+        assert ws.receive_json() == {"type": "auth_ok", "user_id": "sim:trader_uid"}
+        ws.send_json({"action": "subscribe", "channel": f"kite_orders:{SIM_UID}"})   # the owner's tenant
         frame = ws.receive_json()
-        assert frame["type"] == "auth_error" and "owner" in frame["detail"]
+        assert frame["error"] == "unauthorized_channel" and frame["channel"] == f"kite_orders:{SIM_UID}"
 
 
-def test_a_bearer_header_token_of_a_non_owner_is_refused_the_simulation_view(client):
+def test_a_bearer_header_token_of_another_user_never_reaches_the_owners_sim_tenant(client):
     trader = tokens.mint_access("trader_uid", "t", "trader", 1)
-    with pytest.raises(WebSocketDisconnect) as err:
-        with client.websocket_connect(SIM_URL, headers={"Authorization": f"Bearer {trader}"}) as ws:
-            ws.receive_json()
-    assert err.value.code == 4403
+    with client.websocket_connect(SIM_URL, headers={"Authorization": f"Bearer {trader}"}) as ws:
+        ws.send_json({"action": "subscribe", "channel": f"kite_orders:{SIM_UID}"})
+        frame = ws.receive_json()
+        assert frame["error"] == "unauthorized_channel" and frame["channel"] == f"kite_orders:{SIM_UID}"
+        ws.send_json({"action": "subscribe", "channel": "kite_orders:sim:trader_uid"})
+        assert _round_trip(ws)["error"] == "unauthorized_channel"           # the probe, not their own channel
+        assert "kite_orders:sim:trader_uid" in stream_mod.stream_manager.active_connections

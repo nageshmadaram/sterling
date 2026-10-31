@@ -32,6 +32,8 @@ from .profile import router as profile_router
 router.include_router(profile_router)
 from .push import router as push_router
 router.include_router(push_router)
+from .notifications import router as notifications_router
+router.include_router(notifications_router)
 from .feed_test import router as feed_test_router
 router.include_router(feed_test_router)
 log = get_logger(__name__)

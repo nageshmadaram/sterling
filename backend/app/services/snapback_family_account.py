@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
@@ -52,6 +53,15 @@ def resolve_family_account():
     account = accounts.get(binding.user_id, binding.account_id)
 
     if account is None:
+        # Say which value is wrong. An account that exists under another user is a
+        # misconfigured USER_ENV, not a missing account, and the fix is one line.
+        owner = next((str(a.user_id) for a in accounts.all_accounts()
+                      if str(getattr(a, "id", "")) == binding.account_id), "")
+        if owner:
+            raise FamilyAccountBindingError(
+                f"configured family account {binding.account_id} belongs to user {owner}, "
+                f"not {binding.user_id}: set {USER_ENV}={owner} in backend/.env and restart"
+            )
         raise FamilyAccountBindingError(
             f"configured family account {binding.account_id} not found for user "
             f"{binding.user_id}"
@@ -82,6 +92,18 @@ def _mask(account_id: str) -> str:
     return f"{account_id[:5]}…{account_id[-4:]}"
 
 
+_WARN_EVERY_S = 600.0
+_last_warned: Dict[str, float] = {}
+
+
+def _warn_once(message: str) -> None:
+    """Health is probed every few seconds; one identical warning per ten minutes is enough."""
+    now = time.monotonic()
+    if now - _last_warned.get(message, -_WARN_EVERY_S) >= _WARN_EVERY_S:
+        _last_warned[message] = now
+        log.warning("Family account binding invalid: %s", message)
+
+
 def family_account_health(uid: str = "default") -> Dict[str, Any]:
     """Identity and connectedness, reported separately."""
     if not binding_configured():
@@ -94,7 +116,7 @@ def family_account_health(uid: str = "default") -> Dict[str, Any]:
     try:
         account = resolve_family_account()
     except FamilyAccountBindingError as exc:
-        log.warning("Family account binding invalid: %s", exc)
+        _warn_once(str(exc))
         return {
             "family_account_configured": True,
             "family_account_identity_ok": False,
