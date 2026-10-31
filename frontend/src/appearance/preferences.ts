@@ -43,9 +43,52 @@ function rejectedPatchError(keys:string[]):Error & {status:number}{
  return Object.assign(new Error('Backend rejected preference keys: '+keys.join(', ')),{status:422});
 }
 function serverRejected(result:Response,batch:Values):string[]{
- return Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key));
+ // Successful HTTP status alone is not evidence that a preference was stored.
+ // The preferences API returns the authoritative owner-scoped snapshot.
+ // For deletions, an absent/null server key is the expected acknowledgement.
+ const rejected=new Set(Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key)));
+ for(const [key,value] of Object.entries(batch)){
+  const saved=result.values?.[key];
+  if(value===null ? saved!=null : saved!==value)rejected.add(key);
+ }
+ return [...rejected];
 }
 type PatchAttempt={result:Response|undefined;rejected:string[]};
+/** Preserve unacknowledged bootstrap/migration changes before any hydration
+ * resets local caches. These are scoped to the authenticated owner only. */
+function preserveRejectedBootstrap(uid:string,batch:Values,keys:string[]){
+ if(!keys.length)return;
+ const values={...savedOutbox(uid)};
+ for(const key of keys)values[key]=batch[key];
+ originalSet.call(localStorage,outbox(uid),JSON.stringify(values));
+}
+/** Initial imports cannot rely on in-memory pending state: the account owner
+ * is only installed after hydration, and a rejected bootstrap must survive it. */
+async function bootstrapPatch(uid:string,batch:Values,initializeOnly=false):Promise<Response>{
+ if(initializeOnly){
+  try{
+   const result=await api.patch<Response>(URL,{values:batch,initialize_only:true});
+   // initialize_only deliberately does not overwrite existing owner settings;
+   // an already initialized database is a successful no-op, not rejection.
+   if(!result.initialized){
+    const rejected=serverRejected(result,batch);
+    if(rejected.length){preserveRejectedBootstrap(uid,batch,rejected);throw rejectedPatchError(rejected);}
+   }
+   return result;
+  }catch(error){
+   if((error as {status?:number})?.status===422)preserveRejectedBootstrap(uid,batch,Object.keys(batch));
+   throw error;
+  }
+ }
+ const attempted=await compatiblePatch(batch);
+ if(attempted.rejected.length){
+  preserveRejectedBootstrap(uid,batch,attempted.rejected);
+  throw rejectedPatchError(attempted.rejected);
+ }
+ if(!attempted.result)throw rejectedPatchError(Object.keys(batch));
+ return attempted.result;
+}
+
 /** Legacy backends reject entire PATCH batches on the first unknown key.
  * Split a *small* failed batch so supported keys (including media/delists)
  * can still persist. Never repeat unlimited requests for a huge batch. */
@@ -164,7 +207,7 @@ export async function retryPreferenceRestore() {
    // Do not discard it if the database is empty after a server restart.
    const initial=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>
     value===null||(typeof value==='string'&&new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000))));
-   result=await api.patch<Response>(URL,{values:initial,initialize_only:true});
+   result=await bootstrapPatch(uid,initial,true);
    if(run!==generation||owner!==uid)return;
   }
   // Capture only the current owner's outbox. A save succeeds only with an
@@ -217,12 +260,12 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
  try{
   result=await (load?load():api.get<Response>(URL));if(run!==generation)return;
   const migratable=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>fitsPreference(key,value)));
-  if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await api.patch<Response>(URL,{values:initial,initialize_only:true});}
+  if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await bootstrapPatch(uid,initial,true);}
   if(run!==generation)return;
   if(!prior||prior===uid){
    const media=Object.fromEntries(Object.entries(migratable).filter(([key])=>MEDIA_PREFERENCE_KEYS.has(key)&&!(key in result!.values)));
    // Legacy unowned TV v13 keys remain excluded by the key allowlist.
-   if(Object.keys(media).length){result=await api.patch<Response>(URL,{values:media});if(run!==generation)return;}
+   if(Object.keys(media).length){result=await bootstrapPatch(uid,media);if(run!==generation)return;}
   }
   const queued=savedOutbox(uid);
   if(Object.keys(queued).length){
