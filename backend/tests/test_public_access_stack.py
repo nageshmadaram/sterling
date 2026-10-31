@@ -729,6 +729,9 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
  monkeypatch.setattr(publisher,'_dependencies',lambda:None)
  fail=[False]
  def simulated_build(command,**kwargs):
+  # Promotion first proves the new commit descends from the published one.
+  if command[:4]==['git','-C',str(stack.ROOT),'merge-base']:
+   return SimpleNamespace(returncode=0)
   assert command==['npm','run','build']
   assert kwargs['env']['STERLING_BUILD_SHA']==current[0]
   assert not (publisher.frontend/'dist/leftover.js').exists()
@@ -736,6 +739,9 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
    raise subprocess.CalledProcessError(1,command)
   (publisher.frontend/'dist').mkdir(exist_ok=True)
   (publisher.frontend/'dist/index.html').write_text(f'BUILD {current[0]}')
+  # Vite emits SHA-stamped metadata; promotion rejects a build without it.
+  (publisher.frontend/'dist/sterling-build.json').write_text(json.dumps({'sha':current[0]}))
+  (publisher.frontend/'dist/sterling-changelog.json').write_text(json.dumps({'buildSha':current[0],'entries':[]}))
   (publisher.frontend/'dist/assets').mkdir(exist_ok=True)
   (publisher.frontend/'dist/assets'/f'{current[0]}.js').write_text(f'ASSET {current[0]}')
   return SimpleNamespace(returncode=0)
@@ -881,7 +887,7 @@ def test_release_update_worker_fails_closed_and_retains_prior_release(monkeypatc
   raise subprocess.CalledProcessError(2,['npm','run','build'])
  monkeypatch.setattr(manager.publisher,'publish',fail_compile)
  manager.refresh_committed_release(False)
- assert manager.release_results.get_nowait()==('failed','CalledProcessError',False)
+ assert manager.release_results.get_nowait()==('failed','FRONTEND_BUILD_FAILED_CHECK_RELEASE_BUILD_LOG',False)
 
 
 def test_public_source_defaults_to_local_main_and_rejects_invalid_ref(monkeypatch,tmp_path):
@@ -1003,12 +1009,16 @@ def test_up_dashboard_is_prominent_and_prints_only_verified_urls(monkeypatch,cap
  assert 'http://127.0.0.1:5174' in out
  assert 'main · aaaaaaaaaaaa' in out
  assert '\x1b[' not in out
- assert 'uncommitted edits' in out
+ # DEV serves the published build unless hot reload is opted in.
+ assert 'same immutable release on 5174, 5180 and Cloudflare' in out
+ state['dev_mode']='hot_reload'
+ stack.print_up_dashboard(state,reused=True,gateway_ready=True)
+ assert 'uncommitted edits' in capsys.readouterr().out
 
 
 def test_up_dashboard_contains_ansi_colors_only_for_terminal(monkeypatch,capsys):
  monkeypatch.setattr(stack,'_terminal_color_enabled',lambda:True)
- state={'phase':'ready','public_ready':{'cloudflare':True,'ngrok':True},
+ state={'phase':'ready','dev_mode':'hot_reload','public_ready':{'cloudflare':True,'ngrok':True},
         'urls':{'cloudflare':'https://cf.example.test',
                 'ngrok':'https://ngrok.example.test'}}
  stack.print_up_dashboard(state,reused=True,gateway_ready=True)
@@ -1617,7 +1627,7 @@ def test_remote_main_fetch_refuses_low_disk_and_retains_release(monkeypatch,tmp_
  monkeypatch.setattr(stack.subprocess,'run',forbid)
  monkeypatch.setattr(manager.publisher,'publish',forbid)
  manager.refresh_committed_release(True)
- assert manager.release_results.get_nowait()==('failed','ReleaseStorageBlocked',False)
+ assert manager.release_results.get_nowait()==('failed','DISK_RESERVE_BELOW_2_GIB',False)
  assert manager.backend_owned is False
  assert manager.children=={}
 

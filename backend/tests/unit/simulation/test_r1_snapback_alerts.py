@@ -22,6 +22,10 @@ _ = live_env   # registers the shared ``env`` fixture
 def _clean_tenants(tmp_path, monkeypatch):
     # Keep the patched temporary database alive until tenant teardown is done.
     wipe_tenants()           # the virtual-position test leaves journal rows for the sim tenant in the shared db
+    # Entry admission checks the owner's Kite grant; grant it here rather than
+    # rely on another test file having left one in the shared database.
+    from app.services.auth import account_policy
+    monkeypatch.setattr(account_policy, "require_feature", lambda user_id, feature: None)
     yield
     wipe_tenants()
 

@@ -621,13 +621,13 @@ _TOKENS = (
     ("border-strong-2", "#dcdcdc", "#323947"),
     ("text",          "#444444", "#e6e8ee"),
     ("ink-1",         "#333333", "#f4f6fa"),
-    ("ink-5",         "#777777", "#aeb6c3"),
-    ("ink-6",         "#888888", "#a8b0be"),
+    ("ink-5",         "#646464", "#aeb6c3"),
+    ("ink-6",         "#656565", "#a8b0be"),
     ("brand",         "#f06428", "#ff7a45"),
     ("on-accent",     "#ffffff", "#0f1115"),
     ("tint-green",     "#e8f5e9", "#15291b"),
     ("tint-red",       "#ffebee", "#2c1719"),
-    ("green",          "#4caf50", "#4ec96a"),
+    ("green",          "#277d38", "#4ec96a"),
     ("red-strong",     "#e53935", "#f0605c"),
 )
 
