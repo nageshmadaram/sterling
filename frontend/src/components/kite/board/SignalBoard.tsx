@@ -380,19 +380,6 @@ const SAFETY_FLAGS: ReadonlySet<string> = new Set(['NO STOP', 'STOP ≥ ENTRY', 
 /** Trading modes belong to SuperTrend and Snapback only; other strategies run their original settings. */
 const MODE_ENGINES: ReadonlySet<string> = new Set(['supertrend', 'snapback']);
 
-/** Short lane-label suffix for a lane that only ever buys calls. */
-export const LONG_ONLY_LABEL = 'long-only (CE)';
-
-/** Tooltip of the lane (mode) pill: what the mode is, and which way it may trade. */
-export function modePillTitle(signal: Pick<BoardSignal, 'viewOnly' | 'directionPolicy'>): string {
-  const base = signal.viewOnly
-    ? 'Signal from a mode this strategy is not set to trade. Switch the strategy to this mode in Settings to trade it.'
-    : 'Trading mode';
-  return signal.directionPolicy === 'long_only'
-    ? `${base}\nDirection: ${LONG_ONLY_LABEL}. This lane never shorts: it buys calls on bullish setups only, so bearish setups produce no row.`
-    : base;
-}
-
 function cellContent(
   signal: BoardSignal,
   id: ColumnId,
@@ -492,7 +479,7 @@ function cellContent(
             {!detailsOnly && <Pill tone={dirTone} title={`${signal.direction} ${contractLabel(signal) ?? 'position'}`}>
               {[contractLabel(signal), signal.direction.toUpperCase()].filter(Boolean).join(' · ')}
             </Pill>}
-            {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={modePillTitle(signal)}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}{signal.directionPolicy === 'long_only' ? ` · ${LONG_ONLY_LABEL}` : ""}</Pill>}
+            {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={signal.viewOnly ? "Signal from a mode this strategy is not set to trade. Switch the strategy to this mode in Settings to trade it." : "Trading mode"}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}</Pill>}
             
             {!detailsOnly && signal.origin && (
               <Tip text={`${signal.origin.label} — ${signal.origin.hint}`}>
@@ -770,13 +757,6 @@ export function visibleColumns(signals: readonly BoardSignal[], requested: reado
  * does have goes on two sides: what it is on the left, what you should know
  * about it on the right.
  */
-/** True when a row click landed on a control nested inside the row. */
-function isNestedControlClick(e: React.MouseEvent<HTMLElement>): boolean {
-  if (e.target === e.currentTarget) return false;
-  const hit = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
-  return hit != null && hit !== e.currentTarget && e.currentTarget.contains(hit);
-}
-
 function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs }: {
   signal: BoardSignal;
   legCount: number;
@@ -798,9 +778,9 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
       onClick={(e) => {
         // A click on a nested trade, chart or detail control must not expand
         // its parent row. Preserve row click/keyboard toggling elsewhere.
-        // The row is itself role="button", so `closest` must stop below it or
-        // every click on row text is swallowed and the row never expands.
-        if (isNestedControlClick(e)) return;
+        // The row itself is role="button", so only a control strictly inside it counts.
+        const control = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
+        if (control && control !== e.currentTarget) return;
         onToggle();
       }}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
@@ -855,7 +835,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
           )}
         </span>
 
-        {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={modePillTitle(signal)}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}{signal.directionPolicy === 'long_only' ? ` · ${LONG_ONLY_LABEL}` : ""}</Pill>}
+        {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={signal.viewOnly ? "Signal from a mode this strategy is not set to trade. Switch the strategy to this mode in Settings to trade it." : "Trading mode"}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}</Pill>}
         {/* Right-aligned and tabular so the decimal points line up down the
             column, the same rule the leg cells follow. */}
         <span className="sb-parent-price" style={{
@@ -1028,9 +1008,9 @@ function Row({
         onClick={(e) => {
         // A click on a nested trade, chart or detail control must not expand
         // its parent row. Preserve row click/keyboard toggling elsewhere.
-        // The row is itself role="button", so `closest` must stop below it or
-        // every click on row text is swallowed and the row never expands.
-        if (isNestedControlClick(e)) return;
+        // The row itself is role="button", so only a control strictly inside it counts.
+        const control = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
+        if (control && control !== e.currentTarget) return;
         onToggle();
       }}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}

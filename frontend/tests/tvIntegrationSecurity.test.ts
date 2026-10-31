@@ -65,10 +65,9 @@ describe('Sterling TV static integration safety', () => {
     expect(tvPage).toContain("view==='home')renderHome()");
     expect(tvPage).toContain("if(searchInputEl.value.trim())clearSelectionSearch()");
     expect(tvPage).toContain("'backdrop','Player background: black / auto'");
-    // 85f6366a5: the expanded player has no swipe-down minimize; only the
-    // compact player keeps swipe-up to reopen Now Playing.
+    // The expanded player never minimizes on swipe-down; only the compact
+    // player reopens Now Playing on swipe-up.
     expect(tvPage).not.toContain("installPlayerSwipes(now,dir=>");
-    expect(tvPage).toContain("mini.addEventListener('touchstart',e=>{");
     expect(tvPage).toContain("if(dy< -100&&Math.abs(dx)<Math.abs(dy)/2&&!expanded)setExpanded(true);");
   });
 

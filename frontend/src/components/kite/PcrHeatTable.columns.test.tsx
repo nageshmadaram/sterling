@@ -72,10 +72,9 @@ it('shows a helpful selection prompt instead of an empty time-only table', async
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-30T16:00:00+05:30'));
   configure([]);
-  render(<PcrPane />);
-  // #349 made the empty selection an explicit desk-level prompt; no time grid
-  // (and so no time-only table) is mounted until an index is chosen.
+  const { container } = render(<PcrPane />);
+  // With nothing selected, the desk-level prompt replaces every PCR table.
   expect(await screen.findByText('Pick an index.')).toBeVisible();
-  expect(screen.queryByRole('region', { name: 'PCR time grid' })).not.toBeInTheDocument();
+  expect(container.querySelector('.kp-sheet-heat')).toBeNull();
   expect(screen.queryByRole('table', { name: '15-minute PCR readings' })).not.toBeInTheDocument();
 });

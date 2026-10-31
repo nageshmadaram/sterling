@@ -53,7 +53,7 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   });
   render(<PcrPane />);
   const table = await screen.findByRole('table', { name: '15-minute PCR readings' });
-  expect(within(table).getAllByRole('columnheader').map(node => node.textContent)).toEqual(['Time', ...['NIFTY', 'SENSEX'].map(id => PCR_INDICES.find(u => u.id === id)!.label)]);
+  expect(within(table).getAllByRole('columnheader').map(node => node.textContent)).toEqual(['Time', 'Nifty', 'Sensex']);
   const rows = [...table.querySelectorAll('tbody tr')];
   const first = rows.find(row => row.querySelector('th')?.textContent === '09:15');
   const second = rows.find(row => row.querySelector('th')?.textContent === '09:30');
@@ -155,7 +155,7 @@ it('renders compact five-row Flow Tape viewport, keeps older rows scrollable and
   expect(rows[rows.length - 1]).toHaveTextContent('09:15');
   expect(screen.getByText(/Showing 5 of 7 rows/)).toBeInTheDocument();
   expect(viewport.querySelectorAll('.kp-tape-reason summary').length).toBeGreaterThan(0);
-  expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).toHaveTextContent(PCR_INDICES.find(u => u.id === 'NIFTY')!.short);
+  expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).toHaveTextContent(/nifty/i);
   expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).not.toHaveTextContent('Buy CE');
   fireEvent.click(screen.getByRole('button', { name: 'Newest first ↓' }));
   const reversed = viewport.querySelectorAll('tbody tr');

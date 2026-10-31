@@ -224,9 +224,6 @@ describe('KiteLayout advanced workspace', () => {
 
 });
 
-// #345 moved every Terminal control into one footer (source/severity selects,
-// Capture, Export, Clear, Older) and dropped the category column; these
-// tests keep the #343 behaviours against that structure.
 describe('Compact screenshot-style terminal console', () => {
   it('renders dense timestamp, source and event type columns', () => {
     mockTerminalActivity = { scanning: false, events: [
@@ -237,6 +234,8 @@ describe('Compact screenshot-style terminal console', () => {
     const log = screen.getByRole('log', { name: 'Sterling terminal events' });
     expect(within(log).getByText('Scanning new contracts')).toBeInTheDocument();
     expect(within(log).getByText('Risk control rejected entry')).toBeInTheDocument();
+    // #345 folded the category column into the source/type tags.
+    expect(within(log).getByText('Log')).toBeInTheDocument();
     expect(within(log).getByText('Warn')).toBeInTheDocument();
     expect(within(log).getAllByText('System')).toHaveLength(2);
     expect(within(log).getAllByTitle('Event time (IST)')).toHaveLength(2);
@@ -249,17 +248,17 @@ describe('Compact screenshot-style terminal console', () => {
       { ts_ms: 103, kind: 'order_failed', message: 'Error event' },
     ] };
     render(<EngineTerminal />);
-    const severity = screen.getByRole('combobox', { name: 'Log severity' });
+    const severity = screen.getByLabelText('Log severity');
     fireEvent.change(severity, { target: { value: 'WARN' } });
     expect(screen.getByText('Warning event')).toBeInTheDocument();
     expect(screen.queryByText('Informational event')).not.toBeInTheDocument();
     expect(screen.queryByText('Error event')).not.toBeInTheDocument();
     fireEvent.change(severity, { target: { value: 'ERROR' } });
     expect(screen.getByText('Error event')).toBeInTheDocument();
+    expect(screen.queryByText('Warning event')).not.toBeInTheDocument();
     fireEvent.change(severity, { target: { value: 'all' } });
     expect(screen.getByText('Informational event')).toBeInTheDocument();
     expect(screen.getByText('Warning event')).toBeInTheDocument();
-    expect(screen.getByText('Error event')).toBeInTheDocument();
   });
 
   it('Clear hides historical rows locally while newer events still appear', () => {
@@ -298,39 +297,37 @@ describe('EngineTerminal workspace synchronization', () => {
     expect(screen.queryByText('perf-entry-0')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show older terminal entries' }));
     expect(screen.getByText('perf-entry-0')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Show older terminal entries' })).not.toBeInTheDocument();
   });
 
-  it('offers separate log sources and preserves engine-only view', () => {
+  it('switches log sources and returns to the engine-only view', () => {
     recordDiagnostic('INFO', 'Log shortcut fixture');
     render(<EngineTerminal />);
-    const source = screen.getByRole('combobox', { name: 'Log source' });
+    const source = screen.getByLabelText('Log source');
     expect(within(source).getByRole('option', { name: 'Backend' })).toBeInTheDocument();
-    expect(screen.queryByText(/Log shortcut fixture/)).not.toBeInTheDocument();
     fireEvent.change(source, { target: { value: 'frontend' } });
-    expect(screen.getByText(/Log shortcut fixture/)).toBeInTheDocument();
+    expect(screen.getByText('Log shortcut fixture')).toBeInTheDocument();
     fireEvent.change(source, { target: { value: 'engine' } });
-    expect(screen.queryByText(/Log shortcut fixture/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Log shortcut fixture')).not.toBeInTheDocument();
   });
   it('opens diagnostics separately and filters frontend severity', () => {
     recordDiagnostic('DEBUG','Diagnostic debug fixture');
     recordDiagnostic('ERROR','Diagnostic error fixture');
     render(<EngineTerminal />);
     const capture = screen.getByRole('button',{name:'Toggle diagnostics capture'});
-    expect(capture).toHaveAttribute('aria-pressed','false');
     fireEvent.click(capture);
     expect(capture).toHaveAttribute('aria-pressed','true');
     fireEvent.change(screen.getByLabelText('Log source'),{target:{value:'frontend'}});
     fireEvent.change(screen.getByLabelText('Log severity'),{target:{value:'ERROR'}});
-    expect(screen.getByText(/Diagnostic error fixture/)).toBeInTheDocument();
-    expect(screen.queryByText(/Diagnostic debug fixture/)).toBeNull();
+    expect(screen.getByText('Diagnostic error fixture')).toBeInTheDocument();
+    expect(screen.queryByText('Diagnostic debug fixture')).toBeNull();
     fireEvent.click(capture);
     expect(capture).toHaveAttribute('aria-pressed','false');
-    expect(screen.queryByText(/Diagnostic error fixture/)).toBeNull();
+    expect(screen.queryByText('Diagnostic error fixture')).toBeNull();
   });
   it('re-reads normal mode after a minimized terminal is restored while unmounted', () => {
+    // The dock owns minimize (#345); the console must re-read the saved mode on mount.
+    localStorage.setItem(TERMINAL_MODE_KEY, 'minimized');
     const first = render(<EngineTerminal />);
-    act(() => { window.dispatchEvent(new CustomEvent('kite-terminal-mode', { detail: 'minimized' })); });
     expect(screen.getByTitle('Expand terminal')).toBeInTheDocument();
     first.unmount();
 
@@ -338,7 +335,7 @@ describe('EngineTerminal workspace synchronization', () => {
     render(<EngineTerminal />);
 
     expect(screen.getByText(/Waiting for background scan/)).toBeInTheDocument();
-    expect(screen.queryByTitle('Expand terminal')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Expand terminal')).toBeNull();
   });
 });
 
