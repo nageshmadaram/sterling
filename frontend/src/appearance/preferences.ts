@@ -11,7 +11,7 @@ import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from './store';
 import { useReplayStore, loadPrefs, initialDraft } from '../hooks/useReplayStore';
 import { DEFAULT_DENSITY, DENSITY_ORDER } from '../utils/viewportScale';
 type Values = Record<string, string | null>;
-type Response = { values: Values; initialized: boolean; rejected?: Record<string,string> };
+type Response = { values: Values; initialized: boolean; rejected?: Record<string,string>; initialize_applied?: boolean | null };
 const URL = '/api/v1/auth/preferences';
 const OWNER = 'sterling.preferences.owner.v1';
 let owner = '';
@@ -24,6 +24,9 @@ let generation = 0;
 let hydrating = false;
 let needsRestore = false;
 let restoring = false;
+// Old backends repeatedly reject the same 422 batch. Avoid 5-second retry storms;
+// explicit retries and newly edited settings still attempt immediately.
+let backgroundRetryAfter = 0;
 const originalSet = Storage.prototype.setItem;
 const originalRemove = Storage.prototype.removeItem;
 export const usePreferenceSync = create<{ state: 'loading'|'saved'|'pending'|'error'; error: string }> (()=>({state:'loading',error:''}));
@@ -43,9 +46,59 @@ function rejectedPatchError(keys:string[]):Error & {status:number}{
  return Object.assign(new Error('Backend rejected preference keys: '+keys.join(', ')),{status:422});
 }
 function serverRejected(result:Response,batch:Values):string[]{
- return Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key));
+ // Successful HTTP status alone is not evidence that a preference was stored.
+ // The preferences API returns the authoritative owner-scoped snapshot.
+ // For deletions, an absent/null server key is the expected acknowledgement.
+ const rejected=new Set(Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key)));
+ for(const [key,value] of Object.entries(batch)){
+  const saved=result.values?.[key];
+  if(value===null ? saved!=null : saved!==value)rejected.add(key);
+ }
+ return [...rejected];
 }
 type PatchAttempt={result:Response|undefined;rejected:string[]};
+/** Preserve unacknowledged bootstrap/migration changes before any hydration
+ * resets local caches. These are scoped to the authenticated owner only. */
+function preserveRejectedBootstrap(uid:string,batch:Values,keys:string[]){
+ if(!keys.length)return;
+ const values={...savedOutbox(uid)};
+ // An edit already queued for this owner is newer than the bootstrap snapshot.
+ // A late failed initialization must never roll that newer edit backwards.
+ for(const key of keys)if(!Object.prototype.hasOwnProperty.call(values,key))values[key]=batch[key];
+ originalSet.call(localStorage,outbox(uid),JSON.stringify(values));
+}
+/** Initial imports cannot rely on in-memory pending state: the account owner
+ * is only installed after hydration, and a rejected bootstrap must survive it. */
+async function bootstrapPatch(uid:string,batch:Values,initializeOnly=false):Promise<Response>{
+ if(initializeOnly){
+  try{
+   const result=await api.patch<Response>(URL,{values:batch,initialize_only:true});
+   // When the backend reports a deliberate initialize_only no-op, use its
+   // authoritative snapshot; never force this device's stale defaults over
+   // another device's already-initialized preferences.
+   const explicit=Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key));
+   const applied=result.initialize_applied;
+   const rejected=applied===false ? explicit
+    : applied===true || !result.initialized
+    ? serverRejected(result,batch) : explicit;
+   // Legacy backends have no applied/no-op flag. Treat an initialized
+   // snapshot as authoritative rather than risking a stale overwrite.
+   if(rejected.length){preserveRejectedBootstrap(uid,batch,rejected);throw rejectedPatchError(rejected);}
+   return result;
+  }catch(error){
+   if((error as {status?:number})?.status===422)preserveRejectedBootstrap(uid,batch,Object.keys(batch));
+   throw error;
+  }
+ }
+ const attempted=await compatiblePatch(batch);
+ if(attempted.rejected.length){
+  preserveRejectedBootstrap(uid,batch,attempted.rejected);
+  throw rejectedPatchError(attempted.rejected);
+ }
+ if(!attempted.result)throw rejectedPatchError(Object.keys(batch));
+ return attempted.result;
+}
+
 /** Legacy backends reject entire PATCH batches on the first unknown key.
  * Split a *small* failed batch so supported keys (including media/delists)
  * can still persist. Never repeat unlimited requests for a huge batch. */
@@ -95,7 +148,7 @@ function failureMessage(code:number|undefined):string{
 }
 function startRetryTimer() {
  clearInterval(retry);
- retry=setInterval(()=>{if(needsRestore)void retryPreferenceRestore();else void flushPreferences();},5000);
+ retry=setInterval(()=>{if(Date.now()<backgroundRetryAfter)return;if(needsRestore)void retryPreferenceRestore();else void flushPreferences();},5000);
 }
 function snapshot(): Values { const values:Values={}; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i)!;if(isPreferenceKey(key))values[key]=localStorage.getItem(key);} return values; }
 /** Legacy UI-only cache was never in the preference-key allowlist. It must
@@ -122,13 +175,17 @@ export async function flushPreferences() {
  if(!owner||busy||!Object.keys(pending).length)return;
  const uid=owner, batch={...pending};busy=true;
  try { await sendBatch(uid,batch);
-  if(owner===uid)usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});
+  if(owner===uid){backgroundRetryAfter=0;usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});}
  }catch (failure) {
-  if(owner===uid)usePreferenceSync.setState({state:'error',error:failureMessage((failure as {status?:number})?.status)});
+  if(owner===uid){
+   const status=(failure as {status?:number})?.status;
+   if(status===422)backgroundRetryAfter=Date.now()+60_000;
+   usePreferenceSync.setState({state:'error',error:failureMessage(status)});
+  }
  }
  finally {busy=false;if(owner===uid&&Object.keys(pending).length&&usePreferenceSync.getState().state!=='error')timer=setTimeout(()=>void flushPreferences(),250);}
 }
-export function stopPreferenceSync(){generation++;owner='';needsRestore=false;clearTimeout(timer);clearInterval(retry);}
+export function stopPreferenceSync(){generation++;owner='';needsRestore=false;backgroundRetryAfter=0;clearTimeout(timer);clearInterval(retry);}
 async function hydrateStores() {
  useExperienceOptions.setState({options:readExperienceOptions()});
  const kiteRaw=localStorage.getItem('kite-settings');useKiteSettings.setState(useKiteSettings.getInitialState());if(kiteRaw!==null)originalSet.call(localStorage,'kite-settings',kiteRaw);else originalRemove.call(localStorage,'kite-settings');await useKiteSettings.persist.rehydrate();
@@ -164,7 +221,7 @@ export async function retryPreferenceRestore() {
    // Do not discard it if the database is empty after a server restart.
    const initial=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>
     value===null||(typeof value==='string'&&new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000))));
-   result=await api.patch<Response>(URL,{values:initial,initialize_only:true});
+   result=await bootstrapPatch(uid,initial,true);
    if(run!==generation||owner!==uid)return;
   }
   // Capture only the current owner's outbox. A save succeeds only with an
@@ -197,8 +254,12 @@ export async function retryPreferenceRestore() {
  }catch(failure){
   // Report the real cause; a rejected value or expired session is not an
   // unreachable database.
-  if(run===generation&&owner===uid)usePreferenceSync.setState({state:'error',
-   error:failureMessage((failure as {status?:number})?.status)+' Sterling is using this account\'s local settings meanwhile.'});
+  if(run===generation&&owner===uid){
+   const status=(failure as {status?:number})?.status;
+   if(status===422)backgroundRetryAfter=Date.now()+60_000;
+   usePreferenceSync.setState({state:'error',
+    error:failureMessage(status)+' Sterling is using this account\'s local settings meanwhile.'});
+  }
  }finally{restoring=false;}
 }
 export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>) {
@@ -217,12 +278,12 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
  try{
   result=await (load?load():api.get<Response>(URL));if(run!==generation)return;
   const migratable=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>fitsPreference(key,value)));
-  if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await api.patch<Response>(URL,{values:initial,initialize_only:true});}
+  if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await bootstrapPatch(uid,initial,true);}
   if(run!==generation)return;
   if(!prior||prior===uid){
    const media=Object.fromEntries(Object.entries(migratable).filter(([key])=>MEDIA_PREFERENCE_KEYS.has(key)&&!(key in result!.values)));
    // Legacy unowned TV v13 keys remain excluded by the key allowlist.
-   if(Object.keys(media).length){result=await api.patch<Response>(URL,{values:media});if(run!==generation)return;}
+   if(Object.keys(media).length){result=await bootstrapPatch(uid,media);if(run!==generation)return;}
   }
   const queued=savedOutbox(uid);
   if(Object.keys(queued).length){
