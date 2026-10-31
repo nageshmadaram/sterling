@@ -19,10 +19,17 @@ it('warns, without blocking, when the backend predates this UI build',async()=>{
  expect(screen.queryByTestId('sterling-backend-skew')).toBeNull();
 });
 
-it.each(['ok','unknown'] as const)('stays silent when compatibility is %s',async status=>{
- answer(status);show();
+it('stays silent when compatibility is proven ok',async()=>{
+ answer('ok');show();
  await vi.waitFor(()=>expect(mock.get).toHaveBeenCalled());
  expect(screen.queryByTestId('sterling-backend-skew')).toBeNull();
+});
+
+it('shows an actionable warning when compatibility cannot be verified',async()=>{
+ answer('unknown');show();
+ expect(await screen.findByTestId('sterling-backend-skew')).toHaveTextContent('Backend compatibility unverified');
+ expect(screen.getByTestId('sterling-backend-skew')).toHaveAttribute('title',expect.stringContaining('could not be verified'));
+ expect(mock.flush).not.toHaveBeenCalled();
 });
 
 it('does not ask about dev or unknown builds',()=>{
@@ -51,11 +58,8 @@ it.each(['backend_older','unknown'] as const)(
  expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Check backend compatibility and retry settings'}));
  await vi.waitFor(()=>expect(mock.get).toHaveBeenCalledTimes(2));
- if(status==='backend_older'){
-  await vi.waitFor(()=>expect(screen.getByRole('button',{name:'Check backend compatibility and retry settings'})).not.toBeDisabled());
- }else{
-  await vi.waitFor(()=>expect(screen.queryByTestId('sterling-backend-skew')).toBeNull());
- }
+ await vi.waitFor(()=>expect(screen.getByRole('button',{name:'Check backend compatibility and retry settings'})).not.toBeDisabled());
+ if(status==='unknown')expect(screen.getByTestId('sterling-backend-skew')).toHaveTextContent('Backend compatibility unverified');
  expect(mock.restore).not.toHaveBeenCalled();
  expect(mock.flush).not.toHaveBeenCalled();
 });
