@@ -14,16 +14,17 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   queryFn:()=>api.get<ReleaseCompat>('/api/v1/auth/preferences/release-compat?frontend_sha='+encodeURIComponent(built)),
   enabled,retry:false,staleTime:60_000,refetchInterval:120_000,
  });
- if(!enabled||data?.status!=='backend_older'||dismissed===data.backend_sha)return null;
+ const mismatch=built+':'+(data?.backend_sha||'unknown');
+ if(!enabled||data?.status!=='backend_older'||dismissed===mismatch)return null;
  const backend=(data.backend_sha||'unknown').slice(0,8);
  const checkAgain=async()=>{
   if(checking)return;
   setChecking(true);
   try{
-   await refetch();
-   // Does not claim success: the preference store still reports unsaved
-   // changes until the server accepts them. This also retries restore after
-   // a transient mismatch on a verified owner account.
+   const fresh=await refetch();
+   // Never re-submit queued writes to an older, unresponsive or unverifiable
+   // backend. A recent successful compatibility proof is required.
+   if(fresh.status!=='success'||fresh.data?.status!=='ok')return;
    await retryPreferenceRestore();
    await flushPreferences();
   }finally{setChecking(false);}
@@ -34,6 +35,6 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   <button type="button" aria-label="Check backend compatibility and retry settings" disabled={checking} onClick={()=>void checkAgain()}>
    {checking?'Checking…':'Check again'}
   </button>
-  <button type="button" aria-label="Dismiss backend version notice" onClick={()=>setDismissed(data.backend_sha||'')}>×</button>
+  <button type="button" aria-label="Dismiss backend version notice" onClick={()=>setDismissed(mismatch)}>×</button>
  </aside>;
 }
