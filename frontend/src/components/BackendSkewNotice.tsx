@@ -20,10 +20,11 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   if(checking)return;
   setChecking(true);
   try{
-   await refetch();
-   // Does not claim success: the preference store still reports unsaved
-   // changes until the server accepts them. This also retries restore after
-   // a transient mismatch on a verified owner account.
+   const {data:latest}=await refetch();
+   // Do not bombard a backend that has explicitly confirmed it is older.
+   // Once compatible, retry queued writes; the preference store controls
+   // the actual saved/pending/error state and never assumes success.
+   if(latest?.status==='backend_older'||!latest)return;
    await retryPreferenceRestore();
    await flushPreferences();
   }finally{setChecking(false);}
