@@ -175,11 +175,13 @@ describe('Actual sandboxed media documents on mobile',()=>{
     const touch=(target:Element,type:string,y:number)=>{const event=new w.Event(type,{bubbles:true});Object.defineProperty(event,'touches',{value:[{clientX:20,clientY:y}]});Object.defineProperty(event,'changedTouches',{value:[{clientX:20,clientY:y}]});target.dispatchEvent(event);};
     const volume=w.document.getElementById('sheet-range')!;touch(volume,'touchstart',0);touch(volume,'touchend',180);
     expect(sheet.classList.contains('drawer-visible')).toBe(true);
-    // Swipe down from the header: the sheet follows the finger, then closes (media/sheet-swipe.js).
+    // Full-screen Radio never minimizes on swipe-down (media/sheet-swipe.js);
+    // only its explicit close/minimize controls dismiss it.
     const handle=sheet.querySelector('.radio-playing-context')!;touch(handle,'touchstart',0);
     for(const y of [20,60,120,180])touch(handle,'touchmove',y);touch(handle,'touchend',180);
     await new Promise(resolve=>setTimeout(resolve,250));
-    expect(sheet.classList.contains('drawer-hidden')).toBe(true);
+    expect(sheet.classList.contains('drawer-visible')).toBe(true);
+    expect(sheet.classList.contains('drawer-hidden')).toBe(false);
     expect(errors).toEqual([]);
   });
   it('renders local Radio search immediately and ignores stale network results',async()=>{
