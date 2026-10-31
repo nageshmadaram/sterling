@@ -11,6 +11,7 @@ from tenancy_support import OWNER, SIM_UID, wipe_tenants
 from app.services import snapback_lifecycle_alerts as alerts
 from app.services import snapback_live_wiring as wiring
 from app.services.notifications import lifecycle_format as lf
+from tests.feature_grants import grant_kite
 from tests.snapback_live_harness import live_env, run, swing_row
 from tests.snapback_live_harness import cycle as _cycle
 from tests.snapback_live_harness import signal_id as _signal_id
@@ -22,10 +23,7 @@ _ = live_env   # registers the shared ``env`` fixture
 def _clean_tenants(tmp_path, monkeypatch):
     # Keep the patched temporary database alive until tenant teardown is done.
     wipe_tenants()           # the virtual-position test leaves journal rows for the sim tenant in the shared db
-    # Entry admission checks the owner's Kite grant; grant it here rather than
-    # rely on another test file having left one in the shared database.
-    from app.services.auth import account_policy
-    monkeypatch.setattr(account_policy, "require_feature", lambda user_id, feature: None)
+    grant_kite(OWNER)        # a sim tenant trades under its owner's Kite grant
     yield
     wipe_tenants()
 

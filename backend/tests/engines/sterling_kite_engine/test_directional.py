@@ -72,7 +72,7 @@ class TestDefaultConfig:
         assert cfg.futures_expiry == "near"
         assert cfg.adx_min is None
         assert cfg.atr_pct_min is None
-        assert cfg.wire_risk_infra is False
+        assert cfg.wire_risk_infra is True
 
     def test_existing_defaults_preserved(self):
         """All pre-existing defaults must survive the schema extension."""

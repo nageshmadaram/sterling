@@ -93,7 +93,7 @@ def test_unknown_mode_is_refused_not_defaulted():
     [
         (HorizonMode.ULTRA_SCALPING, 10 * 60, 20 * 60, "seconds"),
         (HorizonMode.SCALPING, 45 * 60, 90 * 60, "seconds"),
-        (HorizonMode.INTRADAY, 4 * 3600, 6 * 3600 + 5 * 60, "seconds"),
+        (HorizonMode.INTRADAY, 4 * 3600, 6 * 3600, "seconds"),
         (HorizonMode.OVERNIGHT, 3, 5, "trading_sessions"),
         (HorizonMode.SWING, 10, 15, "trading_sessions"),
     ],
@@ -116,7 +116,7 @@ def test_session_bound_modes_cannot_carry_overnight_risk():
         cfg = timeline_for(mode)
         assert cfg.allow_overnight is False
         # A mode that may not hold overnight must name what forces it flat.
-        assert cfg.force_close_time == "15:20"
+        assert cfg.force_close_time == "15:15"
 
 
 def test_overnight_and_swing_are_measured_in_sessions_not_days():

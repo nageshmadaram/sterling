@@ -37,6 +37,11 @@ class CanonicalBrokerDouble:
         """
         return {"available": {"live_balance": 1_000_000.0, "cash": 1_000_000.0}}
 
+    async def get_positions_raw(self):
+        """A flat broker book: no unrealized MTM. The drawdown breaker and the
+        daily-loss halt both read it, and a live entry refuses without it."""
+        return {"net": [], "day": []}
+
     #: Live entries are refused unless the venue answers for ONE contract by exact
     #: tradingsymbol with complete metadata, and quotes it freshly. A double that
     #: cannot do that can no longer open a position, so it gets a default answer

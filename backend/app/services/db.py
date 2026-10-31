@@ -1,6 +1,6 @@
 """
 Optional SQLite persistence layer for paper positions.
-Gracefully degrades to no-op if DB unavailable (in-memory store continues working).
+Fails CLOSED on a storage fault: SAFE_MODE + CRITICAL alert + backoff reopen (see note_storage_failure).
 Path configured via STERLING_DB_PATH env var (default: sterling_paper.db).
 Set to :memory: for tests (not recommended — use mock instead; see test_persistence.py).
 """
@@ -9,8 +9,10 @@ import os
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import List
 
 from app.core.logging import get_logger
@@ -703,6 +705,130 @@ def _configure(conn: sqlite3.Connection) -> None:
         log.debug("suppressed: %s", _exc)
 
 
+# ─── fail-closed storage ──────────────────────────────────────────────────────
+#
+# A trading control plane must not "carry on in memory" when its durable store
+# fails: the stop monitor, reconciliation and the order journal would then read
+# nothing and act on that. A disk I/O failure therefore (1) engages SAFE_MODE so
+# no new entry is opened (exits, protection and reconciliation are never gated by
+# it), (2) raises a CRITICAL operator alert, and (3) retries opening the file DB
+# with exponential backoff. Recovery reopens the store but leaves SAFE_MODE for a
+# person to release, like every other investigated trigger.
+STORAGE_RETRY_INITIAL_S = 1.0
+STORAGE_RETRY_MAX_S = 60.0
+_STORAGE_FAULT_MARKERS = (
+    "disk i/o", "unable to open", "readonly database", "malformed", "not a database",
+    "disk is full", "database or disk is full", "no such file", "permission denied",
+)
+_storage_lock = threading.Lock()
+_storage_fault: dict = {}
+_retry_timer = None
+
+
+def is_storage_fault(exc: BaseException) -> bool:
+    """Whether ``exc`` means the durable file itself is failing (not a query/schema bug)."""
+    if isinstance(exc, OSError):
+        # A real filesystem failure carries an errno. Application code raises
+        # PermissionError("...administrator access required") without one; that
+        # is an authorization refusal, and treating it as a disk fault let one
+        # unauthorized request engage SAFE_MODE for every strategy.
+        return exc.errno is not None
+    if isinstance(exc, sqlite3.DatabaseError):
+        text = str(exc).lower()
+        return any(marker in text for marker in _STORAGE_FAULT_MARKERS)
+    return False
+
+
+def storage_fault() -> dict:
+    """The current storage fault (empty when the store is healthy): error, since_ms, attempts, next_retry_s."""
+    with _storage_lock:
+        return dict(_storage_fault)
+
+
+def _engage_storage_safe_mode(reason: str) -> bool:
+    try:
+        from app.services.live_runtime import _safe_mode_service
+        from app.services.safe_mode import SafeModeTrigger
+
+        _safe_mode_service().engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE, reason=reason)
+        return True
+    except Exception as exc:  # noqa: BLE001 - logged CRITICAL; the in-process block below still holds
+        log.critical("SAFE_MODE could not be engaged for a storage fault: %s", exc)
+        return False
+
+
+def _raise_storage_alert(reason: str) -> None:
+    try:
+        from app.core.operator_alerts import OperatorAlert, Severity, render_alert
+
+        text = render_alert(OperatorAlert(
+            code="database_unavailable", severity=Severity.CRITICAL,
+            what_happened=f"The trading database {_DB_PATH} failed: {reason}",
+            trading_blocked=True,
+            next_action=("New entries are blocked (SAFE_MODE); exits and protection continue. Check the "
+                         "disk, then release SAFE_MODE once the store has reopened."),
+        ))
+    except Exception:  # noqa: BLE001
+        text = f"database_unavailable: {reason}"
+    log.critical("STORAGE FAULT - new entries blocked, retrying the file database:\n%s", text)
+    try:  # best effort: the outbox may itself live on the failing disk
+        from app.services.notifications import system_alerts
+
+        if not system_alerts._suppressed_for_tests():
+            system_alerts._emit(system_alerts._tenants(), key=f"storage-fault:{_storage_fault.get('since_ms', 0)}",
+                                event_type="STORAGE FAULT", title="ALL STRATEGIES", detail=text,
+                                severity="CRITICAL")
+    except Exception as exc:  # noqa: BLE001
+        log.debug("storage alert could not be queued: %s", type(exc).__name__)
+
+
+def _schedule_reopen(delay_s: float) -> None:
+    """Retry opening the file database after ``delay_s`` (a daemon timer; replaced, never stacked)."""
+    global _retry_timer
+    if _retry_timer is not None:
+        _retry_timer.cancel()
+    _retry_timer = threading.Timer(delay_s, retry_reopen)
+    _retry_timer.daemon = True
+    _retry_timer.start()
+
+
+def note_storage_failure(exc: BaseException) -> None:
+    """Fail closed on a storage fault: SAFE_MODE + CRITICAL alert (once per fault) + backoff reopen."""
+    reason = f"{type(exc).__name__}: {exc}"
+    with _storage_lock:
+        first = not _storage_fault
+        attempts = int(_storage_fault.get("attempts", 0)) + 1
+        delay = min(STORAGE_RETRY_MAX_S, STORAGE_RETRY_INITIAL_S * (2 ** (attempts - 1)))
+        _storage_fault.update(error=reason, attempts=attempts, next_retry_s=delay,
+                              since_ms=_storage_fault.get("since_ms") or int(time.time() * 1000))
+    if first:
+        _storage_fault["safe_mode"] = _engage_storage_safe_mode(reason)
+        _raise_storage_alert(reason)
+    else:
+        log.error("trading database still unavailable (attempt %d, next in %.0fs): %s", attempts, delay, reason)
+    _schedule_reopen(delay)
+
+
+def retry_reopen() -> bool:
+    """One reopen attempt (the backoff timer's job). True once the file store is open again."""
+    if init():
+        return True
+    return False
+
+
+def _storage_recovered() -> None:
+    global _retry_timer
+    with _storage_lock:
+        had = dict(_storage_fault)
+        _storage_fault.clear()
+        timer, _retry_timer = _retry_timer, None
+    if timer is not None:
+        timer.cancel()
+    if had:
+        log.critical("trading database reopened after %d attempt(s); SAFE_MODE stays engaged until an "
+                     "operator releases it", int(had.get("attempts", 0)))
+
+
 def init() -> bool:
     global _available
     conn = None
@@ -716,27 +842,45 @@ def init() -> bool:
         _create_tables(conn)
         _available = True
         log.info("SQLite positions store: %s", _DB_PATH)
+        _storage_recovered()
         return True
     except Exception as exc:
-        log.warning("SQLite unavailable — running in-memory only: %s", exc)
         _available = False
+        if is_storage_fault(exc):
+            # Never "running in-memory only": block new entries, alert, and keep retrying.
+            note_storage_failure(exc)
+        else:
+            log.error("SQLite unavailable: %s", exc)
         return False
     finally:
         if conn is not None:
-            conn.close()
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001 - closing a broken handle must not mask the result
+                pass
 
 
 @contextmanager
 def _conn():
     _refuse_live_db_under_test()
-    c = sqlite3.connect(_DB_PATH, timeout=30.0)
+    try:
+        c = sqlite3.connect(_DB_PATH, timeout=30.0)
+    except Exception as exc:
+        if is_storage_fault(exc):
+            note_storage_failure(exc)
+        raise
     c.row_factory = sqlite3.Row
     _configure(c)
     try:
         yield c
         c.commit()
-    except Exception:
-        c.rollback()
+    except Exception as exc:
+        if is_storage_fault(exc):
+            note_storage_failure(exc)
+        try:
+            c.rollback()
+        except Exception:  # noqa: BLE001 - the original error is the one that matters
+            pass
         raise
     finally:
         c.close()
@@ -1219,6 +1363,31 @@ def risk_state_ready() -> bool:
 
 def credentials_ready() -> bool:
     return _available
+
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def halted_execution_controls() -> list[dict]:
+    """Every durable HALTED row: what blocks new entries regardless of safe mode."""
+    if not _available:
+        raise ControlPlaneUnavailableError("Cannot read execution control: Database unavailable")
+    with _conn() as c:
+        rows = c.execute(
+            "SELECT scope, uid, account_id, reason_code, reason, actor, updated_ms"
+            " FROM execution_control WHERE operator_state='HALTED' ORDER BY updated_ms"
+        ).fetchall()
+    return [dict(zip(("scope", "uid", "account_id", "reason_code", "reason", "actor", "updated_ms"), r)) for r in rows]
+
+
+def describe_halt(row: dict) -> str:
+    """One line an operator can act on: where, why, who, since when."""
+    since = ""
+    if row.get("updated_ms"):
+        since = datetime.fromtimestamp(int(row["updated_ms"]) / 1000, IST).strftime("%Y-%m-%d %H:%M IST")
+    where = "everyone" if (row.get("uid"), row.get("account_id")) == ("default", "default") else f"{row.get('uid')}/{row.get('account_id')}"
+    return (f"{row.get('reason_code') or 'halted'} for {where}: {row.get('reason') or 'no reason recorded'}"
+            f" (by {row.get('actor') or 'unknown'}{', since ' + since if since else ''})")
 
 
 def get_execution_control(

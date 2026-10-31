@@ -17,6 +17,8 @@ class Draft(BaseModel):
     comparison: Literal["MANUAL",">=","<=",">","<"]="MANUAL"
     level: float=Field(default=0,ge=0,allow_inf_nan=False)
     valid_minutes: int=Field(default=60,ge=1,le=480)
+    max_slippage_pct: float=Field(default=2.0,gt=0,le=10,allow_inf_nan=False)
+    entry_timeout_s: float=Field(default=10.0,ge=2,le=120,allow_inf_nan=False)
 
 class Command(BaseModel):
     revision: int=Field(ge=1)

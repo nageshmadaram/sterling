@@ -58,6 +58,10 @@ re-run a scanner to clear a failed session. A gap is permanent by design.
 
 ## When an alert arrives
 
+Alerts reach you on every channel set up in Settings → Alert channels
+(Telegram, phone/browser push, email, ntfy, Discord, Slack and more): see
+[ALERTS.md](ALERTS.md). `sterlingctl doctor` fails while no channel can reach you.
+
 Every alert states four things. If one is missing, that is a defect.
 
 1. **What happened**, in plain language.

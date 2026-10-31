@@ -163,7 +163,10 @@ def gateway(tmp_path, callback_port):
  import os
  shell=tmp_path/'shell.json'
  shell.write_text(json.dumps({'html':'<html>Telegram Mini App</html>','headers':{'content-type':'text/html'}}))
- process=subprocess.Popen(['node',str(ROOT/'scripts/serve_frontend.mjs')],env={**os.environ,'STERLING_TMA_SHELL_CACHE':str(shell),'STERLING_WEB_PORT':str(port),'STERLING_CALLBACK_PORT':str(callback_port),
+ # Hermetic static root: the gateway fails closed (503) without a release, so
+ # never depend on whatever frontend/dist the developer happens to have built.
+ dist=tmp_path/'dist';dist.mkdir();(dist/'index.html').write_text('<html>Sterling</html>')
+ process=subprocess.Popen(['node',str(ROOT/'scripts/serve_frontend.mjs')],env={**os.environ,'STERLING_TMA_SHELL_CACHE':str(shell),'STERLING_STATIC_ROOT':str(dist),'STERLING_WEB_PORT':str(port),'STERLING_CALLBACK_PORT':str(callback_port),
      'STERLING_STACK_STATUS_FILE':str(tmp_path/'status.json'),
      'STERLING_API_TARGET':f'http://127.0.0.1:{backend.server_port}'},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  origin=f'http://127.0.0.1:{port}'
@@ -719,6 +722,9 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
   monkeypatch.setattr(stack.os,'link',unsupported_link)
  current=['a'*40]
  monkeypatch.setattr(publisher,'resolve_commit',lambda:current[0])
+ # b5a55f2fc: promotion checks backend/UI skew. Report a backend already at
+ # the candidate commit (skew 'ok') and never probe a live local backend.
+ monkeypatch.setattr(stack,'backend_runtime_sha',lambda:current[0])
  def committed_extract(sha):
   publisher.frontend.mkdir(parents=True,exist_ok=True)
   (publisher.frontend/'package-lock.json').write_text('{"lockfileVersion":3}')
@@ -729,7 +735,7 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
  monkeypatch.setattr(publisher,'_dependencies',lambda:None)
  fail=[False]
  def simulated_build(command,**kwargs):
-  # Promotion first proves the new commit descends from the published one.
+  # The publisher verifies the target descends from the prior published release.
   if command[:4]==['git','-C',str(stack.ROOT),'merge-base']:
    return SimpleNamespace(returncode=0)
   assert command==['npm','run','build']
@@ -739,11 +745,11 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
    raise subprocess.CalledProcessError(1,command)
   (publisher.frontend/'dist').mkdir(exist_ok=True)
   (publisher.frontend/'dist/index.html').write_text(f'BUILD {current[0]}')
-  # Vite emits SHA-stamped metadata; promotion rejects a build without it.
-  (publisher.frontend/'dist/sterling-build.json').write_text(json.dumps({'sha':current[0]}))
-  (publisher.frontend/'dist/sterling-changelog.json').write_text(json.dumps({'buildSha':current[0],'entries':[]}))
   (publisher.frontend/'dist/assets').mkdir(exist_ok=True)
   (publisher.frontend/'dist/assets'/f'{current[0]}.js').write_text(f'ASSET {current[0]}')
+  # ecb95f8c0: promotion requires SHA-bound build and changelog metadata.
+  (publisher.frontend/'dist/sterling-build.json').write_text(json.dumps({'sha':current[0]}))
+  (publisher.frontend/'dist/sterling-changelog.json').write_text(json.dumps({'buildSha':current[0]}))
   return SimpleNamespace(returncode=0)
  monkeypatch.setattr(stack.subprocess,'run',simulated_build)
  sha,changed=publisher.publish()
@@ -887,7 +893,10 @@ def test_release_update_worker_fails_closed_and_retains_prior_release(monkeypatc
   raise subprocess.CalledProcessError(2,['npm','run','build'])
  monkeypatch.setattr(manager.publisher,'publish',fail_compile)
  manager.refresh_committed_release(False)
+ # d95039356 reports a token-free, actionable reason instead of a class name.
  assert manager.release_results.get_nowait()==('failed','FRONTEND_BUILD_FAILED_CHECK_RELEASE_BUILD_LOG',False)
+ assert manager.backend_owned is False
+ assert manager.children=={}
 
 
 def test_public_source_defaults_to_local_main_and_rejects_invalid_ref(monkeypatch,tmp_path):
@@ -1009,7 +1018,7 @@ def test_up_dashboard_is_prominent_and_prints_only_verified_urls(monkeypatch,cap
  assert 'http://127.0.0.1:5174' in out
  assert 'main · aaaaaaaaaaaa' in out
  assert '\x1b[' not in out
- # DEV serves the published build unless hot reload is opted in.
+ # Non-HMR development address serves the same immutable release by default.
  assert 'same immutable release on 5174, 5180 and Cloudflare' in out
  state['dev_mode']='hot_reload'
  stack.print_up_dashboard(state,reused=True,gateway_ready=True)
@@ -1018,6 +1027,7 @@ def test_up_dashboard_is_prominent_and_prints_only_verified_urls(monkeypatch,cap
 
 def test_up_dashboard_contains_ansi_colors_only_for_terminal(monkeypatch,capsys):
  monkeypatch.setattr(stack,'_terminal_color_enabled',lambda:True)
+ # 63d29c012: magenta marks only the opt-in hot-reload dev worktree.
  state={'phase':'ready','dev_mode':'hot_reload','public_ready':{'cloudflare':True,'ngrok':True},
         'urls':{'cloudflare':'https://cf.example.test',
                 'ngrok':'https://ngrok.example.test'}}

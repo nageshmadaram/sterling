@@ -25,6 +25,9 @@ const AREA_SECTION:Record<string,string>={
   'TV & Radio':'TV & Radio',Trading:'Trading & Signals',Workspace:'UI & Navigation',
   Accounts:'Accounts & Access',Infrastructure:'Deployment & Updates',General:'Other changes',
 };
+const SCOPE_SECTION:Record<string,string>={
+  workspace:'UI & Navigation',ui:'UI & Navigation',ux:'UI & Navigation',
+};
 const sentence=(value:string)=>{
   const trimmed=value.replace(/\s+/g,' ').trim().replace(/[.;:]+$/,'');
   return trimmed ? trimmed.charAt(0).toUpperCase()+trimmed.slice(1)+'.':'Change details not recorded.';
@@ -90,6 +93,10 @@ const RECORDED_GUIDES:{match:RegExp;detail:Detail}[]=[
 export function describeReleaseForUsers(note:ReleaseNote):UserReleaseGuide {
   const text=[note.title,note.summary,...note.changes].join(' ');
   const sections=SECTION_RULES.filter(([,pattern])=>pattern.test(text)).map(([label])=>label);
+  // A conventional-commit scope names the area even when the prose does not.
+  const scope=/^[a-z]+\(([^)]+)\)!?:/i.exec(note.title)?.[1]?.toLowerCase();
+  const scopeSection=scope?SCOPE_SECTION[scope]:undefined;
+  if(scopeSection&&!sections.includes(scopeSection))sections.unshift(scopeSection);
   if(!sections.length)sections.push(AREA_SECTION[note.area]||'Other changes');
   // A ci/build/chore/docs/test commit is infrastructure even when its text
   // mentions e.g. "cache"; lead with that section so the check hint is honest.
@@ -120,7 +127,10 @@ export function describeReleaseForUsers(note:ReleaseNote):UserReleaseGuide {
   const explicitAfter=labeled(['after','now','updated behavior']);
   const explicitVerify=labeled(['verify','how to verify','how to check','where to check']);
   const explicitWhat=labeled(['what changed','user impact','user change']);
-  const hint=SECTION_HINT[sections[0]]||SECTION_HINT['Other changes'];
+  // Tooling-only commit types never get an invented UI verification path.
+  const hint=/^(?:chore|ci|test|build)\b/i.test(note.title)
+    ? SECTION_HINT['Maintenance & Docs']
+    : SECTION_HINT[sections[0]]||SECTION_HINT['Other changes'];
   const firstChange=note.changes.find(change=>
     change.trim()&&change.trim()!==note.summary.trim()&&change.trim()!==subject&&
     !/^(?:before|earlier|previously|after|now|updated behavior|verify|how to verify|how to check|where to check|what changed|user impact|user change)\\s*:/i.test(change));

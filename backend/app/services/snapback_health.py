@@ -387,14 +387,14 @@ def _probe_broker(uid: str = "default") -> bool:
     """
     try:
         from app.services.snapback_family_account import (
-            FamilyAccountBindingError, binding_configured, resolve_family_account,
+            FamilyAccountBindingError, _warn_once, binding_configured, resolve_family_account,
         )
 
         if binding_configured():
             try:
                 return bool(getattr(resolve_family_account(), "connected", False))
             except FamilyAccountBindingError as exc:
-                log.warning("Snapback health: family account unavailable: %s", exc)
+                _warn_once(str(exc))   # same cause, same rate limit as the binding check
                 return False
 
         from app.services.exchanges.kite import accounts

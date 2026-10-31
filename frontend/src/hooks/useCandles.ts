@@ -8,6 +8,10 @@ export interface OHLCVBar {
   low: number;
   close: number;
   volume: number;
+  /** Set when the broker could not be reached and these bars came from Sterling's own store. */
+  stale?: boolean;
+  /** Epoch seconds of the newest stored bar, on stale responses. */
+  as_of?: number;
 }
 
 const TF_SECONDS: Record<string, number> = {

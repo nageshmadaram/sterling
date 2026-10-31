@@ -24,6 +24,36 @@ router = APIRouter(prefix="/candles", tags=["candles"])
 
 #: Resolutions `KiteClient.get_candles` maps through `K.RESOLUTION_MAP`.
 _VALID_TFS = {"1m", "5m", "15m", "1H", "4H", "D"}
+#: The same resolutions as Sterling's own OHLCV store names them (no 4H there).
+_STORE_TF = {"1m": "1m", "5m": "5m", "15m": "15m", "1H": "1h", "D": "1d"}
+
+
+def _stored(underlying: str, tf: str, limit: int) -> List[Dict[str, Any]]:
+    """The newest bars Sterling already stored, flagged stale.
+
+    A chart with no broker session (before the morning login, or a Kite outage)
+    used to be a blank 503. Yesterday's bars, plainly labelled with their age,
+    are more useful than nothing and never pass for live data.
+    """
+    resolution = _STORE_TF.get(tf)
+    if not resolution:
+        return []
+    from app.services import ohlcv_store
+
+    tail = underlying.split(":", 1)[-1]
+    names = dict.fromkeys(n for n in (underlying, underlying.upper(), tail, tail.upper(),
+                                      "NIFTY" if tail.upper() == "NIFTY 50" else "") if n)
+    for name in names:
+        try:
+            rows = ohlcv_store.get_candles(name, resolution, limit=limit)
+        except Exception:  # noqa: BLE001 - the fallback must never mask the original refusal
+            return []
+        if rows:
+            as_of = int(rows[-1]["time"])
+            return [{"time": int(r["time"]), "open": r["open"], "high": r["high"], "low": r["low"],
+                     "close": r["close"], "volume": r.get("volume") or 0, "stale": True, "as_of": as_of}
+                    for r in rows]
+    return []
 
 
 def _ad_hoc(sym: str, token: int) -> InstrumentMeta:
@@ -53,6 +83,9 @@ async def get_candles(
 
     acct = kite_accounts.get_active(user.user_id)
     if not acct or not acct.connected:
+        stored = _stored(underlying, tf, limit)
+        if stored:
+            return stored
         raise HTTPException(503, "Kite session unavailable — log in first")
     client = await kite_accounts.acquire_client(acct)
 
@@ -81,6 +114,9 @@ async def get_candles(
     try:
         candles = await client.get_candles(inst, tf, limit=limit)
     except Exception as exc:  # noqa: BLE001
+        stored = _stored(underlying, tf, limit)
+        if stored:
+            return stored
         raise HTTPException(502, f"Candle fetch failed: {exc}") from exc
 
     return [

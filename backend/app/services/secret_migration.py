@@ -53,6 +53,7 @@ ENCRYPTED_COLUMNS: Mapping[str, tuple[str, ...]] = {
     "truedata_credentials": ("password_enc", "session_token_enc"),
     "push_devices": ("subscription_enc",),
     "push_vapid": ("key_enc",),
+    "notification_channels": ("url_enc",),
 }
 
 #: Minimum length the production validator enforces. Generated keys are longer.

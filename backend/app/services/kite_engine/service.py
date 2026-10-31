@@ -124,6 +124,14 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
         return {"status": "blocked", "reason": "execution_mode_unverified"}
     is_live = _live_like(client)       # a simulated client runs the live lifecycle on virtual money
 
+    # A live manual SELL is a full exit through the monitor, which always sells at
+    # market (with the broker's market protection). Accepting a LIMIT here and then
+    # sending a market exit would silently ignore the user's price — refuse instead.
+    if is_live and norm == "sell" and str(order_type or "").strip().upper() != "MARKET":
+        return {"status": "blocked", "reason": "live_exit_market_only",
+                "message": ("Live exits go out at market with protection; choose MARKET, "
+                            "or place a limit exit directly in Kite.")}
+
     idem = live_safety.make_idempotency_key(
         uid,
         account_id,
@@ -150,14 +158,42 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
     if not decision.allowed and decision.code != "duplicate_order":
         state.log(uid, "order_blocked", f"{side} {option_symbol} blocked: {decision.reason}")
         return {"status": "blocked", "reason": decision.reason, "code": decision.code}
-    prior = live_safety.check_idempotency(idem)
+    # Reserve the key BEFORE anything reaches the broker: recording it only after the
+    # call left a window in which a second identical click placed a second order.
+    # Every exit below either records the broker order id (success / uncertain
+    # outcome) or the reservation is released in `finally`, so a refused or failed
+    # order can be retried immediately.
+    prior = live_safety.reserve_idempotency(idem)
     if prior:
-        return {"status": "duplicate", "order_id": prior, "message": "Already submitted"}
+        return {"status": "duplicate",
+                "order_id": "" if live_safety.is_in_flight(prior) else prior,
+                "message": live_safety.duplicate_message(idem, prior)}
+    try:
+        return await _place_manual_order_reserved(
+            client, uid, option_symbol, side, norm, quantity, exchange, order_type,
+            limit_price, variety, idem, is_live, account_id, client_account_id)
+    finally:
+        live_safety.release_idempotency(idem)
+
+
+async def _place_manual_order_reserved(client, uid, option_symbol, side, norm, quantity,
+                                       exchange, order_type, limit_price, variety, idem,
+                                       is_live, account_id, client_account_id) -> dict:
+    """Body of `place_manual_order` once the idempotency key is reserved."""
+    from app.services.exchanges.kite.errors import KiteError
+
     if is_live and norm == "buy":
         async with _entry_locks.setdefault(uid, asyncio.Lock()):
-            return await _place_live_manual_buy(client, uid, option_symbol, quantity,
-                                                 exchange, order_type, limit_price,
-                                                 variety=variety)
+            result = await _place_live_manual_buy(client, uid, option_symbol, quantity,
+                                                  exchange, order_type, limit_price,
+                                                  variety=variety)
+        if result.get("status") == "ok" and result.get("order_id"):
+            live_safety.record_idempotency(idem, result["order_id"])
+        elif result.get("status") == "error" and "uncertain" in str(result.get("message", "")).lower():
+            # Outcome unknown: the broker may hold the order, so a blind retry could
+            # double it. Keep the key held for the completed-order window.
+            live_safety.record_idempotency(idem, "UNKNOWN")
+        return result
 
     # ── a manual SELL of something we hold is an EXIT ──────────────────────────
     # Routing it through the monitor takes the same `_exiting` claim an automatic
@@ -174,7 +210,9 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
             or str(getattr(held, "product", "") or "").strip().upper() != "NRML"
             or int(quantity) != int(held.qty)
         ):
-            return {"status": "blocked", "reason": "manual_exit_requires_exact_tracked_holding"}
+            return {"status": "blocked", "reason": "manual_exit_requires_exact_tracked_holding",
+                    "message": ("Live exits must sell the exact quantity of a position Sterling "
+                                "tracks (NRML, same exchange). Partial or untracked exits: use Kite.")}
         if held is not None and held.status in (positions.OPEN, positions.PENDING):
             # The exit price is only used for the activity line and the realized-PnL
             # figure that feeds the INR daily-loss breaker. Passing the STOP there books
@@ -257,6 +295,7 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
     if not result.success:
         if result.status == "UNKNOWN":
             state.log(uid, "order_failed", f"{side} {option_symbol}: {result.error}")
+            live_safety.record_idempotency(idem, "UNKNOWN")
             return {"status": "error", "message": "Order outcome uncertain; reconcile with the broker"}
         state.log(uid, "order_blocked", f"{side} {option_symbol} blocked: {result.error}")
         return {"status": "blocked", "reason": result.error or "canonical_execution_refused"}
@@ -549,6 +588,71 @@ async def available_fo_capital(client) -> float:
         return 0.0
 
 
+def _num(v) -> float:
+    try:
+        f = float(v or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+    return f if math.isfinite(f) else 0.0
+
+
+async def account_equity_inr(client, uid: str, *, strict: bool = True) -> tuple:
+    """``(equity_inr, source)`` — the figure the drawdown breaker is fed.
+
+    Equity, not F&O margin: ``available_fo_capital`` (``live_balance``) falls as
+    margin and premium are blocked, so a breaker fed it reads every new position
+    as a drawdown and every exit as a recovery. Equity is instead
+    ``opening_balance + intraday_payin - payout`` (the account's start-of-day cash,
+    unaffected by margin blocking) ``+ today's realized P&L + unrealized MTM of open
+    positions`` (broker net book, ``live_safety.refresh_open_mtm``). When the broker
+    reports no opening balance it falls back to ``live_balance/cash + unrealized``.
+    Raises when the margins cannot be read, and (``strict``, i.e. live) when the
+    position book cannot; a paper account without a book counts its MTM as 0.
+    """
+    margins = await client.get_margins("equity")
+    if not isinstance(margins, dict):
+        raise RuntimeError("margins unreadable")
+    avail = margins.get("available") or {}
+    util = margins.get("utilised") or {}
+    try:
+        mtm = await live_safety.refresh_open_mtm(uid, client)
+    except Exception:  # noqa: BLE001
+        if strict:
+            raise
+        mtm = 0.0
+    opening = _num(avail.get("opening_balance"))
+    if opening > 0:
+        base = opening + _num(avail.get("intraday_payin")) - _num(util.get("payout"))
+        return (base + float(state.daily_realized_pnl(uid)) + mtm,
+                "opening_balance+payin-payout+realized+unrealized")
+    cash = _num(avail.get("live_balance") or avail.get("cash"))
+    return cash + mtm, "cash+unrealized"
+
+
+async def _flatten_on_daily_loss(client, uid: str, why: str) -> int:
+    """Opt-in (``DailyLossConfig.flatten_on_breach``): request exits for every open
+    SuperTrend position through the monitor's normal exit path. Exits are never
+    blocked by any breaker. Returns how many exit requests were acknowledged."""
+    sent = 0
+    for p in positions.open_positions(uid):
+        if p.status != positions.OPEN or p.exit_order_id:
+            continue
+        key = f"{p.exchange}:{p.symbol}"
+        ltp = float(p.stop_premium or p.fill_price or 0.0)
+        try:
+            q = await client.get_ltp([key])
+            ltp = float((q or {}).get(key, {}).get("last_price") or ltp)
+        except Exception as exc:  # noqa: BLE001
+            log.debug("ltp fallback for %s: %s", key, exc)
+        try:
+            if await monitor._exit_position(client, uid, p, ltp, price_stop_exit=False,
+                                            reason=f"daily-loss flatten: {why}"):
+                sent += 1
+        except Exception as exc:  # noqa: BLE001
+            state.log(uid, "order_failed", f"{p.symbol}: daily-loss flatten exit failed: {exc}")
+    return sent
+
+
 _IV_ASSUMPTION = 0.18  # fixed BS IV for delta translation (matches the study harness)
 
 
@@ -768,9 +872,25 @@ async def _resolve_deep_itm(client, item, row, cfg) -> Optional[_ResolvedTrade]:
         delta=delta, strike=float(pick.strike), expiry=str(pick.expiry))
 
 
+#: A signal stays executable for this long after its bar CLOSES. The floor covers the
+#: bar-close scan grace (~3s) plus one scan of the lane: at 1m, a TTL of one bar (60s)
+#: left no room for the scan that produced the row, so 1m signals expired before they
+#: could be placed. The cap keeps hourly at its historical 10 minutes.
+ENTRY_TTL_MIN_S = 90
+ENTRY_TTL_MAX_S = 600
+
+
+def entry_ttl_seconds(timeframe_minutes: int) -> int:
+    """Seconds after bar close during which a closed-bar signal may still enter."""
+    return min(max(int(timeframe_minutes) * 60, ENTRY_TTL_MIN_S), ENTRY_TTL_MAX_S)
+
+
 def entry_data_block_reason(row, *, exchange: str, buffer_minutes: int) -> str:
     if getattr(row, "scan_refresh_state", None):
         return "signal_refresh_" + row.scan_refresh_state
+    if getattr(row, "developing", False) is True:
+        # Forming-bar preview: it can repaint before the bar closes.
+        return "developing_bar_signal"
     reason = market_hours.entry_block_reason(
         exchange=exchange, cash_signal=row.source != "derivatives", buffer_minutes=buffer_minutes)
     if reason:
@@ -782,8 +902,9 @@ def entry_data_block_reason(row, *, exchange: str, buffer_minutes: int) -> str:
         signal_at = datetime.fromtimestamp(row.timestamp_ms / 1000, _IST)
         now = datetime.now(_IST)
         age_after_close = (now - signal_at).total_seconds() - minutes * 60
-        # Smaller intervals expire at the next bar; hourly retains its 10m TTL.
-        ttl = min(minutes * 60, 600)
+        # Measured from bar close: one bar, floored for the scan budget (1m → 90s),
+        # capped so hourly retains its 10m TTL.
+        ttl = entry_ttl_seconds(minutes)
         if signal_at.date() != now.date() or not (0 <= age_after_close <= ttl):
             return "stale_or_unclosed_signal"
         # Signal timestamps are bar opens, never after the continuous session.
@@ -880,6 +1001,34 @@ def _make_place_cb(client, uid: str):
                 )
                 return
 
+        # ── portfolio drawdown breaker: FIRST risk gate, on account equity ─────
+        # Updated before every other risk gate (daily loss, filters, sizing,
+        # liquidity) so its peak/state track every evaluation, and a tripped breaker
+        # refuses the entry before anything else is asked. Only the structural
+        # preconditions above (signal mode, broker mode, live capital/stop policy)
+        # precede it. Fed equity (``account_equity_inr``), never the F&O margin
+        # figure. An unreadable equity read refuses a live entry.
+        dd_mult = 1.0
+        if cfg.wire_risk_infra:
+            try:
+                equity, eq_src = await account_equity_inr(
+                    client, uid, strict=client_mode is False)
+            except Exception as exc:  # noqa: BLE001
+                equity, eq_src = None, f"unreadable: {exc}"
+            if equity is None or not math.isfinite(equity) or equity <= 0:
+                if client_mode is False:
+                    state.log(uid, "order_blocked",
+                              f"{row.underlying}: account equity unavailable ({eq_src}) — "
+                              f"drawdown breaker cannot run, auto-entry skipped")
+                    return
+            else:
+                dd_mult, brk = state.drawdown_multiplier(uid, float(equity))
+                if dd_mult <= 0.0:
+                    state.log(uid, "order_blocked",
+                              f"{row.underlying}: circuit breaker [{brk}] on equity "
+                              f"₹{equity:.0f} — new entries halted")
+                    return
+
         # Release scope is SuperTrend + Gamma-Unwind + Snapback.
         # Retired Navigator state is neither an execution gate nor a dependency
         # of SuperTrend origination in this release.
@@ -911,12 +1060,29 @@ def _make_place_cb(client, uid: str):
         # ── INR daily-loss breaker (opt-in): halt new entries after a bad day ───
         if getattr(cfg, "max_daily_loss_pct", None) is not None:
             cap0 = live_capital if live_capital is not None else await available_fo_capital(client)
-            day_pnl = state.daily_realized_pnl(uid)
+            # Realized + unrealized: an open book deep in MTM loss is a loss. The
+            # MTM snapshot is the one the breaker above just refreshed; without a
+            # fresh one, a live entry re-reads it and refuses if it cannot.
+            mtm = live_safety.open_mtm_inr(uid)
+            if mtm is None:
+                try:
+                    mtm = await live_safety.refresh_open_mtm(uid, client)
+                except Exception as exc:  # noqa: BLE001
+                    if getattr(client, "_is_paper", None) is not True:
+                        state.log(uid, "order_blocked",
+                                  f"{row.underlying}: open-position MTM unreadable ({exc}) — auto-entry skipped")
+                        return
+                    mtm = 0.0
+            day_pnl = state.daily_realized_pnl(uid) + float(mtm or 0.0)
             from app.services.shared_risk import daily_loss_limit
             daily_limit = daily_loss_limit(uid, cap0, cfg.max_daily_loss_pct)
             if cap0 > 0 and day_pnl < 0 and (-day_pnl) >= daily_limit:
                 state.log(uid, "order_blocked",
-                          f"{row.underlying}: daily loss ₹{-day_pnl:.0f} ≥ ₹{daily_limit:.0f} — new entries halted for today")
+                          f"{row.underlying}: daily loss ₹{-day_pnl:.0f} (realized+unrealized) ≥ "
+                          f"₹{daily_limit:.0f} — new entries halted for today")
+                if live_safety.daily_loss_config(uid).flatten_on_breach:
+                    await _flatten_on_daily_loss(
+                        client, uid, f"₹{-day_pnl:.0f} ≥ ₹{daily_limit:.0f}")
                 return
 
         # ── vehicle selection (directional mode; OFF ⇒ existing behavior) ──────
@@ -1080,7 +1246,7 @@ def _make_place_cb(client, uid: str):
                 sized = sizing.size_future_position(
                     entry_price=entry_px, stop_price=stop_px, lot_size=trade_lot,
                     available_capital=capital, risk_pct=effective_risk_pct, max_lots=cfg.max_lots,
-                    allow_min_lot_over_risk=allow_min_lot)
+                    allow_min_lot_over_risk=allow_min_lot, underlying=row.underlying)
                 if _blocked(sized):
                     return
                 if sized.qty > 0:
@@ -1097,7 +1263,7 @@ def _make_place_cb(client, uid: str):
                 sized = sizing.size_position(
                     entry_premium=entry_px, stop_premium=stop_px, lot_size=trade_lot,
                     available_capital=capital, risk_pct=effective_risk_pct, max_lots=cfg.max_lots,
-                    allow_min_lot_over_risk=allow_min_lot)
+                    allow_min_lot_over_risk=allow_min_lot, underlying=row.underlying)
                 if _blocked(sized):
                     return
                 if sized.qty > 0:
@@ -1118,6 +1284,7 @@ def _make_place_cb(client, uid: str):
                 risk_pct=effective_risk_pct,
                 max_lots=cfg.max_lots,
                 allow_min_lot_over_risk=allow_min_lot,
+                underlying=row.underlying,
             )
             if _blocked(sized):
                 return
@@ -1151,20 +1318,13 @@ def _make_place_cb(client, uid: str):
                 state.log(uid, "info", f"{row.underlying} {trade_symbol} entry skipped — {why}")
                 return
 
-        # ── portfolio drawdown breaker (opt-in; only ever downsizes or halts) ──
+        # ── portfolio drawdown breaker: apply the WARNING downsize ─────────────
+        # The breaker itself was updated (and a HALT refused) first in this path.
         if cfg.wire_risk_infra:
-            cap = capital if capital is not None else (
-                live_capital if live_capital is not None else await available_fo_capital(client)
-            )
-            mult, brk = state.drawdown_multiplier(uid, cap)
-            if mult <= 0.0:
-                state.log(uid, "order_blocked",
-                          f"{row.underlying}: circuit breaker [{brk}] — new entries halted")
-                return
-            if mult < 1.0:
-                lots = max(1, int(lots * mult))
+            if dd_mult < 1.0:
+                lots = max(1, int(lots * dd_mult))
                 qty = lots * trade_lot if trade_lot > 0 else qty
-                state.log(uid, "info", f"{row.underlying}: breaker [{brk}] → size ×{mult:.1f} ({lots} lot)")
+                state.log(uid, "info", f"{row.underlying}: drawdown breaker → size ×{dd_mult:.1f} ({lots} lot)")
 
             # correlation penalty: downsize an entry correlated with an open position
             open_assets = [op.underlying for op in positions.open_positions(uid)
@@ -2630,7 +2790,7 @@ async def scan_user(client, uid: str, *, interval_s: float = SCAN_INTERVAL_S) ->
             place_cb=place_cb,
             deriv_universe=deriv_universe, confluence_universe=confluence_universe,
             log_cb=lambda msg: state.log(uid, "info", msg),
-            close_feed=((lambda name, close: state.feed_correlation(uid, name, close))
+            close_feed=((lambda name, close, ts=None: state.feed_correlation(uid, name, close, bar_ts_ms=ts))
                         if cfg_model.wire_risk_infra else None))
         snap = scanner.snapshot(uid)
         # Release scope is intentionally limited to SuperTrend, Gamma-Unwind,
@@ -2890,6 +3050,28 @@ async def _scan_all_connected_once() -> None:
         _last_scan_wall_s = time.time()
 
 
+#: How often open positions are re-marked against the daily-loss limit.
+DAILY_LOSS_WATCH_S = 30.0
+_daily_loss_checked: dict = {}
+
+
+async def _daily_loss_watch(client, uid: str, now: float) -> None:
+    """Re-mark open positions between signals. Waiting for the next signal to
+    notice a breach would let an open loss run unchecked on a quiet tape."""
+    if now - _daily_loss_checked.get(uid, 0.0) < DAILY_LOSS_WATCH_S:
+        return
+    _daily_loss_checked[uid] = now
+    if not live_safety.daily_loss_config(uid).flatten_on_breach:
+        return
+    if not any(p.status == positions.OPEN for p in positions.open_positions(uid)):
+        return
+    mtm = await live_safety.refresh_open_mtm(uid, client)
+    loss = live_safety.daily_loss_state(uid=uid, unrealized_inr=mtm)
+    if loss["level"] == "halt":
+        await _flatten_on_daily_loss(
+            client, uid, f"loss ₹{-loss['pnl_inr']:.0f} ≥ limit ₹{-loss['hard_halt_inr']:.0f} (realized+unrealized)")
+
+
 async def _mode_deadline_loop() -> None:
     """Manage new-mode clocks independently of slow whole-universe scans."""
     from app.services.exchanges.kite import accounts as kite_accounts
@@ -2899,6 +3081,11 @@ async def _mode_deadline_loop() -> None:
                 for account in kite_accounts._load_from_db():
                     if not account.connected or not account.is_active:
                         continue
+                    try:
+                        await _daily_loss_watch(await kite_accounts.acquire_client(account),
+                                                account.user_id, time.monotonic())
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning('daily-loss watch failed for %s: %s', account.user_id, exc)
                     held = positions.open_positions(account.user_id)
                     if not any(getattr(p, 'mode_policy', {}) and getattr(p, 'horizon_mode', 'swing') != 'swing' for p in held):
                         continue
@@ -2912,10 +3099,46 @@ async def _mode_deadline_loop() -> None:
         await asyncio.sleep(5)
 
 
+#: Wake this long after a bar closes, so the broker has published the closed bar.
+BAR_CLOSE_GRACE_S = 3.0
+
+
+def next_bar_close_delay_s(now: datetime, timeframe_minutes: int, *,
+                           grace_s: float = BAR_CLOSE_GRACE_S) -> float:
+    """Seconds from ``now`` until the next ``timeframe_minutes`` bar close + grace.
+
+    Bars are anchored to the 09:15 IST open; the session's last bar is truncated at
+    the continuous close (the same clamp ``drop_forming`` applies), so it is scanned
+    at that close rather than at a 60m grid point after the market has shut. After
+    the close this targets the next day's first bar; the caller caps the sleep, and
+    holidays/weekends are left to the loop's own closed-market gate.
+    """
+    from datetime import time as clock
+    local = now.astimezone(_IST)
+    step = timedelta(minutes=max(1, int(timeframe_minutes)))
+    for day_offset in (0, 1):
+        day = local.date() + timedelta(days=day_offset)
+        session_open = datetime.combine(day, clock(9, 15), tzinfo=_IST)
+        try:
+            close_at = market_hours.continuous_close(day, "NSE", cas_eligible=True)
+        except Exception:  # noqa: BLE001
+            close_at = clock(15, 30)
+        session_close = datetime.combine(day, close_at, tzinfo=_IST)
+        boundary = session_open
+        while boundary < session_close:
+            boundary = min(boundary + step, session_close)
+            fire_at = boundary + timedelta(seconds=grace_s)
+            if fire_at > local:
+                return (fire_at - local).total_seconds()
+    return float(step.total_seconds())
+
+
 async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
-    """Background task: scan all connected accounts every ``interval_s`` seconds.
-    Runs one initial scan regardless of market hours (to seed the DB cache), then
-    gates subsequent iterations on market-open only."""
+    """Background task: scan all connected accounts, aligned to bar closes.
+    Each wake is the earliest next bar close (+ ``BAR_CLOSE_GRACE_S``) across the
+    active lanes, never later than ``interval_s``. Runs one initial scan regardless
+    of market hours (to seed the DB cache), then gates subsequent iterations on
+    market-open only."""
     global _auto_running
     _auto_running = True
     deadline_task = asyncio.create_task(_mode_deadline_loop(), name='supertrend-mode-deadlines')
@@ -2927,20 +3150,27 @@ async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
                         and (time.time() - _last_scan_wall_s) < _CATCHUP_STALE_S):
                     await asyncio.sleep(30)  # check market hours every 30s when closed
                     continue
+                pass_started = time.monotonic()
                 await _scan_all_connected_once()
+                log.info("kite-engine auto-scan pass took %.1fs",
+                         time.monotonic() - pass_started)
             except Exception as exc:  # noqa: BLE001
                 log.warning("kite-engine auto-scan iteration error: %s", exc)
             cadence = interval_s
             try:
                 from app.core.mode_execution import timeframe_minutes
                 from app.services.exchanges.kite import accounts as kite_accounts
+                lane_minutes = set()
                 for account in kite_accounts._load_from_db():
                     if account.connected and account.is_active:
                         cfg = state.get_effective_config(account.user_id)
-                        cadence = min(cadence, timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes) * 60)
+                        lane_minutes.add(timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes))
+                now = datetime.now(_IST)
+                for minutes in lane_minutes:
+                    cadence = min(cadence, next_bar_close_delay_s(now, minutes))
             except Exception:
                 pass
-            await asyncio.sleep(cadence)
+            await asyncio.sleep(max(0.5, cadence))
     except asyncio.CancelledError:
         log.info("kite-engine auto-scan loop stopped")
         raise

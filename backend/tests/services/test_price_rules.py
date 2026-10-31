@@ -14,7 +14,7 @@ def env(tmp_path,monkeypatch):
  account=SimpleNamespace(id='A',is_paper=False,user_id=UID)
  class Client:
   _account_id='A';_is_paper=False
-  def __init__(self):self.orders={};self.gtts={};self.qty=0;self.sends=0;self.gtt_sends=0
+  def __init__(self):self.orders={};self.gtts={};self.qty=0;self.sends=0;self.gtt_sends=0;self.quote=dict(ltp=100,ask=100,ask_qty=1000);self.watch={};self.cancels=[];self.events=[]
   async def get_margins(self):return {'equity':{'available':{'live_balance':1000000}}}
   async def get_positions_raw(self):return {'net':[dict(exchange='NFO',tradingsymbol=SYMBOL,product='NRML',quantity=self.qty)]}
   async def get_order_history(self,oid):return [self.orders[oid]]
@@ -29,18 +29,22 @@ def env(tmp_path,monkeypatch):
  class Source:
   def __init__(self,*a,**k):pass
   async def instrument(self,ex,s):return InstrumentMeta(ex,s,1,.05,50,'CE','NIFTY',25000,'2099-12-31')
-  async def book(self,ex,s,**k):return Book(ex,s,100,99,100,1000,1000,0,'fixture',datetime.now(timezone.utc).timestamp())
-  async def books(self,keys,**k):return {key:await self.book(*key.split(':',1)) for key in keys}
+  async def book(self,ex,s,**k):q=client.quote;return Book(ex,s,q['ltp'],99,q['ask'],1000,q['ask_qty'],0,'fixture',datetime.now(timezone.utc).timestamp())
+  async def books(self,keys,**k):return {key:(Book(*key.split(':',1),client.watch[key],0,0,0,0,0,'fixture') if key in client.watch else await self.book(*key.split(':',1))) for key in keys}
  monkeypatch.setattr(runtime,'QuoteSource',Source)
  from app.services.kite_engine import market_hours
  monkeypatch.setattr(market_hours,'is_market_open',lambda **kwargs:True)
  async def submit(request,**kwargs):
   i=order_journal.reserve(uid=request.uid,account_id=request.account_id,strategy_id=request.strategy_id,generation_id=request.generation_id,signal_id=request.signal_id,exchange=request.exchange,symbol=request.symbol,side=request.side,quantity=request.quantity,payload=request.payload)
   assert order_journal.claim_submission(i.intent_key)
-  client.sends+=1;oid=f'O{client.sends}';client.qty+=request.quantity if request.side=='BUY' else -request.quantity
+  client.sends+=1;oid=f'O{client.sends}';client.events.append(('submit',request.side,request.quantity));client.qty+=request.quantity if request.side=='BUY' else -request.quantity
   client.orders[oid]=dict(order_id=oid,exchange=request.exchange,tradingsymbol=request.symbol,product='NRML',transaction_type=request.side,filled_quantity=request.quantity,average_price=100 if request.side=='BUY' else 110,status='COMPLETE',exchange_timestamp=datetime.now(timezone.utc).isoformat())
   order_journal.acknowledge(i.intent_key,oid);return ExecutionResult(True,'SUBMITTED',intent_key=i.intent_key,order_id=oid)
  monkeypatch.setattr(runtime.execution_service,'submit_order',submit)
+ async def cancel(uid,account_id,oid,broker_client=None,**k):
+  client.cancels.append(oid);client.events.append(('cancel',oid));client.orders[oid]['status']='CANCELLED'
+  return ExecutionResult(True,'ACKNOWLEDGED',order_id=oid)
+ monkeypatch.setattr(runtime.execution_service,'cancel_order',cancel)
  return client
 async def armed():
  r=await runtime.create(UID,dict(exchange='NFO',symbol=SYMBOL,lots=2,stop_points=20,target_points=40));return runtime.command(UID,r['id'],r['revision'],'arm')
@@ -410,3 +414,140 @@ async def test_favorable_partial_fill_never_lowers_approved_stop(env):
     await runtime.cycle(UID)
     final=store.load(UID)['rules'][r['id']]
     assert final['entry_price']-final['stop']<=final['stop_points']
+
+
+async def planned(**kw):
+ body=dict(exchange='NFO',symbol=SYMBOL,lots=2,stop_points=20,target_points=40);body.update(kw)
+ r=await runtime.create(UID,body);return runtime.command(UID,r['id'],r['revision'],'arm')
+def rule(r):return store.load(UID)['rules'][r['id']]
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('ltp,reason',[(75,'SL_CROSSED'),(145,'TARGET_CROSSED')])
+async def test_crossed_level_at_protection_exits_instead_of_looping(env,ltp,reason):
+ r=await armed();await runtime.cycle(UID);env.quote['ltp']=ltp
+ await runtime.cycle(UID);p=rule(r)
+ assert env.gtt_sends==0 and env.sends==2 and env.qty==0 and env.events[-1]==('submit','SELL',100)
+ assert [o['reason'] for o in p['exits'].values()]==[reason]
+ await runtime.cycle(UID);await runtime.cycle(UID);p=rule(r)
+ assert p['state']=='CLOSED' and env.sends==2
+
+@pytest.mark.asyncio
+async def test_crossed_stop_while_market_closed_waits_quietly(env,monkeypatch):
+ from app.services.kite_engine import market_hours
+ r=await armed();await runtime.cycle(UID);env.quote['ltp']=75
+ monkeypatch.setattr(market_hours,'is_market_open',lambda **kwargs:False)
+ await runtime.cycle(UID);p=rule(r)
+ assert env.sends==1 and env.gtt_sends==0 and p['notice']=='sl_crossed_waiting_for_market_open'
+
+@pytest.mark.asyncio
+async def test_crossed_stop_with_working_entry_cancels_remainder_then_exits_fill(env):
+ r=await armed();await runtime.cycle(UID)
+ env.qty=50;env.orders['O1'].update(filled_quantity=50,status='OPEN');env.quote['ltp']=75
+ await runtime.cycle(UID)
+ assert env.events==[('submit','BUY',100),('cancel','O1'),('submit','SELL',50)] and env.gtt_sends==0 and env.qty==0
+
+@pytest.mark.asyncio
+async def test_partial_exit_reprotects_residual_immediately(env):
+ r=await armed();await runtime.cycle(UID);await runtime.cycle(UID);old=rule(r)['gtt_id']
+ await runtime.exit_position(UID,r['id'],50);p=rule(r)
+ assert env.gtts[old]['status']=='deleted' and p['gtt_qty']==50 and p['gtt_id']!=old and env.gtts[p['gtt_id']]['status']=='active'
+
+@pytest.mark.asyncio
+async def test_partial_exit_exits_residual_when_stop_already_crossed(env):
+ r=await armed();await runtime.cycle(UID);await runtime.cycle(UID);env.quote['ltp']=75
+ await runtime.exit_position(UID,r['id'],50)
+ assert env.events[1:]==[('submit','SELL',50),('submit','SELL',50)] and env.qty==0 and env.gtt_sends==1
+
+@pytest.mark.asyncio
+async def test_failure_after_stop_release_frees_preparation_for_reprotection(env,monkeypatch):
+ r=await armed();await runtime.cycle(UID);await runtime.cycle(UID)
+ real=env.delete_gtt
+ async def delete(gid):env.qty=50;return await real(gid)
+ monkeypatch.setattr(env,'delete_gtt',delete)
+ with pytest.raises(RuntimeError,match='owned_quantity'):await runtime.exit_position(UID,r['id'],50)
+ p=rule(r);assert not p['exit_preparation'] and not p['gtt_id'] and env.sends==1
+ env.qty=100;await runtime.cycle(UID);p=rule(r)
+ assert p['state']=='OPEN' and p['gtt_qty']==100 and env.sends==1
+
+@pytest.mark.asyncio
+async def test_trigger_fires_only_on_cross_and_warns_when_already_true(env):
+ env.quote.update(ltp=130,ask=101)
+ r=await planned(comparison='>=',level=100)
+ await runtime.cycle(UID);await runtime.cycle(UID);p=rule(r)
+ assert env.sends==0 and p['state']=='ARMED' and p['last_side'] is True and 'already_true' in p['error']
+ env.quote['ltp']=95;await runtime.cycle(UID);p=rule(r)
+ assert env.sends==0 and p['last_side'] is False and not p['error']
+ env.quote['ltp']=101;await runtime.cycle(UID)
+ assert env.sends==1 and rule(r)['state']=='SUBMITTED'
+
+@pytest.mark.asyncio
+async def test_rearm_reseeds_side(env):
+ env.quote['ltp']=95;r=await planned(comparison='>=',level=100);await runtime.cycle(UID)
+ r=runtime.command(UID,r['id'],rule(r)['revision'],'pause');env.quote['ltp']=101
+ r=runtime.command(UID,r['id'],r['revision'],'arm');await runtime.cycle(UID)
+ assert env.sends==0 and rule(r)['last_side'] is True
+
+@pytest.mark.asyncio
+async def test_slippage_cap_skips_gapped_entry_and_consumes_cross(env):
+ env.quote['ltp']=95;r=await planned(comparison='>=',level=100);await runtime.cycle(UID)
+ env.quote.update(ltp=110,ask=110);await runtime.cycle(UID);p=rule(r)
+ assert env.sends==0 and p['state']=='ARMED' and 'slippage' in p['error'] and p['last_side'] is True
+ env.quote.update(ltp=101,ask=101);await runtime.cycle(UID)
+ assert env.sends==0 and rule(r)['max_slippage_pct']==runtime.MAX_SLIPPAGE_PCT
+
+@pytest.mark.asyncio
+async def test_slippage_cap_is_configurable_and_guards_foreign_watch_gap(env):
+ env.quote['ltp']=95;r=await planned(comparison='>=',level=100,max_slippage_pct=15);await runtime.cycle(UID)
+ env.quote.update(ltp=110,ask=110);await runtime.cycle(UID);assert env.sends==1
+ store.mutate(UID,lambda doc:doc['rules'].pop(r['id']));env.quote.update(ltp=100,ask=100)
+ env.watch['NSE:NIFTY 50']=24900;r=await planned(watch='NSE:NIFTY 50',comparison='>=',level=25000);await runtime.cycle(UID)
+ env.watch['NSE:NIFTY 50']=26000;await runtime.cycle(UID);p=rule(r)
+ assert env.sends==1 and 'trigger_gap' in p['error']
+ env.watch['NSE:NIFTY 50']=24900;await runtime.cycle(UID);env.watch['NSE:NIFTY 50']=25100;await runtime.cycle(UID)
+ assert env.sends==2
+
+@pytest.mark.asyncio
+async def test_entry_order_sized_to_ask_depth(env):
+ env.quote['ask_qty']=30;r=await armed();await runtime.cycle(UID);p=rule(r)
+ assert env.sends==0 and p['state']=='ARMED' and 'insufficient_ask_depth' in p['error']
+ env.quote['ask_qty']=60;await runtime.cycle(UID);p=rule(r)
+ assert env.events==[('submit','BUY',50)] and p['quantity']==50 and p['requested_quantity']==100
+
+@pytest.mark.asyncio
+async def test_entry_timeout_cancels_remainder_and_protects_fill(env):
+ r=await armed();await runtime.cycle(UID)
+ env.qty=50;env.orders['O1'].update(filled_quantity=50,status='OPEN');await runtime.cycle(UID)
+ assert env.cancels==[] and rule(r)['gtt_qty']==50
+ runtime.update(UID,r['id'],submitted_ms=runtime.now_ms()-11000);await runtime.cycle(UID);p=rule(r)
+ assert env.cancels==['O1'] and p['entry_status']=='CANCELLED' and p['filled']==50 and p['gtt_qty']==50
+ await runtime.exit_position(UID,r['id'],100);assert env.events[-1]==('submit','SELL',50)
+
+@pytest.mark.asyncio
+async def test_entry_timeout_without_fill_closes_rule(env):
+ r=await armed();await runtime.cycle(UID);env.qty=0;env.orders['O1'].update(filled_quantity=0,average_price=0,status='OPEN')
+ runtime.update(UID,r['id'],entry_timeout_s=1,submitted_ms=runtime.now_ms()-2000);await runtime.cycle(UID)
+ assert env.cancels==['O1'] and rule(r)['state']=='CLOSED' and env.gtt_sends==0
+
+@pytest.mark.asyncio
+async def test_flatten_cancels_working_entry_before_exiting_fill(env):
+ r=await armed();await runtime.cycle(UID)
+ env.qty=50;env.orders['O1'].update(filled_quantity=50,status='OPEN')
+ out=await runtime.flatten_all(UID)
+ assert env.events==[('submit','BUY',100),('cancel','O1'),('submit','SELL',50)] and 'awaiting fill' in out['skipped'][0]
+
+@pytest.mark.asyncio
+async def test_flatten_unfilled_working_entry_closes_without_sell(env):
+ r=await armed();await runtime.cycle(UID);env.qty=0;env.orders['O1'].update(filled_quantity=0,average_price=0,status='OPEN')
+ out=await runtime.flatten_all(UID)
+ assert env.events==[('submit','BUY',100),('cancel','O1')] and rule(r)['state']=='CLOSED' and out['failed']==[]
+
+@pytest.mark.asyncio
+async def test_market_closed_is_quiet_wait_not_error(env,monkeypatch,caplog):
+ from app.services.kite_engine import market_hours
+ monkeypatch.setattr(market_hours,'is_market_open',lambda **kwargs:False)
+ r=await armed();await runtime.cycle(UID);rev=rule(r)['revision']
+ with caplog.at_level('WARNING'):
+  await runtime.cycle(UID);await runtime.cycle(UID)
+ p=rule(r)
+ assert env.sends==0 and p['state']=='ARMED' and p['notice']=='waiting_for_market_open' and not p['error']
+ assert p['revision']==rev and not caplog.records

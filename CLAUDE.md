@@ -61,13 +61,17 @@ Domain skills (frontend, finance, supabase, baoyu-*, obsidian, etc.) = **on dema
 
 ## C. Sterling Critical Invariants (Never Violate)
 
-- `CorrelationTracker.update()` with 1H closes on **every** `evaluate()`
-- `DrawdownCircuitBreaker.update()` (alias `CircuitBreaker`) **FIRST** in `evaluate()`
-- `CalibrationService.record_trade()` on **every** paper_store position close
+The SuperTrend entry path is `kite_engine/service.py::_make_place_cb._cb` (there is no `evaluate()` / `paper_store`).
+
+- Correlation: `state.feed_correlation()` → `CorrelationTracker.update()` with **finalized** 1H closes only (never a live LTP), at most once per bar (`bar_ts_ms` dedupe), from every scan pass
+- Drawdown breaker: `state.drawdown_multiplier()` → `DrawdownCircuitBreaker.update()` **FIRST** in `_cb`, fed **account equity** (`service.account_equity_inr`: opening balance + payin − payout + realized + unrealized MTM), never F&O margin; HALT/RESET blocks the entry. `wire_risk_infra` defaults **True**
+- Daily loss: realized **+ unrealized MTM** (`live_safety.refresh_open_mtm` / `open_mtm_inr`) ≤ limit blocks new entries; exits are **never** blocked; `DailyLossConfig.flatten_on_breach` (default False) requests exits via `monitor._exit_position`
+- `risk_pct` capped at 2.0% (`schemas.MAX_RISK_PCT`)
+- `CalibrationService.record_trade()` on **every** SuperTrend position close (`kite_engine.positions.close`, paper/sim/live)
 - Walk-forward: **no lookahead** (never use test window for threshold selection)
-- Sensitivity sweep: startup + weekly, cached 7 days
-- Singletons: `dd_circuit_breaker`, `circuit_breaker`, `correlation_tracker`, `calibration_service`
-- Always inject `CalibrationService` via Depends — never import directly
+- Sensitivity sweep: **NOT implemented** (`db.save_sensitivity` has no callers) — do not assume cached sensitivity results exist
+- Per-user breaker/tracker instances live in `kite_engine/state.py` (`_breakers`, `_correlation`); `calibration_service` is a lazy singleton
+- Obtain `CalibrationService` only via `get_calibration_service` (FastAPI `Depends` / the provider injected into `positions`) — never construct it directly
 - Do **not** Grep v3 modules (`engines/analytics/`, `engines/risk/`, `services/calibration.py`) — use graph
 
 ---
