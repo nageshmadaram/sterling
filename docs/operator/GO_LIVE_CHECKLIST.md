@@ -14,6 +14,28 @@ Do not enable live entries from a clean HTTP health check, matching frontend
 and backend SHA, or an offline test run alone. Complete the operator checks
 and record acceptance against the EXACT running release SHA.
 
+## Pinned release receipt — 1 November 2026
+
+GitHub independently resolves `sterling-rc-20261101-dc8afe1a` to
+`dc8afe1aa0868d123a1ac9527fb4471e07908caa`, which includes PR #377.
+This is the **operator-reported pinned release**; GitHub `main` was later at
+`8e53730b23064dcde3b26fa7f966e0e1effa81e9`. Do **not** substitute
+`main` for the pinned release without a new approved deployment.
+
+The operator reports backend and local/dev/public UI parity on `dc8afe1a`,
+successful freeze as `sterling-rc-20261101-dc8afe1a`, a backed-up isolated
+restore-check of 1,735,686 rows across two databases, clean checkout, and
+Doctor failing only at the intentionally engaged kill switch. Those are
+**operator-reported host observations**, not independently inspected log,
+phone, broker, test or restore artifacts in this GitHub-only review.
+
+Remaining release gates include completed exact-SHA CI, observed failure
+drills, phone-confirmed alert delivery, second-device TV/Radio settings,
+fresh Kite/broker checks, Simulation, independent G0–G9 acceptance, and
+separately approved supervised live acceptance. **NO-GO remains in force**.
+Track receipt references and unresolved checks at
+[go-live evidence issue #380](https://github.com/nageshmadaram/sterling/issues/380).
+
 ## A. Deploy the fixes (outside market hours, broker flat)
 
 - [ ] **A0. Restore GitHub Actions and qualify the exact release SHA.**
@@ -31,12 +53,23 @@ and record acceptance against the EXACT running release SHA.
       already been merged; there is no pending #373 merge to perform.
 - [ ] **A1. Confirm the broker is flat.** Open the Kite app and check that
       there are no open positions and no pending orders.
-- [ ] **A2. Update the checkout that runs the backend to `main`.** Commit or
-      park any work in progress in `/home/nageshmadaram/Sterling` first.
-- [ ] **A3. Restart the backend** through its supervisor. This also loads the
-      corrected `STERLING_FAMILY_USER_ID=USR-0FD8F15C82` in `backend/.env`.
+- [ ] **A2. Deploy the exact approved, immutable release SHA** if a new
+      deployment is actually required. Do NOT automatically fast-forward a
+      healthy, already-frozen checkout to moving `main`. The operator-reported
+      1 Nov 2026 candidate `dc8afe1aa0868d123a1ac9527fb4471e07908caa`
+      is behind newer GitHub `main` and must remain pinned until a distinct
+      upgrade is approved. Preserve/park all uncommitted host work before any
+      checkout update; never reset or discard trading state. If the approved
+      SHA is already running, this is a **read-only verification** step.
+- [ ] **A3. For a newly approved backend deployment only,** restart through
+      its actual supervisor in a broker-flat/off-market window, preserving
+      protections and state. This loads the corrected
+      `STERLING_FAMILY_USER_ID=USR-0FD8F15C82` in `backend/.env`.
       Proof: `ps` shows a new backend PID, and
       `curl -s 127.0.0.1:8000/health` returns `"status":"ok"`.
+      For an already verified `dc8afe1a` backend, do **not** restart it just
+      to satisfy a checklist checkbox: record the existing PID/boot SHA and
+      health instead. HTTP 200 alone is not authorization.
 - [ ] **A4. Confirm the UI and backend run the same release.**
       `./sterling.sh status` shows `release_update_pending: false` and no
       `release_error`. The publisher refuses a UI newer than the backend.
@@ -76,8 +109,12 @@ and record acceptance against the EXACT running release SHA.
       (Telegram, phone web push, or an Apprise URL for email, Slack, Discord or
       ntfy; see [ALERTS.md](ALERTS.md)). Press **Send test notification** and
       receive it on your phone. Proof: doctor `notification_channels ok`.
-- [ ] **B2. Freeze the release for the exact running and approved SHA,**
-      not a historical tag or automatically advanced `main`. Verify the
+- [ ] **B2. Freeze once for the exact running and approved SHA,**
+      not a historical tag or automatically advanced `main`. If that
+      release is already frozen and its post-freeze restore has passed,
+      **verify its existing tag, manifest, restore artifacts and SHA without
+      needless refreezing**. A later code change needs a distinct release
+      identity and fresh evidence. Verify the
       freeze resolves to the same backend, checkout and gateway commit
       established in A5. Confirm the working tree is clean, create an
       **immutable local Git tag on that exact SHA**, and set
