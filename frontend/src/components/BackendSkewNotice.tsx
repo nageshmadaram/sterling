@@ -24,7 +24,7 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
    // Do not bombard a backend that has explicitly confirmed it is older.
    // Once compatible, retry queued writes; the preference store controls
    // the actual saved/pending/error state and never assumes success.
-   if(latest?.status==='backend_older'||!latest)return;
+   if(latest?.status!=='ok')return;
    await retryPreferenceRestore();
    await flushPreferences();
   }finally{setChecking(false);}
