@@ -25,8 +25,13 @@ def test_isolation_restart_and_patch(client):
 
 def test_initialize_does_not_overwrite_and_tombstone(client):
     c,_=client
-    c.patch('/preferences',json={'values':{'sterling_theme':'dark'},'initialize_only':True})
-    assert c.patch('/preferences',json={'values':{'sterling_theme':'light'},'initialize_only':True}).json()['values']['sterling_theme']=='dark'
+    first=c.patch('/preferences',json={'values':{'sterling_theme':'dark'},'initialize_only':True})
+    assert first.status_code==200
+    assert first.json()['initialize_applied'] is True
+    second=c.patch('/preferences',json={'values':{'sterling_theme':'light'},'initialize_only':True})
+    assert second.status_code==200
+    assert second.json()['initialize_applied'] is False
+    assert second.json()['values']['sterling_theme']=='dark'
     c.patch('/preferences',json={'values':{'sterling_theme':None}})
     assert c.get('/preferences').json()['initialized'] is True
     assert c.get('/preferences').json()['values']['sterling_theme'] is None
