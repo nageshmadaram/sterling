@@ -5038,7 +5038,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       };
       sheet.querySelector('[data-tm-action="queue-more"]').addEventListener('click',appendQueue);appendQueue();
     } else {
-      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
+      // The primary TV options sheet is the actual mobile Settings entry point.
+      // Keep this switch visible here, not buried under the Extras sub-menu.
+      const shortcutEnabled=window.tvExtras?.getShowDelistBesideQueue?.()===true;
+      const shortcutSetting=`<label class="mx-preference-toggle media-queue-setting"><span><strong>Show Delist beside Queue</strong><small>Off: Delist remains in About this channel</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue" ${shortcutEnabled?'checked':''}></label>`;
+      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${shortcutSetting}${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
     }
     if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
@@ -5228,8 +5232,19 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(button.dataset.tmCategory){const cat=button.dataset.tmCategory;if(cat==='recent')run('history');else if(cat==='verified')catalog('live','verified');else if(cat==='all')catalog('live','all');else if(cat==='indian')run('indian');else if(cat==='favs')run('library');else catalog('live','all',cat);return;}
     run(button.dataset.tmAction);
   });
-  sheet.addEventListener('change',async e=>{if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
+  sheet.addEventListener('change',async e=>{
+    if(e.target.matches?.('[data-media-queue-toggle]')){
+      window.tvExtras?.setShowDelistBesideQueue?.(e.target.checked);
+      return;
+    }
+    if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
   sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
+  window.addEventListener('sterling.media.delist-placement',event=>{
+    if(event.detail?.kind!=='tv')return;
+    const switcher=sheet.querySelector('[data-media-queue-toggle]');
+    if(switcher)switcher.checked=event.detail.enabled===true;
+  });
+
   document.getElementById('tm-search-input').addEventListener('focus',()=>publishSuggestions(searchInputEl.value));
   document.getElementById('tm-search-input').addEventListener('input',e=>applySearch(e.target.value));
   document.getElementById('tm-search-input').addEventListener('keydown',e=>{if(e.key==='Enter'){const hasMatch=getRankedSearchMatches(searchInputEl.value).length>0;triggerSearchNow();if(hasMatch){clearSelectionSearch();if(currentTheme==='spotify')setExpanded(true);}e.target.blur();}});
@@ -5441,26 +5456,24 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   video.addEventListener('playing',revealControls);
   document.addEventListener('fullscreenchange',revealControls);
 
-  function installPlayerSwipes(element,onDirection) {
-    let start=null;
-    element.addEventListener('touchstart',e=>{
-      if(e.touches.length!==1||e.target.closest('button,input,select,a'))return;
-      start={x:e.touches[0].clientX,y:e.touches[0].clientY};
+  // The expanded TV player never minimizes on swipe-down, even from its
+  // header or while scrolling channel recommendations. The explicit close
+  // button and other navigation actions still own the minimize behavior.
+  // Keep only swipe-up on the compact player to reopen Now Playing.
+  {
+    let miniSwipe=null;
+    mini.addEventListener('touchstart',e=>{
+      miniSwipe=e.touches.length===1&&!e.target.closest('button,input,select,a')
+        ?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
     },{passive:true});
-    element.addEventListener('touchend',e=>{
-      if(!start||!e.changedTouches.length)return;
-      const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
-      start=null;
-      if(Math.abs(dy)>85&&Math.abs(dx)<Math.abs(dy)/2)onDirection(dy>0?'down':'up');
+    mini.addEventListener('touchend',e=>{
+      if(!miniSwipe||!e.changedTouches.length){miniSwipe=null;return;}
+      const dx=e.changedTouches[0].clientX-miniSwipe.x,dy=e.changedTouches[0].clientY-miniSwipe.y;
+      miniSwipe=null;
+      if(dy< -100&&Math.abs(dx)<Math.abs(dy)/2&&!expanded)setExpanded(true);
     },{passive:true});
-    element.addEventListener('touchcancel',()=>{start=null;},{passive:true});
+    mini.addEventListener('touchcancel',()=>{miniSwipe=null;},{passive:true});
   }
-  installPlayerSwipes(now,dir=>{
-    if(dir==='down'&&expanded){setExpanded(false);view='home';schedule();}
-  });
-  installPlayerSwipes(mini,dir=>{
-    if(dir==='up'&&!expanded)setExpanded(true);
-  });
   if(hydrated)restoreUi();
   window.addEventListener('sterling-artwork-update',()=>{
     document.querySelectorAll('[data-tm-channel]').forEach(tile=>{const ch=allChannels.find(ch=>ch.url===tile.dataset.tmChannel);if(ch)tile.querySelectorAll('img').forEach(img=>img.src=artwork(ch));});
