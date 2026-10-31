@@ -103,6 +103,18 @@ it('allows legitimate board filters but excludes invalid keys that poison a data
  expect(isPreferenceKey('sterling.board.filters.v1.')).toBe(false);
 });
 
+it('does not overwrite newer owner-queued edits with a rejected bootstrap snapshot',async()=>{
+ localStorage.setItem('sterling.preferences.owner.v1','alice');
+ localStorage.setItem('sterling_theme','light');
+ localStorage.setItem('sterling.preferences.pending.v1.alice',JSON.stringify({sterling_theme:'dark'}));
+ get.mockResolvedValue({values:{},initialized:false});
+ patch.mockRejectedValueOnce(Object.assign(new Error('Legacy backend cannot initialize'),{status:422}));
+ await startPreferenceSync('alice');
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.alice')||'{}')).toMatchObject({sterling_theme:'dark'});
+ expect(localStorage.getItem('sterling_theme')).toBe('dark');
+});
+
 it('preserves fresh-owner settings when initialize-only returns 200 without storing them',async()=>{
  localStorage.setItem('sterling_theme','dark');
  get.mockResolvedValue({values:{},initialized:false});
