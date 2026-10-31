@@ -24,6 +24,9 @@ let generation = 0;
 let hydrating = false;
 let needsRestore = false;
 let restoring = false;
+// Old backends repeatedly reject the same 422 batch. Avoid 5-second retry storms;
+// explicit retries and newly edited settings still attempt immediately.
+let backgroundRetryAfter = 0;
 const originalSet = Storage.prototype.setItem;
 const originalRemove = Storage.prototype.removeItem;
 export const usePreferenceSync = create<{ state: 'loading'|'saved'|'pending'|'error'; error: string }> (()=>({state:'loading',error:''}));
@@ -138,7 +141,7 @@ function failureMessage(code:number|undefined):string{
 }
 function startRetryTimer() {
  clearInterval(retry);
- retry=setInterval(()=>{if(needsRestore)void retryPreferenceRestore();else void flushPreferences();},5000);
+ retry=setInterval(()=>{if(Date.now()<backgroundRetryAfter)return;if(needsRestore)void retryPreferenceRestore();else void flushPreferences();},5000);
 }
 function snapshot(): Values { const values:Values={}; for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i)!;if(isPreferenceKey(key))values[key]=localStorage.getItem(key);} return values; }
 /** Legacy UI-only cache was never in the preference-key allowlist. It must
@@ -165,13 +168,17 @@ export async function flushPreferences() {
  if(!owner||busy||!Object.keys(pending).length)return;
  const uid=owner, batch={...pending};busy=true;
  try { await sendBatch(uid,batch);
-  if(owner===uid)usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});
+  if(owner===uid){backgroundRetryAfter=0;usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});}
  }catch (failure) {
-  if(owner===uid)usePreferenceSync.setState({state:'error',error:failureMessage((failure as {status?:number})?.status)});
+  if(owner===uid){
+   const status=(failure as {status?:number})?.status;
+   if(status===422)backgroundRetryAfter=Date.now()+60_000;
+   usePreferenceSync.setState({state:'error',error:failureMessage(status)});
+  }
  }
  finally {busy=false;if(owner===uid&&Object.keys(pending).length&&usePreferenceSync.getState().state!=='error')timer=setTimeout(()=>void flushPreferences(),250);}
 }
-export function stopPreferenceSync(){generation++;owner='';needsRestore=false;clearTimeout(timer);clearInterval(retry);}
+export function stopPreferenceSync(){generation++;owner='';needsRestore=false;backgroundRetryAfter=0;clearTimeout(timer);clearInterval(retry);}
 async function hydrateStores() {
  useExperienceOptions.setState({options:readExperienceOptions()});
  const kiteRaw=localStorage.getItem('kite-settings');useKiteSettings.setState(useKiteSettings.getInitialState());if(kiteRaw!==null)originalSet.call(localStorage,'kite-settings',kiteRaw);else originalRemove.call(localStorage,'kite-settings');await useKiteSettings.persist.rehydrate();
@@ -240,8 +247,12 @@ export async function retryPreferenceRestore() {
  }catch(failure){
   // Report the real cause; a rejected value or expired session is not an
   // unreachable database.
-  if(run===generation&&owner===uid)usePreferenceSync.setState({state:'error',
-   error:failureMessage((failure as {status?:number})?.status)+' Sterling is using this account\'s local settings meanwhile.'});
+  if(run===generation&&owner===uid){
+   const status=(failure as {status?:number})?.status;
+   if(status===422)backgroundRetryAfter=Date.now()+60_000;
+   usePreferenceSync.setState({state:'error',
+    error:failureMessage(status)+' Sterling is using this account\'s local settings meanwhile.'});
+  }
  }finally{restoring=false;}
 }
 export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>) {
