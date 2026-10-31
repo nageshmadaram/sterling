@@ -11,7 +11,7 @@ import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from './store';
 import { useReplayStore, loadPrefs, initialDraft } from '../hooks/useReplayStore';
 import { DEFAULT_DENSITY, DENSITY_ORDER } from '../utils/viewportScale';
 type Values = Record<string, string | null>;
-type Response = { values: Values; initialized: boolean; rejected?: Record<string,string> };
+type Response = { values: Values; initialized: boolean; rejected?: Record<string,string>; initialize_applied?: boolean | null };
 const URL = '/api/v1/auth/preferences';
 const OWNER = 'sterling.preferences.owner.v1';
 let owner = '';
@@ -73,10 +73,16 @@ async function bootstrapPatch(uid:string,batch:Values,initializeOnly=false):Prom
  if(initializeOnly){
   try{
    const result=await api.patch<Response>(URL,{values:batch,initialize_only:true});
-   // A concurrent account initialization can make initialize_only a no-op.
-   // Preserve any values this response did NOT confirm; never silently discard
-   // a user's local settings on startup, even when the PATCH returned HTTP 200.
-   const rejected=serverRejected(result,batch);
+   // When the backend reports a deliberate initialize_only no-op, use its
+   // authoritative snapshot; never force this device's stale defaults over
+   // another device's already-initialized preferences.
+   const explicit=Object.keys(result.rejected??{}).filter(key=>Object.prototype.hasOwnProperty.call(batch,key));
+   const applied=result.initialize_applied;
+   const rejected=applied===false ? explicit
+    : applied===true || !result.initialized
+    ? serverRejected(result,batch) : explicit;
+   // Legacy backends have no applied/no-op flag. Treat an initialized
+   // snapshot as authoritative rather than risking a stale overwrite.
    if(rejected.length){preserveRejectedBootstrap(uid,batch,rejected);throw rejectedPatchError(rejected);}
    return result;
   }catch(error){
