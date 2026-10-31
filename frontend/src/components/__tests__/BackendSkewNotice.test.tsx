@@ -25,6 +25,17 @@ it.each(['ok','unknown'] as const)('stays silent when compatibility is %s',async
  expect(screen.queryByTestId('sterling-backend-skew')).toBeNull();
 });
 
+it('does not permanently dismiss a newly published UI mismatch',async()=>{
+ answer('backend_older');
+ const view=show(ui);
+ expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Dismiss backend version notice'}));
+ expect(screen.queryByTestId('sterling-backend-skew')).toBeNull();
+ const updated='b164fcd8014a533df4b47a2edb2abae6c19dffa1';
+ view.rerender(<QueryClientProvider client={new QueryClient()}><BackendSkewNotice built={updated}/></QueryClientProvider>);
+ expect(await screen.findByTestId('sterling-backend-skew')).toBeInTheDocument();
+});
+
 it('does not ask about dev or unknown builds',()=>{
  show('UNKNOWN');
  expect(mock.get).not.toHaveBeenCalled();
