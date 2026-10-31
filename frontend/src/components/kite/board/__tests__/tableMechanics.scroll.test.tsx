@@ -96,7 +96,7 @@ describe('signal-board horizontal scrolling', () => {
  * pointer event with explicit pointerType/button so React's pointer handler
  * sees the same fields as desktop and mobile browsers.
  */
-function dispatchPointer(target: EventTarget, type: string, pointerType: string) {
+function dispatchPointer(target: Element | Document, type: string, pointerType: string) {
   const event = new Event(type, { bubbles: true });
   Object.defineProperties(event, {
     pointerType: { value: pointerType },
