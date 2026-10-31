@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { THEME_PRESETS } from '../../appearance/catalog';
 import { applyAppearance, DEFAULT_APPEARANCE } from '../../appearance/store';
-import { EUROPE_ALIASES, EUROPE_TOKENS, europeThemeCss } from '../europeTheme';
+import { EUROPE_ALIASES, EUROPE_CHART_COLOR_OVERRIDES, EUROPE_TOKENS, europeThemeCss } from '../europeTheme';
 import { THEME_TOKENS } from '../theme';
 
 const root = () => document.documentElement;
@@ -98,6 +98,47 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-green');
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red');
     expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red-strong');
+  });
+
+  it('declares KITE-only presentation surfaces without overriding trading semantics', () => {
+    const css = europeThemeCss();
+    for (const name of [
+      '--kite-europe-option-selected', '--kite-europe-option-strike-bg',
+      '--kite-europe-success-bg', '--kite-europe-warning-bg', '--kite-europe-danger-bg',
+      '--kite-europe-product-nrml-bg', '--kite-europe-product-mis-bg',
+      '--kite-europe-selected-row', '--kite-europe-terminal-title',
+      '--kite-europe-shadow-lg', '--kite-europe-backdrop-soft',
+    ]) {
+      expect(EUROPE_ALIASES).toHaveProperty(name);
+      expect(css).toContain(name + ':');
+    }
+    expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-green');
+    expect(Object.keys(EUROPE_ALIASES)).not.toContain('--k-red');
+  });
+  it('maintains normal-text contrast in Europe status chips and option-chain strike', () => {
+    const badgePairs: Array<[string, string]> = [
+      [EUROPE_ALIASES['--kite-europe-product-nrml-ink'], EUROPE_ALIASES['--kite-europe-product-nrml-bg']],
+      [EUROPE_TOKENS.warning, EUROPE_ALIASES['--kite-europe-warning-bg']],
+      [EUROPE_TOKENS.success, EUROPE_ALIASES['--kite-europe-success-bg']],
+      [EUROPE_TOKENS.danger, EUROPE_ALIASES['--kite-europe-danger-bg']],
+      [EUROPE_TOKENS['text-inverse'], EUROPE_TOKENS['text-secondary']],
+    ];
+    for (const [foreground, background] of badgePairs) {
+      expect(contrast(foreground, background), foreground + '/' + background).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('provides canvas-safe Europe chart colours without changing financial gain/loss', () => {
+    for (const value of Object.values(EUROPE_CHART_COLOR_OVERRIDES)) {
+      expect(value).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    expect(EUROPE_CHART_COLOR_OVERRIDES.bg).toBe(EUROPE_TOKENS['bg-elevated']);
+    expect(EUROPE_CHART_COLOR_OVERRIDES.text).toBe(EUROPE_TOKENS['text-primary']);
+    expect(EUROPE_CHART_COLOR_OVERRIDES.blue).toBe(EUROPE_TOKENS.info);
+    expect(EUROPE_CHART_COLOR_OVERRIDES).not.toHaveProperty('red');
+    expect(EUROPE_CHART_COLOR_OVERRIDES).not.toHaveProperty('green');
+    expect(EUROPE_CHART_COLOR_OVERRIDES).not.toHaveProperty('amber');
+    expect(EUROPE_CHART_COLOR_OVERRIDES).not.toHaveProperty('orange');
   });
 
   it('meets WCAG AA normal-text contrast on Europe panels and canvas', () => {

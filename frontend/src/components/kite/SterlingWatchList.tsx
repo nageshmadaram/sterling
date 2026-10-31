@@ -364,7 +364,7 @@ export function KiteSearchBar({
         </div>
       </div>
       {showSettings && searchSettingsOpen && (
-        <div style={{ position: 'absolute', top: height, left: 0, right: 0, zIndex: 100, padding: '24px 16px', background: t.bg, borderBottom: `1px solid ${t.border}`, boxShadow: '0 4px 12px rgba(0,0,0,0.1)', fontSize: 13, color: t.text }}>
+        <div style={{ position: 'absolute', top: height, left: 0, right: 0, zIndex: 100, padding: '24px 16px', background: t.bg, borderBottom: `1px solid ${t.border}`, boxShadow: 'var(--kite-europe-shadow-md, 0 4px 12px rgba(0,0,0,0.1))', fontSize: 13, color: t.text }}>
           <div style={{ display: 'flex', marginBottom: 24, alignItems: 'center' }}>
             <div style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, display: 'flex', alignItems: 'center' }}>CHANGE TYPE <span style={{ marginLeft: 6, cursor: 'pointer' }}><Icons.Info /></span></div>
             <div style={{ display: 'flex', gap: 24 }}>
@@ -815,7 +815,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                     text-transform: uppercase;
                   }
                   .sr-tag {
-                    background: rgba(0, 0, 0, 0.04);
+                    background: var(--kite-europe-watchlist-row-hover, rgba(0, 0, 0, 0.04));
                   }
                   .sr-check { color: ${t.green}; font-size: 15px; width: 16px; text-align: center; }
                   .sr-item:hover .sr-meta { visibility: hidden; }
@@ -1092,7 +1092,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
             background: t.surface,
             border: `1px solid ${t.border}`,
             borderRadius: 4,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+            boxShadow: 'var(--kite-europe-shadow-lg, 0 4px 12px rgba(0,0,0,0.2))',
             padding: '8px 0',
             zIndex: 100070,
             minWidth: 160,

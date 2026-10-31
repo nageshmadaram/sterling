@@ -212,7 +212,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
       className="kw-pane"
       data-workspace-pane={pane.id}
       aria-label={`${pane.title} pane`}
-      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid var(--k-border)', boxShadow: focusedHere ? '0 10px 36px rgba(0,0,0,.09)' : '0 1px 2px rgba(0,0,0,.025)' }}
+      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid var(--k-border)', boxShadow: focusedHere ? 'var(--kite-europe-shadow-lg, 0 10px 36px rgba(0,0,0,.09))' : 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}
     >
       <div
         draggable={canDrag}
@@ -960,7 +960,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 </button>
 
                 {menuOpen && (
-                  <div role="dialog" aria-label="Workspace layout menu" style={{ position: 'absolute', right: 0, bottom: 36, width: 330, maxWidth: 'calc(100vw - 20px)', maxHeight: 'min(72vh, 530px)', overflowY: 'auto', padding: 12, border: '1px solid var(--k-border-strong-3)', borderRadius: 10, background: 'var(--k-bg)', boxShadow: '0 14px 44px rgba(0,0,0,.16)', zIndex: 300 }}>
+                  <div role="dialog" aria-label="Workspace layout menu" style={{ position: 'absolute', right: 0, bottom: 36, width: 330, maxWidth: 'calc(100vw - 20px)', maxHeight: 'min(72vh, 530px)', overflowY: 'auto', padding: 12, border: '1px solid var(--k-border-strong-3)', borderRadius: 10, background: 'var(--k-bg)', boxShadow: 'var(--kite-europe-shadow-xl, 0 14px 44px rgba(0,0,0,.16))', zIndex: 300 }}>
                     <div style={{ padding: '3px 5px 7px', fontSize: 10, fontWeight: 750, color: 'var(--k-dim-2)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Workspace presets</div>
                     {PRESET_META.map((preset) => (
                       <button key={preset.id} type="button" className="kw-menu-button" onClick={() => applyPreset(preset.id)}>

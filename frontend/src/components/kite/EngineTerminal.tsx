@@ -14,7 +14,7 @@ type Theme = 'dark' | 'light';
 // the console unreadable when the operator selected Light or Europe.
 const THEME = {
   dark: { bg: 'var(--k-bg)', headerBg: 'var(--k-surface)', border: 'var(--k-border)', text: 'var(--k-ink-1)', dim: 'var(--k-ink-5)', headTxt: 'var(--k-ink-1)', headDim: 'var(--k-ink-4)' },
-  light: { bg: 'var(--k-bg)', headerBg: 'var(--k-surface)', border: 'var(--k-border)', text: 'var(--k-ink-1)', dim: 'var(--k-ink-5)', headTxt: 'var(--k-ink-1)', headDim: 'var(--k-ink-4)' },
+  light: { bg: 'var(--k-bg)', headerBg: 'var(--k-surface)', border: 'var(--k-border)', text: 'var(--k-ink-1)', dim: 'var(--k-ink-5)', headTxt: 'var(--kite-europe-terminal-title, var(--k-ink-1))', headDim: 'var(--k-ink-4)' },
 };
 
 // One monospace stack for the whole terminal so log lines read like real logs.

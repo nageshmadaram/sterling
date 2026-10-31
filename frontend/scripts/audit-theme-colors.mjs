@@ -14,6 +14,7 @@ const ignored = new Set(['node_modules', 'dist', 'build', 'coverage', '.git', '.
 const include = /\.(?:css|scss|html|js|jsx|ts|tsx)$/i;
 const literal = /#[\da-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(\s*[\d.%,\s/-]+\)/g;
 const results = [];
+const scannedFiles = new Set();
 
 function classification(filename, line) {
   if (filename === 'frontend/src/styles/theme.ts' || filename === 'mobile/src/styles/theme.ts') return 'central-token-definition';
@@ -34,7 +35,9 @@ async function visit(dir) {
   }
 }
 async function scan(file) {
-  const content = await readFile(path.join(root, file), 'utf8').catch(() => '');
+  const content = await readFile(path.join(root, file), 'utf8').catch(() => null);
+  if (content === null) return;
+  scannedFiles.add(file);
   const lines = content.split(/\r?\n/);
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
@@ -59,12 +62,22 @@ const byClass = Object.fromEntries([...new Set(results.map(x=>x.classification))
 const byFile = [...new Set(results.map(x=>x.file))].map(file=>({
   file, literalCount: results.filter(x=>x.file===file).length
 })).sort((a,b)=>b.literalCount-a.literalCount);
+const counts = new Map(byFile.map(x => [x.file, x.literalCount]));
+const kiteInventory = [...scannedFiles].filter(x => x.startsWith('frontend/src/components/kite/'))
+  .sort().map(file => ({file, literalCount: counts.get(file) ?? 0}));
 const summary = {
   generatedAt:new Date().toISOString(),
   scope: [...roots,...inlineServerUI],
-  inspectedFiles: [...new Set(results.map(x=>x.file))].length,
-  // NOTE: inspectedFiles here counts files with a literal, not all files visited.
+  // Inspected means successfully read, including files with zero literal matches.
+  inspectedFiles: scannedFiles.size,
+  filesWithCandidates: byFile.length,
   candidateCount:results.length, byClass, byFile,
+  kiteInventory: {
+    scannedFiles: kiteInventory.length,
+    filesWithCandidates: kiteInventory.filter(x => x.literalCount > 0).length,
+    candidateCount: kiteInventory.reduce((n,x) => n + x.literalCount,0),
+    files: kiteInventory,
+  },
   limitations: [
     'Static literals include valid brand skins, data artwork, SVG constants and token definitions.',
     'Computed CSS colors, transparency, visual states, foreground/background pairing and screenshots require browser inspection.',
@@ -78,12 +91,17 @@ const top=byFile.slice(0,50).map(x=>'| '+x.file+' | '+x.literalCount+' |').join(
 const md = [
  '# Sterling theme literal inventory', '',
  'Generated: '+summary.generatedAt, '',
+ '**Source files successfully scanned:** '+summary.inspectedFiles+'. Files with candidates: '+summary.filesWithCandidates+'.', '',
  '**Candidate literals:** '+results.length+' (not all defects).', '',
+ '**KITE component files scanned:** '+summary.kiteInventory.scannedFiles+'; matches: '+summary.kiteInventory.candidateCount+'.', '',
  '| File | Candidate color literals |', '|---|---:|',top,'',
- '## Classification', '',
+ '## Complete KITE source inventory (including zero-match files)', '',
+ '| File | Candidate literals |', '|---|---:|',
+ ...kiteInventory.map(x=>'| '+x.file+' | '+x.literalCount+' |'),
+ '', '## Classification', '',
  ...Object.entries(byClass).map(([name,count])=>'- '+name+': '+count),
  '', '## Limitations', ...summary.limitations.map(x=>'- '+x), '',
  'Each JSON finding includes file, exact line, literal, classification, and an explicit null screenshot/contrast until measured.'
 ].join('\n');
 await writeFile(path.join(dir,'theme-literals.md'),md+'\n');
-process.stdout.write('Theme inventory: '+results.length+' candidate literals; '+byFile.length+' files with candidates. Reports in theme-audit-output/\n');
+process.stdout.write('Theme inventory: '+results.length+' candidate literals; '+summary.inspectedFiles+' files scanned; '+summary.kiteInventory.scannedFiles+' KITE component files. Reports in theme-audit-output/\n');

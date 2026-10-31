@@ -24,7 +24,7 @@ import { KiteSettingsPopover } from './KiteSettingsPopover';
 const COLORS = {
   text: 'var(--k-text)',
   muted: 'var(--k-dim)',
-  border: '#ededed',
+  border: 'var(--kite-europe-border, #ededed)',
   rowHover: 'var(--k-surface-2)',
   pnlBg: 'var(--k-surface-5)',
   blue: 'var(--k-blue-kite)',
@@ -179,9 +179,9 @@ function AuctionsSection() {
 
 function ProductPill({ product }: { product: string }) {
   const style = product === 'NRML'
-    ? { background: 'rgba(200,86,162,.10)', color: '#c856a2' }
+    ? { background: 'var(--kite-europe-product-nrml-bg, rgba(200,86,162,.10))', color: 'var(--kite-europe-product-nrml-ink, #c856a2)' }
     : product === 'MIS'
-      ? { background: 'rgba(56,126,209,.10)', color: COLORS.blue }
+      ? { background: 'var(--kite-europe-product-mis-bg, rgba(56,126,209,.10))', color: COLORS.blue }
       : {};
   return <span style={{ ...S.pill, ...style }}>{product}</span>;
 }
@@ -448,7 +448,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
         .breakdown-row { display:grid; grid-template-columns:minmax(150px,230px) minmax(260px,1fr); align-items:center; min-height:12px; }
         .breakdown-label { padding-right:14px; text-align:right; color:var(--k-ink-5); font-size:9px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .breakdown-axis { position:relative; display:grid; grid-template-columns:1fr 1fr; height:8px; }
-        .breakdown-zero { position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#d8d8d8; transform:translateX(-.5px); }
+        .breakdown-zero { position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:var(--kite-europe-border, #d8d8d8); transform:translateX(-.5px); }
         .breakdown-half { display:flex; align-items:center; }
         .breakdown-half.negative { justify-content:flex-end; }
         .breakdown-half.positive { justify-content:flex-start; }
@@ -512,7 +512,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                     const selected = selectedPos.has(key);
                     const chg = qty === 0 || num(p.average_price) <= 0 ? 0 : (num(p.last_price) - num(p.average_price)) / num(p.average_price) * 100;
                     return (
-                      <tr key={key} className="portfolio-row" style={{ background: selected ? 'rgba(56,126,209,.05)' : undefined }}>
+                      <tr key={key} className="portfolio-row" style={{ background: selected ? 'var(--kite-europe-selected-row, rgba(56,126,209,.05))' : undefined }}>
                         <td style={{ ...S.td, textAlign: 'center', paddingLeft: 6, paddingRight: 6 }}><input aria-label={`Select ${p.tradingsymbol} ${p.product}`} type="checkbox" checked={selected} disabled={!qty} onChange={() => togglePos(key)} title={!qty ? 'Already flat — nothing left to exit' : undefined} /></td>
                         <td style={S.td}><ProductPill product={p.product} /></td>
                         <td style={{ ...S.td, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={p.tradingsymbol} /><span className="exchange-tag">{p.exchange}</span></td>
@@ -584,7 +584,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                   const dayChangePct = num(h.day_change_percentage);
                   return (
                     <tr key={`${h.exchange}:${h.tradingsymbol}:${index}`} className="portfolio-row">
-                      <td style={{ ...S.td, whiteSpace: 'nowrap' }}><InstrumentLabel symbol={h.tradingsymbol} /><span className="exchange-tag">{h.exchange}</span>{num(h.t1_quantity) > 0 && <span title={`${num(h.t1_quantity)} shares are not settled`} style={{ marginLeft: 6, fontSize: 9, color: '#f57c00', background: 'rgba(245,124,0,.09)', padding: '1px 4px', borderRadius: 2 }}>T1: {num(h.t1_quantity)}</span>}</td>
+                      <td style={{ ...S.td, whiteSpace: 'nowrap' }}><InstrumentLabel symbol={h.tradingsymbol} /><span className="exchange-tag">{h.exchange}</span>{num(h.t1_quantity) > 0 && <span title={`${num(h.t1_quantity)} shares are not settled`} style={{ marginLeft: 6, fontSize: 9, color: 'var(--kite-europe-warning, #f57c00)', background: 'var(--kite-europe-warning-bg, rgba(245,124,0,.09))', padding: '1px 4px', borderRadius: 2 }}>T1: {num(h.t1_quantity)}</span>}</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{num(h.quantity)}</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{num(h.average_price).toFixed(2)}</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{num(h.last_price).toFixed(2)}</td>

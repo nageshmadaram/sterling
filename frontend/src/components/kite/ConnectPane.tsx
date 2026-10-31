@@ -53,7 +53,7 @@ import { useIsSimulation } from '../../store/useViewStore';
 import { SimDeniedNote } from '../sim/SimDeniedNote';
 
 const S: Record<string, React.CSSProperties> = {
-  card: { background: 'var(--k-bg)', border: `1px solid var(--k-border)`, borderRadius: 9, padding: 18, marginBottom: 16, boxShadow: '0 1px 2px rgba(0,0,0,.025)' },
+  card: { background: 'var(--k-bg)', border: `1px solid var(--k-border)`, borderRadius: 9, padding: 18, marginBottom: 16, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' },
   title: { color: 'var(--k-ink-5)', fontSize: 10.5, letterSpacing: .75, marginBottom: 12, fontWeight: 750 },
   row: { background: 'var(--k-surface-sunken-2)', border: `1px solid var(--k-border)`, borderRadius: 7, padding: '11px 14px', marginBottom: 8 },
   name: { fontWeight: 700, color: 'var(--k-text)', fontSize: 13 },
@@ -1392,7 +1392,7 @@ export function ConnectPane() {
                 <DisplayScaleSettings />
                 <MotionStyleSettings />
                 <TickerStripSettings />
-                <section style={{ marginBottom: 16, padding: 18, background: 'var(--k-bg)', border: '1px solid var(--k-border)', borderRadius: 9, boxShadow: '0 1px 2px rgba(0,0,0,.025)' }}>
+                <section style={{ marginBottom: 16, padding: 18, background: 'var(--k-bg)', border: '1px solid var(--k-border)', borderRadius: 9, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}>
                   <BrandIconPicker />
                 </section>
                 <div style={{ ...S.card, display: 'flex', alignItems: 'flex-start', gap: 10 }}>

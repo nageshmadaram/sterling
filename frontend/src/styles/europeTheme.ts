@@ -132,6 +132,48 @@ export const EUROPE_ALIASES = {
   '--k-warn-ink': lightKiteColor('warn-ink'),
   '--k-warn-deep': lightKiteColor('warn-deep'),
   '--k-border-brand': lightKiteColor('border-brand'),
+  // KITE presentation-only refinements. Every component supplies a literal
+  // fallback so the existing Light, Dark and Grey renderings are unchanged.
+  '--kite-europe-option-selected': 'var(--accent-soft)',
+  '--kite-europe-option-muted-overlay': 'rgba(23, 33, 47, 0.04)',
+  '--kite-europe-option-strike-bg': 'var(--text-secondary)',
+  '--kite-europe-shadow-xs': 'var(--shadow-xs)',
+  '--kite-europe-shadow-md': 'var(--shadow-md)',
+  '--kite-europe-shadow-lg': 'var(--shadow-lg)',
+  '--kite-europe-shadow-xl': 'var(--shadow-xl)',
+  '--kite-europe-header-hover': 'rgba(255, 255, 255, 0.25)',
+  '--kite-europe-switch-track': 'rgba(255, 255, 255, 0.35)',
+  '--kite-europe-backdrop-soft': 'rgba(23, 33, 47, 0.10)',
+  '--kite-europe-success-bg': '#e8f6ee',
+  '--kite-europe-warning-bg': '#fff3df',
+  '--kite-europe-danger-bg': '#ffedf0',
+  '--kite-europe-neutral-bg': 'var(--bg-subtle)',
+  '--kite-europe-orders-icon-bg': 'var(--bg-subtle)',
+  '--kite-europe-border': 'var(--border-subtle)',
+  '--kite-europe-product-nrml-bg': '#f3edf9',
+  '--kite-europe-product-nrml-ink': '#75409b',
+  '--kite-europe-product-mis-bg': 'var(--accent-soft)',
+  '--kite-europe-selected-row': 'rgba(36, 90, 155, 0.08)',
+  '--kite-europe-success': 'var(--success)',
+  '--kite-europe-danger': 'var(--danger)',
+  '--kite-europe-warning': 'var(--warning)',
+  '--kite-europe-watchlist-row-hover': 'rgba(36, 90, 155, 0.07)',
+  '--kite-europe-terminal-title': 'var(--text-primary)',
+} as const;
+
+/**
+ * Canvas renderers require resolved colour strings rather than CSS var(...)
+ * references. Restrict Europe overrides to neutral/UI roles; existing
+ * financial gain/loss and study colours stay with the chart's light palette.
+ */
+export const EUROPE_CHART_COLOR_OVERRIDES = {
+  bg: EUROPE_TOKENS['bg-elevated'],
+  surface: EUROPE_TOKENS['bg-panel'],
+  surfaceHover: EUROPE_TOKENS['accent-soft'],
+  border: EUROPE_TOKENS['border-default'],
+  text: EUROPE_TOKENS['text-primary'],
+  dim: EUROPE_TOKENS['text-muted'],
+  blue: EUROPE_TOKENS['info'],
 } as const;
 
 /** CSS vars are scoped to KITE; no global theme state mutation. */

@@ -60,6 +60,25 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         await expect(page.locator('html')).toHaveAttribute('data-theme',mode === 'europe' ? 'light' : mode,{timeout:30000});
         await expect(page.locator('html')).toHaveAttribute('data-appearance',mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
         await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
+        // Computed style, not merely a saved preference: Europe must be active
+        // only on the actual KITE page and absent on media/admin/home routes.
+        const euroPresentation = await page.evaluate(() => {
+          const style = getComputedStyle(document.documentElement);
+          return {
+            optionSelected: style.getPropertyValue('--kite-europe-option-selected').trim(),
+            shadow: style.getPropertyValue('--kite-europe-shadow-lg').trim(),
+            ordersStatus: style.getPropertyValue('--kite-europe-danger-bg').trim(),
+          };
+        });
+        if (mode === 'europe' && route === '/kite') {
+          expect(euroPresentation.optionSelected).toBeTruthy();
+          expect(euroPresentation.shadow).toBeTruthy();
+          expect(euroPresentation.ordersStatus).toBeTruthy();
+        } else {
+          expect(euroPresentation, 'No Europe style leakage outside selected KITE appearance').toEqual({
+            optionSelected: '', shadow: '', ordersStatus: '',
+          });
+        }
         await expect(page.getByRole('heading',{name:'Access could not be verified'})).toHaveCount(0);
         // Prevent screenshotting the initial loading curtain instead of the app.
         if (route === '/') await expect(page.locator('main.workspace-launcher')).toBeVisible({timeout:30000});
@@ -69,6 +88,22 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const screenshot = info.outputPath('theme-'+(route==='/'?'home':route.slice(1))+'-'+mode+'-'+width+'.png');
         await page.screenshot({path:screenshot,fullPage:true});
         await info.attach('rendered-screenshot',{path:screenshot,contentType:'image/png'});
+        // Synthetic fixture timing evidence only: not real-device performance certification.
+        // Keeping each route/theme/viewport measurement beside its contrast screenshot
+        // makes regressions easier to triage without inventing a performance budget.
+        const timing = await page.evaluate(() => {
+          const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+          const fcp = performance.getEntriesByType('paint').find(entry => entry.name === 'first-contentful-paint');
+          return {
+            domContentLoadedMs: navigation?.domContentLoadedEventEnd ?? null,
+            loadEventMs: navigation?.loadEventEnd ?? null,
+            firstContentfulPaintMs: fcp?.startTime ?? null,
+          };
+        });
+        await info.attach('synthetic-fixture-navigation-timing',{
+          body:Buffer.from(JSON.stringify({route,mode,width,scope:'mocked-auth-and-API-fixture',...timing},null,2)),
+          contentType:'application/json',
+        });
         const report = await page.evaluate(auditVisibleThemeContrast);
         await info.attach('computed-contrast',{body:Buffer.from(JSON.stringify({
           route,mode,width,scope:route==='/tv'||route==='/radio'?'shell-only/fixture-media':'rendered-shell',
