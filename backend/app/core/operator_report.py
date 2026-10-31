@@ -526,6 +526,48 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
             return None, reason
         return False, reason
 
+    def _notification_channels():
+        """At least one channel must be able to reach a human with a CRITICAL alert."""
+        import time
+
+        from app.services import db
+        from app.services.notifications import notification_router as nr
+
+        db.init()
+        now_ms = int(time.time() * 1000)
+
+        def _ago(ms: int) -> str:
+            if not ms:
+                return "never delivered"
+            minutes = max(0, (now_ms - ms) // 60000)
+            if minutes < 120:
+                return f"last delivered {minutes}m ago"
+            return f"last delivered {minutes // 60}h ago"
+
+        rows = []
+        for uid in nr.known_uids():
+            for channel in nr.notification_router.channel_status(uid):
+                if channel["kind"] == "in_app":
+                    continue  # needs an open tab: never counts as reaching a human
+                rows.append((uid, channel))
+        listing = "; ".join(
+            f"{c['id']}[{uid}] {'ready' if c['available'] else c['status']}, {_ago(c['last_success_ms'])}"
+            for uid, c in rows if c["enabled"] and (c["available"] or c["kind"] == "apprise")
+        ) or "none configured"
+        capable = [c for _uid, c in rows if c["critical_capable"]]
+        verified = [c for c in capable if c["last_success_ms"]]
+        if not capable:
+            return False, (
+                "no channel can deliver a CRITICAL alert: configure Telegram, web push or "
+                "STERLING_NOTIFY_URLS (docs/operator/ALERTS.md); channels: " + listing
+            )
+        if not verified:
+            return False, (
+                f"{len(capable)} CRITICAL-capable channel(s) configured but none has delivered "
+                "yet; press 'Send test' in Settings → Alert channels; channels: " + listing
+            )
+        return True, f"{len(verified)} verified CRITICAL channel(s); channels: {listing}"
+
     add("broker_flatness", _broker_flatness)
     add("deployment_identity", _deployment_identity)
     add("broker_session", _broker_session)
@@ -539,6 +581,7 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
     add("static_egress", _static_egress)
     add("account_binding", _account_binding)
     add("release_certification", _release_certification)
+    add("notification_channels", _notification_channels)
     return tuple(checks)
 
 

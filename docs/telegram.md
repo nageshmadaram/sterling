@@ -1,5 +1,7 @@
 # Telegram configuration and behavior
 
+Telegram is one of several alert channels. For web push, email, ntfy, Discord, Slack and the rest, and for how CRITICAL alerts are escalated, see [operator/ALERTS.md](operator/ALERTS.md).
+
 Open Live → Settings → Notifications. The page separates the server's interactive control bot from per-user notification destinations.
 
 The control bot reads `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from server configuration, with encrypted legacy database values as fallback. It accepts controls only when both the Telegram chat ID and sender ID match the configured operator's private chat. Groups can receive notifications but cannot control trading. The historical control bot belongs to the `default` operator; other users manage their own notification destinations.

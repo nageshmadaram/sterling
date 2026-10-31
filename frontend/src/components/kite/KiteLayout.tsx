@@ -9,6 +9,7 @@ import { k, Icons } from '../../styles/kiteUI';
 import { useEngineActivity } from '../../hooks/useSterlingKiteEngine';
 import { useLiveSignalCount } from '../../store/useLiveSignalCount';
 import { KiteFooterPnl } from './KiteFooterPnl';
+import { NotificationBell } from './NotificationCentre';
 import { KiteFooterStatus } from './KiteFooterStatus';
 import { TodaySignalPriorityProvider, TodaySignalPriorityStatus } from './board/TodaySignalPriority';
 import { ReplayDock } from './replay/ReplayDock';
@@ -922,6 +923,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 {basketCount > 0 && <span style={{ position: 'absolute', top: -3, right: -4, minWidth: 14, height: 14, padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, background: 'var(--k-brand-fill)', color: 'var(--k-on-accent)', fontSize: 8, fontWeight: 750 }}>{basketCount}</span>}
               </button>
             )}
+            <NotificationBell />
           </div>
 
           <div aria-label="Minimized panes and Kite status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>
