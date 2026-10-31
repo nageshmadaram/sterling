@@ -965,7 +965,7 @@ class KiteEngineScanner:
         deriv_universe: Optional[List[UniverseItem]] = None,
         confluence_universe: Optional[List[UniverseItem]] = None,
         log_cb: Optional[Callable[[str], None]] = None,
-        close_feed: Optional[Callable[[str, float], None]] = None,
+        close_feed: Optional[Callable[..., None]] = None,
     ) -> None:
         scan_started = time.monotonic()
         us = self._user(uid, cfg)
@@ -1032,9 +1032,9 @@ class KiteEngineScanner:
                         log.warning("kite-engine scan candle fail %s: %s", item.name, exc)
                         _no_data(item)
                         return
-                # Feed the correlation tracker the latest underlying close (opt-in).
+                # Feed the correlation tracker the latest FINALIZED 1H close, once per bar.
                 if close_feed and candles:
-                    close_feed(item.name, float(candles[-1].close))
+                    close_feed(item.name, float(candles[-1].close), int(candles[-1].timestamp_ms))
                 # Too few bars to run the engine → a silent drop unless we record it.
                 if len(candles) <= cfg.warmup + 1:
                     _no_data(item)
@@ -1285,7 +1285,7 @@ class KiteEngineScanner:
                         _no_data(item)
                         return
                 if close_feed and candles:
-                    close_feed(item.name, float(candles[-1].close))
+                    close_feed(item.name, float(candles[-1].close), int(candles[-1].timestamp_ms))
                 if len(candles) <= cfg.warmup + 1:
                     _no_data(item)
                     return

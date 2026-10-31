@@ -8,7 +8,7 @@ import { useIsSimulation } from '../../store/useViewStore';
 
 export type Rule = { id: string; revision: number; state: string; account_id: string; exchange: string; symbol: string;
   quantity: number; filled: number; exits: Record<string, { filled: number; price?: number }>; option_type: string;
-  gtt_id?: number; gtt_qty?: number; protection_pending?: boolean; error: string;
+  gtt_id?: number; gtt_qty?: number; protection_pending?: boolean; error: string; notice?: string;
   comparison: string; watch: string; level: number; stop?: number; target?: number; entry_price?: number };
 export type Snapshot = { name: string; entry_allowed: boolean; entry_blocker: string; rules: Rule[] };
 export const BASE = '/api/v1/price-rules';
@@ -30,6 +30,8 @@ export function PriceRulesPanel() {
   const [watch, setWatch] = useState('');
   const [level, setLevel] = useState(0);
   const [percent, setPercent] = useState(100);
+  const [slippage, setSlippage] = useState(2);
+  const [entryTimeout, setEntryTimeout] = useState(10);
   const exportCsv = () => {
     const records = [['Rule', 'Account', 'Exchange', 'Symbol', 'State', 'Requested', 'Filled', 'Remaining', 'Entry', 'Gross realized P&L', 'GTT', 'Protected units']];
     for (const r of query.data?.rules || []) {
@@ -44,6 +46,7 @@ export function PriceRulesPanel() {
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
   const publish = useMutation({ mutationFn: () => api.post<Rule>(`${BASE}/plans`, {
     exchange, symbol, lots, stop_points: stop, target_points: target, comparison, watch, level,
+    max_slippage_pct: slippage, entry_timeout_s: entryTimeout,
   }), onSuccess: refresh });
   const command = useMutation({ mutationFn: ({ rule, action }: { rule: Rule; action: string }) =>
     api.post(`${BASE}/plans/${encodeURIComponent(rule.id)}/command`, { revision: rule.revision, action }), onSuccess: refresh });
@@ -96,14 +99,16 @@ export function PriceRulesPanel() {
         <option value="MANUAL">Manual after arming</option>{['>=', '<=', '>', '<'].map(v => <option key={v}>{v}</option>)}
       </select></label>
       {comparison !== 'MANUAL' && <><label>Watch instrument <input value={watch} onChange={e => setWatch(e.target.value)} placeholder="NSE:NIFTY 50 or NFO:exact option" /></label>
-        <label>Trigger level <input type="number" value={level} onChange={e => setLevel(Number(e.target.value))} /></label></>}
+        <label>Trigger level <input type="number" value={level} onChange={e => setLevel(Number(e.target.value))} /></label>
+        <label>Max slippage % <input type="number" min={0.1} max={10} step={0.1} value={slippage} onChange={e => setSlippage(Number(e.target.value))} /></label></>}
+      <label>Cancel unfilled entry after (s) <input type="number" min={2} max={120} step={1} value={entryTimeout} onChange={e => setEntryTimeout(Number(e.target.value))} /></label>
       <button disabled={busy || !symbol || !ready} onClick={() => publish.mutate()}>Publish entry plan</button>
       <label>Exit size <select value={percent} onChange={e => setPercent(Number(e.target.value))}>{[25, 50, 75, 100].map(v => <option key={v} value={v}>{v}%</option>)}</select></label>
     </div>
-    <p>Plans fire once. Conditions use fresh server prices. Account limits and entry brakes apply. Keys 1/2/3 select lots. Use an explicit Exit action to close a position.</p>
+    <p>Plans fire once, when the price crosses the level (a condition already true when armed waits for a fresh cross). Entries above the slippage cap are skipped, and unfilled entries are cancelled after the timeout. Conditions use fresh server prices. Account limits and entry brakes apply. Keys 1/2/3 select lots. Use an explicit Exit action to close a position.</p>
     <div className="responsive-table"><table><thead><tr><th>Exact contract / account</th><th>Condition / state</th><th>Requested / filled / remaining</th><th>Broker protection</th><th>Actions</th></tr></thead><tbody>
       {query.data?.rules.map(r => { const left = r.filled - Object.values(r.exits).reduce((n, o) => n + o.filled, 0); return <tr key={r.id}>
-        <td>{formatInstrument(r.symbol)}<br />{r.account_id}</td><td>{r.comparison === 'MANUAL' ? 'Manual' : `${r.watch} ${r.comparison} ${r.level}`}<br />{r.state}{r.error && <p role="alert">{r.error}</p>}</td>
+        <td>{formatInstrument(r.symbol)}<br />{r.account_id}</td><td>{r.comparison === 'MANUAL' ? 'Manual' : `${r.watch} ${r.comparison} ${r.level}`}<br />{r.state}{r.notice === 'waiting_for_market_open' && <p>Waiting for market open</p>}{r.error && <p role="alert">{r.error}</p>}</td>
         <td>{r.quantity} / {r.filled} / {left}</td><td>{r.protection_pending ? 'UNKNOWN / pending' : r.gtt_id ? `GTT ${r.gtt_id}: ${r.gtt_qty} units` : 'None'}<br />Stop {r.stop ?? 'from fill'} · Target {r.target || 'off'}</td>
         <td>{['DRAFT', 'PAUSED'].includes(r.state) && <button disabled={!ready || busy} onClick={() => command.mutate({ rule: r, action: 'arm' })}>Arm revision {r.revision}</button>}
           {r.state === 'ARMED' && <button disabled={busy} onClick={() => command.mutate({ rule: r, action: 'pause' })}>Pause</button>}

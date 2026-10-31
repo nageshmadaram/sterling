@@ -3050,6 +3050,28 @@ async def _scan_all_connected_once() -> None:
         _last_scan_wall_s = time.time()
 
 
+#: How often open positions are re-marked against the daily-loss limit.
+DAILY_LOSS_WATCH_S = 30.0
+_daily_loss_checked: dict = {}
+
+
+async def _daily_loss_watch(client, uid: str, now: float) -> None:
+    """Re-mark open positions between signals. Waiting for the next signal to
+    notice a breach would let an open loss run unchecked on a quiet tape."""
+    if now - _daily_loss_checked.get(uid, 0.0) < DAILY_LOSS_WATCH_S:
+        return
+    _daily_loss_checked[uid] = now
+    if not live_safety.daily_loss_config(uid).flatten_on_breach:
+        return
+    if not any(p.status == positions.OPEN for p in positions.open_positions(uid)):
+        return
+    mtm = await live_safety.refresh_open_mtm(uid, client)
+    loss = live_safety.daily_loss_state(uid=uid, unrealized_inr=mtm)
+    if loss["level"] == "halt":
+        await _flatten_on_daily_loss(
+            client, uid, f"loss ₹{-loss['pnl_inr']:.0f} ≥ limit ₹{-loss['hard_halt_inr']:.0f} (realized+unrealized)")
+
+
 async def _mode_deadline_loop() -> None:
     """Manage new-mode clocks independently of slow whole-universe scans."""
     from app.services.exchanges.kite import accounts as kite_accounts
@@ -3059,6 +3081,11 @@ async def _mode_deadline_loop() -> None:
                 for account in kite_accounts._load_from_db():
                     if not account.connected or not account.is_active:
                         continue
+                    try:
+                        await _daily_loss_watch(await kite_accounts.acquire_client(account),
+                                                account.user_id, time.monotonic())
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning('daily-loss watch failed for %s: %s', account.user_id, exc)
                     held = positions.open_positions(account.user_id)
                     if not any(getattr(p, 'mode_policy', {}) and getattr(p, 'horizon_mode', 'swing') != 'swing' for p in held):
                         continue

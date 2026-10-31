@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { k } from '../../styles/kiteUI';
 import { useModifyKiteOrder } from '../../hooks/useKite';
 import { InstrumentLabel } from './InstrumentLabel';
+import { KITE_WEB_URL, LIVE_ONLY_IN_KITE, useIsLiveKiteAccount } from './liveAccount';
 
 interface OrderRow {
   order_id: string;
@@ -17,6 +18,7 @@ interface OrderRow {
 
 export function ModifyOrderModal({ order, onClose }: { order: OrderRow; onClose: () => void }) {
   const modify = useModifyKiteOrder();
+  const isLive = useIsLiveKiteAccount();
   const [quantity, setQuantity] = useState(order.quantity);
   const [price, setPrice] = useState(order.price);
   const [triggerPrice, setTriggerPrice] = useState(order.trigger_price ?? 0);
@@ -26,6 +28,7 @@ export function ModifyOrderModal({ order, onClose }: { order: OrderRow; onClose:
 
   const submit = () => {
     setError(null);
+    if (isLive) { setError(LIVE_ONLY_IN_KITE); return; }
     if (!(quantity > 0)) { setError('Enter a quantity greater than 0'); return; }
     if (quantity > order.quantity) { setError(`Quantity can only be reduced, not increased above ${order.quantity}`); return; }
     if (needsPrice && !(price > 0)) { setError('Enter a valid price'); return; }
@@ -68,11 +71,12 @@ export function ModifyOrderModal({ order, onClose }: { order: OrderRow; onClose:
                 style={{ display: 'block', width: '100%', marginTop: 4, padding: '8px 10px', border: `1px solid ${k.border}`, borderRadius: 3, fontSize: 14 }} />
             </label>
           )}
+          {isLive && <div role="note" style={{ fontSize: 12, color: 'var(--k-dim)' }}>{LIVE_ONLY_IN_KITE} <a href={KITE_WEB_URL} target="_blank" rel="noreferrer">Open in Kite</a></div>}
           {error && <div style={{ color: k.red, fontSize: 12 }}>{error}</div>}
         </div>
         <div style={{ display: 'flex', gap: 10, padding: '14px 18px', borderTop: `1px solid ${k.border}` }}>
           <button onClick={onClose} style={{ flex: 1, background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid ${k.border}`, borderRadius: 3, padding: '9px', fontSize: 13, cursor: 'pointer' }}>Cancel</button>
-          <button onClick={submit} disabled={modify.isPending} style={{ flex: 1, background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '9px', fontSize: 13, fontWeight: 600, cursor: modify.isPending ? 'not-allowed' : 'pointer', opacity: modify.isPending ? 0.6 : 1 }}>
+          <button onClick={submit} disabled={modify.isPending || isLive} style={{ flex: 1, background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '9px', fontSize: 13, fontWeight: 600, cursor: modify.isPending ? 'not-allowed' : 'pointer', opacity: modify.isPending ? 0.6 : 1 }}>
             {modify.isPending ? '…' : 'Modify'}
           </button>
         </div>
