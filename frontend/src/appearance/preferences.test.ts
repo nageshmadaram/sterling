@@ -237,7 +237,7 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   await expect(startPreferenceSync('alice')).resolves.toBeUndefined();
   expect(localStorage.getItem('sterling_theme')).toBe('dark');
   expect(usePreferenceSync.getState().state).toBe('error');
-  expect(usePreferenceSync.getState().error).toMatch(/could not be reached \(HTTP 503\)/i);
+  expect(usePreferenceSync.getState().error).toMatch(/storage is unavailable \(HTTP 503\)/i);
   get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
   await retryPreferenceRestore();
   expect(localStorage.getItem('sterling_theme')).toBe('light');
