@@ -1,5 +1,6 @@
 """Owner-scoped durable UI preferences; never broker authority or credentials."""
 import json
+import logging
 import re
 import sqlite3
 import time
@@ -8,10 +9,14 @@ from pydantic import BaseModel, Field
 from app.core.auth import UserContext, get_current_user
 from app.services import db
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/preferences", tags=["preferences"])
 EXACT = set('sterling.experience.options.v1 kite-settings sterling_theme sterling_theme_default_migrated_v1 sterling_appearance_v1 sterling_zoom sterling_density sterling_autofit sterling_mobile_style sterling_activity_rail kite_terminal_theme sterling.kite.tickerPins.v1 sterling.kite.watchlist.v1 sterling.kite.watchlist.manual-empty.v1 sterling:kite-chart-templates:v1 sterling.pcr.desk.v2'.split())
 EXACT.update(['sterling.tv.streamos_sources_v14', 'sterling.tv.streamos_source_mode_v14', 'sterling.tv.streamos_favs_v14', 'sterling.tv.streamos_stats_v14', 'sterling.tv.streamos_history_v14', 'sterling.tv.streamos_startup_channel_v14', 'sterling.tv.streamos_theme_v14', 'sterling.tv.streamos_ui_v14', 'sterling.radio.omnicast_v11_config', 'sterling.radio.omnicast_v11_recents', 'sterling.radio.omnicast_v11_counts', 'sterling.radio.omnicast_v11_liked', 'sterling.tv.streamos_extras_v14', 'sterling.tv.streamos_sub_style_v14', 'sterling.radio.omnicast_v11_extras'])
 PREFIXES = ('sterling.board.hidden.v2.', 'sterling.board.filters.v1.')
+
+def limit(key: str) -> int:
+    return 500_000 if key.startswith('sterling.tv.') else 200_000
 
 def permitted(key: str) -> bool:
     return len(key) <= 160 and (key in EXACT or any(key.startswith(p) and re.fullmatch(r'[a-zA-Z0-9_.:-]+', key) for p in PREFIXES))
@@ -53,18 +58,33 @@ def write_preferences(body: PreferencePatch, user: UserContext = Depends(get_cur
         raise HTTPException(503, 'Preference database unavailable')
     if len(body.values) > 300 or len(json.dumps(body.values).encode()) > 5_000_000:
         raise HTTPException(413, 'Preference package too large')
+    # One unsupported entry must not block every other queued preference
+    # (a single bad key previously 422'd each batch indefinitely). Save the
+    # valid entries and report the rest; reject only an entirely invalid batch.
+    accepted: dict[str, str | None] = {}
+    rejected: dict[str, str] = {}
     for key, value in body.values.items():
-        if not permitted(key) or (value is not None and len(value.encode()) > (500_000 if key.startswith('sterling.tv.') else 200_000)):
-            raise HTTPException(422, 'Unsupported preference key or value size')
+        if not permitted(key):
+            rejected[key] = 'unsupported_key'
+        elif value is not None and len(value.encode('utf-8', 'surrogatepass')) > limit(key):
+            rejected[key] = 'too_large'
+        else:
+            # Lone UTF-16 surrogates (truncated emoji) cannot be stored as UTF-8.
+            accepted[key] = None if value is None else value.encode('utf-8', 'replace').decode('utf-8')
+    if rejected:
+        log.warning('Preference entries rejected for %s: %s', owner(user),
+                    {k[:160]: (r, len((body.values[k] or '').encode('utf-8', 'surrogatepass'))) for k, r in rejected.items()})
+        if not accepted:
+            raise HTTPException(422, {'message': 'Unsupported preference key or value size', 'rejected': rejected})
     try:
         with db._conn() as c:
             _table(c)
             c.execute('BEGIN IMMEDIATE')
             existing = c.execute('SELECT 1 FROM ui_preferences WHERE owner_uid=? LIMIT 1', (owner(user),)).fetchone()
             if not (body.initialize_only and existing):
-                for key, value in body.values.items():
+                for key, value in accepted.items():
                     c.execute('INSERT INTO ui_preferences(owner_uid,key,value,updated_ms) VALUES(?,?,?,?) ON CONFLICT(owner_uid,key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms', (owner(user), key, value, int(time.time()*1000)))
             rows = c.execute('SELECT key,value FROM ui_preferences WHERE owner_uid=?', (owner(user),)).fetchall()
     except sqlite3.Error as error:
         raise _storage_unavailable(error) from error
-    return {'values': {r['key']: r['value'] for r in rows}, 'initialized': bool(rows)}
+    return {'values': {r['key']: r['value'] for r in rows}, 'initialized': bool(rows), 'rejected': rejected}

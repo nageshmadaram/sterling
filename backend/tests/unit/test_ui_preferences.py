@@ -130,3 +130,29 @@ def test_preference_storage_failure_is_explicit_and_does_not_claim_saved(client,
         assert 'not saved' in rejected.json()['detail']
     # Transaction never committed; the previous value is still durable.
     assert c.get('/preferences').json()['values']['sterling_theme'] == 'dark'
+
+
+def test_one_invalid_entry_does_not_block_other_preferences(client):
+    """A single unsupported/oversized entry used to 422 every queued batch,
+    so TV/Radio delists and all other settings were never saved."""
+    c, _ = client
+    response = c.patch('/preferences', json={'values': {
+        'sterling_theme': 'dark',
+        'sterling.tv.streamos_extras_v14': '{"delisted":["a"]}',
+        'sterling.auth.access': 'secret',
+        'sterling.pcr.desk.v2': 'x' * 200001,
+    }})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['rejected'] == {'sterling.auth.access': 'unsupported_key', 'sterling.pcr.desk.v2': 'too_large'}
+    assert body['values']['sterling_theme'] == 'dark'
+    assert body['values']['sterling.tv.streamos_extras_v14'] == '{"delisted":["a"]}'
+    assert 'sterling.auth.access' not in body['values'] and 'sterling.pcr.desk.v2' not in body['values']
+
+
+def test_truncated_emoji_is_stored_instead_of_failing(client):
+    c, _ = client
+    raw = b'{"values":{"sterling.tv.streamos_history_v14":"News \\ud83d"}}'
+    response = c.patch('/preferences', content=raw, headers={'content-type': 'application/json'})
+    assert response.status_code == 200, response.text
+    assert c.get('/preferences').json()['values']['sterling.tv.streamos_history_v14'] == 'News ?'

@@ -7,3 +7,8 @@ const BOARD_KEY = /^(?:sterling\.board\.hidden\.v2\.|sterling\.board\.filters\.v
 export function isPreferenceKey(key:string):boolean{
  return key.length<=160 && (CONFIG_KEYS.has(key)||MEDIA_PREFERENCE_KEYS.has(key)||BOARD_KEY.test(key));
 }
+/** Same per-value byte limit as the backend. An oversized value stays on this
+ * device instead of being queued, where it would fail every save batch. */
+export function fitsPreference(key:string,value:string|null):boolean{
+ return value===null||new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000);
+}

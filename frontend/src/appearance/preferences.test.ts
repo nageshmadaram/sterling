@@ -103,18 +103,48 @@ it('allows legitimate board filters but excludes invalid keys that poison a data
  expect(isPreferenceKey('sterling.board.filters.v1.')).toBe(false);
 });
 
-it('identifies permanent validation failures instead of claiming a transient DB outage',async()=>{
+it('drops a permanently rejected entry so it cannot block later saves (delists, settings)',async()=>{
  get.mockResolvedValue({values:{},initialized:true});
  await startPreferenceSync('alice');
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
  patch.mockRejectedValueOnce(Object.assign(new Error('Unsupported preference key'),{status:422}));
  localStorage.setItem('sterling_theme','dark');
  await flushPreferences();
- expect(usePreferenceSync.getState().state).toBe('error');
- expect(usePreferenceSync.getState().error).toContain('HTTP 422');
- expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
- patch.mockResolvedValue({values:{sterling_theme:'dark'},initialized:true});
- await flushPreferences();
+ // Kept on this device, removed from the outbox, no permanent error banner.
+ expect(localStorage.getItem('sterling_theme')).toBe('dark');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).not.toContain('dark');
  expect(usePreferenceSync.getState().state).toBe('saved');
+ patch.mockResolvedValue({values:{'sterling.tv.streamos_extras_v14':'{"d":1}'},initialized:true});
+ localStorage.setItem('sterling.tv.streamos_extras_v14','{"d":1}');
+ await flushPreferences();
+ expect(patch).toHaveBeenLastCalledWith('/api/v1/auth/preferences',{values:{'sterling.tv.streamos_extras_v14':'{"d":1}'}});
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ warn.mockRestore();
+});
+
+it('settles keys the server partially rejected and never queues oversized values',async()=>{
+ get.mockResolvedValue({values:{},initialized:true});
+ await startPreferenceSync('alice');
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ localStorage.setItem('sterling.pcr.desk.v2','x'.repeat(200001));
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')??'').not.toContain('sterling.pcr.desk.v2');
+ patch.mockResolvedValueOnce({values:{sterling_theme:'dark'},initialized:true,rejected:{'kite-settings':'too_large'}});
+ localStorage.setItem('sterling_theme','dark');
+ localStorage.setItem('kite-settings','{}');
+ await flushPreferences();
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toBe('{}');
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ warn.mockRestore();
+});
+
+it('reports the real cause when restore fails instead of claiming the database is unreachable',async()=>{
+ localStorage.setItem('sterling.preferences.owner.v1','alice');
+ get.mockRejectedValueOnce(Object.assign(new Error('Database unavailable'),{status:503}));
+ await startPreferenceSync('alice');
+ get.mockRejectedValueOnce(Object.assign(new Error('Forbidden'),{status:403}));
+ await retryPreferenceRestore();
+ expect(usePreferenceSync.getState().error).toContain('HTTP 403');
+ expect(usePreferenceSync.getState().error).not.toMatch(/unreachable/i);
 });
 
 
@@ -128,10 +158,11 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   await expect(startPreferenceSync('alice')).resolves.toBeUndefined();
   expect(localStorage.getItem('sterling_theme')).toBe('dark');
   expect(usePreferenceSync.getState().state).toBe('error');
-  expect(usePreferenceSync.getState().error).toMatch(/database unavailable/i);
+  expect(usePreferenceSync.getState().error).toMatch(/could not be reached \(HTTP 503\)/i);
   get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
   await retryPreferenceRestore();
   expect(localStorage.getItem('sterling_theme')).toBe('light');
+  await flushPreferences();
   expect(usePreferenceSync.getState().state).toBe('saved');
  });
 
@@ -187,6 +218,7 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   await retryPreferenceRestore();
   expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
   expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  await flushPreferences(); // hydration may normalize stores; the debounced flush saves them
   expect(usePreferenceSync.getState().state).toBe('saved');
  });
 
@@ -209,6 +241,7 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
   await retryPreferenceRestore();
   expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  await flushPreferences();
   expect(usePreferenceSync.getState().state).toBe('saved');
  });
 });
