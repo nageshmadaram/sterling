@@ -154,14 +154,45 @@ def daily_loss_state(positions=None, *, uid:str|None=None):
     return {"pnl_inr":pnl,"pnl_usd":pnl,"level":level,"enabled":cfg.enabled,"soft_warn_inr":cfg.soft_warn_inr,"hard_halt_inr":cfg.hard_halt_inr,"soft_warn_usd":cfg.soft_warn_inr,"hard_halt_usd":cfg.hard_halt_inr}
 
 def make_idempotency_key(*parts):return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:32]
-def check_idempotency(key):
+# An in-flight marker is written BEFORE the broker call so a second identical click
+# that lands while the first is still awaiting the broker is refused instead of
+# placing a second order. It outlives the 60s completed-order window (a slow broker
+# round-trip must not let a duplicate through) but is bounded so a crashed request
+# cannot pin the key forever.
+IDEMPOTENCY_IN_FLIGHT="IN-FLIGHT"; _IDEMPOTENCY_IN_FLIGHT_TTL_MS=300000
+def _idem_entry(key):
     if not key:return None
     e=_IDEMPOTENCY_CACHE.get(key)
     if not e:return None
-    if int(time.time()*1000)-e[0]>_IDEMPOTENCY_TTL_MS:_IDEMPOTENCY_CACHE.pop(key,None);return None
-    return e[1]
+    ttl=_IDEMPOTENCY_IN_FLIGHT_TTL_MS if e[1]==IDEMPOTENCY_IN_FLIGHT else _IDEMPOTENCY_TTL_MS
+    if int(time.time()*1000)-e[0]>ttl:_IDEMPOTENCY_CACHE.pop(key,None);return None
+    return e
+def check_idempotency(key):
+    e=_idem_entry(key)
+    return e[1] if e else None
 def record_idempotency(key,order_id):
     if key:_IDEMPOTENCY_CACHE[key]=(int(time.time()*1000),order_id)
+def reserve_idempotency(key):
+    """Claim ``key`` before sending. Returns None when reserved, else the prior
+    order id (or ``IDEMPOTENCY_IN_FLIGHT``). Synchronous with no await, so it is
+    atomic with respect to other coroutines on the event loop."""
+    prior=check_idempotency(key)
+    if prior:return prior
+    if key:_IDEMPOTENCY_CACHE[key]=(int(time.time()*1000),IDEMPOTENCY_IN_FLIGHT)
+    return None
+def release_idempotency(key):
+    """Drop an in-flight reservation after a failed send; a completed order id stays."""
+    e=_IDEMPOTENCY_CACHE.get(key) if key else None
+    if e and e[1]==IDEMPOTENCY_IN_FLIGHT:_IDEMPOTENCY_CACHE.pop(key,None)
+def is_in_flight(prior):return prior==IDEMPOTENCY_IN_FLIGHT
+def duplicate_message(key,prior=None):
+    """Human text for a refused duplicate: which order, and how long ago."""
+    e=_idem_entry(key)
+    prior=prior if prior is not None else (e[1] if e else None)
+    age=max(0,int((int(time.time()*1000)-e[0])/1000)) if e else 0
+    if is_in_flight(prior):
+        return f"An identical order is already being submitted (started {age}s ago); wait for its result before retrying"
+    return f"Duplicate of order {prior} submitted {age}s ago; identical orders are refused for {_IDEMPOTENCY_TTL_MS//1000}s"
 
 @dataclass
 class RetryItem:
