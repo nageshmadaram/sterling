@@ -30,7 +30,11 @@ async def health_live() -> dict:
     A liveness probe that touches the database restarts the process when the
     database is slow, which is the worst possible moment to lose in-memory state.
     """
-    return {"alive": True, "checked_at": datetime.now(timezone.utc).isoformat()}
+    from app.core.runtime_identity import running_sha
+
+    # The startup SHA is in memory: the release publisher compares it with the UI.
+    return {"alive": True, "checked_at": datetime.now(timezone.utc).isoformat(),
+            "backend_sha": running_sha()}
 
 
 #: Preflight shells out (ntp, git), stats disks and opens SQLite: 0.1-1 s of blocking

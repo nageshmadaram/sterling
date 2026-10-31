@@ -30,6 +30,8 @@ def release_failure_reason(error):
     # Never stringify a subprocess error: argv and URLs may contain secrets.
     if isinstance(error, ReleaseStorageBlocked):
         return 'DISK_RESERVE_BELOW_2_GIB'
+    if isinstance(error, BackendSkewBlocked):
+        return 'BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND'
     if isinstance(error, subprocess.TimeoutExpired):
         return 'PUBLISH_OPERATION_TIMEOUT'
     if isinstance(error, subprocess.CalledProcessError):
@@ -373,6 +375,9 @@ def print_up_dashboard(state, *, reused, gateway_ready=False):
               f'{_clean_terminal_value(state.get("release_ref","main"))} · {release[:12]}')
     if state.get('release_stale'):
         print('  '+fmt('! Previous committed release retained; latest build failed.','yellow'))
+    if state.get('backend_ui_skew')=='backend_older':
+        print('  '+fmt('! Backend is older than the published UI; update the checkout and '
+                       'restart sterling-backend.service.','magenta'))
     if not gateway_ready and reused:
         print('  '+fmt('! Local gateway ownership not verified; inspect ./sterling.sh status','yellow'))
     print('  '+fmt('DETAILS ','muted')+'./sterling.sh urls   ·   ./sterling.sh status')
@@ -601,6 +606,45 @@ def cloudflared():
 
 class ReleaseStorageBlocked(RuntimeError):
     """A frontend build must not compete with the live broker for disk space."""
+
+
+class BackendSkewBlocked(RuntimeError):
+    """The running backend does not contain the UI commit about to be promoted."""
+
+
+def backend_runtime_sha():
+    """Commit the local backend loaded at startup, or '' if it cannot say."""
+    try:
+        status,raw=fetch('http://127.0.0.1:8000/api/v1/health/live',2)
+        sha=json.loads(raw).get('backend_sha') if status==200 else ''
+    except (OSError,ValueError,AttributeError,urllib.error.URLError):
+        return ''
+    return sha if isinstance(sha,str) and re.fullmatch(r'[a-f0-9]{40,64}',sha) else ''
+
+
+def backend_ui_skew(ui_sha, backend_sha):
+    """'ok' if the backend contains the UI commit, 'backend_older' if not.
+
+    The backend runs from the local working tree while the UI follows
+    origin/main. A UI ahead of the backend sends request shapes the backend
+    rejects (2026-10-31: every preference PATCH returned 422). Anything we
+    cannot prove either way is 'unknown'.
+    """
+    if not (ui_sha and backend_sha):return 'unknown'
+    if ui_sha==backend_sha:return 'ok'
+    try:
+        rc=subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',ui_sha,backend_sha],
+                          timeout=12,check=False,
+                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
+    except (OSError,subprocess.SubprocessError):
+        return 'unknown'
+    return {0:'ok',1:'backend_older'}.get(rc,'unknown')
+
+
+def backend_skew_allowed():
+    """Operator override: promote a UI newer than the backend, warning only."""
+    value=os.environ.get('STERLING_PUBLISH_ALLOW_BACKEND_SKEW','')
+    return value.strip().lower() in {'1','true','on','yes'}
 
 
 # Keep a reserve for the broker, logs, databases and protective-order state.
@@ -846,6 +890,12 @@ class CommittedFrontend:
             # Never delete the directory the gateway is currently serving.
             self._replace_incomplete_unpublished_release(sha)
             staged.rename(existing)
+        # Checked just before the swap, so a retry after the backend restarts
+        # promotes the already-built release at once. With no release at all,
+        # serving a skewed UI beats serving nothing; status reports the skew.
+        if (previous_sha and not backend_skew_allowed() and
+                backend_ui_skew(sha,backend_runtime_sha())=='backend_older'):
+            raise BackendSkewBlocked('Backend does not contain the UI commit')
         tmp=STATE/'published.next'
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(existing,target_is_directory=True)
@@ -944,6 +994,9 @@ class Stack:
         self.status['release_failure_reason']=''
         self.release_results=queue.Queue()
         self.release_running=False
+        self.backend_observation=('','unknown')
+        self.status['backend_runtime_sha']=''
+        self.status['backend_ui_skew']='unknown'
 
     def spawn(self,name,argv,**kwargs):
         log=(STATE/f'{name}.log').open('a');os.chmod(STATE/f'{name}.log',0o600);self.logs.append(log)
@@ -1053,10 +1106,25 @@ class Stack:
                                 'refs/heads/main:refs/remotes/origin/main'],
                                timeout=45,check=True,
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            revision,promoted=self.publisher.publish()
-            self.release_results.put(('ready',revision,promoted))
+            outcome=('ready',*self.publisher.publish())
         except Exception as error:
-            self.release_results.put(('failed',release_failure_reason(error),False))
+            outcome=('failed',release_failure_reason(error),False)
+        self.observe_backend()
+        self.release_results.put(outcome)
+
+    def observe_backend(self):
+        """Compare the backend's loaded commit with the UI actually served."""
+        backend=backend_runtime_sha()
+        self.backend_observation=(backend,backend_ui_skew(self.publisher.current(),backend))
+
+    def report_backend_skew(self):
+        backend,skew=self.backend_observation
+        if skew=='backend_older' and self.status.get('backend_ui_skew')!='backend_older':
+            print(f'WARNING: backend {backend[:12]} is older than the published UI '
+                  f'{self.publisher.current()[:12]}; settings writes may fail. '
+                  'Update the checkout and restart sterling-backend.service.',flush=True)
+        self.status['backend_runtime_sha']=backend
+        self.status['backend_ui_skew']=skew
 
     def startup_stage(self, stage):
         self.status['startup_stage']=stage
@@ -1098,6 +1166,8 @@ class Stack:
                 raise RuntimeError('No valid committed frontend build. Check release-build.log.') from error
             self.status['release_commit']=previous
             self.status['release_stale']=True
+        self.observe_backend()
+        self.report_backend_skew()
         self.startup_stage('starting gateway')
         self.start_web()
         self.startup_stage('connecting tunnels')
@@ -1132,6 +1202,7 @@ class Stack:
             while not self.release_results.empty():
                 outcome,revision,promoted=self.release_results.get()
                 self.release_running=False
+                self.report_backend_skew()
                 if outcome=='ready':
                     self.status['release_commit']=revision
                     self.status['release_error']=''
