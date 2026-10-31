@@ -1,7 +1,7 @@
 import { useExperienceOptions, readExperienceOptions } from '../store/useExperienceOptions';
 import { create } from 'zustand';
 import { api } from '../utils/api';
-import { isPreferenceKey, MEDIA_PREFERENCE_KEYS } from './preferenceKeys';
+import { isPreferenceKey, fitsPreference, MEDIA_PREFERENCE_KEYS } from './preferenceKeys';
 import { useStore } from '../store/useStore';
 import { useKiteSettings } from '../store/useKiteSettings';
 import { useTickerPins } from '../store/useTickerPins';
@@ -11,7 +11,7 @@ import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from './store';
 import { useReplayStore, loadPrefs, initialDraft } from '../hooks/useReplayStore';
 import { DEFAULT_DENSITY, DENSITY_ORDER } from '../utils/viewportScale';
 type Values = Record<string, string | null>;
-type Response = { values: Values; initialized: boolean };
+type Response = { values: Values; initialized: boolean; rejected?: Record<string,string> };
 const URL = '/api/v1/auth/preferences';
 const OWNER = 'sterling.preferences.owner.v1';
 let owner = '';
@@ -34,10 +34,35 @@ function savedOutbox(uid:string):Values {
   if(parsed&&typeof parsed==='object'&&!Array.isArray(parsed))values=parsed as Values;
  }catch{/* retain on disk for later recovery */}
  return Object.fromEntries(Object.entries(values).filter(([key,value])=>
-  isPreferenceKey(key)&&(value===null||(typeof value==='string'&&
-   new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000)))));
+  isPreferenceKey(key)&&(value===null||typeof value==='string')&&fitsPreference(key,value)));
 }
-function persistOutbox(uid:string) {originalSet.call(localStorage,outbox(uid),JSON.stringify(pending));}
+function persistOutbox(uid:string) {try{originalSet.call(localStorage,outbox(uid),JSON.stringify(pending));}catch{/* quota: pending stays in memory and keeps retrying */}}
+/** Send a batch and settle it. Keys the server acknowledged OR permanently
+ * rejected (unsupported/oversized, HTTP 422) leave the outbox, so one bad
+ * entry can never block later saves. Edits made in flight stay queued. */
+async function sendBatch(uid:string,batch:Values):Promise<Response|undefined>{
+ let result:Response|undefined;
+ try{result=await api.patch<Response>(URL,{values:batch});}
+ catch(failure){if((failure as {status?:number})?.status!==422)throw failure;}
+ if(owner===uid){
+  for(const [key,value] of Object.entries(batch))if(pending[key]===value)delete pending[key];
+  persistOutbox(uid);
+ }
+ const rejected=result?Object.keys(result.rejected??{}):Object.keys(batch);
+ if(rejected.length)console.warn('Sterling kept these settings on this device only (not accepted by the server):',rejected);
+ return result;
+}
+function failureMessage(code:number|undefined):string{
+ return code===413
+  ? 'A saved preference is too large for the database API (HTTP 413). Changes remain queued.'
+  : code===507
+  ? 'Sterling database storage is full (HTTP 507). Preferences remain queued; free disk space on the Sterling host before retrying.'
+  : code===503
+  ? 'Sterling database storage is unavailable (HTTP 503). Preferences remain queued locally and retry automatically.'
+  : code===401||code===403
+  ? 'Your session cannot save preferences (HTTP '+code+'). Sign in again; local changes remain queued.'
+  : 'Preferences not saved to the database'+(code?' (HTTP '+code+')':'')+'. Local changes are preserved and retry automatically.';
+}
 function startRetryTimer() {
  clearInterval(retry);
  retry=setInterval(()=>{if(needsRestore)void retryPreferenceRestore();else void flushPreferences();},5000);
@@ -53,7 +78,7 @@ function clearLegacyAccountUiState() {
   originalRemove.call(localStorage,key);
 }
 function uiState() { const s=useStore.getState();return {selectedUnderlying:s.selectedUnderlying,tradingMode:s.tradingMode,routerMode:s.routerMode,theme:s.theme,appMode:s.appMode,engineMode:s.engineMode,sterlingV2:s.sterlingV2,zoomLevel:s.zoomLevel,density:s.density,autoFitDensity:s.autoFitDensity}; }
-function queue(key:string,value:string|null) { if(!owner||hydrating||!isPreferenceKey(key))return;pending[key]=value;originalSet.call(localStorage,outbox(owner),JSON.stringify(pending));usePreferenceSync.setState({state:'pending',error:''});clearTimeout(timer);timer=setTimeout(()=>void flushPreferences(),250); }
+function queue(key:string,value:string|null) { if(!owner||hydrating||!isPreferenceKey(key))return;if(!fitsPreference(key,value)){console.warn('Sterling setting too large to sync; kept on this device:',key);return;}pending[key]=value;persistOutbox(owner);usePreferenceSync.setState({state:'pending',error:''});clearTimeout(timer);timer=setTimeout(()=>void flushPreferences(),250); }
 function install() {
  if(installed)return;installed=true;
  Storage.prototype.setItem=function(key,value){const k=String(key),v=String(value);if(this===localStorage&&this.getItem(k)===v)return;originalSet.call(this,k,v);if(this===localStorage)queue(k,v);};
@@ -66,24 +91,10 @@ export async function flushPreferences() {
  if(needsRestore){void retryPreferenceRestore();return;}
  if(!owner||busy||!Object.keys(pending).length)return;
  const uid=owner, batch={...pending};busy=true;
- try { await api.patch<Response>(URL,{values:batch});
-  if(owner===uid){for(const [key,value] of Object.entries(batch))if(pending[key]===value)delete pending[key];originalSet.call(localStorage,outbox(uid),JSON.stringify(pending));usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});}
+ try { await sendBatch(uid,batch);
+  if(owner===uid)usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});
  }catch (failure) {
-  if(owner===uid){
-   const code=(failure as {status?:number})?.status;
-   const message=code===422
-    ? 'A preference was rejected by the Sterling backend (HTTP 422). Other changes remain queued; a backend update may be required.'
-    : code===413
-    ? 'A saved preference is too large for the database API (HTTP 413). Changes remain queued.'
-    : code===507
-    ? 'Sterling database storage is full (HTTP 507). Preferences remain queued; free disk space on the Sterling host before retrying.'
-    : code===503
-    ? 'Sterling database storage is unavailable (HTTP 503). Preferences remain queued locally; retry when storage is restored.'
-    : code===401||code===403
-    ? 'Your session cannot save preferences (HTTP '+code+'). Sign in again; local changes remain queued.'
-    : 'Preferences not saved to the database'+(code?' (HTTP '+code+')':'')+'. Local changes are preserved for retry.';
-   usePreferenceSync.setState({state:'error',error:message});
-  }
+  if(owner===uid)usePreferenceSync.setState({state:'error',error:failureMessage((failure as {status?:number})?.status)});
  }
  finally {busy=false;if(owner===uid&&Object.keys(pending).length&&usePreferenceSync.getState().state!=='error')timer=setTimeout(()=>void flushPreferences(),250);}
 }
@@ -130,10 +141,8 @@ export async function retryPreferenceRestore() {
   // explicit server acknowledgement; newer edits made during flight remain.
   const batch={...pending};
   if(Object.keys(batch).length) {
-   result=await api.patch<Response>(URL,{values:batch});
+   result=(await sendBatch(uid,batch))??result;
    if(run!==generation||owner!==uid)return;
-   for(const [key,value] of Object.entries(batch))if(pending[key]===value)delete pending[key];
-   persistOutbox(uid);
   }
   if(run!==generation||owner!==uid)return;
   // The server is authoritative for unchanged keys. The local outbox wins for
@@ -156,14 +165,16 @@ export async function retryPreferenceRestore() {
   for(const [key,value] of Object.entries(snapshot()))
    if(result.values[key]!==value&&!(key in pending))queue(key,value);
  }catch(failure){
+  // Report the real cause; a rejected value or expired session is not an
+  // unreachable database.
   if(run===generation&&owner===uid)usePreferenceSync.setState({state:'error',
-   error:'Your saved settings database is still unreachable. Sterling is using local settings for this account; changes remain queued for retry.'});
+   error:failureMessage((failure as {status?:number})?.status)+' Sterling is using this account\'s local settings meanwhile.'});
  }finally{restoring=false;}
 }
 export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>) {
  stopPreferenceSync();const run=generation;install();usePreferenceSync.setState({state:'loading',error:''});
  const prior=localStorage.getItem(OWNER);
- const mediaFits=(key:string,value:unknown)=>typeof value==='string'&&new Blob([value]).size<=(key.startsWith('sterling.tv.')?500000:200000);
+ const mediaFits=(key:string,value:unknown)=>typeof value==='string'&&fitsPreference(key,value);
  // Preserve an account's last-good snapshot before touching any cache keys.
  if(prior){
   // A backup is best-effort only. Large TV/Radio catalogues can exhaust the
@@ -175,7 +186,7 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
  let result:Response|undefined;
  try{
   result=await (load?load():api.get<Response>(URL));if(run!==generation)return;
-  const migratable=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>!MEDIA_PREFERENCE_KEYS.has(key)||mediaFits(key,value)));
+  const migratable=Object.fromEntries(Object.entries(snapshot()).filter(([key,value])=>fitsPreference(key,value)));
   if(!result.initialized){const initial=(!prior||prior===uid)?migratable:{};result=await api.patch<Response>(URL,{values:initial,initialize_only:true});}
   if(run!==generation)return;
   if(!prior||prior===uid){
