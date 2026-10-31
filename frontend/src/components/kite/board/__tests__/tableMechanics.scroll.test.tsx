@@ -1,6 +1,7 @@
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { makeHscrollSync } from '../tableMechanics';
+import { fireEvent, render } from '@testing-library/react';
+import { DraggableColHeader, makeHscrollSync } from '../tableMechanics';
 
 const selector = '.sb-head-row, .sb-row-scroll';
 let frames: FrameRequestCallback[];
@@ -87,5 +88,22 @@ describe('signal-board horizontal scrolling', () => {
     first.board.remove();
     expect(() => frames.shift()!(16)).not.toThrow();
     expect(first.rows.every(row => row.scrollLeft === 0)).toBe(true);
+  });
+});
+
+describe('draggable signal headers on touch devices', () => {
+  it('does not intercept a finger swipe with drag listeners', () => {
+    const { container, unmount } = render(
+      <DraggableColHeader group="left" colKey="instrument" width={140} reorder={vi.fn()}>
+        Instrument
+      </DraggableColHeader>,
+    );
+    const header = container.querySelector('[data-col-key]') as HTMLElement;
+    expect(header.style.touchAction).toBe('auto');
+    const listener = vi.spyOn(document, 'addEventListener');
+    fireEvent.pointerDown(header, { pointerType: 'touch', button: 0 });
+    expect(listener.mock.calls.filter(([name]) => name === 'pointermove')).toHaveLength(0);
+    listener.mockRestore();
+    unmount();
   });
 });
