@@ -37,6 +37,13 @@ market session, remain. Tick them in order; each says how to prove it is done.
       CHECK, apart from `execution_control_state`, which stays FAILED until C3
       while the kill switch is on.
 
+- [ ] **B5. Start the Snapback evidence experiment** if you want Snapback
+      evidence: set `STERLING_EXPERIMENT_ID` and `STERLING_DATASET_START`, and
+      freeze the Snapback settings you will trade. Until then `sterlingctl
+      status` shows `reconciliation RECOVERY_REQUIRED (config_identity,
+      dataset_start, evidence_meta)` and the evidence runner stays off. Live
+      exits are unaffected.
+
 ## C. Every trading day
 
 - [ ] **C1. Log in to Kite before 09:00 IST.** Kite resets tokens at about

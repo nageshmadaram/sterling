@@ -140,8 +140,10 @@ from app.core.operator_report import operator_dashboard, render_dashboard
 # system reads RECOVERY_REQUIRED forever. Failing closed is right; showing it
 # permanently is how an operator learns to ignore the one line that matters.
 try:
+    from app.services.exchanges.kite import accounts
     from app.services.snapback_system_health import system_health
 
+    accounts.bootstrap()        # a CLI process sees no broker accounts until loaded, as doctor does
     health = system_health()
 except Exception as exc:
     health = None
@@ -173,7 +175,6 @@ try:
     import os
     from app.services.exchanges.kite import accounts
     from app.services.release_entry_authority import operator_release_status
-    accounts.bootstrap()                    # the registry is empty in a CLI process until loaded
     owner = os.environ.get("STERLING_FAMILY_USER_ID") or "default"
     active = accounts.get_active(owner)
     account_id = os.environ.get("STERLING_FAMILY_ACCOUNT_ID") or (active.id if active else "")
