@@ -1,4 +1,4 @@
-/** Non-blocking, actionable notice when the backend predates the served UI. */
+/** Non-blocking notice when the backend is older or compatibility is unverified. */
 import {useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../utils/api';
@@ -15,7 +15,8 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   enabled,retry:false,staleTime:60_000,refetchInterval:120_000,
  });
  const mismatch=built+':'+(data?.backend_sha||'unknown');
- if(!enabled||data?.status!=='backend_older'||dismissed===mismatch)return null;
+ if(!enabled||!data||data.status==='ok'||dismissed===mismatch)return null;
+ const unverified=data.status==='unknown';
  const backend=(data.backend_sha||'unknown').slice(0,8);
  const checkAgain=async()=>{
   if(checking)return;
@@ -30,8 +31,12 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   }finally{setChecking(false);}
  };
  return <aside data-testid="sterling-backend-skew" role="status" aria-live="polite" className="sterling-release-update sterling-backend-skew"
-  title={`Backend ${data.backend_sha||'unknown'} does not include UI build ${built}. The backend checkout needs updating and the service restarting.`}>
-  <span>Backend ({backend}) is older than this UI · settings rejected by it stay queued on this device until the backend is updated</span>
+  title={unverified
+   ? `Compatibility between backend ${data.backend_sha||'unknown'} and UI build ${built} could not be verified. Keep unsaved settings queued until compatibility is confirmed.`
+   : `Backend ${data.backend_sha||'unknown'} does not include UI build ${built}. The backend checkout needs updating and the service restarting.`}>
+  <span>{unverified
+   ? `Backend compatibility unverified (${backend}) · unsaved settings remain queued until compatibility is confirmed`
+   : `Backend (${backend}) is older than this UI · settings rejected by it stay queued on this device until the backend is updated`}</span>
   <button type="button" aria-label="Check backend compatibility and retry settings" disabled={checking} onClick={()=>void checkAgain()}>
    {checking?'Checking…':'Check again'}
   </button>
