@@ -94,10 +94,116 @@ export function lotsToQty(lots: number, lotSize?: number | null): number {
   return Math.max(1, Math.round(lots)) * lot;
 }
 
-/** Round to the nearest exchange tick (0.05 default) — keeps GTT/limit prices valid. */
+/** Decimal places a tick needs (never fewer than 2): 0.05 → 2, 0.0025 → 4. */
+function tickDecimals(tick: number): number {
+  const s = String(tick);
+  const exp = /e-(\d+)$/.exec(s);
+  const places = exp ? Number(exp[1]) : (s.split('.')[1] || '').length;
+  return Math.max(2, places);
+}
+
+/** A usable tick: the instrument's own when known, else the 0.05 NSE/BSE options step. */
+export function effectiveTick(tick?: number | null): number {
+  return tick && tick > 0 && Number.isFinite(tick) ? tick : 0.05;
+}
+
+/**
+ * Round to the nearest exchange tick (0.05 default) — keeps GTT/limit prices valid.
+ * The result is fixed to the tick's decimals so float noise (105.05000000000001)
+ * never reaches the broker or the screen.
+ */
 export function roundTick(price: number, tick = 0.05): number {
   if (!(price > 0)) return 0;
-  return Math.round(price / tick) * tick;
+  const t = effectiveTick(tick);
+  return Number((Math.round(price / t) * t).toFixed(tickDecimals(t)));
+}
+
+/** Whether `price` sits exactly on the tick grid (tolerant of float noise). */
+export function isTickMultiple(price: number, tick = 0.05): boolean {
+  const t = effectiveTick(tick);
+  const steps = price / t;
+  return Math.abs(steps - Math.round(steps)) < 1e-6;
+}
+
+// ─── Freeze quantity ─────────────────────────────────────────────────────────
+
+/**
+ * NSE/BSE per-order freeze quantities (units, not lots) for index options. An
+ * order above this is rejected by the exchange; Kite only accepts it as an
+ * iceberg/auto-slice, which Sterling does not send.
+ */
+export const INDEX_FREEZE_QTY: Record<string, number> = {
+  NIFTY: 1800,
+  BANKNIFTY: 900,
+  FINNIFTY: 1800,
+  MIDCPNIFTY: 2800,
+  SENSEX: 1000,
+};
+
+/** Freeze quantity for a contract: the instrument's own when known, else the index table. */
+export function freezeQtyFor(symbol: string, instrumentFreeze?: number | null): number | null {
+  if (instrumentFreeze && instrumentFreeze > 0) return instrumentFreeze;
+  const s = (symbol || '').toUpperCase();
+  if (s.startsWith('SENSEX50')) return null;   // a different index; not in the table
+  const m = /^(MIDCPNIFTY|BANKNIFTY|FINNIFTY|SENSEX|NIFTY)(?=\d)/.exec(s);
+  return m ? INDEX_FREEZE_QTY[m[1]] : null;
+}
+
+// ─── Live ticket rules ───────────────────────────────────────────────────────
+
+/**
+ * What a LIVE manual ticket can do through Sterling. Mirrors the backend rules in
+ * `POST /kite/orders` (backend/app/api/v1/endpoints/kite.py, _LIVE_TICKET_ALLOWED)
+ * and `place_manual_order` (kite_engine/service.py): options on NFO/BFO, NRML,
+ * MARKET/LIMIT, DAY validity; a BUY needs a fresh strategy plan; a SELL exits the
+ * exact tracked quantity at MARKET. Everything else is refused (423), so the
+ * ticket hides it instead of offering it.
+ */
+export const LIVE_TICKET_RULES = {
+  exchanges: ['NFO', 'BFO'] as readonly string[],
+  products: ['NRML'] as readonly Product[],
+  orderTypes: ['MARKET', 'LIMIT'] as readonly OrderType[],
+  sellOrderTypes: ['MARKET'] as readonly OrderType[],
+  validities: ['DAY'] as readonly Validity[],
+  gtt: false,
+  modify: false,
+  partialExit: false,
+} as const;
+
+export const KITE_WEB_URL = 'https://kite.zerodha.com/';
+
+/** Option contract on a segment the live engine path accepts. */
+export function isLiveTicketInstrument(symbol: string, exchange: string): boolean {
+  return LIVE_TICKET_RULES.exchanges.includes((exchange || '').toUpperCase())
+    && /(?:CE|PE)$/.test((symbol || '').toUpperCase());
+}
+
+/** Order types a live ticket may offer for this side. */
+export function liveOrderTypes(side: Side): readonly OrderType[] {
+  return side === 'SELL' ? LIVE_TICKET_RULES.sellOrderTypes : LIVE_TICKET_RULES.orderTypes;
+}
+
+/**
+ * Why a live ticket cannot be sent as configured, in plain words — or null when the
+ * backend would accept its shape. `heldQty` is the tracked open quantity for an exit.
+ */
+export function liveTicketBlock(s: {
+  symbol: string; exchange: string; side: Side; product: Product; orderType: OrderType;
+  validity: Validity; quantity: number; heldQty?: number | null;
+}): string | null {
+  if (!isLiveTicketInstrument(s.symbol, s.exchange))
+    return 'Live orders through Sterling are limited to NFO/BFO options. Place this in Kite.';
+  if (!LIVE_TICKET_RULES.products.includes(s.product))
+    return 'Live orders use NRML (Overnight) only. Intraday (MIS) is available in Kite.';
+  if (!liveOrderTypes(s.side).includes(s.orderType))
+    return s.side === 'SELL'
+      ? 'Live exits go out at market with protection; choose MARKET. Limit exits: use Kite.'
+      : 'Live entries are MARKET or LIMIT only. SL / SL-M orders: use Kite.';
+  if (!LIVE_TICKET_RULES.validities.includes(s.validity))
+    return 'Live orders are DAY validity only. IOC / TTL: use Kite.';
+  if (s.side === 'SELL' && s.heldQty != null && s.heldQty > 0 && s.quantity !== s.heldQty)
+    return `Live exits close the whole tracked position (${s.heldQty} qty). Partial exits: use Kite.`;
+  return null;
 }
 
 // ─── AMO (After Market Order) ────────────────────────────────────────────────
@@ -142,26 +248,48 @@ export interface TicketState {
   price: number;
   trigger: number;
   ltp?: number;
+  /** Trading symbol — used to look up the index freeze quantity. */
+  symbol?: string;
+  /** Instrument tick size; 0.05 when unknown. */
+  tickSize?: number | null;
+  /** Instrument freeze quantity when the instrument data carries one. */
+  freezeQty?: number | null;
 }
 
 /**
- * Client-side guard for the obvious mistakes. Kite still validates the
- * trigger/price ordering server-side and returns a precise error, so we only
- * enforce what we can be certain about here (positives + lot multiples).
+ * Client-side guard for mistakes the exchange would reject: positives, lot
+ * multiples, the freeze quantity, the tick grid, and SL trigger/price ordering.
  */
 export function validateTicket(s: TicketState): string | null {
   const lot = effectiveLot(s.lotSize);
+  const tick = effectiveTick(s.tickSize);
   if (!Number.isFinite(s.quantity) || s.quantity <= 0) {
     return 'Enter a quantity greater than 0';
   }
   if (lot > 1 && s.quantity % lot !== 0) {
     return `Quantity must be in multiples of ${lot}`;
   }
+  const freeze = freezeQtyFor(s.symbol || '', s.freezeQty);
+  if (freeze != null && s.quantity > freeze) {
+    return `Quantity ${s.quantity} is above the exchange freeze limit of ${freeze}; split it into smaller orders`;
+  }
   if (needsPrice(s.orderType) && !(s.price > 0)) {
     return 'Enter a valid limit price';
   }
   if (needsTrigger(s.orderType) && !(s.trigger > 0)) {
     return 'Enter a valid trigger price';
+  }
+  if (needsPrice(s.orderType) && !isTickMultiple(s.price, tick)) {
+    return `Price must be a multiple of the tick size ${tick} (e.g. ${roundTick(s.price, tick).toFixed(2)})`;
+  }
+  if (needsTrigger(s.orderType) && !isTickMultiple(s.trigger, tick)) {
+    return `Trigger must be a multiple of the tick size ${tick} (e.g. ${roundTick(s.trigger, tick).toFixed(2)})`;
+  }
+  if (s.orderType === 'SL') {
+    // A stop-loss BUY fires as price rises to the trigger, then rests at a limit at or
+    // above it; a SELL mirrors that. The other way round the exchange rejects it.
+    if (s.side === 'BUY' && s.trigger > s.price) return 'For a BUY SL order the trigger must be at or below the limit price';
+    if (s.side === 'SELL' && s.trigger < s.price) return 'For a SELL SL order the trigger must be at or above the limit price';
   }
   return null;
 }
@@ -214,7 +342,11 @@ export interface GttArgs {
   basePrice: number;   // entry/limit price or LTP the % are measured from
   slPct?: number;      // e.g. -5 (below entry for a long)
   tgtPct?: number;     // e.g.  5 (above entry for a long)
+  tickSize?: number | null;
 }
+
+/** How far beyond its trigger the protective GTT stop's LIMIT rests (percent). */
+export const GTT_SL_LIMIT_BUFFER_PCT = 1.5;
 
 /**
  * Build a protective GTT for the position the entry order opens. A long is
@@ -230,24 +362,31 @@ export function buildProtectionGtt(a: GttArgs): PlaceGttBody | null {
 
   const exitSide: Side = a.entrySide === 'BUY' ? 'SELL' : 'BUY';
   const dir = a.entrySide === 'BUY' ? 1 : -1;   // long: +% above, short: mirror
-  const slPrice = roundTick(a.basePrice * (1 + dir * (a.slPct ?? 0) / 100));
-  const tgtPrice = roundTick(a.basePrice * (1 + dir * (a.tgtPct ?? 0) / 100));
+  const tick = effectiveTick(a.tickSize);
+  const slTrigger = roundTick(a.basePrice * (1 + dir * (a.slPct ?? 0) / 100), tick);
+  const tgtTrigger = roundTick(a.basePrice * (1 + dir * (a.tgtPct ?? 0) / 100), tick);
+  // A stop's LIMIT placed exactly at the trigger misses on any gap through it and
+  // leaves the position open. Rest it a buffer beyond the trigger (below for a SELL
+  // exit, above for a BUY exit) so it fills on a fast move.
+  const slLimit = Math.max(tick, roundTick(slTrigger * (1 - dir * GTT_SL_LIMIT_BUFFER_PCT / 100), tick));
   const leg = (price: number) => ({
     tradingsymbol: a.tradingsymbol, exchange: a.exchange, transaction_type: exitSide,
     quantity: Math.round(a.quantity), order_type: 'LIMIT', product: a.product, price,
   });
 
   if (hasSl && hasTgt) {
-    const pair = [slPrice, tgtPrice].sort((x, y) => x - y);  // Kite needs ascending triggers
+    // Kite needs ascending triggers, with each order at its trigger's index.
+    const legs = [{ trigger: slTrigger, price: slLimit }, { trigger: tgtTrigger, price: tgtTrigger }]
+      .sort((x, y) => x.trigger - y.trigger);
     return {
       trigger_type: 'two-leg', tradingsymbol: a.tradingsymbol, exchange: a.exchange,
-      last_price: a.basePrice, trigger_values: pair, orders: pair.map((p) => leg(p)),
+      last_price: a.basePrice, trigger_values: legs.map((l) => l.trigger), orders: legs.map((l) => leg(l.price)),
     };
   }
-  const t = hasSl ? slPrice : tgtPrice;
+  const t = hasSl ? slTrigger : tgtTrigger;
   return {
     trigger_type: 'single', tradingsymbol: a.tradingsymbol, exchange: a.exchange,
-    last_price: a.basePrice, trigger_values: [t], orders: [leg(t)],
+    last_price: a.basePrice, trigger_values: [t], orders: [leg(hasSl ? slLimit : t)],
   };
 }
 

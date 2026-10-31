@@ -1431,8 +1431,46 @@ def _safety_gate(
         if decision.code == "duplicate_order":
             # surfaced by caller via check_idempotency; treat as soft-allow
             return idem_key
-        raise HTTPException(status_code=423, detail={"reason": decision.reason, "code": decision.code})
+        raise HTTPException(status_code=423, detail={
+            "reason": decision.reason, "code": decision.code, "message": decision.reason})
     return idem_key
+
+
+KITE_WEB_URL = "https://kite.zerodha.com/"
+
+# What a LIVE manual ticket can do through Sterling. Mirrored in the frontend as
+# LIVE_TICKET_RULES (frontend/src/components/kite/orderTicket.ts) — keep in step.
+_LIVE_TICKET_ALLOWED = (
+    "options on NFO/BFO, NRML product, MARKET or LIMIT, DAY validity; BUY needs a "
+    "fresh strategy plan, SELL must exit the exact tracked quantity at MARKET"
+)
+
+# Human text for the engine's machine refusal codes. The code stays in the message
+# (in parentheses) so it remains greppable and matchable by the ticket.
+_MANUAL_REFUSAL_TEXT = {
+    "live_exit_market_only": "Live exits go out at market with protection; choose MARKET",
+    "manual_exit_requires_exact_tracked_holding":
+        "Live exits must sell the exact quantity of a position Sterling tracks",
+    "fresh_protectable_plan_required": "This contract has no fresh, protectable strategy plan",
+    "stale_or_closed_manual_signal": "The signal is stale or the session is closed",
+    "live_scale_in_blocked": "A position in this contract is already open; scaling in is not supported live",
+    "invalid_live_lot_quantity": "Quantity must be whole lots within the configured maximum",
+    "unsupported_engine_order_type": "Only MARKET or LIMIT is supported for live entries",
+}
+
+
+def _live_refusal(code: str, message: str) -> HTTPException:
+    """A 423 the order ticket can show verbatim, with a pointer to Kite for the rest."""
+    return HTTPException(423, detail={
+        "code": code, "reason": code, "message": message,
+        "allowed": _LIVE_TICKET_ALLOWED, "open_in_kite": KITE_WEB_URL,
+    })
+
+
+def _manual_refusal_message(result: dict) -> str:
+    code = str(result.get("reason") or result.get("code") or "manual_order_refused")
+    text = result.get("message") or _MANUAL_REFUSAL_TEXT.get(code) or code.replace("_", " ")
+    return text if code in text else f"{text} ({code})"
 
 
 @router.post("/orders")
@@ -1478,9 +1516,17 @@ async def place_order(body: PlaceOrderRequest, user: UserContext = Depends(get_c
         exposure_effect=("REDUCE_EXPOSURE" if is_live_option_exit else "INCREASE_EXPOSURE"),
         check_daily_loss=not is_live_option_exit,
     )
-    prior = live_safety.check_idempotency(idem_key)
+    # Reserve the key before anything reaches the broker. Recording it only after
+    # the call let a second identical click — landing while the first was still
+    # awaiting the broker — place a second order. A failure releases it below.
+    prior = live_safety.reserve_idempotency(idem_key)
     if prior:
-        return {"order_id": prior, "deduplicated": True}
+        if live_safety.is_in_flight(prior):
+            raise HTTPException(409, detail={
+                "code": "duplicate_in_flight", "reason": "duplicate_in_flight",
+                "message": live_safety.duplicate_message(idem_key, prior)})
+        return {"order_id": prior, "deduplicated": True,
+                "message": live_safety.duplicate_message(idem_key, prior)}
 
     # ── F&O option orders get the engine's position protection ─────────────────
     # This is the endpoint the signal board's Buy button actually reaches (Buy →
@@ -1501,13 +1547,21 @@ async def place_order(body: PlaceOrderRequest, user: UserContext = Depends(get_c
             if (not is_opt or body.variety not in {"regular", "amo"} or body.product != "NRML"
                     or body.order_type not in {"MARKET", "LIMIT"} or body.validity != "DAY"
                     or body.trigger_price or body.disclosed_quantity or body.iceberg_legs):
-                raise HTTPException(423, detail="Unsupported live engine order; use the validated strategy path")
+                raise _live_refusal(
+                    "live_ticket_unsupported",
+                    "Unsupported live engine order; use the validated strategy path. Live tickets "
+                    f"support {_LIVE_TICKET_ALLOWED}. Place anything else in Kite.")
             result = await engine_service.place_manual_order(
                 user.user_id, body.tradingsymbol, body.transaction_type, body.quantity,
                 body.exchange, order_type=body.order_type, limit_price=body.price or 0,
                 variety=body.variety)
             if result.get("status") == "blocked":
-                raise HTTPException(423, detail=result.get("reason"))
+                raise _live_refusal(str(result.get("reason") or "manual_order_refused"),
+                                    _manual_refusal_message(result))
+            if result.get("status") == "duplicate":
+                raise HTTPException(409, detail={
+                    "code": "duplicate_order", "reason": "duplicate_order",
+                    "message": result.get("message") or "Duplicate order"})
             if result.get("status") == "error":
                 raise HTTPException(502, detail=result.get("message"))
             return result
@@ -1516,10 +1570,10 @@ async def place_order(body: PlaceOrderRequest, user: UserContext = Depends(get_c
             # to KiteClient._place() would bypass canonical execution, Family
             # Mode broker-write capability and the Production Shadow live floor.
             # Refuse instead of inventing a second live execution authority.
-            raise HTTPException(
-                423,
-                detail="Unsupported live order; use the validated canonical strategy path",
-            )
+            raise _live_refusal(
+                "live_ticket_unsupported",
+                "Unsupported live order; use the validated canonical strategy path. Live "
+                f"tickets support {_LIVE_TICKET_ALLOWED}. Place equity and other segments in Kite.")
         disarm_note = ""
         if is_opt_sell:
             # Before the sell, not after: a GTT left resting once the user is flat is a
@@ -1553,10 +1607,16 @@ async def place_order(body: PlaceOrderRequest, user: UserContext = Depends(get_c
                        "protection": f"arming failed: {exc}"}
         return res
 
-    result = await _run(user, _do)
+    try:
+        result = await _run(user, _do)
+    except BaseException:
+        live_safety.release_idempotency(idem_key)
+        raise
     oid = (result or {}).get("order_id", "")
     if oid:
         live_safety.record_idempotency(idem_key, oid)
+    else:
+        live_safety.release_idempotency(idem_key)
     return result
 
 

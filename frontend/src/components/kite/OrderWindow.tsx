@@ -5,7 +5,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { k, tint, Icons } from '../../styles/kiteUI';
 import {
   usePlaceKiteOrder, useKiteOrderMargins, useKiteMargins,
-  useKiteInstrumentSearch, useKiteQuote, useKiteOrderCharges,
+  useKiteInstrumentSearch, useKiteQuote, useKiteOrderCharges, useKiteAccounts,
 } from '../../hooks/useKite';
 import { useDebounced } from '../../hooks/useDebounced';
 import { useKiteBasketStore } from '../../store/useKiteBasketStore';
@@ -22,6 +22,7 @@ import {
   effectiveLot, lotsFromQty, snapToLot, stepQty, lotsToQty,
   needsPrice, needsTrigger, validateTicket, resolveVariety,
   buildOrderBody, buildMarginOrder, parseMargin, buildProtectionGtt, chargeLines,
+  LIVE_TICKET_RULES, KITE_WEB_URL, liveOrderTypes, liveTicketBlock,
 } from './orderTicket';
 
 /**
@@ -34,6 +35,10 @@ export function explainOrderOutcome(raw: string): { title: string; detail: strin
   const l = m.toLowerCase();
   if (/uncertain|unknown.*outcome|reconciliation required/.test(l))
     return { title: 'Order outcome unknown', detail: `Check Orders and reconciliation before submitting again. Reply: ${m}`, tone: 'info' };
+  if (/duplicate of order|already being submitted/.test(l))
+    return { title: 'Duplicate order not sent', detail: m, tone: 'info' };
+  if (/live_ticket_unsupported|live_exit_market_only|choose market|exact quantity|use kite|in kite/.test(l))
+    return { title: 'Not available for live orders here', detail: m, tone: 'info' };
   if (/insufficient|margin|funds|capital_unavailable|capital/.test(l))
     return { title: 'Not bought: not enough funds', detail: `Zerodha or Sterling checked the account and the funds do not cover this order. Reply: ${m}`, tone: 'info' };
   if (/\bip\b|whitelist|static ip|ip address|egress/.test(l))
@@ -83,10 +88,16 @@ export function OrderWindow({ options, onClose }: Props) {
   const { initialSide, initialQty, product: productHint, tag, onPlaced } = options;
 
 
-  const [instr, setInstr] = useState({
+  const [instr, setInstr] = useState<{ symbol: string; exchange: string; lotSize?: number; lastPrice: number; tickSize?: number }>({
     symbol: options.symbol, exchange: options.exchange,
     lotSize: options.lotSize, lastPrice: options.lastPrice || 0,
   });
+  // The backend refuses (423) every live ticket shape outside LIVE_TICKET_RULES, so a
+  // live account sees only what it can send. Fail closed: only an account that says
+  // it is paper gets the full ticket.
+  const { data: accountList } = useKiteAccounts();
+  const activeAccount = accountList?.accounts?.find((a) => a.id === accountList.active_id);
+  const isLive = activeAccount?.is_paper !== true;
   const engineOwnedProtection = ['NFO', 'BFO'].includes(instr.exchange) && /(?:CE|PE)$/.test(instr.symbol);
   const lot = effectiveLot(instr.lotSize);
   const carryProduct = defaultProduct(instr.exchange);
@@ -145,13 +156,32 @@ export function OrderWindow({ options, onClose }: Props) {
   useEffect(() => {
     if (!needLot) return;
     const m = lotLookup.data?.instruments?.find((i) => i.tradingsymbol === instr.symbol);
-    if (m?.lot_size && m.lot_size > 1) { setInstr((p) => ({ ...p, lotSize: m.lot_size })); setQty((q) => snapToLot(q, m.lot_size)); }
+    if (m?.lot_size && m.lot_size > 1) { setInstr((p) => ({ ...p, lotSize: m.lot_size, tickSize: m.tick_size ?? p.tickSize })); setQty((q) => snapToLot(q, m.lot_size)); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lotLookup.data, needLot, instr.symbol]);
 
   const accent = side === 'BUY' ? k.blue : k.orange;
   const cardW = tab === 'regular' ? 650 : 420;   // Regular = roomy 650×450 ticket
-  const products = useMemo(() => productsForExchange(instr.exchange), [instr.exchange]);
+  const products = useMemo(() => productsForExchange(instr.exchange)
+    .filter((p) => !isLive || LIVE_TICKET_RULES.products.includes(p.value)), [instr.exchange, isLive]);
+  // A live exit sells the whole tracked position; the quantity is the one it opened with.
+  const liveExitQty = isLive && side === 'SELL' && options.initialSide === 'SELL'
+    && instr.symbol === options.symbol && (options.initialQty ?? 0) > 0 ? options.initialQty! : null;
+  const liveTypes = liveOrderTypes(side);
+  const typeAllowed = (ot: OrderType) => !isLive || liveTypes.includes(ot);
+  const liveBlock = isLive ? liveTicketBlock({
+    symbol: instr.symbol, exchange: instr.exchange, side, product, orderType, validity, quantity: qty, heldQty: liveExitQty,
+  }) : null;
+  // Pull a live ticket back inside the rules instead of letting it carry a refused shape.
+  useEffect(() => {
+    if (!isLive) return;
+    if (!LIVE_TICKET_RULES.products.includes(product) && products.length) setProduct(products[products.length - 1].value);
+    if (!liveTypes.includes(orderType)) setOrderType('MARKET');
+    if (!LIVE_TICKET_RULES.validities.includes(validity)) setValidity('DAY');
+    if (disclosedQty) setDisclosedQty(0);
+    if (liveExitQty != null && qty !== liveExitQty) setQty(liveExitQty);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLive, side, product, orderType, validity, disclosedQty, liveExitQty, products]);
   const lots = lotsFromQty(qty, instr.lotSize);
   const qtySub = lotsMode ? `${qty} qty.` : (lot > 1 ? `${lots} lot${lots !== 1 ? 's' : ''}` : `${qty} Qty`);
   const quickMarket = tab === 'quick' && orderType === 'MARKET';
@@ -238,9 +268,9 @@ export function OrderWindow({ options, onClose }: Props) {
   };
 
   // Reset the whole ticket to a (new) instrument, preserving window position/tab.
-  const loadInstrument = (p: { symbol: string; exchange: string; lotSize?: number; lastPrice?: number; side?: Side; product?: Product; qty?: number }) => {
+  const loadInstrument = (p: { symbol: string; exchange: string; lotSize?: number; lastPrice?: number; tickSize?: number; side?: Side; product?: Product; qty?: number }) => {
     const lp = p.lastPrice || 0;
-    setInstr({ symbol: p.symbol, exchange: p.exchange, lotSize: p.lotSize, lastPrice: lp });
+    setInstr({ symbol: p.symbol, exchange: p.exchange, lotSize: p.lotSize, lastPrice: lp, tickSize: p.tickSize });
     if (p.side) setSide(p.side);
     setProduct(p.product || defaultProduct(p.exchange));
     setQty(p.qty && p.qty > 0 ? snapToLot(p.qty, p.lotSize) : effectiveLot(p.lotSize));
@@ -258,7 +288,7 @@ export function OrderWindow({ options, onClose }: Props) {
 
   const selectInstrument = (i: KiteInstrument) => loadInstrument({
     symbol: i.tradingsymbol, exchange: i.exchange || instr.exchange,
-    lotSize: i.lot_size && i.lot_size > 0 ? i.lot_size : 1, lastPrice: i.last_price,
+    lotSize: i.lot_size && i.lot_size > 0 ? i.lot_size : 1, lastPrice: i.last_price, tickSize: i.tick_size,
   });
 
   // If the store reopens the window for a different instrument/side while it's
@@ -281,11 +311,16 @@ export function OrderWindow({ options, onClose }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optKey]);
 
+  const ticketState = {
+    side, exchange: instr.exchange, quantity: qty, lotSize: instr.lotSize, orderType, price, trigger,
+    ltp: instr.lastPrice, symbol: instr.symbol, tickSize: instr.tickSize,
+  };
   const submit = () => {
     setError(null);
     if (nudge?.blocked) { setError(nudge.message); return; }
     if (planBlock) { setError(planBlock); return; }
-    const err = validateTicket({ side, exchange: instr.exchange, quantity: qty, lotSize: instr.lotSize, orderType, price, trigger, ltp: instr.lastPrice });
+    if (liveBlock) { setError(liveBlock); return; }
+    const err = validateTicket(ticketState);
     if (err) { setError(err); return; }
     placeOrder.mutate(buildOrderBody(args), {
       onSuccess: (res: any) => {
@@ -293,11 +328,11 @@ export function OrderWindow({ options, onClose }: Props) {
         // order actually fills (see PendingGttProtectionWatcher), not fired
         // on mere submission-acceptance.
         // Carry + Astro MIS lots attach a protective GTT once the order fills.
-        if (!engineOwnedProtection && res?.protection_owner !== 'engine' && (product !== 'MIS' || options.tag === 'ASTRO') && (slOn || tgtOn)) {
+        if (!isLive && !engineOwnedProtection && res?.protection_owner !== 'engine' && (product !== 'MIS' || options.tag === 'ASTRO') && (slOn || tgtOn)) {
           const base = needsPrice(orderType) ? price : instr.lastPrice;
           const gtt = buildProtectionGtt({
             tradingsymbol: instr.symbol, exchange: instr.exchange, entrySide: side, quantity: qty,
-            product, basePrice: base, slPct: slOn ? slPct : undefined, tgtPct: tgtOn ? tgtPct : undefined,
+            product, basePrice: base, slPct: slOn ? slPct : undefined, tgtPct: tgtOn ? tgtPct : undefined, tickSize: instr.tickSize,
           });
           if (gtt && res?.order_id) addPendingProtection({ orderId: res.order_id, gtt });
         }
@@ -324,14 +359,14 @@ export function OrderWindow({ options, onClose }: Props) {
         : null)
     : null;
   const amoPolicyBlocked = engineOwnedProtection && side === 'BUY' && amoConfirmNeeded;
-  const buyDisabled = amoPolicyBlocked || placing || !!nudge?.blocked || (amoConfirmNeeded && !amoConfirmed) || !!planBlock;
-  const buyHint = (amoPolicyBlocked ? 'Strategy AMO is unavailable. Review a fresh plan during an open session.' : null) || planBlock
+  const buyDisabled = amoPolicyBlocked || placing || !!nudge?.blocked || (amoConfirmNeeded && !amoConfirmed) || !!planBlock || !!liveBlock;
+  const buyHint = liveBlock || (amoPolicyBlocked ? 'Strategy AMO is unavailable. Review a fresh plan during an open session.' : null) || planBlock
     || (amoConfirmNeeded && !amoConfirmed ? 'Tick "After Market Order" above to place it for the next session.' : '');
 
   const addToBasket = useKiteBasketStore((s) => s.add);
   const addCurrentToBasket = () => {
     setError(null);
-    const err = validateTicket({ side, exchange: instr.exchange, quantity: qty, lotSize: instr.lotSize, orderType, price, trigger, ltp: instr.lastPrice });
+    const err = validateTicket(ticketState);
     if (err) { setError(err); return; }
     addToBasket({
       symbol: instr.symbol, exchange: instr.exchange, side, qty,
@@ -343,12 +378,13 @@ export function OrderWindow({ options, onClose }: Props) {
   // ── reusable fields ──────────────────────────────────────────────────────────
   const qtyField = (
     <Field label={lotsMode ? 'Lots' : 'Qty.'}>
-      <input className="ow-num" type="number" min={1} value={lotsMode ? lots : qty}
+      <input className="ow-num" type="number" min={1} value={lotsMode ? lots : qty} disabled={liveExitQty != null}
+        title={liveExitQty != null ? 'Live exits close the whole tracked position. Partial exits: use Kite.' : undefined}
         onChange={(e) => (lotsMode ? setQtyFromLots(Number(e.target.value)) : setQty(Number(e.target.value)))}
         onBlur={(e) => (lotsMode ? setQtyFromLots(Number(e.target.value)) : setQty(snapToLot(Number(e.target.value), instr.lotSize)))} style={fieldInput} />
       <div style={{ display: 'flex', flexDirection: 'column', borderLeft: `1px solid ${k.border}`, alignSelf: 'stretch' }}>
-        <button onMouseDown={(e) => e.stopPropagation()} onClick={() => setQty((q) => stepQty(q, instr.lotSize, 1))} style={spin}><Icons.ChevronUp /></button>
-        <button onMouseDown={(e) => e.stopPropagation()} onClick={() => setQty((q) => stepQty(q, instr.lotSize, -1))} style={{ ...spin, borderTop: `1px solid ${k.border}` }}><Icons.ChevronDown /></button>
+        <button disabled={liveExitQty != null} onMouseDown={(e) => e.stopPropagation()} onClick={() => setQty((q) => stepQty(q, instr.lotSize, 1))} style={spin}><Icons.ChevronUp /></button>
+        <button disabled={liveExitQty != null} onMouseDown={(e) => e.stopPropagation()} onClick={() => setQty((q) => stepQty(q, instr.lotSize, -1))} style={{ ...spin, borderTop: `1px solid ${k.border}` }}><Icons.ChevronDown /></button>
       </div>
       <button onClick={() => setLotsMode((v) => !v)} title="Switch quantity / lots" style={squareBtn}><Box /></button>
     </Field>
@@ -356,13 +392,14 @@ export function OrderWindow({ options, onClose }: Props) {
 
   // Quick price: editable Limit field with a clear (×) → Market; in Market mode the
   // field is disabled with a pencil to return to Limit. Regular uses radios instead.
+  const limitAllowed = typeAllowed('LIMIT');
   const quickPriceField = (
     <Field label={quickMarket ? 'Market price' : 'Price'} disabled={quickMarket}>
-      <input className="ow-num" type="number" step={0.05} disabled={quickMarket}
+      <input className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={quickMarket}
         value={quickMarket ? '' : (price > 0 ? price : '')} placeholder={quickMarket ? '' : 'Market'}
         onChange={(e) => { const v = Number(e.target.value); setPrice(v); setOrderType(v > 0 ? 'LIMIT' : 'MARKET'); }} style={fieldInput} />
       {quickMarket
-        ? <button onClick={restoreLimit} title="Set a limit price" style={squareBtn}><Pencil /></button>
+        ? (limitAllowed ? <button onClick={restoreLimit} title="Set a limit price" style={squareBtn}><Pencil /></button> : null)
         : <button onClick={clearPrice} title="Clear → Market order" style={squareBtn}><XIcon /></button>}
     </Field>
   );
@@ -421,14 +458,15 @@ export function OrderWindow({ options, onClose }: Props) {
                 {qtyField}
                 {quickPriceField}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  {isLive ? <span style={{ fontSize: 12, color: k.dim }}>Overnight <span style={{ fontSize: 10 }}>NRML</span></span> : (
                   <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: k.text, cursor: 'pointer' }}>
                     <input type="checkbox" checked={product === 'MIS'} onChange={() => setProduct(product === 'MIS' ? carryProduct : 'MIS')} style={{ accentColor: accent, width: 15, height: 15 }} />Intraday
-                  </label>
+                  </label>)}
                   <span style={{ fontSize: 12, color: k.dim }}>{qtySub}</span>
                 </div>
 
                 {/* Protective GTT — carry always; Astro MIS lots too */}
-                {!engineOwnedProtection && (product !== 'MIS' || options.tag === 'ASTRO') && (
+                {!isLive && !engineOwnedProtection && (product !== 'MIS' || options.tag === 'ASTRO') && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, borderTop: `1px solid ${k.border}`, paddingTop: 12, fontSize: 12 }}>
                     <GttIcon />
                     <PctToggle accent={accent} label="Stoploss" on={slOn} setOn={setSlOn} pct={slPct} setPct={setSlPct} defaultPct={-5} />
@@ -452,12 +490,12 @@ export function OrderWindow({ options, onClose }: Props) {
                   <div style={{ flex: 1, minWidth: 0 }}>{qtyField}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Field label={orderType === 'MARKET' ? 'Market price' : 'Price'} disabled={!needsPrice(orderType)}>
-                      <input className="ow-num" type="number" step={0.05} disabled={!needsPrice(orderType)} value={!needsPrice(orderType) ? '' : (price > 0 ? price : '')} placeholder="0.00" onChange={(e) => setPrice(Number(e.target.value))} style={fieldInput} />
+                      <input className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={!needsPrice(orderType)} value={!needsPrice(orderType) ? '' : (price > 0 ? price : '')} placeholder="0.00" onChange={(e) => setPrice(Number(e.target.value))} style={fieldInput} />
                     </Field>
                   </div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <Field label="Trigger price" disabled={!needsTrigger(orderType)}>
-                      <input className="ow-num" type="number" step={0.05} disabled={!needsTrigger(orderType)} value={!needsTrigger(orderType) ? '' : (trigger > 0 ? trigger : '')} placeholder="0" onChange={(e) => setTrigger(Number(e.target.value))} style={fieldInput} />
+                      <input className="ow-num" type="number" step={instr.tickSize || 0.05} disabled={!needsTrigger(orderType)} value={!needsTrigger(orderType) ? '' : (trigger > 0 ? trigger : '')} placeholder="0" onChange={(e) => setTrigger(Number(e.target.value))} style={fieldInput} />
                     </Field>
                   </div>
                 </div>
@@ -466,11 +504,11 @@ export function OrderWindow({ options, onClose }: Props) {
                   <div style={{ flex: 1, minWidth: 0, fontSize: 11, color: k.dim }}>{qtySub}</div>
                   <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 18 }}>
                     <Radio accent={accent} checked={orderType === 'MARKET'} onChange={() => pickType('MARKET')}>Market</Radio>
-                    <Radio accent={accent} checked={orderType === 'LIMIT'} onChange={() => pickType('LIMIT')}>Limit</Radio>
+                    {limitAllowed && <Radio accent={accent} checked={orderType === 'LIMIT'} onChange={() => pickType('LIMIT')}>Limit</Radio>}
                   </div>
                   <div style={{ flex: 1, minWidth: 0, display: 'flex', gap: 18, justifyContent: 'flex-end' }}>
-                    <Radio accent={accent} checked={orderType === 'SL'} onChange={() => pickType('SL')}>SL</Radio>
-                    <Radio accent={accent} checked={orderType === 'SL-M'} onChange={() => pickType('SL-M')}>SL-M</Radio>
+                    {typeAllowed('SL') && <Radio accent={accent} checked={orderType === 'SL'} onChange={() => pickType('SL')}>SL</Radio>}
+                    {typeAllowed('SL-M') && <Radio accent={accent} checked={orderType === 'SL-M'} onChange={() => pickType('SL-M')}>SL-M</Radio>}
                   </div>
                 </div>
 
@@ -479,31 +517,31 @@ export function OrderWindow({ options, onClose }: Props) {
                     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 11 }}>
                       <span style={{ fontSize: 11, color: k.dim }}>Validity</span>
                       <Radio accent={accent} checked={validity === 'DAY'} onChange={() => setValidity('DAY')}>Day</Radio>
-                      <Radio accent={accent} checked={validity === 'IOC'} onChange={() => setValidity('IOC')}>Immediate <span style={{ fontSize: 10, color: k.dim }}>IOC</span></Radio>
-                      <Radio accent={accent} checked={validity === 'TTL'} onChange={() => setValidity('TTL')}>Minutes</Radio>
+                      {!isLive && <Radio accent={accent} checked={validity === 'IOC'} onChange={() => setValidity('IOC')}>Immediate <span style={{ fontSize: 10, color: k.dim }}>IOC</span></Radio>}
+                      {!isLive && <Radio accent={accent} checked={validity === 'TTL'} onChange={() => setValidity('TTL')}>Minutes</Radio>}
                       {orderType === 'MARKET' && (
                         <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: k.text, cursor: 'pointer', marginTop: 2 }}>
                           <input type="checkbox" checked={marketProtection} onChange={(e) => setMarketProtection(e.target.checked)} style={{ accentColor: accent, width: 14, height: 14 }} />Market protection
                         </label>
                       )}
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    {!isLive && <div style={{ flex: 1, minWidth: 0 }}>
                       <Field label="" disabled={validity !== 'TTL'}>
                         <select disabled={validity !== 'TTL'} value={ttlMins} onChange={(e) => setTtlMins(Number(e.target.value))} style={{ ...fieldInput, fontSize: 15, cursor: validity === 'TTL' ? 'pointer' : 'default' }}>
                           {TTL_OPTIONS.map((m) => <option key={m} value={m}>{m} minute{m !== 1 ? 's' : ''}</option>)}
                         </select>
                       </Field>
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    </div>}
+                    {!isLive && <div style={{ flex: 1, minWidth: 0 }}>
                       <Field label="Disclosed qty.">
                         <input className="ow-num" type="number" min={0} step={lot} value={disclosedQty || ''} placeholder="0" onChange={(e) => setDisclosedQty(Number(e.target.value))} style={fieldInput} />
                       </Field>
-                    </div>
+                    </div>}
                   </div>
                 )}
 
                 {/* Protective GTT — carry always; Astro MIS lots too */}
-                {!engineOwnedProtection && (product !== 'MIS' || options.tag === 'ASTRO') && (
+                {!isLive && !engineOwnedProtection && (product !== 'MIS' || options.tag === 'ASTRO') && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, borderTop: `1px solid ${k.border}`, paddingTop: 14 }}>
                     <GttIcon />
                     <PctToggle accent={accent} label="Stoploss" on={slOn} setOn={setSlOn} pct={slPct} setPct={setSlPct} defaultPct={-5} />
@@ -518,6 +556,14 @@ export function OrderWindow({ options, onClose }: Props) {
               <div style={{ padding: '8px 16px', background: tint(k.green, 10), color: k.text, fontSize: 12 }}>
                 Stop <b>{planStop.toFixed(2)}</b> is placed at Zerodha automatically after the buy fills (from the signal plan).
                 {entryPx > planStop && qty > 0 && <> Max loss if it hits: <b>{inr((entryPx - planStop) * qty)}</b> ({(((entryPx - planStop) / entryPx) * 100).toFixed(0)}% of the premium).</>}
+              </div>
+            )}
+            {isLive && (
+              <div role="note" data-testid="live-ticket-note" style={{ padding: '8px 16px', background: tint(k.blue, 8), color: k.text, fontSize: 11.5, lineHeight: 1.45 }}>
+                {liveBlock ? <b>{liveBlock} </b> : null}
+                Live orders here: NFO/BFO options, NRML, Market{side === 'BUY' ? ' or Limit' : ''}, Day validity{side === 'BUY' ? ', from a fresh strategy plan' : '; exits close the whole tracked position at market'}.
+                {' '}SL, MIS, IOC/TTL, GTT, modify and partial exits:{' '}
+                <a href={KITE_WEB_URL} target="_blank" rel="noopener noreferrer" style={{ color: k.blue, fontWeight: 600 }}>Open in Kite</a>
               </div>
             )}
             {error && (() => { const o = explainOrderOutcome(error); return (

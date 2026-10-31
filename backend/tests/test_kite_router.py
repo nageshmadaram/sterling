@@ -464,6 +464,75 @@ def test_live_generic_gtt_creation_is_refused(client):
     assert "generic GTT creation" in str(r.json()["detail"])
 
 
+_LIVE_OPT_SELL = {
+    "tradingsymbol": "NIFTY26DEC25000CE", "exchange": "NFO", "transaction_type": "SELL",
+    "quantity": 75, "order_type": "MARKET", "product": "NRML",
+}
+
+
+def _live_engine(monkeypatch, result):
+    from app.services.kite_engine import service as engine_service
+    broker = SimpleNamespace(_is_paper=False, _place=AsyncMock())
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    placed = AsyncMock(return_value=result)
+    monkeypatch.setattr(engine_service, "place_manual_order", placed)
+    return broker, placed
+
+
+def test_live_unsupported_ticket_423_carries_human_message_and_kite_link(client):
+    _add_account(client, paper=False)
+    r = client.post("/api/v1/kite/orders", json={**_LIVE_OPT_SELL, "product": "MIS"})
+    assert r.status_code == 423
+    detail = r.json()["detail"]
+    assert detail["code"] == "live_ticket_unsupported"
+    assert "NRML" in detail["message"] and "Kite" in detail["message"]
+    assert detail["open_in_kite"] == "https://kite.zerodha.com/"
+
+
+def test_live_engine_refusal_423_is_human_readable(client, monkeypatch):
+    _add_account(client, paper=False)
+    _live_engine(monkeypatch, {"status": "blocked", "reason": "live_exit_market_only",
+                               "message": "Live exits go out at market with protection; choose MARKET"})
+    r = client.post("/api/v1/kite/orders", json={**_LIVE_OPT_SELL, "order_type": "LIMIT", "price": 105.05})
+    assert r.status_code == 423
+    detail = r.json()["detail"]
+    assert "choose MARKET" in detail["message"] and "live_exit_market_only" in detail["message"]
+
+
+def test_failed_live_order_releases_idempotency_reservation(client, monkeypatch):
+    _add_account(client, paper=False)
+    _, placed = _live_engine(monkeypatch, {"status": "blocked", "reason": "manual_exit_requires_exact_tracked_holding"})
+    for _ in range(2):
+        r = client.post("/api/v1/kite/orders", json=_LIVE_OPT_SELL)
+        assert r.status_code == 423
+        assert "exact quantity" in r.json()["detail"]["message"]
+    assert placed.await_count == 2
+    assert not live_safety._IDEMPOTENCY_CACHE
+
+
+def test_completed_order_duplicate_names_the_prior_order(client, monkeypatch):
+    _add_account(client, paper=False)
+    _, placed = _live_engine(monkeypatch, {"status": "ok", "order_id": "OID-7"})
+    assert client.post("/api/v1/kite/orders", json=_LIVE_OPT_SELL).json()["order_id"] == "OID-7"
+    again = client.post("/api/v1/kite/orders", json=_LIVE_OPT_SELL).json()
+    assert again["deduplicated"] is True
+    assert "Duplicate of order OID-7 submitted" in again["message"]
+    assert placed.await_count == 1
+
+
+def test_in_flight_identical_order_is_refused_before_broker(client, monkeypatch):
+    _add_account(client, paper=False)
+    broker, placed = _live_engine(monkeypatch, {"status": "ok", "order_id": "OID-8"})
+    real_reserve = live_safety.reserve_idempotency
+    # Simulate the first click still awaiting the broker: its key is reserved.
+    monkeypatch.setattr(live_safety, "reserve_idempotency",
+                        lambda key: real_reserve(key) or real_reserve(key))
+    r = client.post("/api/v1/kite/orders", json=_LIVE_OPT_SELL)
+    assert r.status_code == 409
+    assert "already being submitted" in r.json()["detail"]["message"]
+    placed.assert_not_awaited()
+
+
 def test_live_position_conversion_is_refused(client):
     _add_account(client, paper=False)
     r = client.put("/api/v1/kite/positions/convert", json={

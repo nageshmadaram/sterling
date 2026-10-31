@@ -40,4 +40,21 @@ describe('isolated Kite footer P&L', () => {
     fireEvent.click(button);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
+  it('labels the broker figure as gross and shows no net when charges are unknown', () => {
+    mockPositionsData = {net: [{exchange:'NFO',tradingsymbol:'NIFTYCE',quantity:75,pnl:500,last_price:100}], day:[]};
+    render(<KiteFooterPnl onOpenPositions={() => {}} />);
+    const button = screen.getByRole('button',{name:/Gross P&L/i});
+    expect(button).toHaveTextContent('+₹500.00');
+    expect(button.getAttribute('title')).toMatch(/before charges.*charges not known/);
+    expect(screen.queryByTestId('footer-net-pnl')).toBeNull();
+  });
+  it('shows net P&L when every position carries its charges', () => {
+    mockPositionsData = {net: [
+      {exchange:'NFO',tradingsymbol:'A',quantity:75,pnl:500,last_price:100,charges:40},
+      {exchange:'NFO',tradingsymbol:'B',quantity:0,pnl:-100,last_price:50,charges:{total:20}},
+    ], day:[]};
+    render(<KiteFooterPnl onOpenPositions={() => {}} />);
+    expect(screen.getByRole('button',{name:/Gross P&L/i})).toHaveTextContent('+₹400.00');
+    expect(screen.getByTestId('footer-net-pnl')).toHaveTextContent('+₹340.00');
+  });
 });

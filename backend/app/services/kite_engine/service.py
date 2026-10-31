@@ -124,6 +124,14 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
         return {"status": "blocked", "reason": "execution_mode_unverified"}
     is_live = _live_like(client)       # a simulated client runs the live lifecycle on virtual money
 
+    # A live manual SELL is a full exit through the monitor, which always sells at
+    # market (with the broker's market protection). Accepting a LIMIT here and then
+    # sending a market exit would silently ignore the user's price — refuse instead.
+    if is_live and norm == "sell" and str(order_type or "").strip().upper() != "MARKET":
+        return {"status": "blocked", "reason": "live_exit_market_only",
+                "message": ("Live exits go out at market with protection; choose MARKET, "
+                            "or place a limit exit directly in Kite.")}
+
     idem = live_safety.make_idempotency_key(
         uid,
         account_id,
@@ -150,14 +158,42 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
     if not decision.allowed and decision.code != "duplicate_order":
         state.log(uid, "order_blocked", f"{side} {option_symbol} blocked: {decision.reason}")
         return {"status": "blocked", "reason": decision.reason, "code": decision.code}
-    prior = live_safety.check_idempotency(idem)
+    # Reserve the key BEFORE anything reaches the broker: recording it only after the
+    # call left a window in which a second identical click placed a second order.
+    # Every exit below either records the broker order id (success / uncertain
+    # outcome) or the reservation is released in `finally`, so a refused or failed
+    # order can be retried immediately.
+    prior = live_safety.reserve_idempotency(idem)
     if prior:
-        return {"status": "duplicate", "order_id": prior, "message": "Already submitted"}
+        return {"status": "duplicate",
+                "order_id": "" if live_safety.is_in_flight(prior) else prior,
+                "message": live_safety.duplicate_message(idem, prior)}
+    try:
+        return await _place_manual_order_reserved(
+            client, uid, option_symbol, side, norm, quantity, exchange, order_type,
+            limit_price, variety, idem, is_live, account_id, client_account_id)
+    finally:
+        live_safety.release_idempotency(idem)
+
+
+async def _place_manual_order_reserved(client, uid, option_symbol, side, norm, quantity,
+                                       exchange, order_type, limit_price, variety, idem,
+                                       is_live, account_id, client_account_id) -> dict:
+    """Body of `place_manual_order` once the idempotency key is reserved."""
+    from app.services.exchanges.kite.errors import KiteError
+
     if is_live and norm == "buy":
         async with _entry_locks.setdefault(uid, asyncio.Lock()):
-            return await _place_live_manual_buy(client, uid, option_symbol, quantity,
-                                                 exchange, order_type, limit_price,
-                                                 variety=variety)
+            result = await _place_live_manual_buy(client, uid, option_symbol, quantity,
+                                                  exchange, order_type, limit_price,
+                                                  variety=variety)
+        if result.get("status") == "ok" and result.get("order_id"):
+            live_safety.record_idempotency(idem, result["order_id"])
+        elif result.get("status") == "error" and "uncertain" in str(result.get("message", "")).lower():
+            # Outcome unknown: the broker may hold the order, so a blind retry could
+            # double it. Keep the key held for the completed-order window.
+            live_safety.record_idempotency(idem, "UNKNOWN")
+        return result
 
     # ── a manual SELL of something we hold is an EXIT ──────────────────────────
     # Routing it through the monitor takes the same `_exiting` claim an automatic
@@ -174,7 +210,9 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
             or str(getattr(held, "product", "") or "").strip().upper() != "NRML"
             or int(quantity) != int(held.qty)
         ):
-            return {"status": "blocked", "reason": "manual_exit_requires_exact_tracked_holding"}
+            return {"status": "blocked", "reason": "manual_exit_requires_exact_tracked_holding",
+                    "message": ("Live exits must sell the exact quantity of a position Sterling "
+                                "tracks (NRML, same exchange). Partial or untracked exits: use Kite.")}
         if held is not None and held.status in (positions.OPEN, positions.PENDING):
             # The exit price is only used for the activity line and the realized-PnL
             # figure that feeds the INR daily-loss breaker. Passing the STOP there books
@@ -257,6 +295,7 @@ async def place_manual_order(uid: str, option_symbol: str, side: str,
     if not result.success:
         if result.status == "UNKNOWN":
             state.log(uid, "order_failed", f"{side} {option_symbol}: {result.error}")
+            live_safety.record_idempotency(idem, "UNKNOWN")
             return {"status": "error", "message": "Order outcome uncertain; reconcile with the broker"}
         state.log(uid, "order_blocked", f"{side} {option_symbol} blocked: {result.error}")
         return {"status": "blocked", "reason": result.error or "canonical_execution_refused"}
