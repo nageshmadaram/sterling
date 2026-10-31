@@ -2,7 +2,7 @@ import { MobileBuyLabel } from './KiteActionButtons';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useTheme } from '../../store/useStore';
 import { k, Icons, tint } from '../../styles/kiteUI';
-import { useCandles } from '../../hooks/useCandles';
+import { candlesStaleAsOf, useCandles } from '../../hooks/useCandles';
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
 import { useKitePositions } from '../../hooks/useKite';
 import { useKiteOptionChain } from '../../hooks/useKiteOptionChain';
@@ -273,6 +273,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   // chart builder: it would rebuild the new timeframe using stale bars, then
   // patch real bars into the old visible range and sometimes look blank.
   const chartRawCandles = candlesArePlaceholder ? EMPTY_CANDLES : rawCandles;
+  const staleAsOf = candlesArePlaceholder ? null : candlesStaleAsOf(rawCandles);
   const { data: kitePosData } = useKitePositions();
 
   // ── Switch loader ────────────────────────────────────────────────────────
@@ -790,6 +791,12 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             onChartReady={handleChartReady}
           />
           </ChartRenderBoundary>
+        )}
+        {staleAsOf !== null && !showNoChartData && (
+          <div role="status" style={{ position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', zIndex: 14,
+            padding: '2px 8px', fontSize: 11, background: theme.bg, color: theme.red, border: `1px solid ${theme.red}`, borderRadius: 3 }}>
+            Stored data as of {new Date(staleAsOf * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST · Kite offline
+          </div>
         )}
         {showNoChartData && (
           <div

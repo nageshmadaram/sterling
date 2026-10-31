@@ -8,6 +8,16 @@ export interface OHLCVBar {
   low: number;
   close: number;
   volume: number;
+  /** Set when the broker could not be reached and these bars came from Sterling's own store. */
+  stale?: boolean;
+  /** Epoch seconds of the newest stored bar, on stale responses. */
+  as_of?: number;
+}
+
+/** When the bars are stored fallbacks, the time (epoch s) of the newest one; otherwise null. */
+export function candlesStaleAsOf(bars: readonly OHLCVBar[] | undefined): number | null {
+  const last = bars?.[bars.length - 1];
+  return last?.stale ? (last.as_of ?? last.time) : null;
 }
 
 const TF_SECONDS: Record<string, number> = {
