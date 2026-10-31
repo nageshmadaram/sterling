@@ -118,3 +118,57 @@ async def test_disabled_engine_keeps_maintenance_without_reading_calendar(cycle,
     assert_no_scan(mocks)
     assert_maintenance(mocks)
     assert cfg.enabled is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('broken', ['scan_once', 'mark_levels'])
+async def test_a_scan_or_history_failure_never_skips_position_upkeep(cycle, monkeypatch, broken):
+    """M5: SL/T1/T2 upkeep and the EOD sweep run before, and independently of, the scan."""
+    _, mocks = cycle
+    mocks[broken].side_effect = RuntimeError('history read failed')
+    monkeypatch.setattr(runner, '_cycle_state', {})
+    out = {}
+    await runner._scan_uid('calendar-owner', datetime(2026, 10, 26, 14, tzinfo=IST), out)
+    assert_maintenance(mocks)
+    assert out['calendar-owner']['error'] == 'history read failed'
+    assert out['calendar-owner']['step_errors'] == {'scan': 'history read failed'}
+    state = runner.cycle_state('calendar-owner')
+    assert (state['cycle_error'], state['cycle_error_step']) == ('history read failed', 'scan')
+    assert state['last_good_market_data_ms'] > 0           # the paper ticks still read prices
+
+
+@pytest.mark.asyncio
+async def test_each_upkeep_step_is_isolated_from_the_others(cycle, monkeypatch):
+    _, mocks = cycle
+    mocks['reconcile'].side_effect = RuntimeError('broker book unreadable')
+    mocks['_paper_poll_ticks'].side_effect = RuntimeError('quote read failed')
+    mocks['_reference_time_sweeps'].side_effect = RuntimeError('sweep failed')
+    monkeypatch.setattr(runner, '_cycle_state', {})
+    out = {}
+    await runner._scan_uid('calendar-owner', datetime(2026, 10, 26, 14, tzinfo=IST), out)
+    mocks['_subscribe_watched'].assert_awaited_once()
+    mocks['scan_once'].assert_awaited_once()
+    assert set(out['calendar-owner']['step_errors']) == {'reconcile', 'upkeep', 'sweeps'}
+    assert runner.cycle_state('calendar-owner')['cycle_error_step'] == 'reconcile'
+
+
+@pytest.mark.asyncio
+async def test_a_clean_cycle_clears_the_reported_error(cycle, monkeypatch):
+    monkeypatch.setattr(runner, '_cycle_state', {'calendar-owner': {'error': 'old', 'step': 'scan', 'error_ms': 1}})
+    await runner._scan_uid('calendar-owner', datetime(2026, 10, 26, 14, tzinfo=IST), {})
+    assert runner.cycle_state('calendar-owner')['cycle_error'] == ''
+
+
+@pytest.mark.asyncio
+async def test_a_sim_tenant_failure_is_kept_for_status_although_its_lane_result_is_discarded(monkeypatch):
+    monkeypatch.setattr(runner, '_last_failure', {})
+    monkeypatch.setattr(runner, '_cycle_state', {})
+    monkeypatch.setattr(runner, 'get_config', lambda _uid: object())
+
+    def logged_out(*_args):
+        raise RuntimeError("The owner's Kite session is unavailable: token expired")
+
+    monkeypatch.setattr(runner, 'session_for', logged_out)
+    await runner._scan_uid('sim:calendar-owner', datetime(2026, 10, 26, 14, tzinfo=IST), {})
+    state = runner.cycle_state('sim:calendar-owner')
+    assert 'Kite session is unavailable' in state['cycle_error'] and state['cycle_error_ms'] > 0

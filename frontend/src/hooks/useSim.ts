@@ -2,8 +2,9 @@
  * The Simulation control plane (`/api/v1/sim/*`): the virtual account's status, the per-strategy
  * MANUAL | SIMULATION | AUTO mode, reset and virtual capital.
  *
- * These routes belong to the owner and answer from either view, so they never depend on which
- * tenant is on screen. Everything here is virtual money; nothing places a real order.
+ * Every signed-in user owns one virtual tenant; these routes act on the caller's OWN tenant and
+ * answer from either view, so they never depend on which tenant is on screen. Everything here is
+ * virtual money; nothing places a real order.
  */
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -71,9 +72,17 @@ export interface SimStatus {
     passes?: number;
     last_error?: string;
     session_open: boolean;
+    cycle_error?: string;
   };
   price_feed: { available: boolean; detail: string };
   strategies: SimStrategies;
+  /** Why the tenant's background work is failing ('' when it is not), e.g. the owner's Kite session is gone. */
+  cycle_error?: string;
+  cycle_error_ms?: number;
+  /** Epoch ms of the last successful real-price read for this tenant; 0 if never. */
+  last_good_market_data_ms?: number;
+  paused?: boolean;
+  paused_reason?: '' | 'owner_session_down' | 'cycle_error';
 }
 
 export interface ModeResult {
@@ -169,11 +178,22 @@ export function describeSimError(err: unknown): SimErrorView {
 }
 
 /**
- * GET /sim/status answers 403 to anyone but the owner (a non-admin, or a remembered Simulation view
- * that a non-owner inherited). The whole Simulation feature then stays out of sight.
+ * GET /sim/status answers 403 when this login may not use Simulation at all (no Kite feature, or a
+ * remembered Simulation view a reserved identity inherited). The whole feature then stays out of sight.
  */
 export function isOwnerDenied(err: unknown): boolean {
   return detailOf(err).status === 403;
+}
+
+/** What the run indicator and the banner say when the owner's broker session is gone. */
+export const SESSION_DOWN_TEXT = "Simulation paused: owner's Kite session is down — log in to resume";
+
+/** Whether the status says the simulation is paused because the owner's Kite session is down. */
+export function isSessionDown(status: SimStatus | null | undefined): boolean {
+  if (!status) return false;
+  if (status.paused_reason === 'owner_session_down') return true;
+  const why = `${status.cycle_error ?? ''}`.toLowerCase();
+  return why.includes('kite session') || why.includes('no active kite account');
 }
 
 // ─── run state ───────────────────────────────────────────────────────────────
@@ -200,6 +220,10 @@ export function simRunState(status: SimStatus | null | undefined, now: number): 
       detail: 'The simulation is not running, so no virtual trades are being managed.',
     };
   }
+  // Checked before "market closed": a lost session needs a person whatever the clock says.
+  if (isSessionDown(status)) {
+    return { key: 'paused', tone: 'warn', label: 'Paused', detail: SESSION_DOWN_TEXT };
+  }
   if (rt.session_open === false) {
     return {
       key: 'closed', tone: 'quiet', label: 'Market closed',
@@ -210,6 +234,12 @@ export function simRunState(status: SimStatus | null | undefined, now: number): 
     return {
       key: 'paused', tone: 'warn', label: 'Paused',
       detail: status.price_feed.detail || 'There are no live prices, so the simulation is waiting.',
+    };
+  }
+  if (status.cycle_error) {
+    return {
+      key: 'paused', tone: 'warn', label: 'Paused',
+      detail: `The simulation could not complete its last check: ${status.cycle_error}`,
     };
   }
   if (!rt.last_pass_ms) {
@@ -239,14 +269,30 @@ export function useNow(intervalMs = 5_000): number {
 
 // ─── queries and mutations ──────────────────────────────────────────────────
 
+/** After a 403 the answer will not change by itself: ask again this rarely, not every few seconds. */
+export const DENIED_BACKOFF_MS = 10 * 60_000;
+
+function deniedState(state: { status: string; error: unknown } | undefined): boolean {
+  return !!state && state.status === 'error' && isOwnerDenied(state.error);
+}
+
 export function useSimStatus(enabled = true) {
   const view = useView();
+  // Several components mount this hook; once the answer is a 403, a new mount must not ask again.
+  const denied = deniedState(useQueryClient().getQueryState(SIM_STATUS_KEY));
   return useQuery<SimStatus>({
+    retryOnMount: !denied,
+    refetchOnMount: !denied,
     queryKey: SIM_STATUS_KEY,
     queryFn: () => api.get<SimStatus>(`${SIM}/status`),
     enabled,
+    // (appQueryDefaults already never retries a 403: it is an answer, not an outage.)
     // The Simulation view is watched closely; the live view only needs to notice a change of mode.
-    refetchInterval: view === 'simulation' ? 5_000 : 15_000,
+    // A login that may not use Simulation backs off instead of polling into a wall of 403s.
+    refetchInterval: (query) => {
+      if (deniedState(query.state)) return DENIED_BACKOFF_MS;
+      return view === 'simulation' ? 5_000 : 15_000;
+    },
     staleTime: 3_000,
   });
 }

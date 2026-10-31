@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time as dtime, timezone, timedelta
 from typing import Any, Optional
 
+from app.core.intraday_session import INTRADAY_ENTRY_CUTOFF, INTRADAY_ENTRY_CUTOFF_HHMM, INTRADAY_FLAT_BY
 from app.core.logging import get_logger
 from app.engines.gamma_move import (
     CONTRACT_VERSION, GammaMoveConfig, GammaSignal, PositionState, STRATEGY_ID,
@@ -517,7 +518,7 @@ _MONITOR_LIVE_MESSAGE = (
     "so the broker holds the premium stop."
 )
 _CUTOFF_MESSAGE = (
-    "Gamma-Unwind intraday ENTRY is blocked at or after 15:20 IST. "
+    f"Gamma-Unwind intraday ENTRY is blocked at or after {INTRADAY_ENTRY_CUTOFF_HHMM} IST. "
     "The reference strategy requires same-day exit."
 )
 
@@ -544,7 +545,7 @@ def hold_gate(cfg: GammaMoveConfig, hold: str, paper: bool | None,
               now: datetime | None = None, *, live_enabled: bool = True) -> dict | None:
     """Why this hold cannot be entered in the current broker mode, if it cannot."""
     now = now or _now()
-    if hold == "intraday" and now.time() >= dtime(15, 20):
+    if hold == "intraday" and now.time() >= INTRADAY_ENTRY_CUTOFF:
         return {"code": "intraday_entry_cutoff", "reason": _CUTOFF_MESSAGE}
     if paper is False:
         if not live_enabled:
@@ -2210,7 +2211,30 @@ async def _reference_time_sweeps(uid: str,
             grade_price=ltp,
         )
 
-    # Reference D125/D26: 15:20 intraday, expiry and day-5 exits.
+    # Intraday holds flatten at the shared INTRADAY_FLAT_BY (15:15 IST), ahead of
+    # the broker's MIS square-off. Gamma intraday holds are NRML (GTT needs it),
+    # so the broker would NOT square them off: this sweep is their only EOD exit.
+    # Reference D125/D26 expiry and day-5 swing exits stay at 15:20.
+    flat_key = (uid, today.isoformat(), "intraday_flat")
+    if now.time() >= INTRADAY_FLAT_BY and flat_key not in _schedule_done:
+        complete = True
+        for pos in list(positions_store.open_positions(uid)):
+            if pos.hold != "intraday":
+                continue
+            current = positions_store.get(uid, pos.instrument.tradingsymbol) or pos
+            if current.exiting:
+                continue
+            ltp = await _quote_ltp(client, current)
+            if ltp <= 0:
+                complete = False
+                continue
+            await _execute_exit(uid, current, market_ltp=ltp, reason="EOD", grade_price=ltp)
+            after = positions_store.get(uid, current.instrument.tradingsymbol)
+            if after is not None and after.is_open and not after.exiting:
+                complete = False
+        if complete:
+            _schedule_done.add(flat_key)
+
     if now.time() >= dtime(15, 20):
         key = (uid, today.isoformat(), "15:20")
         if key not in _schedule_done:
@@ -2228,8 +2252,8 @@ async def _reference_time_sweeps(uid: str,
 
                 reason = None
                 if pos.hold == "intraday":
-                    reason = "EOD"
-                elif today >= expiry and day_k < cfg.swing_days:
+                    continue  # owned by the INTRADAY_FLAT_BY sweep above
+                if today >= expiry and day_k < cfg.swing_days:
                     reason = "EXPIRY"
                 elif day_k >= cfg.swing_days:
                     reason = "DAY5"
@@ -2376,22 +2400,103 @@ def _kite_user_ids() -> list[str]:
         return []
 
 
+_last_failure: dict[str, tuple[str, float]] = {}
+#: Per-tenant outcome of the latest scheduler cycle, for ``session_status`` and
+#: the Simulation status: the first failing step (``""`` when clean) and when the
+#: tenant last read market data successfully. Never lost in a throwaway ``out``.
+_cycle_state: dict[str, dict[str, Any]] = {}
+
+
+def _note_cycle_failure(uid: str, step: str, exc: BaseException) -> None:
+    """Throttled warning: the cycle runs every few seconds, and while logged out the
+    same failure would otherwise bury every other warning (4,000 times a day)."""
+    reason, now_s = f"{step}: {exc}", time.monotonic()
+    prev = _last_failure.get(uid)
+    if prev is None or prev[0] != reason or now_s - prev[1] >= 600:
+        log.warning("gamma_unwind cycle failed for %s: %s", uid, exc if step == "session" else reason)
+        _last_failure[uid] = (reason, now_s)
+
+
+def cycle_state(uid: str) -> dict[str, Any]:
+    """``{cycle_error, cycle_error_step, cycle_error_ms, last_good_market_data_ms}`` for ``uid``."""
+    state = _cycle_state.get(uid) or {}
+    return {
+        "cycle_error": str(state.get("error") or ""),
+        "cycle_error_step": str(state.get("step") or ""),
+        "cycle_error_ms": int(state.get("error_ms") or 0),
+        "last_good_market_data_ms": int(state.get("last_good_market_data_ms") or 0),
+    }
+
+
 async def _scan_uid(uid: str, now: datetime, out: dict[str, dict]) -> None:
-    """One tenant's slice of a scheduler cycle: reconcile, schedule slots, scans, ticks, sweeps, subscriptions."""
+    """One tenant's slice of a scheduler cycle.
+
+    Order and isolation matter: reconcile -> owned-position upkeep (ticks drive
+    SL/T1/T2) -> EOD/reference-time sweeps -> subscriptions -> scan. Each step is
+    guarded on its own and the scan runs LAST, so a history/selection failure can
+    never skip stop/target upkeep or the EOD flatten.
+    """
+    errors: list[tuple[str, BaseException]] = []
+
     try:
         cfg = get_config(uid)
         session = session_for(uid, cfg)
         from app.services import gamma_move_scanner as scanner
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        # Without a session nothing below can run (logged out / no account).
+        _note_cycle_failure(uid, "session", exc)
+        _cycle_state.setdefault(uid, {}).update(error=str(exc), step="session", error_ms=_now_ms())
+        out[uid] = {"error": str(exc)}
+        return
 
-        # Broker truth is not a startup-only concern. Resolve acknowledged
-        # entries/exits, manual broker closes and protection drift every cycle.
+    async def guarded(step: str, work) -> Any:
+        try:
+            return await work()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - one step never skips the next
+            errors.append((step, exc))
+            _note_cycle_failure(uid, step, exc)
+            out.setdefault(uid, {}).setdefault("step_errors", {})[step] = str(exc)
+            return None
+
+    # 1. Broker truth is not a startup-only concern. Resolve acknowledged
+    #    entries/exits, manual broker closes and protection drift every cycle.
+    async def _reconcile() -> None:
         rec = await reconcile(uid)
         if rec.get("error"):
             out.setdefault(uid, {})["reconcile_error"] = rec["error"]
 
+    await guarded("reconcile", _reconcile)
+
+    # 2. Owned-position upkeep (paper ticks drive SL / T1 / T2). Position
+    #    maintenance stays alive even while the signal engine is OFF.
+    async def _upkeep() -> bool:
+        if (
+            is_paper(uid) is True
+            and (scanner.has_watchers(uid) or positions_store.open_positions(uid))
+        ):
+            ticks = await _paper_poll_ticks(uid)
+            if ticks:
+                await on_ticks(uid, ticks)
+                return True
+        return False
+
+    market_data_ok = bool(await guarded("upkeep", _upkeep))
+
+    # 3. EOD flatten and reference-time exits.
+    await guarded("sweeps", lambda: _reference_time_sweeps(uid, now))
+
+    # 4. Tick subscriptions for whatever is watched or held.
+    await guarded("subscriptions", lambda: _subscribe_watched(uid, session))
+
+    # 5. Scan (history / selection). Its failure is reported, never fatal.
+    async def _scan() -> bool:
         # Scheduled history/selection work belongs to verified exchange days.
         # This is scan admission only: broker truth and owned-position upkeep
-        # must keep running when the market is closed or its calendar is unknown.
+        # above keep running when the market is closed or its calendar is unknown.
         scan_enabled = cfg.enabled
         if scan_enabled:
             try:
@@ -2405,42 +2510,34 @@ async def _scan_uid(uid: str, now: datetime, out: dict[str, dict]) -> None:
                     scan_skipped="calendar_unavailable",
                     scan_calendar_error_type=type(exc).__name__,
                 )
+        if not scan_enabled:
+            return False
 
-        level_slot = (
-            _claim_latest_due_slot(
-                uid, now, "levels", cfg.mark_levels_times,
-            )
-            if scan_enabled else None
+        level_slot = _claim_latest_due_slot(uid, now, "levels", cfg.mark_levels_times)
+        build_slot = _claim_latest_due_slot(
+            uid, now, "watchlist", cfg.build_watchlists_times, not_after=dtime(15, 20),
         )
-        build_slot = (
-            _claim_latest_due_slot(
-                uid,
-                now,
-                "watchlist",
-                cfg.build_watchlists_times,
-                not_after=dtime(15, 20),
-            )
-            if scan_enabled else None
-        )
-
+        read_market = False
         shared = None
-        if scan_enabled and is_sim_uid(uid):
+        if is_sim_uid(uid):
             shared = await scanner.reuse_owner_market_data(uid, cfg, now=now,
                 recorded_signals=list(session.signals.values()))
+            read_market = shared is not None
         if level_slot is not None:
             out.setdefault(uid, {})["levels"] = (shared if shared is not None else await scanner.mark_levels(
                 uid, cfg, today=now.date()
             ))
             _complete_slot(uid, now, "levels", level_slot)
+            read_market = True
 
         recover_missing = (
-            scan_enabled
-            and not scanner.has_watchers(uid)
+            not scanner.has_watchers(uid)
             and not scanner.completed_scan_for_day(uid, now.date())
             and dtime(9, 20) <= now.time() <= dtime(15, 20)
         )
         if build_slot is not None or recover_missing:
             built = shared if shared is not None else await scan_once(uid, scheduled_slot=build_slot)
+            read_market = True
             if uid in out and isinstance(out[uid], dict):
                 out[uid]["watchlist"] = built
             else:
@@ -2453,32 +2550,21 @@ async def _scan_uid(uid: str, now: datetime, out: dict[str, dict]) -> None:
                         check_and_queue_added_alerts(uid, build_slot, now.date(), scanner.runtimes(uid))
                     except Exception as exc:  # noqa: BLE001
                         log.debug("gamma_move added alert check failed for %s: %s", uid, exc)
+        return read_market
 
-        if (
-            is_paper(uid) is True
-            and (scanner.has_watchers(uid) or positions_store.open_positions(uid))
-        ):
-            ticks = await _paper_poll_ticks(uid)
-            if ticks:
-                await on_ticks(uid, ticks)
+    market_data_ok = bool(await guarded("scan", _scan)) or market_data_ok
 
-        # Position maintenance stays alive even while the signal engine is OFF.
-        await _reference_time_sweeps(uid, now)
-        await _subscribe_watched(uid, session)
+    state = _cycle_state.setdefault(uid, {})
+    if market_data_ok:
+        state["last_good_market_data_ms"] = _now_ms()
+    if errors:
+        step, exc = errors[0]
+        state.update(error=str(exc), step=step, error_ms=_now_ms())
+        out.setdefault(uid, {})["error"] = str(exc)
+    else:
+        state.update(error="", step="", error_ms=0)
         if _last_failure.pop(uid, None) is not None:
             log.info("gamma_unwind cycle recovered for %s", uid)
-    except Exception as exc:
-        # The cycle runs every few seconds; while logged out it failed the same way 4,000
-        # times a day and buried every other warning. Log a reason once, then every 10 min.
-        reason, now_s = str(exc), time.monotonic()
-        prev = _last_failure.get(uid)
-        if prev is None or prev[0] != reason or now_s - prev[1] >= 600:
-            log.warning("gamma_unwind cycle failed for %s: %s", uid, exc)
-            _last_failure[uid] = (reason, now_s)
-        out[uid] = {"error": str(exc)}
-
-
-_last_failure: dict[str, tuple[str, float]] = {}
 
 
 async def scan_all_once(*, respect_interval: bool = False) -> dict[str, dict]:
@@ -2576,6 +2662,9 @@ def session_status(uid: str) -> Optional[dict]:
         "record": session.record.as_dict(),
         "subscribed": sorted(session.subscribed),
         "notes": session.notes[-12:],
+        # The scheduler's own health: a sim tenant's pass runs in a side lane whose
+        # result is otherwise discarded, so its failure must be visible here.
+        **cycle_state(uid),
     }
 
 

@@ -93,7 +93,7 @@ def test_a_blocked_lane_states_its_refusal(client, monkeypatch):
 def test_a_session_bound_lane_reports_its_square_off(client):
     body = client.get("/api/v1/strategies/supertrend/intraday/status").json()
     assert body["timeline"]["allow_overnight"] is False
-    assert body["timeline"]["force_close_time"] == "15:20"
+    assert body["timeline"]["force_close_time"] == "15:15"
 
 
 def test_the_supertrend_core_reports_as_frozen(client):

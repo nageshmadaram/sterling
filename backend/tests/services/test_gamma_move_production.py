@@ -805,7 +805,7 @@ async def test_reconcile_resizes_intraday_protection_to_confirmed_partial_entry(
 
 
 @pytest.mark.asyncio
-async def test_1520_sweep_retries_when_quote_is_temporarily_missing(monkeypatch):
+async def test_intraday_flat_sweep_retries_when_quote_is_temporarily_missing(monkeypatch):
     pos = position(hold="intraday")
     pos.status = "open"
     pos.account_id = "paper-1"
@@ -849,9 +849,9 @@ async def test_1520_sweep_retries_when_quote_is_temporarily_missing(monkeypatch)
         ),
     )
 
-    now = datetime(2026, 10, 5, 15, 21, tzinfo=IST)
+    now = datetime(2026, 10, 5, 15, 16, tzinfo=IST)
     await runner._reference_time_sweeps("u1", now)
-    key = ("u1", "2026-10-05", "15:20")
+    key = ("u1", "2026-10-05", "intraday_flat")
     assert key not in runner._schedule_done
     assert exits == []
 

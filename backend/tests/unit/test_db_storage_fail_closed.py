@@ -1,0 +1,103 @@
+"""H1: a disk I/O failure of the trading database fails CLOSED.
+
+It never "runs in-memory only": new entries are blocked (SAFE_MODE, durable and in-process),
+a CRITICAL alert is raised, and the file database is reopened with backoff. Exits stay possible:
+SAFE_MODE never gates managing existing exposure.
+"""
+from __future__ import annotations
+
+import logging
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+
+from app.services import db, live_runtime
+from app.services.safe_mode import SafeModeService, SafeModeTrigger
+
+
+def _broken_sqlite(message="disk I/O error"):
+    def connect(*_args, **_kwargs):
+        raise sqlite3.OperationalError(message)
+
+    return SimpleNamespace(connect=connect, Row=sqlite3.Row, DatabaseError=sqlite3.DatabaseError,
+                           OperationalError=sqlite3.OperationalError)
+
+
+@pytest.fixture
+def storage(monkeypatch, tmp_path):
+    """A NORMAL safe-mode file, no real timers, and a clean fault state; the real DB reopened after."""
+    service = SafeModeService(tmp_path / "safe_mode.json")
+    service.initialise(operator_ack=True)
+    monkeypatch.setattr(live_runtime, "_safe_mode_service", lambda: service)
+    delays = []
+    monkeypatch.setattr(db, "_schedule_reopen", delays.append)
+    monkeypatch.setattr(db, "_storage_fault", {})
+    yield SimpleNamespace(service=service, delays=delays)
+    monkeypatch.undo()
+    assert db.init()                                       # the shared test database is healthy again
+    assert db.storage_fault() == {}
+
+
+def test_an_io_error_at_open_engages_safe_mode_alerts_critical_and_schedules_a_reopen(storage, monkeypatch, caplog):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    caplog.set_level(logging.DEBUG, logger=db.log.name)
+    assert db.init() is False
+    assert db.is_available() is False
+    fault = db.storage_fault()
+    assert "disk I/O error" in fault["error"] and fault["attempts"] == 1 and fault["since_ms"] > 0
+    state = storage.service.read()
+    assert state.active and SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers
+    assert state.may_open_new_exposure is False and state.may_manage_existing_exposure is True
+    assert storage.delays == [db.STORAGE_RETRY_INITIAL_S]
+    assert any(r.levelno == logging.CRITICAL and "database_unavailable" in r.getMessage() for r in caplog.records)
+    assert not any("in-memory" in r.getMessage() for r in caplog.records)
+
+
+def test_reopen_retries_back_off_exponentially_and_cap(storage, monkeypatch):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    for _ in range(9):
+        assert db.retry_reopen() is False
+    assert storage.delays == [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 60.0, 60.0, 60.0]
+    assert db.storage_fault()["attempts"] == 9
+
+
+def test_a_successful_reopen_clears_the_fault_but_leaves_safe_mode_for_an_operator(storage, monkeypatch):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    monkeypatch.setattr(db, "sqlite3", sqlite3)              # the disk is back
+    assert db.retry_reopen() is True
+    assert db.is_available() is True and db.storage_fault() == {}
+    state = storage.service.read()
+    assert state.active and SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers   # release is manual
+
+
+def test_new_entries_stay_blocked_even_when_the_safe_mode_file_cannot_be_written(storage, monkeypatch):
+    def unwritable(*_a, **_k):
+        raise OSError("disk I/O error")
+
+    monkeypatch.setattr(storage.service, "_write", unwritable)
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    assert db.storage_fault()["safe_mode"] is False         # the durable switch could not be set...
+    state = storage.service.read()                          # ...yet the process still refuses new risk
+    assert state.active and state.may_open_new_exposure is False
+    assert state.may_manage_existing_exposure is True
+
+
+def test_a_runtime_io_error_on_a_live_connection_also_fails_closed(storage, monkeypatch):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite("database or disk is full"))
+    with pytest.raises(sqlite3.OperationalError):
+        with db.connection() as conn:
+            conn.execute("SELECT 1")
+    assert "disk is full" in db.storage_fault()["error"]
+    assert storage.service.read().active
+
+
+def test_a_non_storage_error_does_not_engage_safe_mode(storage, monkeypatch):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite("no such table: positions"))
+    with pytest.raises(sqlite3.OperationalError):
+        with db.connection() as conn:
+            conn.execute("SELECT 1")
+    assert db.storage_fault() == {}
+    assert storage.service.read().active is False
