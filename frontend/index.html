@@ -182,8 +182,28 @@
     </script>
   </head>
   <body>
-    <div id="sterling-startup" role="status" aria-label="Loading Sterling"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/></svg></div>
+    <div id="sterling-startup" role="status" aria-label="Loading Sterling">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/></svg>
+      <div id="sterling-startup-slow" hidden style="max-width:320px;padding:12px;text-align:center;font:12px/1.5 system-ui,sans-serif;color:var(--text-primary)">
+        <p>Sterling is taking longer than expected to start. The connection or frontend bundle may be unavailable.</p>
+        <button type="button" id="sterling-startup-retry" style="margin-top:12px;min-height:36px;padding:7px 16px;cursor:pointer;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);color:var(--text-primary)">Reload Sterling</button>
+      </div>
+    </div>
     <div id="root"></div>
+    <script>
+      // Also works when the main JS bundle fails to download. Do not force an
+      // automatic reload while a session is being verified or a draft exists.
+      (function () {
+        var timer = setTimeout(function () {
+          if (document.documentElement.dataset.startup !== 'loading') return;
+          var slow = document.getElementById('sterling-startup-slow');
+          if (slow) slow.hidden = false;
+        }, 8000);
+        var button = document.getElementById('sterling-startup-retry');
+        if (button) button.addEventListener('click', function () { window.location.reload(); });
+        window.addEventListener('sterling-startup-ready', function () { clearTimeout(timer); }, { once: true });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

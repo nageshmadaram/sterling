@@ -81,7 +81,7 @@ export function createReleaseHistory(buildSha:string,version:string,readGit:(arg
   if(!entries.length||entries[0]?.sha!==buildSha.toLowerCase()){
     entries=[{sha:valid?buildSha.toLowerCase():'UNKNOWN',title:'Current application build',
       summary:'Detailed commit history was not available when this artifact was built.',
-      date:now(),branch:'main',pr:null,issues:[],area:'Infrastructure',category:'Maintenance',
+      date:'',branch:'main',pr:null,issues:[],area:'Infrastructure',category:'Maintenance',
       changes:['The application build identity is shown above.'],media:[]}];
     historyComplete=false;
   }

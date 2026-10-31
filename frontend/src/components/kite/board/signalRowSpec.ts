@@ -82,9 +82,9 @@ export const SIGNAL_RIGHT_COLUMNS: Record<string, SignalColumnDef> = {
  */
 export const ROW_METRICS = {
   /** Leg row height. */
-  legHeight: 41,
+  legHeight: 38,
   /** Gap between cells. */
-  gap: 16,
+  gap: 11,
   /** Horizontal padding on a leg row. */
   legPadding: '0 16px',
   /** The instrument cell is the only one that flexes. */
@@ -105,24 +105,17 @@ export const ROW_METRICS = {
   instrumentFontSize: 13,
   cellFontSize: 11,
   /** Parent (signal) row. */
-  parentPadding: '10px 12px',
+  parentPadding: '7px 12px',
   parentGap: 6,
   parentFontSize: 12,
 } as const;
 
 /**
- * The shade a leg row sits on.
- *
- * A leg is recessed one surface below the idea it belongs to. That shade is what
- * separates one row from the next and what makes a group of legs read as a single
- * block, which is why neither table draws a line under a leg as well — the two
- * together give a heavier grid than either alone.
- *
- * It lives here because SuperTrend's bespoke table and the shared `SignalBoard`
- * both need it, and two files each holding the string `var(--k-surface-2)` is two
- * files that can disagree.
+ * Uniform, uncoloured signal row surface shared with SuperTrend.
+ * Row hierarchy comes from indent, type and a thin border, not zebra fills.
+ * In particular, Europe appearance must never tint signal rows.
  */
-export const LEG_BG = 'var(--k-surface-2)';
+export const LEG_BG = 'var(--k-bg)';
 
 /**
  * The column-heading type scale.
@@ -138,11 +131,11 @@ export const LEG_BG = 'var(--k-surface-2)';
  * without a cast at each use.
  */
 export const HEAD_METRICS = {
-  padding: '7px 16px',
-  fontSize: 8.5,
-  fontWeight: 700,
-  letterSpacing: '.06em',
-  textTransform: 'uppercase' as const,
+  padding: '8px 16px',
+  fontSize: 10,
+  fontWeight: 600,
+  letterSpacing: '.02em',
+  textTransform: 'none' as const,
 } as const;
 
 /**
@@ -157,11 +150,11 @@ export const HEAD_METRICS = {
  * marker, a count — carries its own colour on top of this baseline.
  */
 export const DAY_HEAD_METRICS = {
-  padding: '4px 12px',
-  fontSize: 8.5,
-  fontWeight: 700,
-  letterSpacing: '.07em',
-  textTransform: 'uppercase' as const,
+  padding: '5px 12px',
+  fontSize: 10,
+  fontWeight: 600,
+  letterSpacing: '.02em',
+  textTransform: 'none' as const,
 } as const;
 
 

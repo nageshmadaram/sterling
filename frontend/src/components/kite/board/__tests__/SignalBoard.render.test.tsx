@@ -59,6 +59,33 @@ describe('SignalBoard rendering', () => {
     expect(row.style.gridTemplateColumns).toBe(header.style.gridTemplateColumns);
   });
 
+  it('keeps headings and numeric values aligned in the compact table', () => {
+    const { container } = show([sig({ status: 'watching' }), sig({ id: 'second', status: 'ended' })]);
+    const header = container.querySelector('.sb-head-row') as HTMLElement;
+    const rows = [...container.querySelectorAll('.sb-row:not(.sb-parent)')] as HTMLElement[];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.style.gap).toBe(header.style.gap);
+      expect(row.style.alignItems).toBe('center');
+      for (const id of ['entry', 'stop', 'trail', 'ltp']) {
+        const cell = row.querySelector(`[data-cell="${id}"]`) as HTMLElement;
+        expect(cell.style.textAlign).toBe('right');
+        expect(cell.style.fontVariantNumeric).toBe('tabular-nums');
+      }
+    }
+    expect(header.style.background).toBe('var(--k-bg)');
+  });
+
+  it('uses text-only contract labels but keeps exceptional status alerts distinct', () => {
+    const { container } = show([sig({ status: 'watching' })]);
+    const direction = within(container.querySelector('.sb-row') as HTMLElement).getByText('CE · LONG');
+    expect(direction.style.border).not.toContain('solid');
+    expect(direction.style.background).toBe('transparent');
+    const { container: exceptional } = show([sig({ status: 'error' })]);
+    const status = within(exceptional.querySelector('.sb-row') as HTMLElement).getByText(STATUS_LABEL.error);
+    expect(status.style.background).not.toBe('transparent');
+  });
+
   it('shows a requested column even when nothing fills it', () => {
     // Nothing here trails, and the TSL column stays: an empty cell says this
     // engine does not trail, and every board keeps the same columns so moving
@@ -117,13 +144,49 @@ describe('how much colour a row spends', () => {
     expect((opened.container.querySelector('.sb-row') as HTMLElement).style.borderLeftColor).toContain('--k-blue');
   });
 
-  it('uses the same option-row shade as SuperTrend legs', () => {
+  it('uses the original neutral KITE background for all signal rows', () => {
     const { container } = show([sig({ id: 'a' }), sig({ id: 'b' })]);
-    const [first, second] = [...container.querySelectorAll('.sb-row')] as HTMLElement[];
-    expect(first.style.background).toBe(second.style.background);
-    expect(first.style.background).not.toBe('');
+    const rows = [...container.querySelectorAll('.sb-row')] as HTMLElement[];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(row.style.background).toBe('var(--k-bg)');
+      expect(row.style.borderBottom).not.toContain('transparent');
+    }
+    const expanded = show([sig({ id: 'c' })], { openId: 'c' });
+    const selected = expanded.container.querySelector('.sb-row') as HTMLElement;
+    expect(selected.style.background).toBe('var(--k-bg)');
   });
 
+
+
+  it('does not toggle a signal when the user clicks a nested chart control', () => {
+    const toggle = vi.fn();
+    const openChart = vi.fn();
+    const { container } = show([sig()], {
+      onToggle: toggle,
+      renderChart: () => <button type="button" onClick={openChart}>Open chart</button>,
+    });
+    const chart = screen.getByRole('button', { name: 'Open chart' });
+    fireEvent.click(chart);
+    fireEvent.keyDown(chart, { key: 'Enter' });
+    expect(openChart).toHaveBeenCalledTimes(1);
+    expect(toggle).not.toHaveBeenCalled();
+    fireEvent.click(container.querySelector('.sb-row')!);
+    expect(toggle).toHaveBeenCalledWith('a');
+  });
+
+  it('expands when the user clicks plain text inside the row', () => {
+    // The row is itself role="button"; a nested-control guard that matches the
+    // row would swallow every text click and hide the entry-guard detail.
+    const toggle = vi.fn();
+    const { container } = show([sig()], { onToggle: toggle });
+    const row = container.querySelector('.sb-row') as HTMLElement;
+    const text = Array.from(row.querySelectorAll('span'))
+      .find((el) => el.children.length === 0 && (el.textContent ?? '').trim() !== '' && !el.closest('button'));
+    expect(text).toBeTruthy();
+    fireEvent.click(text!);
+    expect(toggle).toHaveBeenCalledWith('a');
+  });
   it('badges a status only when it is an exception', () => {
     // Running / watching / ended are the normal state of a board. If every row
     // carries a badge the badge stops meaning anything.

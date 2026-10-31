@@ -27,6 +27,7 @@ export function NavigationSettings() {
                 type="checkbox"
                 checked={!options.navHidden.includes(id)}
                 disabled={ALWAYS_VISIBLE.has(id)}
+                aria-describedby={ALWAYS_VISIBLE.has(id) ? `nav-always-${id}` : undefined}
                 onChange={event => update({
                   navHidden: event.target.checked
                     ? options.navHidden.filter(value => value !== id)
@@ -35,7 +36,8 @@ export function NavigationSettings() {
               />
               <NavigationIcon id={id} size={17} />
               <span>{NAV_OPTIONS.find(option => option[0] === id)?.[1] ?? id}</span>
-              {ALWAYS_VISIBLE.has(id) && <small>Always shown</small>}
+              {/* Described, not named: the checkbox stays "Settings", not "Settings Always shown". */}
+              {ALWAYS_VISIBLE.has(id) && <small id={`nav-always-${id}`} aria-hidden="true">Always shown</small>}
             </label>
             <div className="sterling-nav-settings-actions">
               <button type="button" title="Move up" aria-label={`Move ${id} up`}

@@ -1,0 +1,54 @@
+name: Unified Sterling URL parity
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/serve_release_alias.mjs'
+      - 'scripts/sterling_stack.py'
+      - 'scripts/__tests__/serve_release_alias.test.mjs'
+      - 'backend/tests/test_public_access_stack.py'
+      - '.github/workflows/unified-urls.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/serve_release_alias.mjs'
+      - 'scripts/sterling_stack.py'
+      - 'scripts/__tests__/serve_release_alias.test.mjs'
+      - 'backend/tests/test_public_access_stack.py'
+      - '.github/workflows/unified-urls.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  alias-and-status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate presentation manager Python syntax
+        run: python -m py_compile scripts/sterling_stack.py backend/tests/test_public_access_stack.py
+      - name: Exercise loopback release alias, auth and WebSocket passthrough
+        run: node --test scripts/__tests__/serve_release_alias.test.mjs
+      - name: Install minimal Python test runner
+        run: python -m pip install pytest
+      - name: Verify URL parity and presentation-only restart behavior
+        env:
+          PYTHONPATH: backend
+        run: >-
+          python -m pytest -q backend/tests/test_public_access_stack.py
+          -k 'cloudflare_only_launcher_preserves_dev_and_backend
+          or explicit_dev_hot_reload_isolated_worktree
+          or url_consistency_requires_actual_matching_release_sha
+          or unrecognized_health_response_does_not_claim_release
+          or up_is_idempotent_with_healthy_current_manager
+          or up_reuses_manager_while_initializing_no_duplicate_start
+          or up_reuses_healthy_supervisor_with_matching_enrolled_publisher'

@@ -23,6 +23,9 @@ STRATEGY_ID = "price_rules"
 OPS = {">=": operator.ge, "<=": operator.le, ">": operator.gt, "<": operator.lt}
 TERMINAL = {"COMPLETE", "CANCELLED", "REJECTED"}
 INDEX_NAMES = {"NIFTY", "BANKNIFTY", "FINNIFTY", "MIDCPNIFTY", "SENSEX", "BANKEX", "NIFTYNXT50"}
+MAX_SLIPPAGE_PCT = 2.0   # executable ask may exceed the crossed trigger by at most this much
+ENTRY_TIMEOUT_S = 10.0   # unfilled entry remainder is cancelled after this; fills become the position
+CANCEL_RETRY_MS = 15000
 log = logging.getLogger(__name__)
 _locks = {}
 
@@ -36,6 +39,17 @@ def number(value):
     if isinstance(value, bool) or not math.isfinite(float(value)):
         raise ValueError("finite_number_required")
     return float(value)
+
+
+def now_ms():
+    return int(time.time()*1000)
+
+
+def positive(value):
+    n = number(value)
+    if n <= 0:
+        raise ValueError("positive_number_required")
+    return n
 
 
 def units(value):
@@ -107,7 +121,9 @@ async def create(uid, body):
                 stop_points=stop_points, target_points=target_points, watch=watch,
                 comparison=body.get("comparison", "MANUAL"), level=level,
                 created_ms=int(time.time()*1000), expires_ms=int(time.time()*1000)+units(body.get("valid_minutes", 60))*60000,
-                filled=0, exits={}, error="", protection_pending=False)
+                filled=0, exits={}, error="", protection_pending=False, last_side=None, notice="",
+                max_slippage_pct=positive(body.get("max_slippage_pct", MAX_SLIPPAGE_PCT)),
+                entry_timeout_s=positive(body.get("entry_timeout_s", ENTRY_TIMEOUT_S)))
     def add(doc):
         if any(r["account_id"] == account.id and r["symbol"] == symbol and r["state"] not in {"CLOSED", "CANCELLED", "REFUSED", "EXPIRED"} for r in doc["rules"].values()):
             raise ValueError("existing_price_rule_for_contract")
@@ -142,6 +158,8 @@ def command(uid, rule_id, revision, action):
         if r["state"] not in allowed[action]:
             raise ValueError("rule_has_execution_or_invalid_state")
         r["state"] = {"arm": "ARMED", "pause": "PAUSED", "cancel": "CANCELLED"}[action]
+        if action == "arm":
+            r.update(last_side=None, notice="", error="")  # first live observation only seeds the side
         r["revision"] += 1
         return dict(r)
     return store.mutate(uid, change)
@@ -198,44 +216,69 @@ def project_journal(uid, r):
             reason=leg.get("reason", "broker_exit"), trailed=False)
 
 
+def note(uid, r, **fields):
+    """Persist status-only fields, without a revision bump when nothing changed."""
+    if any(r.get(k) != v for k, v in fields.items()):
+        update(uid, r["id"], **fields)
+
+
 async def submit(uid, r, client):
-    source = QuoteSource(lambda: client, owner=uid)
-    margins = await client.get_margins()
-    capital = number(margins.get("equity", {}).get("available", {}).get("live_balance"))
-    capital_ms = int(time.time()*1000)
-    book = await source.book(r["exchange"], r["symbol"], fresh=True)
     from app.services.kite_engine.market_hours import is_market_open
     if not is_market_open(exchange=r["exchange"]):
-        raise ValueError("market_session_closed")
+        return note(uid, r, notice="waiting_for_market_open")  # quiet pre-open wait, not an error
+    source = QuoteSource(lambda: client, owner=uid)
+    side = None
     if r["comparison"] != "MANUAL":
-        books = await source.books([r["watch"]], fresh=True)
-        if not OPS[r["comparison"]](books[r["watch"]].ltp, r["level"]):
-            return
+        watch = (await source.books([r["watch"]], fresh=True))[r["watch"]]
+        side = bool(OPS[r["comparison"]](watch.ltp, r["level"]))
+        prior = r.get("last_side")
+        if prior is None:  # first observation after arming only seeds the side
+            warn = "condition_already_true_at_arm: waiting for a fresh cross" if side else ""
+            return note(uid, r, last_side=side, notice="", error=warn)
+        if not (prior is False and side):  # fire only on a transition across the level
+            return note(uid, r, last_side=side, notice="", **({} if side else {"error": ""}))
+        cap = number(r.get("max_slippage_pct", MAX_SLIPPAGE_PCT)) / 100
+        if r["watch"] != f"{r['exchange']}:{r['symbol']}" and abs(watch.ltp - r["level"]) > r["level"] * cap:
+            return note(uid, r, last_side=side, notice="", error=f"trigger_gap_exceeds_slippage_cap: {r['watch']} {watch.ltp} vs {r['level']}")
+    margins = await client.get_margins()
+    capital = number(margins.get("equity", {}).get("available", {}).get("live_balance"))
+    capital_ms = now_ms()
+    book = await source.book(r["exchange"], r["symbol"], fresh=True)
+    if side is not None and r["watch"] == f"{r['exchange']}:{r['symbol']}" and book.ask > r["level"] * (1 + cap):
+        # The cross is consumed: re-entry needs the price back across the level and a fresh cross.
+        return note(uid, r, last_side=side, notice="", error=f"entry_slippage_exceeds_cap: ask {book.ask} vs trigger {r['level']}")
     stop = snap(book.ask - r["stop_points"], r["tick"], "down")
     target = snap(book.ask + r["target_points"], r["tick"], "up") if r["target_points"] else 0
-    if stop <= 0 or book.ask <= 0 or book.ask_qty < r["lot_size"]:
+    if stop <= 0 or book.ask <= 0:
         raise ValueError("executable_quote_or_stop_unavailable")
+    price = snap(book.ask, r["tick"], "up")
+    depth = sum(q for p, q in book.asks if p <= price) if book.asks else book.ask_qty
+    qty = min(r["quantity"], units(depth) // r["lot_size"] * r["lot_size"])
+    if qty < r["lot_size"]:  # side stays un-advanced, so the cross is retried next cycle
+        return note(uid, r, notice="", error=f"insufficient_ask_depth: {depth} < {r['lot_size']}")
     def claim(doc):
         current = doc["rules"][r["id"]]
         if doc.get("enabled") is not True or current["state"] != "ARMED" or current["revision"] != r["revision"]:
             return False
-        current.update(state="SUBMITTING", stop=stop, target=target, protection_pending=False)
+        current.update(state="SUBMITTING", stop=stop, target=target, protection_pending=False, quantity=qty,
+                       requested_quantity=current.get("requested_quantity", current["quantity"]),
+                       last_side=side, notice="", error="")
         current["revision"] += 1
         return True
     if not store.mutate(uid, claim):
         return
     request = ExecutionRequest(uid=uid, account_id=r["account_id"], strategy_id=STRATEGY_ID,
         generation_id=r["id"], signal_id=r["id"], exchange=r["exchange"], symbol=r["symbol"],
-        side="BUY", quantity=r["quantity"], order_type="LIMIT", price=snap(book.ask,r["tick"],"up"),
-        capital_required=book.ask*r["quantity"], available_capital=capital,
+        side="BUY", quantity=qty, order_type="LIMIT", price=price,
+        capital_required=book.ask*qty, available_capital=capital,
         payload={"product":"NRML", "rule_revision":r["revision"], "stop":stop, "target":target, "lot_size":r["lot_size"]})
     approval = RiskApproval(approval_id=r["id"], uid=uid, account_id=r["account_id"], symbol=r["symbol"],
-        side="BUY", quantity=r["quantity"], generation_id=r["id"], strategy_id=STRATEGY_ID,
+        side="BUY", quantity=qty, generation_id=r["id"], strategy_id=STRATEGY_ID,
         signal_id=r["id"], available_capital=capital, capital_required=request.capital_required,timestamp_ms=capital_ms)
     result = await execution_service.submit_order(request, broker_client=client, risk_approval=approval)
     state = "SUBMITTED" if result.order_id else "UNKNOWN" if result.status in {"UNKNOWN", "SUBMITTING"} else "REFUSED"
     update(uid,r["id"], state=state, order_id=result.order_id, intent_key=result.intent_key,
-           error=result.error, protection_pending=state != "REFUSED")
+           error=result.error, protection_pending=state != "REFUSED", submitted_ms=now_ms())
 
 
 def verify_order(r, row, oid, side, max_qty):
@@ -330,7 +373,20 @@ async def protect(uid,r,client):
     qty=await owned_units(uid,r,client)
     if not qty:return
     book=await QuoteSource(lambda:client,owner=uid).book(r["exchange"],r["symbol"],fresh=True)
-    if book.ltp<=r["stop"] or (r.get("target") and book.ltp>=r["target"]):raise RuntimeError("protection_level_already_crossed")
+    if book.ltp<=r["stop"] or (r.get("target") and book.ltp>=r["target"]):
+        # A trigger placed now would be on the wrong side of LTP: exit the owned quantity instead.
+        reason="SL_CROSSED" if book.ltp<=r["stop"] else "TARGET_CROSSED"
+        from app.services.kite_engine.market_hours import is_market_open
+        if not is_market_open(exchange=r["exchange"]):
+            return note(uid,r,notice=f"{reason.lower()}_waiting_for_market_open")
+        if r.get("entry_status") not in TERMINAL:
+            await cancel_entry(uid,r,client)
+            r=store.load(uid)["rules"][r["id"]]
+            if r.get("entry_status") not in TERMINAL:
+                return note(uid,r,error=f"{reason.lower()}: entry remainder cancel pending")
+        log.warning("Price Rules %s/%s: LTP %s crossed %s; exiting owned quantity",uid,r["id"],book.ltp,reason)
+        await exit_owned(uid,r["id"],100,client,reason=reason)
+        return
     def claim_protection(doc):
         current = doc["rules"][r["id"]]
         if current["revision"] != r["revision"] or current.get("protection_claim") or current.get("exit_preparation") or current.get("exit_claim"):
@@ -366,6 +422,17 @@ async def protect(uid,r,client):
     project_journal(uid, protected)
 
 
+async def cancel_entry(uid,r,client,*,force=False):
+    """Cancel the unfilled entry remainder; the confirmed cumulative fill becomes the position."""
+    if not r.get("order_id") or r.get("entry_status") in TERMINAL:return
+    if not force and now_ms()-int(r.get("entry_cancel_ms") or 0)<CANCEL_RETRY_MS:return
+    update(uid,r["id"],entry_cancel_ms=now_ms())
+    result=await execution_service.cancel_order(uid,r["account_id"],r["order_id"],broker_client=client)
+    status=await observe(uid,store.load(uid)["rules"][r["id"]],client,r["order_id"],"BUY",r["quantity"],r.get("intent_key",""))
+    if not result.success and status not in TERMINAL:
+        raise RuntimeError(f"entry_cancel_unconfirmed: {result.error}")
+
+
 async def manage(uid,r,client,*,repair_protection=True):
     if r.get("exit_claim"):
         key=order_journal.make_key(uid=uid,account_id=r["account_id"],strategy_id=STRATEGY_ID,generation_id=r["id"],
@@ -384,6 +451,10 @@ async def manage(uid,r,client,*,repair_protection=True):
         raise RuntimeError("exit_preparation_requires_reconciliation")
     if r.get("order_id"):
         await observe(uid,r,client,r["order_id"],"BUY",r["quantity"],r.get("intent_key",""))
+        r=store.load(uid)["rules"][r["id"]]
+        timeout_ms=number(r.get("entry_timeout_s",ENTRY_TIMEOUT_S))*1000
+        if r.get("entry_status") not in TERMINAL and now_ms()-int(r.get("submitted_ms") or r["created_ms"])>timeout_ms:
+            await cancel_entry(uid,r,client)
     r=store.load(uid)["rules"][r["id"]]
     if r.get("gtt_id"):
         g=await client.get_gtt(r["gtt_id"])
@@ -420,23 +491,23 @@ async def manage(uid,r,client,*,repair_protection=True):
             await protect(uid,r,client)
 
 
-async def exit_position(uid,rid,percent):
-    async with lock(uid):
-        r=store.load(uid)["rules"][rid];_,client=await client_for(uid,r["account_id"])
-        await manage(uid,r,client,repair_protection=False);r=store.load(uid)["rules"][rid]
-        if r.get("entry_status") not in TERMINAL:raise RuntimeError("entry_remainder_requires_reconciliation")
-        if any(o.get("status") not in TERMINAL for o in r["exits"].values()):raise RuntimeError("exit_already_working")
-        qty=await owned_units(uid,r,client)
-        take=min(qty,max(r["lot_size"],qty*percent//100//r["lot_size"]*r["lot_size"]))
-        if not take:raise ValueError("no_owned_position")
-        preparation = str(uuid.uuid4())
-        def claim_exit(doc):
-            current = doc["rules"][rid]
-            if current["revision"] != r["revision"] or current.get("exit_preparation") or current.get("exit_claim") or current.get("protection_claim"):
-                raise RuntimeError("exit_already_claimed")
-            current.update(exit_preparation=preparation, state="EXITING", protection_pending=True)
-            current["revision"] += 1
-        store.mutate(uid, claim_exit)
+async def exit_owned(uid,rid,percent,client,*,reason="manual_exit"):
+    """Claimed REDUCE MARKET SELL of owned quantity; caller holds lock(uid)."""
+    r=store.load(uid)["rules"][rid]
+    if r.get("entry_status") not in TERMINAL:raise RuntimeError("entry_remainder_requires_reconciliation")
+    if any(o.get("status") not in TERMINAL for o in r["exits"].values()):raise RuntimeError("exit_already_working")
+    qty=await owned_units(uid,r,client)
+    take=min(qty,max(r["lot_size"],qty*percent//100//r["lot_size"]*r["lot_size"]))
+    if not take:raise ValueError("no_owned_position")
+    preparation = str(uuid.uuid4())
+    def claim_exit(doc):
+        current = doc["rules"][rid]
+        if current["revision"] != r["revision"] or current.get("exit_preparation") or current.get("exit_claim") or current.get("protection_claim"):
+            raise RuntimeError("exit_already_claimed")
+        current.update(exit_preparation=preparation, state="EXITING", protection_pending=True)
+        current["revision"] += 1
+    store.mutate(uid, claim_exit)
+    try:
         if r.get("gtt_id"):
             g=verify_trigger(r,await client.get_gtt(r["gtt_id"]),r["gtt_qty"])
             if g.get("status")!="active" or any(o.get("result") for o in g["orders"]):raise RuntimeError("stop_child_requires_reconciliation")
@@ -451,26 +522,44 @@ async def exit_position(uid,rid,percent):
                 raise RuntimeError("stop_release_unconfirmed")
             r=update(uid,rid,gtt_id=0,gtt_qty=0,protection_attempted=False)
         if remaining(r)!=await owned_units(uid,r,client):raise RuntimeError("exit_quantity_changed")
-        nonce=str(uuid.uuid4())
-        request=ExecutionRequest(uid=uid,account_id=r["account_id"],strategy_id=STRATEGY_ID,generation_id=rid,
-            signal_id=f"{rid}:exit:{nonce}",exchange=r["exchange"],symbol=r["symbol"],side="SELL",quantity=take,
-            exposure_effect=ExposureEffect.REDUCE_EXPOSURE,payload={"product":"NRML"})
-        update(uid,rid,state="EXITING",protection_pending=True,exit_claim=nonce,exit_signal=request.signal_id)
-        result=await execution_service.submit_order(request,broker_client=client)
-        if result.order_id:
-            def save(doc):
-                doc["rules"][rid]["exits"][result.order_id]={"filled":0,"quantity":take,"status":"OPEN","intent_key":result.intent_key}
-                doc["rules"][rid]["exit_claim"]=""
-                doc["rules"][rid]["exit_preparation"]=""
-            store.mutate(uid,save)
-        else:
-            # Only explicit pre-send refusals or durable rejection may release the
-            # sell claim. A timeout/unknown outcome never permits another SELL.
-            intent = order_journal.get(result.intent_key) if result.intent_key else None
-            definite = (result.status == "HALTED" or str(result.status).startswith("REJECTED")) and (intent is None or intent.state == "REJECTED")
-            fields = dict(exit_claim="", exit_preparation="") if definite else {}
-            update(uid,rid,state="RECOVERY_REQUIRED",error=result.error or "exit_outcome_unknown",**fields)
-        return result.__dict__
+    except Exception as exc:
+        # No SELL has been sent: release the preparation so the residual is re-protected or exited.
+        update(uid,rid,exit_preparation="",state="RECOVERY_REQUIRED",protection_pending=True,error=str(exc))
+        raise
+    nonce=str(uuid.uuid4())
+    request=ExecutionRequest(uid=uid,account_id=r["account_id"],strategy_id=STRATEGY_ID,generation_id=rid,
+        signal_id=f"{rid}:exit:{nonce}",exchange=r["exchange"],symbol=r["symbol"],side="SELL",quantity=take,
+        exposure_effect=ExposureEffect.REDUCE_EXPOSURE,payload={"product":"NRML","market_protection":-1})
+    update(uid,rid,state="EXITING",protection_pending=True,exit_claim=nonce,exit_signal=request.signal_id)
+    result=await execution_service.submit_order(request,broker_client=client)
+    if result.order_id:
+        def save(doc):
+            doc["rules"][rid]["exits"][result.order_id]={"filled":0,"quantity":take,"status":"OPEN","intent_key":result.intent_key,"reason":reason}
+            doc["rules"][rid]["exit_claim"]=""
+            doc["rules"][rid]["exit_preparation"]=""
+        store.mutate(uid,save)
+    else:
+        # Only explicit pre-send refusals or durable rejection may release the
+        # sell claim. A timeout/unknown outcome never permits another SELL.
+        intent = order_journal.get(result.intent_key) if result.intent_key else None
+        definite = (result.status == "HALTED" or str(result.status).startswith("REJECTED")) and (intent is None or intent.state == "REJECTED")
+        fields = dict(exit_claim="", exit_preparation="") if definite else {}
+        update(uid,rid,state="RECOVERY_REQUIRED",error=result.error or "exit_outcome_unknown",**fields)
+    return result.__dict__
+
+
+async def exit_position(uid,rid,percent):
+    async with lock(uid):
+        r=store.load(uid)["rules"][rid];_,client=await client_for(uid,r["account_id"])
+        await manage(uid,r,client,repair_protection=False)
+        result=await exit_owned(uid,rid,percent,client)
+        r=store.load(uid)["rules"][rid]
+        leg=r["exits"].get(str(result.get("order_id")))
+        if leg and leg["quantity"]<remaining(r):
+            # Partial exit deleted the broker stop: re-protect (or exit) the residual now, not next cycle.
+            try:await manage(uid,r,client)
+            except Exception as exc:log.warning("Price Rules residual protection deferred for %s/%s: %s",uid,rid,exc)
+        return result
 
 
 async def cycle(uid):
@@ -525,8 +614,20 @@ async def flatten_all(uid, client=None, *, reason="emergency_square_off"):
                 rule["revision"] += 1
     store.mutate(uid, disarm)
     out = {"closed": 0, "failed": [], "skipped": []}
+    done = {"CANCELLED", "CLOSED", "REFUSED", "EXPIRED"}
+    # Working entry orders are cancelled FIRST, so no further BUY fill can land after the exit.
     for rule in list(store.load(uid)["rules"].values()):
-        if rule["state"] in {"CANCELLED", "CLOSED", "REFUSED", "EXPIRED"}:
+        if rule["state"] in done or not rule.get("order_id") or rule.get("entry_status") in TERMINAL:
+            continue
+        try:
+            async with lock(uid):
+                _, live = await client_for(uid, rule["account_id"])
+                await cancel_entry(uid, store.load(uid)["rules"][rule["id"]], live, force=True)
+                await manage(uid, store.load(uid)["rules"][rule["id"]], live, repair_protection=False)
+        except Exception as exc:
+            log.warning("Price Rules flatten entry cancel failed for %s/%s: %s", uid, rule["id"], exc)
+    for rule in list(store.load(uid)["rules"].values()):
+        if rule["state"] in done:
             continue
         try:
             result = await exit_position(uid, rule["id"], 100)

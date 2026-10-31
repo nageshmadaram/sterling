@@ -10,7 +10,8 @@ export type FontId = keyof typeof FONTS;
 export type ThemePreset = { id: string; name: string; family: string; dark: boolean; bg: string; surface: string; text: string; accent: string; font: FontId; radius: number };
 // Locally rendered inspiration palettes; no external fonts or assets are required.
 const palettes: Array<[string, string, boolean, string, string, string, string, FontId, number]> = [
-  ["GPT", "Sterling", true, "#171717", "#212121", "#ececec", "#a8c7fa", "inter", 12],
+  // KITE-only Europe token system; gallery values are for its preview tile.
+  ["Europe", "Sterling", false, "#f4f6f8", "#ffffff", "#17212f", "#245a9b", "inter", 8],
   ["Cupertino", "Apple", false, "#f3f6fc", "#ffffff", "#17202e", "#2563eb", "rounded", 16],
   ["Graphite", "Apple", true, "#19131a", "#2b202b", "#f0f3f8", "#ffb86c", "rounded", 16],
   ["Sequoia", "Apple", true, "#141726", "#24263b", "#f0f3f8", "#c4a5ff", "rounded", 16],

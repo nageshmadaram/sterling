@@ -17,6 +17,12 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('NavigationSettings accessible redesign', () => {
+  it('names fixed destinations plainly and describes them as always shown', () => {
+    render(<NavigationSettings />);
+    const settings = screen.getByRole('checkbox', { name: 'Settings' });
+    expect(settings).toHaveAccessibleDescription('Always shown');
+  });
+
   it('shows every destination, preserving non-hideable Settings, Help and Changelog', () => {
     render(<NavigationSettings />);
     const list = screen.getByRole('list', { name: 'Navigation destinations' });

@@ -1,13 +1,8 @@
 /**
- * The app-level light/dark switch.
- *
- * One control, one job. The status bar's three-way DK/GR/LT picker still
- * exists for the grey shell, but the thing a user reaches for a dozen times a
- * day should not make them think about a third option.
- *
- * The icon shows the theme you will GET, not the one you are in — a sun means
- * "click for light". That reads correctly whether or not you can see the
- * current state, which matters on a terminal that is mostly dark chrome.
+ * One KITE appearance selector with Light, Dark and Europe choices.
+ * Selected state is explicitly marked in the same popover for all three,
+ * without a redundant standalone Europe control or a second theme menu.
+ * The icon stays compact to preserve the existing terminal header layout.
  */
 import React from 'react';
 import { useTheme, useSetTheme } from '../../store/useStore';
@@ -66,11 +61,11 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
     style={{width:size,height:size,border:0,background:'none',color:'var(--k-text)',display:'inline-flex',alignItems:'center',justifyContent:'center',cursor:'pointer'}}>
     {theme==='light'?<MoonIcon/>:<SunIcon/>}</button>
     {open&&createPortal(<div ref={panel} role="menu" aria-label="Themes" className="sterling-theme-menu" style={{position:'fixed',...position,zIndex:100120}}>
-      <button role="menuitemradio" aria-checked={!settings.preset&&theme==='light'} onClick={()=>choose('','light')}>☀ Light</button>
-      <button role="menuitemradio" aria-checked={!settings.preset&&theme==='dark'} onClick={()=>choose('','dark')}>☾ Dark</button>
-      <button role="menuitemradio" aria-checked={settings.preset==='gpt'} onClick={()=>choose('gpt',theme==='light'?'light':'dark')}>GPT <span className="theme-option-caption">KITE</span></button>
+      <button type="button" role="menuitemradio" aria-checked={!settings.preset&&theme==='light'} onClick={()=>choose('','light')}>☀ Light <span className="sterling-theme-selected-mark" aria-hidden="true">{!settings.preset&&theme==='light'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={!settings.preset&&theme==='dark'} onClick={()=>choose('','dark')}>☾ Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{!settings.preset&&theme==='dark'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={settings.preset==='europe'&&theme==='light'} onClick={()=>choose('europe','light')}>◈ Europe <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='europe'&&theme==='light'?'✓':''}</span></button>
       <small>Favourites</small>
-      {THEME_PRESETS.filter(p=>p.id!=='gpt'&&settings.favorites.includes(p.id)).map(p=><button key={p.id} role="menuitemradio" aria-checked={settings.preset===p.id} onClick={()=>choose(p.id,p.dark?'dark':'light')}><span style={{color:p.accent}}>●</span> {p.name}</button>)}
+      {THEME_PRESETS.filter(p=>settings.favorites.includes(p.id)).map(p=><button key={p.id} role="menuitemradio" aria-checked={settings.preset===p.id} onClick={()=>choose(p.id,p.dark?'dark':'light')}><span style={{color:p.accent}}>●</span> {p.name}</button>)}
       {!settings.favorites.length&&<p>Save favourite themes in Config → Experience.</p>}
     </div>,document.body)}</>;
 }

@@ -82,6 +82,24 @@ describe('SimBanner in the Simulation view', () => {
     expect(useViewStore.getState().view).toBe('simulation');
   });
 
+  it("shows a paused banner telling the owner to log in when their Kite session is down", async () => {
+    get.mockResolvedValue(makeStatus({
+      cycle_error: "The owner's Kite session is unavailable: token expired", paused: true,
+      paused_reason: 'owner_session_down',
+    }));
+    renderWithClient(<SimBanner />);
+    const alert = await screen.findByTestId('sim-paused-banner');
+    expect(alert).toHaveTextContent("Simulation paused: owner's Kite session is down — log in to resume");
+    expect(screen.getByTestId('sim-run-chip')).toHaveTextContent('Paused');
+  });
+
+  it('shows no paused banner while the session is fine', async () => {
+    get.mockResolvedValue(makeStatus());
+    renderWithClient(<SimBanner />);
+    await waitFor(() => expect(screen.getByTestId('sim-run-chip')).toHaveTextContent('Running'));
+    expect(screen.queryByTestId('sim-paused-banner')).toBeNull();
+  });
+
   it('returns to LIVE by itself when this login may not open the Simulation view', async () => {
     get.mockRejectedValue(apiError(403, 'Simulation view is available to the owner only'));
     renderWithClient(<SimBanner />);

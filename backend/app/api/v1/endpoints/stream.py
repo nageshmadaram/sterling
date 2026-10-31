@@ -277,7 +277,7 @@ def _scoped_ws_uid(uid: str, role: str, simulation: bool) -> str:
         raise PermissionError("simulation view is for the owner only") from exc
 
 
-_USER_SCOPED_PREFIXES = ("kite_orders:", "orders:", "positions:", "kite_ticks:")
+_USER_SCOPED_PREFIXES = ("kite_orders:", "orders:", "positions:", "kite_ticks:", "notifications:")
 
 
 def _drop_user_channels(websocket: WebSocket) -> None:
@@ -288,6 +288,19 @@ def _drop_user_channels(websocket: WebSocket) -> None:
     for channel in list(stream_manager.active_connections.keys()):
         if channel.startswith(_USER_SCOPED_PREFIXES):
             stream_manager.unsubscribe(websocket, channel)
+
+
+def _subscribe_platform_notifications(websocket: WebSocket, conn_uid: Optional[str]) -> None:
+    """The administrator also receives platform-wide alerts (raised for ``default``)."""
+    if not conn_uid or conn_uid == DEFAULT_USER_ID or _sim.is_sim_uid(conn_uid):
+        return
+    try:
+        from app.services.auth import configuration_policy
+
+        if configuration_policy.read(conn_uid).get("administrator"):
+            stream_manager.subscribe(websocket, f"notifications:{DEFAULT_USER_ID}")
+    except Exception as exc:  # noqa: BLE001 - advisory; REST still lists them
+        log.debug("platform notification subscription unavailable: %s", exc)
 
 
 def _send_initial_kite_status(websocket: WebSocket, channel: str) -> None:
@@ -467,7 +480,7 @@ async def websocket_endpoint(websocket: WebSocket):
                                 await websocket.close(code=4403, reason='Kite access unavailable')
                                 return
                             # Enforce user authorization on user-scoped channels.
-                            if channel.startswith(("kite_orders:", "orders:", "positions:", "kite_ticks:")):
+                            if channel.startswith(_USER_SCOPED_PREFIXES):
                                 parts = channel.split(":", 1)
                                 target_uid = parts[1] if len(parts) > 1 else ""
                                 if not conn_uid or (target_uid and target_uid != conn_uid):
@@ -490,6 +503,8 @@ async def websocket_endpoint(websocket: WebSocket):
                                     "detail": "Per-connection channel limit reached",
                                 })
                                 continue
+                            if channel.startswith("notifications:"):
+                                _subscribe_platform_notifications(websocket, conn_uid)
                             if channel.startswith("kite_ticks:"):
                                 if _sim.is_sim_uid(channel.split(":", 1)[1]):
                                     # Prices are the owner's real market data; the virtual tenant

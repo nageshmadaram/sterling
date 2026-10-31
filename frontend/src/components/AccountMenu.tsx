@@ -5,7 +5,7 @@ import { useAppearance } from '../appearance/store';
 import {useAppInstall} from '../store/useAppInstall';
 import { api } from '../utils/api';
 import { clearAuthTokens } from '../utils/auth';
-export function AccountMenu({children,mediaKind}:{children?:ReactNode;mediaKind?:'tv'|'radio'}) {
+export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
@@ -30,7 +30,10 @@ export function AccountMenu({children,mediaKind}:{children?:ReactNode;mediaKind?
       </section>}
       <button onClick={()=>action('sterling-open-profile')}>Profile & security</button>
       <button onClick={()=>action('sterling-select-workspace')}>Switch workspace</button>
-      <div className="account-theme" role="group" aria-label="Appearance">{(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&appearance.settings.preset!=='gpt'} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}{document.documentElement.dataset.workspace==='kite'&&<button aria-pressed={appearance.settings.preset==='gpt'} onClick={()=>appearance.update({preset:'gpt',base:theme,accent:''})}>GPT</button>}</div>
+      <div className="account-theme" role="group" aria-label="Appearance">
+        {(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&!appearance.settings.preset} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}
+        {showEurope && <button type="button" aria-pressed={theme==='light'&&appearance.settings.preset==='europe'} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>◈ Europe</button>}
+      </div>
       {children && <div onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>{children}</div>}
       {!install.installed&&<button type="button" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}>Install app</button>}
       {installNote&&<p role="status">{installNote}</p>}

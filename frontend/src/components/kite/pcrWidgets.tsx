@@ -100,9 +100,29 @@ export type TileField = (typeof TILE_FIELDS)[number]["id"];
 export type SectionId = (typeof SECTIONS)[number]["id"];
 export type ColId = (typeof TABLE_COLS)[number]["id"];
 export type Layout = "table" | "tiles";
+export type TimeTableMode = "auto" | "separate" | "mixed";
+
+/** Pure, backward-compatible presentation decision. Never affects PCR calculations. */
+export function shouldMergePcrTimeTables(mode: TimeTableMode, selectedCount: number, mergeLimit: number): boolean {
+  if (selectedCount < 1 || mode === "separate") return false;
+  if (mode === "mixed") return true;
+  return selectedCount <= normalizeMergeLimit(mergeLimit);
+}
+
+export function normalizeMergeLimit(value: unknown): number {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= PCR_INDICES.length ? n : 2;
+}
+
+export function normalizeTimeTableMode(value: unknown): TimeTableMode {
+  return value === "separate" || value === "mixed" ? value : "auto";
+}
 
 export type Prefs = {
   layout: Layout;
+  timeTableMode: TimeTableMode;
+  mergeLimit: number;
+  showTimeTables: boolean;
   sections: Record<SectionId, boolean>;
   tile: Record<TileField, boolean>;
   cols: Record<ColId, boolean>;
@@ -112,6 +132,9 @@ export type Prefs = {
 
 export const DEFAULT_PREFS: Prefs = {
   layout: "tiles",
+  timeTableMode: "auto",
+  mergeLimit: 2,
+  showTimeTables: true,
   sections: { book: true, heat: true, tape: true, legend: true, read: true },
   tile: {
     ...Object.fromEntries(TILE_FIELDS.map((f) => [f.id, true])),
@@ -125,6 +148,9 @@ export const DEFAULT_PREFS: Prefs = {
 function clonePrefs(p: Prefs): Prefs {
   return {
     layout: p.layout,
+    timeTableMode: normalizeTimeTableMode(p.timeTableMode),
+    mergeLimit: normalizeMergeLimit(p.mergeLimit),
+    showTimeTables: p.showTimeTables !== false,
     sections: { ...p.sections },
     tile: { ...p.tile },
     cols: { ...p.cols },
@@ -156,6 +182,9 @@ export function loadPrefs(): Prefs {
           const oldP = JSON.parse(oldRaw) as Partial<Prefs>;
           const migrated: Prefs = {
             layout: oldP.layout === "table" ? "table" : "tiles",
+            timeTableMode: normalizeTimeTableMode(oldP.timeTableMode),
+            mergeLimit: normalizeMergeLimit(oldP.mergeLimit),
+            showTimeTables: oldP.showTimeTables !== false,
             sections: { ...DEFAULT_PREFS.sections, ...oldP.sections },
             tile: { ...DEFAULT_PREFS.tile, ...oldP.tile, tape: false },
             cols: { ...DEFAULT_PREFS.cols, ...oldP.cols },
@@ -175,6 +204,9 @@ export function loadPrefs(): Prefs {
     const p = JSON.parse(raw) as Partial<Prefs>;
     return {
       layout: p.layout === "table" ? "table" : "tiles",
+      timeTableMode: normalizeTimeTableMode(p.timeTableMode),
+      mergeLimit: normalizeMergeLimit(p.mergeLimit),
+      showTimeTables: p.showTimeTables !== false,
       sections: { ...DEFAULT_PREFS.sections, ...p.sections },
       tile: { ...DEFAULT_PREFS.tile, ...p.tile },
       cols: { ...DEFAULT_PREFS.cols, ...p.cols },

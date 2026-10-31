@@ -124,9 +124,9 @@ export function ToolbarButton({ title, onClick, active, disabled, children }: {
       className="sb-tool"
       style={{
         width: 24, height: 24, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        border: `1px solid ${active ? tint(k.blue, 45) : 'transparent'}`, borderRadius: 4,
-        background: active ? tint(k.blue, 10) : 'transparent',
-        color: active ? k.blue : k.dim,
+        border: 0, borderRadius: 0,
+        background: 'transparent',
+        color: active ? 'var(--k-blue-kite-fill)' : k.dim,
         cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.45 : 1, padding: 0,
       }}
     >

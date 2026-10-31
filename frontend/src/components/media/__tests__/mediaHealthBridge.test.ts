@@ -115,3 +115,17 @@ it('does not retry unrelated validation errors or leak station URLs to the mobil
  },'*'));
  expect(api.post).toHaveBeenCalledTimes(1);
 });
+
+
+// The iframe never receives credentials. After an ambiguous write timeout,
+// it must ask the authenticated parent for an authoritative database listing
+// before acknowledging success or allowing the operator to retry manually.
+it('reconciles uncertain delisted saves for the panel, TV and Radio controls',async()=>{
+ const {default: source}=await import('../../../../media/stream-health.js?raw');
+ expect(source).toContain('async function reconcileManual(k,expectedReview,error)');
+ expect(source).toContain("const listing=await request('list')");
+ expect(source).toContain("listing.review.some(row=>row.key===k)!==expectedReview");
+ expect(source).toContain("if(manual&&key&&await reconcileManual(key,operation==='review',error))");
+ expect(source).toContain("if(await reconcileManual(k,!wasDelisted,error))");
+ expect(source.match(/if\(await reconcileManual\(k,!wasDelisted,error\)\)/g)).toHaveLength(2);
+});

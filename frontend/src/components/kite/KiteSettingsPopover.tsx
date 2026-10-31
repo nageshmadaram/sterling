@@ -45,7 +45,7 @@ export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 1100 }} />
-      <div style={{ position: 'fixed', top: 60, right: 40, width: 320, maxWidth: '92vw', maxHeight: 'calc(100vh - 80px)', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 1101, fontFamily: k.fontFamily, padding: '16px 18px' }}>
+      <div style={{ position: 'fixed', top: 60, right: 40, width: 320, maxWidth: '92vw', maxHeight: 'calc(100vh - 80px)', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 10px 44px rgba(0,0,0,0.28))', zIndex: 1101, fontFamily: k.fontFamily, padding: '16px 18px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <h3 style={{ margin: 0, fontSize: 14, fontWeight: 500, color: 'var(--k-text)' }}>Display settings</h3>
           <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 16, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
@@ -59,8 +59,8 @@ export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
               <div style={{ fontSize: 10.5, color: k.dim, marginTop: 2 }}>Controls instrument searches, ticker tiles, and Sterling signals.</div>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button type="button" onClick={() => applyExchanges(DEFAULT_KITE_EXCHANGES)} style={{ border: `1px solid ${k.border}`, background: k.bg, color: k.blue, borderRadius: 3, padding: '3px 6px', fontSize: 10, cursor: 'pointer' }}>NSE market</button>
-              <button type="button" onClick={() => applyExchanges(KITE_EXCHANGES)} style={{ border: `1px solid ${k.border}`, background: k.bg, color: k.blue, borderRadius: 3, padding: '3px 6px', fontSize: 10, cursor: 'pointer' }}>All</button>
+              <button type="button" onClick={() => applyExchanges(DEFAULT_KITE_EXCHANGES)} style={{ border: `1px solid ${k.border}`, background: k.bg, color: 'var(--k-blue-fill)', borderRadius: 3, padding: '3px 6px', fontSize: 10, cursor: 'pointer' }}>NSE market</button>
+              <button type="button" onClick={() => applyExchanges(KITE_EXCHANGES)} style={{ border: `1px solid ${k.border}`, background: k.bg, color: 'var(--k-blue-fill)', borderRadius: 3, padding: '3px 6px', fontSize: 10, cursor: 'pointer' }}>All</button>
             </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '4px 10px' }}>

@@ -9,6 +9,7 @@ import { k, Icons } from '../../styles/kiteUI';
 import { useEngineActivity } from '../../hooks/useSterlingKiteEngine';
 import { useLiveSignalCount } from '../../store/useLiveSignalCount';
 import { KiteFooterPnl } from './KiteFooterPnl';
+import { NotificationBell } from './NotificationCentre';
 import { KiteFooterStatus } from './KiteFooterStatus';
 import { TodaySignalPriorityProvider, TodaySignalPriorityStatus } from './board/TodaySignalPriority';
 import { ReplayDock } from './replay/ReplayDock';
@@ -44,7 +45,7 @@ import { paneActionsSlotId } from './PaneHeaderActions';
 import { useMobileExperience } from '../../store/useMobileExperience';
 import { SimFullscreenTag } from '../sim/SimFullscreenTag';
 
-export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'journal' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog';
+export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
 
 interface KiteLayoutProps {
@@ -98,18 +99,18 @@ const WORKSPACE_CSS = `
 @keyframes kl-scan-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 @keyframes kw-pane-in { from { opacity: .65; transform: scale(.995); } to { opacity: 1; transform: scale(1); } }
 .kl-scan-dot { animation: kl-scan-pulse 1.1s ease-in-out infinite; }
-.kl-scan-text { background-image: linear-gradient(90deg,var(--k-brand-deep) 0%,var(--k-brand-deep) 38%,#ffb27a 50%,var(--k-brand-deep) 62%,var(--k-brand-deep) 100%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; animation:kl-scan-shimmer 1.6s linear infinite; }
+.kl-scan-text { background-image: linear-gradient(90deg,var(--k-brand-deep) 0%,var(--k-brand-deep) 38%,var(--k-orange) 50%,var(--k-brand-deep) 62%,var(--k-brand-deep) 100%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; animation:kl-scan-shimmer 1.6s linear infinite; }
 .kw-pane { animation: kw-pane-in .16s cubic-bezier(.2,.8,.2,1); }
-.kw-pane-control { width:26px; height:24px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:5px; color:#898989; background:transparent; cursor:pointer; transition:color .15s,background .15s,transform .15s; }
-.kw-pane-control:hover { color:var(--k-brand); background:color-mix(in srgb,var(--k-brand) 9%,transparent); }
+.kw-pane-control { width:26px; height:24px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:5px; color:var(--k-ink-5); background:transparent; cursor:pointer; transition:color .15s,background .15s,transform .15s; }
+.kw-pane-control:hover { color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 9%,transparent); }
 .kw-pane-control:active { transform:scale(.92); }
-.kw-pane-control[aria-pressed="true"] { color:var(--k-brand); background:color-mix(in srgb,var(--k-brand) 11%,transparent); }
+.kw-pane-control[aria-pressed="true"] { color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 11%,transparent); }
 .kw-resizer { position:absolute; z-index:40; touch-action:none; background:transparent; transition:background .15s,box-shadow .15s; }
 .kw-resizer:hover,.kw-resizer[data-active="true"] { background:color-mix(in srgb,var(--k-brand) 22%,transparent); box-shadow:0 0 0 1px color-mix(in srgb,var(--k-brand) 8%,transparent); }
-.kw-drop-zone { border:1px dashed color-mix(in srgb,var(--k-brand) 48%,transparent); background:var(--k-surface-2); color:var(--k-ink-4); font:600 11px/1 system-ui,sans-serif; letter-spacing:.02em; backdrop-filter:blur(5px); transition:background .14s,border-color .14s,transform .14s; }
-.kw-drop-zone:hover,.kw-drop-zone[data-active="true"] { border-color:var(--k-brand); background:color-mix(in srgb,var(--k-brand) 12%,transparent); color:var(--k-brand-deep); transform:scale(.985); }
-.kw-dock-chip { height:26px; display:inline-flex; align-items:center; gap:7px; padding:0 10px; border:1px solid var(--k-border-strong-3); border-radius:7px; background:var(--k-bg); color:var(--k-ink-3); cursor:pointer; font:600 11px/1 system-ui,sans-serif; box-shadow:0 1px 2px rgba(0,0,0,.04); transition:border-color .15s,color .15s,transform .15s; }
-.kw-dock-chip:hover { color:var(--k-brand); border-color:color-mix(in srgb,var(--k-brand) 55%,transparent); transform:translateY(-1px); }
+.kw-drop-zone { border:1px dashed color-mix(in srgb,var(--k-brand) 48%,transparent); background:color-mix(in srgb,var(--k-bg) 72%,transparent); color:var(--k-brand-deep); font:600 11px/1 system-ui,sans-serif; letter-spacing:.02em; backdrop-filter:blur(5px); transition:background .14s,border-color .14s,transform .14s; }
+.kw-drop-zone:hover,.kw-drop-zone[data-active="true"] { border-color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 12%,transparent); color:var(--k-brand-deep); transform:scale(.985); }
+.kw-dock-chip { height:26px; display:inline-flex; align-items:center; gap:7px; padding:0 10px; border:1px solid var(--k-border-strong-3); border-radius:7px; background:var(--k-bg); color:var(--k-ink-3); cursor:pointer; font:600 11px/1 system-ui,sans-serif; box-shadow:var(--shadow-xs,0 1px 2px rgba(0,0,0,.04)); transition:border-color .15s,color .15s,transform .15s; }
+.kw-dock-chip:hover { color: var(--k-brand); border-color:color-mix(in srgb,var(--k-brand) 55%,transparent); transform:translateY(-1px); }
 .kw-menu-button { width:100%; min-height:38px; padding:7px 9px; display:flex; align-items:center; gap:10px; text-align:left; border:1px solid transparent; border-radius:7px; background:transparent; color:var(--k-text); cursor:pointer; }
 .kw-menu-button:hover { border-color:var(--k-border-2); background:var(--k-surface-2); }
 .kw-pane[data-workspace-pane="terminal"] .kite-terminal-window-header { display:none !important; }
@@ -157,7 +158,7 @@ function PaneGlyph({ pane, size = 14 }: { pane: WorkspacePaneId; size?: number }
 
 function DragDots() {
   return (
-    <span aria-hidden="true" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: '#c2c2c2', flexShrink: 0 }}>
+    <span aria-hidden="true" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: 'var(--k-ink-5)', flexShrink: 0 }}>
       {Array.from({ length: 6 }).map((_, index) => <span key={index} style={{ width: 2.5, height: 2.5, borderRadius: '50%', background: 'currentColor' }} />)}
     </span>
   );
@@ -211,7 +212,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
       className="kw-pane"
       data-workspace-pane={pane.id}
       aria-label={`${pane.title} pane`}
-      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid var(--k-border)', boxShadow: focusedHere ? '0 10px 36px rgba(0,0,0,.09)' : '0 1px 2px rgba(0,0,0,.025)' }}
+      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid var(--k-border)', boxShadow: focusedHere ? 'var(--kite-europe-shadow-lg, 0 10px 36px rgba(0,0,0,.09))' : 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}
     >
       <div
         draggable={canDrag}
@@ -254,7 +255,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
     return (
       <span style={{ width: 42, height: 27, display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 24%', gap: 1, padding: 2, border: '1px solid var(--k-border-strong-3)', borderRadius: 4, background: 'var(--k-bg)', flexShrink: 0 }}>
         <i style={{ gridColumn: 1, gridRow: 1, background: 'var(--k-brand)', opacity: .72, borderRadius: 1 }} />
-        <i style={{ gridColumn: 1, gridRow: 2, background: '#d7d7d7', borderRadius: 1 }} />
+        <i style={{ gridColumn: 1, gridRow: 2, background: 'var(--k-border-strong)', borderRadius: 1 }} />
         <i style={{ gridColumn: 2, gridRow: '1 / 3', background: 'var(--k-faint-3)', borderRadius: 1 }} />
       </span>
     );
@@ -264,10 +265,10 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
   const bottom = preset === 'execution' ? '35%' : '27%';
   return (
     <span style={{ width: 42, height: 27, display: 'grid', gridTemplateColumns: `${left} 1fr ${right}`, gridTemplateRows: `1fr ${bottom}`, gap: 1, padding: 2, border: '1px solid var(--k-border-strong-3)', borderRadius: 4, background: 'var(--k-bg)', flexShrink: 0 }}>
-      <i style={{ gridColumn: 1, gridRow: '1 / 3', background: '#d7d7d7', borderRadius: 1 }} />
+      <i style={{ gridColumn: 1, gridRow: '1 / 3', background: 'var(--k-border-strong)', borderRadius: 1 }} />
       <i style={{ gridColumn: 2, gridRow: 1, background: 'var(--k-brand)', opacity: .72, borderRadius: 1 }} />
       <i style={{ gridColumn: 3, gridRow: '1 / 3', background: 'var(--k-faint-3)', borderRadius: 1 }} />
-      <i style={{ gridColumn: 2, gridRow: 2, background: '#8f8f8f', borderRadius: 1 }} />
+      <i style={{ gridColumn: 2, gridRow: 2, background: 'var(--k-ink-5)', borderRadius: 1 }} />
     </span>
   );
 }
@@ -480,9 +481,9 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   }, [isSimFullHeight]);
 
   const panes = useMemo<Record<WorkspacePaneId, PaneDefinition>>(() => ({
-    watchlist: { id: 'watchlist', title: 'Watchlist', shortTitle: 'Watchlist', accent: '#4f79ce', content: sidebar },
+    watchlist: { id: 'watchlist', title: 'Watchlist', shortTitle: 'Watchlist', accent: 'var(--k-blue)', content: sidebar },
     dashboard: {
-      id: 'dashboard', title: mainViewTitle || titleCase(activeNav), shortTitle: 'Dashboard', accent: 'var(--k-brand)',
+      id: 'dashboard', title: mainViewTitle || titleCase(activeNav), shortTitle: 'Main dock', accent: 'var(--k-brand)',
       content: (
         <div style={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative', overflow: 'hidden' }}>
           {centerTopBar && !isSimFullHeight && <div style={{ flexShrink: 0 }}>{centerTopBar}</div>}
@@ -500,8 +501,8 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         </div>
       ),
     },
-    signals: { id: 'signals', title: 'Signals', shortTitle: 'Signals', accent: '#16a066', content: rightSidebar },
-    terminal: { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', accent: '#7d63c5', content: bottomBar },
+    signals: { id: 'signals', title: 'Signals', shortTitle: 'Signals', accent: 'var(--k-green)', content: rightSidebar },
+    terminal: { id: 'terminal', title: 'Terminal', shortTitle: 'Terminal', accent: 'var(--k-violet)', content: bottomBar },
   }), [activeNav, mainViewTitle, sidebar, rightSidebar, bottomBar, centerTopBar, content, isSimFullHeight]);
 
   const available = useMemo(() => WORKSPACE_PANES.filter((id) => panes[id].content != null), [panes]);
@@ -837,7 +838,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
 
   const fullscreenWorkspace = !mobile && focus?.mode === 'fullscreen' && isVisible(focus.pane)
     ? createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 12000, padding: 8, background: '#efefef', fontFamily: k.fontFamily }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 12000, padding: 8, background: 'var(--k-surface-sunken)', fontFamily: k.fontFamily }}>
           <style>{WORKSPACE_CSS}</style>
           <SimFullscreenTag />
           {renderPane(focus.pane)}
@@ -914,20 +915,20 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
           )}
         </div>
 
-        <footer className="sterling-workspace-footer" style={{ position: 'relative', height: FOOTER_HEIGHT, flexShrink: 0, display: 'flex', alignItems: 'center', padding: '0 12px', gap: 9, borderTop: '1px solid var(--k-border-strong-4)', background: 'color-mix(in srgb, var(--k-bg) 98%, transparent)', zIndex: 150 }}>
+        <footer className="sterling-workspace-footer" style={{ position: 'relative', height: FOOTER_HEIGHT, flexShrink: 0, display: 'flex', alignItems: 'center', padding: '0 10px', gap: 8, borderTop: '1px solid var(--k-border-strong-4)', background: 'var(--k-bg)', zIndex: 150, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             {onBasketClick && (
               <button type="button" className="kw-pane-control" onClick={onBasketClick} title="Basket" aria-label="Open basket" style={{ position: 'relative' }}>
                 <Icons.Basket />
-                {basketCount > 0 && <span style={{ position: 'absolute', top: -3, right: -4, minWidth: 14, height: 14, padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, background: 'var(--k-brand)', color: 'var(--k-on-accent)', fontSize: 8, fontWeight: 750 }}>{basketCount}</span>}
+                {basketCount > 0 && <span style={{ position: 'absolute', top: -3, right: -4, minWidth: 14, height: 14, padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, background: 'var(--k-brand-fill)', color: 'var(--k-on-accent)', fontSize: 8, fontWeight: 750 }}>{basketCount}</span>}
               </button>
             )}
+            <NotificationBell />
           </div>
 
-          <div aria-label="Minimized panes and Kite status" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center', gap: 10, maxWidth: '70%', overflow: 'hidden' }}>
-            <KiteFooterStatus onOpenSession={() => toggleKiteStatusCard()} />
-            <span style={{ width: 1, height: 14, background: 'var(--k-border)', flexShrink: 0 }} />
-            <ReplayFooterChip />
+          <div aria-label="Minimized panes and Kite status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>
+            {/* Put restore controls first, including on a narrow viewport: users must
+                not have to scroll past status text to recover a minimized window. */}
             {minimizedAvailable.length > 0 ? (
               <>
                 {minimizedAvailable.length > 1 && (
@@ -944,9 +945,12 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 ))}
               </>
             ) : null}
+            <KiteFooterStatus onOpenSession={() => toggleKiteStatusCard()} />
+            <span style={{ width: 1, height: 14, background: 'var(--k-border)', flexShrink: 0 }} />
+            <ReplayFooterChip />
           </div>
 
-          <div aria-label="Workspace and engine status" style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--k-ink-5)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+          <div aria-label="Workspace and engine status" style={{ flex: '0 1 auto', maxWidth: mobile ? '42%' : '50%', minWidth: 0, overflow: 'visible', marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--k-ink-5)', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
             {(
               <div ref={menuRef} style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: 2 }}>
                 <button type="button" className="kw-dock-chip" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} title="Open workspace layouts">
@@ -956,7 +960,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 </button>
 
                 {menuOpen && (
-                  <div role="dialog" aria-label="Workspace layout menu" style={{ position: 'absolute', right: 0, bottom: 33, width: 294, padding: 9, border: '1px solid var(--k-border-strong-3)', borderRadius: 10, background: 'var(--k-bg)', boxShadow: '0 14px 44px rgba(0,0,0,.16)', zIndex: 300 }}>
+                  <div role="dialog" aria-label="Workspace layout menu" style={{ position: 'absolute', right: 0, bottom: 36, width: 330, maxWidth: 'calc(100vw - 20px)', maxHeight: 'min(72vh, 530px)', overflowY: 'auto', padding: 12, border: '1px solid var(--k-border-strong-3)', borderRadius: 10, background: 'var(--k-bg)', boxShadow: 'var(--kite-europe-shadow-xl, 0 14px 44px rgba(0,0,0,.16))', zIndex: 300 }}>
                     <div style={{ padding: '3px 5px 7px', fontSize: 10, fontWeight: 750, color: 'var(--k-dim-2)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Workspace presets</div>
                     {PRESET_META.map((preset) => (
                       <button key={preset.id} type="button" className="kw-menu-button" onClick={() => applyPreset(preset.id)}>
@@ -964,13 +968,34 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                         <span><strong style={{ display: 'block', fontSize: 11.5 }}>{preset.label}</strong><small style={{ color: 'var(--k-dim-2)', fontSize: 10 }}>{preset.detail}</small></span>
                       </button>
                     ))}
-                    <div style={{ height: 1, background: 'var(--k-border-3)', margin: '7px 3px' }} />
+                    <div style={{ height: 1, background: 'var(--k-border-3)', margin: '10px 3px' }} />
+                    <div style={{ padding: '3px 5px 7px', fontSize: 10, fontWeight: 750, color: 'var(--k-dim-2)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Desktop dock visibility</div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 5, marginBottom: 11 }}>
+                      {WORKSPACE_PANES.map((id) => {
+                        const hidden = layout.minimized.includes(id);
+                        const label = id === 'dashboard' ? 'Main dock' : panes[id].title;
+                        return (
+                          <button key={id} type="button" className="kw-menu-button"
+                            aria-label={`${hidden ? 'Restore' : 'Minimize'} ${label} dock`}
+                            aria-pressed={!hidden}
+                            onClick={() => hidden ? restore(id) : minimize(id)}
+                            style={{ padding: '9px 8px', minHeight: 46, borderColor: hidden ? 'var(--k-border-3)' : 'var(--k-border-strong-3)' }}>
+                            <PaneGlyph pane={id} size={15} />
+                            <span style={{ minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                              <strong style={{ fontSize: 11 }}>{label}</strong>
+                              <small style={{ fontSize: 9, color: hidden ? 'var(--k-faint)' : 'var(--k-green)' }}>{hidden ? 'Minimized' : 'Visible'}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div style={{ padding: '3px 5px 7px', fontSize: 10, fontWeight: 750, color: 'var(--k-dim-2)', letterSpacing: '.08em', textTransform: 'uppercase' }}>Dock controls</div>
                     <button type="button" className="kw-menu-button" onClick={() => { setMenuOpen(false); setCustomizeLayoutOpen(true); }}>
-                      <span style={{ fontSize: 13 }}>🎨</span>
-                      <span style={{ fontSize: 11.5 }}>Customize Layout Docks...</span>
+                      <PaneGlyph pane="dashboard" size={14} />
+                      <span style={{ fontSize: 11.5 }}>Customize dock arrangement</span>
                     </button>
-                    <button type="button" className="kw-menu-button" onClick={resetArrangement}><ControlIcon kind="restore" /><span style={{ fontSize: 11.5 }}>Reset pane positions</span></button>
-                    <button type="button" className="kw-menu-button" onClick={restoreAll}><PaneGlyph pane="dashboard" /><span style={{ fontSize: 11.5 }}>Restore all panes</span></button>
+                    <button type="button" className="kw-menu-button" onClick={resetArrangement}><ControlIcon kind="restore" /><span style={{ fontSize: 11.5 }}>Reset dock positions</span></button>
+                    <button type="button" className="kw-menu-button" onClick={restoreAll}><PaneGlyph pane="dashboard" /><span style={{ fontSize: 11.5 }}>Restore all minimized docks</span></button>
                     <button type="button" className="kw-menu-button" aria-pressed={layout.locked} onClick={() => setLayout((current) => ({ ...current, locked: !current.locked }))}>
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d={layout.locked ? 'M8 10V7a4 4 0 018 0v3' : 'M8 10V7a4 4 0 017.5-2'} /></svg>
                       <span style={{ fontSize: 11.5 }}>{layout.locked ? 'Unlock pane movement' : 'Lock pane movement'}</span>
@@ -981,6 +1006,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 )}
               </div>
             )}
+            <div style={{ minWidth: 0, flex: '0 1 auto', display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
             {liveCount > 0 && <><span title={`${liveCount} active setup${liveCount === 1 ? '' : 's'}; confirmed holdings appear in Positions`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 650, color: k.green }}><span style={{ width: 6, height: 6, borderRadius: '50%', background: k.green }} />{liveCount} setups</span><span style={{ width: 1, height: 14, background: 'var(--k-border)' }} /></>}
             <span className={scanning ? 'kl-scan-dot' : undefined} style={{ width: 6, height: 6, borderRadius: '50%', background: scanning ? k.orange : marketClosed ? 'var(--k-faint-2)' : autoScan ? k.orange : 'var(--k-faint-2)' }} aria-hidden="true" />
             <span className={scanning ? 'kl-scan-text' : undefined}
@@ -998,6 +1024,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             {!scanning && marketClosed && <span style={{ opacity: .7 }}>· Market closed</span>}
 
             <KiteFooterPnl onOpenPositions={() => onNavClick('positions')} />
+            </div>
           </div>
         </footer>
       </div>

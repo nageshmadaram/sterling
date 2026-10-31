@@ -33,5 +33,10 @@ pyjwt>=2.8.0
 
 pywebpush==2.5.0
 
+# Universal notification channels (email, Slack, Discord, ntfy, Gotify, Pushover,
+# Signal, Matrix, Twilio SMS, ...). Imported lazily: the API starts without it
+# and the Apprise channel then reports itself unavailable.
+apprise==2.1.0
+
 # Isolated, user-initiated Kite login with a human-entered TOTP (Chrome required).
 playwright>=1.58,<2

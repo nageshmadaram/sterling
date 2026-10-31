@@ -140,8 +140,10 @@ from app.core.operator_report import operator_dashboard, render_dashboard
 # system reads RECOVERY_REQUIRED forever. Failing closed is right; showing it
 # permanently is how an operator learns to ignore the one line that matters.
 try:
+    from app.services.exchanges.kite import accounts
     from app.services.snapback_system_health import system_health
 
+    accounts.bootstrap()        # a CLI process sees no broker accounts until loaded, as doctor does
     health = system_health()
 except Exception as exc:
     health = None
@@ -157,6 +159,18 @@ print()
 print(f"{'MASTER SWITCH':<18}" + ("ON (release and safety gates still apply)" if live["enabled"] else
       "HALTED -- operator kill switch engaged (exits and protection still run)"))
 print(f"{'':<18}{live['source']}")
+from app.services import db
+try:
+    db.init()
+    halts = db.halted_execution_controls()
+    if halts:
+        print(f"{'KILL SWITCH':<18}ENGAGED -- every lane above is blocked for new entries (exits still run)")
+        for halt in halts:
+            print(f"{'':<18}{db.describe_halt(halt)}")
+    else:
+        print(f"{'KILL SWITCH':<18}released")
+except Exception as exc:  # noqa: BLE001
+    print(f"{'KILL SWITCH':<18}UNKNOWN ({type(exc).__name__}); treat new entries as blocked")
 try:
     import os
     from app.services.exchanges.kite import accounts

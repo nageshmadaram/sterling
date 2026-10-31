@@ -339,6 +339,9 @@ class OutboxAlertSink:
 
     def send(self, alert: Any) -> None:
         session = self.trading_session or datetime.now(_IST).date().isoformat()
+        # Every other channel (in-app, web push, Apprise) hears about it through the
+        # universal router, which also holds it in memory if the database is down.
+        route_operational_alert(alert, trading_session=session)
         try:
             self.outbox.enqueue(
                 alert,
@@ -357,6 +360,46 @@ class OutboxAlertSink:
                 except Exception as fallback_exc:  # noqa: BLE001
                     log.error("Snapback direct alert fallback failed: %s", fallback_exc)
             raise
+
+
+_ROUTER_CATEGORY = {
+    "database_unavailable": "storage", "backup_failed": "storage",
+    "evidence_report_failed": "storage", "session_evidence_incomplete": "storage",
+    "broker_disconnected": "broker", "broker_login_required": "broker",
+    "broker_login_required_critical": "broker", "market_data_stale": "broker",
+    "daily_loss_breaker": "risk", "drawdown_breaker": "risk",
+    "system_halted": "control", "runner_stopped": "control", "calendar_failure": "control",
+    "manifest_mismatch": "system",
+}
+
+
+def route_operational_alert(alert: Any, *, trading_session: str = "") -> None:
+    """Emit a Snapback operational alert into the universal notification router.
+
+    Never raises. Telegram stays owned by the Snapback outbox (delegated).
+    """
+    try:
+        from app.core.operator_alerts import from_operational
+        from app.services.notifications.notification_router import notification_router
+
+        op = from_operational(alert)
+        code = str(getattr(alert, "code", "") or "unknown")
+        occurrence = int(getattr(alert, "occurrence", 0) or 0)
+        notification_router.emit(
+            "default",
+            severity=str(op.severity),
+            category=_ROUTER_CATEGORY.get(code, "trade"),
+            title=f"Snapback: {getattr(alert, 'title', '') or code}",
+            what_happened=op.what_happened,
+            trading_blocked=op.trading_blocked,
+            affected=op.affected or ("Snapback",),
+            next_action=op.next_action,
+            dedupe_key=f"snapback:{trading_session}:{code}:{occurrence}",
+            source="snapback",
+            delegated=("telegram",),
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Snapback alert not routed: %s", type(exc).__name__)
 
 
 class LoggingAlertSink:

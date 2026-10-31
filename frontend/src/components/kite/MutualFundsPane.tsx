@@ -12,7 +12,7 @@ const S: Record<string, React.CSSProperties> = {
   hint: { color: 'var(--k-dim)', fontSize: 11 },
   input: { background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid var(--k-surface-hover)`, borderRadius: 6, padding: '7px 9px', fontFamily: 'inherit', fontSize: 12, boxSizing: 'border-box' as const },
   label: { color: 'var(--k-dim)', fontSize: 10, letterSpacing: 1, marginBottom: 3, display: 'block' },
-  btn: { background: 'var(--k-blue-kite)', color: 'var(--k-on-accent)', border: 'none', padding: '8px 18px', borderRadius: 6, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 700 },
+  btn: { background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', padding: '8px 18px', borderRadius: 6, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 700 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8 },
 };
 

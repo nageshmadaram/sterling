@@ -17,6 +17,7 @@ import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
 import { MobileExperienceMenu } from '../components/kite/MobileExperienceMenu';
+import { ThemeToggle } from '../components/kite/ThemeToggle';
 import { useMobileExperience } from '../store/useMobileExperience';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useMediaBackBoundary } from '../hooks/useRadioBackBoundary';
@@ -284,6 +285,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           }
         }
         .kite-header-actions > * { flex-shrink: 0; }
+        .kite-desktop-theme-picker { display: inline-flex; align-items: center; flex-shrink: 0; }
+        @media (max-width: 900px) { .kite-desktop-theme-picker { display: none !important; } }
         .kite-topnav {
           display: flex; align-items: center; gap: 6px; height: 100%;
           min-width: 0; flex-shrink: 1;
@@ -329,9 +332,11 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                   aria-current={kiteNav === item.id ? 'page' : undefined}
                   onClick={() => handleKiteNav(item.id)}
                   style={{
-                    background: 'none', border: 'none', cursor: 'pointer',
-                    fontFamily: 'inherit', fontSize: 13, fontWeight: kiteNav === item.id ? 500 : 400,
+                    background: 'transparent', border: 0, cursor: 'pointer',
+                    borderRadius: 0, boxSizing: 'border-box',
+                    fontFamily: 'inherit', fontSize: 13, fontWeight: kiteNav === item.id ? 650 : 400,
                     color: kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-text)',
+                    borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)' : '2px solid transparent',
                     padding: '0 9px', height: '100%',
                     transition: 'color .15s ease',
                   }}
@@ -369,6 +374,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
 
 
 
+            {/* Desktop KITE appearance selector. Mobile uses the Account menu. */}
+            <div className="kite-desktop-theme-picker"><ThemeToggle size={32} /></div>
             {/* More options (three dots) */}
             <button onClick={() => setShowSettings(true)} title="More options" style={{
               background: 'none', border: '1px solid var(--t-border)', cursor: 'pointer',

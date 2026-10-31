@@ -69,7 +69,9 @@ export function DraggableColHeader<G extends string>({
   const startRef = React.useRef<{ x: number; y: number } | null>(null);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    // A finger moving across a table header is scrolling, not column reordering.
+    // touch-action:none previously captured that gesture and made the pane feel stuck.
+    if (e.button !== 0 || e.pointerType === 'touch') return;
     startRef.current = { x: e.clientX, y: e.clientY };
     draggingRef.current = false;
 
@@ -97,6 +99,7 @@ export function DraggableColHeader<G extends string>({
     const onUp = (ev: PointerEvent) => {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onCancel);
       document.body.style.cursor = '';
       clearHighlight();
       if (draggingRef.current) {
@@ -112,8 +115,18 @@ export function DraggableColHeader<G extends string>({
       draggingRef.current = false;
       startRef.current = null;
     };
+    const onCancel = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onCancel);
+      document.body.style.cursor = '';
+      clearHighlight();
+      draggingRef.current = false;
+      startRef.current = null;
+    };
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
   };
 
   return (
@@ -129,7 +142,7 @@ export function DraggableColHeader<G extends string>({
           : { width, flexShrink: 0 }),
         cursor: enabled ? 'grab' : undefined,
         userSelect: 'none',
-        touchAction: enabled ? 'none' : undefined,
+        touchAction: enabled ? 'auto' : undefined,
       }}
       title={enabled ? 'Drag to reorder column' : undefined}
     >
@@ -139,22 +152,57 @@ export function DraggableColHeader<G extends string>({
 }
 
 /**
- * Keep every row's sideways scroll in step with the header's.
+ * Scroll synchronization for signal-board rows.
  *
- * When rows scroll independently, a row scrolled 80px right puts its LTP under
- * the header's Chg. label — so the offsets have to be shared. Driven off the DOM
- * rather than React state on purpose: this fires on every scroll frame, and
- * re-rendering a table of option legs at that rate is what the native scroll was
- * chosen to avoid.
+ * A direct querySelectorAll + scrollLeft assignment on every scroll event
+ * creates O(rows × events) layout work, and programmatic scrolling of sibling
+ * rows generates additional scroll events. Only the last native gesture within
+ * an animation frame needs to be applied to the other rows.
  *
- * `selector` names the rows to keep in step, so each table passes its own class
- * and two tables on one screen cannot drag each other sideways.
+ * No React state is updated, and boards are isolated from each other so an
+ * offscreen strategy table cannot cause layout work in the visible one.
  */
 export function makeHscrollSync(selector: string) {
-  return (e: React.UIEvent<HTMLDivElement>) => {
-    const left = e.currentTarget.scrollLeft;
-    document.querySelectorAll(selector).forEach((el) => {
-      if (el !== e.currentTarget) (el as HTMLElement).scrollLeft = left;
+  let pending: { source: HTMLElement; left: number } | null = null;
+  let scheduled = false;
+  const programmatic = new WeakMap<HTMLElement, number>();
+
+  const flush = () => {
+    scheduled = false;
+    const update = pending;
+    pending = null;
+    if (!update || !update.source.isConnected) return;
+
+    // A SignalBoard is a distinct scroll context; never sweep other strategy
+    // boards, tabs or dock panes that happen to share these CSS class names.
+    const scope = update.source.closest('.sterling-signal-board')
+      ?? update.source.closest('[data-signal-scroll-scope]')
+      ?? document;
+    scope.querySelectorAll<HTMLElement>(selector).forEach((node) => {
+      if (node === update.source || node.scrollLeft === update.left) return;
+      // Scroll events caused by this write must not schedule another broadcast.
+      programmatic.set(node, update.left);
+      node.scrollLeft = update.left;
     });
+  };
+
+  return (event: React.UIEvent<HTMLDivElement>) => {
+    const source = event.currentTarget;
+    const left = source.scrollLeft;
+    if (programmatic.get(source) === left) {
+      programmatic.delete(source);
+      return;
+    }
+    // A genuine gesture wins over an earlier programmatic move to this node.
+    programmatic.delete(source);
+    pending = { source, left };
+    if (scheduled) return;
+    scheduled = true;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(flush);
+    } else {
+      // Non-visual test environments need a deterministic non-rAF fallback.
+      setTimeout(flush, 16);
+    }
   };
 }

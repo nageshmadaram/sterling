@@ -70,5 +70,5 @@ PY
 # automatically terminate it: a managed tunnel might change a temporary URL.
 # Next approved presentation-only restart picks up this setting.
 echo "Activation: restart ONLY the Sterling presentation manager once, preserving the trading backend."
-echo "The supervisor then checks reviewed main every ~60 seconds and atomically publishes successful frontend builds."
+echo "The supervisor then polls origin/main automatically (~15 seconds plus fetch/build time), validates the build, and atomically publishes on 5180 + Cloudflare."
 echo "To check: ./sterling.sh status (release_ref, release_commit, release_stale)"

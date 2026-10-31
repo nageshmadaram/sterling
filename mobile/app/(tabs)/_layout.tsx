@@ -1,25 +1,28 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { theme } from '../../src/styles/theme';
+import { themeFor } from '../../src/styles/theme';
+import { useTheme } from '../../src/store/useStore';
 
 export default function TabsLayout() {
+  const currentTheme = useTheme();
+  const palette = themeFor(currentTheme);
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
-          backgroundColor: theme.colors.bgHeader,
-          borderTopColor: theme.colors.border,
+          backgroundColor: palette.colors.bgHeader,
+          borderTopColor: palette.colors.border,
           borderTopWidth: 1,
           height: 60,
           paddingBottom: 8,
           paddingTop: 8,
         },
-        tabBarActiveTintColor: theme.colors.textBright,
-        tabBarInactiveTintColor: theme.colors.textMuted,
+        tabBarActiveTintColor: palette.colors.textBright,
+        tabBarInactiveTintColor: palette.colors.textMuted,
         tabBarLabelStyle: {
           fontSize: 10,
-          fontFamily: theme.fonts.sans,
+          fontFamily: palette.fonts.sans,
           marginTop: 2,
         },
       }}
@@ -29,7 +32,7 @@ export default function TabsLayout() {
         options={{
           title: 'Markets',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="stats-chart" size={size} color={typeof color === 'string' ? color : theme.colors.textMuted} />
+            <Ionicons name="stats-chart" size={size} color={typeof color === 'string' ? color : palette.colors.textMuted} />
           ),
         }}
       />
@@ -38,7 +41,7 @@ export default function TabsLayout() {
         options={{
           title: 'Settings',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-sharp" size={size} color={typeof color === 'string' ? color : theme.colors.textMuted} />
+            <Ionicons name="settings-sharp" size={size} color={typeof color === 'string' ? color : palette.colors.textMuted} />
           ),
         }}
       />

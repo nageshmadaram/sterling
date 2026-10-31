@@ -6,6 +6,40 @@ when unset or blank, and independent runtime safety checks also apply. Explicitl
 enabling new entries can place real orders; read the first-day section before
 considering that change.
 
+## Automatic frontend publication from `main`
+
+The Sterling presentation supervisor follows `origin/main` with a bounded
+poll (~15 seconds, plus Git fetch and build time) when
+`STERLING_PUBLISH_REF=origin/main` and `STERLING_PUBLISH_FETCH=1`.
+`scripts/enable_remote_ui_updates.sh` enrolls those settings once;
+the running presentation manager must have loaded them. The
+`publisher_config_loaded` status field tells you whether it did.
+
+On every new fast-forward main commit, the publisher extracts **only committed
+frontend files** into an isolated build directory, compiles with the immutable
+target SHA, verifies the build/changelog identity, and atomically promotes the
+release pointer. Port **5180** and the active **Cloudflare** URL both use that
+pointer, so they cannot intentionally serve different releases. Each connected
+browser checks the serving gateway's build SHA and reloads automatically when
+idle, without interrupting media playback, pending writes or unsaved drafts.
+The URL does not change just because the frontend build changes.
+
+A failed build, failed fetch, network outage or insufficient **2 GiB** disk
+reserve leaves the last working frontend online and retries automatically.
+`./sterling.sh status` reports `release_commit`,
+`release_target_commit`, `release_update_pending`,
+`release_failure_reason`, `release_error`, and `release_stale`
+on supervisors that include the latest instrumentation.
+`./sterling.sh urls` reports the same public build target and error status.
+Never bypass storage headroom or replace an active frontend symlink by hand.
+
+**Important boundaries:** port **5174** is an intentionally separate local
+Vite development tree. It is **not** the published app and cannot be remotely
+rewritten without risking uncommitted work. Use 5180 or Cloudflare to view
+automatic releases. Backend, broker, database and strategy changes on main
+are **not** deployed by the frontend publisher and require their own controlled
+operator process. Auto-update does not authorize live trading.
+
 ## Local development
 
 ```bash

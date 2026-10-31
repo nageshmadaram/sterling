@@ -1,6 +1,7 @@
 import { useConfigurationCapabilities, configurationAllowed } from '../../hooks/useConfigurationCapabilities';
 import { FeedTestSettings } from './FeedTestSettings';
 import { PushSettings } from './PushSettings';
+import { NotificationChannelsSettings } from './NotificationChannelsSettings';
 import { NavigationSettings } from './NavigationSettings';
 import { SpectrumSettings } from './SpectrumSettings';
 import { usePreferenceSync, flushPreferences } from '../../appearance/preferences';
@@ -52,13 +53,13 @@ import { useIsSimulation } from '../../store/useViewStore';
 import { SimDeniedNote } from '../sim/SimDeniedNote';
 
 const S: Record<string, React.CSSProperties> = {
-  card: { background: 'var(--k-bg)', border: `1px solid var(--k-border)`, borderRadius: 9, padding: 18, marginBottom: 16, boxShadow: '0 1px 2px rgba(0,0,0,.025)' },
+  card: { background: 'var(--k-bg)', border: `1px solid var(--k-border)`, borderRadius: 9, padding: 18, marginBottom: 16, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' },
   title: { color: 'var(--k-ink-5)', fontSize: 10.5, letterSpacing: .75, marginBottom: 12, fontWeight: 750 },
   row: { background: 'var(--k-surface-sunken-2)', border: `1px solid var(--k-border)`, borderRadius: 7, padding: '11px 14px', marginBottom: 8 },
   name: { fontWeight: 700, color: 'var(--k-text)', fontSize: 13 },
   actions: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 },
   btn: { minHeight: 34, background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid var(--k-border-strong-2)`, padding: '0 12px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 },
-  btnGreen: { minHeight: 34, background: 'var(--k-brand)', color: 'var(--k-on-accent)', border: `1px solid var(--k-brand)`, padding: '0 13px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 700 },
+  btnGreen: { minHeight: 34, background: 'var(--k-brand-fill)', color: 'var(--k-on-accent)', border: `1px solid var(--k-brand-fill)`, padding: '0 13px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 700 },
   btnRed: { minHeight: 34, background: 'var(--k-bg)', color: 'var(--k-red-brick)', border: `1px solid var(--k-border-strong-2)`, padding: '0 12px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 },
   input: { minHeight: 36, background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid var(--k-border-strong-2)`, borderRadius: 7, padding: '0 10px', fontFamily: 'inherit', fontSize: 12, width: '100%', boxSizing: 'border-box' as const },
   label: { color: 'var(--k-ink-5)', fontSize: 10, letterSpacing: .7, marginBottom: 4, display: 'block', fontWeight: 650 },
@@ -93,7 +94,7 @@ function KiteTroubleshooter() {
   const [activeTab, setActiveTab] = useState<'gen_err' | 'not_enabled' | 'token_expired'>('gen_err');
 
   return (
-    <div style={{ marginTop: 12, marginBottom: 12, border: '1px solid #e2e4e8', borderRadius: 6, background: '#fafbfc', overflow: 'hidden' }}>
+    <div style={{ marginTop: 12, marginBottom: 12, border: '1px solid var(--k-border)', borderRadius: 6, background: 'var(--k-surface-2)', overflow: 'hidden' }}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -134,7 +135,7 @@ function KiteTroubleshooter() {
                 onClick={() => setActiveTab(tab.id)}
                 style={{
                   border: `1px solid ${activeTab === tab.id ? 'var(--k-brand)' : 'var(--k-border)'}`,
-                  background: activeTab === tab.id ? 'rgba(240,100,40,.08)' : 'var(--k-surface-2)',
+                  background: activeTab === tab.id ? 'color-mix(in srgb, var(--k-brand) 8%, transparent)' : 'var(--k-surface-2)',
                   color: activeTab === tab.id ? 'var(--k-brand)' : 'var(--k-ink-4)',
                   borderRadius: 4,
                   padding: '3px 8px',
@@ -156,7 +157,7 @@ function KiteTroubleshooter() {
               <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <li>
                   <strong>Check Subscription Status:</strong> Log into{' '}
-                  <a href="https://developers.kite.trade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--k-blue-kite)', textDecoration: 'underline' }}>
+                  <a href="https://developers.kite.trade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--k-blue-kite-fill)', textDecoration: 'underline' }}>
                     developers.kite.trade
                   </a>
                   . Ensure your Kite Connect app status is <strong>Active</strong> (monthly credits active). If expired, renew subscription.
@@ -195,7 +196,7 @@ function KiteTroubleshooter() {
 
           {activeTab === 'token_expired' && (
             <div style={{ fontSize: 11.5, color: 'var(--k-text)', lineHeight: 1.6 }}>
-              <div style={{ fontWeight: 700, color: 'var(--k-blue-kite)', marginBottom: 6, fontSize: 11 }}>
+              <div style={{ fontWeight: 700, color: 'var(--k-blue-kite-fill)', marginBottom: 6, fontSize: 11 }}>
                 Token Handshake & Checksum
               </div>
               <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1047,6 +1048,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   notifications: <Icons.Bell />,
   experience: <Icons.Settings />,
   push: <Icons.Settings />,
+  alertChannels: <Icons.Bell />,
   feedTest: <Icons.Settings />,
   dataLake: <Icons.Settings />,
 };
@@ -1080,6 +1082,8 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
     pageDescription: 'Exchanges, funds, charges and live ticker tools.' },
   { id: 'notifications', label: 'Notifications', eyebrow: 'Kite Telegram alerts', group: 'Platform',
     pageDescription: 'Kite signal destinations and Telegram alerts.' },
+  { id: 'alertChannels', label: 'Alert channels', eyebrow: 'Telegram, push, email, chat & more', group: 'Platform',
+    pageDescription: 'Where Sterling alerts go, which severities each channel gets, and a test button for each.' },
   { id: 'push', label: 'Push notifications', eyebrow: 'Mobile & browser alerts', group: 'Platform', pageDescription: 'Devices, permissions, quiet hours and notification categories.' },
   { id: 'experience', label: 'Experience', eyebrow: 'Themes, fonts & motion', group: 'Platform',
     pageDescription: 'Themes, typography, backgrounds, motion and workspace preferences.' },
@@ -1103,7 +1107,7 @@ function readInitialSection(): ConnectSection {
 }
 
 function StatusPill({ tone, children }: { tone: 'good' | 'warn' | 'quiet'; children: React.ReactNode }) {
-  const color = tone === 'good' ? 'var(--k-green-deep)' : tone === 'warn' ? '#b85c00' : 'var(--k-ink-5)';
+  const color = tone === 'good' ? 'var(--k-green-deep)' : tone === 'warn' ? 'var(--k-warn)' : 'var(--k-ink-5)';
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--k-ink-4)', padding: '3px 0', fontSize: 10.5, fontWeight: 650, whiteSpace: 'nowrap' }}>
       <span style={{ width: 6, height: 6, borderRadius: 3, background: color }} />{children}
@@ -1235,7 +1239,7 @@ export function ConnectPane() {
               <React.Fragment key={item.id}>
                 {startsGroup && (
                   <div className="kite-rail-group" style={{
-                    padding: '10px 11px 4px', color: 'var(--k-ink-4)', fontSize: 9,
+                    padding: '10px 11px 4px', color: 'var(--k-ink-5)', fontSize: 9,
                     fontWeight: 750, letterSpacing: .8, textTransform: 'uppercase',
                   }}>
                     {item.group}
@@ -1243,15 +1247,15 @@ export function ConnectPane() {
                 )}
                 <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => select(item.id)} style={{
                   width: '100%', minHeight: 46, border: 'none', borderLeft: `3px solid ${selected ? 'var(--k-brand)' : 'transparent'}`,
-                  borderRadius: 7, background: selected ? 'var(--st-ui-selected, var(--k-surface-2))' : 'transparent',
+                  borderRadius: 7, background: selected ? 'var(--k-surface-warm)' : 'transparent',
                   display: 'flex', alignItems: 'center', gap: 10,
                   padding: '7px 10px', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', marginBottom: 1,
                 }}>
                   <span aria-hidden style={{
                     width: 28, height: 28, borderRadius: 7, flexShrink: 0,
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    background: selected ? 'var(--k-surface-2)' : 'var(--k-surface-6)',
-                    color: selected ? 'var(--k-brand)' : 'var(--k-ink-4)',
+                    background: selected ? 'var(--k-tint-warm-2)' : 'var(--k-surface-6)',
+                    color: selected ? 'var(--k-brand)' : 'var(--k-ink-5)',
                   }}>
                     {SECTION_ICONS[item.id]}
                   </span>
@@ -1373,6 +1377,9 @@ export function ConnectPane() {
             )}
 
             {section === 'push' && <PushSettings />}
+            {section === 'alertChannels' && (sim
+              ? <SimDeniedNote what="Alert channels" why="They deliver the owner's live alerts and are set from the LIVE view." />
+              : <NotificationChannelsSettings />)}
             {section === 'feedTest' && <FeedTestSettings />}
             {section === 'experience' && (
               <>
@@ -1385,7 +1392,7 @@ export function ConnectPane() {
                 <DisplayScaleSettings />
                 <MotionStyleSettings />
                 <TickerStripSettings />
-                <section style={{ marginBottom: 16, padding: 18, background: 'var(--k-bg)', border: '1px solid var(--k-border)', borderRadius: 9, boxShadow: '0 1px 2px rgba(0,0,0,.025)' }}>
+                <section style={{ marginBottom: 16, padding: 18, background: 'var(--k-bg)', border: '1px solid var(--k-border)', borderRadius: 9, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}>
                   <BrandIconPicker />
                 </section>
                 <div style={{ ...S.card, display: 'flex', alignItems: 'flex-start', gap: 10 }}>

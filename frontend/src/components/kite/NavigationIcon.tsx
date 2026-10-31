@@ -5,7 +5,6 @@ const paths:Record<string,string>={
   orders:'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h4',
   holdings:'M3 8l9-5 9 5 M5 10v9 M10 10v9 M15 10v9 M20 10v9 M3 21h18',
   positions:'M3 8h18v12H3z M8 8V4h8v4 M3 13h18 M10 13v3h4v-3',
-  journal:'M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5',
   more:'M4 12h2 M11 12h2 M18 12h2',
   data:'M4 6c0-4 16-4 16 0s-16 4-16 0 M4 6v12c0 4 16 4 16 0V6 M4 12c0 4 16 4 16 0',
   backtest:'M4 4v6h6 M4 10a8 8 0 1 1 0 6 M12 7v5l3 2',

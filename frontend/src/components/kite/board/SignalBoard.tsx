@@ -24,7 +24,7 @@ import type { BoardDayMove, BoardOrigin, BoardSignal, BoardStatus, EngineId } fr
 import { MODE_LABEL } from './boardTypes';
 import { StatCard, StatCardGrid } from './StatCard';
 import {
-  DAY_HEAD_METRICS, EDGE_METRICS, HEAD_METRICS, LEG_BG, LEG_INDENT, PARENT_METRICS, ROW_METRICS,
+  DAY_HEAD_METRICS, EDGE_METRICS, HEAD_METRICS, LEG_INDENT, PARENT_METRICS, ROW_METRICS,
   SIGNAL_LEFT_COLUMNS, SIGNAL_RIGHT_COLUMNS, instrumentFlex,
 } from './signalRowSpec';
 import { DraggableColHeader, makeHscrollSync } from './tableMechanics';
@@ -315,12 +315,14 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-function Pill({ tone, children, title }: { tone: string; children: React.ReactNode; title?: string }) {
+function Pill({ tone, children, title, emphasized = false }: { tone: string; children: React.ReactNode; title?: string; emphasized?: boolean }) {
   return (
     <span title={title} style={{
-      fontSize: 8.5, fontWeight: 700, letterSpacing: '.04em', color: tone,
-      background: tint(tone, 12), border: `1px solid ${tint(tone, 35)}`,
-      borderRadius: 3, padding: '1px 4px', whiteSpace: 'nowrap',
+      display: 'inline-block', fontSize: 10, fontWeight: emphasized ? 700 : 550,
+      letterSpacing: 0, color: tone, whiteSpace: 'nowrap',
+      background: emphasized ? tint(tone, 10) : 'transparent',
+      border: emphasized ? `1px solid ${tint(tone, 30)}` : '0',
+      borderRadius: 2, padding: emphasized ? '1px 4px' : 0,
     }}>
       {children}
     </span>
@@ -349,10 +351,9 @@ function Marks({ marks }: { marks?: readonly BoardOrigin[] }) {
       {marks.map((m) => (
         <Tip key={`${m.label}-${m.tone}`} text={m.hint ? `${m.label} — ${m.hint}` : m.label}>
           <span style={{
-            flexShrink: 0, padding: '0 4px', borderRadius: 3, fontSize: 8, fontWeight: 700,
-            letterSpacing: '.04em', whiteSpace: 'nowrap',
-            color: ORIGIN_TONE[m.tone], background: tint(ORIGIN_TONE[m.tone], 10),
-            border: `1px solid ${tint(ORIGIN_TONE[m.tone], 30)}`,
+            flexShrink: 0, padding: 0, borderRadius: 0, fontSize: 10, fontWeight: 550,
+            letterSpacing: 0, whiteSpace: 'nowrap',
+            color: ORIGIN_TONE[m.tone], background: 'transparent', border: 0,
           }}>
             {m.label}
           </span>
@@ -378,6 +379,19 @@ const SAFETY_FLAGS: ReadonlySet<string> = new Set(['NO STOP', 'STOP ≥ ENTRY', 
 
 /** Trading modes belong to SuperTrend and Snapback only; other strategies run their original settings. */
 const MODE_ENGINES: ReadonlySet<string> = new Set(['supertrend', 'snapback']);
+
+/** Short lane-label suffix for a lane that only ever buys calls. */
+export const LONG_ONLY_LABEL = 'long-only (CE)';
+
+/** Tooltip of the lane (mode) pill: what the mode is, and which way it may trade. */
+export function modePillTitle(signal: Pick<BoardSignal, 'viewOnly' | 'directionPolicy'>): string {
+  const base = signal.viewOnly
+    ? 'Signal from a mode this strategy is not set to trade. Switch the strategy to this mode in Settings to trade it.'
+    : 'Trading mode';
+  return signal.directionPolicy === 'long_only'
+    ? `${base}\nDirection: ${LONG_ONLY_LABEL}. This lane never shorts: it buys calls on bullish setups only, so bearish setups produce no row.`
+    : base;
+}
 
 function cellContent(
   signal: BoardSignal,
@@ -478,14 +492,14 @@ function cellContent(
             {!detailsOnly && <Pill tone={dirTone} title={`${signal.direction} ${contractLabel(signal) ?? 'position'}`}>
               {[contractLabel(signal), signal.direction.toUpperCase()].filter(Boolean).join(' · ')}
             </Pill>}
-            {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={signal.viewOnly ? "Signal from a mode this strategy is not set to trade. Switch the strategy to this mode in Settings to trade it." : "Trading mode"}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}</Pill>}
+            {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={modePillTitle(signal)}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}{signal.directionPolicy === 'long_only' ? ` · ${LONG_ONLY_LABEL}` : ""}</Pill>}
             
             {!detailsOnly && signal.origin && (
               <Tip text={`${signal.origin.label} — ${signal.origin.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[signal.origin.tone], border: `1px solid ${tint(ORIGIN_TONE[signal.origin.tone], 34)}`,
-                  borderRadius: 2, padding: '0 3px', whiteSpace: 'nowrap', outlineOffset: 2,
+                  color: ORIGIN_TONE[signal.origin.tone], border: 0,
+                  borderRadius: 0, padding: 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
                   {signal.origin.label}
                 </span>
@@ -498,9 +512,9 @@ function cellContent(
               <Tip key={flag.label} text={`${flag.label} — ${flag.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[flag.tone], background: tint(ORIGIN_TONE[flag.tone], 10),
-                  border: `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}`,
-                  borderRadius: 2, padding: '0 3px', whiteSpace: 'nowrap', outlineOffset: 2,
+                  color: ORIGIN_TONE[flag.tone], background: SAFETY_FLAGS.has(flag.label) ? tint(ORIGIN_TONE[flag.tone], 10) : 'transparent',
+                  border: SAFETY_FLAGS.has(flag.label) ? `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}` : '0',
+                  borderRadius: 2, padding: SAFETY_FLAGS.has(flag.label) ? '0 3px' : 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
                   {flag.label}
                 </span>
@@ -542,7 +556,7 @@ function cellContent(
       if (!NOTABLE_STATUS.has(signal.status)) {
         return { node: STATUS_LABEL[signal.status], color: k.dim };
       }
-      return { node: <Pill tone={STATUS_TONE[signal.status]}>{STATUS_LABEL[signal.status]}</Pill> };
+      return { node: <Pill tone={STATUS_TONE[signal.status]} emphasized>{STATUS_LABEL[signal.status]}</Pill> };
     }
     case 'exchange':
       return { node: signal.instrument.exchange || '—', color: k.dim };
@@ -774,8 +788,15 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
       tabIndex={0}
       aria-expanded={expanded}
       aria-label={`${signal.underlying} ${signal.direction}, ${legCount} contract${legCount === 1 ? '' : 's'}, ${STATUS_LABEL[signal.status]}`}
-      onClick={onToggle}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
+      onClick={(e) => {
+        // A click on a nested trade, chart or detail control must not expand
+        // its parent row. Preserve row click/keyboard toggling elsewhere.
+        // The row itself is role="button", so only a control strictly inside it counts.
+        const control = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
+        if (control && control !== e.currentTarget) return;
+        onToggle();
+      }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
       className="sb-row sb-parent"
       style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
@@ -827,7 +848,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
           )}
         </span>
 
-        {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={signal.viewOnly ? "Signal from a mode this strategy is not set to trade. Switch the strategy to this mode in Settings to trade it." : "Trading mode"}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}</Pill>}
+        {signal.mode && MODE_ENGINES.has(signal.engine) && <Pill tone={k.dim} title={modePillTitle(signal)}>{MODE_LABEL[signal.mode]}{signal.viewOnly ? " · view only" : ""}{signal.directionPolicy === 'long_only' ? ` · ${LONG_ONLY_LABEL}` : ""}</Pill>}
         {/* Right-aligned and tabular so the decimal points line up down the
             column, the same rule the leg cells follow. */}
         <span className="sb-parent-price" style={{
@@ -944,7 +965,7 @@ function EmaEvidenceStrip({ signal }: { signal: BoardSignal }) {
       padding: '5px 16px 7px 31px', borderBottom: `1px solid ${k.border}`,
       background: k.surface, fontSize: 10, color: k.dim, lineHeight: 1.5 }}>
     <span style={{ fontWeight: 700, color: k.text }}>{type}</span>
-    <span style={{ fontWeight: 700, color: k.blue }}>{mode}</span>
+    <span style={{ fontWeight: 700, color: 'var(--k-blue-fill)' }}>{mode}</span>
     {stats.map(stat => <span key={stat.label}>
       {stat.label}: <strong style={{ color: k.text, fontVariantNumeric: 'tabular-nums' }}>{stat.value ?? '—'}</strong>
     </span>)}
@@ -952,7 +973,7 @@ function EmaEvidenceStrip({ signal }: { signal: BoardSignal }) {
 }
 
 function Row({
-  signal, columns, open, onToggle, renderDetail, onOpenDetail, striped,
+  signal, columns, open, onToggle, renderDetail, onOpenDetail,
   depth = 0, legCount, marks, nowMs, rowScroll = false, renderRowActions,
   renderTrade, renderChart,
 }: {
@@ -997,8 +1018,15 @@ function Row({
             ? `${signal.underlying} ${signal.direction}, ${legCount} contract${legCount === 1 ? '' : 's'}, ${STATUS_LABEL[signal.status]}`
             : `${signal.underlying} ${signal.instrument.optionType ?? ''} ${STATUS_LABEL[signal.status]}`
         }
-        onClick={onToggle}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onToggle(); } }}
+        onClick={(e) => {
+        // A click on a nested trade, chart or detail control must not expand
+        // its parent row. Preserve row click/keyboard toggling elsewhere.
+        // The row itself is role="button", so only a control strictly inside it counts.
+        const control = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
+        if (control && control !== e.currentTarget) return;
+        onToggle();
+      }}
+        onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
         className={`sb-row${isLeg ? ' sb-leg' : ''}${rowScroll ? ' sb-row-scroll' : ''}`}
         onScroll={rowScroll ? SB_HSCROLL : undefined}
         style={{
@@ -1012,16 +1040,14 @@ function Row({
           minHeight: ROW_METRICS.legHeight,
           cursor: 'pointer',
           outlineOffset: -2,
-          borderBottom: `1px solid ${signal.instrument.kind === 'option' ? 'transparent' : k.border}`,
+          borderBottom: `1px solid ${k.border}`,
           // The left accent marks the OPEN row only. It used to carry the
           // direction on every row, which put a saturated band down the whole
           // board and left nothing to mark the row you had actually opened —
           // direction is already stated by the pill beside the symbol.
           borderLeftWidth: 3, borderLeftStyle: 'solid', borderLeftColor: open ? k.blue : 'transparent',
-          // Alternating shade separates rows the way the old Adaptive Edge
-          // table did, without a coloured edge on each one. Legs share one
-          // shade so a group reads as a block rather than a stripe pattern.
-          background: open ? k.surfaceHover : signal.instrument.kind === 'option' ? LEG_BG : striped ? LEG_BG : k.bg,
+          // Neutral KITE rows: no zebra fills, Europe tint or option-leg shade.
+          background: k.bg,
           fontWeight: isParent ? 600 : 400,
           // A closed row is a record, not a live position: dimmed and labelled
           // "Closed" in its Exit rule cell. No strike-through; users read it as an error.
@@ -1111,7 +1137,7 @@ function Row({
       </div>
       {open && <EmaEvidenceStrip signal={signal} />}
       {open && (
-        <div style={{ padding: 10, background: k.surface, borderBottom: `2px solid ${k.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div style={{ padding: 10, background: k.surface, borderBottom: `1px solid ${k.border}`, display: 'flex', flexDirection: 'column', gap: 10 }}>
           {detailsOnly && <div className="sb-strategy-evidence" style={{ fontSize: 11, color: k.dim, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {signal.origin && <span title={signal.origin.hint}>{signal.origin.label}</span>}
             <Marks marks={signal.marks} />
@@ -1464,7 +1490,8 @@ export function SignalBoard({
                         minHeight: ROW_METRICS.legHeight,
                         padding: `0 16px 0 ${16 + INDENT}px`,
                         borderLeft: '3px solid transparent',
-                        background: LEG_BG,
+                        background: k.bg,
+                        borderBottom: `1px solid ${k.border}`,
                         fontSize: ROW_METRICS.cellFontSize, color: k.dim,
                       }}
                     >

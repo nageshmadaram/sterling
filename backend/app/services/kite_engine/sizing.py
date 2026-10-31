@@ -14,6 +14,58 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import isfinite
+from typing import Optional
+
+from app.core.logging import get_logger
+
+log = get_logger(__name__)
+
+#: Exchange quantity-freeze limits (max units in ONE order) for index derivatives.
+#: An order above the freeze quantity is rejected outright by the exchange, so the
+#: sizer must never return more. Stocks have per-scrip limits that this module does
+#: not know; for those the caller may pass ``freeze_qty`` explicitly.
+FREEZE_QTY: dict[str, int] = {
+    "NIFTY": 1800,
+    "BANKNIFTY": 900,
+    "FINNIFTY": 1800,
+    "MIDCPNIFTY": 2800,
+    "SENSEX": 1000,
+    "BANKEX": 900,
+}
+
+_FREEZE_ALIASES = {
+    "NIFTY 50": "NIFTY",
+    "NIFTY BANK": "BANKNIFTY",
+    "NIFTY FIN SERVICE": "FINNIFTY",
+    "NIFTY MID SELECT": "MIDCPNIFTY",
+}
+
+
+def freeze_qty_for(underlying: Optional[str]) -> Optional[int]:
+    """Per-order freeze quantity for a known index underlying, else None."""
+    key = str(underlying or "").strip().upper()
+    key = _FREEZE_ALIASES.get(key, key)
+    return FREEZE_QTY.get(key)
+
+
+def _apply_freeze_cap(result: "SizingResult", *, lot_size: int, underlying: Optional[str],
+                      freeze_qty: Optional[int], per_lot_outlay: float) -> "SizingResult":
+    """Clamp ``result`` so ``qty`` never exceeds the exchange freeze quantity."""
+    limit = freeze_qty if freeze_qty is not None else freeze_qty_for(underlying)
+    if not limit or result.blocked or result.lots <= 0 or result.qty <= int(limit):
+        return result
+    capped = int(limit) // int(lot_size)
+    name = str(underlying or "contract")
+    if capped < 1:
+        reason = f"one lot ({lot_size}) exceeds {name} freeze qty {limit}"
+        log.warning("kite-engine sizing blocked: %s", reason)
+        return SizingResult(0, 0, result.risk_per_lot, 0.0, 0.0, reason, blocked=True)
+    reason = (f"{result.reason}; clamped {result.lots}→{capped} lots so qty "
+              f"{capped * lot_size} ≤ {name} freeze qty {limit}")
+    log.info("kite-engine sizing freeze clamp: %s", reason)
+    return SizingResult(
+        capped, capped * lot_size, result.risk_per_lot, result.risk_per_lot * capped,
+        per_lot_outlay * capped, reason)
 
 
 @dataclass
@@ -42,6 +94,8 @@ def size_position(
     risk_pct: float,
     max_lots: int,
     allow_min_lot_over_risk: bool = False,
+    underlying: Optional[str] = None,
+    freeze_qty: Optional[int] = None,
 ) -> SizingResult:
     """Decide lots for one option BUY.
 
@@ -58,6 +112,9 @@ def size_position(
 
     Invalid or unknown inputs and unaffordable minimum lots always block.
     The explicit minimum-lot risk override never overrides affordability.
+
+    The result never exceeds the exchange freeze quantity (``freeze_qty``, or the
+    known limit for ``underlying``): an order above it is rejected by the exchange.
     """
     values = (entry_premium, stop_premium, available_capital, risk_pct, max_lots, lot_size)
     if any(v is None or not isfinite(float(v)) or float(v) <= 0 for v in values):
@@ -114,7 +171,10 @@ def size_position(
         reason = (f"{lots} lot(s): risk ₹{est_risk:.0f} ≤ budget ₹{budget:.0f} "
                   f"({risk_pct:.1f}% of ₹{available_capital:.0f})")
 
-    return SizingResult(lots, qty, risk_per_lot, est_risk, entry * qty, reason)
+    return _apply_freeze_cap(
+        SizingResult(lots, qty, risk_per_lot, est_risk, entry * qty, reason),
+        lot_size=lot_size, underlying=underlying, freeze_qty=freeze_qty,
+        per_lot_outlay=entry * lot_size)
 
 
 def size_future_position(
@@ -126,6 +186,8 @@ def size_future_position(
     risk_pct: float,
     max_lots: int,
     allow_min_lot_over_risk: bool = False,
+    underlying: Optional[str] = None,
+    freeze_qty: Optional[int] = None,
 ) -> SizingResult:
     """Decide lots for one futures position (directional mode).
 
@@ -189,5 +251,8 @@ def size_future_position(
         reason = (f"{lots} lot(s): risk ₹{est_risk:.0f} ≤ budget ₹{budget:.0f} "
                   f"({risk_pct:.1f}% of ₹{available_capital:.0f})")
 
-    return SizingResult(lots, qty, risk_per_lot, est_risk, margin_per_lot * lots, reason)
+    return _apply_freeze_cap(
+        SizingResult(lots, qty, risk_per_lot, est_risk, margin_per_lot * lots, reason),
+        lot_size=lot_size, underlying=underlying, freeze_qty=freeze_qty,
+        per_lot_outlay=margin_per_lot)
 

@@ -1,8 +1,11 @@
 import { MobileBuyLabel } from './KiteActionButtons';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useTheme } from '../../store/useStore';
+import { useAppearance } from '../../appearance/store';
+import { EUROPE_CHART_COLOR_OVERRIDES } from '../../styles/europeTheme';
 import { k, Icons, tint } from '../../styles/kiteUI';
 import { useCandles } from '../../hooks/useCandles';
+import { candlesStaleAsOf } from '../../utils/candlesStale';
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
 import { useKitePositions } from '../../hooks/useKite';
 import { useKiteOptionChain } from '../../hooks/useKiteOptionChain';
@@ -11,6 +14,7 @@ import { EmaTrendChart } from '../charts/EmaTrendChart';
 import { heikinAshi, type Candle } from '../../utils/indicators';
 import { useKiteDrawings, Drawing } from '../../hooks/useKiteDrawings';
 import { TradingViewKiteChart } from '../charts/TradingViewKiteChart';
+import { ChartRenderBoundary } from './ChartRenderBoundary';
 import { hasNavigatorIndicator, navigatorUnderlyingForSymbol, overlayCaveats } from '../charts/navigatorOverlay';
 import { useNavigatorChart } from '../../hooks/useNavigator';
 import { OIView } from './OIView';
@@ -199,6 +203,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   });
   const [isHA, setIsHA] = useState(() => (signalData ? true : (globalChartStateCache?.isHA ?? false)));
   const appTheme = useTheme();
+  const isEurope = useAppearance(s => s.settings.preset === 'europe' && s.settings.base === 'light');
   const [isDark, setIsDark] = useState(appTheme !== 'light');
   useEffect(() => setIsDark(appTheme !== 'light'), [appTheme]);
 
@@ -272,6 +277,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   // chart builder: it would rebuild the new timeframe using stale bars, then
   // patch real bars into the old visible range and sometimes look blank.
   const chartRawCandles = candlesArePlaceholder ? EMPTY_CANDLES : rawCandles;
+  const staleAsOf = candlesArePlaceholder ? null : candlesStaleAsOf(rawCandles);
   const { data: kitePosData } = useKitePositions();
 
   // ── Switch loader ────────────────────────────────────────────────────────
@@ -331,7 +337,12 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   }, []);
 
   const theme = React.useMemo(() => {
-    if (!isDark) return { ...k, bg: '#ffffff', surface: '#f9f9f9', surfaceHover: '#f1f1f1', border: '#e0e0e0', text: '#131722', dim: '#787b86', blue: '#387ed1', red: '#f23645', green: '#089981', amber: '#d29922', orange: '#f0883e', cyan: '#008b8b', purple: '#8e44ad' };
+    if (!isDark) {
+      const classicLight = { ...k, bg: '#ffffff', surface: '#f9f9f9', surfaceHover: '#f1f1f1', border: '#e0e0e0', text: '#131722', dim: '#787b86', blue: '#387ed1', red: '#f23645', green: '#089981', amber: '#d29922', orange: '#f0883e', cyan: '#008b8b', purple: '#8e44ad' };
+      // Unlike DOM styles, TradingViewKiteChart also uses these in canvas APIs.
+      // Preserve financial red/green and indicator palettes in every theme.
+      return isEurope ? { ...classicLight, ...EUROPE_CHART_COLOR_OVERRIDES } : classicLight;
+    }
     return {
       ...k,
       bg: '#0d1117',
@@ -348,7 +359,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
       cyan: '#39c5cf',
       purple: '#bc8cff',
     };
-  }, [isDark]);
+  }, [isDark, isEurope]);
 
   // Simple position for current symbol (approx match)
   const symbolPos = React.useMemo(() => {
@@ -759,6 +770,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             then rebuild moments later once the GET resolved with a real zoom -
             visible as "loads at one zoom, snaps to another" a beat later. */}
         {(signalData || zoomResolved) && (
+          <ChartRenderBoundary resetKey={instrumentKey} onError={() => setIsSwitching(false)}>
           <TradingViewKiteChart
             symbol={symbol}
             rawCandles={chartRawCandles}
@@ -787,6 +799,13 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             navigatorChart={navigatorChart.data ?? null}
             onChartReady={handleChartReady}
           />
+          </ChartRenderBoundary>
+        )}
+        {staleAsOf !== null && !showNoChartData && (
+          <div role="status" style={{ position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', zIndex: 14,
+            padding: '2px 8px', fontSize: 11, background: theme.bg, color: theme.red, border: `1px solid ${theme.red}`, borderRadius: 3 }}>
+            Stored data as of {new Date(staleAsOf * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST · Kite offline
+          </div>
         )}
         {showNoChartData && (
           <div
@@ -1042,7 +1061,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
               onClick={() => setExpiry(idx)}
               style={{
                 fontSize: 12.5, cursor: 'pointer', padding: '5px 11px', borderRadius: 16, whiteSpace: 'nowrap',
-                background: selIdx === idx ? '#e7f0fe' : 'transparent',
+                background: selIdx === idx ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent',
                 color: selIdx === idx ? k.blue : k.text,
                 fontWeight: selIdx === idx ? 500 : 400,
               }}
@@ -1064,8 +1083,8 @@ function OptionChainView({ symbol }: { symbol: string }) {
           </div>
           )}
           <div style={{ width: 1, height: 18, background: k.border, margin: '0 8px' }} />
-          <span onClick={() => setViewMode('oi')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 14px', borderRadius: 16, background: viewMode === 'oi' ? '#e7f0fe' : 'transparent', color: viewMode === 'oi' ? k.blue : k.text, fontWeight: viewMode === 'oi' ? 500 : 400 }}>OI</span>
-          <span onClick={() => setViewMode('greeks')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 12px', borderRadius: 16, background: viewMode === 'greeks' ? '#e7f0fe' : 'transparent', color: viewMode === 'greeks' ? k.blue : k.dim, fontWeight: viewMode === 'greeks' ? 500 : 400 }}>Greeks</span>
+          <span onClick={() => setViewMode('oi')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 14px', borderRadius: 16, background: viewMode === 'oi' ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent', color: viewMode === 'oi' ? k.blue : k.text, fontWeight: viewMode === 'oi' ? 500 : 400 }}>OI</span>
+          <span onClick={() => setViewMode('greeks')} style={{ fontSize: 12.5, cursor: 'pointer', padding: '5px 12px', borderRadius: 16, background: viewMode === 'greeks' ? 'var(--kite-europe-option-selected, #e7f0fe)' : 'transparent', color: viewMode === 'greeks' ? k.blue : k.dim, fontWeight: viewMode === 'greeks' ? 500 : 400 }}>Greeks</span>
         </div>
 
         {/* Right actions */}
@@ -1076,7 +1095,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
           <div style={{ width: 1, height: 18, background: k.border }} />
           <span style={{ ...linkStyle, color: k.dim }}><Icons.Basket /> Basket</span>
           <div style={{ width: 30, height: 16, borderRadius: 10, background: k.border, position: 'relative', cursor: 'pointer' }}>
-            <div style={{ position: 'absolute', top: 2, left: 2, width: 12, height: 12, borderRadius: '50%', background: 'var(--k-bg)', boxShadow: '0 1px 2px rgba(0,0,0,0.2)' }} />
+            <div style={{ position: 'absolute', top: 2, left: 2, width: 12, height: 12, borderRadius: '50%', background: 'var(--k-bg)', boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,0.2))' }} />
           </div>
         </div>
       </div>
@@ -1144,8 +1163,8 @@ function OptionChainView({ symbol }: { symbol: string }) {
               {viewMode === 'oi' ? (
                 <>
                   {/* ITM shading */}
-                  {itmCall && <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: '50%', background: 'rgba(0,0,0,0.032)', pointerEvents: 'none', zIndex: 0 }} />}
-                  {itmPut && <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', right: 0, background: 'rgba(0,0,0,0.032)', pointerEvents: 'none', zIndex: 0 }} />}
+                  {itmCall && <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: '50%', background: 'var(--kite-europe-option-muted-overlay, rgba(0,0,0,0.032))', pointerEvents: 'none', zIndex: 0 }} />}
+                  {itmPut && <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', right: 0, background: 'var(--kite-europe-option-muted-overlay, rgba(0,0,0,0.032))', pointerEvents: 'none', zIndex: 0 }} />}
                   {/* OI bars (center-anchored) */}
                   <div style={{ position: 'absolute', left: 0, right: 0, bottom: 6, height: 2, pointerEvents: 'none', zIndex: 1 }}>
                     <div style={{ position: 'absolute', right: '50%', width: `${callBar}%`, height: 2, background: 'rgba(223,81,76,0.7)' }} />
@@ -1162,18 +1181,18 @@ function OptionChainView({ symbol }: { symbol: string }) {
                     <Chg v={row.call.ltpChg} />
                     <Val>{row.call.ltp}</Val>
                     {isHover && (
-                      <div style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 4, alignItems: 'center', zIndex: 3, boxShadow: '0 1px 4px rgba(0,0,0,0.12)' }}>
+                      <div style={{ position: 'absolute', right: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 4, alignItems: 'center', zIndex: 3, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 4px rgba(0,0,0,0.12))' }}>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                       </div>
                     )}
                   </div>
                   {/* Strike */}
                   <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', borderLeft: `1px solid ${k.border}`, borderRight: `1px solid ${k.border}`, height: '100%', zIndex: 2 }}>
                     {row.isAtm ? (
-                      <span style={{ background: '#3c3c3c', color: 'var(--k-bg)', fontWeight: 600, fontSize: 12.5, padding: '4px 11px', borderRadius: 4 }}>{row.strike}</span>
+                      <span style={{ background: 'var(--kite-europe-option-strike-bg, #3c3c3c)', color: 'var(--k-bg)', fontWeight: 600, fontSize: 12.5, padding: '4px 11px', borderRadius: 4 }}>{row.strike}</span>
                     ) : (
                       <span style={{ fontWeight: 600, color: 'var(--k-ink-1)', fontSize: 12.5 }}>{row.strike}</span>
                     )}
@@ -1181,8 +1200,8 @@ function OptionChainView({ symbol }: { symbol: string }) {
                   {/* Put LTP: value + change */}
                   <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 14, paddingLeft: 14, position: 'relative', zIndex: 2 }}>
                     {isHover && (
-                      <div style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 4, alignItems: 'center', zIndex: 3, boxShadow: '0 1px 4px rgba(0,0,0,0.12)' }}>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                      <div style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 4, alignItems: 'center', zIndex: 3, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 4px rgba(0,0,0,0.12))' }}>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                         <button onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>
@@ -1212,7 +1231,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                       </div>
                     )}
                   </div>
@@ -1222,7 +1241,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
                   <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 10, paddingLeft: 16, fontWeight: 500, position: 'relative' }}>
                     {isHover && (
                       <div style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 4, alignItems: 'center' }}>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                         <button onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>
@@ -1263,7 +1282,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
             background: k.bg,
             border: `1px solid ${k.border}`,
             borderRadius: 4,
-            boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
+            boxShadow: 'var(--kite-europe-shadow-md, 0 4px 12px rgba(0,0,0,0.1))',
             padding: '8px 0',
             zIndex: 100,
             minWidth: 180,

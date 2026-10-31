@@ -3,6 +3,7 @@ import { useLayoutEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublishedReleaseWatcher } from './components/PublishedReleaseWatcher';
+import { BackendSkewNotice } from './components/BackendSkewNotice';
 import { useTheme } from './store/useStore';
 import { useViewportScale } from './hooks/useViewportScale';
 import { LoginGate } from './components/auth/LoginGate';
@@ -22,7 +23,7 @@ function ThemedApp() {
     document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
   }, [theme]);
 
-  return <LoginGate><WorkspaceRouter /></LoginGate>;
+  return <LoginGate><WorkspaceRouter /><BackendSkewNotice /></LoginGate>;
 }
 
 export function App() {

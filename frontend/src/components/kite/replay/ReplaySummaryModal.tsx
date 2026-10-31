@@ -578,7 +578,7 @@ function TradeLog({ trades }: { trades: readonly ReplayTrade[] }) {
           <tbody>
             {trades.map((t) => (
               <tr key={t.trade_id}>
-                <td className="rd-mono" style={{ color: 'var(--k-blue)' }}>{t.trade_id}</td>
+                <td className="rd-mono" style={{ color: 'var(--k-blue-fill)' }}>{t.trade_id}</td>
                 <td className="rd-num">{fmtTime(t.entry_time_iso)}</td>
                 <td style={{ color: strategyTone(t.strategy) }}>
                   <span style={{ color: 'var(--k-text)' }}>{strategyLabel(t.strategy)}</span>

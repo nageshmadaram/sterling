@@ -140,10 +140,10 @@ export function useBoardView(
 ): BoardView {
   const defaults = defaultHidden ?? DEFAULT_HIDDEN_COLUMNS;
   const [query, setQuery] = useSavedSelection<string>(storageKey ? `${storageKey}.query` : undefined, '');
-  const [showEnded, setShowEnded] = useSavedSelection<boolean>(storageKey ? `${storageKey}.ended` : undefined, endedByDefault);
-  const [todayOnly, setTodayOnly] = useSavedSelection<boolean>(storageKey ? `${storageKey}.today` : undefined, todayByDefault);
-  const [bestOnly, setBestOnly] = useSavedSelection<boolean>(storageKey ? `${storageKey}.best` : undefined, false);
-  const [modesRaw, setModesRaw] = useSavedSelection<string>(storageKey ? `${storageKey}.modes` : undefined, '');
+  const [showEnded, setShowEnded] = useSavedSelection<boolean>(storageKey ? `${storageKey}.ended` : undefined, endedByDefault, undefined, 'local');
+  const [todayOnly, setTodayOnly] = useSavedSelection<boolean>(storageKey ? `${storageKey}.today` : undefined, todayByDefault, undefined, 'local');
+  const [bestOnly, setBestOnly] = useSavedSelection<boolean>(storageKey ? `${storageKey}.best` : undefined, false, undefined, 'local');
+  const [modesRaw, setModesRaw] = useSavedSelection<string>(storageKey ? `${storageKey}.modes` : undefined, '', undefined, 'local');
   const modes = useMemo(() => (modesRaw ? modesRaw.split(',') : []) as TradeMode[], [modesRaw]);
   const setModes = useCallback((next: TradeMode[]) => setModesRaw(next.join(',')), [setModesRaw]);
   const [hidden, setHidden] = useState<Set<ColumnId>>(() => loadHidden(storageKey, defaults));

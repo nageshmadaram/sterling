@@ -78,7 +78,7 @@ export function GttOptionsModal({ gtt, onClose }: { gtt: GttRow; onClose: () => 
         </div>
         <div style={{ display: 'flex', gap: 10, padding: '14px 18px', borderTop: `1px solid ${k.border}` }}>
           <button onClick={remove} disabled={busy} style={{ background: 'var(--k-bg)', color: k.red, border: `1px solid ${k.red}`, borderRadius: 3, padding: '9px 16px', fontSize: 13, cursor: busy ? 'not-allowed' : 'pointer' }}>Delete</button>
-          <button onClick={save} disabled={busy} style={{ flex: 1, background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, padding: '9px', fontSize: 13, fontWeight: 600, cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.6 : 1 }}>
+          <button onClick={save} disabled={busy} style={{ flex: 1, background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, padding: '9px', fontSize: 13, fontWeight: 600, cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.6 : 1 }}>
             {modify.isPending ? '…' : 'Save changes'}
           </button>
         </div>

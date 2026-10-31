@@ -117,3 +117,16 @@ def test_ws_query_token_is_not_an_authentication_channel(monkeypatch):
         ws.send_json({"action": "subscribe", "channel": "kite_orders:alice_uid"})
         blocked = ws.receive_json()
         assert blocked["error"] == "authentication_required"
+
+
+def test_ws_notification_channel_is_user_scoped():
+    client = TestClient(app)
+    token = tokens.mint_access("alice_uid", "stream_alice", "trader", 1)
+    with client.websocket_connect(
+        "/api/v1/stream/ws", headers={"Authorization": f"Bearer {token}"},
+    ) as ws:
+        ws.send_json({"action": "subscribe", "channel": "notifications:alice_uid"})
+        ws.send_json({"action": "subscribe", "channel": "notifications:default"})
+        resp = ws.receive_json()
+        assert resp.get("error") == "unauthorized_channel"
+        assert resp.get("channel") == "notifications:default"

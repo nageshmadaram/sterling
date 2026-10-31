@@ -163,7 +163,10 @@ def gateway(tmp_path, callback_port):
  import os
  shell=tmp_path/'shell.json'
  shell.write_text(json.dumps({'html':'<html>Telegram Mini App</html>','headers':{'content-type':'text/html'}}))
- process=subprocess.Popen(['node',str(ROOT/'scripts/serve_frontend.mjs')],env={**os.environ,'STERLING_TMA_SHELL_CACHE':str(shell),'STERLING_WEB_PORT':str(port),'STERLING_CALLBACK_PORT':str(callback_port),
+ # Hermetic static root: the gateway fails closed (503) without a release, so
+ # never depend on whatever frontend/dist the developer happens to have built.
+ dist=tmp_path/'dist';dist.mkdir();(dist/'index.html').write_text('<html>Sterling</html>')
+ process=subprocess.Popen(['node',str(ROOT/'scripts/serve_frontend.mjs')],env={**os.environ,'STERLING_TMA_SHELL_CACHE':str(shell),'STERLING_STATIC_ROOT':str(dist),'STERLING_WEB_PORT':str(port),'STERLING_CALLBACK_PORT':str(callback_port),
      'STERLING_STACK_STATUS_FILE':str(tmp_path/'status.json'),
      'STERLING_API_TARGET':f'http://127.0.0.1:{backend.server_port}'},stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
  origin=f'http://127.0.0.1:{port}'
@@ -220,6 +223,9 @@ def test_existing_hidden_file_and_nested_symlink_cannot_escape_public_assets(tmp
  (public/'assets').mkdir(parents=True)
  (public/'index.html').write_text('<html>PUBLIC STERLING</html>')
  (public/'assets/app.js').write_text('PUBLIC SCRIPT')
+ sha='a'*40
+ (public/'sterling-build.json').write_text(json.dumps({'sha':sha}))
+ (public/'sterling-changelog.json').write_text(json.dumps({'buildSha':sha,'entries':[]}))
  (public/'.env').write_text('SHOULD NEVER BE SERVED')
  outside=tmp_path/'private-key.txt'
  outside.write_text('OUTSIDE RELEASE')
@@ -247,6 +253,12 @@ def test_existing_hidden_file_and_nested_symlink_cannot_escape_public_assets(tmp
    assert denied.value.code==404,path
   with urllib.request.urlopen(origin+'/assets/app.js',timeout=2) as response:
    assert response.read().decode()=='PUBLIC SCRIPT'
+   assert response.headers['Cache-Control']=='public, max-age=3600'
+  for filename in ['sterling-build.json','sterling-changelog.json']:
+   with urllib.request.urlopen(origin+'/'+filename,timeout=2) as response:
+    assert response.headers['Cache-Control']=='no-store'
+    assert response.headers['Content-Type']=='application/json'
+    assert json.load(response)
   with urllib.request.urlopen(origin+'/signals',timeout=2) as response:
    assert 'PUBLIC STERLING' in response.read().decode()
   assert process.poll() is None
@@ -353,9 +365,10 @@ def test_cloudflare_only_launcher_preserves_dev_and_backend(monkeypatch,tmp_path
  monkeypatch.setattr(stack.subprocess,'Popen',spawn)
  monkeypatch.setattr(instance,'stop_child',lambda *_:None)
  instance.start_dev()
- assert created[0][0]==['npm','run','dev','--','--host','127.0.0.1',
-                          '--port','5174','--strictPort']
- assert created[0][1]['env']['API_TARGET']=='http://127.0.0.1:8000'
+ assert created[0][0]==['node',str(stack.ROOT/'scripts/serve_release_alias.mjs')]
+ assert created[0][1]['env']['STERLING_RELEASE_ALIAS_PORT']=='5174'
+ assert created[0][1]['env']['STERLING_WEB_PORT']=='5180'
+ assert instance.status['dev_mode']=='published_alias'
  assert instance.status['local_url']=='http://127.0.0.1:5180'
  assert instance.status['dev_url']=='http://127.0.0.1:5174'
  assert instance.children.keys()=={'dev'}
@@ -471,7 +484,7 @@ def test_up_is_idempotent_with_healthy_current_manager(monkeypatch,tmp_path,caps
  monkeypatch.setenv('STERLING_PUBLISH_REF','origin/main')
  monkeypatch.setenv('STERLING_PUBLISH_FETCH','1')
  monkeypatch.setattr(stack,'STATE',tmp_path)
- existing={'manager_pid':80808,'manager_protocol':4,'mode':'quick',
+ existing={'manager_pid':80808,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias',
   'dev_url':'http://127.0.0.1:5174','web_port':5180,'phase':'ready',
   'local_url':'http://127.0.0.1:5180',
   'release_ref':'origin/main','release_auto_fetch':True,
@@ -526,7 +539,7 @@ def test_up_preserves_bound_backend_during_reconnect(monkeypatch,tmp_path):
  monkeypatch.setenv('STERLING_PUBLISH_REF','origin/main')
  monkeypatch.setenv('STERLING_PUBLISH_FETCH','1')
  monkeypatch.setattr(stack,'STATE',tmp_path)
- old={'manager_pid':909,'manager_protocol':4,'mode':'quick','phase':'reconnecting',
+ old={'manager_pid':909,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias','phase':'reconnecting',
       'web_port':5180,'dev_url':'http://127.0.0.1:5174',
       'release_ref':'origin/main','release_auto_fetch':True}
  monkeypatch.setattr(stack,'read_state',lambda:old)
@@ -653,7 +666,7 @@ def test_up_reuses_manager_while_initializing_no_duplicate_start(monkeypatch,tmp
  monkeypatch.setenv('STERLING_UP_WAIT_SECONDS','0')
  monkeypatch.setattr(stack,'STATE',tmp_path)
  monkeypatch.setattr(stack,'read_state',lambda:{
-  'manager_pid':80808,'manager_protocol':4,'mode':'quick',
+  'manager_pid':80808,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias',
   'dev_url':'http://127.0.0.1:5174','web_port':5180,
   'phase':'starting','local_url':'http://127.0.0.1:5180',
    'release_ref':'origin/main','release_auto_fetch':True})
@@ -709,6 +722,9 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
   monkeypatch.setattr(stack.os,'link',unsupported_link)
  current=['a'*40]
  monkeypatch.setattr(publisher,'resolve_commit',lambda:current[0])
+ # b5a55f2fc: promotion checks backend/UI skew. Report a backend already at
+ # the candidate commit (skew 'ok') and never probe a live local backend.
+ monkeypatch.setattr(stack,'backend_runtime_sha',lambda:current[0])
  def committed_extract(sha):
   publisher.frontend.mkdir(parents=True,exist_ok=True)
   (publisher.frontend/'package-lock.json').write_text('{"lockfileVersion":3}')
@@ -719,6 +735,9 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
  monkeypatch.setattr(publisher,'_dependencies',lambda:None)
  fail=[False]
  def simulated_build(command,**kwargs):
+  # The publisher verifies the target descends from the prior published release.
+  if command[:4]==['git','-C',str(stack.ROOT),'merge-base']:
+   return SimpleNamespace(returncode=0)
   assert command==['npm','run','build']
   assert kwargs['env']['STERLING_BUILD_SHA']==current[0]
   assert not (publisher.frontend/'dist/leftover.js').exists()
@@ -728,6 +747,9 @@ def test_committed_publish_is_atomic_and_failed_build_keeps_last_success(tmp_pat
   (publisher.frontend/'dist/index.html').write_text(f'BUILD {current[0]}')
   (publisher.frontend/'dist/assets').mkdir(exist_ok=True)
   (publisher.frontend/'dist/assets'/f'{current[0]}.js').write_text(f'ASSET {current[0]}')
+  # ecb95f8c0: promotion requires SHA-bound build and changelog metadata.
+  (publisher.frontend/'dist/sterling-build.json').write_text(json.dumps({'sha':current[0]}))
+  (publisher.frontend/'dist/sterling-changelog.json').write_text(json.dumps({'buildSha':current[0]}))
   return SimpleNamespace(returncode=0)
  monkeypatch.setattr(stack.subprocess,'run',simulated_build)
  sha,changed=publisher.publish()
@@ -871,7 +893,10 @@ def test_release_update_worker_fails_closed_and_retains_prior_release(monkeypatc
   raise subprocess.CalledProcessError(2,['npm','run','build'])
  monkeypatch.setattr(manager.publisher,'publish',fail_compile)
  manager.refresh_committed_release(False)
- assert manager.release_results.get_nowait()==('failed','CalledProcessError',False)
+ # d95039356 reports a token-free, actionable reason instead of a class name.
+ assert manager.release_results.get_nowait()==('failed','FRONTEND_BUILD_FAILED_CHECK_RELEASE_BUILD_LOG',False)
+ assert manager.backend_owned is False
+ assert manager.children=={}
 
 
 def test_public_source_defaults_to_local_main_and_rejects_invalid_ref(monkeypatch,tmp_path):
@@ -993,12 +1018,17 @@ def test_up_dashboard_is_prominent_and_prints_only_verified_urls(monkeypatch,cap
  assert 'http://127.0.0.1:5174' in out
  assert 'main · aaaaaaaaaaaa' in out
  assert '\x1b[' not in out
- assert 'uncommitted edits' in out
+ # Non-HMR development address serves the same immutable release by default.
+ assert 'same immutable release on 5174, 5180 and Cloudflare' in out
+ state['dev_mode']='hot_reload'
+ stack.print_up_dashboard(state,reused=True,gateway_ready=True)
+ assert 'uncommitted edits' in capsys.readouterr().out
 
 
 def test_up_dashboard_contains_ansi_colors_only_for_terminal(monkeypatch,capsys):
  monkeypatch.setattr(stack,'_terminal_color_enabled',lambda:True)
- state={'phase':'ready','public_ready':{'cloudflare':True,'ngrok':True},
+ # 63d29c012: magenta marks only the opt-in hot-reload dev worktree.
+ state={'phase':'ready','dev_mode':'hot_reload','public_ready':{'cloudflare':True,'ngrok':True},
         'urls':{'cloudflare':'https://cf.example.test',
                 'ngrok':'https://ngrok.example.test'}}
  stack.print_up_dashboard(state,reused=True,gateway_ready=True)
@@ -1360,7 +1390,7 @@ def test_up_reuses_healthy_supervisor_with_matching_enrolled_publisher(monkeypat
    'STERLING_PUBLISH_REF=origin/main\nSTERLING_PUBLISH_FETCH=1\n')
  monkeypatch.setattr(stack,'ROOT',root)
  monkeypatch.setattr(stack,'STATE',tmp_path/'stack-state')
- current={'manager_pid':92929,'manager_protocol':4,'mode':'quick',
+ current={'manager_pid':92929,'manager_protocol':5,'mode':'quick','dev_mode':'published_alias',
           'phase':'ready','web_port':5180,'dev_url':'http://127.0.0.1:5174',
           'release_ref':'origin/main','release_auto_fetch':True,
           'public_ready':{'cloudflare':True},
@@ -1607,7 +1637,7 @@ def test_remote_main_fetch_refuses_low_disk_and_retains_release(monkeypatch,tmp_
  monkeypatch.setattr(stack.subprocess,'run',forbid)
  monkeypatch.setattr(manager.publisher,'publish',forbid)
  manager.refresh_committed_release(True)
- assert manager.release_results.get_nowait()==('failed','ReleaseStorageBlocked',False)
+ assert manager.release_results.get_nowait()==('failed','DISK_RESERVE_BELOW_2_GIB',False)
  assert manager.backend_owned is False
  assert manager.children=={}
 
@@ -1687,3 +1717,60 @@ def test_publisher_current_rejects_untrusted_or_incomplete_symlink_target(tmp_pa
  assert publisher.current()==''
  (incomplete/'index.html').write_text('MANAGED')
  assert publisher.current()=='b'*40
+
+
+def test_explicit_dev_hot_reload_isolated_worktree(monkeypatch,tmp_path):
+ from types import SimpleNamespace
+ monkeypatch.setattr(stack,'STATE',tmp_path)
+ instance=stack.Stack(SimpleNamespace(provider='local',hostname='',port=5180,
+                         dev=True,dev_port=5174,dev_hmr=True))
+ class Probe:
+  def __enter__(self):return self
+  def __exit__(self,*args):return False
+  def connect_ex(self,address):return 1
+ monkeypatch.setattr(stack.socket,'socket',lambda:Probe())
+ spawned=[]
+ class Process:
+  pid=321
+  def poll(self):return None
+ monkeypatch.setattr(stack.subprocess,'Popen',lambda command,**kw:(spawned.append(command),Process())[1])
+ monkeypatch.setattr(instance,'stop_child',lambda *_:None)
+ instance.start_dev()
+ assert spawned[0]==['npm','run','dev','--','--host','127.0.0.1',
+                     '--port','5174','--strictPort']
+ assert instance.status['dev_mode']=='hot_reload'
+
+
+def test_url_consistency_requires_actual_matching_release_sha(monkeypatch):
+ monkeypatch.setattr(stack,'_managed_web_owns_port',lambda state:True)
+ monkeypatch.setattr(stack,'_backend_listener_present',lambda:True)
+ monkeypatch.setattr(stack,'_backend_http_ready',lambda:True)
+ versions={'http://127.0.0.1:5180':'a'*40,
+           'http://127.0.0.1:5174':'a'*40,
+           'https://tunnel.example.test':'a'*40}
+ monkeypatch.setattr(stack,'_served_frontend_revision',
+                     lambda origin,**kwargs:versions.get(origin,''))
+ state={'phase':'ready','mode':'quick','dev_mode':'published_alias',
+        'local_url':'http://127.0.0.1:5180',
+        'dev_url':'http://127.0.0.1:5174',
+        'public_ready':{'cloudflare':True},
+        'urls':{'cloudflare':'https://tunnel.example.test'}}
+ assert stack.live_presentation_status(state,True)['url_consistency']=='consistent'
+ versions['http://127.0.0.1:5174']='b'*40
+ out=stack.live_presentation_status(state,True)
+ assert out['url_consistency']=='mismatch' and out['urls_consistent'] is False
+ versions['http://127.0.0.1:5174']='a'*40
+ versions['https://tunnel.example.test']=''
+ assert stack.live_presentation_status(state,True)['url_consistency']=='unverified'
+ state['dev_mode']='hot_reload'
+ assert stack.live_presentation_status(state,True)['url_consistency']=='isolated_hot_reload'
+
+
+def test_unrecognized_health_response_does_not_claim_release(monkeypatch):
+ def fake_fetch(url,timeout):
+  if '5174' in url:
+   return 200,'<html>Vite local checkout</html>'
+  return 200,'{"service":"sterling-web","ready":true,"release_commit":"'+('a'*40)+'"}'
+ monkeypatch.setattr(stack,'fetch',fake_fetch)
+ assert stack._served_frontend_revision('http://127.0.0.1:5174')==''
+ assert stack._served_frontend_revision('http://127.0.0.1:5180')=='a'*40

@@ -150,7 +150,7 @@ export function CustomizeLayoutModal({
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: 'none',
-                      background: isPaneVisible('watchlist') ? 'var(--k-brand)' : 'var(--k-border-strong-3)',
+                      background: isPaneVisible('watchlist') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
                       color: isPaneVisible('watchlist') ? 'var(--k-on-accent)' : 'var(--k-dim)',
                       cursor: 'pointer',
                     }}
@@ -178,7 +178,7 @@ export function CustomizeLayoutModal({
                     padding: '4px 12px',
                     borderRadius: 6,
                     border: 'none',
-                    background: isPaneVisible('dashboard') ? 'var(--k-brand)' : 'var(--k-border-strong-3)',
+                    background: isPaneVisible('dashboard') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
                     color: isPaneVisible('dashboard') ? 'var(--k-on-accent)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
@@ -213,7 +213,7 @@ export function CustomizeLayoutModal({
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: 'none',
-                      background: isPaneVisible('signals') ? 'var(--k-brand)' : 'var(--k-border-strong-3)',
+                      background: isPaneVisible('signals') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
                       color: isPaneVisible('signals') ? 'var(--k-on-accent)' : 'var(--k-dim)',
                       cursor: 'pointer',
                     }}
@@ -241,7 +241,7 @@ export function CustomizeLayoutModal({
                     padding: '4px 12px',
                     borderRadius: 6,
                     border: 'none',
-                    background: isPaneVisible('terminal') ? 'var(--k-brand)' : 'var(--k-border-strong-3)',
+                    background: isPaneVisible('terminal') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
                     color: isPaneVisible('terminal') ? 'var(--k-on-accent)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
@@ -273,7 +273,7 @@ export function CustomizeLayoutModal({
                     padding: '4px 10px',
                     borderRadius: 5,
                     border: 'none',
-                    background: activityRailVisible ? 'var(--k-brand)' : 'var(--k-border-strong-3)',
+                    background: activityRailVisible ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
                     color: activityRailVisible ? 'var(--k-on-accent)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
@@ -297,7 +297,7 @@ export function CustomizeLayoutModal({
                     padding: '4px 10px',
                     borderRadius: 5,
                     border: 'none',
-                    background: commandBarVisible ? 'var(--k-brand)' : 'var(--k-border-strong-3)',
+                    background: commandBarVisible ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
                     color: commandBarVisible ? 'var(--k-on-accent)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
@@ -377,7 +377,7 @@ export function CustomizeLayoutModal({
               padding: '6px 16px',
               borderRadius: 6,
               border: 'none',
-              background: 'var(--k-brand)',
+              background: 'var(--k-brand-fill)',
               color: 'var(--k-on-accent)',
               fontSize: 11.5,
               fontWeight: 700,

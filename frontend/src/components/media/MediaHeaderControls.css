@@ -16,6 +16,62 @@
 .sterling-media-quick-actions[data-media-theme=spotify]{--media-search-bg:#181818;--media-search-bar:#282828;--media-search-text:#f7f7f7;--media-search-muted:#b3b3b3;--media-search-focus:#1ed760;--media-search-hover:#262626;}
 .sterling-media-quick-actions[data-media-theme=youtube]{--media-search-bg:#101010;--media-search-bar:#272727;--media-search-text:#f1f1f1;--media-search-muted:#aaa;--media-search-focus:#ff4242;--media-search-hover:#303030;}
 .sterling-media-quick-actions[data-media-theme=netflix]{--media-search-bg:#111;--media-search-bar:#272323;--media-search-text:#fff;--media-search-muted:#bbb;--media-search-focus:#e50914;--media-search-hover:#332428;}
+
+/* The product appearance (html[data-theme]) is independent of the
+   Spotify/YouTube/Netflix player skin. Those skins previously forced charcoal
+   search surfaces even in Sterling light mode. This also styles the mobile
+   body portal, which carries the same data-media-theme attribute. */
+:root[data-theme="light"] .sterling-media-quick-actions[data-media-theme]{
+  --media-search-bg:var(--k-bg);
+  --media-search-bar:var(--k-surface-4);
+  --media-search-text:var(--k-ink-1);
+  --media-search-muted:var(--k-ink-slate-3);
+  --media-search-hover:var(--k-surface-hover);
+  --media-search-border:var(--k-border-strong);
+  --media-search-action:var(--k-surface-2);
+  color-scheme:light;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-media-expanded-search{
+  border-color:var(--media-search-border)!important;
+  box-shadow:0 8px 24px #1720331a!important;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-media-expanded-search input{
+  background:transparent!important;color:var(--media-search-text)!important;
+  caret-color:var(--media-search-text)!important;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-media-expanded-search>svg{
+  color:var(--media-search-muted)!important;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-media-expanded-search button:not([type=submit]){
+  background:var(--media-search-action)!important;
+  color:var(--media-search-text)!important;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-media-expanded-search button[type=submit]{
+  background:var(--media-search-text)!important;color:var(--media-search-bg)!important;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-media-suggestions{
+  border-color:var(--media-search-border)!important;
+  box-shadow:0 12px 28px #1720331a!important;
+}
+:root[data-theme="light"] .sterling-mobile-search-overlay .sterling-media-suggestions{
+  box-shadow:none!important;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-suggestion-art{
+  background:var(--media-search-hover)!important;color:var(--media-search-text)!important;
+}
+:root[data-theme="light"] .sterling-media-quick-actions .sterling-media-suggestions .sterling-media-suggestions-retry{
+  color:var(--media-search-text)!important;border-color:var(--media-search-border)!important;
+}
+:root[data-theme="light"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-icon-button{
+  color:var(--k-text)!important;
+}
+:root[data-theme="light"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-icon-button:is(:hover,[aria-expanded=true]){
+  background:var(--k-surface-hover)!important;
+}
+:root[data-theme="light"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-icon-button:focus-visible{
+  outline-color:var(--k-brand)!important;
+}
+
 .sterling-media-quick-actions .sterling-media-expanded-search{background:var(--media-search-bar)!important;color:var(--media-search-text)!important;border-color:#ffffff23!important;}
 .sterling-media-quick-actions .sterling-media-expanded-search input{color:var(--media-search-text)!important;}
 .sterling-media-quick-actions .sterling-media-expanded-search input::placeholder{color:var(--media-search-muted)!important;}

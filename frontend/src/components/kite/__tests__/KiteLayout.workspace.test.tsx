@@ -82,6 +82,7 @@ describe('KiteLayout advanced workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Minimize Watchlist' }));
 
     expect(screen.queryByLabelText('Watchlist pane')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Minimized panes and Kite status')).toHaveStyle({ overflowX: 'auto' });
     const restore = screen.getByTitle('Restore Watchlist');
     expect(restore).toBeInTheDocument();
     fireEvent.click(restore);
@@ -186,6 +187,16 @@ describe('KiteLayout advanced workspace', () => {
     expect(within(screen.getByLabelText('Watchlist pane')).getByTitle('Layout locked')).toBeInTheDocument();
   });
 
+  it('offers direct visibility controls for each dock in the footer Layout menu', () => {
+    renderLayout(props);
+    fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+    const menu = screen.getByRole('dialog', { name: 'Workspace layout menu' });
+    fireEvent.click(within(menu).getByRole('button', { name: 'Minimize Signals dock' }));
+    expect(screen.getByTitle('Restore Signals')).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('button', { name: 'Restore Signals dock' }));
+    expect(screen.getByLabelText('Signals pane')).toBeInTheDocument();
+  });
+
   it('places Layout immediately before the live engine status group', () => {
     renderLayout(props);
 
@@ -213,6 +224,61 @@ describe('KiteLayout advanced workspace', () => {
 
 });
 
+describe('Compact screenshot-style terminal console', () => {
+  it('renders dense timestamp, source and event type columns', () => {
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 1793357001674, kind: 'scan_start', message: 'Scanning new contracts' },
+      { ts_ms: 1793357002674, kind: 'order_blocked', message: 'Risk control rejected entry' },
+    ] };
+    render(<EngineTerminal />);
+    const log = screen.getByRole('log', { name: 'Sterling terminal events' });
+    expect(within(log).getByText('Scanning new contracts')).toBeInTheDocument();
+    expect(within(log).getByText('Risk control rejected entry')).toBeInTheDocument();
+    // #345 folded the category column into the source/type tags.
+    expect(within(log).getByText('Log')).toBeInTheDocument();
+    expect(within(log).getByText('Warn')).toBeInTheDocument();
+    expect(within(log).getAllByText('System')).toHaveLength(2);
+    expect(within(log).getAllByTitle('Event time (IST)')).toHaveLength(2);
+  });
+
+  it('filters warning and error rows without affecting server history', () => {
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 101, kind: 'info', message: 'Informational event' },
+      { ts_ms: 102, kind: 'order_blocked', message: 'Warning event' },
+      { ts_ms: 103, kind: 'order_failed', message: 'Error event' },
+    ] };
+    render(<EngineTerminal />);
+    const severity = screen.getByLabelText('Log severity');
+    fireEvent.change(severity, { target: { value: 'WARN' } });
+    expect(screen.getByText('Warning event')).toBeInTheDocument();
+    expect(screen.queryByText('Informational event')).not.toBeInTheDocument();
+    expect(screen.queryByText('Error event')).not.toBeInTheDocument();
+    fireEvent.change(severity, { target: { value: 'ERROR' } });
+    expect(screen.getByText('Error event')).toBeInTheDocument();
+    expect(screen.queryByText('Warning event')).not.toBeInTheDocument();
+    fireEvent.change(severity, { target: { value: 'all' } });
+    expect(screen.getByText('Informational event')).toBeInTheDocument();
+    expect(screen.getByText('Warning event')).toBeInTheDocument();
+  });
+
+  it('Clear hides historical rows locally while newer events still appear', () => {
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 300, kind: 'info', message: 'Old event' },
+    ] };
+    const view = render(<EngineTerminal />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear terminal display' }));
+    expect(screen.queryByText('Old event')).not.toBeInTheDocument();
+    mockTerminalActivity = { scanning: false, events: [
+      { ts_ms: 300, kind: 'info', message: 'Old event' },
+      { ts_ms: 301, kind: 'info', message: 'Fresh event' },
+    ] };
+    view.rerender(<EngineTerminal />);
+    expect(screen.getByText('Fresh event')).toBeInTheDocument();
+    expect(screen.queryByText('Old event')).not.toBeInTheDocument();
+  });
+
+});
+
 describe('EngineTerminal workspace synchronization', () => {
   it('mounts only the latest 120 log lines, with a recoverable full history', () => {
     mockTerminalActivity = {
@@ -226,90 +292,50 @@ describe('EngineTerminal workspace synchronization', () => {
     render(<EngineTerminal />);
     expect(screen.getByText('perf-entry-299')).toBeInTheDocument();
     expect(screen.queryByText('perf-entry-0')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Show older logs/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show older terminal entries' }));
     expect(screen.getByText('perf-entry-100')).toBeInTheDocument();
     expect(screen.queryByText('perf-entry-0')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Show older logs/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show older terminal entries' }));
     expect(screen.getByText('perf-entry-0')).toBeInTheDocument();
   });
 
-  it('offers separate log shortcuts and preserves engine-only view', () => {
+  it('switches log sources and returns to the engine-only view', () => {
     recordDiagnostic('INFO', 'Log shortcut fixture');
     render(<EngineTerminal />);
-    fireEvent.click(screen.getByRole('button', { name: 'Terminal log views' }));
-    expect(screen.getByRole('button', { name: 'Backend logs' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Frontend logs' }));
-    expect(screen.getByText('Frontend: Log shortcut fixture')).toBeInTheDocument();
-    expect(localStorage.getItem('sterling.selection.terminal.source')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Engine activity' }));
-    expect(screen.queryByText('Frontend: Log shortcut fixture')).not.toBeInTheDocument();
+    const source = screen.getByLabelText('Log source');
+    expect(within(source).getByRole('option', { name: 'Backend' })).toBeInTheDocument();
+    fireEvent.change(source, { target: { value: 'frontend' } });
+    expect(screen.getByText('Log shortcut fixture')).toBeInTheDocument();
+    fireEvent.change(source, { target: { value: 'engine' } });
+    expect(screen.queryByText('Log shortcut fixture')).not.toBeInTheDocument();
   });
   it('opens diagnostics separately and filters frontend severity', () => {
     recordDiagnostic('DEBUG','Diagnostic debug fixture');
     recordDiagnostic('ERROR','Diagnostic error fixture');
     render(<EngineTerminal />);
-    fireEvent.click(screen.getByRole('button',{name:'Toggle diagnostics'}));
-    expect(screen.getByText('Diagnostics')).toBeInTheDocument();
+    const capture = screen.getByRole('button',{name:'Toggle diagnostics capture'});
+    fireEvent.click(capture);
+    expect(capture).toHaveAttribute('aria-pressed','true');
     fireEvent.change(screen.getByLabelText('Log source'),{target:{value:'frontend'}});
     fireEvent.change(screen.getByLabelText('Log severity'),{target:{value:'ERROR'}});
-    expect(screen.getByText('Frontend: Diagnostic error fixture')).toBeInTheDocument();
-    expect(screen.queryByText('Frontend: Diagnostic debug fixture')).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'Toggle diagnostics'}));
-    expect(screen.queryByText('Diagnostics')).toBeNull();
+    expect(screen.getByText('Diagnostic error fixture')).toBeInTheDocument();
+    expect(screen.queryByText('Diagnostic debug fixture')).toBeNull();
+    fireEvent.click(capture);
+    expect(capture).toHaveAttribute('aria-pressed','false');
+    expect(screen.queryByText('Diagnostic error fixture')).toBeNull();
   });
-  it('renders source badges, millisecond timestamps, and event type filters', () => {
-    mockTerminalActivity = {
-      scanning: false,
-      events: [
-        { ts_ms: 1700000000123, kind: 'info', message: 'Scanning current market' },
-        { ts_ms: 1700000001124, kind: 'order_placed', message: 'Order event fixture' },
-        { ts_ms: 1700000002125, kind: 'error', message: 'Error event fixture' },
-        { ts_ms: 1700000003126, kind: 'order_failed', message: 'Rejected order fixture' },
-      ],
-    };
-    render(<EngineTerminal />);
-    const list = screen.getByRole('list', {name:'Terminal events'});
-    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
-    expect(list.querySelector('.etc-time')?.textContent).toMatch(/\.123$/);
-    expect(within(list).getAllByText('Engine')).toHaveLength(4);
-    const types = screen.getByRole('group', {name:'Event types'});
-    fireEvent.click(within(types).getByRole('button', {name:'Orders'}));
-    expect(screen.getByText('Order event fixture')).toBeInTheDocument();
-    expect(screen.getByText('Rejected order fixture')).toBeInTheDocument();
-    expect(screen.queryByText('Scanning current market')).toBeNull();
-    fireEvent.click(within(types).getByRole('button', {name:'Issues'}));
-    expect(screen.getByText('Error event fixture')).toBeInTheDocument();
-    expect(screen.getByText('Rejected order fixture')).toBeInTheDocument();
-    expect(screen.queryByText('Order event fixture')).toBeNull();
-    fireEvent.click(within(types).getByRole('button', {name:'All'}));
-    fireEvent.click(screen.getByRole('button', {name:'Dismiss all'}));
-    expect(screen.queryByText('Order event fixture')).toBeNull();
-  });
-
-  it('expands and collapses multiline event detail without mutating source events', () => {
-    mockTerminalActivity = {scanning: false,events:[
-      {ts_ms:1700000000123,kind:'info',message:'Startup event\nBuild step one\nBuild step two'},
-    ]};
-    render(<EngineTerminal />);
-    const detail = screen.getByText('2 additional lines').closest('details');
-    expect(detail).toHaveAttribute('open');
-    fireEvent.click(screen.getByRole('button',{name:'Collapse details'}));
-    expect(screen.getByText('2 additional lines').closest('details')).not.toHaveAttribute('open');
-    fireEvent.click(screen.getByRole('button',{name:'Expand details'}));
-    expect(screen.getByText('2 additional lines').closest('details')).toHaveAttribute('open');
-    expect(mockTerminalActivity.events[0].message).toBe('Startup event\nBuild step one\nBuild step two');
-  });
-
   it('re-reads normal mode after a minimized terminal is restored while unmounted', () => {
+    // The dock owns minimize (#345); the console must re-read the saved mode on mount.
+    localStorage.setItem(TERMINAL_MODE_KEY, 'minimized');
     const first = render(<EngineTerminal />);
-    fireEvent.click(screen.getByTitle('Minimize terminal'));
+    expect(screen.getByTitle('Expand terminal')).toBeInTheDocument();
     first.unmount();
 
     localStorage.setItem(TERMINAL_MODE_KEY, 'normal');
     render(<EngineTerminal />);
 
     expect(screen.getByText(/Waiting for background scan/)).toBeInTheDocument();
-    expect(screen.getByTitle('Minimize terminal')).toBeInTheDocument();
+    expect(screen.queryByTitle('Expand terminal')).toBeNull();
   });
 });
 

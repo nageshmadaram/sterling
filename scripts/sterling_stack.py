@@ -24,6 +24,27 @@ def error_code(error):
     """Retain actionable OS error numbers without logging credential-bearing text."""
     number = getattr(error, 'errno', None)
     return f'{type(error).__name__}(errno={number})' if isinstance(number, int) else type(error).__name__
+
+def release_failure_reason(error):
+    """Public, token-free explanation of an automatic UI publication blocker."""
+    # Never stringify a subprocess error: argv and URLs may contain secrets.
+    if isinstance(error, ReleaseStorageBlocked):
+        return 'DISK_RESERVE_BELOW_2_GIB'
+    if isinstance(error, BackendSkewBlocked):
+        return 'BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND'
+    if isinstance(error, subprocess.TimeoutExpired):
+        return 'PUBLISH_OPERATION_TIMEOUT'
+    if isinstance(error, subprocess.CalledProcessError):
+        command=error.cmd
+        args=command if isinstance(command,(list,tuple)) else []
+        if args[:3]==['npm','run','build']:
+            return 'FRONTEND_BUILD_FAILED_CHECK_RELEASE_BUILD_LOG'
+        if args[:2]==['npm','ci']:
+            return 'DEPENDENCY_INSTALL_FAILED_CHECK_RELEASE_BUILD_LOG'
+        if len(args)>=4 and args[0]=='git' and 'fetch' in args:
+            return 'MAIN_FETCH_FAILED'
+        return 'PUBLISH_SUBPROCESS_FAILED'
+    return error_code(error)
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -330,9 +351,12 @@ def print_up_dashboard(state, *, reused, gateway_ready=False):
                 line(name,discovered+' (unverified)','VERIFYING','yellow','◌')
             else:
                 line(name,'Tunnel URL not yet discovered','CONNECTING','yellow','◌')
-    # Vite is launched by the supervisor, but do not claim HTTP readiness from
-    # the existence of a remembered child PID alone.
-    line('DEV · HOT RELOAD',development,'LOCAL WORKTREE','magenta')
+    # The published gateway and the dev URL share one compiled frontend unless
+    # the operator explicitly opts in to an isolated local Vite worktree.
+    hot_reload=state.get('dev_mode')=='hot_reload'
+    line('DEV · HOT RELOAD' if hot_reload else 'DEV · UNIFIED',development,
+         'LOCAL WORKTREE' if hot_reload else 'PUBLISHED BUILD',
+         'magenta' if hot_reload else 'green')
     print()
     if mode=='local':
         print('  '+fmt('LOCAL   ','green')+
@@ -340,14 +364,20 @@ def print_up_dashboard(state, *, reused, gateway_ready=False):
     else:
         print('  '+fmt('PUBLIC  ','green')+
               'committed frontend · same release on local and Cloudflare')
-    print('  '+fmt('DEV     ','magenta')+
-          'uncommitted edits appear only on the development URL')
+    print('  '+fmt('DEV     ','magenta' if hot_reload else 'green')+
+          ('uncommitted edits appear only on the development URL' if hot_reload
+           else 'same immutable release on 5174, 5180 and Cloudflare'))
+    if state.get('dev_error'):
+        print('  '+fmt('! DEV URL unavailable: '+_clean_terminal_value(state['dev_error']),'yellow'))
     release=_clean_terminal_value(state.get('release_commit',''))
     if release:
         print('  '+fmt('RELEASE ','brand')+
               f'{_clean_terminal_value(state.get("release_ref","main"))} · {release[:12]}')
     if state.get('release_stale'):
         print('  '+fmt('! Previous committed release retained; latest build failed.','yellow'))
+    if state.get('backend_ui_skew')=='backend_older':
+        print('  '+fmt('! Backend is older than the published UI; update the checkout and '
+                       'restart sterling-backend.service.','magenta'))
     if not gateway_ready and reused:
         print('  '+fmt('! Local gateway ownership not verified; inspect ./sterling.sh status','yellow'))
     print('  '+fmt('DETAILS ','muted')+'./sterling.sh urls   ·   ./sterling.sh status')
@@ -445,6 +475,24 @@ def publisher_config_loaded(state):
             state.get('release_auto_fetch') is auto_fetch)
 
 
+def _served_frontend_revision(origin, *, timeout=1.5):
+    """Read the exact SHA served by this origin; never trust a saved manifest.
+
+    Local aliases and public tunnels all expose the same anonymous, read-only
+    gateway health route. A stale page, dev Vite or unreachable host returns ''.
+    """
+    try:
+        status,raw=fetch(origin.rstrip('/')+'/__sterling_web_health',timeout)
+        data=json.loads(raw) if status==200 else {}
+        sha=data.get('release_commit')
+        if (data.get('service')=='sterling-web' and data.get('ready') is True
+                and isinstance(sha,str) and re.fullmatch(r'[a-f0-9]{40,64}',sha)):
+            return sha
+    except (OSError,ValueError,TypeError,urllib.error.URLError):
+        pass
+    return ''
+
+
 def live_presentation_status(state, running):
     """Never report remembered public verification as live after manager exit.
 
@@ -474,6 +522,31 @@ def live_presentation_status(state, running):
         'mini_app_url':state.get('mini_app_url','') if live_verified.get('cloudflare') else '',
         'callback_url':state.get('callback_url','') if live_verified.get('cloudflare') else '',
     }
+    # Read actual response bytes, not just an old manager-state claim.
+    local_rev=(_served_frontend_revision(reported.get('local_url',''))
+               if gateway else '')
+    dev_rev=(_served_frontend_revision(reported.get('dev_url',''))
+             if gateway and reported.get('dev_url') else '')
+    cloud_rev=(_served_frontend_revision((reported.get('urls') or {}).get('cloudflare',''),
+                                         timeout=2.5)
+               if live_verified.get('cloudflare') else '')
+    reported['local_release_commit']=local_rev
+    reported['dev_release_commit']=dev_rev
+    reported['cloudflare_release_commit']=cloud_rev
+    if reported.get('dev_mode')=='hot_reload':
+        consistency='isolated_hot_reload'
+    elif not gateway:
+        consistency='gateway_unavailable'
+    elif not local_rev or not dev_rev:
+        consistency='unverified'
+    elif local_rev!=dev_rev or (cloud_rev and cloud_rev!=local_rev):
+        consistency='mismatch'
+    elif reported.get('mode')!='local' and not cloud_rev:
+        consistency='unverified'
+    else:
+        consistency='consistent'
+    reported['url_consistency']=consistency
+    reported['urls_consistent']=consistency=='consistent'
     if backend_ready and reported.get('backend_error')=='EXTERNAL_SUPERVISOR_RECOVERY_PENDING':
         reported.pop('backend_error')
     return reported
@@ -533,6 +606,45 @@ def cloudflared():
 
 class ReleaseStorageBlocked(RuntimeError):
     """A frontend build must not compete with the live broker for disk space."""
+
+
+class BackendSkewBlocked(RuntimeError):
+    """The running backend does not contain the UI commit about to be promoted."""
+
+
+def backend_runtime_sha():
+    """Commit the local backend loaded at startup, or '' if it cannot say."""
+    try:
+        status,raw=fetch('http://127.0.0.1:8000/api/v1/health/live',2)
+        sha=json.loads(raw).get('backend_sha') if status==200 else ''
+    except (OSError,ValueError,AttributeError,urllib.error.URLError):
+        return ''
+    return sha if isinstance(sha,str) and re.fullmatch(r'[a-f0-9]{40,64}',sha) else ''
+
+
+def backend_ui_skew(ui_sha, backend_sha):
+    """'ok' if the backend contains the UI commit, 'backend_older' if not.
+
+    The backend runs from the local working tree while the UI follows
+    origin/main. A UI ahead of the backend sends request shapes the backend
+    rejects (2026-10-31: every preference PATCH returned 422). Anything we
+    cannot prove either way is 'unknown'.
+    """
+    if not (ui_sha and backend_sha):return 'unknown'
+    if ui_sha==backend_sha:return 'ok'
+    try:
+        rc=subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',ui_sha,backend_sha],
+                          timeout=12,check=False,
+                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode
+    except (OSError,subprocess.SubprocessError):
+        return 'unknown'
+    return {0:'ok',1:'backend_older'}.get(rc,'unknown')
+
+
+def backend_skew_allowed():
+    """Operator override: promote a UI newer than the backend, warning only."""
+    value=os.environ.get('STERLING_PUBLISH_ALLOW_BACKEND_SKEW','')
+    return value.strip().lower() in {'1','true','on','yes'}
 
 
 # Keep a reserve for the broker, logs, databases and protective-order state.
@@ -674,6 +786,28 @@ class CommittedFrontend:
                            timeout=600,check=True)
         self.lock_stamp.write_text(digest)
 
+    @staticmethod
+    def validate_built_release(built, sha):
+        """Reject partial/mismatched assets before swapping public symlinks.
+
+        Both metadata files are emitted by Vite from STERLING_BUILD_SHA. One
+        bad archive/build must never cause all users to see an incorrect
+        Changelog or a half-built frontend.
+        """
+        if not (built/'index.html').is_file():
+            raise RuntimeError('Committed build did not produce index.html')
+        for filename, field in [('sterling-build.json','sha'),
+                                ('sterling-changelog.json','buildSha')]:
+            path=built/filename
+            if path.is_symlink() or not path.is_file():
+                raise RuntimeError('Published build metadata is missing')
+            try:
+                data=json.loads(path.read_text())
+                if not isinstance(data,dict) or data.get(field)!=sha:
+                    raise ValueError('wrong SHA')
+            except (OSError,ValueError,TypeError) as error:
+                raise RuntimeError('Published build metadata does not match commit') from error
+
     def _replace_incomplete_unpublished_release(self, sha):
         """Reclaim only an incomplete release, never the active frontend.
 
@@ -732,8 +866,7 @@ class CommittedFrontend:
                                stdout=log,stderr=log,
                                timeout=360,check=True)
             built=self.frontend/'dist'
-            if not (built/'index.html').is_file():
-                raise RuntimeError('Committed build did not produce index.html')
+            self.validate_built_release(built,sha)
             self._require_release_headroom()
             self.releases.mkdir(parents=True,exist_ok=True)
             staged=self.releases/(sha+'.tmp')
@@ -757,6 +890,12 @@ class CommittedFrontend:
             # Never delete the directory the gateway is currently serving.
             self._replace_incomplete_unpublished_release(sha)
             staged.rename(existing)
+        # Checked just before the swap, so a retry after the backend restarts
+        # promotes the already-built release at once. With no release at all,
+        # serving a skewed UI beats serving nothing; status reports the skew.
+        if (previous_sha and not backend_skew_allowed() and
+                backend_ui_skew(sha,backend_runtime_sha())=='backend_older'):
+            raise BackendSkewBlocked('Backend does not contain the UI commit')
         tmp=STATE/'published.next'
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(existing,target_is_directory=True)
@@ -826,11 +965,12 @@ class Stack:
         self.args=args;self.children={};self.logs=[];self.urls=queue.Queue();self.stopping=False;self.rotate=False
         provider=getattr(args,'provider','cloudflare')
         mode='local' if provider=='local' else ('named' if args.hostname else 'quick')
-        self.status={'manager_pid':os.getpid(),'manager_protocol':4,'phase':'starting','app_url':'','mini_app_url':'',
+        self.status={'manager_pid':os.getpid(),'manager_protocol':5,'phase':'starting','app_url':'','mini_app_url':'',
                      'mode':mode,
                      'web_port':args.port,'local_url':f'http://127.0.0.1:{args.port}',
                      'dev_url':f'http://127.0.0.1:{args.dev_port}' if getattr(args,'dev',False) else '',
-                     'cloudflare_url':'','urls':{},'public_ready':{}}
+                     'cloudflare_url':'','urls':{},'public_ready':{},
+                     'dev_mode':'hot_reload' if getattr(args,'dev_hmr',False) else 'published_alias'}
         self.adopted_backend_pids=[];self.next_backend_restart=0
         self.backend_owned=False;self.last_publish=0;self.failures=0;self.published=False
         self.last_public_signature=None;self.last_dev_retry=0
@@ -848,9 +988,15 @@ class Stack:
         self.status['release_auto_fetch']=self.auto_fetch
         self.status['release_poll_seconds']=self.release_poll_seconds
         self.status['release_commit']=self.publisher.current()
+        self.status['release_target_commit']=''
+        self.status['release_update_pending']=False
         self.status['release_error']=''
+        self.status['release_failure_reason']=''
         self.release_results=queue.Queue()
         self.release_running=False
+        self.backend_observation=('','unknown')
+        self.status['backend_runtime_sha']=''
+        self.status['backend_ui_skew']='unknown'
 
     def spawn(self,name,argv,**kwargs):
         log=(STATE/f'{name}.log').open('a');os.chmod(STATE/f'{name}.log',0o600);self.logs.append(log)
@@ -919,10 +1065,19 @@ class Stack:
              'API_TARGET':'http://127.0.0.1:8000'}
         log=(STATE/'dev.log').open('a');os.chmod(STATE/'dev.log',0o600)
         self.logs.append(log)
-        self.children['dev']=subprocess.Popen([
-            'npm','run','dev','--','--host','127.0.0.1',
-            '--port',str(dev_port),'--strictPort',
-        ],cwd=ROOT/'frontend',env=env,stdout=log,stderr=log,start_new_session=True)
+        if getattr(self.args,'dev_hmr',False):
+            argv=['npm','run','dev','--','--host','127.0.0.1',
+                  '--port',str(dev_port),'--strictPort']
+            cwd=ROOT/'frontend'
+        else:
+            # Loopback 5174 and local/public gateway serve ONE immutable release.
+            # This never modifies working files or broker execution state.
+            env.update(STERLING_RELEASE_ALIAS_PORT=str(dev_port),
+                       STERLING_WEB_PORT=str(self.args.port))
+            argv=['node',str(ROOT/'scripts/serve_release_alias.mjs')]
+            cwd=ROOT
+        self.children['dev']=subprocess.Popen(
+            argv,cwd=cwd,env=env,stdout=log,stderr=log,start_new_session=True)
 
     def publish(self):
         origin=verified_origin(self.status)
@@ -951,10 +1106,25 @@ class Stack:
                                 'refs/heads/main:refs/remotes/origin/main'],
                                timeout=45,check=True,
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            revision,promoted=self.publisher.publish()
-            self.release_results.put(('ready',revision,promoted))
+            outcome=('ready',*self.publisher.publish())
         except Exception as error:
-            self.release_results.put(('failed',error_code(error),False))
+            outcome=('failed',release_failure_reason(error),False)
+        self.observe_backend()
+        self.release_results.put(outcome)
+
+    def observe_backend(self):
+        """Compare the backend's loaded commit with the UI actually served."""
+        backend=backend_runtime_sha()
+        self.backend_observation=(backend,backend_ui_skew(self.publisher.current(),backend))
+
+    def report_backend_skew(self):
+        backend,skew=self.backend_observation
+        if skew=='backend_older' and self.status.get('backend_ui_skew')!='backend_older':
+            print(f'WARNING: backend {backend[:12]} is older than the published UI '
+                  f'{self.publisher.current()[:12]}; settings writes may fail. '
+                  'Update the checkout and restart sterling-backend.service.',flush=True)
+        self.status['backend_runtime_sha']=backend
+        self.status['backend_ui_skew']=skew
 
     def startup_stage(self, stage):
         self.status['startup_stage']=stage
@@ -989,12 +1159,15 @@ class Stack:
             revision,promoted=self.publisher.publish()
             self.status['release_commit']=revision
         except Exception as error:
-            self.status['release_error']=type(error).__name__
+            self.status['release_error']=error_code(error)
+            self.status['release_failure_reason']=release_failure_reason(error)
             previous=self.publisher.current()
             if not previous:
                 raise RuntimeError('No valid committed frontend build. Check release-build.log.') from error
             self.status['release_commit']=previous
             self.status['release_stale']=True
+        self.observe_backend()
+        self.report_backend_skew()
         self.startup_stage('starting gateway')
         self.start_web()
         self.startup_stage('connecting tunnels')
@@ -1005,7 +1178,8 @@ class Stack:
             self.status.update(phase='ready',app_url=self.status['local_url'])
             print(f"Sterling running locally: {self.status['local_url']}",flush=True)
             if self.status['dev_url']:
-                print(f"Dev hot-reload: {self.status['dev_url']}",flush=True)
+                label="Dev hot-reload" if getattr(self.args,'dev_hmr',False) else "Unified release URL"
+                print(f"{label}: {self.status['dev_url']}",flush=True)
         next_probe=0;retry_at=0
         while not self.stopping:
             # A missing listener alone does not prove a trading process is dead.
@@ -1028,17 +1202,27 @@ class Stack:
             while not self.release_results.empty():
                 outcome,revision,promoted=self.release_results.get()
                 self.release_running=False
+                self.report_backend_skew()
                 if outcome=='ready':
                     self.status['release_commit']=revision
                     self.status['release_error']=''
+                    self.status['release_failure_reason']=''
                     self.status['release_stale']=False
                     if promoted:
                         print(f'Committed frontend updated: {revision[:12]} on all public URLs',flush=True)
                 else:
+                    # Failure reasons are sanitized and useful even when a new
+                    # release cannot replace the last working frontend.
                     self.status['release_error']=revision
+                    self.status['release_failure_reason']=revision
                     self.status['release_stale']=True
                     self.last_release_check=max(self.last_release_check,now+60)
                     print(f'Committed build failed ({revision}); retaining last good frontend.',flush=True)
+                # origin/main is read-only here; no checkout or backend changes.
+                try:self.status['release_target_commit']=self.publisher.resolve_commit()
+                except (OSError,subprocess.SubprocessError):pass
+                target=self.status.get('release_target_commit','')
+                self.status['release_update_pending']=bool(target and target!=self.status['release_commit'])
             if now>=self.last_release_check and not self.release_running:
                 self.last_release_check=now+5
                 should_fetch=(self.auto_fetch and now-self.last_fetch>=self.release_poll_seconds)
@@ -1154,12 +1338,14 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command',choices=['up','start','run','status','urls','rotate','stop'],nargs='?',default='start')
     parser.add_argument('--all',action='store_true',
-        help='One-command local app + Cloudflare + loopback Vite dev')
+        help='One-command local app + Cloudflare + release-identical dev URL')
     parser.add_argument('--port',type=int,default=5180);parser.add_argument('--skip-build',action='store_true')
     parser.add_argument('--provider',choices=['cloudflare','local'],default=None)
     parser.add_argument('--local',action='store_true',help='Local-only mode: no tunnels, just backend + gateway + dev')
     parser.add_argument('--hostname',default='')
     parser.add_argument('--dev',action='store_true')
+    parser.add_argument('--dev-hmr',action='store_true',
+                        help='Opt in to isolated Vite hot reload rather than unified release')
     parser.add_argument('--dev-port',type=int,default=5174)
     parser.add_argument('--rotate-hours',type=float,default=0)
     args=parser.parse_args()
@@ -1186,7 +1372,8 @@ def main():
         configured=args.provider or os.environ.get('STERLING_TUNNEL_PROVIDER','cloudflare')
         args.provider='local' if configured=='local' else 'cloudflare'
     args.hostname=args.hostname or os.environ.get('STERLING_CLOUDFLARE_HOSTNAME','')
-    args.dev=args.all or args.dev or os.environ.get('STERLING_DEV_FRONTEND','').lower() in {'1','true','yes','on'}
+    args.dev_hmr=args.dev_hmr or os.environ.get('STERLING_DEV_HOT_RELOAD','').lower() in {'1','true','yes','on'}
+    args.dev=args.all or args.dev or args.dev_hmr or os.environ.get('STERLING_DEV_FRONTEND','').lower() in {'1','true','yes','on'}
     try:
         args.hostname=safe_hostname(args.hostname,'Primary')
     except ValueError as error:
@@ -1216,6 +1403,16 @@ def main():
             'release_commit':live.get('release_commit',''),
             'release_stale':live.get('release_stale',False),
             'release_error':live.get('release_error',''),
+            'release_failure_reason':live.get('release_failure_reason',''),
+            'release_target_commit':live.get('release_target_commit',''),
+            'release_update_pending':live.get('release_update_pending',False),
+            'dev_mode':live.get('dev_mode','unknown'),
+            'local_release_commit':live.get('local_release_commit',''),
+            'dev_release_commit':live.get('dev_release_commit',''),
+            'cloudflare_release_commit':live.get('cloudflare_release_commit',''),
+            'url_consistency':live.get('url_consistency','unverified'),
+            'urls_consistent':live.get('urls_consistent',False),
+            'dev_error':live.get('dev_error',''),
         },indent=2))
         return
     if args.command in {'stop','rotate'}:
@@ -1230,7 +1427,8 @@ def main():
         # A missing release_ref/auto_fetch field is not an idempotent match.
         # Earlier supervisors may have published a local dev branch.
         release_matches=publisher_config_loaded(state)
-        current=(state.get('manager_protocol',0)>=4 and
+        current=(state.get('manager_protocol',0)>=5 and
+                 state.get('dev_mode')==('hot_reload' if getattr(args,'dev_hmr',False) else 'published_alias') and
                  state.get('mode')==expected_mode and
                  state.get('dev_url')==f'http://127.0.0.1:{args.dev_port}' and
                  state.get('web_port')==args.port and release_matches)
