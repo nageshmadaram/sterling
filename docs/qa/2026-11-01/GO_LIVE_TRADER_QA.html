@@ -1,0 +1,312 @@
+<title>Sterling Trader QA · 1 Nov</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,600&display=swap">
+<style>
+/* Layout: one reading column (max 1080px) — verdict band, scorecard grid, session timeline, filterable ledger, row anatomy, checklist. */
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --ink:#18202b; --muted:#5b6574; --line:#dfe3ea;
+  --accent:#d4570f; --accent-soft:#fbe9dd;
+  --crit:#b42318; --crit-bg:#fde8e6; --high:#b54708; --high-bg:#fdf0dc; --med:#7a5d00; --med-bg:#fbf5d6; --low:#3e5c76; --low-bg:#e6eef5; --ok:#1f7a4d; --ok-bg:#e2f3ea;
+  --f-display:"Fraunces",Georgia,serif; --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#11161d; --surface:#18202a; --ink:#e6eaf0; --muted:#9aa5b4; --line:#2a3441;
+  --accent:#f08a4b; --accent-soft:#3a2516;
+  --crit:#ff8a80; --crit-bg:#3d1a18; --high:#ffb35c; --high-bg:#3a2a12; --med:#e8cf6a; --med-bg:#332d12; --low:#9cc3e6; --low-bg:#1b2b3a; --ok:#6fd3a0; --ok-bg:#15322a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161d; --surface:#18202a; --ink:#e6eaf0; --muted:#9aa5b4; --line:#2a3441;
+  --accent:#f08a4b; --accent-soft:#3a2516;
+  --crit:#ff8a80; --crit-bg:#3d1a18; --high:#ffb35c; --high-bg:#3a2a12; --med:#e8cf6a; --med-bg:#332d12; --low:#9cc3e6; --low-bg:#1b2b3a; --ok:#6fd3a0; --ok-bg:#15322a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--f-body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{text-wrap:balance;margin:0}
+h1{font:600 clamp(26px,4vw,38px)/1.15 var(--f-display);letter-spacing:-.01em}
+h2{font:600 22px/1.25 var(--f-display)}
+h3{font:600 15px/1.35 var(--f-body)}
+p{margin:0;max-width:72ch}
+.eyebrow{font:500 11px/1 var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.mono{font-family:var(--f-mono);font-size:.92em}
+code{font:13px var(--f-mono);background:var(--accent-soft);padding:1px 5px;border-radius:4px;word-break:break-word}
+section{display:flex;flex-direction:column;gap:16px}
+.lede{color:var(--muted)}
+header{display:flex;flex-direction:column;gap:12px}
+.meta{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 12px/1 var(--f-mono);padding:6px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--muted)}
+.verdict{background:var(--crit-bg);border:1px solid var(--crit);border-radius:10px;padding:20px 22px;display:flex;flex-direction:column;gap:12px}
+.verdict .tag{font:700 13px/1 var(--f-mono);letter-spacing:.1em;color:var(--crit)}
+.verdict ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.sev{display:inline-block;font:600 11px/1 var(--f-mono);letter-spacing:.06em;text-transform:uppercase;padding:4px 7px;border-radius:4px;white-space:nowrap}
+.s-B{color:var(--crit);background:var(--crit-bg)} .s-H{color:var(--high);background:var(--high-bg)} .s-M{color:var(--med);background:var(--med-bg)} .s-L{color:var(--low);background:var(--low-bg)} .s-OK{color:var(--ok);background:var(--ok-bg)}
+.score{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.score div{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.score .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-direction:row;padding:0;border:0;background:none}
+.score p{font-size:13.5px;color:var(--muted)}
+.timeline{display:flex;flex-direction:column;border-left:2px solid var(--line);margin-left:6px}
+.tl{position:relative;padding:0 0 22px 22px;display:flex;flex-direction:column;gap:6px}
+.tl::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--accent)}
+.tl .time{font:500 12px var(--f-mono);color:var(--accent)}
+.tl p{font-size:14.5px}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.filters button{font:500 13px var(--f-body);padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.filters button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.filters .count{margin-left:auto;font:12px var(--f-mono);color:var(--muted)}
+.ledger{display:flex;flex-direction:column;gap:8px}
+details.f{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+details.f>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:52px 72px 1fr auto;gap:12px;align-items:baseline;padding:12px 14px}
+details.f>summary::-webkit-details-marker{display:none}
+details.f .id{font:600 13px var(--f-mono);color:var(--muted)}
+details.f .area{font:12px var(--f-mono);color:var(--muted);white-space:nowrap}
+details.f .body{padding:0 14px 14px 148px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+details.f .body b{font-weight:600}
+.src{font:11px var(--f-mono);color:var(--muted)}
+@media (max-width:640px){details.f>summary{grid-template-columns:44px 1fr;row-gap:4px}details.f .area{grid-column:2}details.f>summary .sev{grid-column:1;grid-row:1}details.f .id{grid-row:2;grid-column:1}details.f .body{padding:0 14px 14px}}
+.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 11px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--bg)}
+td.n{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.bad{color:var(--crit);font-weight:600}
+ol.check{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+ol.check li{padding-left:4px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+footer{color:var(--muted);font-size:13px}
+</style>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">Trader QA · end-to-end session review · Sun 1 Nov 2026</span>
+  <h1>Sterling go-live readiness, re-tested from the trading seat</h1>
+  <p class="lede">I used Sterling the way a trader would, across manual, algo and simulation and all four strategies plus EMA Trend. Most fixes from yesterday's pass are in the code. The remaining blockers are in the account, the stored configuration and the risk wiring that actually runs.</p>
+  <div class="meta">
+    <span class="chip">Build ead7933 (main, UI = backend)</span>
+    <span class="chip">Market closed (Sunday)</span>
+    <span class="chip">Evidence: live app at 127.0.0.1:5180, APIs, DB, logs, code</span>
+    <span class="chip">No orders placed</span>
+  </div>
+</header>
+
+<div class="verdict" role="status">
+  <span class="tag">VERDICT · NO-GO FOR LIVE</span>
+  <p>On Monday no live trade could be taken, and two of the safety systems a trader relies on are not running. Before any live session:</p>
+  <ul>
+    <li><b>The Zerodha account is in debit:</b> −₹6,342.10 equity. Sterling's own capital check blocks entries (needs ₹25,000). Doctor passes anyway because it checks the configured ₹50,000 allocation, not the broker's funds.</li>
+    <li><b>The drawdown breaker and correlation sizing are off at runtime.</b> The stored SuperTrend config for both your user and <code>default</code> has <code>wire_risk_infra: false</code>, which overrides the code default of True. The engine's readiness check warns about this, but nothing blocks.</li>
+    <li><b>The breaker would not remember a halt anyway.</b> Its state is in memory only and is re-seeded at current equity on every restart. The backend restarted 23 times in the last log window.</li>
+    <li><b>The kill switch has been engaged since 27 Oct (6 days), and the Kite workspace doesn't show it.</b> The footer reads LIVE ACCOUNT in green. The Kill Switch API and the engine readiness both report "Disarmed" while the control plane is HALTED.</li>
+    <li><b>Your trade alerts are not reaching you:</b> 26 queued for your user, the oldest about 3.9 days old. Doctor reports alerts as OK because the system channel works.</li>
+    <li><b>Release gates G0–G9 are not accepted.</b> Certification is "waived" with 7 gates open.</li>
+  </ul>
+  <p>Beyond the blockers, the repo's own studies show <b>no strategy with a validated edge after costs</b>. 0 of 60 long-option SuperTrend configs are net-positive out of sample. The only positive result, futures at PF 1.05–1.15, used a futures STT that is now out of date. Go live at minimum size only, and treat it as an experiment.</p>
+</div>
+
+<section>
+  <h2>Scorecard by area</h2>
+  <div class="score" id="score"></div>
+</section>
+
+<section>
+  <h2>The trading day, as I lived it</h2>
+  <p class="lede">The day is reconstructed on a non-trading day from Friday's data, today's live APIs, a simulation replay and the logs.</p>
+  <div class="timeline">
+    <div class="tl"><span class="time">08:30 · pre-market</span><h3>Doctor fails on one line. The things that would actually stop me are elsewhere.</h3><p>Doctor reports only <code>execution_control_state FAIL</code>. It doesn't see the −₹6,342 balance, the runtime warning that the breaker is off, or the 26 undelivered trade alerts. <code>sterlingctl status</code> reports <b>System RECOVERY_REQUIRED</b>, but that comes from the Snapback evidence runner, not live trading. Real recovery problems would look the same.</p></div>
+    <div class="tl"><span class="time">09:00 · login and workspace</span><h3>Everything looks green</h3><p>The Kite token is valid until 06:00. The footer shows LIVE ACCOUNT and KITE in green. There is no halt banner, no "can I trade?" verdict, and no funds warning. The bell holds one alert: <i>"Calendar Expiring – Snapback… Whether trading is blocked is unknown."</i></p></div>
+    <div class="tl"><span class="time">09:15 · open</span><h3>The signal board is full, but its rows aren't what the algo would trade</h3><p>The board shows 38 SuperTrend rows from Friday as "active", priced at OTM1 Δ0.46–0.61. My algo is set to OTM δ0.28. Six contracts are listed per signal, across four weekly series and two monthly. Three SENSEX rows are illiquid far series that hit their trail at −21%. Rows that hit a stop or trail, stale rows and historical rows all still show <b>B</b>.</p></div>
+    <div class="tl"><span class="time">09:20 · try to size a trade</span><h3>"0 Lot × 65", with no reason given</h3><p>The plan card computes 0 qty because capital is negative, but never says so. The stop sits 58% below entry while the trail sits 2.7% below, so the trail does all the work. The row says Δ0.58 and the Greeks panel says 0.489.</p></div>
+    <div class="tl"><span class="time">10:00 · turn ALGO on</span><h3>The switch works, but the safety picture is confusing</h3><p>Algo Trade shows "max 10 lots", but the live-minimum envelope allows 1. It shows a 2% daily-loss limit (₹1,500 fallback because capital can't be read), while a separate account limit halts at −₹1,500 with a soft warning at −₹1,000. Snapback says entries are halted by <code>STERLING_LIVE_EXECUTION</code>, but that variable is <code>true</code>. The real cause is the control-plane HALT.</p></div>
+    <div class="tl"><span class="time">11:00 · if a trade had gone in</span><h3>The risk paths are weaker than the docs say (from code)</h3><p>A limit entry that never fills is never cancelled. A partial Snapback fill engages the <b>global</b> kill switch, and only an admin can lift it. Snapback and Gamma exits are bare MARKET orders with no freeze slicing. The correlation tracker is fed lane bars, not 1H bars. SuperTrend and Snapback have no 15:00 entry cutoff.</p></div>
+    <div class="tl"><span class="time">15:15 · close</span><h3>Flatten is in place for Gamma, Snapback and mode-policy positions</h3><p>The 15:15 flatten is enforced. Gamma's UI still says 15:20. An exit attempted after hours on a Price Rule deletes the GTT before sending a MARKET sell that will be rejected.</p></div>
+    <div class="tl"><span class="time">post-market · replay and review</span><h3>A one-day replay takes more than 10 minutes and doesn't replay my strategy</h3><p>The replay of 30 Oct loaded 202 instruments at about 3.5 s each, with no ETA. The counter restarted from 12/202 after reaching 179/202. After 27 minutes the backend restarted (supervisor stop at 01:42:03). The replay came back <b>idle with no result</b> and nothing to resume. It runs at 5m, ATM, 1 lot, ending at 15:40. Live runs 60m Heikin-Ashi Swing at OTM δ0.28. The Backtest screen uses old lot sizes (NIFTY 25 instead of 65) and a different exit model.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Findings ledger</h2>
+  <p class="lede">Source tells you how sure each finding is. <b>Observed</b> means I saw it in the running app, API, DB or logs. <b>Code</b> means I read it at a file and line. <b>Audit</b> means a parallel code audit reported it and I spot-checked some of them. <b>Suspected</b> means it was reasoned from code and broker behaviour and not reproduced. Paths are relative to <code>backend/app</code> unless shown otherwise.</p>
+  <div class="filters" role="group" aria-label="Filter findings">
+    <button type="button" data-f="all" aria-pressed="true">All</button>
+    <button type="button" data-f="B" aria-pressed="false">Blocker</button>
+    <button type="button" data-f="H" aria-pressed="false">High</button>
+    <button type="button" data-f="M" aria-pressed="false">Medium</button>
+    <button type="button" data-f="L" aria-pressed="false">Low</button>
+    <button type="button" data-f="obs" aria-pressed="false">Observed only</button>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="ledger" id="ledger"></div>
+</section>
+
+<section>
+  <h2>Signal rows, read like a trader</h2>
+  <p class="lede">These are real SuperTrend Swing rows from Friday 30 Oct as the board showed them today. NIFTY spot is 23,053.10 and SENSEX is 74,459.53.</p>
+  <div class="tablebox"><table>
+    <thead><tr><th>Row</th><th>Entry</th><th>Stop</th><th>Trail</th><th>Now</th><th>Day ±</th><th>What's wrong</th></tr></thead>
+    <tbody>
+      <tr><td>NIFTY 3 Nov 23000 CE · "OTM1 (Δ0.61)"</td><td class="n">97.35</td><td class="n bad">—</td><td class="n">92.55</td><td class="n">126.40</td><td class="n">+2.45</td><td>No stop. The strike is ITM at today's spot (the label is from signal time). It expires in 2 sessions, which is a poor vehicle for a Swing trade.</td></tr>
+      <tr><td>NIFTY 9 Nov 23000 CE</td><td class="n">197.80</td><td class="n">82.35</td><td class="n">192.50</td><td class="n">238.00</td><td class="n">+13.90</td><td>The stop is 58% below entry and the trail 2.7% below. The row says Δ0.58 and the detail panel says 0.489. Plan: 0 lots, with no reason given.</td></tr>
+      <tr><td>SENSEX 19 Nov 74300 CE · TSL HIT</td><td class="n bad">1326.52</td><td class="n">954.55</td><td class="n">1,314.55</td><td class="n">1,041.65</td><td class="n bad">0.00</td><td>The entry isn't on the 0.05 tick. The trail fired 12 points below entry but price is 21% lower. No trades today, so the contract is illiquid. It still shows B.</td></tr>
+      <tr><td>SENSEX Dec 74300 CE · TSL HIT</td><td class="n bad">2558.18</td><td class="n">2,159.75</td><td class="n">2,545.35</td><td class="n">2,021.80</td><td class="n bad">0.00</td><td>Same: off-tick, illiquid, still buyable.</td></tr>
+      <tr><td>LT Nov 3900 CE · in "active"</td><td class="n">49.30</td><td class="n">47.75</td><td class="n bad">58.92</td><td class="n">51.95</td><td class="n">−0.80</td><td>Exit rule reads "Stop hit 58.92", but the row is grouped as active with B. The trail is off-tick. The row time (10:15) doesn't match its group (13:15).</td></tr>
+      <tr><td>INFY Nov 1200 CE (two groups)</td><td class="n">25.45 / 24.60</td><td class="n">6.30 / 12.08</td><td class="n">19.05 / 22.10</td><td class="n">27.90</td><td class="n">+12.55</td><td>The same contract appears twice with different plans: 12:15 "long-only (CE)" and 11:15 "Swing".</td></tr>
+      <tr><td>NIFTY Dec 23050 CE</td><td class="n">596.85</td><td class="n">496.87</td><td class="n">587.04</td><td class="n">625.25</td><td class="n">+28.05</td><td>Its row time is 15:30, which is after the last 60m bar opens. Stop and trail are off-tick.</td></tr>
+    </tbody>
+  </table></div>
+  <p class="lede">Panel copy says it "buys a call… or a put when they turn down". Every lane is labelled long-only (CE), and the scanner still pulls PE contracts each pass.</p>
+</section>
+
+<section>
+  <h2>Yesterday's fixes, re-checked</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Claim (31 Oct report)</th><th>Today</th><th>Notes</th></tr></thead>
+    <tbody id="claims"></tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Test suites</h2>
+  <div class="tablebox"><table>
+    <thead><tr><th>Suite</th><th>Result</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Backend pytest (serial)</td><td><span class="sev s-OK">12,854 passed</span></td><td>0 failed, 30 skipped, 26m 55s. Warnings: pandas <code>~bool</code> deprecation, fork in a threaded test, and a duplicate OpenAPI operationId in <code>media.py</code>.</td></tr>
+      <tr><td>Frontend vitest</td><td><span class="sev s-M">2,698 / 2,699</span></td><td>1 failure, <code>mediaExports.test.ts</code>: regenerating media artifacts changes 2 of 3 hashes. Either the committed exports are stale or the generator isn't deterministic. Not trading-related.</td></tr>
+      <tr><td>TypeScript <code>tsc --noEmit</code></td><td><span class="sev s-OK">clean</span></td><td></td></tr>
+    </tbody>
+  </table></div>
+  <p class="lede">The suites are green, but they didn't catch B1–B5. Those come from stored config, runtime state and account funds, which no test exercises. Add a "production config" test that loads the real stored engine config and asserts the CLAUDE.md invariants.</p>
+</section>
+
+<section>
+  <h2>Go-live checklist, in order</h2>
+  <ol class="check">
+    <li><b>Fund the account.</b> Bring equity above ₹25,000 plus the planned premium, and confirm the engine readiness check <code>capital</code> reads ok.</li>
+    <li><b>Turn risk infrastructure on in the stored config.</b> Set <code>wire_risk_infra</code> to true for <code>USR-0FD8F15C82</code> and <code>default</code> in <code>system_config</code> (or through Settings), and make a stored false a startup FAIL. Set <code>min_oi</code>, <code>max_spread_pct</code> and <code>adx_min</code>, and narrow <code>scan_weekly_series_indices</code> to the nearest one or two series.</li>
+    <li><b>Persist the drawdown breaker</b> (peak and state per user per day) and rehydrate it on boot.</li>
+    <li><b>Have one kill switch.</b> The Kill Switch API, engine readiness and the Kite footer must read the durable control plane. Show a red HALTED chip with the reason, owner and age.</li>
+    <li><b>Route trade alerts for your user.</b> Clear or deliver the 26 queued alerts. Doctor should check delivery per trading user, not only the system channel. Register this browser for web push.</li>
+    <li><b>Snapback partial fills:</b> halt Snapback only, and resolve the fill with a bounded cancel before escalating.</li>
+    <li><b>Entry hygiene:</b> give unfilled entries a TTL with cancel, set the limit at least LTP + 1 tick, cancel pending entries at the cutoff, apply the 15:00 entry cutoff to every intraday lane, and slice to freeze limits on entry and exit.</li>
+    <li><b>Add the 2027 holiday calendar</b> in all three places (session calendar, Gamma selection, market hours) before 9 Dec, when swing runway checks start refusing.</li>
+    <li><b>Make the board match the algo:</b> show "Algo would buy" (contract, delta, lots) on each row. Hide B on ended, stale and historical rows.</li>
+    <li>Release the kill switch with a recorded reason only after doctor, funds and breaker are clean. Then accept G0–G9.</li>
+    <li>Run one full Simulation day with the live config (60m Heikin-Ashi Swing, OTM δ0.28). Then run one live day per strategy at 1 lot and watch Kite directly for the fill and the GTT.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Ideas that would make the desk better</h2>
+  <div class="grid2">
+    <div class="card"><h3>One "Can I trade right now?" chip</h3><ul><li>A single verdict built from funds, the kill switch, release gates, session, breaker, daily loss and data freshness. The same verdict goes in the footer, the CLI and Telegram.</li><li>Clicking it lists every blocker with the exact fix and who can apply it (trader, admin, or env).</li></ul></div>
+    <div class="card"><h3>A pre-market checklist screen at 08:45</h3><ul><li>Login, funds, overnight carries with their GTT status, today's expiries and holidays, open alerts and doctor results on one page.</li><li>One-tap login link pushed at 08:30, escalating at 09:05 if any carry exists.</li></ul></div>
+    <div class="card"><h3>Signal board for decisions</h3><ul><li>Collapse each signal to the best liquid contract. Show OI, spread and volume, and the days to expiry against the lane's holding period.</li><li>Grey out rows that have ended. Badge stops and trails that are off the tick. Show R:R from the trail actually in force.</li></ul></div>
+    <div class="card"><h3>An honest evidence view per strategy</h3><ul><li>Out-of-sample expectancy after costs, permutation p-value and sample size beside every ALGO switch. Snapback today is −1.08% per entry day out of sample, p = 0.37.</li><li>Keep a strategy at paper until it passes its own walk-forward gate.</li></ul></div>
+    <div class="card"><h3>Replay that matches live</h3><ul><li>Default the replay to the live lane's candle size, strike policy and lots, and add 60m Heikin-Ashi.</li><li>Cache daily bars once so a one-day replay starts in seconds. Show an ETA. Refuse to run on fallback lot sizes.</li></ul></div>
+    <div class="card"><h3>End-of-day journal</h3><ul><li>Every signal with its fate (taken, refused and why, or missed by TTL), plus fills against plan, slippage, charges and calibration updates.</li><li>Export to CSV for tax and review.</li></ul></div>
+  </div>
+</section>
+
+<footer>Read-only review. No orders, switches or settings were changed. Only a simulation replay was started, in the per-user virtual workspace. Prior report: <span class="mono">docs/qa/2026-10-31/GO_LIVE_TRADER_QA.html</span>.</footer>
+</div>
+
+<script>
+const SCORE=[
+ ["Account & funds","B","Equity −₹6,342.10. The capital gate blocks entries, but doctor passes."],
+ ["Risk infrastructure","B","Breaker and correlation off in the stored config, and the breaker isn't persisted."],
+ ["Kill switch & safety UX","B","Halted for 6 days. The UI and two APIs say Disarmed."],
+ ["Alerts","B","26 trade alerts undelivered for 3.9 days. No web push registered."],
+ ["Release","B","G0–G9 not accepted. Certification waived."],
+ ["SuperTrend","H","Core logic is sound. Board and algo differ, there's no liquidity filter, and unfilled entries are never cancelled."],
+ ["Snapback","H","A partial fill halts every strategy. Negative out-of-sample evidence is waived."],
+ ["Gamma Unwind","M","Exits and GTT handled well. Bare MARKET exits, no freeze slicing, 2026-only holidays."],
+ ["Price Rules","H","Slippage cap ignored on underlying watches. No confirm on Arm."],
+ ["Manual trading","M","Live guards verified. Exit Selected and the 60s retry dedupe have problems."],
+ ["Simulation & replay","H","Slow, doesn't match the live lane, and the fallback lot sizes are stale."],
+ ["Backtest & edge","H","No validated edge after costs. Old lot sizes, fixed-delta options, out-of-date STT."],
+ ["PCR & analytics","M","Ratios shown without raw OI. Flow tape doesn't match the table."],
+ ["Ops & observability","M","23 restarts. RECOVERY_REQUIRED noise. Scans run on holidays."],
+];
+const SEVN={B:"Blocker",H:"High",M:"Medium",L:"Low",OK:"OK"};
+document.getElementById('score').innerHTML=SCORE.map(([a,s,t])=>`<div><span class="row"><h3>${a}</h3><span class="sev s-${s}">${SEVN[s]}</span></span><p>${t}</p></div>`).join('');
+
+const F=[
+["B1","B","Account","The broker account is in debit, and doctor doesn't check broker funds","Observed","<code>/kite/margins</code>: equity net and opening balance −6342.1. Engine readiness <code>capital: blocked</code> ('Zero or unreadable capital (₹-6342.10)', min 25000). Doctor <code>allocation_capital ok 50000</code> comes from <code>STERLING_ALLOCATION_CAPITAL_INR</code>.","Every live entry is refused, and Kite would reject one anyway. The trader sees green everywhere except one readiness row.","Add a doctor FAIL when broker equity is below the minimum, and show a funds chip in the footer."],
+["B2","B","Risk","The drawdown breaker and correlation sizing are disabled by the stored config","Observed","<code>sterling_paper.db · system_config</code>: <code>kite_engine_config_USR-0FD8F15C82</code> and <code>_default</code> both have <code>\"wire_risk_infra\": false</code>. Readiness <code>strategy_tuning</code>: 'wire_risk_infra is False (drawdown & correlation sizing inactive)'. The schema default is True (<code>engines/sterling_kite_engine/schemas.py:587</code>), but <code>service.py:1012</code> gates on the stored value.","CLAUDE.md requires the breaker FIRST in <code>_cb</code>, fed account equity. In production it never runs, so a losing streak is never downsized or halted.","Migrate stored configs to true, refuse live start when it's false, and lock the field to admin."],
+["B3","B","Risk","The breaker's peak and state are lost on every restart","Code","<code>services/kite_engine/state.py:37,107-111</code>: the <code>_breakers</code> dict is in memory, and a new <code>DrawdownCircuitBreaker</code> is seeded at the current value. <code>backend.log</code> shows 23 <code>lifespan_shutdown</code> entries since 31 Oct 18:34.","A breaker in HALT is cleared by any deploy or crash, and entries resume at the lower equity.","Persist the breaker per user per day and rehydrate it on first use."],
+["B4","B","Safety UX","The kill switch is engaged and the Kite UI and two APIs say it's disarmed","Observed","<code>/ops/live-status</code> admission: 'Durable control plane HALTED at global scope… (engaged 27 Oct 21:22 IST)'. <code>/kite/trading/kill-switch</code>: <code>enabled:false</code>. Readiness <code>kill_switch</code>: 'Disarmed'. The Kite footer has no halt text (searched the whole page for halt, kill and paused).","A trader turns ALGO on, waits all day and gets nothing, with no visible reason. The Kill Switch toggle in the UI probably controls a different store than the one that blocks.","Use one control-plane source everywhere, with a red HALTED footer chip showing reason, owner and age."],
+["B5","B","Alerts","The trading user's trade alerts are undelivered while doctor says alerts are OK","Observed","Log 01:13: 'Telegram: 26 trade alert(s) for USR-0FD8F15C82 are queued but no Telegram destination is configured (oldest 340415s)'. Doctor: <code>notification_channels ok… telegram[default] ready</code>. Bell: 'Retrying: web_push (No browser or phone is registered)'.","Fills, stops and halts don't reach the trader's phone.","Bind the trading user to a destination. Doctor should check per-user delivery. Prompt for web push on first login."],
+["B6","B","Release","Release gates are not accepted, and certification is waived","Observed","<code>sterlingctl status</code>: RELEASE ENTRIES BLOCKED G0–G9. Doctor <code>release_certification waived</code>: production_security, remote_ci, test_suites, kite_live_acceptance, reconnect, persistence, failure_drills.","No live entry is possible until an operator accepts the gates.","Work through FINAL_RELEASE_RUNBOOK after B1–B5."],
+["H1","H","Snapback","A partial or unfilled Snapback entry engages the global kill switch","Code","<code>services/snapback_dispatcher.py</code> (about line 735) calls <code>engage_kill_switch</code> when <code>stop_new_entries</code> is set. <code>snapback_live_wiring.py</code> describes it as account-wide. PARTIAL, ACK and OPEN become RECONCILING with stop_new_entries (audit: <code>snapback_live_executor.py:786-850</code>).","A one-second resting limit halts SuperTrend and Gamma too, until an admin lifts it.","Resolve the fill with a bounded cancel, halt only Snapback, and go global only when the outcome is unknown."],
+["H2","H","Signals","The board shows contracts the algo would not buy","Observed","Algo Trade: 'What the algo buys: OTM δ0.20–0.35 (target 0.28) · Changed · default ATM'. Board rows: OTM1 Δ0.46–0.61 with entry, stop and trail. Replay default: ATM · 1L. Backtest: fixed-delta presets.","The entry, stop, trail and P&L a trader reads are for a different contract than the one auto-entry sends.","Add an 'Algo would buy' column (contract, delta, lots, stop) and default replay to the live strike policy."],
+["H3","H","Signals","There is no liquidity filter, so illiquid far series reach the board","Observed","Stored config: <code>min_oi: null, max_spread_pct: null, scan_weekly_series_indices: [0,1,2,3]</code>. SENSEX 19 Nov, 3 Dec and Dec rows show Day ± 0.00 and TSL HIT at −21% to −22%. Six contracts per signal.","Wide spreads and stale LTPs produce fake entries and trail hits. In live, slippage would wipe out the edge.","Set default OI and spread floors, use the nearest one or two series, and pick one best contract per signal."],
+["H4","H","SuperTrend","A live limit entry that never fills is never cancelled","Audit","<code>execution_evidence.py:56-58</code> sets the limit at floor(LTP×1.003/tick)×tick, which equals LTP below ₹16.67. Entries are cancelled only in the exit path (<code>monitor.py:1271-1290</code>). The time-stop and 15:15 checks skip PENDING (<code>service.py:2078</code>).","A cheap OTM order rests all day, holds the slot and can fill late at a stale price. Overnight and swing lanes have no deadline.","Give entries a TTL with cancel, set the limit at least LTP + 1 tick, and cancel pending entries at the cutoff."],
+["H5","H","Price Rules","The slippage cap does nothing when the plan watches the underlying","Audit","<code>services/price_rules.py:241</code> compares the underlying with the level ±2%. The premium cap at <code>:247</code> applies only when watch is the contract. The LIMIT goes at the current ask (<code>:254</code>).","NIFTY spikes 1.5% through 24000, the ATM ask is up 30–40%, and the plan buys anyway. The panel says entries above the cap are skipped.","Snapshot the premium at arm time and refuse when ask > reference × (1 + cap)."],
+["H6","H","Strategy","Snapback is live-eligible despite negative out-of-sample evidence","Observed","<code>/config/snapback/readiness</code>: 'Snapback has never been through the walk-forward harness'. Audit: <code>engines/snapback/strategy.py:7-12</code> docstring −1.08% per entry day out of sample, permutation p = 0.37. Readiness says evidence is waived (<code>readiness.py:170-172</code>).","Live capital goes to a strategy whose own validation says it loses.","Keep it on paper until the gate passes, or record the owner's written acceptance with a hard loss budget."],
+["H7","H","Backtest","Backtest and simulation use stale lot sizes and a different exit model from live","Observed","Backtest instrument list: NIFTY 25, BANKNIFTY 15, FINNIFTY 25, SENSEX 10, RELIANCE 250, BAJFINANCE 125, TATAMOTORS 575. The instrument master gives NIFTY 65. The sim fallback table has the same values (<code>services/simulation.py:567-574</code>). Backtest exits use TP 1:2.2, break-even at 1R and a 0.8×ATR trail. Live uses the 2-red counter plus trail. STT is 0.125% with no stamp duty or SEBI fee.","Backtest P&L is mis-scaled by about 2.6× on NIFTY and measures a strategy that isn't the live one.","Read lot sizes from the master (historical for past dates), share the live exit engine, and correct the charges."],
+["H8","H","Execution","Snapback and Gamma have no freeze-quantity slicing, and their exits are bare MARKET orders","Audit","<code>engines/snapback/config.py:669</code> allows max_lots up to 100. The exit is one MARKET order (<code>snapback_live_exits.py:1350</code>, <code>gamma_move_runner.py:1909</code>).","Large size is rejected at entry, or the 15:15 flatten is rejected every pass and NRML carries overnight. MARKET orders on options can be rejected if market protection is required (suspected).","Cap at or slice to the freeze limit, and exit with a marketable LIMIT inside a protection band."],
+["H9","H","SuperTrend","An overnight gap through the GTT leaves the exit unfilled","Suspected","The GTT child is a LIMIT 2% through the trigger (<code>protective_stop.py:56,276-281</code>). Management needs a Kite session, and login before 09:15 happened on 2 of 10 days.","The option opens 15% below the trigger and the sell rests above the market until someone logs in.","Widen the leg or use a market-protected exit for carried positions, and send a 09:00 alert when a carry exists without a session."],
+["H10","H","Risk","Equity fed to the breaker drops by the premium of carried positions","Suspected","<code>service.py:623-629</code> computes equity as opening balance + payin − payout + realized + MTM. MTM is measured against the buy price.","A ₹50k overnight carry looks like a 10% drawdown on a ₹5L account the next morning, so entries are halted or downsized.","Add the market value of carried positions to equity, or use Kite's m2m consistently."],
+["H11","H","Strategy","No strategy has a validated positive edge after costs","Audit","<code>docs/kite_st_permutation_backtest.md</code>: 0 of 60 long-option SuperTrend configs are net-positive out of sample. <code>DERIVATIVES_EDGE_STUDY.md</code>: '0 of 0 configs survive', and the three study CSVs hold headers only. It points to <code>STERLING_TRADING_REPORT_BASELINE.md</code>, which doesn't exist. <code>BACKTEST_INDIAN_REPORT.md</code>: SuperTrend PF 1.02 / −1.1%, with in-sample Top-25 tables on cash stocks, a flat 0.05% cost and fills at the signal close.","Real money goes to strategies whose own evidence is flat to negative.","Add a 'no validated edge' banner, regenerate or archive the derivatives study, fix the broken link, and stay at minimum size until a fresh untouched out-of-sample test passes."],
+["H12","H","Backtest","Futures backtest STT is out of date, and it produced the only positive-edge claim","Code","<code>services/kite_engine/backtest.py:105</code> uses 0.0002 from Oct 2024. <code>services/simulation/charges.py:11</code> says futures STT is 0.05% from April 2026. <code>FuturesCosts</code> drives <code>study/kite_futures_edge.py</code> and the exit sweep.","Futures P&L since April 2026 is overstated, and the PF 1.05–1.15 edge may disappear.","Add a date-effective 0.0005 rate from 2026-04-01 and re-run the futures studies."],
+["H13","H","Backtest","The UI backtest options model is crude, uses wrong rates and fills at the signal close","Audit","<code>engines/backtest/unified_engine.py:505-548</code>: fixed delta with no gamma, theta as an ATR fraction, premium guessed at 1% of spot, STT 0.1% (now 0.15%), exchange charge 0.05% (actual about 0.035%). <code>:620-622</code>: the comment says next-bar open but the code fills at the signal close. Lot sizes are fixed at old values, and unknown symbols default to 25.","The option P&L in the Backtest screen can't be trusted for go-live decisions.","Reuse <code>OptionCosts</code> and <code>bs_price</code>, fill at next-bar open, and take lot sizes from the instrument dump by date."],
+["H14","H","Security","The Telegram bot token is in the rotated log, which is world-readable","Observed","<code>backend/logs/backend.log.1.gz</code> (mode 664) has 3,481 lines with <code>api.telegram.org/bot&lt;token&gt;</code>. The current log has none, so the logging is already fixed.","Anyone with read access to the machine or a backup can drive the bot, including the Telegram desk and login links.","Rotate the bot token, delete or chmod 600 the old log and the backups that contain it, and keep httpx at WARNING."],
+["M1","M","Safety UX","Snapback blames the kill switch on the wrong variable","Observed","Snapback board and readiness: 'halted by the operator kill switch (STERLING_LIVE_EXECUTION)'. <code>.env</code> has <code>STERLING_LIVE_EXECUTION=true</code>. The actual cause is the control-plane HALT.","The operator checks the env var, finds it true, and stays stuck.","Name the real source, owner and time."],
+["M2","M","Signals","Stops, trails and entries on the board aren't on the 0.05 tick","Observed","1326.52, 2558.18, 101.77, 96.74, 58.92, 325.37, 496.87, 587.04, 12.08, 41.29. Audit: the paper stock-option limit is <code>round(x×1.003,2)</code> (<code>service.py:1519</code>). Snapback limits are tick-rounded.","Any such value sent as a trigger is rejected by Kite. Paper and live behave differently.","Round every price to the instrument tick before display and before any order."],
+["M3","M","Signals","Rows that have ended still offer Buy","Observed","TSL HIT rows, the LT row showing 'Stop hit 58.92' in the active group, Snapback rows marked 'stale', and Gamma rows marked 'Historical · read-only' all show B.","An ended signal is one click from a manual entry.","Disable B with a tooltip giving the reason."],
+["M4","M","Signals","The same contract appears twice with different plans","Observed","INFY Nov 1200 CE at entry 25.45 (12:15, long-only CE) and at 24.60 (11:15, Swing). NIFTY 50 also appears in two groups with different lane labels.","Which stop is real? The trader can't tell.","Dedupe per contract and lane, and keep the latest transition."],
+["M5","M","Signals","Strategy copy contradicts the lane, and the scanner still pulls PE","Observed","Panel: 'Buys a call… or a put when they turn down'. Lanes: 'long-only (CE)'. Terminal: 'Scanning derivative: … PE (OTM1)' on every pass.","The trader expects puts on downtrends that never come, and API calls are wasted.","Fix the copy and skip PE fetches on long-only lanes."],
+["M6","M","Signals","The risk geometry in the plan card is incoherent, and some rows have no stop","Observed","NIFTY 9 Nov: SL 82.35 (−58%), TSL 192.50 (−2.7%). NIFTY 3 Nov: Stop '—'. Target is '—' on every row.","The R-multiple and loss estimates mean nothing. The trail fires on noise.","Derive the stop from the underlying ATR mapped to premium by delta, and show R from the stop actually in force."],
+["M7","M","Signals","The delta on the row and in the detail panel differ","Observed","NIFTY 9 Nov 23000 CE: row Δ0.58, Greeks panel Δ0.489. Spot rose since the signal, so delta should have risen.","Strike selection by delta can't be trusted.","Label signal-time and current delta separately, from one Greeks source."],
+["M8","M","Manual","The plan card sizes 0 lots without saying why","Observed","'0 Qty (0 Lot × 65)', 'Entry / capital ₹197.80 · ₹0.00'.","The trader thinks the tool is broken.","Show the reason, for example 'Capital −₹6,342: fund the account'."],
+["M9","M","Risk","Limits disagree between screens","Observed","Algo Trade: '1% risk · max 10 lots', daily loss 2%. Readiness: 2% cap ₹1,500 fallback, plus an account hard halt at −₹1,500 and soft warning at −₹1,000. The live-minimum envelope caps at 1 lot (<code>core/live_minimum.py</code>).","The trader can't say what the actual limit is.","Show the effective limit (the minimum of all) and what sets it."],
+["M10","M","Session","The 15:00 entry cutoff applies only to Gamma, and the Gamma UI still says 15:20","Audit","<code>INTRADAY_ENTRY_CUTOFF</code> is used only in <code>gamma_move_runner.py</code>. SuperTrend's <code>block_entry_minutes_before_close</code> is 0. Snapback's scalp end can be set up to 15:25. <code>GammaMoveBoard.tsx:458-460</code> shows 15:20.","A 15:13 entry is flattened 2 minutes later, paying the spread twice.","Enforce the cutoff for every non-carry lane and fix the copy."],
+["M11","M","Risk","Correlation is fed lane bars, and the risk_pct cap can be bypassed","Audit","<code>scanner.py:1030-1037</code> feeds <code>candles[-1]</code> at the lane timeframe, against CLAUDE.md's finalized 1H closes. <code>shared_risk.py:150-158</code> derives risk_pct with no MAX_RISK_PCT cap.","Correlation penalties come from 1m, 5m or 15m returns. Paper sizes at 10% while live refuses.","Always feed the 60m close, and clamp effective risk to 2%."],
+["M12","M","SuperTrend","A signal TTL of one bar loses signals when a scan runs late","Audit","<code>service.py:879-885</code> (60m gives 600s). Scans skip if one is running, accounts are scanned one after another, and option history is fetched before <code>place_cb</code>.","A slow Kite bar publish means the fresh signal is never traded.","Measure the TTL from bar close plus a scan budget, and place before hydrating."],
+["M13","M","Price Rules","Validity starts at creation, Arm and Exit need no confirm, and after-hours exits delete the GTT","Audit","<code>price_rules.py:123,161</code>. <code>PriceRulesPanel.tsx:113,116</code>. <code>price_rules.py:494-534</code> has no session check.","A plan drafted at 08:50 expires before the open. One stray click buys up to 30 lots. A 15:45 exit leaves the position without a stop.","Start validity at arm, add a confirm modal, and refuse exits when closed while keeping the GTT."],
+["M14","M","Manual","Exit Selected stops at the first failure, and retries are deduped for 60 seconds","Audit","<code>PositionsPane.tsx:145-152</code>. <code>live_safety.py:9,222</code> also dedupes REJECTED orders.","Two of three exits are never sent. After a margin rejection, a quick retry is silently dropped.","Handle each row separately, and release the dedupe key on REJECTED or CANCELLED."],
+["M15","M","PCR","The PCR desk shows ratios without raw OI, and the flow tape doesn't match the table","Observed","Put OI and Call OI show '—' while PCR 1.52 and Puts 60% are displayed. Tape '10:15 1.39→1.37' vs table 10:00 = 1.40. CE calls at +0.00 delta (09:45, 11:00). Friday's 'Buy CE · Conviction 93' is shown large on Sunday with a small 'not current'.","A stale, high-conviction call is easy to act on at Monday's open.","Show the raw OI, use the prior slot as the tape baseline, and dim or replace the call when data isn't current."],
+["M16","M","Calendar","Holiday calendars end in 2026, and the alert says trading status is unknown","Observed","Bell: 'verified exchange holiday list ends with 2026 (60 days left)… Whether trading is blocked is unknown'. Audit: <code>engines/gamma_move/selection.py:16-23</code> and <code>core/market_hours.py:35</code> are hard-coded.","Swing runway checks start refusing around 9 Dec, and all entries stop on 1 Jan 2027.","Load the 2027 NSE and BSE lists into one session calendar."],
+["M17","M","Ops","System RECOVERY_REQUIRED is evidence-runner noise, and 'waived' hides a dead runner","Observed","<code>sterlingctl status</code>: reconciliation RECOVERY_REQUIRED from config_identity, dataset_start and evidence_meta (EXPERIMENT_ID and DATASET_START are empty). Audit: the config hash compares user <code>default</code> (<code>snapback_startup.py:94</code>), and the outbox has 3 dead rows.","A real recovery problem would look identical and be ignored.","Split evidence_runner (advisory) from recovery (blocking), and hash the bound user's config."],
+["M18","M","Ops","Scanners run on a closed market, and closed-session ticks look fresh","Observed","Terminal Sun 01:03: 60m swing scan of 18 instruments and 72 derivatives, 'View-only ultra_scalping scan refreshed (54 rows)', '13 live signal(s)'. The ticker has 150 subscriptions, 143 ticks, last tick now. Doctor: 'last tick 24s ago'.","Kite API budget is spent on holidays, and 'live signals' appear on non-trading days.","Gate scans on the session calendar, and treat snapshot ticks as stale when the market is closed."],
+["M19","M","Replay","A one-day replay takes more than 10 minutes and doesn't match the live lane","Observed","Hydration at about 3.5 s per instrument for 202 names. The counter went 179/202, then restarted at 12/202. It loads daily bars back to 2022 for a single-day 5m replay. Config: 5m, ATM, 1 lot, end_time 15:40, max_hold_bars 30. Live runs 60m Heikin-Ashi Swing at OTM δ0.28.","Replay can't be used for pre-open rehearsal, and its results don't carry over to live.","Cache daily bars, show an ETA, default to the live lane, and support 60m Heikin-Ashi."],
+["M20","M","Gamma","Gamma rows mix premium and underlying units in one row","Observed","Entry 19.20 (premium), Stop 'U 1880.67' (underlying), Trail 'at T1', Exit rule 'T2 · day 5'. HOI-1 and HOI-2 strike labels aren't explained.","Hard to read when time is short.","Put the underlying stop in its own column and add a legend for HOI."],
+["M21","M","Session","Muhurat trading (Sun 8 Nov) isn't modelled, so carried positions get no management","Audit","<code>services/kite_engine/market_hours.py:97</code> returns closed for any weekend. <code>services/navigator/calendar.py:11</code> says Muhurat is not modelled.","Positions held into the special session get no trailing, exits or MTM refresh. Only the broker-held stop protects them.","Either add a special-session window for exits only, or require being flat (or a broker stop on every position) before 8 Nov."],
+["M22","M","Signals","Hard-coded performance claim in Snapback board copy","Code","<code>frontend/src/components/kite/board/snapbackAdapter.ts:156</code>: '+3.46% to +4.03% per entry day on the same 409 entry days', static text. Elsewhere the strategy's own docstring records −1.08% per entry day out of sample.","The trader reads a confident edge that the evidence doesn't support.","Render the figure from the current evidence artifact, or remove it."],
+["M23","M","Ops","Unexplained backend restarts, and a replay doesn't survive one","Observed","<code>supervisor.log</code>: stop/start at 01:02:32, 01:02:44, 01:02:53 and 01:42:03, 23 lifespan shutdowns since 31 Oct 18:34. The 01:42 restart ended my in-progress replay (a Gamma history replay returned 500), and the simulation came back idle with no result. The full backend test run was in progress then, so a test touching the live supervisor can't be ruled out.","Each restart resets the in-memory breaker (B3). During market hours it also interrupts monitoring.","Log who requested each stop, keep tests away from the live supervisor, and checkpoint replay state."],
+["M24","M","Ops","Log volume is high and repeated warnings aren't rate-limited","Audit","The rotated log is 632 MB for one month: about 31k 'gamma_unwind cycle failed' lines (every 5s while logged out), about 24k positions-store INFO lines, and httpx and access lines. Today 4.49 of 4.7 MB is access log. Backups (about 760 MB each, 15 copies) sit on the same disk with no pruning.","Real problems get lost in the noise, and the disk fills.","Rate-limit repeated warnings, demote access and httpx logs, and prune backups or copy them off the machine."],
+["L1","L","UI","NIFTY 50 and SENSEX are pinned twice in the ticker strip","Observed","<code>localStorage sterling.kite.tickerPins.v1</code>. Each strip shows NIFTY 50, SENSEX, NIFTY 50, SENSEX.","Wastes space.","Dedupe pins by token."],
+["L2","L","Security","Access and refresh tokens are stored in localStorage","Observed","<code>sterling.auth.access</code> and <code>sterling.auth.refresh</code> are readable by any script on the page.","An XSS on a page that trades a real account gets full session takeover.","Use httpOnly cookies, or at least keep the refresh token out of JS reach."],
+["L3","L","Ops","Candle fetch failures log an empty error","Observed","'Kite candle fetch failed for BANKNIFTY (attempt 1): . Retrying' (an httpx exception with no message).","Hard to diagnose during a session.","Log the exception class and timeout."],
+["L4","L","Manual","Convert is offered on live, paper offers AMO and TTL, and Positions says 'Total P&L'","Audit","<code>PositionsPane.tsx:57,207,219</code>. <code>OrderWindow.tsx:136-137</code>. <code>virtual_exchange.py:185-193</code>.","Clicks that always fail, and the P&L label doesn't match the Gross label in the footer.","Hide the controls that can't work, and use the same label."],
+["L5","L","SuperTrend","The trail direction fallback reads 'PE' in names like PERSISTENT","Audit","<code>service.py:2160</code> checks <code>\"PE\" in symbol</code>.","For legacy positions, the trail freezes on a misread direction.","Parse only the option-type suffix."],
+["L6","L","UI","Watchlist rows are hidden in a narrow dock, and movers and overview are empty on a holiday","Observed","The watchlist shows only B/S icons at about 190px. Top Gainers, Top Losers and Market overview are empty. EMA Trend says '1 name could not be checked' without naming it.","Looks broken on weekends.","Show the last session's data with a date, and name the failed symbol."],
+];
+const CLAIMS=[
+ ["B2 One verdict across CLI, banner and Telegram","Partial","Doctor and status show the halt. The Kite footer, the Kill Switch API and the readiness check don't (B4)."],
+ ["B4 Snapback family binding","Fixed","<code>.env</code> is bound to USR-0FD8F15C82 and doctor shows identity_ok. The evidence hash still uses 'default' (M17)."],
+ ["B5 Alert router and channels","Partial","The system channel delivers. Trade alerts for your user are still queued (B5)."],
+ ["B7 Board row-click guard","Fixed","Board tests 53/53 pass."],
+ ["H2 / M4 / L5 Price Rules hardening","Partial","Cross semantics, timeout, flatten order and market exit on a crossed stop are verified. The slippage cap fails on underlying watches (H5)."],
+ ["H3 / H4 / L1–L3 Live ticket guards","Fixed","LIMIT SELL refused, live-only types shown, Modify and GTT read-only, key reserved before send. Freeze is validated but not sliced."],
+ ["H5 Per-user simulation","Fixed","<code>sim.py</code> and <code>tenant.py</code> are owner-isolated."],
+ ["H6 Daily loss = realized + MTM","Fixed","Verified in code. The limit base and whole-book MTM need care (see the SuperTrend audit)."],
+ ["H7 Breaker on by default, fed equity, first","Not in effect","The code default is True, but the stored config is False (B2) and the state isn't persisted (B3)."],
+ ["M10 risk_pct capped at 2%","Partial","The schema clamps it, but the shared-risk path bypasses the clamp (M11)."],
+ ["Correlation fed finalized 1H closes","Partial","Only on 60m lanes (M11)."],
+ ["H9 / M1–M3 Closed-bar signals, bar close + 3s, TTL ≥ 90s","Fixed","Verified. A late scan can still lose a signal (M12)."],
+ ["M2 Freeze cap in sizing","Partial","SuperTrend only, from a static table. Snapback and Gamma have none (H8)."],
+ ["M7 15:15 flatten, no entries from 15:00","Partial","The flatten works. The 15:00 cutoff applies to Gamma only (M10)."],
+ ["Calibration on every close","Fixed","<code>positions.py:554</code>. Closes with no known price are skipped."],
+];
+document.getElementById('claims').innerHTML=CLAIMS.map(([c,s,n])=>{const cls=s==='Fixed'?'OK':s==='Partial'?'M':'B';return `<tr><td>${c}</td><td><span class="sev s-${cls}">${s}</span></td><td>${n}</td></tr>`}).join('');
+
+const led=document.getElementById('ledger');
+led.innerHTML=F.map(([id,s,area,t,src,ev,sc,fix])=>`<details class="f" data-s="${s}" data-src="${src}"><summary><span class="id">${id}</span><span class="sev s-${s}">${SEVN[s]}</span><h3>${t}</h3><span class="area">${area}</span></summary><div class="body"><p><b>Evidence.</b> ${ev}</p><p><b>What the trader hits.</b> ${sc}</p><p><b>Fix.</b> ${fix}</p><span class="src">Source: ${src}</span></div></details>`).join('');
+const btns=[...document.querySelectorAll('.filters button')];
+function apply(f){let n=0;led.querySelectorAll('details').forEach(d=>{const show=f==='all'||(f==='obs'?d.dataset.src==='Observed':d.dataset.s===f);d.hidden=!show;if(show)n++});document.getElementById('count').textContent=`${n} of ${F.length} findings`;btns.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.f===f)));try{localStorage.setItem('qa-filter',f)}catch(e){}}
+btns.forEach(b=>b.addEventListener('click',()=>apply(b.dataset.f)));
+let saved='all';try{saved=localStorage.getItem('qa-filter')||'all'}catch(e){}
+apply(saved);
+</script>
