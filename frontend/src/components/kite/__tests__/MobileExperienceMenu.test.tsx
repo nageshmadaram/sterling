@@ -2,9 +2,11 @@ import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import {MobileExperienceMenu} from '../MobileExperienceMenu';
 import {readExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
+import {useAppearance, DEFAULT_APPEARANCE} from '../../../appearance/store';
+import {useStore} from '../../../store/useStore';
 vi.mock('../ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:''}})}));
 beforeEach(()=>{localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
-afterEach(cleanup);
+afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
 it('places account and navigation in the same header menu, with hidden tools omitted',()=>{
   const options=useExperienceOptions.getState().options;useExperienceOptions.setState({options:{...options,navHidden:['astro']}});
   const navigate=vi.fn();
@@ -24,4 +26,37 @@ it('closes the menu when Home is activated',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   fireEvent(window,new Event('sterling-home'));
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+
+it('offers and applies Europe inside the actual KITE mobile menu',()=>{
+  render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  const europe=screen.getByRole('button',{name:/Europe/});
+  expect(europe).toBeVisible();
+  expect(europe).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(europe);
+  expect(useAppearance.getState().settings.preset).toBe('europe');
+  expect(useAppearance.getState().settings.base).toBe('light');
+  expect(useStore.getState().theme).toBe('light');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','true');
+});
+
+it('marks the selected Light, Dark or Europe appearance in the existing mobile menu',()=>{
+  render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  const light=screen.getByRole('button',{name:'☀ Light'});
+  expect(light).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(screen.getByRole('button',{name:'☾ Dark'}));
+  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','true');
+  expect(light).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(screen.getByRole('button',{name:/Europe/}));
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(screen.getByRole('button',{name:'☀ Light'}));
+  expect(screen.getByRole('button',{name:'☀ Light'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','false');
 });

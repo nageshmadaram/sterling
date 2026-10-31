@@ -1,3 +1,12 @@
+import { THEME_TOKENS } from './theme';
+
+const LIGHT_KITE_COLORS = new Map(THEME_TOKENS.map(([name, light]) => [name, light]));
+const lightKiteColor = (name: string): string => {
+  const value = LIGHT_KITE_COLORS.get(name);
+  if (!value) throw new Error(`Unknown canonical KITE token: ${name}`);
+  return value;
+};
+
 /**
  * KITE-only Europe theme tokens.
  *
@@ -21,15 +30,15 @@ export const EUROPE_TOKENS = {
   'border-subtle': '#e2e8ef',
   'border-default': '#cbd5e1',
   'border-strong': '#9bacc1',
-  'border-focus': '#245a9b',
+  'border-focus': '#387ed1',
   success: '#216949',
   warning: '#89520b',
   danger: '#b32d3b',
   info: '#245a9b',
-  'accent-primary': '#245a9b',
-  'accent-secondary': '#345f90',
-  'accent-hover': '#194a85',
-  'accent-active': '#123960',
+  'accent-primary': '#3578c6',
+  'accent-secondary': '#387ed1',
+  'accent-hover': '#3578c6',
+  'accent-active': '#3578c6',
   'accent-soft': '#e7eff9',
   'shadow-xs': '0 1px 2px rgba(23, 33, 47, 0.06)',
   'shadow-sm': '0 2px 6px rgba(23, 33, 47, 0.07)',
@@ -57,12 +66,12 @@ export const EUROPE_ALIASES = {
   '--text-faint': 'var(--text-muted)',
   '--surface-overlay': 'var(--bg-overlay)',
   '--accent': 'var(--accent-primary)',
-  '--brand': 'var(--accent-primary)',
-  '--brand-1': 'var(--accent-primary)',
-  '--brand-2': 'var(--accent-secondary)',
-  '--brand-3': 'var(--accent-hover)',
-  '--brand-grad': 'linear-gradient(115deg, var(--accent-primary), var(--accent-secondary))',
-  '--blue': 'var(--info)',
+  '--brand': lightKiteColor('brand'),
+  '--brand-1': lightKiteColor('brand'),
+  '--brand-2': lightKiteColor('brand'),
+  '--brand-3': lightKiteColor('brand'),
+  '--brand-grad': `linear-gradient(95deg, ${lightKiteColor('brand')}, ${lightKiteColor('brand')})`, 
+  '--blue': lightKiteColor('blue'),
   '--k-bg': 'var(--bg-elevated)',
   '--k-surface': 'var(--bg-panel)',
   '--k-surface-2': 'var(--bg-subtle)',
@@ -108,15 +117,21 @@ export const EUROPE_ALIASES = {
   '--k-faint-4': 'var(--text-muted)',
   '--k-faint-5': 'var(--text-muted)',
   '--k-faint-6': 'var(--text-muted)',
-  '--k-blue': 'var(--info)',
-  '--k-blue-kite': 'var(--accent-primary)',
-  '--k-brand': 'var(--accent-primary)',
-  '--k-brand-deep': 'var(--accent-hover)',
+  // KITE financial and trading controls retain exactly the Light-theme
+  // blue/blue-fill values; Europe only changes neutral surfaces and chrome.
+  '--k-blue': lightKiteColor('blue'),
+  '--k-blue-fill': lightKiteColor('blue-fill'),
+  '--k-blue-kite': 'var(--k-kite-blue)',
+  '--k-blue-kite-fill': 'var(--k-kite-blue-fill)',
+  // Preserve the original KITE orange alongside buy/sell and status colours.
+  '--k-brand': 'var(--k-kite-orange)',
+  '--k-brand-fill': 'var(--k-kite-orange-fill)',
+  '--k-brand-deep': '#d35400',
   '--k-on-accent': 'var(--text-inverse)',
-  '--k-warn': 'var(--warning)',
-  '--k-warn-ink': 'var(--warning)',
-  '--k-warn-deep': 'var(--warning)',
-  '--k-border-brand': 'var(--border-default)',
+  '--k-warn': lightKiteColor('warn'),
+  '--k-warn-ink': lightKiteColor('warn-ink'),
+  '--k-warn-deep': lightKiteColor('warn-deep'),
+  '--k-border-brand': lightKiteColor('border-brand'),
   // KITE presentation-only refinements. Every component supplies a literal
   // fallback so the existing Light, Dark and Grey renderings are unchanged.
   '--kite-europe-option-selected': 'var(--accent-soft)',

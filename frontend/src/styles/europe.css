@@ -32,14 +32,29 @@
               border-color var(--duration-fast) ease-out,
               box-shadow var(--duration-normal) ease-out;
 }
-:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.kw-menu-button,.kite-topnav > button,.more-tabs > button):hover:not(:disabled) {
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kw-menu-button:hover:not(:disabled) {
   background: var(--accent-soft) !important;
 }
-:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.kw-menu-button,.kite-topnav > button,.more-tabs > button)[aria-current="page"],
+/* Europe's top navigation keeps the same orange text and underline as Kite
+   Light/Dark; never substitute the Europe navy or a filled pill. */
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.kite-topnav > button,.more-tabs > button) {
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kite-topnav > button,
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  background: transparent !important;
+  border-bottom: 2px solid transparent !important;
+}
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  color: var(--k-brand) !important;
+  border-bottom: 2px solid var(--k-brand) !important;
+  font-weight: 650 !important;
+}
 :root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
-  background: var(--accent-soft) !important;
-  color: var(--accent-active) !important;
-  border-color: var(--border-default) !important;
+  background: transparent !important;
+  color: var(--k-brand) !important;
+  border-bottom-color: var(--k-brand) !important;
 }
 :root[data-workspace="kite"][data-appearance="europe"] :is(button,a,input,select,textarea,summary,[role="tab"],[role="menuitem"],[role="menuitemradio"]):focus-visible {
   outline: 2px solid var(--border-focus) !important;

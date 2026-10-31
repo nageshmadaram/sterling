@@ -102,6 +102,11 @@ export interface EngineSignalRow {
   is_replay?: boolean;
   // Another mode's signal, shown so the board can filter by mode; switch SuperTrend's mode to trade it.
   view_only?: boolean;
+  // Confluence seen only on the still-forming bar: a preview that may repaint, never
+  // active/fresh and never auto-executed.
+  developing?: boolean;
+  // 'long_only' = the frozen core never shorts, so this underlying-chart lane only buys CE.
+  direction_policy?: 'long_only' | null;
   horizon_mode?: 'ultra_scalping' | 'scalping' | 'intraday' | 'overnight' | 'swing';
   signal_timeframe_minutes?: number;
 }

@@ -285,6 +285,8 @@ def test_the_doctor_covers_the_gaps_preflight_does_not(monkeypatch):
         # The broker's own answer about what it holds. Sterling's stores read
         # flat while the account held 16625 of a CDSL call.
         "broker_flatness",
+        # A CRITICAL alert that reaches nobody is a silent failure.
+        "notification_channels",
     }
 
 

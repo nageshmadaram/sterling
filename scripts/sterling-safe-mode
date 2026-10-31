@@ -41,9 +41,24 @@ if action in {"on", "off"}:
 
 if action == "status":
     state = service.read()
+    # Safe mode is one of two operator brakes. The durable kill switch lives in
+    # the execution-control table; "allowed" while it is HALTED would be a lie.
+    from app.services import db
+    try:
+        db.init()
+        halts = db.halted_execution_controls()
+        halt_error = None
+    except Exception as exc:  # noqa: BLE001
+        halts, halt_error = [], f"{type(exc).__name__}: {exc}"
+    blocked = state.active or bool(halts) or halt_error is not None
     print(f"SAFE MODE         {'ON' if state.active else 'OFF'}")
-    print(f"New trades        {'BLOCKED' if state.active else 'allowed'}")
+    print(f"KILL SWITCH       {'ENGAGED' if halts else ('UNKNOWN' if halt_error else 'released')}")
+    print(f"New trades        {'BLOCKED' if blocked else 'allowed'}")
     print("Closing trades    always allowed")
+    for halt in halts:
+        print(f"Kill switch       {db.describe_halt(halt)}")
+    if halt_error:
+        print(f"Kill switch       could not be read ({halt_error}); treat new trades as blocked")
     if state.active:
         print(f"Since             {state.entered_at or 'unknown'}")
         print(f"Because           {state.reason or 'no reason recorded'}")

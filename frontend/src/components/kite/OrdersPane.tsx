@@ -20,8 +20,8 @@ const S: Record<string, React.CSSProperties> = {
   emptyContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 100 },
   emptyTitle: { fontSize: 16, color: 'var(--k-dim)', marginBottom: 20 },
   emptySubtitle: { fontSize: 14, color: 'var(--k-dim)', marginBottom: 24, textAlign: 'center', lineHeight: '20px', maxWidth: 400 },
-  primaryBtn: { background: 'var(--k-blue-kite)', color: 'var(--k-on-accent)', padding: '10px 20px', borderRadius: 3, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 500 },
-  linkBlue: { color: 'var(--k-blue-kite)', textDecoration: 'none', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 },
+  primaryBtn: { background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', padding: '10px 20px', borderRadius: 3, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 500 },
+  linkBlue: { color: 'var(--k-blue-kite-fill)', textDecoration: 'none', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 },
   th: { textAlign: 'left', color: 'var(--k-dim)', fontSize: 12, fontWeight: 400, padding: '12px 16px', borderBottom: '1px solid var(--k-surface-hover)' },
   td: { padding: '12px 16px', fontSize: 13, color: 'var(--k-text)', borderBottom: '1px solid var(--k-surface-hover)' },
 };
@@ -113,7 +113,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
               <td style={{ ...S.td, textAlign: 'right' }}>
                 {MODIFIABLE_STATUSES.has(o.status) && (
                   <>
-                    <span onClick={(e) => { e.stopPropagation(); setModifyOrder(o); }} style={{ cursor: 'pointer', color: 'var(--k-blue-kite)', fontSize: 12, marginRight: 12 }}>Modify</span>
+                    <span onClick={(e) => { e.stopPropagation(); setModifyOrder(o); }} style={{ cursor: 'pointer', color: 'var(--k-blue-kite-fill)', fontSize: 12, marginRight: 12 }}>Modify</span>
                     <span
                       onClick={(e) => {
                         e.stopPropagation();

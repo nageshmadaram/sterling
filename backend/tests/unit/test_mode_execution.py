@@ -30,7 +30,7 @@ def test_ultra_deadline_is_twenty_minutes_and_intraday_cannot_cross_square_off()
     assert ultra['hard_exit_ms'] == int((at() + timedelta(minutes=20)).timestamp() * 1000)
     late = at('2026-10-07T14:00:00+05:30')
     policy = freeze_policy('test', 'intraday', late)
-    assert datetime.fromtimestamp(policy['hard_exit_ms'] / 1000, late.tzinfo).strftime('%H:%M') == '15:20'
+    assert datetime.fromtimestamp(policy['hard_exit_ms'] / 1000, late.tzinfo).strftime('%H:%M') == '15:15'
     with pytest.raises(RuntimeError):
         freeze_policy('test', 'intraday', at('2026-10-07T15:10:00+05:30'))
 

@@ -76,6 +76,8 @@ export interface KiteInstrument {
   expiry?: string;
   strike?: number;
   lot_size?: number;
+  /** Exchange price step; 0.05 for NSE/BSE options. Optional: older payloads omit it. */
+  tick_size?: number;
   instrument_type?: string;
 }
 

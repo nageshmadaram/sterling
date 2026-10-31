@@ -15,7 +15,7 @@ const S: Record<string, React.CSSProperties> = {
   emptyContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '64px 0', color: 'var(--k-dim)' },
   emptyTitle: { fontSize: 16, color: 'var(--k-dim)', marginBottom: 8, marginTop: 24 },
   emptyText: { fontSize: 14, marginBottom: 16 },
-  link: { color: 'var(--k-blue-kite)', textDecoration: 'none' }
+  link: { color: 'var(--k-blue-kite-fill)', textDecoration: 'none' }
 };
 
 const EmptySvg = () => (
@@ -140,7 +140,7 @@ export function BidsPane() {
                     </td>
                     <td style={{ padding: '16px 0', textAlign: 'right' }}>
                       {a.status === 'Apply' ? (
-                        <button style={{ padding: '6px 16px', background: 'var(--k-blue-kite)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>Apply</button>
+                        <button style={{ padding: '6px 16px', background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, cursor: 'pointer', fontSize: 13, fontWeight: 500 }}>Apply</button>
                       ) : (
                         <span style={{ color: 'var(--k-dim)', fontSize: 13, padding: '4px 8px' }}>closed</span>
                       )}
@@ -197,7 +197,7 @@ export function BidsPane() {
                         fontWeight: 500, 
                         marginBottom: 6,
                         background: a.type === 'BUYBACK' ? 'rgba(229, 115, 115, 0.15)' : 'rgba(56, 126, 209, 0.15)',
-                        color: a.type === 'BUYBACK' ? '#e57373' : 'var(--k-blue-kite)',
+                        color: a.type === 'BUYBACK' ? '#e57373' : 'var(--k-blue-kite-fill)',
                       }}>
                         {a.type}
                       </span>

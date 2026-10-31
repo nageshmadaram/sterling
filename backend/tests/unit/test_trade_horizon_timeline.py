@@ -134,13 +134,13 @@ def test_scalping_hard_exit_is_ninety_minutes():
 
 
 def test_intraday_hard_exit_is_clamped_to_the_session_square_off():
-    """15:20 IST is a ceiling, and the mode's own 6h budget cannot lift it."""
+    """15:15 IST (INTRADAY_FLAT_BY) is a ceiling, and the mode's own 6h budget cannot lift it."""
     entry = ist(FRI, 13, 0)
     plan = _plan(HorizonMode.INTRADAY, entry)
-    assert plan.hard_exit_at == ist(FRI, 15, 20)
+    assert plan.hard_exit_at == ist(FRI, 15, 15)
     # The raw budget would have run past the close.
     assert entry + timedelta(seconds=timeline_for("intraday").hard_hold_limit) > ist(
-        FRI, 15, 20
+        FRI, 15, 15
     )
 
 
@@ -148,7 +148,7 @@ def test_square_off_never_extends_a_shorter_budget():
     entry = ist(FRI, 9, 30)
     plan = _plan(HorizonMode.SCALPING, entry)
     assert plan.hard_exit_at == entry + timedelta(minutes=90)
-    assert plan.hard_exit_at < ist(FRI, 15, 20)
+    assert plan.hard_exit_at < ist(FRI, 15, 15)
 
 
 @pytest.mark.parametrize(
@@ -157,7 +157,7 @@ def test_square_off_never_extends_a_shorter_budget():
 def test_session_bound_modes_never_plan_past_the_square_off(mode):
     plan = _plan(mode, ist(FRI, 9, 30))
     assert plan.hard_exit_at is not None
-    assert plan.hard_exit_at <= ist(FRI, 15, 20)
+    assert plan.hard_exit_at <= ist(FRI, 15, 15)
     assert plan.hard_exit_at.date() == FRI
 
 

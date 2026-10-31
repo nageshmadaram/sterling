@@ -85,7 +85,7 @@ describe('the stream socket follows the view', () => {
 
     last().open();
     last().recv({ type: 'auth_ok', user_id: 'sim:default' });
-    expect(last().channels()).toEqual(['kite_ticks:sim:default', 'kite_orders:sim:default']);
+    expect(last().channels()).toEqual(['kite_ticks:sim:default', 'kite_orders:sim:default', 'notifications:sim:default']);
     off();
   });
 

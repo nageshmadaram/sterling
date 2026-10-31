@@ -259,6 +259,11 @@ export interface BoardSignal {
   /** A signal from a mode the strategy is not set to trade: shown for the Modes filter, never buyable. */
   viewOnly?: boolean;
   /**
+   * The lane's entry-direction policy. 'long_only' = it only ever buys CE (the frozen
+   * SuperTrend core does not short), so a missing PE row is policy, not "no bear setup".
+   */
+  directionPolicy?: 'long_only' | null;
+  /**
    * What a level column says when the engine has a rule rather than a premium,
    * e.g. a swing stop that is an underlying daily close, or a trail that only
    * starts at T1. Shown in place of "—" so the row explains itself.

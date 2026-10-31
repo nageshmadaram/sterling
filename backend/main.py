@@ -213,14 +213,6 @@ async def _application_lifespan(app: FastAPI):
 
     log.info("Startup complete")
 
-    # >>> trade-journal-backfill: first boot only, import trades that closed before the journal existed
-    try:
-        from app.services import trade_journal_backfill as _tj_backfill
-        _tj_backfill.run_once()
-    except Exception as _exc:  # noqa: BLE001 - the journal never blocks startup
-        log.warning("trade journal backfill skipped: %s", _exc)
-    # <<< trade-journal-backfill
-
     import asyncio
 
     # Kite tick stream: restart it if its task dies.
@@ -407,6 +399,10 @@ async def _application_lifespan(app: FastAPI):
 
     from app.services.notifications.web_push import run as run_web_push
     web_push_task = asyncio.create_task(run_web_push())
+    # Universal alert delivery (in-app, Telegram, web push, Apprise). Independent
+    # of trading: a delivery failure never touches an order path.
+    from app.services.notifications.notification_router import notification_router
+    notification_task = asyncio.create_task(notification_router.run(), name="notification-router")
 
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
@@ -423,7 +419,8 @@ async def _application_lifespan(app: FastAPI):
     yield
 
     web_push_task.cancel()
-    await asyncio.gather(web_push_task, return_exceptions=True)
+    notification_task.cancel()
+    await asyncio.gather(web_push_task, notification_task, return_exceptions=True)
 
     try:
         _orch = getattr(app.state, "orchestrator", None)
@@ -732,11 +729,6 @@ def create_app() -> FastAPI:
     from app.api.v1.endpoints.sim import router as sim_router
     app.include_router(sim_router, prefix="/api/v1")
     # <<< simulation-mode
-
-    # >>> trade-journal: read-only per-trade detail for live and simulated trades (/api/v1/journal/*)
-    from app.api.v1.endpoints.journal import router as journal_router
-    app.include_router(journal_router, prefix="/api/v1")
-    # <<< trade-journal
 
     # Telegram Mini App (TMA) frontend & endpoints
     from app.api.v1.endpoints.tma import router as tma_router

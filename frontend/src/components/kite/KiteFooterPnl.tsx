@@ -2,6 +2,17 @@ import React, { useMemo } from 'react';
 import { useKiteLtp, useKitePositions } from '../../hooks/useKite';
 import { k } from '../../styles/kiteUI';
 
+/** A position row's charges when the broker payload carries them (number or {total}). */
+function positionCharges(p: any): number | null {
+  const c = p?.charges;
+  const v = typeof c === 'number' ? c : c && typeof c === 'object' ? Number(c.total) : NaN;
+  return Number.isFinite(v) ? v : null;
+}
+
+const fmtSigned = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}₹${Math.abs(v).toLocaleString('en-IN', {
+  minimumFractionDigits: 2, maximumFractionDigits: 2,
+})}`;
+
 /** The tick and broker-position subscriptions belong to this tiny footer chip,
  * not to KiteLayout. Otherwise every price update re-renders the entire
  * workspace and its multi-dock tree.
@@ -33,16 +44,28 @@ export const KiteFooterPnl = React.memo(function KiteFooterPnl({
     return sum + (live > 0 && brokerLast > 0 && qty !== 0
       ? brokerPnl + (live - brokerLast) * qty * multiplier : brokerPnl);
   }, 0), [positions, ltp]);
+  // Broker P&L is gross of brokerage, STT, exchange and GST charges. Net is shown only
+  // when every row carries its charges; a partial sum would understate them.
+  const charges = useMemo(() => {
+    const rows = positions ?? [];
+    if (!rows.length) return null;
+    let total = 0;
+    for (const p of rows) {
+      const c = positionCharges(p);
+      if (c == null) return null;
+      total += c;
+    }
+    return total;
+  }, [positions]);
   const openCount = (positions ?? []).filter((p: any) => Number(p.quantity ?? 0) !== 0).length;
   if (!positions?.length || (openCount === 0 && pnl === 0)) return null;
-  const amount = Math.abs(pnl).toLocaleString('en-IN', {
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
-  });
-  const text = `${pnl > 0 ? '+' : pnl < 0 ? '−' : ''}₹${amount}`;
+  const text = fmtSigned(pnl);
+  const net = charges != null ? pnl - charges : null;
+  const netText = net != null ? fmtSigned(net) : null;
   return <>
     <span aria-hidden="true" style={{ width: 1, height: 14, background: 'var(--k-border)' }} />
     <button type="button" onClick={onOpenPositions}
-      title={`Total P&L: ${text} across ${positions.length} position${positions.length === 1 ? '' : 's'} (${openCount} open). Click to view positions.`}
+      title={`Gross P&L (before charges): ${text}${netText ? `; net of ₹${charges!.toFixed(2)} charges: ${netText}` : '; charges not known'} across ${positions.length} position${positions.length === 1 ? '' : 's'} (${openCount} open). Click to view positions.`}
       className="sb-tool"
       style={{
         display: 'inline-flex', alignItems: 'center', gap: 4, height: 20,
@@ -55,8 +78,12 @@ export const KiteFooterPnl = React.memo(function KiteFooterPnl({
         fontFamily: 'inherit', fontSize: 9.5, fontWeight: 800,
         letterSpacing: '.03em', cursor: 'pointer',
       }}>
-      <span style={{ fontSize: 8.5, color: 'var(--k-dim)', fontWeight: 700 }}>P&amp;L</span>
+      <span style={{ fontSize: 8.5, color: 'var(--k-dim)', fontWeight: 700 }}>Gross P&amp;L</span>
       <span>{text}</span>
+      {netText && <>
+        <span style={{ fontSize: 8.5, color: 'var(--k-dim)', fontWeight: 700, marginLeft: 4 }}>Net</span>
+        <span data-testid="footer-net-pnl">{netText}</span>
+      </>}
     </button>
   </>;
 });

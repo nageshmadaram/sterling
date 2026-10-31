@@ -83,7 +83,7 @@ const TradeRow = memo(function TradeRow({
       data-status={t.status.toLowerCase()}
       tabIndex={0}
     >
-      <td data-col="id" className="rd-mono" style={{ color: 'var(--k-blue)' }}>
+      <td data-col="id" className="rd-mono" style={{ color: 'var(--k-blue-fill)' }}>
         {t.trade_id}
       </td>
       <td className="rd-num" style={{ color: 'var(--k-dim)' }}>

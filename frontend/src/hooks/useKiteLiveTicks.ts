@@ -314,6 +314,27 @@ export function subscribeKiteOrderUpdates(listener: OrderListener): () => void {
   };
 }
 
+// ─── alert notifications (same socket, `notifications:{userId}` channel) ──────
+export type NotificationFrame = Record<string, unknown>;
+type NotificationListener = (notification: NotificationFrame) => void;
+const _notificationListeners = new Set<NotificationListener>();
+
+/** Receive universal alert notifications live. Holds the stream open while subscribed. */
+export function subscribeNotificationFrames(listener: NotificationListener): () => void {
+  _notificationListeners.add(listener);
+  _refConnect();
+  return () => {
+    _notificationListeners.delete(listener);
+    _refDisconnect();
+  };
+}
+
+function _dispatchNotification(notification: NotificationFrame) {
+  for (const listener of [..._notificationListeners]) {
+    try { listener(notification); } catch { /* one bad listener must not hide an alert */ }
+  }
+}
+
 function _dispatchOrder(order: KiteOrderFrame) {
   for (const listener of [..._orderListeners]) {
     try { listener(order); } catch { /* a bad listener must not drop the update for the rest */ }
@@ -379,6 +400,7 @@ function _subscribeVerifiedChannel(socket: WebSocket, userId: string) {
   _attempt = 0;
   socket.send(JSON.stringify({ action: 'subscribe', channel: `kite_ticks:${userId}` }));
   socket.send(JSON.stringify({ action: 'subscribe', channel: `kite_orders:${userId}` }));
+  socket.send(JSON.stringify({ action: 'subscribe', channel: `notifications:${userId}` }));
   _subscribed.clear();
   _scheduleReconcile();
   if (_everOpened) {
@@ -522,6 +544,12 @@ function _connect() {
       }
       if (message.type === 'kite_stream_status') {
         _applyBrokerStatus(message);
+        return;
+      }
+      if (message.type === 'notification') {
+        if (message.notification && typeof message.notification === 'object') {
+          _dispatchNotification(message.notification as NotificationFrame);
+        }
         return;
       }
       if (message.type === 'kite_order_update') {

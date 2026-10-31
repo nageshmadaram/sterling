@@ -8,7 +8,7 @@ const S: Record<string, React.CSSProperties> = {
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 16px', borderBottom: '1px solid var(--k-surface-hover)' },
   title: { fontSize: 16, color: 'var(--k-text)', fontWeight: 400 },
   actions: { display: 'flex', gap: 12, alignItems: 'center' },
-  primaryBtn: { background: 'var(--k-blue-kite)', color: 'var(--k-on-accent)', padding: '8px 16px', borderRadius: 3, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 },
+  primaryBtn: { background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', padding: '8px 16px', borderRadius: 3, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 },
   searchInputWrapper: { position: 'relative', display: 'flex', alignItems: 'center' },
   searchInput: { border: '1px solid var(--k-border)', borderRadius: 3, padding: '8px 12px 8px 30px', fontSize: 13, color: 'var(--k-text)', outline: 'none', width: 200 },
   searchIcon: { position: 'absolute', left: 10, color: 'var(--k-dim)' },
@@ -108,7 +108,7 @@ export function AlertsPane() {
                 <td style={S.td}>
                   <Pill type={isAto ? 'ato' : 'simple'}>{isAto ? 'ATO' : 'SIMPLE'}</Pill>
                 </td>
-                <td style={{ ...S.td, color: 'var(--k-blue-kite)' }}>
+                <td style={{ ...S.td, color: 'var(--k-blue-kite-fill)' }}>
                   {expandedId === a.uuid ? (
                     <TriggeredCount uuid={a.uuid} />
                   ) : (

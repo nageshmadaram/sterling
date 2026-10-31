@@ -5,6 +5,7 @@ import { useAppearance } from '../../appearance/store';
 import { EUROPE_CHART_COLOR_OVERRIDES } from '../../styles/europeTheme';
 import { k, Icons, tint } from '../../styles/kiteUI';
 import { useCandles } from '../../hooks/useCandles';
+import { candlesStaleAsOf } from '../../utils/candlesStale';
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
 import { useKitePositions } from '../../hooks/useKite';
 import { useKiteOptionChain } from '../../hooks/useKiteOptionChain';
@@ -13,6 +14,7 @@ import { EmaTrendChart } from '../charts/EmaTrendChart';
 import { heikinAshi, type Candle } from '../../utils/indicators';
 import { useKiteDrawings, Drawing } from '../../hooks/useKiteDrawings';
 import { TradingViewKiteChart } from '../charts/TradingViewKiteChart';
+import { ChartRenderBoundary } from './ChartRenderBoundary';
 import { hasNavigatorIndicator, navigatorUnderlyingForSymbol, overlayCaveats } from '../charts/navigatorOverlay';
 import { useNavigatorChart } from '../../hooks/useNavigator';
 import { OIView } from './OIView';
@@ -275,6 +277,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   // chart builder: it would rebuild the new timeframe using stale bars, then
   // patch real bars into the old visible range and sometimes look blank.
   const chartRawCandles = candlesArePlaceholder ? EMPTY_CANDLES : rawCandles;
+  const staleAsOf = candlesArePlaceholder ? null : candlesStaleAsOf(rawCandles);
   const { data: kitePosData } = useKitePositions();
 
   // ── Switch loader ────────────────────────────────────────────────────────
@@ -767,6 +770,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             then rebuild moments later once the GET resolved with a real zoom -
             visible as "loads at one zoom, snaps to another" a beat later. */}
         {(signalData || zoomResolved) && (
+          <ChartRenderBoundary resetKey={instrumentKey} onError={() => setIsSwitching(false)}>
           <TradingViewKiteChart
             symbol={symbol}
             rawCandles={chartRawCandles}
@@ -795,6 +799,13 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             navigatorChart={navigatorChart.data ?? null}
             onChartReady={handleChartReady}
           />
+          </ChartRenderBoundary>
+        )}
+        {staleAsOf !== null && !showNoChartData && (
+          <div role="status" style={{ position: 'absolute', top: 6, left: '50%', transform: 'translateX(-50%)', zIndex: 14,
+            padding: '2px 8px', fontSize: 11, background: theme.bg, color: theme.red, border: `1px solid ${theme.red}`, borderRadius: 3 }}>
+            Stored data as of {new Date(staleAsOf * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} IST · Kite offline
+          </div>
         )}
         {showNoChartData && (
           <div
@@ -1174,7 +1185,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                       </div>
                     )}
                   </div>
@@ -1190,7 +1201,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
                   <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 14, paddingLeft: 14, position: 'relative', zIndex: 2 }}>
                     {isHover && (
                       <div style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 4, alignItems: 'center', zIndex: 3, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 4px rgba(0,0,0,0.12))' }}>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                         <button onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>
@@ -1220,7 +1231,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'call')}><Icons.More /></button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button onClick={(e) => handleAction(e, 'call', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'call', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                       </div>
                     )}
                   </div>
@@ -1230,7 +1241,7 @@ function OptionChainView({ symbol }: { symbol: string }) {
                   <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: 10, paddingLeft: 16, fontWeight: 500, position: 'relative' }}>
                     {isHover && (
                       <div style={{ position: 'absolute', left: 0, top: '50%', transform: 'translateY(-50%)', display: 'flex', gap: 6, background: k.surfaceHover, padding: '4px 8px', borderRadius: 4, alignItems: 'center' }}>
-                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: k.blue, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
+                        <button className="kite-buy-action" onClick={(e) => handleAction(e, 'put', 'BUY', row)} style={{ background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}><MobileBuyLabel /></button>
                         <button onClick={(e) => handleAction(e, 'put', 'SELL', row)} style={{ background: k.orange, color: 'var(--k-bg)', border: 'none', borderRadius: 3, width: 24, height: 24, fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>S</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, fontSize: 14 }}>⊞</button>
                         <button style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, color: k.dim, display: 'flex', alignItems: 'center' }} onClick={(e) => handleMenuClick(e, row.strike, 'put')}><Icons.More /></button>

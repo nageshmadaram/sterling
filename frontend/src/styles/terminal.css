@@ -10,12 +10,10 @@
 @import '@fontsource/jetbrains-mono/500.css';
 
 .term-root {
-  /* Gemini dark palette — the main terminal resolves these (--t-*) first.
-     Panel backgrounds are slightly translucent so the aurora bleeds through
-     as a soft brand wash (kept high-opacity so dense tables stay readable). */
-  --t-bg:     rgba(19, 19, 20, 0.76);
-  --t-bg2:    rgba(30, 31, 32, 0.85);
-  --t-bg3:    rgba(40, 41, 44, 0.90);
+  /* Opaque theme surfaces: avoid color bleeding and low-contrast text. */
+  --t-bg:     #131314;
+  --t-bg2:    #1e1f20;
+  --t-bg3:    #28292c;
   --t-border: #2D2F31;
   --t-br2:    #444746;
   --t-text:   #C4C7C5;
@@ -43,24 +41,9 @@
   z-index: 10000;
 }
 
-/* Gemini aurora — a soft, slowly-drifting brand gradient behind the whole
-   terminal (the panels float over it). Low opacity so data stays readable. */
-.term-root::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(45vmax 45vmax at 10% 4%,  color-mix(in srgb, var(--brand-1) 45%, transparent), transparent 60%),
-    radial-gradient(42vmax 42vmax at 92% 10%, color-mix(in srgb, var(--brand-2) 42%, transparent), transparent 60%),
-    radial-gradient(55vmax 55vmax at 55% 100%, color-mix(in srgb, var(--brand-3) 36%, transparent), transparent 62%),
-    radial-gradient(45vmax 45vmax at 30% 75%, color-mix(in srgb, var(--brand-2) 28%, transparent), transparent 60%);
-  filter: blur(8px);
-  opacity: .85;
-  animation: aurora-drift 24s ease-in-out infinite alternate;
-}
-[data-theme="light"] .term-root::before { opacity: .50; }
+/* The old full-screen blurred gradient sat behind translucent dock panels,
+   giving the terminal a foggy color cast. Use clean opaque surfaces instead. */
+.term-root::before { content: none; }
 .term-root > * { position: relative; z-index: 1; }
 
 .term-root .num {
@@ -120,11 +103,11 @@
 .t-resize-handle-h:hover { background: var(--t-blue); }
 
 /* Grey mode overrides for .term-root — neutral zinc, no blue cast */
-/* Grey — Gemini "elevated" dark (slightly lighter than the default) */
+/* Grey — elevated neutral dark, opaque and without overlay tint. */
 [data-theme="grey"] .term-root {
-  --t-bg:     rgba(27, 28, 29, 0.78);
-  --t-bg2:    rgba(40, 41, 43, 0.86);
-  --t-bg3:    rgba(48, 49, 52, 0.90);
+  --t-bg:     #1b1c1d;
+  --t-bg2:    #28292b;
+  --t-bg3:    #303134;
   --t-border: #3C4043;
   --t-br2:    #5F6368;
   --t-text:   #BDC1C6;
@@ -142,11 +125,11 @@
   color: var(--t-text);
 }
 
-/* Light — Gemini light (near-white surfaces; aurora bleeds softly) */
+/* Light — solid clean surfaces with stable contrast. */
 [data-theme="light"] .term-root {
-  --t-bg:     rgba(255, 255, 255, 0.70);
-  --t-bg2:    rgba(240, 244, 249, 0.86);
-  --t-bg3:    rgba(232, 234, 237, 0.90);
+  --t-bg:     #ffffff;
+  --t-bg2:    #f0f4f9;
+  --t-bg3:    #e8eaed;
   --t-border: #DADCE0;
   --t-br2:    #C4C7C5;
   --t-text:   #444746;
@@ -162,6 +145,37 @@
   --t-pink:   #D81B60;
   background: var(--t-bg);
   color: var(--t-text);
+}
+
+/* Kite branding contract: use the canonical Zerodha-family palette already
+   supplied by theme.ts. The previous terminal used Google blue and teal
+   alongside purple/pink generic brand accents, so removing the hazy gradient
+   exposed a mismatched color system. Keep solid surfaces but restore the
+   original orange / Kite blue / trading green across Light, Dark and Grey.
+   Do not affect TV/Radio modes, which have independent media palettes. */
+.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) {
+  --t-bg: var(--k-bg);
+  --t-bg2: var(--k-surface);
+  --t-bg3: var(--k-surface-hover);
+  --t-border: var(--k-border);
+  --t-br2: var(--k-border-strong);
+  --t-text: var(--k-text);
+  --t-bright: var(--k-ink-1);
+  --t-dim: var(--k-dim);
+  --t-muted: var(--k-ink-5);
+  --t-orange: var(--k-kite-orange);
+  --t-blue: var(--k-blue-kite);
+  /* Legacy page controls must use Kite blue, even when opened outside a dock. */
+  --k-blue: var(--k-blue-kite);
+  --k-blue-fill: var(--k-blue-kite-fill);
+  --blue: var(--k-blue-kite);
+  --t-green: var(--k-green);
+  --t-red: var(--k-red);
+  --brand: var(--k-brand);
+  --brand-1: var(--k-kite-orange);
+  --brand-2: var(--k-blue-kite);
+  --brand-3: var(--k-green);
+  --brand-grad: linear-gradient(95deg, var(--brand-1) 0%, var(--brand-2) 52%, var(--brand-3) 100%);
 }
 
 /* Bloomberg-dense overrides for SignalsTable inside terminal */

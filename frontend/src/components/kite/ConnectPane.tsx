@@ -1,6 +1,7 @@
 import { useConfigurationCapabilities, configurationAllowed } from '../../hooks/useConfigurationCapabilities';
 import { FeedTestSettings } from './FeedTestSettings';
 import { PushSettings } from './PushSettings';
+import { NotificationChannelsSettings } from './NotificationChannelsSettings';
 import { NavigationSettings } from './NavigationSettings';
 import { SpectrumSettings } from './SpectrumSettings';
 import { usePreferenceSync, flushPreferences } from '../../appearance/preferences';
@@ -58,7 +59,7 @@ const S: Record<string, React.CSSProperties> = {
   name: { fontWeight: 700, color: 'var(--k-text)', fontSize: 13 },
   actions: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 },
   btn: { minHeight: 34, background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid var(--k-border-strong-2)`, padding: '0 12px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 },
-  btnGreen: { minHeight: 34, background: 'var(--k-brand)', color: 'var(--k-on-accent)', border: `1px solid var(--k-brand)`, padding: '0 13px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 700 },
+  btnGreen: { minHeight: 34, background: 'var(--k-brand-fill)', color: 'var(--k-on-accent)', border: `1px solid var(--k-brand-fill)`, padding: '0 13px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 700 },
   btnRed: { minHeight: 34, background: 'var(--k-bg)', color: 'var(--k-red-brick)', border: `1px solid var(--k-border-strong-2)`, padding: '0 12px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 },
   input: { minHeight: 36, background: 'var(--k-bg)', color: 'var(--k-text)', border: `1px solid var(--k-border-strong-2)`, borderRadius: 7, padding: '0 10px', fontFamily: 'inherit', fontSize: 12, width: '100%', boxSizing: 'border-box' as const },
   label: { color: 'var(--k-ink-5)', fontSize: 10, letterSpacing: .7, marginBottom: 4, display: 'block', fontWeight: 650 },
@@ -156,7 +157,7 @@ function KiteTroubleshooter() {
               <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <li>
                   <strong>Check Subscription Status:</strong> Log into{' '}
-                  <a href="https://developers.kite.trade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--k-blue-kite)', textDecoration: 'underline' }}>
+                  <a href="https://developers.kite.trade" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--k-blue-kite-fill)', textDecoration: 'underline' }}>
                     developers.kite.trade
                   </a>
                   . Ensure your Kite Connect app status is <strong>Active</strong> (monthly credits active). If expired, renew subscription.
@@ -195,7 +196,7 @@ function KiteTroubleshooter() {
 
           {activeTab === 'token_expired' && (
             <div style={{ fontSize: 11.5, color: 'var(--k-text)', lineHeight: 1.6 }}>
-              <div style={{ fontWeight: 700, color: 'var(--k-blue-kite)', marginBottom: 6, fontSize: 11 }}>
+              <div style={{ fontWeight: 700, color: 'var(--k-blue-kite-fill)', marginBottom: 6, fontSize: 11 }}>
                 Token Handshake & Checksum
               </div>
               <ol style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -1047,6 +1048,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   notifications: <Icons.Bell />,
   experience: <Icons.Settings />,
   push: <Icons.Settings />,
+  alertChannels: <Icons.Bell />,
   feedTest: <Icons.Settings />,
   dataLake: <Icons.Settings />,
 };
@@ -1080,6 +1082,8 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
     pageDescription: 'Exchanges, funds, charges and live ticker tools.' },
   { id: 'notifications', label: 'Notifications', eyebrow: 'Kite Telegram alerts', group: 'Platform',
     pageDescription: 'Kite signal destinations and Telegram alerts.' },
+  { id: 'alertChannels', label: 'Alert channels', eyebrow: 'Telegram, push, email, chat & more', group: 'Platform',
+    pageDescription: 'Where Sterling alerts go, which severities each channel gets, and a test button for each.' },
   { id: 'push', label: 'Push notifications', eyebrow: 'Mobile & browser alerts', group: 'Platform', pageDescription: 'Devices, permissions, quiet hours and notification categories.' },
   { id: 'experience', label: 'Experience', eyebrow: 'Themes, fonts & motion', group: 'Platform',
     pageDescription: 'Themes, typography, backgrounds, motion and workspace preferences.' },
@@ -1373,6 +1377,9 @@ export function ConnectPane() {
             )}
 
             {section === 'push' && <PushSettings />}
+            {section === 'alertChannels' && (sim
+              ? <SimDeniedNote what="Alert channels" why="They deliver the owner's live alerts and are set from the LIVE view." />
+              : <NotificationChannelsSettings />)}
             {section === 'feedTest' && <FeedTestSettings />}
             {section === 'experience' && (
               <>

@@ -651,6 +651,100 @@ def test_breaker_halts_after_drawdown():
     assert not client.opt_placed
 
 
+def test_breaker_is_fed_equity_not_blocked_margin():
+    """Margin blocked by open positions is not a drawdown: with a ₹1,000,000
+    opening balance and only ₹50,000 of free margin the breaker must stay CLEAR."""
+    class MarginBlocked(FakeClient):
+        async def get_margins(self, seg=None):
+            return {"available": {"opening_balance": 1_000_000.0, "live_balance": 50_000.0},
+                    "utilised": {"payout": 0.0}}
+
+    state.reset(UID)
+    seen = []
+    real = state.drawdown_multiplier
+
+    def _spy(uid, value):
+        seen.append(value)
+        return real(uid, value)
+
+    import unittest.mock as _m
+    with _m.patch.object(state, "drawdown_multiplier", _spy):
+        state.drawdown_multiplier(UID, 1_000_000.0)          # peak at the equity level
+        seen.clear()
+        _run_keep_breaker(EngineConfigModel(directional_mode=True, vehicle="otm_options",
+                                            wire_risk_infra=True), _bear_row(), MarginBlocked())
+    assert seen and seen[0] == pytest.approx(1_000_000.0)
+    assert state._breakers[UID].state.value == "clear"
+
+
+def test_breaker_runs_before_sizing_and_liquidity(monkeypatch):
+    """A tripped breaker refuses before sizing or any quote is asked for."""
+    from app.services.kite_engine import sizing
+    calls = []
+    monkeypatch.setattr(sizing, "size_position", lambda **kw: calls.append("size"))
+    client = FakeClient(balance=800_000.0)
+
+    async def _no_quote(*a, **k):
+        calls.append("quote")
+        return {}
+    client.get_quote = _no_quote
+    state.reset(UID)
+    state.drawdown_multiplier(UID, 1_000_000.0)
+    cfg = EngineConfigModel(directional_mode=True, vehicle="otm_options", wire_risk_infra=True,
+                            max_spread_pct=5.0)
+    assert _run_keep_breaker(cfg, _bear_row(), client) == []
+    assert calls == []
+    assert any("circuit breaker" in e.message for e in state.activity(UID, limit=20))
+
+
+def test_live_entry_refused_when_equity_unreadable(monkeypatch):
+    monkeypatch.setattr(lane_registry, "LIVE_EXECUTION_ENABLED", True)
+
+    class LiveNoBook(FakeClient):
+        _is_paper = False
+
+        async def get_positions_raw(self):
+            raise RuntimeError("book down")
+
+    cfg = EngineConfigModel(directional_mode=True, vehicle="otm_options", wire_risk_infra=True,
+                            stop_mode="broker")
+    client = LiveNoBook()
+    assert _run(cfg, _bear_row(), client) == []
+    assert client.opt_placed == []
+    assert any("equity unavailable" in e.message for e in state.activity(UID, limit=20))
+
+
+def test_daily_loss_counts_unrealized_mtm_and_can_flatten(monkeypatch):
+    """Realized 0 but ₹-200,000 of open MTM breaches 2% of ₹5,000,000: the entry is
+    refused, and with flatten_on_breach the open position gets an exit request."""
+    class DeepMTM(FakeClient):
+        async def get_positions_raw(self):
+            return {"net": [{"tradingsymbol": "X", "quantity": 75, "unrealised": -200_000.0}]}
+
+    held = positions.OpenPosition(uid=UID, symbol="NIFTYHELDCE", exchange="NFO", qty=75,
+                                  lot_size=75, entry_premium=100.0, stop_premium=80.0,
+                                  status=positions.OPEN, underlying="NIFTY BANK")
+    exits = []
+
+    async def _fake_exit(client, uid, p, ltp, reason=None, **kw):
+        exits.append((p.symbol, reason))
+        return True
+    from app.services.kite_engine import monitor
+    monkeypatch.setattr(monitor, "_exit_position", _fake_exit)
+    monkeypatch.setattr(live_safety, "daily_loss_config",
+                        lambda uid=None: live_safety.DailyLossConfig(flatten_on_breach=True))
+    cfg = EngineConfigModel(directional_mode=True, vehicle="otm_options", max_daily_loss_pct=2.0)
+    state.reset(UID)
+    live_safety._OPEN_MTM.clear()
+    positions._positions.pop(UID, None)
+    positions.register(held)
+    state.set_config(UID, cfg)
+    asyncio.run(observed_callback(UID, service._make_place_cb(DeepMTM(), UID), _bear_row(), _item()))
+    assert [p.symbol for p in positions.open_positions(UID)] == ["NIFTYHELDCE"]
+    assert exits and exits[0][0] == "NIFTYHELDCE" and "daily-loss flatten" in exits[0][1]
+    assert any("realized+unrealized" in e.message for e in state.activity(UID, limit=30))
+
+
 def test_correlation_penalty_downsizes_correlated_entry():
     state.reset(UID)
     # two perfectly-correlated underlyings

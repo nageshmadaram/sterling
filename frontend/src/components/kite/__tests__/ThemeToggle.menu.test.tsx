@@ -26,10 +26,57 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/Dark/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/Europe/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/Light/})).toHaveFocus();
  expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();
  fireEvent.click(screen.getByRole('menuitemradio',{name:/Dark/}));
  expect(useAppearance.getState().settings.preset).toBe('');
  expect(useStore.getState().theme).toBe('dark');
  expect(trigger).toHaveFocus();
+});
+
+
+it('shows Europe as a built-in theme and applies it without a favourite',()=>{
+ render(<ThemeToggle/>);
+ const trigger=screen.getByRole('button',{name:'Choose theme'});
+ fireEvent.click(trigger);
+ const europe=screen.getByRole('menuitemradio',{name:/Europe/});
+ expect(europe).toBeTruthy();
+ fireEvent.click(europe);
+ expect(useAppearance.getState().settings.preset).toBe('europe');
+ expect(useAppearance.getState().settings.base).toBe('light');
+ expect(useStore.getState().theme).toBe('light');
+ expect(screen.queryByRole('menu')).toBeNull();
+ expect(trigger).toHaveFocus();
+});
+
+
+it('has exactly one theme selector with Light, Dark and Europe as checked options',()=>{
+ useAppearance.getState().update({preset:'',base:'light',accent:''});
+ useStore.getState().setTheme('light');
+ render(<ThemeToggle/>);
+ expect(screen.queryByRole('button',{name:'Europe theme'})).toBeNull();
+ const trigger=screen.getByRole('button',{name:'Choose theme'});
+ fireEvent.click(trigger);
+ const light=screen.getByRole('menuitemradio',{name:/Light/});
+ const dark=screen.getByRole('menuitemradio',{name:/Dark/});
+ const europe=screen.getByRole('menuitemradio',{name:/Europe/});
+ expect(light).toHaveAttribute('aria-checked','true');
+ expect(light.textContent).toContain('✓');
+ expect(dark).toHaveAttribute('aria-checked','false');
+ expect(europe).toHaveAttribute('aria-checked','false');
+ fireEvent.click(dark);
+ fireEvent.click(trigger);
+ expect(screen.getByRole('menuitemradio',{name:/Dark/})).toHaveAttribute('aria-checked','true');
+ expect(screen.getByRole('menuitemradio',{name:/Dark/}).textContent).toContain('✓');
+ expect(screen.getByRole('menuitemradio',{name:/Light/})).toHaveAttribute('aria-checked','false');
+ fireEvent.click(screen.getByRole('menuitemradio',{name:/Europe/}));
+ fireEvent.click(trigger);
+ expect(screen.getByRole('menuitemradio',{name:/Europe/})).toHaveAttribute('aria-checked','true');
+ expect(screen.getByRole('menuitemradio',{name:/Europe/}).textContent).toContain('✓');
+ expect(screen.getByRole('menuitemradio',{name:/Dark/})).toHaveAttribute('aria-checked','false');
+ fireEvent.click(screen.getByRole('menuitemradio',{name:/Light/}));
+ fireEvent.click(trigger);
+ expect(screen.getByRole('menuitemradio',{name:/Light/})).toHaveAttribute('aria-checked','true');
 });

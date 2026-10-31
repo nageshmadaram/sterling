@@ -3,7 +3,7 @@ import {beforeEach,afterEach,expect,it,vi} from 'vitest';
 import {act,fireEvent,render,screen} from '@testing-library/react';
 import {OrderWindow} from '../OrderWindow';
 import type {OrderWindowOptions} from '../../../store/useOrderWindowStore';
-const mocks=vi.hoisted(()=>({place:vi.fn(),margin:vi.fn(),charges:vi.fn(),quotes:{},instruments:[] as any[]}));
+const mocks=vi.hoisted(()=>({place:vi.fn(),margin:vi.fn(),charges:vi.fn(),quotes:{},instruments:[] as any[],isPaper:true as boolean|undefined}));
 vi.mock('../../../hooks/useKite',()=>({
  usePlaceKiteOrder:()=>({mutate:mocks.place,isPending:false}),
  useKiteOrderMargins:()=>({mutate:mocks.margin,isPending:false}),
@@ -11,12 +11,13 @@ vi.mock('../../../hooks/useKite',()=>({
  useKiteMargins:()=>({data:{},refetch:vi.fn()}),
  useKiteInstrumentSearch:()=>({data:{instruments:mocks.instruments}}),
  useKiteQuote:()=>({data:mocks.quotes}),
+ useKiteAccounts:()=>({data:{active_id:'a1',accounts:[{id:'a1',is_paper:mocks.isPaper}]}}),
 }));
 vi.mock('../../../hooks/useSterlingKiteEngine',()=>({useEngineActivity:()=>({data:{market_open:true}})}));
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../../../hooks/useWorkspaceOverlayBounds',()=>({useWorkspaceOverlayBounds:()=>({top:52,bottom:80})}));
 const close=vi.fn();
-beforeEach(()=>{vi.clearAllMocks();mocks.instruments=[];});
+beforeEach(()=>{vi.clearAllMocks();mocks.instruments=[];mocks.isPaper=true;});
 afterEach(()=>vi.useRealTimers());
 it('replaces the same contract ticket with the newly selected signal price and quantity',()=>{
  const options:OrderWindowOptions={symbol:'TESTCE',exchange:'NFO',initialSide:'BUY',initialQty:50,lotSize:50,lastPrice:100,fromSignal:true,planStop:80};
@@ -58,4 +59,44 @@ it('does not apply the source signal stop to a different instrument selected in 
  expect(screen.getByRole('button',{name:/^Buy$/})).toBeEnabled();
  expect(screen.queryByText(/This plan's stop/)).toBeNull();
  expect(mocks.place).not.toHaveBeenCalled();
+});
+
+it('live ticket offers only what the backend accepts and links to Kite for the rest',()=>{
+ mocks.isPaper=false;
+ render(<OrderWindow options={{symbol:'NIFTY26DEC25000CE',exchange:'NFO',initialSide:'BUY',lotSize:75,lastPrice:100,fromSignal:true,planStop:80}} onClose={close}/>);
+ expect(screen.queryByLabelText('Intraday')).toBeNull();
+ fireEvent.click(screen.getByText('regular'));
+ expect(screen.queryByText('SL')).toBeNull();
+ expect(screen.queryByText('SL-M')).toBeNull();
+ expect(screen.queryByText('Intraday')).toBeNull();
+ expect(screen.getByText('Limit')).toBeInTheDocument();
+ fireEvent.click(screen.getByText(/Advanced/));
+ expect(screen.queryByText('Minutes')).toBeNull();
+ expect(screen.queryByText('Disclosed qty.')).toBeNull();
+ const link=screen.getByRole('link',{name:'Open in Kite'});
+ expect(link).toHaveAttribute('href','https://kite.zerodha.com/');
+ expect(screen.getByRole('button',{name:/^Buy$/})).toBeEnabled();
+});
+it('live exit is market-only, whole-position, with no limit or GTT',()=>{
+ mocks.isPaper=false;
+ render(<OrderWindow options={{symbol:'NIFTY26DEC25000CE',exchange:'NFO',initialSide:'SELL',initialQty:150,lotSize:75,lastPrice:100,product:'NRML'}} onClose={close}/>);
+ expect(screen.getByText('Market price')).toBeInTheDocument();
+ expect(screen.queryByTitle('Set a limit price')).toBeNull();
+ expect(screen.getByDisplayValue('150')).toBeDisabled();
+ expect(screen.queryByText('Stoploss')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:/^Sell$/}));
+ expect(mocks.place.mock.calls[0][0]).toMatchObject({transaction_type:'SELL',order_type:'MARKET',quantity:150,product:'NRML',validity:'DAY'});
+});
+it('live account blocks equity tickets with an explanation instead of sending a refused order',()=>{
+ mocks.isPaper=false;
+ render(<OrderWindow options={{symbol:'INFY',exchange:'NSE',initialSide:'BUY',lastPrice:100}} onClose={close}/>);
+ expect(screen.getByRole('button',{name:/^Buy$/})).toBeDisabled();
+ expect(screen.getAllByText(/limited to NFO\/BFO options/).length).toBeGreaterThan(0);
+ expect(mocks.place).not.toHaveBeenCalled();
+});
+it('rejects an off-tick limit price before sending',()=>{
+ render(<OrderWindow options={{symbol:'NIFTY26DEC25000CE',exchange:'NFO',initialSide:'BUY',lotSize:75,lastPrice:100.03}} onClose={close}/>);
+ fireEvent.click(screen.getByRole('button',{name:/^Buy$/}));
+ expect(mocks.place).not.toHaveBeenCalled();
+ expect(screen.getByText(/tick size 0.05/)).toBeInTheDocument();
 });

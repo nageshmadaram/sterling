@@ -9,7 +9,7 @@ const S: Record<string, React.CSSProperties> = {
   v: { color: 'var(--k-text)' },
   hint: { color: 'var(--k-dim)', fontSize: 13 },
   btnGreen: { background: 'var(--k-green)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 4, padding: '8px 24px', fontSize: 13, cursor: 'pointer', fontWeight: 500, transition: 'background 0.2s' },
-  btnBlue: { background: 'var(--k-blue-kite)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 4, padding: '8px 24px', fontSize: 13, cursor: 'pointer', fontWeight: 500, transition: 'background 0.2s' },
+  btnBlue: { background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 4, padding: '8px 24px', fontSize: 13, cursor: 'pointer', fontWeight: 500, transition: 'background 0.2s' },
 };
 
 const inr = (v: any) => fmtMoney(Number(v ?? 0));

@@ -4,8 +4,10 @@ import React from 'react';
 import { ModifyOrderModal } from '../ModifyOrderModal';
 
 const mockMutate = vi.fn();
+let mockAccounts: any = { active_id: 'P1', accounts: [{ id: 'P1', is_paper: true }] };
 vi.mock('../../../hooks/useKite', () => ({
   useModifyKiteOrder: () => ({ mutate: mockMutate, isPending: false }),
+  useKiteAccounts: () => ({ data: mockAccounts }),
 }));
 
 const order = {
@@ -41,5 +43,16 @@ describe('ModifyOrderModal', () => {
     fireEvent.click(screen.getByText('Cancel'));
     expect(onClose).toHaveBeenCalled();
     expect(mockMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('ModifyOrderModal on a live account', () => {
+  it('refuses to modify and points to Kite instead of sending a request the broker path rejects', () => {
+    mockAccounts = { active_id: 'L1', accounts: [{ id: 'L1', is_paper: false }] };
+    const order = { order_id: '1', variety: 'regular', tradingsymbol: 'NIFTY26NOV24000CE', exchange: 'NFO', quantity: 75, price: 100, order_type: 'LIMIT', validity: 'DAY' };
+    render(<ModifyOrderModal order={order} onClose={vi.fn()} />);
+    expect(screen.getByRole('note').textContent).toMatch(/Modify orders and GTTs in Kite/);
+    expect((screen.getByText('Modify') as HTMLButtonElement).disabled).toBe(true);
+    mockAccounts = { active_id: 'P1', accounts: [{ id: 'P1', is_paper: true }] };
   });
 });

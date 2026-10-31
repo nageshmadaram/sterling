@@ -430,3 +430,30 @@ def _isolated_gamma_history_cache(_gamma_history_test_root, request, monkeypatch
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'kite_features(*user_ids): persisted Kite grants for explicitly named synthetic fixture owners')
+
+
+@pytest.fixture(autouse=True)
+def _contain_storage_faults():
+    """A test that points the database at a broken path legitimately trips the
+    fail-closed storage guard (SAFE_MODE + reopen timer). That is process-wide
+    state; undo it afterwards so later tests do not inherit an engaged brake."""
+    from app.services import db
+
+    path = os.environ.get("STERLING_SAFE_MODE_FILE", "")
+    before = open(path, encoding="utf-8").read() if path and os.path.exists(path) else None
+    yield
+    if not db._storage_fault:
+        return
+    with db._storage_lock:
+        db._storage_fault.clear()
+        timer, db._retry_timer = db._retry_timer, None
+    if timer is not None:
+        timer.cancel()
+    current = os.environ.get("STERLING_SAFE_MODE_FILE", "")
+    if current == path and path:
+        if before is None:
+            if os.path.exists(path):
+                os.unlink(path)
+        else:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(before)

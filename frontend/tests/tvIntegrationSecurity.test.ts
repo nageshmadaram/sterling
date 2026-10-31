@@ -65,8 +65,10 @@ describe('Sterling TV static integration safety', () => {
     expect(tvPage).toContain("view==='home')renderHome()");
     expect(tvPage).toContain("if(searchInputEl.value.trim())clearSelectionSearch()");
     expect(tvPage).toContain("'backdrop','Player background: black / auto'");
-    expect(tvPage).toContain("installPlayerSwipes(now,dir=>");
-    expect(tvPage).toContain("installPlayerSwipes(mini,dir=>");
+    // The expanded player never minimizes on swipe-down; only the compact
+    // player reopens Now Playing on swipe-up.
+    expect(tvPage).not.toContain("installPlayerSwipes(now,dir=>");
+    expect(tvPage).toContain("if(dy< -100&&Math.abs(dx)<Math.abs(dy)/2&&!expanded)setExpanded(true);");
   });
 
   it('isolates Radio dialogs and restores mobile tuner, search and album identity art',()=>{

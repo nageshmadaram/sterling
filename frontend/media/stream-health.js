@@ -45,9 +45,22 @@
   }catch(error){note(error.message);}finally{busy=false;render();}
  }
  function note(text){const node=panel?.querySelector('[data-health-note]');if(node&&node.textContent!==text)node.textContent=text;}
+ // A request can time out after SQLite commits. Read the authoritative state
+ // before allowing a manual retry, so a confirmed Delist is not reported as a
+ // failed save or submitted twice. Never assume success without a fresh GET.
+ async function reconcileManual(k,expectedReview,error){
+  if(!/reconnect|timed out|network|failed to fetch|HTTP 5[0-9][0-9]|service is busy/i.test(String(error?.message||'')))return false;
+  try{
+   const listing=await request('list');
+   if(!Array.isArray(listing?.review))return false;
+   if(listing.review.some(row=>row.key===k)!==expectedReview)return false;
+   accept(listing);
+   return true;
+  }catch{return false;}
+ }
  async function action(operation,key=null,interval_days=null){
+    const manual=operation==='review'||operation==='restore';
     try{
-      const manual=operation==='review'||operation==='restore';
       const entry=key?entries.get(key):null;
       const name=entry?.name||review.get(key)?.name||(config?.kind==='radio'?'Station':'Channel');
       const station=manual&&entry?.station?selectedStationPayload(entry.station,key,name):null;
@@ -62,7 +75,13 @@
       const shared=stats.shared_pool_version===1;
       const message=operation==='review'?name+(shared?' shared with Sterling Delisted.':' delisted locally; shared pool requires a backend update.'):operation==='restore'?name+(shared?' restored across Sterling.':' restored locally.'):operation==='refresh'?'Source checks queued. Playback is unaffected.':operation==='interval'?'Automatic check frequency saved.':'Channel status updated.';
       note(message);if(['review','restore','refresh','interval'].includes(operation))notify(message);
-    }catch(error){note(error.message);notify(error.message,true);}
+    }catch(error){
+      if(manual&&key&&await reconcileManual(key,operation==='review',error)){
+        const message='Delist change saved and verified after reconnecting.';
+        note(message);notify(message);return;
+      }
+      note(error.message);notify(error.message,true);
+    }
   }
  function render(){
     if(!panel?.open)return;
@@ -285,6 +304,11 @@
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
+        if(await reconcileManual(k,!wasDelisted,error)){
+          const message=name+' saved and verified after reconnecting.';
+          if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
+          notify(message);return;
+        }
         const message=(wasDelisted?'Restore':'Delist')+' failed: '+(error?.message||'Service unavailable.');
         if(selectedRadioStation()&&key(selectedRadioStation())===k)feedback.textContent=message;
         notify(message,true);
@@ -489,6 +513,11 @@
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message);
       }catch(error){
+        if(await reconcileManual(k,!wasDelisted,error)){
+          const message=name+' saved and verified after reconnecting.';
+          if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
+          notify(message);return;
+        }
         const message=(wasDelisted?'Restore':'Delist')+' failed: '+(error?.message||'Service unavailable.');
         if(selectedChannel()&&key(selectedChannel())===k)feedback.textContent=message;
         notify(message,true);

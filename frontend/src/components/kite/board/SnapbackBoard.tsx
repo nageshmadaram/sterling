@@ -130,7 +130,7 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
   const execute = useExecuteSnapbackSignal();
   const data = snapshot.data;
   const mode = data?.trading_mode ?? data?.config?.trading_mode ?? 'swing';
-  const [savedModes, setSavedModes] = useSavedSelection<string>('snapback.scanModes', '');
+  const [savedModes, setSavedModes] = useSavedSelection<string>('snapback.scanModes', '', undefined, 'local');
   let selectedModes: string[] = [];
   try { selectedModes = JSON.parse(savedModes || '[]').filter((m:string)=>['swing','scalp','intraday','ultra_scalping','overnight'].includes(m)); } catch { /* use configured mode */ }
   if (!selectedModes.length) selectedModes = [mode];
@@ -226,7 +226,7 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
           {scanBusy ? ' · live scan in progress; preview rows are view-only' : ''} · {selectedModes.length>1 ? selectedModes.join(' + ') : shortHorizon
             ? `${data?.config?.scalp_timeframe_minutes ?? 1}-minute bars · ${mode}` : 'daily bars'}
           {replay
-            ? <> · <strong style={{ color: k.blue }}>REPLAY · VIEW ONLY</strong></>
+            ? <> · <strong style={{ color: 'var(--k-blue-fill)' }}>REPLAY · VIEW ONLY</strong></>
             : researchOnly
             ? <> · <strong style={{ color: k.amber }}>TEST MODE · NO REAL ORDERS</strong></>
             : (autoCapability?.session?.length ?? 0) > 0

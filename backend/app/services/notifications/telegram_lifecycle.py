@@ -281,6 +281,7 @@ def enqueue(
         with _fast_conn() as conn:
             inserted = _insert(conn, row)
     except sqlite3.OperationalError as exc:
+        _mirror_to_router(row)
         # Bounded spooling must not silently evict an older undelivered alert.
         # If there is no remaining capacity, tell the caller persistence failed
         # instead of returning an ID for an event that will never be delivered.
@@ -295,7 +296,23 @@ def enqueue(
             row["strategy"], row["event_type"], exc,
         )
         return row["event_id"]
+    if inserted:
+        _mirror_to_router(row)
     return row["event_id"] if inserted else None
+
+
+def _mirror_to_router(row: dict) -> None:
+    """Hand the event to the universal notification router (web push, in-app, Apprise).
+
+    Telegram delivery stays owned by this outbox; the router only observes it.
+    Never raises: the lifecycle row is already the durable record.
+    """
+    try:
+        from app.services.notifications.notification_router import notification_router
+
+        notification_router.mirror_lifecycle(row)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("notification router mirror skipped: %s", type(exc).__name__)
 
 
 def enqueue_best_effort(
@@ -365,6 +382,22 @@ def due(
     now = int(now_ms or _now_ms())
 
     with _fast_conn(_DRAIN_TIMEOUT_S) as conn:
+        # A CRITICAL that ages out undelivered must be loud, never silent. The
+        # notification router keeps its own copy until a human acknowledges it.
+        lost = conn.execute(
+            f"""
+            SELECT COUNT(*) FROM {_TABLE}
+            WHERE uid = ? AND completed = 0 AND created_at_ms < ?
+              AND severity IN ('CRITICAL', 'ERROR') AND delivered_json IN ('', '[]')
+            """,
+            (str(uid), now - _MAX_AGE_MS),
+        ).fetchone()[0]
+        if lost:
+            log.error(
+                "Telegram: %s CRITICAL alert(s) for %s expired with no Telegram delivery; "
+                "they remain unacknowledged in the Sterling notification centre",
+                lost, uid,
+            )
         # An alert this old is history, not news; stop retrying it forever.
         conn.execute(
             f"""
@@ -450,6 +483,31 @@ def pending_summary(uid: str, *, now_ms: int | None = None) -> dict:
             "readable": False,
             "error": type(exc).__name__,
         }
+
+
+def delivery_state(event_id: str) -> dict:
+    """Read-only probe used by the notification router's Telegram channel."""
+    _init()
+    with _fast_conn() as conn:
+        row = conn.execute(
+            f"SELECT delivered_json, completed, last_error FROM {_TABLE} WHERE event_id = ?",
+            (str(event_id),),
+        ).fetchone()
+    if row is None:
+        with _spool_lock:
+            spooled = any(r.get("event_id") == event_id for r in _spool)
+        return {"state": "pending" if spooled else "missing", "delivered_to": [], "last_error": ""}
+    try:
+        delivered = [str(v) for v in json.loads(row["delivered_json"] or "[]") if str(v)]
+    except Exception:  # noqa: BLE001
+        delivered = []
+    if delivered:
+        state = "delivered"
+    elif int(row["completed"] or 0):
+        state = "expired"
+    else:
+        state = "pending"
+    return {"state": state, "delivered_to": delivered, "last_error": str(row["last_error"] or "")}
 
 
 def mark_delivered(event_id: str, destination: str) -> None:

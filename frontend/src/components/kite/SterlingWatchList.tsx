@@ -84,7 +84,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
       {!hideHeaderAndActions && (
         <>
           <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
-             {onBuy && <button onClick={onBuy} style={{ flex: 1, background: 'var(--k-blue)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>BUY</button>}
+             {onBuy && <button onClick={onBuy} style={{ flex: 1, background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>BUY</button>}
              {onSell && (
                <button onClick={onSell} style={{ flex: 1, background: 'var(--k-orange)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>SELL</button>
              )}
@@ -311,7 +311,6 @@ export function KiteSearchBar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
-            autoFocus={!compact && window.innerWidth > 900}
           />
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {watchCount !== undefined && <span style={{ color: t.dim, fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>{watchCount} / 50</span>}

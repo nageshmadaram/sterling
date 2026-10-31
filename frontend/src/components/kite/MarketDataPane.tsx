@@ -45,7 +45,7 @@ const S = {
   td: { padding: '6px 8px', fontSize: 12, color: 'var(--k-text)', borderBottom: `1px solid var(--k-border)` } as React.CSSProperties,
   input: { background: 'var(--k-surface)', color: 'var(--k-text)', border: `1px solid var(--k-border)`, borderRadius: 4, padding: '6px 9px', fontFamily: 'inherit', fontSize: 12, boxSizing: 'border-box' as const } as React.CSSProperties,
   label: { color: 'var(--k-dim)', fontSize: 10, letterSpacing: 1, marginBottom: 3, display: 'block' } as React.CSSProperties,
-  btn: { background: 'var(--k-surface)', color: 'var(--k-blue-kite)', border: `1px solid var(--k-blue-kite)`, padding: '6px 14px', borderRadius: 4, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 } as React.CSSProperties,
+  btn: { background: 'var(--k-surface)', color: 'var(--k-blue-kite-fill)', border: `1px solid var(--k-blue-kite)`, padding: '6px 14px', borderRadius: 4, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 } as React.CSSProperties,
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 8 } as React.CSSProperties,
   tabRow: { display: 'flex', gap: 0, marginBottom: 12 } as React.CSSProperties,
 };
@@ -288,7 +288,7 @@ export function MarketDataPane() {
           <div style={{ marginTop: 10, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={S.hint}>{selected.length} selected:</span>
             {selected.map((s) => (
-              <span key={s} style={{ background: 'var(--k-surface)', color: 'var(--k-blue-kite)', border: `1px solid var(--k-blue-kite)`, borderRadius: 2, padding: '2px 8px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }} onClick={() => toggleSymbol(s)}>{s} ✕</span>
+              <span key={s} style={{ background: 'var(--k-surface)', color: 'var(--k-blue-kite-fill)', border: `1px solid var(--k-blue-kite)`, borderRadius: 2, padding: '2px 8px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }} onClick={() => toggleSymbol(s)}>{s} ✕</span>
             ))}
           </div>
         )}

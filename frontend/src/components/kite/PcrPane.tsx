@@ -35,10 +35,11 @@ import { formatIstIsoDate, getIstParts } from "../../lib/astro/time";
 import { useKiteQuote } from "../../hooks/useKite";
 import { underlyingQuoteKey } from "./board/boardTypes";
 import { PCR_CSS } from "./pcrCss";
+import { CombinedPcrTimeTable } from "./CombinedPcrTimeTable";
 import {
   IndexTile, Path, ideaKind, playHint, moveTxt, stanceLab, fmtLtp, nowMinutes,
   type DeskRow, type FlowTapeItem, type TileField, type SectionId, type ColId, type Prefs,
-  SECTIONS, TABLE_COLS, loadPrefs, savePrefs, expiryLong,
+  SECTIONS, TABLE_COLS, loadPrefs, savePrefs, expiryLong, shouldMergePcrTimeTables,
 } from "./pcrWidgets";
 
 export function PcrPane() {
@@ -303,7 +304,13 @@ export function PcrPane() {
   const showAll = picked.length === PCR_INDICES.length;
   const cols = PCR_INDICES.filter((u) => picked.includes(u.id));
   const sumRows = deskRows.filter((r) => picked.includes(r.id));
-  const heatSlots = showAll || cols.length !== 1 ? axis : (boards?.[cols[0].id] ?? grid);
+  // Every index uses the same canonical 15-minute buckets. Prefer the
+  // selected indices' available timeline, not an unselected NIFTY series:
+  // sparse responses may contain only SENSEX/Bank/Midcap observations.
+  const selectedAxis = cols
+    .map(u => boards?.[u.id])
+    .find((slots): slots is PcrSlot[] => Array.isArray(slots) && slots.length > 0);
+  const heatSlots = selectedAxis ?? axis;
   const insight = useMemo(() => readPcr(grid, series?.spot.changePer ?? null), [grid, series?.spot.changePer]);
   const displayTapeSlots = useMemo(() => {
     const rowsWithData: { slot: PcrSlot; rowIdx: number }[] = [];
@@ -319,6 +326,8 @@ export function PcrPane() {
     return tapeSortOrder === "desc" ? [...rowsWithData].reverse() : rowsWithData;
   }, [heatSlots, cols, boards, tapeSortOrder]);
   const showSec = (id: SectionId) => prefs.sections[id];
+  const mixedTimeTable = prefs.showTimeTables && showSec("heat") && showSec("tape")
+    && shouldMergePcrTimeTables(prefs.timeTableMode, cols.length, prefs.mergeLimit);
   const showTile = (id: TileField) => prefs.tile[id] !== false;
   const showCol = (id: ColId) => prefs.cols[id];
   const toggleSec = (id: SectionId) => writePrefs((p) => ({ ...p, sections: { ...p.sections, [id]: !p.sections[id] } }));
@@ -387,6 +396,36 @@ export function PcrPane() {
                         <button key={u.id} type="button" data-on={picked.includes(u.id)} onClick={() => toggleIndex(u.id)}>{u.short}</button>
                       ))}
                     </div>
+                    <h3>Time tables</h3>
+                    <label>
+                      <input type="checkbox" checked={prefs.showTimeTables}
+                        onChange={e => writePrefs(p => ({ ...p, showTimeTables: e.target.checked }))} />
+                      Show PCR &amp; Flow Tape tables
+                    </label>
+                    <div className="kp-pref-chips" role="group" aria-label="Time table arrangement">
+                      <button type="button" data-on={prefs.timeTableMode === "auto"}
+                        aria-pressed={prefs.timeTableMode === "auto"}
+                        onClick={() => writePrefs(p => ({ ...p, timeTableMode: "auto" }))}>Auto-merge</button>
+                      <button type="button" data-on={prefs.timeTableMode === "separate"}
+                        aria-pressed={prefs.timeTableMode === "separate"}
+                        onClick={() => writePrefs(p => ({ ...p, timeTableMode: "separate" }))}>Separate</button>
+                      <button type="button" data-on={prefs.timeTableMode === "mixed"}
+                        aria-pressed={prefs.timeTableMode === "mixed"}
+                        onClick={() => writePrefs(p => ({ ...p, timeTableMode: "mixed" }))}>All mixed</button>
+                    </div>
+                    <label className="kp-merge-limit-label">
+                      Auto-merge when up to
+                      <select aria-label="Maximum indices for auto-merge"
+                        value={prefs.mergeLimit}
+                        onChange={e => writePrefs(p => ({ ...p, mergeLimit: Number(e.target.value) }))}>
+                        {PCR_INDICES.map((_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                      </select>
+                      indices selected
+                    </label>
+                    <p className="kp-sub kp-merge-help">
+                      Default: merge for 1–2 indices; more selections use two tables.
+                      Separate always shows two. All mixed always uses one 100%-width time table.
+                    </p>
                     <h3>View</h3>
                     <div className="kp-pref-chips">
                       <button type="button" data-on={pathOn} onClick={() => writePrefs((p) => ({ ...p, path: !p.path }))}>Path</button>
@@ -523,25 +562,37 @@ export function PcrPane() {
                   </table>
                 </div>
               ) : null}
-              {showSec("heat") ? (
-                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`}>
-                  <table className="kp-heat-table">
+              {mixedTimeTable ? (
+                <CombinedPcrTimeTable key={sessionIso || todayIso} cols={cols} slots={heatSlots} boards={boards}
+                  metric={metric} sortOrder={tapeSortOrder}
+                  onToggleSort={() => setTapeSortOrder(o => o === "desc" ? "asc" : "desc")} />
+              ) : null}
+              {prefs.showTimeTables && showSec("heat") && !mixedTimeTable ? (
+                <div className={`kp-sheet kp-sheet-heat${cols.length === 1 ? " one" : ""}`} data-columns={cols.length} role="region" aria-label="PCR time grid" tabIndex={0}>
+                  {cols.length === 0 ? (
+                    <div className="kp-heat-empty" role="status">Select at least one index in Settings to view PCR readings.</div>
+                  ) : (
+                  <table className="kp-heat-table" aria-label="15-minute PCR readings"
+                    style={{ minWidth: `${96 + cols.length * 156}px` }}>
                     <colgroup>
                       <col className="c-time" />
                       {cols.map((u) => <col key={u.id} />)}
                     </colgroup>
                     <thead>
                       <tr>
-                        <th>Time</th>
+                        <th scope="col">Time</th>
                         {cols.map((u) => (
-                          <th key={u.id} data-on={!showAll && index === u.id}>{u.short}</th>
+                          <th scope="col" key={u.id} title={u.label} data-on={!showAll && index === u.id}>{u.label}</th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {heatSlots.map((slot, row) => (
                         <tr key={slot.hhmm} className="kp-heat-row" data-live={slot.live}>
-                          <th>{slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}</th>
+                          <th scope="row" title={slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}>
+                            <span>{slot.hhmm}</span>
+                            {slot.live && <span className="kp-heat-live" aria-label="Forming interval">Live</span>}
+                          </th>
                           {cols.map((u) => {
                             const s = boards?.[u.id]?.[row];
                             const flow =
@@ -549,17 +600,17 @@ export function PcrPane() {
                                 ? describeFlow(u.short, s.hhmm, s.pcr, s.delta, metric)
                                 : null;
                             return (
-                              <td key={u.id} aria-label={`${u.short}: ${slotObservationLabel(s)}`}>
+                              <td key={u.id} aria-label={`${u.label}: ${s?.pcr == null ? "no reading" : formatPcr(s.pcr)}. ${flow?.action ?? "No new signal"}. ${slotObservationLabel(s)}`}>
                                 <span className={`kp-heat kp-band-${s?.band ?? "empty"}`}>
-                                  <span className="kp-heat-val">{s?.pcr == null ? "" : formatPcr(s.pcr)}</span>
+                                  <span className="kp-heat-val">{s?.pcr == null ? "—" : formatPcr(s.pcr)}</span>
                                   {flow ? (
                                     <span
                                       className={`kp-heat-flow-tag kp-act ${ideaKind(flow.action)}`}
-                                      title={flow.why}
+                                      title={`${flow.action}: ${flow.why}`}
                                     >
-                                      {flow.action}
+                                      {flow.action === "Wait" ? "WAIT" : flow.action === "Buy CE" ? "CE" : "PE"}
                                     </span>
-                                  ) : null}
+                                  ) : <span className="kp-heat-flow-tag kp-heat-flow-tag--empty" aria-hidden="true" />}
                                 </span>
                                 {s?.live && <small className="kp-observation">{slotObservationLabel(s)}</small>}
                               </td>
@@ -569,9 +620,10 @@ export function PcrPane() {
                       ))}
                     </tbody>
                   </table>
+                  )}
                 </div>
               ) : null}
-              {showSec("tape") ? (
+              {prefs.showTimeTables && showSec("tape") && !mixedTimeTable ? (
                 <div className={`kp-sheet kp-sheet-tape${cols.length === 1 ? " one" : ""}`}>
                   <div className="kp-sheet-head">
                     <div>
@@ -591,7 +643,8 @@ export function PcrPane() {
                       </button>
                     </div>
                   </div>
-                  <table className="kp-tape-table">
+                  <div className="kp-tape-viewport" role="region" aria-label="Flow Tape entries" tabIndex={0}>
+                  <table className="kp-tape-table" style={{ minWidth: `${84 + cols.length * 210}px` }}>
                     <colgroup>
                       <col className="c-time" />
                       {cols.map((u) => <col key={u.id} />)}
@@ -599,28 +652,19 @@ export function PcrPane() {
                     <thead>
                       <tr>
                         <th>Time</th>
-                        {cols.map((u) => {
-                          const latest = indexTapes[u.id]?.[0];
-                          return (
-                            <th key={u.id} data-on={!showAll && index === u.id}>
-                              <div className="kp-tape-th">
-                                <span>{u.short}</span>
-                                {latest ? (
-                                  <span className={`kp-act ${ideaKind(latest.action)}`}>
-                                    {latest.action}
-                                  </span>
-                                ) : null}
-                              </div>
-                            </th>
-                          );
-                        })}
+                        {cols.map((u) => (
+                          <th key={u.id} scope="col" data-on={!showAll && index === u.id}>{u.short}</th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
                       {displayTapeSlots.length ? (
                         displayTapeSlots.map(({ slot, rowIdx }) => (
                           <tr key={slot.hhmm} className="kp-tape-row" data-live={slot.live}>
-                            <th>{slot.live ? `Forming until ${slot.hhmm}` : formatHhmm12(slot.hhmm)}</th>
+                            <th scope="row" title={slot.live ? `Forming until ${slot.hhmm}` : slot.hhmm}
+                              aria-label={slot.live ? `Forming until ${slot.hhmm}` : formatHhmm12(slot.hhmm)}>
+                              {formatHhmm12(slot.hhmm)}
+                            </th>
                             {cols.map((u) => {
                               const s = boards?.[u.id]?.[rowIdx];
                               if (!s || s.pcr == null || !isValidPrint(s.pcr, "oi")) {
@@ -638,9 +682,9 @@ export function PcrPane() {
                                 return (
                                   <td key={u.id} className="kp-tape-td">
                                     {s.live && <small className="kp-observation">{slotObservationLabel(s)}</small>}
-                                    <div className="kp-tape-cell-quiet">
-                                      <span className="kp-pcr-num">{s.pcr.toFixed(2)}</span>
-                                      <span className="kp-muted">flat</span>
+                                    <div className="kp-tape-cell-head kp-tape-cell-head--quiet">
+                                      <span className="kp-tape-action kp-muted">—</span>
+                                      <span className="kp-tape-move kp-tape-move--quiet">{s.pcr.toFixed(2)} · flat</span>
                                     </div>
                                   </td>
                                 );
@@ -649,8 +693,10 @@ export function PcrPane() {
                                 <td key={u.id} className="kp-tape-td">
                                   {s.live && <small className="kp-observation">{slotObservationLabel(s)}</small>}
                                   <div className="kp-tape-cell">
-                                    <div className="kp-tape-cell-head">
-                                      <span className={`kp-act ${ideaKind(flow.action)}`}>{flow.action}</span>
+                                    <div className="kp-tape-cell-head" title={flow.why}>
+                                      <span className={`kp-tape-action kp-act ${ideaKind(flow.action)}`}>
+                                        {flow.action === "Buy CE" ? "CE" : flow.action === "Buy PE" ? "PE" : "WAIT"}
+                                      </span>
                                       <span className="kp-tape-move">
                                         {flow.from != null && flow.to != null
                                           ? `${flow.from.toFixed(2)} → ${flow.to.toFixed(2)}`
@@ -659,8 +705,11 @@ export function PcrPane() {
                                           ? ` (${flow.move > 0 ? "+" : ""}${flow.move.toFixed(2)})`
                                           : ""}
                                       </span>
+                                      <details className="kp-tape-reason">
+                                        <summary aria-label={`Explain ${u.short} flow at ${slot.hhmm}`}>Why</summary>
+                                        <span>{flow.why}</span>
+                                      </details>
                                     </div>
-                                    <div className="kp-tape-why" title={flow.why}>{flow.why}</div>
                                   </div>
                                 </td>
                               );
@@ -676,6 +725,12 @@ export function PcrPane() {
                       )}
                     </tbody>
                   </table>
+                  </div>
+                  {displayTapeSlots.length > 5 ? (
+                    <p className="kp-tape-scroll-hint">
+                      Showing 5 of {displayTapeSlots.length} rows · Scroll inside the table for {tapeSortOrder === "desc" ? "older" : "newer"} observations
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
             </div>

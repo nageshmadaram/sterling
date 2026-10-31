@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from 'vitest';
 const get=vi.fn(),patch=vi.fn();
 vi.mock('../utils/api',()=>({api:{get:(...args:unknown[])=>get(...args),patch:(...args:unknown[])=>patch(...args)}}));
-import { startPreferenceSync,stopPreferenceSync,flushPreferences,usePreferenceSync } from './preferences';
+import { startPreferenceSync,stopPreferenceSync,flushPreferences,retryPreferenceRestore,usePreferenceSync } from './preferences';
 import { useKiteSettings } from '../store/useKiteSettings';
 import { isPreferenceKey } from './preferenceKeys';
 beforeEach(()=>{stopPreferenceSync();localStorage.clear();get.mockReset();patch.mockReset();patch.mockResolvedValue({values:{},initialized:true});});
@@ -94,4 +94,202 @@ it('does not enqueue unchanged preferences or missing-key removals during repeat
  for(let i=0;i<100;i++){localStorage.setItem('sterling_theme','light');localStorage.removeItem('sterling.tv.streamos_sub_style_v14');}
  await flushPreferences();expect(patch).not.toHaveBeenCalled();expect(usePreferenceSync.getState().state).toBe('saved');
  localStorage.setItem('sterling_theme','dark');await flushPreferences();expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
+});
+
+it('allows legitimate board filters but excludes invalid keys that poison a database patch',()=>{
+ expect(isPreferenceKey('sterling.board.filters.v1.nifty')).toBe(true);
+ expect(isPreferenceKey('sterling.board.hidden.v2.user-layout')).toBe(true);
+ expect(isPreferenceKey('sterling.board.filters.v1.bad/key')).toBe(false);
+ expect(isPreferenceKey('sterling.board.filters.v1.')).toBe(false);
+});
+
+it('never drops a preference on HTTP 422 from an older backend, and retries after recovery',async()=>{
+ get.mockResolvedValue({values:{},initialized:true});
+ await startPreferenceSync('alice');
+ // An older backend rejects the key on every attempt (including split retries).
+ patch.mockImplementation(async(_url,body)=>{
+  if('sterling_theme' in body.values)throw Object.assign(new Error('Unsupported preference key'),{status:422});
+  return {values:body.values,initialized:true};
+ });
+ localStorage.setItem('sterling_theme','dark');
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(usePreferenceSync.getState().error).toContain('HTTP 422');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('"sterling_theme":"dark"');
+ expect(localStorage.getItem('sterling_theme')).toBe('dark');
+ patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toBe('{}');
+});
+
+it('does not mark partially rejected values as saved; retries only rejected keys',async()=>{
+ get.mockResolvedValue({values:{},initialized:true});
+ await startPreferenceSync('alice');
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ localStorage.setItem('sterling.pcr.desk.v2','x'.repeat(200001));
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')??'').not.toContain('sterling.pcr.desk.v2');
+ patch.mockResolvedValueOnce({values:{sterling_theme:'dark'},initialized:true,rejected:{'kite-settings':'unsupported_key'}});
+ localStorage.setItem('sterling_theme','dark');
+ localStorage.setItem('kite-settings','{}');
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('error');
+ const outstanding=JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.alice')||'{}');
+ expect(outstanding).toEqual({'kite-settings':'{}'});
+ patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
+ await flushPreferences();
+ expect(patch).toHaveBeenLastCalledWith('/api/v1/auth/preferences',{values:{'kite-settings':'{}'}});
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ warn.mockRestore();
+});
+
+it('salvages accepted settings from an older backend that rejects the batch',async()=>{
+ get.mockResolvedValue({values:{},initialized:true});
+ await startPreferenceSync('alice');
+ patch.mockImplementation(async(_url,body)=>{
+  const keys=Object.keys(body.values);
+  if(keys.includes('kite-settings'))throw Object.assign(new Error('422 legacy key'),{status:422});
+  return {values:body.values,initialized:true};
+ });
+ localStorage.setItem('sterling_theme','dark');
+ localStorage.setItem('kite-settings','{}');
+ await flushPreferences();
+ // Startup normalization may add keys to the batch; assert the salvage behaviour.
+ const sent=patch.mock.calls.map(([,body])=>body.values as Record<string,string>);
+ expect(sent.some(values=>values.sterling_theme==='dark'&&values['kite-settings']==='{}')).toBe(true);
+ expect(sent.some(values=>values.sterling_theme==='dark'&&!('kite-settings' in values))).toBe(true);
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(JSON.parse(localStorage.getItem('sterling.preferences.pending.v1.alice')||'{}')).toEqual({'kite-settings':'{}'});
+ patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
+ await flushPreferences();
+ expect(usePreferenceSync.getState().state).toBe('saved');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toBe('{}');
+});
+
+it('preserves an owner-scoped outbox across startup when an old backend rejects replay',async()=>{
+ localStorage.setItem('sterling.preferences.owner.v1','alice');
+ localStorage.setItem('sterling.preferences.pending.v1.alice',JSON.stringify({sterling_theme:'dark'}));
+ localStorage.setItem('sterling_theme','dark');
+ get.mockResolvedValue({values:{sterling_theme:'light'},initialized:true});
+ patch.mockRejectedValueOnce(Object.assign(new Error('Unsupported preference key'),{status:422}));
+ await startPreferenceSync('alice');
+ expect(usePreferenceSync.getState().state).toBe('error');
+ expect(localStorage.getItem('sterling_theme')).toBe('dark');
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
+ get.mockResolvedValue({values:{sterling_theme:'light'},initialized:true});
+ patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));
+ await retryPreferenceRestore();
+ expect(localStorage.getItem('sterling_theme')).toBe('dark');
+ await flushPreferences(); // hydration may normalize stores; the debounced flush saves them
+ expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toBe('{}');
+ expect(usePreferenceSync.getState().state).toBe('saved');
+});
+
+it('reports the real cause when restore fails instead of claiming the database is unreachable',async()=>{
+ localStorage.setItem('sterling.preferences.owner.v1','alice');
+ get.mockRejectedValueOnce(Object.assign(new Error('Database unavailable'),{status:503}));
+ await startPreferenceSync('alice');
+ get.mockRejectedValueOnce(Object.assign(new Error('Forbidden'),{status:403}));
+ await retryPreferenceRestore();
+ expect(usePreferenceSync.getState().error).toContain('HTTP 403');
+ expect(usePreferenceSync.getState().error).not.toMatch(/unreachable/i);
+});
+
+
+describe('non-blocking preference startup when SQLite is unavailable',()=>{
+ const unavailable=()=>Object.assign(new Error('Database unavailable'),{status:503});
+
+ it('opens with a verified owner cache and restores database values when the connection returns',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockRejectedValueOnce(unavailable());
+  await expect(startPreferenceSync('alice')).resolves.toBeUndefined();
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  expect(usePreferenceSync.getState().state).toBe('error');
+  expect(usePreferenceSync.getState().error).toMatch(/could not be reached \(HTTP 503\)/i);
+  get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
+  await retryPreferenceRestore();
+  expect(localStorage.getItem('sterling_theme')).toBe('light');
+  await flushPreferences();
+  expect(usePreferenceSync.getState().state).toBe('saved');
+ });
+
+ it('does not reveal previous user settings during fallback or recovery',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','dark');
+  localStorage.setItem('sterling.tv.streamos_favs_v14','["alice-private"]');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('bob');
+  expect(localStorage.getItem('sterling.tv.streamos_favs_v14')).toBeNull();
+  expect(localStorage.getItem('sterling_theme')).toBe('light');
+  expect(localStorage.getItem('sterling.preferences.owner.v1')).toBe('bob');
+  get.mockResolvedValueOnce({values:{sterling_theme:'grey'},initialized:true});
+  await retryPreferenceRestore();
+  expect(localStorage.getItem('sterling_theme')).toBe('grey');
+  expect(localStorage.getItem('sterling.tv.streamos_favs_v14')).toBeNull();
+ });
+
+ it('does not trust an unowned legacy cache if the settings API is down',async()=>{
+  localStorage.setItem('sterling.tv.streamos_favs_v14','["unowned"]');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('new-account');
+  expect(localStorage.getItem('sterling.tv.streamos_favs_v14')).toBeNull();
+  expect(localStorage.getItem('sterling_theme')).toBe('light');
+ });
+
+ it('preserves verified cached preferences when first database initialization cannot write',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockResolvedValueOnce({values:{},initialized:false});
+  patch.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('alice');
+  expect(usePreferenceSync.getState().state).toBe('error');
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  get.mockResolvedValueOnce({values:{},initialized:false});
+  patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:!!Object.keys(body.values).length}));
+  await retryPreferenceRestore();
+  expect(usePreferenceSync.getState().state).toBe('saved');
+  expect(patch).toHaveBeenLastCalledWith('/api/v1/auth/preferences',
+   {values:expect.objectContaining({sterling_theme:'dark'}),initialize_only:true});
+ });
+
+ it('keeps an offline edit in the owner-scoped outbox until the server confirms it',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  localStorage.setItem('sterling_theme','light');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('alice');
+  localStorage.setItem('sterling_theme','dark');
+  expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
+  get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
+  patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
+  await retryPreferenceRestore();
+  expect(patch).toHaveBeenCalledWith('/api/v1/auth/preferences',{values:{sterling_theme:'dark'}});
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  await flushPreferences(); // hydration may normalize stores; the debounced flush saves them
+  expect(usePreferenceSync.getState().state).toBe('saved');
+ });
+
+ it('does not bypass operator authentication on a 401 settings response',async()=>{
+  get.mockRejectedValueOnce(Object.assign(new Error('Unauthorized'),{status:401}));
+  await expect(startPreferenceSync('alice')).rejects.toMatchObject({status:401});
+  expect(usePreferenceSync.getState().state).not.toBe('saved');
+ });
+
+ it('retains offline changes when retry still fails and succeeds on a later retry',async()=>{
+  localStorage.setItem('sterling.preferences.owner.v1','alice');
+  get.mockRejectedValueOnce(unavailable());
+  await startPreferenceSync('alice');
+  localStorage.setItem('sterling_theme','dark');
+  get.mockRejectedValueOnce(unavailable());
+  await retryPreferenceRestore();
+  expect(usePreferenceSync.getState().state).toBe('error');
+  expect(localStorage.getItem('sterling.preferences.pending.v1.alice')).toContain('dark');
+  get.mockResolvedValueOnce({values:{sterling_theme:'light'},initialized:true});
+  patch.mockImplementation(async(_url,body)=>({values:{sterling_theme:body.values.sterling_theme},initialized:true}));
+  await retryPreferenceRestore();
+  expect(localStorage.getItem('sterling_theme')).toBe('dark');
+  await flushPreferences();
+  expect(usePreferenceSync.getState().state).toBe('saved');
+ });
 });

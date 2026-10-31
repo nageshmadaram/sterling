@@ -28,7 +28,7 @@ from typing import Any, Callable, Dict, List, Optional
 from app.core.logging import get_logger
 from app.services.simulation.identity import MODE_SIMULATION, owner_uid, sim_account_id, sim_uid
 from app.services.simulation.ledger import IST, SimLedger, get_ledger
-from app.services.simulation.quotes import QuoteSource, RealClientProvider
+from app.services.simulation.quotes import QuoteSource, RealClientProvider, forget_health
 from app.services.simulation.sim_client import SimulatedKiteClient, default_postback_sink, get_sim_client
 from app.services.simulation.virtual_exchange import VirtualExchange
 
@@ -93,6 +93,7 @@ def forget_exchanges() -> None:
     _last_snapshot_bucket.clear()
     _watch.clear()
     _inflight.clear()
+    forget_health()
 
 
 def _pass_lock() -> asyncio.Lock:

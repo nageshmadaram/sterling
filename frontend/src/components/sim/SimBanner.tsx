@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useViewStore, useView } from '../../store/useViewStore';
 import {
-  describeSimError, isOwnerDenied, simRunState, simulatedStrategies, strategyLabel, useNow, useSimStatus,
-  type SimStatus,
+  SESSION_DOWN_TEXT, describeSimError, isOwnerDenied, isSessionDown, simRunState, simulatedStrategies, strategyLabel,
+  useNow, useSimStatus, type SimStatus,
 } from '../../hooks/useSim';
 import { fmtMoney, fmtPnl, pnlColor } from '../../lib/format';
 import { SimStatusCard } from './SimStatusCard';
@@ -85,6 +85,24 @@ function VirtualBanner() {
           </button>
         </div>
       </div>
+
+      {isSessionDown(status) && (
+        <div
+          role="alert"
+          data-testid="sim-paused-banner"
+          style={{
+            marginTop: 10, padding: '8px 12px', borderRadius: 6, fontSize: 12.5, fontWeight: 700,
+            background: SIM.surface, border: `1px solid ${SIM.accent}`, color: SIM.ink,
+          }}
+        >
+          {SESSION_DOWN_TEXT}
+          {status?.last_good_market_data_ms ? (
+            <span style={{ fontWeight: 500, marginLeft: 8 }}>
+              Last real price {new Date(status.last_good_market_data_ms).toLocaleTimeString()}.
+            </span>
+          ) : null}
+        </div>
+      )}
 
       {open && (
         <div id="sim-details" style={{ marginTop: 12 }}>

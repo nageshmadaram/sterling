@@ -306,9 +306,9 @@ describe('ROW_METRICS is the single type and geometry scale', () => {
   });
 
   it('carries the row geometry both tables use', () => {
-    expect(ROW_METRICS.legHeight).toBe(41);
-    expect(ROW_METRICS.gap).toBe(16);
+    expect(ROW_METRICS.legHeight).toBe(38);
+    expect(ROW_METRICS.gap).toBe(11);
     expect(ROW_METRICS.legPadding).toBe('0 16px');
-    expect(ROW_METRICS.parentPadding).toBe('10px 12px');
+    expect(ROW_METRICS.parentPadding).toBe('7px 12px');
   });
 });

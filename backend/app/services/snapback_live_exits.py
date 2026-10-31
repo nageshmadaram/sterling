@@ -37,6 +37,7 @@ from datetime import date, datetime, time as dtime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional
 
+from app.core.intraday_session import INTRADAY_FLAT_BY, INTRADAY_FLAT_RETRY_UNTIL
 from app.services import snapback_live_positions as live_positions
 from app.services.simulation.seam import is_instant_paper
 from app.services.snapback_live_positions import (
@@ -51,8 +52,8 @@ _IST = timezone(timedelta(hours=5, minutes=30))
 
 #: The end-of-day rule pass (horizon, runner, expiry) runs once per session inside
 #: this window, early enough that its exit order still has the closing minutes.
-EOD_PASS_START = dtime(15, 15)
-EOD_PASS_END = dtime(15, 25)
+EOD_PASS_START = INTRADAY_FLAT_BY
+EOD_PASS_END = INTRADAY_FLAT_RETRY_UNTIL
 
 #: A leg that cannot be closed this many times in a row is alerted as CRITICAL and
 #: engages the kill switch (new entries stop; exits are never gated).

@@ -9,6 +9,31 @@ describe("PCR desk prefs", () => {
     expect(loadPrefs().indices).toEqual(["NIFTY", "SENSEX"]);
   });
 
+  it("defaults the entire time-table area to visible for older saved settings", () => {
+    expect(DEFAULT_PREFS.showTimeTables).toBe(true);
+    const { showTimeTables: _drop, ...oldSettings } = DEFAULT_PREFS;
+    localStorage.setItem(PREF_KEY, JSON.stringify(oldSettings));
+    expect(loadPrefs().showTimeTables).toBe(true);
+  });
+
+  it("round-trips a hidden table area without changing layout or selected indices", () => {
+    const chosen = {
+      ...DEFAULT_PREFS,
+      showTimeTables: false,
+      timeTableMode: "mixed" as const,
+      mergeLimit: 4,
+      indices: ["NIFTY", "SENSEX"] as const,
+    };
+    savePrefs({ ...chosen, indices: [...chosen.indices] });
+    const loaded = loadPrefs();
+    expect(loaded.showTimeTables).toBe(false);
+    expect(loaded.timeTableMode).toBe("mixed");
+    expect(loaded.mergeLimit).toBe(4);
+    expect(loaded.indices).toEqual(["NIFTY", "SENSEX"]);
+    expect(loaded.sections.heat).toBe(true);
+    expect(loaded.sections.tape).toBe(true);
+  });
+
   it("keeps an empty index list instead of resetting to all", () => {
     savePrefs({ ...DEFAULT_PREFS, indices: [] });
     expect(loadPrefs().indices).toEqual([]);

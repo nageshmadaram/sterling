@@ -11,6 +11,6 @@ export function BrokerReadStatus({label, error, hasData, retry, isFetching = fal
     <strong>Broker {label} unavailable.</strong> Current {label === 'positions' ? 'exposure is' : `${label} are`} unknown.
     {hasData && <span> Showing the last known snapshot; quantities, status and P&amp;L may be stale.</span>}
     <button type="button" disabled={isFetching} aria-busy={isFetching} onClick={()=>void retry()}
-      style={{marginLeft:12,border:0,background:'transparent',color:'var(--k-blue-kite)',cursor:isFetching?'wait':'pointer',font:'inherit'}}>Retry {label}</button>
+      style={{marginLeft:12,border:0,background:'transparent',color:'var(--k-blue-kite-fill)',cursor:isFetching?'wait':'pointer',font:'inherit'}}>Retry {label}</button>
   </div>;
 }

@@ -154,3 +154,48 @@ async def test_manual_retained_leg_cannot_inherit_verified_parent(live_manual, m
     assert result['reason'] == 'stale_or_closed_manual_signal'
     assert candidate.scan_refresh_state is None
     client.place_order.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_live_limit_sell_is_refused_not_converted_to_market(live_manual, monkeypatch):
+    """A live manual exit always goes out at market; a LIMIT must not be silently ignored."""
+    from app.services.kite_engine import monitor
+    client, _ = live_manual
+    exit_spy = AsyncMock(return_value=True)
+    monkeypatch.setattr(monitor, "_exit_position", exit_spy)
+    result = await service.place_manual_order("u", "OPT", "SELL", 50,
+                                              order_type="LIMIT", limit_price=105.05)
+    assert result["status"] == "blocked"
+    assert result["reason"] == "live_exit_market_only"
+    assert "choose MARKET" in result["message"]
+    exit_spy.assert_not_awaited()
+    client.place_order.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_manual_idempotency_is_reserved_before_send_and_released_on_failure(live_manual, monkeypatch):
+    """A second identical click while the first is in flight is refused; a refusal frees the key."""
+    import asyncio
+    from app.services import live_safety
+    gate = asyncio.Event()
+    sends = []
+
+    async def slow_body(*args, **kwargs):
+        sends.append(args)
+        await gate.wait()
+        return {"status": "blocked", "reason": "broker_refused"}
+
+    monkeypatch.setattr(service, "_place_manual_order_reserved", slow_body)
+    first = asyncio.create_task(service.place_manual_order("u", "OPT", "BUY", 50))
+    await asyncio.sleep(0)
+    second = await service.place_manual_order("u", "OPT", "BUY", 50)
+    assert second["status"] == "duplicate"
+    assert "already being submitted" in second["message"]
+    gate.set()
+    assert (await first)["status"] == "blocked"
+    assert len(sends) == 1
+    # The refused order released its reservation: an immediate retry reaches the body.
+    assert not any(v[1] == live_safety.IDEMPOTENCY_IN_FLIGHT
+                   for v in live_safety._IDEMPOTENCY_CACHE.values())
+    assert (await service.place_manual_order("u", "OPT", "BUY", 50))["status"] == "blocked"
+    assert len(sends) == 2

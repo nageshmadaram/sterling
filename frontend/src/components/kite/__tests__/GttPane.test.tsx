@@ -4,8 +4,10 @@ import React from 'react';
 import { GttPane } from '../GttPane';
 
 let mockGtts: any[] = [];
+let mockAccounts: any = { active_id: 'P1', accounts: [{ id: 'P1', is_paper: true }] };
 vi.mock('../../../hooks/useKite', () => ({
   useKiteGtts: () => ({ data: mockGtts }),
+  useKiteAccounts: () => ({ data: mockAccounts }),
 }));
 
 // GttPane only needs to know an options modal is open/closed for this test —
@@ -54,5 +56,16 @@ describe('GttPane auto-close on stale target', () => {
   it('does not touch the modal state on initial mount when nothing is open', () => {
     render(<GttPane />);
     expect(screen.queryByTestId('gtt-options-modal')).not.toBeInTheDocument();
+  });
+});
+
+describe('GttPane on a live account', () => {
+  it('offers no create or options actions and says where to manage GTTs', () => {
+    mockAccounts = { active_id: 'L1', accounts: [{ id: 'L1', is_paper: false }] };
+    render(<GttPane />);
+    expect(screen.getByRole('note').textContent).toMatch(/Modify orders and GTTs in Kite/);
+    expect(screen.queryByText('Create new GTT')).toBeNull();
+    expect(screen.queryByText('Options')).toBeNull();
+    mockAccounts = { active_id: 'P1', accounts: [{ id: 'P1', is_paper: true }] };
   });
 });

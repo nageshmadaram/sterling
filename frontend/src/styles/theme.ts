@@ -90,13 +90,23 @@ const INK: readonly Token[] = [
 ];
 
 /**
- * Accent hue and semantics persist across themes. Filled primary-control
- * accents are darkened in light mode where needed for white foreground AA;
- * dark accents use the existing dark --k-on-accent foreground.
+ * Accent hue and brand identity persist across themes. Separate accessible
+ * *filled-control* tokens from canonical display colors, so fixing white
+ * foreground contrast never silently recolors the Kite orange UI.
  */
 const ACCENTS: readonly Token[] = [
-  ['blue', '#245fdb', '#5f9bff'],
-  ['blue-kite', '#2b6ba9', '#5b9ee8'],
+  // Preserve the pre-audit blue palette for original Kite decorations,
+  // outlines and chart accents. Darker fills below are solely for contrast.
+  ['blue', '#4184f3', '#5f9bff'],
+  ['blue-kite', '#387ed1', '#5b9ee8'],
+  // Explicit identity alias prevents the optional Europe theme from
+  // replacing Kite's own blue with its generic navy accent.
+  ['kite-blue', '#387ed1', '#5b9ee8'],
+  // Used only for normal-size foreground text and white-on-blue controls.
+  ['blue-fill', '#245fdb', '#5f9bff'],
+  // Near-canonical Kite blue (#387ed1), minimally adjusted for 4.5:1 white-button text.
+  ['blue-kite-fill', '#3578c6', '#5b9ee8'],
+  ['kite-blue-fill', '#3578c6', '#5b9ee8'],
   ['blue-strong', '#2563eb', '#5b8def'],
   ['blue-vivid', '#2962ff', '#5b85ff'],
   ['red', '#df514c', '#ef5350'],
@@ -116,8 +126,19 @@ const ACCENTS: readonly Token[] = [
   ['warn', '#985400', '#f0951f'],
   ['warn-ink', '#8a6100', '#f0b755'],
   ['warn-deep', '#e65100', '#ff8a3d'],
-  ['orange', '#b83a13', '#ff7a45'],
-  ['brand', '#b94714', '#ff7a45'],
+  // Preserve the original Kite orange for visual identity (tabs, outlines,
+  // progress and decorative accents). Do not darken the brand just to make
+  // white text on an orange-filled button pass WCAG.
+  ['orange', '#ff5722', '#ff7a45'],
+  ['brand', '#f06428', '#ff7a45'],
+  // Dedicated identity tokens: alternate appearance presets must not convert
+  // the Zerodha/Kite orange accent into the preset's generic blue/navy.
+  ['kite-orange', '#f06428', '#ff7a45'],
+  // On solid controls use these separately contrast-tested fills alongside
+  // --k-on-accent. The canonical Kite orange remains unchanged.
+  ['orange-fill', '#b83a13', '#ff7a45'],
+  ['brand-fill', '#b94714', '#ff7a45'],
+  ['kite-orange-fill', '#b94714', '#ff7a45'],
   ['brand-deep', '#d35400', '#ff8544'],
   ['purple', '#9c27b0', '#c07ad4'],
   ['violet', '#7c3aed', '#a78bfa'],
