@@ -139,22 +139,57 @@ export function DraggableColHeader<G extends string>({
 }
 
 /**
- * Keep every row's sideways scroll in step with the header's.
+ * Scroll synchronization for signal-board rows.
  *
- * When rows scroll independently, a row scrolled 80px right puts its LTP under
- * the header's Chg. label — so the offsets have to be shared. Driven off the DOM
- * rather than React state on purpose: this fires on every scroll frame, and
- * re-rendering a table of option legs at that rate is what the native scroll was
- * chosen to avoid.
+ * A direct querySelectorAll + scrollLeft assignment on every scroll event
+ * creates O(rows × events) layout work, and programmatic scrolling of sibling
+ * rows generates additional scroll events. Only the last native gesture within
+ * an animation frame needs to be applied to the other rows.
  *
- * `selector` names the rows to keep in step, so each table passes its own class
- * and two tables on one screen cannot drag each other sideways.
+ * No React state is updated, and boards are isolated from each other so an
+ * offscreen strategy table cannot cause layout work in the visible one.
  */
 export function makeHscrollSync(selector: string) {
-  return (e: React.UIEvent<HTMLDivElement>) => {
-    const left = e.currentTarget.scrollLeft;
-    document.querySelectorAll(selector).forEach((el) => {
-      if (el !== e.currentTarget) (el as HTMLElement).scrollLeft = left;
+  let pending: { source: HTMLElement; left: number } | null = null;
+  let scheduled = false;
+  const programmatic = new WeakMap<HTMLElement, number>();
+
+  const flush = () => {
+    scheduled = false;
+    const update = pending;
+    pending = null;
+    if (!update || !update.source.isConnected) return;
+
+    // A SignalBoard is a distinct scroll context; never sweep other strategy
+    // boards, tabs or dock panes that happen to share these CSS class names.
+    const scope = update.source.closest('.sterling-signal-board')
+      ?? update.source.closest('[data-signal-scroll-scope]')
+      ?? document;
+    scope.querySelectorAll<HTMLElement>(selector).forEach((node) => {
+      if (node === update.source || node.scrollLeft === update.left) return;
+      // Scroll events caused by this write must not schedule another broadcast.
+      programmatic.set(node, update.left);
+      node.scrollLeft = update.left;
     });
+  };
+
+  return (event: React.UIEvent<HTMLDivElement>) => {
+    const source = event.currentTarget;
+    const left = source.scrollLeft;
+    if (programmatic.get(source) === left) {
+      programmatic.delete(source);
+      return;
+    }
+    // A genuine gesture wins over an earlier programmatic move to this node.
+    programmatic.delete(source);
+    pending = { source, left };
+    if (scheduled) return;
+    scheduled = true;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(flush);
+    } else {
+      // Non-visual test environments need a deterministic non-rAF fallback.
+      setTimeout(flush, 16);
+    }
   };
 }
