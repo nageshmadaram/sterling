@@ -87,10 +87,16 @@ def write_preferences(body: PreferencePatch, user: UserContext = Depends(get_cur
             _table(c)
             c.execute('BEGIN IMMEDIATE')
             existing = c.execute('SELECT 1 FROM ui_preferences WHERE owner_uid=? LIMIT 1', (owner(user),)).fetchone()
-            if not (body.initialize_only and existing):
+            initialize_applied = not (body.initialize_only and existing)
+            if initialize_applied:
                 for key, value in accepted.items():
                     c.execute('INSERT INTO ui_preferences(owner_uid,key,value,updated_ms) VALUES(?,?,?,?) ON CONFLICT(owner_uid,key) DO UPDATE SET value=excluded.value,updated_ms=excluded.updated_ms', (owner(user), key, value, int(time.time()*1000)))
             rows = c.execute('SELECT key,value FROM ui_preferences WHERE owner_uid=?', (owner(user),)).fetchall()
     except sqlite3.Error as error:
         raise _storage_unavailable(error) from error
-    return {'values': {r['key']: r['value'] for r in rows}, 'initialized': bool(rows), 'rejected': rejected}
+    # A 200 can be a deliberate initialize_only no-op when a newer device has
+    # already initialized preferences. The UI must not retry stale defaults
+    # and overwrite that owner's newer saved values in this case.
+    return {'values': {r['key']: r['value'] for r in rows},
+            'initialized': bool(rows), 'rejected': rejected,
+            'initialize_applied': bool(initialize_applied) if body.initialize_only else None}
