@@ -778,8 +778,9 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
       onClick={(e) => {
         // A click on a nested trade, chart or detail control must not expand
         // its parent row. Preserve row click/keyboard toggling elsewhere.
-        if (e.target !== e.currentTarget &&
-            (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea')) return;
+        // The row itself is role="button", so only a control strictly inside it counts.
+        const control = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
+        if (control && control !== e.currentTarget) return;
         onToggle();
       }}
       onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}
@@ -1007,8 +1008,9 @@ function Row({
         onClick={(e) => {
         // A click on a nested trade, chart or detail control must not expand
         // its parent row. Preserve row click/keyboard toggling elsewhere.
-        if (e.target !== e.currentTarget &&
-            (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea')) return;
+        // The row itself is role="button", so only a control strictly inside it counts.
+        const control = (e.target as HTMLElement).closest('button,a,[role="button"],input,select,textarea');
+        if (control && control !== e.currentTarget) return;
         onToggle();
       }}
         onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onToggle(); } }}

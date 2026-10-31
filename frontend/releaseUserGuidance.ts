@@ -13,7 +13,7 @@ export type UserReleaseGuide={
 };
 
 const SECTION_RULES:[string,RegExp][]=[
-  ['UI & Navigation',/\b(?:ui|ux|theme|colour|color|contrast|layout|navigation|navbar|sidebar|header|footer|modal|dialog|window|overlay|drawer|popover|search|styling|responsive|button|tooltip|menu|panel|appearance|changelog)\b/i],
+  ['UI & Navigation',/\b(?:ui|ux|theme|colour|color|contrast|layout|navigation|navbar|sidebar|header|footer|workspace|terminal|modal|dialog|window|overlay|drawer|popover|search|styling|responsive|button|tooltip|menu|panel|appearance|changelog)\b/i],
   ['TV & Radio',/\b(?:tv|radio|media|iptv|epg|player|channel|station|stream|audio|video|queue|pip|miniplayer|playback)\b/i],
   ['Trading & Signals',/\b(?:kite|trading|order|signal|snapback|supertrend|gamma|ema|strategy|portfolio|backtest|broker|market|risk)\w*/i],
   ['Accounts & Access',/\b(?:auth|account|login|profile|permission|access|security|mfa|session|password)\w*/i],
@@ -91,6 +91,11 @@ export function describeReleaseForUsers(note:ReleaseNote):UserReleaseGuide {
   const text=[note.title,note.summary,...note.changes].join(' ');
   const sections=SECTION_RULES.filter(([,pattern])=>pattern.test(text)).map(([label])=>label);
   if(!sections.length)sections.push(AREA_SECTION[note.area]||'Other changes');
+  // A ci/build/chore/docs/test commit is infrastructure even when its text
+  // mentions e.g. "cache"; lead with that section so the check hint is honest.
+  const kind=/^(ci|build|chore|docs|test|refactor)(?:\([^)]*\))?!?:/i.exec(note.title)?.[1]?.toLowerCase();
+  const infra=kind==='ci'||kind==='build'?'Deployment & Updates':kind?'Maintenance & Docs':null;
+  if(infra){const at=sections.indexOf(infra);if(at>=0)sections.splice(at,1);sections.unshift(infra);}
   const device=/light.theme tv\/radio search fields|changelog.*(?:full.*timestamp|user.facing|plain.english|before.after)/i.test(note.title)
     ? 'Mobile + desktop' : deviceFromRecord(text);
   const subject=plainSubject(note.title)||'Update details not recorded';
