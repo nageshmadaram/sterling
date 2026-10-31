@@ -133,6 +133,8 @@ const engineOf = (row: EngineSignalRow): EngineId =>
  * combination that is a call to action rather than a running position.
  */
 function status(row: EngineSignalRow, leg: OptionLeg): BoardStatus {
+  // Forming-bar preview: not a signal until its bar closes, so neither live nor ended.
+  if (row.developing) return 'watching';
   if (contractExitReason(row, leg)) return 'ended';
   const active = leg.is_active ?? row.is_active ?? false;
   if (!active) return 'ended';
@@ -376,6 +378,7 @@ export function supertrendLegToBoard(
     executionEligible: (
       row.is_replay !== true
       && row.view_only !== true
+      && row.developing !== true
       && !leg.scan_refresh_state && !row.scan_refresh_state
       && (row.source !== 'derivatives' || parseTimestampMs(leg.entry_timestamp_ms ?? leg.signal_timestamp_ms) != null)
       && !priceAtOrBelowStop(row, leg, opts)
@@ -488,6 +491,7 @@ export function legSafetyTags(row: EngineSignalRow, leg: any, ended: boolean, no
   const tags: { label: string; hint: string }[] = [];
   const mode = normalizeMode(row.horizon_mode);
   if (row.view_only) tags.push({ label: `VIEW ONLY · ${mode ? MODE_LABEL[mode] : row.horizon_mode}`, hint: `Signal from SuperTrend's ${mode ? MODE_LABEL[mode] : ''} mode, which it is not set to trade. Switch SuperTrend to that mode in Settings to trade it.` });
+  if (row.developing) tags.push({ label: 'DEVELOPING', hint: 'Seen only on the bar that is still forming. It can change or vanish before the bar closes, so it cannot be traded; the closed-bar scan decides.' });
   const refresh = leg.scan_refresh_state ?? row.scan_refresh_state;
   if (refresh) tags.push({
     label: refresh === 'pending' ? 'REFRESHING' : refresh === 'failed' ? 'REFRESH FAILED' : 'LAST KNOWN',
@@ -634,7 +638,11 @@ export function supertrendToBoard(
         flags: [...(board.flags ?? []).filter(flag => flag.label !== 'REPLACED'), { label: 'REPLACED', tone: 'dim' as const, hint: 'A newer signal on this stock has its own plan for this contract. Follow the newer one.' }] };
     });
     // Each row carries its own mode: other modes' rows are on the board too (view-only).
-    const board = withMode(supertrendSignalToBoard(row, legs, i, opts), normalizeMode(row.horizon_mode ?? opts.mode));
+    const moded = withMode(supertrendSignalToBoard(row, legs, i, opts), normalizeMode(row.horizon_mode ?? opts.mode));
+    const board = row.direction_policy === 'long_only'
+      ? { ...moded, directionPolicy: 'long_only' as const,
+          children: moded.children?.map((c) => ({ ...c, directionPolicy: 'long_only' as const })) }
+      : moded;
     return row.view_only ? { ...board, viewOnly: true, children: board.children?.map((c) => ({ ...c, viewOnly: true })) } : board;
   });
 }

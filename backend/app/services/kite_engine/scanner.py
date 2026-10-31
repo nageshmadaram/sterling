@@ -54,7 +54,13 @@ _CANDLE_TTL_S = 180          # re-use cached 1H candles for ~3 min
 _EMPTY_CANDLE_TTL_S = 25     # an empty result may be a 429 casualty — retry soon
 _CONCURRENCY = 2             # stay UNDER Kite historical ~3 req/s (3 concurrent → 429s)
 _TF_MS = 3_600_000           # 1H bar in ms
-_LOOKBACK_BARS = 320
+#: Heikin-Ashi seeding and the SuperTrend ATR (Wilder RMA) both carry memory of
+#: their seed for several periods, so the engine's ``warmup`` (= the slowest period,
+#: 21) is the minimum to compute a line, not the history needed for it to converge.
+#: Every fetch asks for at least this many periods of history; the indicator
+#: parameters themselves are frozen (``supertrend_core_v1``) and are not touched.
+_WARMUP_MULTIPLE = 3
+_LOOKBACK_BARS = max(320, _WARMUP_MULTIPLE * SterlingKiteEngineConfig().warmup)
 _IV_ASSUMPTION = 0.18
 
 # Signals linger on the board for a couple of weeks after they fire — even once
@@ -289,6 +295,8 @@ def evaluate_item(
             is_fresh=(ts == latest_ts),
             adx=float(adx_arr[i]) if i < len(adx_arr) else None,
             atr_pct=float(_atr_pct(atr_arr[: i + 1])) if i >= 14 else None,
+            # Surfaced, not changed: with shorts disabled this lane only buys CE.
+            direction_policy=None if cfg.allow_short else "long_only",
         ))
     return rows
 
@@ -665,6 +673,8 @@ class UserScan:
     scanning_label: str = ""
     cancelled: bool = False
     refresh_board: Optional["RefreshBoard"] = None
+    #: Wall time of the last completed scan of this lane, in seconds (0 = never).
+    last_scan_duration_s: float = 0.0
 
     def finalized(self, candles, now_ms=None, **kwargs):
         return drop_forming(candles, now_ms, timeframe_ms=self.timeframe_minutes * 60_000, **kwargs)
@@ -957,6 +967,7 @@ class KiteEngineScanner:
         log_cb: Optional[Callable[[str], None]] = None,
         close_feed: Optional[Callable[[str, float], None]] = None,
     ) -> None:
+        scan_started = time.monotonic()
         us = self._user(uid, cfg)
         if not us.rows:
             self._hydrate_from_cache(us, uid)
@@ -1408,6 +1419,13 @@ class KiteEngineScanner:
             finally:
                 us.scanning = False
                 us.scanning_label = ""
+                # Per-lane scan duration: a signal is only executable inside its entry
+                # TTL measured from bar close, so this is the budget that must fit.
+                us.last_scan_duration_s = time.monotonic() - scan_started
+                log.info(
+                    "kite-engine scan lane=%s tf=%sm uid=%s took %.1fs",
+                    us.horizon_mode, us.timeframe_minutes, uid, us.last_scan_duration_s,
+                )
 
 
 scanner = KiteEngineScanner()

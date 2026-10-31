@@ -16,6 +16,11 @@ Two integration boundaries need protection:
 No timestamp or expiry is manufactured here. Every timestamp comes from a broker
 candle. Fresh auto-execution remains limited to the bar on which the second side of
 the confluence becomes active; historical reconstruction never replays an old order.
+
+Only CLOSED bars decide ``is_active`` / ``is_fresh`` and only they can reach
+``place_cb``. A transition visible solely on the still-forming bar repaints until the
+bar closes, so it is surfaced as a separate ``developing`` preview row: never active,
+never fresh, never persisted, never executed.
 """
 from __future__ import annotations
 
@@ -82,6 +87,28 @@ def _retention_key(row: EngineSignalRow) -> tuple[str, str]:
     return (_normalise_key(row.underlying), _normalise_key(row.option_type))
 
 
+def _is_developing(row: object) -> bool:
+    return bool(getattr(row, "developing", False))
+
+
+def _session_exchange(item) -> str:
+    """Cash-session exchange of an underlying, as the strict scan passes it."""
+    return "NSE" if getattr(item, "option_exchange", "NFO") == "NFO" else "BSE"
+
+
+def _timeframe_ms(us) -> int:
+    return int(getattr(us, "timeframe_minutes", 60) or 60) * 60_000
+
+
+def _developing_copy(row: EngineSignalRow) -> EngineSignalRow:
+    """View-only preview of a forming-bar confluence: never actionable."""
+    copied = row.model_copy(
+        deep=True, update={"is_fresh": False, "is_active": False, "developing": True}
+    )
+    copied.legs = [leg.model_copy(update={"is_active": False}) for leg in copied.legs]
+    return copied
+
+
 def _ended_copy(row: EngineSignalRow) -> EngineSignalRow:
     copied = row.model_copy(deep=True, update={"is_fresh": False, "is_active": False})
     copied.legs = [leg.model_copy(update={"is_active": False}) for leg in copied.legs]
@@ -105,13 +132,14 @@ def merge_retained_confluence(
     merged = list(current_rows)
     newest_current: Dict[tuple[str, str], int] = {}
     for row in current_rows:
-        if row.source == "confluence":
+        if row.source == "confluence" and not _is_developing(row):
             key = _retention_key(row)
             newest_current[key] = max(newest_current.get(key, 0), int(row.timestamp_ms))
 
     prior_latest: Dict[tuple[str, str], EngineSignalRow] = {}
     for row in previous_rows:
-        if row.source != "confluence":
+        # A forming-bar preview was never a confluence event; it is not retained.
+        if row.source != "confluence" or _is_developing(row):
             continue
         timestamp = int(row.timestamp_ms)
         if timestamp <= 0 or now - timestamp > _RETENTION_MS:
@@ -153,7 +181,8 @@ def _latest_per_key(rows: Sequence[EngineSignalRow]) -> List[EngineSignalRow]:
         if row.source != "confluence":
             passthrough.append(row)
             continue
-        key = _retention_key(row)
+        # A developing preview never displaces the closed-bar row of its slot.
+        key = (*_retention_key(row), _is_developing(row))
         old = latest.get(key)
         if old is None or int(row.timestamp_ms) > int(old.timestamp_ms):
             latest[key] = row
@@ -174,6 +203,7 @@ async def _rebuild_retained_confluence(
     expiry_types_indices: Optional[Sequence[str]],
     expiry_types_stocks: Optional[Sequence[str]],
     existing_rows: Sequence[EngineSignalRow],
+    developing: bool = False,
 ) -> List[tuple[EngineSignalRow, object]]:
     """Reconstruct retained confluence from candle history after cache loss.
 
@@ -181,6 +211,13 @@ async def _rebuild_retained_confluence(
     underlying and option premium rather than requiring the underlying transition to
     occur on the latest bar. The confluence timestamp is the later of the two retained
     entry timestamps—the first broker bar on which both conditions were active.
+
+    Default mode reads CLOSED bars only; its rows alone may be active/fresh/placed.
+    ``developing=True`` is the view-only preview pass: it reads the forming bar too,
+    and returns only setups whose underlying transition is ON that forming bar, as
+    ``developing`` rows (never active or fresh). It deliberately bypasses the
+    closed-bar option anchor, and uses the pre-install evaluator so the preview can
+    never move the anchor the authoritative pass trims option history to.
     """
     if not uid or not confluence_universe:
         return []
@@ -204,11 +241,21 @@ async def _rebuild_retained_confluence(
         if not getattr(item, "token", 0):
             continue
         try:
-            underlying = scanner_mod.drop_forming(
-                await self._fetch_1h(client, us, item),
-                allow_forming=True,
-                timeframe_ms=getattr(us, 'timeframe_minutes', 60) * 60_000,
+            raw_underlying = await self._fetch_1h(client, us, item)
+            # Same session clamp as the strict scan, so the truncated last bar of
+            # the session counts as closed at the session close.
+            session = dict(
+                exchange=_session_exchange(item), cas_eligible=True,
+                timeframe_ms=_timeframe_ms(us),
             )
+            underlying = scanner_mod.drop_forming(raw_underlying, now_ms, **session)
+            if developing:
+                closed_latest = int(underlying[-1].timestamp_ms) if underlying else 0
+                underlying = scanner_mod.drop_forming(
+                    raw_underlying, now_ms, allow_forming=True, **session
+                )
+                if not underlying or int(underlying[-1].timestamp_ms) <= closed_latest:
+                    continue  # no forming bar: nothing to preview
         except Exception as exc:  # noqa: BLE001
             scanner_mod.log.warning(
                 "kite-engine retained confluence underlying fail %s: %s",
@@ -218,10 +265,23 @@ async def _rebuild_retained_confluence(
         if len(underlying) <= cfg.warmup + 1:
             continue
 
-        # scanner_mod.evaluate_item is the installed wrapper, so this also establishes
-        # the exact latest underlying bar used to trim every option history below.
-        eval_rows = scanner_mod.evaluate_item(us.engine, item, underlying, cfg)
-        candidates = scanner_mod._retain_signals(eval_rows, now_ms)
+        if developing:
+            eval_rows = self._signal_board_original_evaluate_item(
+                us.engine, item, underlying, cfg
+            )
+            forming_ts = int(underlying[-1].timestamp_ms)
+            # Preview only an underlying transition ON the forming bar — the case
+            # that repaints. Older retained entries are the closed pass's job.
+            candidates = [
+                row for row in eval_rows
+                if int(row.timestamp_ms) == forming_ts and row.is_active
+            ]
+        else:
+            # scanner_mod.evaluate_item is the installed wrapper, so this also
+            # establishes the exact latest CLOSED underlying bar used to trim every
+            # option history below.
+            eval_rows = scanner_mod.evaluate_item(us.engine, item, underlying, cfg)
+            candidates = scanner_mod._retain_signals(eval_rows, now_ms)
         if not candidates:
             continue
 
@@ -274,13 +334,25 @@ async def _rebuild_retained_confluence(
             async def confirm(moneyness_value, pick):
                 async with sem:
                     try:
-                        option_history = scanner_mod.drop_forming(
-                            await self._fetch_candles(
+                        if developing:
+                            raw_option = await self._signal_board_original_fetch_candles(
                                 client, us, pick.token, pick.option_symbol
-                            ),
-                            allow_forming=True,
-                            timeframe_ms=getattr(us, 'timeframe_minutes', 60) * 60_000,
+                            )
+                        else:
+                            raw_option = await self._fetch_candles(
+                                client, us, pick.token, pick.option_symbol
+                            )
+                        option_history = scanner_mod.drop_forming(
+                            raw_option,
+                            now_ms,
+                            allow_forming=developing,
+                            exchange=getattr(item, "option_exchange", None) or None,
+                            timeframe_ms=_timeframe_ms(us),
                         )
+                        if developing:
+                            option_history = _trim_to_anchor(
+                                option_history, latest_underlying_ts
+                            )
                     except Exception as exc:  # noqa: BLE001
                         scanner_mod.log.warning(
                             "kite-engine retained confluence option fail %s: %s",
@@ -391,6 +463,10 @@ async def _rebuild_retained_confluence(
             parent.entry_sl = parent_under.stop_loss
             parent.is_active = bool(row.is_active and any(leg.is_active for leg in parent_legs))
             parent.is_fresh = parent_ts == latest_underlying_ts
+            if developing:
+                if parent_ts != latest_underlying_ts:
+                    continue
+                parent = _developing_copy(parent)
             rebuilt.append((parent, item))
             covered[board_key] = parent_ts
 
@@ -407,6 +483,8 @@ def _install() -> None:
     original_evaluate_item = scanner_mod.evaluate_item
     # Exposed only to this runtime's historical-prefix verifier.
     scanner_cls._signal_board_original_evaluate_item = staticmethod(original_evaluate_item)
+    # Un-anchored fetch for the forming-bar preview only (same candle cache).
+    scanner_cls._signal_board_original_fetch_candles = original_fetch_candles
 
     @wraps(original_evaluate_item)
     def evaluate_item(engine, item, candles, cfg):
@@ -434,6 +512,13 @@ def _install() -> None:
     @wraps(original_scan)
     async def scan(self, *args, **kwargs):
         uid = str(kwargs.get("uid") or "")
+        if uid:
+            # Previews from the last scan are never evidence: drop them before the
+            # base scan seeds its refresh authority from the board.
+            prior_snapshot = self.snapshot(uid)
+            prior_snapshot.rows = [
+                row for row in prior_snapshot.rows if not _is_developing(row)
+            ]
         previous = list(self.snapshot(uid).rows) if uid else []
         confluence_universe = kwargs.get("confluence_universe")
         confluence_mode = confluence_universe is not None
@@ -472,7 +557,10 @@ def _install() -> None:
                 place_cb = kwargs.get("place_cb")
                 for row, item in rebuilt_pairs:
                     identity = (_retention_key(row), int(row.timestamp_ms))
-                    if row.is_fresh and identity not in strict_keys:
+                    # Closed-bar rows only: the developing pass runs afterwards and
+                    # its rows are never fresh, so they can never reach place_cb.
+                    if (row.is_fresh and not _is_developing(row)
+                            and identity not in strict_keys):
                         snapshot.diag.confluence_fired += 1
                         if place_cb is not None:
                             try:
@@ -482,12 +570,42 @@ def _install() -> None:
                                     "kite-engine retained confluence auto-exec fail %s: %s",
                                     row.underlying, exc,
                                 )
+                try:
+                    developing_pairs = await _rebuild_retained_confluence(
+                        self,
+                        uid=uid,
+                        client=kwargs.get("client"),
+                        confluence_universe=confluence_universe or (),
+                        nfo_rows=kwargs.get("nfo_rows") or (),
+                        bfo_rows=kwargs.get("bfo_rows") or (),
+                        cfg=kwargs.get("cfg"),
+                        moneyness=kwargs.get("moneyness") or ("ATM",),
+                        expiry_types=kwargs.get("expiry_types") or (),
+                        expiry_types_indices=kwargs.get("expiry_types_indices"),
+                        expiry_types_stocks=kwargs.get("expiry_types_stocks"),
+                        existing_rows=(),
+                        developing=True,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    scanner_mod.log.warning(
+                        "kite-engine developing confluence preview fail: %s", exc
+                    )
+                    developing_pairs = []
+                developing_rows = [
+                    row for row, _item in developing_pairs if _is_developing(row)
+                ]
                 current = _latest_per_key(strict_rows + rebuilt_rows)
-                snapshot.rows = merge_retained_confluence(current, previous)
+                closed_rows = merge_retained_confluence(current, previous)
+                snapshot.rows = sorted(
+                    closed_rows + _latest_per_key(developing_rows),
+                    key=lambda row: int(row.timestamp_ms),
+                    reverse=True,
+                )
                 snapshot.generated_ms = int(time.time() * 1000)
+                # Previews are in-memory only: a restart must never restore one.
                 state.save_signal_cache(
                     uid,
-                    [row.model_dump() for row in snapshot.rows],
+                    [row.model_dump() for row in closed_rows],
                     snapshot.generated_ms,
                 )
                 log_cb = kwargs.get("log_cb")
