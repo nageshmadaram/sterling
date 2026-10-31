@@ -69,7 +69,9 @@ export function DraggableColHeader<G extends string>({
   const startRef = React.useRef<{ x: number; y: number } | null>(null);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    // A finger moving across a table header is scrolling, not column reordering.
+    // touch-action:none previously captured that gesture and made the pane feel stuck.
+    if (e.button !== 0 || e.pointerType === 'touch') return;
     startRef.current = { x: e.clientX, y: e.clientY };
     draggingRef.current = false;
 
@@ -97,6 +99,7 @@ export function DraggableColHeader<G extends string>({
     const onUp = (ev: PointerEvent) => {
       document.removeEventListener('pointermove', onMove);
       document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onCancel);
       document.body.style.cursor = '';
       clearHighlight();
       if (draggingRef.current) {
@@ -112,8 +115,18 @@ export function DraggableColHeader<G extends string>({
       draggingRef.current = false;
       startRef.current = null;
     };
+    const onCancel = () => {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onCancel);
+      document.body.style.cursor = '';
+      clearHighlight();
+      draggingRef.current = false;
+      startRef.current = null;
+    };
     document.addEventListener('pointermove', onMove);
     document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onCancel);
   };
 
   return (
@@ -129,7 +142,7 @@ export function DraggableColHeader<G extends string>({
           : { width, flexShrink: 0 }),
         cursor: enabled ? 'grab' : undefined,
         userSelect: 'none',
-        touchAction: enabled ? 'none' : undefined,
+        touchAction: enabled ? 'auto' : undefined,
       }}
       title={enabled ? 'Drag to reorder column' : undefined}
     >
