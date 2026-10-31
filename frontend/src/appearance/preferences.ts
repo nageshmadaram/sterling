@@ -62,7 +62,9 @@ type PatchAttempt={result:Response|undefined;rejected:string[]};
 function preserveRejectedBootstrap(uid:string,batch:Values,keys:string[]){
  if(!keys.length)return;
  const values={...savedOutbox(uid)};
- for(const key of keys)values[key]=batch[key];
+ // An edit already queued for this owner is newer than the bootstrap snapshot.
+ // A late failed initialization must never roll that newer edit backwards.
+ for(const key of keys)if(!Object.prototype.hasOwnProperty.call(values,key))values[key]=batch[key];
  originalSet.call(localStorage,outbox(uid),JSON.stringify(values));
 }
 /** Initial imports cannot rely on in-memory pending state: the account owner
