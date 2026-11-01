@@ -51,7 +51,7 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
     options().find(el=>el.getAttribute('aria-checked')==='true')?.focus();
     const key=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){setOpen(false);anchor.current?.focus();}
-      if(e.target instanceof HTMLButtonElement&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
+      if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
         e.preventDefault();const items=options(),index=items.indexOf(document.activeElement as HTMLButtonElement);
         const next=e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;
         items[next]?.focus();
