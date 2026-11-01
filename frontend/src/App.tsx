@@ -11,6 +11,8 @@ import { appQueryDefaults } from './utils/queryDefaults';
 import { ConfirmProvider } from './components/kite/ConfirmDialog';
 import './styles/product.css';
 import { WorkspaceRouter } from './pages/WorkspaceRouter';
+import { SkipToContent } from './components/SkipToContent';
+import { syncBrowserChrome } from './utils/browserChrome';
 const queryClient = new QueryClient({ defaultOptions: appQueryDefaults });
 
 function ThemedApp() {
@@ -21,9 +23,11 @@ function ThemedApp() {
   useLayoutEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+    const frame = window.requestAnimationFrame(syncBrowserChrome);
+    return () => window.cancelAnimationFrame(frame);
   }, [theme]);
 
-  return <LoginGate><WorkspaceRouter /><BackendSkewNotice /></LoginGate>;
+  return <><SkipToContent /><LoginGate><WorkspaceRouter /><BackendSkewNotice /></LoginGate></>;
 }
 
 export function App() {

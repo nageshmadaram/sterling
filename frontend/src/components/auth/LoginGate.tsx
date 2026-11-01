@@ -100,13 +100,13 @@ export function LoginGate({ children }: { children: ReactNode }) {
     <form onSubmit={submit} className="signin-card" aria-label="Sterling login">
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
-      <input id="sterling-username" required autoFocus autoComplete="username" maxLength={64} value={username} onChange={e => setUsername(e.target.value)} />
+      <input id="sterling-username" name="username" required autoComplete="username" spellCheck={false} maxLength={64} value={username} onChange={e => setUsername(e.target.value)} />
       <label htmlFor="sterling-password">Password</label>
-      <div className="signin-password"><input id="sterling-password" required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} />
+      <div className="signin-password"><input id="sterling-password" name="password" required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" spellCheck={false} value={password} onChange={e => setPassword(e.target.value)} />
         <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(value => !value)}>{passwordVisible ? 'Hide' : 'Show'}</button></div>
-      <label className="signin-remember"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />Remember this device</label>
+      <label className="signin-remember"><input type="checkbox" name="remember-device" checked={remember} onChange={e => setRemember(e.target.checked)} />Remember this device</label>
       {error && <p role="alert" className="signin-error">{error}</p>}
-      <button disabled={submitting || !username.trim() || !password} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Sign in'}</button>
+      <button disabled={submitting} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Sign in'}</button>
     </form>
   </main>;
 }

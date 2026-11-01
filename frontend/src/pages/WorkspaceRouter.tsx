@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react';
+import { syncBrowserChrome } from '../utils/browserChrome';
 import {useAppearance, applyAppearance} from '../appearance/store';
 import {useTheme} from '../store/useStore';
 import '../styles/copilotPolish.css';
@@ -62,7 +63,13 @@ export function WorkspaceRouter() {
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
   const current = destination === 'home' && session?.administrator ? 'administration' : destination;
-  useLayoutEffect(() => { applyAppearance(appearance, theme, current); }, [appearance, theme, current]);
+  useLayoutEffect(() => {
+    applyAppearance(appearance, theme, current);
+    const title = current === 'kite' ? 'KITE' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : '';
+    document.title = title ? `${title} | Sterling` : 'Sterling';
+    const frame = window.requestAnimationFrame(syncBrowserChrome);
+    return () => window.cancelAnimationFrame(frame);
+  }, [appearance, theme, current]);
   const navigate = useCallback((next: Destination) => {
     if (!['home', 'administration', ...FEATURES].includes(next)) return;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return;

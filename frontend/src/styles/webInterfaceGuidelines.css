@@ -1,0 +1,75 @@
+/*
+ * Vercel Web Interface Guidelines — cross-workspace interaction primitives.
+ * Additive rules only: do not recolor BUY/SELL semantics, replace Kite palette,
+ * alter modal stacking, or inflate compact market-data table rows.
+ */
+
+.sterling-skip-link {
+  position: fixed;
+  inset-block-start: max(8px, env(safe-area-inset-top));
+  inset-inline-start: max(8px, env(safe-area-inset-left));
+  z-index: 2147483646;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--k-bg, var(--bg, #fff));
+  color: var(--k-text, var(--text-primary, #111));
+  border: 2px solid var(--k-brand, var(--blue, #2563eb));
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.sterling-skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 3px solid var(--k-brand, var(--blue, #2563eb));
+  outline-offset: 2px;
+}
+:where(.workspace-shell, .sterling-signin, .term-root, .workspace-dialog, .cdlg-panel)
+  :is(button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"], [tabindex]:not([tabindex="-1"])):focus-visible {
+  outline: 2px solid var(--k-border-focus, var(--k-brand, var(--blue, #2563eb))) !important;
+  outline-offset: 2px !important;
+}
+:where(.signin-password, .workspace-settings):focus-within {
+  border-radius: 8px;
+}
+:is(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"]) {
+  touch-action: manipulation;
+}
+:is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-block-start: 4rem;
+  text-wrap: balance;
+}
+:is(table, [data-numeric], .tabular-nums) {
+  font-variant-numeric: tabular-nums;
+}
+:is(.cdlg-panel, .workspace-dialog, [role="dialog"][aria-modal="true"]) {
+  overscroll-behavior: contain;
+}
+:where(.workspace-shell, .sterling-signin) select,
+:where(.workspace-shell, .sterling-signin) select option {
+  background-color: var(--k-bg, var(--bg, #fff));
+  color: var(--k-text, var(--text-primary, #111));
+}
+/* Keep the native browser zoom and coarse-pointer pull-to-refresh enabled. */
+@media (max-width: 760px) {
+  :where(.workspace-shell, .sterling-signin) :is(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+    textarea, select
+  ) {
+    font-size: max(16px, 1em);
+  }
+}
+@media (pointer: coarse) {
+  :is(.workspace-header, .cdlg-actions, .signin-password, .account-menu-content)
+    :is(button, a[href], summary),
+  .kite-notification-dismiss,
+  .workspace-shell .sterling-media-icon-button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+/* PerformanceOverrides.css already handles reduced-motion globally.
+ * This covers the single skip-link reveal without competing transitions. */
+@media (prefers-reduced-motion: no-preference) {
+  .sterling-skip-link { transition: transform 120ms ease-out; }
+}
