@@ -1,13 +1,13 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const get = vi.fn(), put = vi.fn(), patch = vi.fn(), post = vi.fn();
 vi.mock('../../../utils/api', () => ({ api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a),
   patch: (...a: unknown[]) => patch(...a), post: (...a: unknown[]) => post(...a), delete: vi.fn() } }));
 
-import { SystemTelegramBot, UserTelegram } from '../CentralIntegrations';
+import { SystemTelegramBot, TelegramRecipients, UserTelegram } from '../CentralIntegrations';
 
 const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 const bot = { configured: true, token_hint: 'oldXYZ', chat_id: '4242', source: 'database', env_overrides: { bot_token: false, chat_id: false }, verified: true };
@@ -44,5 +44,40 @@ describe("a user's destination", () => {
     fireEvent.change(screen.getAllByLabelText('New bot token')[0], { target: { value: '123:new' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/admin/users/USR-T/telegram/t1', { bot_token: '123:new', chat_id: undefined }));
+  });
+});
+
+describe('Telegram recipients (admin only)', () => {
+  const users = [
+    { id: 'default', username: 'operator', active: true, telegram: [{ id: 'o1', label: 'Mine', chat_id: '4242', enabled: true, bot_token_set: true, reachable: true }] },
+    { id: 'USR-F', username: 'family', active: true, telegram: [] },
+    { id: 'USR-P', username: 'paused', active: true, telegram: [{ id: 'p1', label: 'T', chat_id: '55501234', enabled: false, bot_token_set: true, reachable: true, system_bot: true }] },
+    { id: 'USR-X', username: 'gone', active: false, telegram: [] },
+  ];
+
+  it('lists each active user with their status and links a chat with no bot token', async () => {
+    get.mockResolvedValue({ ...bot, bot_username: 'SterlingBot', bot_link: 'https://t.me/SterlingBot' });
+    post.mockResolvedValue({ id: 'n1', label: 'Telegram', chat_id: '55509999', enabled: true, bot_token_set: true, reachable: true, system_bot: true });
+    wrap(<TelegramRecipients users={users} />);
+    expect(screen.getByRole('row', { name: /family — Not linked/ })).toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /paused 55501234 Paused/ })).toBeInTheDocument();
+    expect(screen.queryByText('gone')).toBeNull();
+    expect((await screen.findAllByRole('link', { name: 'https://t.me/SterlingBot' })).length).toBeGreaterThan(0);
+    const family = screen.getByRole('row', { name: /family/ });
+    fireEvent.click(within(family).getByRole('button', { name: 'Link' }));
+    const input = screen.getByLabelText('Telegram chat ID');
+    fireEvent.change(input, { target: { value: '@someone' } });
+    expect(screen.getByRole('button', { name: 'Link chat' })).toBeDisabled();
+    fireEvent.change(input, { target: { value: '55509999' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Link chat' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/admin/users/USR-F/telegram', { label: 'Telegram', chat_id: '55509999' }));
+  });
+
+  it('resumes a paused chat', async () => {
+    get.mockResolvedValue(bot);
+    patch.mockResolvedValue({});
+    wrap(<TelegramRecipients users={users} />);
+    fireEvent.click(within(screen.getByRole('row', { name: /paused/ })).getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/admin/users/USR-P/telegram/p1', { enabled: true }));
   });
 });

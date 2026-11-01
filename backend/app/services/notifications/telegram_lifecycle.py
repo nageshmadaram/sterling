@@ -613,6 +613,31 @@ def complete_if_delivered(event_id: str, destinations: Iterable[str]) -> bool:
         return True
 
 
+def expire_backlog(uid: str, *, keep_recent_ms: int = 60 * 60 * 1000,
+                   now_ms: int | None = None) -> int:
+    """Retire alerts queued while ``uid`` had no Telegram destination.
+
+    Called when the administrator links a user's first chat: days-old trade
+    alerts would arrive as a confusing burst. Alerts from the last hour are
+    kept and delivered. Rows stay (``completed = 1``) for dedupe.
+    """
+    _init()
+    cutoff = int(now_ms or _now_ms()) - int(keep_recent_ms)
+    with _fast_conn(_DRAIN_TIMEOUT_S) as conn:
+        cur = conn.execute(
+            f"""
+            UPDATE {_TABLE}
+            SET completed = 1, next_attempt_ms = 0, last_error = 'expired: queued before Telegram was linked'
+            WHERE uid = ? AND completed = 0 AND created_at_ms < ?
+            """,
+            (str(uid), cutoff),
+        )
+        expired = int(cur.rowcount or 0)
+    if expired:
+        log.info("Telegram: retired %s alert(s) queued for %s before its chat was linked", expired, uid)
+    return expired
+
+
 def clear_for_tests(uid: str | None = None) -> None:
     with _spool_lock:
         _spool.clear()

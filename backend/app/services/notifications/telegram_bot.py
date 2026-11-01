@@ -207,11 +207,13 @@ async def _handle_update(update: dict) -> None:
         sender_id = str(message.get("from", {}).get("id", ""))
         if not _authorized_controller(chat_id, sender_id):
             if chat_id and sender_id and chat_id == sender_id:
+                # A Sterling user presses Start once so the bot may message them, and
+                # learns the ID the administrator links. Never reveal the operator's chat.
                 await _send(
-                    f"🔒 <b>STERLING SECURITY CONTROL</b>\n\n"
-                    f"This bot is currently configured for operator chat ID: <code>{configured_chat}</code>.\n"
-                    f"Your Telegram Chat ID is: <code>{chat_id}</code>\n\n"
-                    f"<i>To authorize this chat ID, update TELEGRAM_CHAT_ID={chat_id} in your Sterling settings.</i>",
+                    f"👋 <b>Sterling alerts</b>\n\n"
+                    f"Your Telegram chat ID is: <code>{chat_id}</code>\n\n"
+                    f"Send it to your Sterling administrator. Once they link it, your "
+                    f"trade alerts arrive in this chat. This bot only sends alerts.",
                     chat_id
                 )
             return
