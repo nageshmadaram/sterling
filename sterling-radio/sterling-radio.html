@@ -6412,7 +6412,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
         focusSearch:()=>{if(shellActive()&&spotifyShell)spotifyShell.show('search');else document.getElementById('sp-search-desktop')?.focus();},
         getVolume:()=>audio.volume,setVolume:value=>{audio.volume=Math.max(0,Math.min(1,value));},
         current:()=>activeStream?{id:activeStream.id,title:activeStream.title,subtitle:activeStream.subtitle,art:getStationIdentityThumbnail(activeStream)}:null,
-        pool:()=>(catalogItems.length?catalogItems:MASTER_POOL).map(s=>({id:s.id,title:s.title})),
+        surprisePool:()=>MASTER_POOL.filter(s=>s.kind==='radio'&&s.id&&s.streamUrl&&window.SterlingStreamHealth?.isAvailable(s)!==false).map(s=>({id:s.id,title:s.title})),
         play:(id,ids)=>{if(ids?.length>1){const list=ids.map(findStationById).filter(Boolean);if(list.length>1)radioRowQueue=list;}playStationById(id);},toast:message=>showToast?.(message),
         exportData:()=>({liked:likedStations,recents:recentsList,sources:appConfig.catalogSources||null,filters:appConfig.catalogFilters||{}}),
         importData:data=>{let count=0;
@@ -8043,8 +8043,13 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
     function playPrevChannel() {stepRadioQueue(-1);}
 
     function playRandomChannel() {
-      if (!catalogItems.length) return;
-      selectChannel(Math.floor(Math.random() * catalogItems.length));
+      // Legacy Shuffle button and the expanded Surprise button share one global
+      // selection policy. Keep a safe fallback if Extras fails to initialize.
+      initRadioExtras();
+      if(radioExtras){radioExtras.surprise();return;}
+      const pool=MASTER_POOL.filter(s=>s.kind==='radio'&&s.id&&s.streamUrl&&s.id!==activeStream?.id&&window.SterlingStreamHealth?.isAvailable(s)!==false);
+      if(!pool.length){showToast('No other available stations');return;}
+      startPlayback(pool[Math.floor(Math.random()*pool.length)]);
     }
 
     function seekPercent(pct) {
