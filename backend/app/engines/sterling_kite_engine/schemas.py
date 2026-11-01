@@ -51,6 +51,13 @@ class OptionLeg(BaseModel):
     # None in legacy grouped caches means unknown, not the parent's exit.
     exit_reason: Optional[str] = None
     resolution_note: Optional[str] = None
+    #: Black-Scholes delta of this contract at SIGNAL time (the delta used to carry
+    #: the underlying stop into a premium stop). Not the live delta — the board shows
+    #: that separately and labels which is which. None = not computed.
+    signal_delta: Optional[float] = None
+    #: Whether automatic entry (``service._make_place_cb``) would buy THIS contract for
+    #: the row under the current config. None = not evaluated (legacy cache / view-only).
+    algo_pick: Optional[bool] = None
 
 
 class EngineSignalRow(BaseModel):
@@ -148,6 +155,10 @@ class EngineSignalRow(BaseModel):
     #: that visible instead of leaving a missing PE row to read as "no bear setup".
     #: None = not applicable (premium-chart rows, legacy cached rows).
     direction_policy: Optional[Literal["long_only"]] = None
+    #: Why the legs not marked ``algo_pick`` differ from what automatic entry buys
+    #: (e.g. the configured vehicle is futures, or auto-entry picks the strike
+    #: nearest spot). None when every leg is an algo pick or nothing was evaluated.
+    algo_pick_note: Optional[str] = None
 
 
 class SignalsResponse(BaseModel):
@@ -361,6 +372,16 @@ DeepItmMoneyness = Literal["ITM5", "ITM10", "ITM15", "ITM20"]
 
 #: Hard ceiling on per-trade risk (% of capital).
 MAX_RISK_PCT = 2.0
+#: Default contract liquidity floors (EngineConfigModel.max_spread_pct / min_oi).
+DEFAULT_MAX_SPREAD_PCT = 5.0
+DEFAULT_MIN_OI = 500
+
+
+def liquidity_thresholds(max_spread_pct, min_oi) -> tuple:
+    """Normalise configured floors to ``(spread|None, oi|None)``; ``<= 0`` means off."""
+    spread = float(max_spread_pct) if max_spread_pct is not None and float(max_spread_pct) > 0 else None
+    oi = int(min_oi) if min_oi is not None and int(min_oi) > 0 else None
+    return spread, oi
 
 
 class EngineConfigModel(BaseModel):
@@ -566,11 +587,17 @@ class EngineConfigModel(BaseModel):
     # fresh late-session signal doesn't enter straight into an overnight index gap
     # (there is no INR daily-loss breaker behind an overnight hold). 0 = off.
     block_entry_minutes_before_close: int = 0
-    # Skip an auto-exec entry whose chosen option leg is too illiquid to trade well:
-    # bid-ask spread wider than this % of mid, or open interest below this floor.
-    # None = off (the scanner itself makes no quote calls; these add one at entry).
-    max_spread_pct: Optional[float] = None   # e.g. 5.0 → reject > 5% quoted spread
-    min_oi: Optional[int] = None             # e.g. 100 → reject thin strikes
+    # Skip a contract that is too illiquid to trade well: bid-ask spread wider than
+    # this % of mid, or open interest below this floor. Applied to the derivatives
+    # board (contracts failing it are not charted or shown) AND to every automatic
+    # entry (one quote call at entry).
+    #
+    # ON by default (go-live QA 1 Nov 2026, H3): with both unset, far weekly series
+    # with no two-sided market reached the board and printed fake entries and trail
+    # hits. A stored ``null`` (every config saved before this release) reads as the
+    # default; ``0`` is the explicit "off".
+    max_spread_pct: Optional[float] = DEFAULT_MAX_SPREAD_PCT   # reject > 5% quoted spread
+    min_oi: Optional[int] = DEFAULT_MIN_OI                      # reject thin strikes
     # ── INR daily-loss breaker (auto-exec) ────────────────────────────────────
     # Halt NEW auto-exec entries once realized losses for the IST day reach this % of
     # available F&O capital. Only ever blocks entries; never force-closes.
@@ -634,6 +661,24 @@ class EngineConfigModel(BaseModel):
         # ATM ~0.50, deep-ITM ~0.80+. The resolver (pick_by_delta) simply picks the
         # nearest strike, so the full band is allowed.
         return min(0.99, max(0.05, float(v)))
+
+    @field_validator("max_spread_pct", mode="before")
+    @classmethod
+    def _spread_default(cls, v):
+        # null = "never set" → the default floor; 0 (or negative) = explicitly off.
+        if v is None:
+            return DEFAULT_MAX_SPREAD_PCT
+        f = float(v)
+        if f != f:
+            return DEFAULT_MAX_SPREAD_PCT
+        return 0.0 if f <= 0 else min(100.0, f)
+
+    @field_validator("min_oi", mode="before")
+    @classmethod
+    def _oi_default(cls, v):
+        if v is None:
+            return DEFAULT_MIN_OI
+        return max(0, int(float(v)))
 
     @field_validator("adx_min")
     @classmethod

@@ -34,6 +34,49 @@ import { barCloseMs, parseTimestampMs, sessionDayKey, normalizeMode, withMode, M
 const price = (v: number | null | undefined): number | null =>
   v == null || !Number.isFinite(v) || v <= 0 ? null : v;
 
+/** Options trade on a 0.05 tick; a level off it is not a price the exchange accepts. */
+const TICK = 0.05;
+/** Stops and trails go DOWN to the tick (never tighter than the engine computed). */
+const floorTick = (v: number | null): number | null => {
+  if (v == null) return null;
+  const out = Number((Math.floor(v / TICK + 1e-9) * TICK).toFixed(2));
+  return out > 0 ? out : null;
+};
+/** Entries and targets go to the nearest tick. */
+const nearTick = (v: number | null): number | null => {
+  if (v == null) return null;
+  const out = Number((Math.round(v / TICK) * TICK).toFixed(2));
+  return out > 0 ? out : null;
+};
+
+/**
+ * The leg's stops, on the tick, and the one actually in force.
+ *
+ * `entry_sl` is the hard stop set at the signal bar; `premium_sl` is the trail,
+ * which only ratchets up. For a bought option the stop in force is the higher
+ * of the two. Showing the hard stop as "Stop" beside a trail far above it read
+ * as SL −58% / TSL −2.7% on one plan (QA M6), and sized risk off a level the
+ * position is no longer protected at.
+ */
+export function legStops(leg: Pick<OptionLeg, 'entry_sl' | 'premium_sl'>): {
+  hard: number | null; trail: number | null; effective: number | null;
+} {
+  const hard = floorTick(price(leg.entry_sl));
+  const trail = floorTick(price(leg.premium_sl));
+  const effective = hard != null && trail != null ? Math.max(hard, trail) : (hard ?? trail);
+  return { hard, trail, effective };
+}
+
+/** Why a leg has no stop, in words, instead of a bare dash. */
+function missingStopNote(row: EngineSignalRow, leg: OptionLeg): { text: string; hint: string } {
+  const why = price(leg.premium_spot) == null
+    ? "This contract's premium history was unavailable, so no premium stop could be derived."
+    : row.source === 'derivatives'
+      ? "The contract's own SuperTrend has no stop level yet (too few bars)."
+      : 'The signal carries no trail level to translate into a premium stop.';
+  return { text: 'No stop', hint: `${why} A leg without a stop cannot be bought.` };
+}
+
 /**
  * Which scan surfaced this signal.
  *
@@ -148,7 +191,20 @@ function status(row: EngineSignalRow, leg: OptionLeg): BoardStatus {
 }
 
 /** Trend evidence — what the engine saw, as opposed to what it decided. */
-function evidenceSection(row: EngineSignalRow, leg?: OptionLeg): BoardSection {
+function planStats(leg: OptionLeg, liveDelta: number | null | undefined) {
+  const { hard, trail, effective } = legStops(leg);
+  const fmt = (v: number | null) => (v == null ? '—' : v.toFixed(2));
+  const d = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '—' : Math.abs(v).toFixed(2));
+  return [
+    { label: 'Stop in force', value: fmt(effective), hint: 'The higher of the initial stop and the trail: the level a bought option is protected at now.' },
+    { label: 'Initial stop (at signal)', value: fmt(hard), hint: 'Hard stop set at the signal bar.' },
+    { label: 'Trailing stop now', value: fmt(trail), hint: 'Ratchets up only; once above the initial stop it is the stop in force.' },
+    { label: 'Delta at signal', value: d(leg.signal_delta), hint: 'Black-Scholes delta when the signal fired; it priced the premium stop.' },
+    { label: 'Delta now (live)', value: d(liveDelta), hint: 'From the current option quote and the live underlying price. Differs from the signal-time delta as spot, time and volatility move.' },
+  ];
+}
+
+function evidenceSection(row: EngineSignalRow, leg?: OptionLeg, liveDelta?: number | null): BoardSection {
   return {
     title: 'Trend & volatility',
     layout: 'tiles',
@@ -163,6 +219,7 @@ function evidenceSection(row: EngineSignalRow, leg?: OptionLeg): BoardSection {
       { label: 'Source', value: row.source ?? undefined, hint: 'Which scan surfaced this — spot, derivatives, confluence or Navigator' },
       ...(leg ? [{ label: 'Moneyness (strike steps)', value: leg.moneyness,
         hint: 'ITM/OTM is the engine strike-step label at signal time, not a delta classification.' }] : []),
+      ...(leg ? planStats(leg, liveDelta) : []),
       ...(leg?.strike != null && Number.isFinite(leg.strike) && price(row.spot) != null
         ? [{ label: 'Strike − signal spot', value: `${leg.strike > row.spot ? '+' : ''}${(leg.strike - row.spot).toFixed(2)} pts`,
           hint: `Strike ${leg.strike.toFixed(2)} minus underlying ${row.spot.toFixed(2)} at this row's signal time. Delta is a separate model estimate from available quote/spot inputs.` }] : []),
@@ -305,7 +362,24 @@ export function supertrendLegToBoard(
     leg.entry_timestamp_ms ?? leg.signal_timestamp_ms ?? row.timestamp_ms ?? (row as any).timestamp ?? (row as any).created_at ?? (row as any).entered_at ?? (row as any).session_date
   );
   const atMs = signalMs(row, openMs);
-  const sections = [evidenceSection(row, leg), exitSection(row, leg), navigatorSection(row)]
+  // Solved from the live quote, not replayed from the scan. Omitted rather
+  // than guessed when the implied volatility has no solution — a delta the
+  // model could not find is not a delta.
+  const liveDelta = (() => {
+    const spot = opts.spotOf?.(row.underlying);
+    if (!spot || leg.strike == null || !leg.expiry) return null;
+    const q = opts.quotes?.[`${row.exchange}:${leg.option_symbol}`];
+    const g = computeGreeksFromLeg(leg.strike, leg.expiry, leg.option_type, spot, q, leg.lot_size ?? null);
+    return g && Number.isFinite(g.iv) && g.iv > 0 ? g.delta : null;
+  })();
+  const stops = legStops(leg);
+  const entryPx = nearTick(price(leg.premium_spot));
+  const livePx = price(
+    (opts.quotes?.[`${row.exchange}:${leg.option_symbol}`]?.last_price as number | undefined)
+    ?? (leg as any).last_price
+    ?? (leg as any).ltp,
+  );
+  const sections = [evidenceSection(row, leg, liveDelta), exitSection(row, leg), navigatorSection(row)]
     .filter(Boolean) as BoardSection[];
   const quantity = leg.lot_size ?? null;
   const quoteKey = `${row.exchange}:${leg.option_symbol}`;
@@ -340,21 +414,17 @@ export function supertrendLegToBoard(
       // to its entry, the entry bracket read (+0.00) and TSL HIT could never fire --
       // the very check that says an open drawdown is building. With no quote the
       // honest value is blank.
-      ltp: price(
-        (opts.quotes?.[quoteKey]?.last_price as number | undefined)
-        ?? (leg as any).last_price
-        ?? (leg as any).ltp,
-      ),
-      entry: price(leg.premium_spot),
-      // The hard stop set at entry and the ratchet are different numbers, and
-      // the board shows both: one says what was risked, the other what is left.
-      stop: price(leg.entry_sl),
-      trail: price(leg.premium_sl),
+      ltp: livePx,
+      entry: entryPx,
+      // The stop IN FORCE (higher of the hard stop and the trail), so Stop, TSL
+      // and the risk read as one plan. The initial hard stop is in the detail.
+      stop: stops.effective,
+      trail: stops.trail,
       // SuperTrend has no fixed premium target. Never synthesize a 2R target:
       // that changes the strategy contract and makes the shared table claim an
       // exit objective the engine does not use. Navigator-originated rows may
       // supply their own explicit premium target.
-      target: price(leg.premium_target),
+      target: nearTick(price(leg.premium_target)),
       // The live signal payload does not carry a broker-confirmed realized exit
       // premium. premium_sl is the TRAILING STOP, not an exit fill. Show "—"
       // until an actual exit-price field is available rather than fabricating
@@ -365,14 +435,21 @@ export function supertrendLegToBoard(
     // instrument is the underlying; giving it a contract's day move would label
     // NIFTY's move with a strike's.
     dayMove,
+    levelNotes: {
+      ...(stops.effective == null ? { stop: missingStopNote(row, leg) } : {}),
+      ...(engine === 'supertrend' && price(leg.premium_target) == null ? { target: {
+        text: 'Trail exit',
+        hint: 'SuperTrend has no fixed target: it exits on the trailing stop or the red counter.',
+      } } : {}),
+    },
     sizing: {
       lots: null,
       quantity,
-      // Premium risked per lot, if both ends of the stop are known.
-      atRiskInr: price(leg.premium_spot) != null && price(leg.entry_sl) != null && leg.lot_size
-        ? Math.max(0, (price(leg.premium_spot)! - price(leg.entry_sl)!) * leg.lot_size)
+      // Premium risked per lot from the stop IN FORCE, if both ends are known.
+      atRiskInr: entryPx != null && stops.effective != null && leg.lot_size
+        ? Math.max(0, (entryPx - stops.effective) * leg.lot_size)
         : null,
-      deployedInr: price(leg.premium_spot) != null && leg.lot_size ? price(leg.premium_spot)! * leg.lot_size : null,
+      deployedInr: entryPx != null && leg.lot_size ? entryPx * leg.lot_size : null,
     },
     score: row.score ?? null,
     executionEligible: (
@@ -382,9 +459,10 @@ export function supertrendLegToBoard(
       && !leg.scan_refresh_state && !row.scan_refresh_state
       && (row.source !== 'derivatives' || parseTimestampMs(leg.entry_timestamp_ms ?? leg.signal_timestamp_ms) != null)
       && !priceAtOrBelowStop(row, leg, opts)
-      // Buyable only with a stop below the entry: that stop is armed at Zerodha after the fill.
-      && price(leg.entry_sl ?? leg.premium_sl) != null && price(leg.premium_spot) != null
-      && price(leg.entry_sl ?? leg.premium_sl)! < price(leg.premium_spot)!
+      // Buyable only with a stop in force below the price paid (live when quoted,
+      // else the plan entry): that stop is armed at Zerodha after the fill.
+      && stops.effective != null && entryPx != null
+      && stops.effective < (livePx ?? entryPx)
       && (leg.is_active ?? row.is_active ?? false) === true
       && (opts.nowMs == null || sessionDayKey(atMs) === sessionDayKey(opts.nowMs))
     ),
@@ -398,13 +476,13 @@ export function supertrendLegToBoard(
     // Solved from the live quote, not replayed from the scan. Omitted rather
     // than guessed when the implied volatility has no solution — a delta the
     // model could not find is not a delta.
-    delta: (() => {
-      const spot = opts.spotOf?.(row.underlying);
-      if (!spot || leg.strike == null || !leg.expiry) return null;
-      const q = opts.quotes?.[`${row.exchange}:${leg.option_symbol}`];
-      const g = computeGreeksFromLeg(leg.strike, leg.expiry, leg.option_type, spot, q, leg.lot_size ?? null);
-      return g && Number.isFinite(g.iv) && g.iv > 0 ? g.delta : null;
-    })(),
+    delta: liveDelta,
+    signalDelta: leg.signal_delta ?? null,
+    // The detail pane's Greeks read this, so they match the row's live delta
+    // rather than pricing a live quote against the signal-time spot (QA M7).
+    liveUnderlyingPrice: (row.is_replay ? null : opts.spotOf?.(row.underlying)) ?? null,
+    algoPick: leg.algo_pick ?? null,
+    algoPickNote: row.algo_pick_note ?? null,
     reason: row.source === 'derivatives'
       ? leg.exit_reason ?? (localOpenMs == null
         ? 'Contract signal time is unavailable. Wait for a fresh scan before entry.'
@@ -517,7 +595,7 @@ export function legSafetyTags(row: EngineSignalRow, leg: any, ended: boolean, no
 function priceAtOrBelowStop(row: EngineSignalRow, leg: OptionLeg, opts: SuperTrendAdapterOptions): boolean {
   if (row.is_replay) return false;
   const live = price(opts.quotes?.[`${row.exchange}:${leg.option_symbol}`]?.last_price ?? (leg as any).last_price ?? (leg as any).ltp);
-  const stop = price(leg.entry_sl ?? leg.premium_sl);
+  const stop = legStops(leg).effective;
   return live != null && stop != null && live <= stop;
 }
 
@@ -535,6 +613,12 @@ function flagsFor(row: EngineSignalRow, leg: OptionLeg, opts: SuperTrendAdapterO
     flags.push({ label: 'Theta exit', tone: 'amber', hint: `Closed on the time-decay limit — ${reason}. Price consolidated without expanding, so the trade closed rather than bleed theta.` });
   } else if (reason) {
     flags.push({ label: 'counter exit', tone: 'dim', hint: `Closed by the red counter — ${reason}.` });
+  }
+
+  if (leg.algo_pick === true) {
+    flags.push({ label: 'ALGO PICK', tone: 'green', hint: row.algo_pick_note || 'Automatic entry would buy this contract for this signal.' });
+  } else if (leg.algo_pick === false) {
+    flags.push({ label: 'NOT ALGO PICK', tone: 'dim', hint: row.algo_pick_note || 'Automatic entry would not buy this contract; its levels are a manual plan only.' });
   }
 
   const counter = contractExitState(row, leg);
@@ -625,14 +709,50 @@ const STATUS_ORDER: readonly BoardStatus[] = ['armed', 'running', 'weakening', '
  * — NIFTY alone can be thirty-seven strikes. Flattened, that is a board nobody
  * can read; grouped, it is fifty ideas you can open.
  */
+/**
+ * The same contract planned in ANOTHER lane (mode/timeframe) on the same day.
+ *
+ * `supersededLegKeys` keeps one buyable plan per contract per lane. Across lanes
+ * the plans are genuinely different (another timeframe, another stop), so they
+ * are kept — but each says where the other is, so one contract never shows two
+ * stops without saying which lane each belongs to (QA M4).
+ */
+export function otherLanePlans(rows: readonly EngineSignalRow[]): Map<string, string[]> {
+  const byContract = new Map<string, { lane: string; key: string; text: string }[]>();
+  for (const row of rows) for (const leg of row.legs ?? []) {
+    if (!leg.option_symbol) continue;
+    const mode = normalizeMode(row.horizon_mode);
+    const lane = `${mode ? MODE_LABEL[mode] : row.horizon_mode ?? 'swing'} · ${row.signal_timeframe_minutes ?? 60}m`;
+    const entry = price(leg.premium_spot);
+    const at = parseTimestampMs(leg.entry_timestamp_ms ?? leg.signal_timestamp_ms ?? row.timestamp_ms);
+    const contractKey = `${sessionDayKey(at)}|${leg.option_symbol}`;
+    const list = byContract.get(contractKey) ?? [];
+    list.push({ lane, key: `${row.timestamp_ms}|${leg.option_symbol}`,
+      text: `${lane}${row.view_only ? ' (view only)' : ''}${entry != null ? ` at entry ${entry.toFixed(2)}` : ''}` });
+    byContract.set(contractKey, list);
+  }
+  const out = new Map<string, string[]>();
+  for (const list of byContract.values()) for (const item of list) {
+    const others = list.filter(o => o.lane !== item.lane).map(o => o.text);
+    if (others.length) out.set(item.key, [...new Set(others)]);
+  }
+  return out;
+}
+
 export function supertrendToBoard(
   rows: readonly EngineSignalRow[],
   opts: SuperTrendAdapterOptions = {},
 ): BoardSignal[] {
   const replaced = supersededLegKeys(rows);
+  const elsewhere = otherLanePlans(rows);
   return rows.map((row, i) => {
     const legs = (row.legs ?? []).map((leg, j) => {
-      const board = supertrendLegToBoard(row, leg, j, opts);
+      const plain = supertrendLegToBoard(row, leg, j, opts);
+      const others = elsewhere.get(`${row.timestamp_ms}|${leg.option_symbol}`);
+      const board = others ? { ...plain, flags: [...(plain.flags ?? []), {
+        label: 'OTHER LANE', tone: 'dim' as const,
+        hint: `This contract also has a plan in another lane: ${others.join('; ')}. Each lane has its own timeframe and stop; this row's stop belongs to its own lane only.`,
+      }] } : plain;
       if (!replaced.has(`${row.timestamp_ms}|${leg.option_symbol}`)) return board;
       return { ...board, executionEligible: false,
         flags: [...(board.flags ?? []).filter(flag => flag.label !== 'REPLACED'), { label: 'REPLACED', tone: 'dim' as const, hint: 'A newer signal on this stock has its own plan for this contract. Follow the newer one.' }] };

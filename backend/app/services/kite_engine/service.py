@@ -33,7 +33,8 @@ from app.services.kite_engine.greeks import (
 )
 from app.services.kite_engine import market_hours
 from app.services.kite_engine.market_hours import is_management_session, is_market_open
-from app.services.kite_engine.scanner import option_order_args, scanner
+from app.services.kite_engine.ticks import floor_to_tick
+from app.services.kite_engine.scanner import _passes_liquidity, option_order_args, scanner  # noqa: F401
 from app.services.kite_engine.strikes import (chain_rows_for, expiry_window_of,
                                               pick_by_delta, pick_strikes)
 from app.services.kite_engine.universe import build_universe, select_scan_universe
@@ -672,32 +673,6 @@ def _dte_from_expiry(expiry: str, today: Optional[datetime] = None) -> float:
         return 7.0
 
 
-def _passes_liquidity(quote, max_spread_pct, min_oi) -> tuple:
-    """An enabled gate requires finite, usable broker evidence."""
-    from math import isfinite
-    if max_spread_pct is None and min_oi is None:
-        return True, ""
-    if not isinstance(quote, dict):
-        return False, "liquidity_quote_missing"
-    try:
-        if min_oi is not None:
-            value = quote.get("oi", quote.get("open_interest"))
-            if value is None or not isfinite(float(value)) or float(value) < float(min_oi):
-                return False, "OI missing or below minimum"
-        if max_spread_pct is not None:
-            depth = quote.get("depth") or {}
-            bid = float((depth.get("buy") or [{}])[0].get("price") or 0)
-            ask = float((depth.get("sell") or [{}])[0].get("price") or 0)
-            if not all(isfinite(v) and v > 0 for v in (bid, ask)) or ask < bid:
-                return False, "invalid or missing two-sided depth"
-            spread = (ask - bid) / ((ask + bid) / 2) * 100
-            if spread > float(max_spread_pct):
-                return False, f"spread {spread:.1f}% > {max_spread_pct}%"
-    except (ValueError, TypeError, IndexError, AttributeError):
-        return False, "malformed liquidity evidence"
-    return True, ""
-
-
 #: Widest solved IV still treated as a real market quote (1% … 300%). ``implied_vol``
 #: clamps into [1e-3, 5.0], and a solve pinned near either bound means the price it was
 #: given is not a tradable one — a stale print, a crossed book, or a premium below
@@ -762,8 +737,9 @@ async def _resolve_premium_stop(
     # SIGNED delta: + for a CE, − for a PE. Falls back to a signed ±0.5 if BS returns
     # a degenerate 0 so the translation still produces a stop on either side.
     delta = g.delta if g.delta != 0.0 else (0.5 if str(option_type).upper().startswith("C") else -0.5)
-    stop_premium = premium_stop_from_move(
-        entry_premium=entry_premium, delta=delta, spot=float(spot), trail_level=float(trail_level))
+    # Down to the 0.05 tick: this becomes the broker's trigger price.
+    stop_premium = floor_to_tick(premium_stop_from_move(
+        entry_premium=entry_premium, delta=delta, spot=float(spot), trail_level=float(trail_level))) or 0.0
     return entry_premium, stop_premium, delta
 
 
@@ -1309,12 +1285,21 @@ def _make_place_cb(client, uid: str):
             return
         lots = qty // trade_lot if trade_lot > 0 else lots
 
-        # ── option-leg liquidity gate (opt-in): skip thin / wide-spread strikes ─
-        if (not use_futures) and (cfg.max_spread_pct is not None or cfg.min_oi is not None):
+        # ── option-leg liquidity gate: skip thin / wide-spread strikes ──────────
+        # ON by default (max_spread_pct / min_oi; 0 = off). The same floors filter the
+        # derivatives board, so the board and auto-entry agree on what is tradable.
+        from app.engines.sterling_kite_engine.schemas import liquidity_thresholds
+        liq_spread, liq_oi = liquidity_thresholds(cfg.max_spread_pct, cfg.min_oi)
+        quote_fn = getattr(client, "get_quote", None)
+        if (not use_futures) and (liq_spread is not None or liq_oi is not None) and not (
+                quote_fn is None and client_mode is True):
+            # (A no-money client with no quote API at all — the simulated exchange,
+            # which has no order book — cannot evidence depth; every real broker
+            # session can, and must.)
             try:
                 qkey = f"{trade_exchange}:{trade_symbol}"
-                q = await client.get_quote([qkey])
-                ok, why = _passes_liquidity((q or {}).get(qkey), cfg.max_spread_pct, cfg.min_oi)
+                q = await quote_fn([qkey])
+                ok, why = _passes_liquidity((q or {}).get(qkey), liq_spread, liq_oi)
             except Exception as _exc:  # noqa: BLE001
                 log.debug("suppressed: %s", _exc)
                 ok, why = False, "liquidity_quote_unavailable"
@@ -1520,7 +1505,9 @@ def _make_place_cb(client, uid: str):
                 # domain at all.
                 is_stock = str(row.underlying).upper() not in {"NIFTY", "BANKNIFTY", "FINNIFTY", "SENSEX", "BANKEX", "MIDCPNIFTY"}
                 if is_stock and entry_px > 0:
-                    limit_px = round(entry_px * 1.003, 2)
+                    # Same 30bp envelope as the live limit (execution_evidence), on
+                    # the 0.05 tick: an off-tick limit is rejected by the exchange.
+                    limit_px = floor_to_tick(entry_px * 1.003)
                     order_type = "limit_order"
                 else:
                     limit_px = None
@@ -1668,6 +1655,72 @@ def _without_expiring_legs(row, cfg):
     keep = [leg for leg in row.legs
             if not _inside_square_off_window(str(getattr(leg, "expiry", "") or ""), today, days)]
     return row if len(keep) == len(row.legs) else row.model_copy(update={"legs": keep})
+
+
+def annotate_algo_picks(rows, cfg) -> list:
+    """Copies of ``rows`` with each leg's ``algo_pick`` set, mirroring ``_make_place_cb``.
+
+    The board lists candidate contracts; automatic entry buys at most one per
+    underlying signal (or each firing contract on the premium-chart scan), and a
+    directional vehicle may buy something not on the board at all. Without this the
+    entry, stop and trail a trader reads can belong to a contract the algo would
+    never send (go-live QA 1 Nov 2026, H2). This only DESCRIBES the selection: it
+    calls the same helpers ``_cb`` uses (``_without_expiring_legs`` +
+    ``option_order_args``) and changes nothing about it.
+
+    View-only rows (another mode's preview) and replay rows are left unannotated.
+    Never mutates the scanner's rows.
+    """
+    use_futures = bool(cfg.directional_mode and cfg.vehicle == "futures"
+                       and "futures" in cfg.enabled_vehicles)
+    use_deep_itm = bool(cfg.directional_mode and cfg.vehicle == "deep_itm_options"
+                        and "deep_itm_options" in cfg.enabled_vehicles)
+    window = int(getattr(cfg, "expiry_square_off_days", 1) or 0)
+    out = []
+    for row in rows:
+        if (getattr(row, "view_only", False) or getattr(row, "is_replay", False)
+                or not getattr(row, "legs", None)):
+            out.append(row)
+            continue
+        row = row.model_copy(deep=True)
+        note = None
+        if use_futures or use_deep_itm:
+            for leg in row.legs:
+                leg.algo_pick = False
+            if use_futures:
+                note = "Automatic entry trades the index future for this signal, not these options."
+            else:
+                target = (f"the strike nearest delta {float(cfg.target_delta):.2f}" if cfg.target_delta
+                          else f"the {cfg.itm_depth or 'ITM10'} strike")
+                note = (f"Automatic entry buys a deep-ITM contract ({target}), "
+                        f"not these strikes.")
+        elif row.source == "derivatives":
+            # Each contract is its own premium-chart signal: auto-entry may buy any of
+            # them, except one the expiry square-off would sell straight back.
+            today = datetime.now(_IST).date()
+            skipped = 0
+            for leg in row.legs:
+                inside = _inside_square_off_window(str(leg.expiry or ""), today, window)
+                leg.algo_pick = not inside
+                skipped += int(inside)
+            if skipped:
+                note = (f"Contracts inside the T-{window} expiry square-off window are "
+                        f"not bought automatically.")
+        else:
+            tradable = _without_expiring_legs(row, cfg)
+            args = option_order_args(tradable) if tradable.legs else None
+            pick = args["option_symbol"] if args else None
+            for leg in row.legs:
+                leg.algo_pick = bool(pick) and leg.option_symbol == pick
+            if pick is None:
+                note = (f"Every contract is inside the T-{window} expiry square-off window; "
+                        f"automatic entry skips this signal.")
+            elif len(row.legs) > 1:
+                note = (f"Automatic entry buys {pick} (the listed strike nearest spot). "
+                        f"The other strikes are shown for a manual choice only.")
+        row.algo_pick_note = note
+        out.append(row)
+    return out
 
 
 def _inside_square_off_window(expiry: str, today, within_days: int) -> bool:
@@ -2752,7 +2805,8 @@ async def _preview_next_mode(client, uid: str, cfg_model, *, spot_universe, nfo,
             expiry_types_stocks=cfg_model.scan_expiries_stocks,
             expiry_types_derivatives=cfg_model.deriv_expiries,
             place_cb=None, deriv_universe=deriv_universe, confluence_universe=confluence_universe,
-            log_cb=None, close_feed=None)
+            log_cb=None, close_feed=None,
+            max_spread_pct=cfg_model.max_spread_pct, min_oi=cfg_model.min_oi)
         state.log(uid, "info", f"View-only {mode} scan refreshed ({len(scanner.snapshot(preview_key(uid, mode)).rows)} rows)")
     except Exception as exc:  # noqa: BLE001 - a preview must never break the live cycle
         log.warning("SuperTrend view-only %s scan failed for %s: %s", mode, uid, exc)
@@ -2847,7 +2901,8 @@ async def scan_user(client, uid: str, *, interval_s: float = SCAN_INTERVAL_S) ->
             deriv_universe=deriv_universe, confluence_universe=confluence_universe,
             log_cb=lambda msg: state.log(uid, "info", msg),
             close_feed=((lambda name, close, ts=None: state.feed_correlation(uid, name, close, bar_ts_ms=ts))
-                        if cfg_model.wire_risk_infra else None))
+                        if cfg_model.wire_risk_infra else None),
+            max_spread_pct=cfg_model.max_spread_pct, min_oi=cfg_model.min_oi)
         snap = scanner.snapshot(uid)
         # Release scope is intentionally limited to SuperTrend, Gamma-Unwind,
         # and Snapback. Navigator confirmation/origination is not part of this

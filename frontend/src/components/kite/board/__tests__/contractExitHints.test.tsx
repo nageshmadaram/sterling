@@ -11,7 +11,7 @@ function Actions({signal}:{signal:ReturnType<typeof supertrendLegToBoard>}){retu
 it('uses each contract stop in disabled entry, exit badge, flags and exit detail',()=>{
  const signal=supertrendLegToBoard(row,leg('SECOND',185),0);
  render(<Actions signal={signal}/>);
- expect(screen.getByRole('button',{name:'B'})).toHaveAttribute('title','Stop hit 185.00');
+ expect(screen.getByRole('button',{name:'B'}).getAttribute('title')).toContain('Stop hit 185.00');
  expect(signal.marks?.find(x=>x.label==='TSL exit')?.hint).toContain('185.00');
  expect(signal.flags?.find(x=>x.label==='TSL exit')?.hint).toContain('185.00');
  expect(signal.sections.find(x=>x.title==='Exit rule')?.stats?.find(x=>x.label==='Why it ended')?.value).toContain('185.00');

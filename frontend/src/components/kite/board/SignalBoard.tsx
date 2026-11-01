@@ -453,6 +453,18 @@ function cellContent(
                   </span>
                 </Tip>
               )}
+              {signal.algoPick != null && (
+                <Tip text={signal.algoPickNote || (signal.algoPick
+                  ? 'Automatic entry would buy this contract for this signal.'
+                  : 'Automatic entry would not buy this contract; its levels are a manual plan only.')}>
+                  <span tabIndex={0} data-testid="algo-pick" style={{
+                    fontSize: 8, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0,
+                    color: signal.algoPick ? k.green : k.dim,
+                  }}>
+                    {signal.algoPick ? 'ALGO' : 'NOT ALGO'}
+                  </span>
+                </Tip>
+              )}
             </span>
           ),
         };
@@ -575,8 +587,11 @@ function cellContent(
       const parts = [strike ?? null, expiry ?? null,
         reference ? `${reference.label}: ${reference.value}. ${reference.hint ?? ''}` : null,
         moneyness ? 'ITM/OTM is the strategy strike label; delta is a separate sensitivity estimate.' : null,
+        signal.delta != null ? `Δ now ${Math.abs(signal.delta).toFixed(2)}: live, from the current quote and underlying.` : null,
+        signal.signalDelta != null ? `Δ at signal ${Math.abs(signal.signalDelta).toFixed(2)}: what priced the plan's stop.` : null,
       ].filter(Boolean).join(' · ');
-      const delta = signal.delta == null ? null : `(Δ${Math.abs(signal.delta).toFixed(2)})`;
+      // "now" says which delta this is: the detail pane also shows the one at signal time.
+      const delta = signal.delta == null ? null : `(Δ${Math.abs(signal.delta).toFixed(2)} now)`;
       const text = [moneyness, delta].filter(Boolean).join(' ');
       return { node: <span title={parts || undefined}>{text || '—'}</span>, color: k.dim };
     }

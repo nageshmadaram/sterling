@@ -100,8 +100,14 @@ class FakeClient(CanonicalBrokerDouble):
     async def get_quote(self, keys):
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc)
-        return {k: dict(last_price=self.ltp_by_symbol.get(k.split(":")[-1], 520.0),
-                        timestamp=now, last_trade_time=now) for k in keys}
+        out = {}
+        for k in keys:
+            px = self.ltp_by_symbol.get(k.split(":")[-1], 520.0)
+            # Liquid two-sided book + OI: the default liquidity floors (QA H3).
+            out[k] = dict(last_price=px, timestamp=now, last_trade_time=now, oi=1_000_000,
+                          depth={"buy": [{"price": round(px * 0.995, 2)}],
+                                 "sell": [{"price": round(px * 1.005, 2)}]})
+        return out
 
     async def get_ltp(self, syms):
         # ``ltp_by_symbol`` lets a test price one instrument differently — a futures
@@ -338,7 +344,9 @@ def test_live_entry_is_reserved_before_send_and_duplicate_signal_cannot_resend(m
             async def get_quote(self, keys):
                 from datetime import datetime, timezone
                 now = datetime.now(timezone.utc)
-                return {key: dict(last_price=120, timestamp=now, last_trade_time=now) for key in keys}
+                return {key: dict(last_price=120, timestamp=now, last_trade_time=now, oi=1_000_000,
+                                  depth={"buy": [{"price": 119.5}], "sell": [{"price": 120.5}]})
+                        for key in keys}
             async def place_order_option(self,*a,**kw):
                 self.calls+=1; self.sent_tag=kw['tag']
                 raise TimeoutError('response lost')

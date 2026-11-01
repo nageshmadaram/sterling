@@ -179,8 +179,8 @@ describe('Trading Mode — which strategies a re-scan covers', () => {
     expect(screen.getByText(/Manual quantity must fit this limit/i)).toBeInTheDocument();
   });
 
-  it('shows the spread gate as Off when the backend value is null', () => {
-    mockEngineConfigData = { ...mockEngineConfigData, max_spread_pct: null };
+  it('shows the spread gate as Off when the backend value is 0 (null now means the 5% default)', () => {
+    mockEngineConfigData = { ...mockEngineConfigData, max_spread_pct: 0 };
     render(<TradingModePanel />);
 
     // Both the spread gate and the OI floor offer "Off"; the spread gate is the one
@@ -188,6 +188,12 @@ describe('Trading Mode — which strategies a re-scan covers', () => {
     const pressedOff = screen.getAllByRole('button', { name: 'Off' })
       .filter((b) => b.getAttribute('aria-pressed') === 'true');
     expect(pressedOff).toHaveLength(1);
+  });
+
+  it('shows the 5% default as selected when the backend value is null (QA H3)', () => {
+    mockEngineConfigData = { ...mockEngineConfigData, max_spread_pct: null };
+    render(<TradingModePanel />);
+    expect(screen.getByRole('button', { name: '5.0%' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('handles automatic lot caps and spread protection controls', () => {

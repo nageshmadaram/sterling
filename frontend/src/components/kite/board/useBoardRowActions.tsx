@@ -2,6 +2,7 @@ import React from 'react';
 import { KiteActionButtons } from '../KiteActionButtons';
 import { useOrderWindowStore } from '../../../store/useOrderWindowStore';
 import type { BoardSignal } from './boardTypes';
+import { entryBlockReason } from './boardTypes';
 
 /**
  * Entry action and chart for shared board rows, built from the signal alone.
@@ -50,7 +51,8 @@ export function useBoardRowActions({ onOpenChart }: {
     if (signal.engine === 'gamma_move' || signal.engine === 'snapback' || signal.engine === 'ema_trend' || signal.engine === 'adaptive_edge') return null;
     const { symbol, exchange, lotSize } = signal.instrument;
     const manualStatusAllowed = signal.status === 'armed' || (signal.engine === 'supertrend' && signal.status === 'running');
-    const disabled = !manualStatusAllowed || signal.executionEligible === false || !signal.instrument.quoteKey || (lotSize ?? 0) <= 0 || signal.historical === true;
+    const blocked = entryBlockReason(signal);
+    const disabled = blocked != null || !manualStatusAllowed || signal.executionEligible === false || !signal.instrument.quoteKey || (lotSize ?? 0) <= 0 || signal.historical === true;
     const planned = signal.planPriced === true;
     const planPx = (planned ? signal.levels.entry : null) || signal.levels.ltp || 0;
     const order = (side: 'BUY' | 'SELL') => () => openOrderWindow({
@@ -73,7 +75,7 @@ export function useBoardRowActions({ onOpenChart }: {
         className="sb-row-trade"
         onBuy={order('BUY')}
         buyDisabled={disabled}
-        disabledHint={(signal.status === 'ended' ? signal.exitProgress : null) || signal.reason || 'This row is not execution eligible.'}
+        disabledHint={blocked || signal.reason || 'This row is not execution eligible.'}
       />
     );
   }, [openOrderWindow]);
