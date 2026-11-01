@@ -1,5 +1,6 @@
 import { formatInstrumentText } from '../../lib/instrument';
-import {diagnosticBundle, redactDiagnostic, useFrontendDiagnostics} from '../../lib/diagnostics';
+import {diagnosticBundle, redactDiagnostic, safeDiagnosticValue, setDiagnosticDetailCapture, useFrontendDiagnostics} from '../../lib/diagnostics';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import { fmtTimeIST } from '../../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
@@ -9,6 +10,7 @@ import { useEngineActivity, useEngineServerLogs } from '../../hooks/useSterlingK
 import type { ActivityEvent } from '../../types/kiteEngine';
 
 type Theme = 'dark' | 'light';
+type TerminalEvent = ActivityEvent & { entryId: string; detail: Record<string,unknown> };
 
 // Match the application theme; terminal-specific dark overrides were making
 // the console unreadable when the operator selected Light or Europe.
@@ -140,23 +142,61 @@ export function terminalEventPresentation(ev: ActivityEvent) {
   return { source, category, type, level: meta.level };
 }
 
-function Line({ ev, t }: { ev: ActivityEvent; t: typeof THEME.dark }) {
+function Line({ ev, t }: { ev: TerminalEvent; t: typeof THEME.dark }) {
   const view = terminalEventPresentation(ev);
+  const [expanded,setExpanded] = useState(false);
+  const [copied,setCopied] = useState('');
   const validTime = Number.isFinite(ev.ts_ms);
-  const timestamp = validTime
-    ? hhmmss(ev.ts_ms) + '.' + String(Math.abs(ev.ts_ms) % 1000).padStart(3, '0')
-    : '—';
-  return (
-    <div className="kt-console-row" data-level={view.level} data-source={view.source}>
+  const timestamp = validTime ? hhmmss(ev.ts_ms) + '.' + String(Math.abs(ev.ts_ms) % 1000).padStart(3, '0') : '—';
+  const details = safeDiagnosticValue(ev.detail) as Record<string, unknown>;
+  const overview = { timestamp_ist: timestamp, source: view.source, kind: ev.kind,
+    severity: view.level, category: view.category, message: redactDiagnostic(ev.message) };
+  const request = details.method ? { method: details.method, path: details.path,
+    headers: details.request_headers ?? 'Not recorded',
+    payload: details.request_payload ?? 'Not recorded' } : 'No request data recorded for this event.';
+  const response = details.status !== undefined ? { status: details.status, duration_ms: details.duration_ms,
+    correlation_id: details.correlation_id ?? 'Not recorded',
+    headers: details.response_headers ?? 'Not recorded',
+    payload: details.response_payload ?? details.payload_notice ?? 'Not recorded' }
+    : 'No response data recorded for this event.';
+  const sections = [
+    ['Event', overview], ['Request · headers and payload', request],
+    ['Response · headers and payload', response], ['Other metadata', details],
+  ] as const;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(safeDiagnosticValue({ event: overview, details }), null, 2));
+      setCopied('Copied');
+    } catch { setCopied('Copy unavailable'); }
+  };
+  return <div className="kt-console-item">
+    <button type="button" className="kt-console-row" data-level={view.level} data-source={view.source}
+      aria-expanded={expanded} aria-label={'Inspect '+view.source+' event: '+redactDiagnostic(ev.message).slice(0,120)}
+      onClick={() => setExpanded(value => !value)}>
       <time className="kt-console-time" dateTime={validTime ? new Date(ev.ts_ms).toISOString() : undefined}
         title="Event time (IST)">{timestamp}</time>
       <span className="kt-console-tag kt-console-tag--source">{view.source}</span>
       <span className="kt-console-tag kt-console-tag--level" data-level={view.level}>{view.type}</span>
       <span className="kt-console-message" style={{ color: view.level === 'ERROR' ? LEVEL_META.ERROR.color : t.text }}>
-        {formatInstrumentText(ev.message)}
+        {formatInstrumentText(redactDiagnostic(ev.message))}
       </span>
-    </div>
-  );
+      <span className="kt-console-chevron" aria-hidden="true">{expanded ? '⌃' : '⌄'}</span>
+    </button>
+    {expanded && <section className="kt-console-inspector" aria-label="Terminal event details">
+      <div className="kt-console-inspector-heading"><strong>Event details · {view.source}</strong>
+        <button type="button" className="kt-console-button" aria-label="Copy event details JSON" onClick={copy}>
+          {copied || 'Copy JSON'}
+        </button>
+      </div>
+      <div className="kt-console-inspector-grid">
+        {sections.map(([heading, value]) => <div className="kt-console-inspector-panel" key={heading}>
+          <h4>{heading}</h4>
+          <pre>{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</pre>
+        </div>)}
+      </div>
+      <p className="kt-console-inspector-note">Only recorded fields are shown. Secret fields are redacted; only approved headers and bounded JSON payloads are captured.</p>
+    </section>}
+  </div>;
 }
 
 // Retain the terminal's legacy window controls for Mac Stage mode. The standard
