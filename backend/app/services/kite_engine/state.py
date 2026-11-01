@@ -237,6 +237,14 @@ def reset_drawdown_breaker(uid:str,equity:float)->dict:
     if not (isfinite(equity) and equity>0):raise ValueError("equity must be a positive number")
     brk=DrawdownCircuitBreaker(CircuitBreakerConfig(),equity);brk.update(equity)
     _persist_breaker(uid,brk,equity)
+    # A reset is safety-critical. Do not acknowledge it unless the exact
+    # new peak can be read back from durable storage.
+    try:
+        stored = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        if stored is None or float(json.loads(stored)["peak"]) != float(equity):
+            raise ValueError("saved breaker peak differs from requested equity")
+    except Exception as exc:  # noqa: BLE001
+        raise BreakerStorageError("drawdown breaker reset could not be verified") from exc
     _breakers[uid]=brk
     return drawdown_status(uid)
 
