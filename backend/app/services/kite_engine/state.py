@@ -247,14 +247,29 @@ def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
         _halt_breaker_storage(uid, str(exc))
         return 0.0, "storage_unavailable"
 
-def drawdown_status(uid:str)->dict:
-    """The durable breaker record, for operators. Empty when it has never run."""
+def drawdown_status(uid: str) -> dict:
+    """Report an unreadable breaker as UNKNOWN, never as an empty/clear record."""
+    cfg = CircuitBreakerConfig()
+    thresholds = {"warn_dd": cfg.warn_dd, "halt_dd": cfg.halt_dd,
+                  "reset_dd": cfg.reset_dd}
     try:
-        raw=db.get_config(_BREAKER_KEY.format(uid=uid))
-        rec=json.loads(raw) if raw else {}
-    except Exception:rec={}
-    cfg=CircuitBreakerConfig()
-    return {**rec,"warn_dd":cfg.warn_dd,"halt_dd":cfg.halt_dd,"reset_dd":cfg.reset_dd}
+        raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        if raw is None:
+            return {**thresholds, "state": "uninitialized", "storage_ok": True}
+        rec = json.loads(raw)
+        if not isinstance(rec, dict) or rec.get("state") not in {
+            "clear", "warning", "halt", "reset"
+        }:
+            raise ValueError("invalid saved breaker state")
+        peak, equity = float(rec["peak"]), float(rec["equity"])
+        if (not isfinite(peak) or not isfinite(equity)
+                or equity <= 0 or peak < equity):
+            raise ValueError("invalid saved breaker values")
+        return {**rec, **thresholds, "storage_ok": True}
+    except Exception as exc:  # noqa: BLE001 - fail honest in operator UI
+        _logger.error("SuperTrend %s: breaker diagnostic unreadable: %s", uid, exc)
+        return {**thresholds, "state": "unknown", "storage_ok": False,
+                "error": "drawdown_storage_unavailable"}
 
 def reset_drawdown_breaker(uid:str,equity:float)->dict:
     """Re-seed the peak at ``equity`` (an administrator decision, e.g. after a payout)."""
