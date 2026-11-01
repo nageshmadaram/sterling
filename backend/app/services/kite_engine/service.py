@@ -1740,6 +1740,41 @@ def _persist_reconciliation_or_halt(uid: str, *, detail: str, symbol: str = "") 
 #: postback was lost, not that the order is slow.
 _PENDING_GRACE_MS = 90_000
 
+#: A live LIMIT entry still resting this long after it was placed is cancelled. The
+#: entry limit is LTP + 0.3% floored to the tick, which on a cheap option equals LTP,
+#: so it can rest all day; a fill hours later is not the signal that was taken.
+_ENTRY_UNFILLED_CANCEL_MS = 5 * 60_000
+_ORDER_RESTING = {"OPEN", "TRIGGER PENDING", "OPEN PENDING", "MODIFY PENDING",
+                  "MODIFY VALIDATION PENDING", "VALIDATION PENDING", "PUT ORDER REQ RECEIVED"}
+
+
+async def _cancel_unfilled_entry(client, uid: str, p, order_id: str) -> Optional[dict]:
+    """Cancel a resting entry and return its broker-final state, or None if unresolved.
+
+    Cancellation ACK alone is not the outcome: the order may fill (fully or partly)
+    before the cancel lands, so the final cumulative fill is read back from history
+    and fed through ``on_order_update`` by the caller, exactly as the exit path does.
+    """
+    from app.services.snapback_family_mode import INTENT_CANCEL, canonical_broker_capability
+
+    try:
+        with canonical_broker_capability(
+            f"cancel-unfilled-entry:{p.account_id}:{p.symbol}:{order_id}", intent=INTENT_CANCEL,
+        ):
+            await client.cancel_order(order_id)
+    except Exception as exc:  # noqa: BLE001 - it may have filled first; history decides
+        log.info("unfilled entry cancel for %s/%s not acknowledged: %s", uid, p.symbol, exc)
+    try:
+        hist = await client.get_order_history(order_id)
+    except Exception:  # noqa: BLE001
+        return None
+    last = (hist or [])[-1] if hist else None
+    if (not isinstance(last, dict)
+            or str(last.get("order_id") or order_id) != str(order_id)
+            or str(last.get("status") or "").upper() not in {"COMPLETE", "CANCELLED", "REJECTED"}):
+        return None
+    return {**last, "tradingsymbol": last.get("tradingsymbol") or p.symbol, "order_id": order_id}
+
 
 async def _reconcile_pending_positions(client, uid: str) -> None:
     """Resolve positions still PENDING long after their entry order went in.
@@ -1831,6 +1866,21 @@ async def _reconcile_pending_positions(client, uid: str) -> None:
             # read the final fill and re-arm the stop.
             if await monitor.resolve_resting_exit(client, uid, p, order=last):
                 continue
+        elif (_live_like(client)
+              and str(last.get("status") or "").upper() in _ORDER_RESTING
+              and now_ms - int(p.opened_ms or 0) >= _ENTRY_UNFILLED_CANCEL_MS):
+            age_s = (now_ms - int(p.opened_ms or 0)) // 1000
+            final = await _cancel_unfilled_entry(client, uid, p, order_id)
+            if final is None:
+                state.log(uid, "order_failed",
+                          f"⚠ {p.symbol}: entry #{order_id} rested unfilled {age_s}s; cancel sent "
+                          "but the final state is not confirmed yet — will re-check")
+                continue
+            state.log(uid, "info",
+                      f"{p.symbol}: entry #{order_id} rested unfilled {age_s}s and was cancelled "
+                      f"({str(final.get('status')).lower()}, filled {final.get('filled_quantity') or 0})")
+            await monitor.on_order_update(uid, final, client=client)
+            continue
         state.log(uid, "info",
                   f"{p.symbol}: fill postback never arrived — reconciling from the order "
                   f"book ({str(last.get('status')).lower()})")
@@ -2160,10 +2210,12 @@ def _new_trail_for_open(p, rows) -> Optional[float]:
         elif getattr(p, "vehicle", "") == "futures":
             p_dir = "long" if str(getattr(p, "direction", "")).lower() in ("buy", "long") else "short"
         else:
-            sym_upper = str(getattr(p, "symbol", "")).upper()
-            if "PE" in sym_upper:
+            # The option type is the symbol's SUFFIX (NIFTY26NOV23000PE). A substring
+            # test read PERSISTENT26NOV5000CE as a put and froze its trail backwards.
+            sym_upper = str(getattr(p, "symbol", "")).strip().upper()
+            if sym_upper.endswith("PE"):
                 p_dir = "short"
-            elif "CE" in sym_upper:
+            elif sym_upper.endswith("CE"):
                 p_dir = "long"
             elif getattr(p, "entry_delta", None) is not None:
                 p_dir = "long" if float(p.entry_delta) > 0 else "short"

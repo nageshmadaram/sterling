@@ -48,6 +48,19 @@ def freeze_qty_for(underlying: Optional[str]) -> Optional[int]:
     return FREEZE_QTY.get(key)
 
 
+def freeze_refusal(underlying: Optional[str], qty: int) -> str:
+    """Why ``qty`` cannot go as one order, or "" when it can (or the limit is unknown).
+
+    Snapback and Gamma send each entry and exit as a single order; the exchange
+    rejects one above the freeze quantity outright, and on an exit that leaves the
+    position open. Refusing the oversized entry keeps every later exit sendable.
+    """
+    limit = freeze_qty_for(underlying)
+    if limit and int(qty) > int(limit):
+        return f"{int(qty)} units exceed the {str(underlying).upper()} freeze quantity {limit} for one order"
+    return ""
+
+
 def _apply_freeze_cap(result: "SizingResult", *, lot_size: int, underlying: Optional[str],
                       freeze_qty: Optional[int], per_lot_outlay: float) -> "SizingResult":
     """Clamp ``result`` so ``qty`` never exceeds the exchange freeze quantity."""

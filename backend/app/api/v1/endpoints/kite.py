@@ -1247,6 +1247,22 @@ class KillSwitchRequest(BaseModel):
     acknowledge_investigation: bool = False
 
 
+async def _order_died_unfilled(user: UserContext, order_id: str) -> bool:
+    """True only when the broker shows ``order_id`` REJECTED, or CANCELLED with 0 filled.
+
+    Anything unreadable or still working keeps the duplicate guard: a retry must
+    never be let through on a guess.
+    """
+    try:
+        history = await _run(user, lambda c: c.get_order_history(order_id))
+        last = (history or [])[-1]
+        status = str(last.get("status") or "").upper()
+        filled = int(float(last.get("filled_quantity") or 0))
+    except Exception:  # noqa: BLE001
+        return False
+    return status == "REJECTED" or (status == "CANCELLED" and filled == 0)
+
+
 def _require_admin_role(user: UserContext, what: str) -> None:
     if user.role != "admin":
         raise HTTPException(status_code=403, detail=f"Administrator privileges required to {what}")
@@ -1521,6 +1537,12 @@ async def place_order(body: PlaceOrderRequest, user: UserContext = Depends(get_c
     # the call let a second identical click — landing while the first was still
     # awaiting the broker — place a second order. A failure releases it below.
     prior = live_safety.reserve_idempotency(idem_key)
+    if prior and not live_safety.is_in_flight(prior) and await _order_died_unfilled(user, prior):
+        # The identical earlier order was rejected (or cancelled with nothing filled):
+        # retrying it is the trader's intent, not a double click. Refusing it for 60s
+        # and answering with the dead order's id read as "placed" when nothing was.
+        live_safety.forget_idempotency(idem_key)
+        prior = live_safety.reserve_idempotency(idem_key)
     if prior:
         if live_safety.is_in_flight(prior):
             raise HTTPException(409, detail={
