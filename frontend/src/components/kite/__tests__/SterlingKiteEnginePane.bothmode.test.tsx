@@ -81,7 +81,8 @@ describe('SterlingKiteEnginePane — both-mode spot row keeps its columns aligne
     // alignment this test is about must not be coupled to how tooltips are rendered.
     const sl = screen.getByTestId('leg-sl');
     expect(sl).toBeInTheDocument();
-    expect(sl.textContent).toBe('—');
+    // No premium, so no stop: the cell says so instead of a bare dash (QA M6).
+    expect(sl.textContent).toBe('No stop');
     expect(screen.getByTestId('leg-tsl').textContent).toBe('—');
     // Exit still shows the row's red-counter progress (in its own column).
     expect(screen.getByText('1/1 red')).toBeInTheDocument();

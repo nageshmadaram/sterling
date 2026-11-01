@@ -294,7 +294,7 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
                 <div className="kp-tile-stamp">
                   <span className="kp-tile-time">{row.observationLabel ?? (row.hhmm || "—")}</span>
                   {row.band !== "empty" || row.pcr != null ? (
-                    <span className="kp-tile-band"> · {bandLine(row.band)}</span>
+                    <span className="kp-tile-band">{bandLine(row.band)}</span>
                   ) : null}
                 </div>
               ) : null}
@@ -311,8 +311,12 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
           </div>
         </div>
       ) : null}
-      {show("headline") ? <h2>{row.insight.headline}</h2> : null}
-      {show("reason") ? <p className="kp-sub">{row.insight.reason}</p> : null}
+      {(show("headline") || show("reason")) ? (
+        <div className="kp-tile-narrative">
+          {show("headline") ? <h2>{row.insight.headline}</h2> : null}
+          {show("reason") ? <p className="kp-sub">{row.insight.reason}</p> : null}
+        </div>
+      ) : null}
       {show("play") ? (
         <div className="kp-read-play">
           <span className={`kp-play-tag kp-act ${ideaKind(row.insight.action)}`}>{row.insight.action}</span>
@@ -322,19 +326,19 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
       {(show("bias") || show("conviction") || show("regime")) ? (
         <div className="kp-conv">
           {show("bias") ? (
-            <div>
+            <div className="kp-conv-cell kp-conv-bias">
               <div className="lab">Bias</div>
               <div className={`val ${row.insight.bias === "Bullish" ? "text-up" : row.insight.bias === "Bearish" ? "text-down" : ""}`}>{row.insight.bias}</div>
             </div>
           ) : null}
           {show("conviction") ? (
-            <div style={{ flex: 1 }}>
+            <div className="kp-conv-cell kp-conv-confidence">
               <div className="lab">Conviction {row.insight.conviction}</div>
               <div className="kp-bar"><span style={{ width: `${row.insight.conviction}%` }} /></div>
             </div>
           ) : null}
           {show("regime") ? (
-            <div>
+            <div className="kp-conv-cell kp-conv-regime">
               <div className="lab">Regime</div>
               <div className="val">{row.insight.regime}</div>
             </div>
@@ -366,13 +370,13 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
       ) : null}
       <div className="kp-stats">
         {show("delta") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Δ 15m</div>
             <div className={`val ${(row.delta ?? 0) > 0 ? "text-up" : (row.delta ?? 0) < 0 ? "text-down" : ""}`}>{formatDelta(row.delta)}</div>
           </div>
         ) : null}
         {show("spot") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Spot</div>
             <div className="val">
               {fmtLtp(row.spot)}
@@ -385,25 +389,25 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
           </div>
         ) : null}
         {show("pain") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Max pain</div>
             <div className="val">{fmtLtp(row.maxPain)}</div>
           </div>
         ) : null}
         {show("expiry") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Expiry</div>
             <div className="val">{row.expiryLong}</div>
           </div>
         ) : null}
         {show("putOi") && row.putOi != null && Number.isFinite(row.putOi) ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Put OI</div>
             <div className="val">{fmtOi(row.putOi)}</div>
           </div>
         ) : null}
         {show("callOi") && row.callOi != null && Number.isFinite(row.callOi) ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Call OI</div>
             <div className="val">{fmtOi(row.callOi)}</div>
           </div>

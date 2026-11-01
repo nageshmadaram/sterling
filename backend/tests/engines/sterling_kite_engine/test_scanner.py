@@ -557,7 +557,9 @@ async def test_scan_derivatives_charts_both_sides_and_emits_buy_rows():
     deriv = [UniverseItem("NIFTY 50", "NIFTY", 100, "INDICES", "NFO", is_index=True)]
     sc = KiteEngineScanner()
     await sc.scan(uid="u1", client=FakeClient(), universe=[], nfo_rows=nfo, bfo_rows=[],
-                  cfg=SterlingKiteEngineConfig(), moneyness=["ATM"], deriv_universe=deriv)
+                  # Both sides are charted only on a lane that may trade puts; a
+                  # long-only lane skips PE (see test_long_only_lane_skips_pe_contracts).
+                  cfg=SterlingKiteEngineConfig(allow_short=True), moneyness=["ATM"], deriv_universe=deriv)
     snap = sc.snapshot("u1")
     assert len(snap.rows) == 1
     row = snap.rows[0]
@@ -590,7 +592,7 @@ async def test_scan_derivatives_does_not_skip_short_weeklies():
     deriv = [UniverseItem("NIFTY 50", "NIFTY", 100, "INDICES", "NFO", is_index=True)]
     sc = KiteEngineScanner()
     await sc.scan(uid="u1", client=FakeClient(), universe=[], nfo_rows=nfo, bfo_rows=[],
-                  cfg=SterlingKiteEngineConfig(), moneyness=["ATM"], deriv_universe=deriv)
+                  cfg=SterlingKiteEngineConfig(allow_short=True), moneyness=["ATM"], deriv_universe=deriv)
     snap = sc.snapshot("u1")
     d = snap.diag
     assert d.deriv_charts == 2      # both young weeklies were charted (not skipped)
@@ -845,7 +847,7 @@ async def test_deriv_grouping_dedupes_legs_for_repeated_transitions():
 async def test_scan_drops_stopped_out_historical_entries_without_report_payload():
     """Dead historical entries stay off the board without retaining an obsolete
     per-contract report payload. Symbol-only de-duplication remains internal."""
-    cfg = SterlingKiteEngineConfig()
+    cfg = SterlingKiteEngineConfig(allow_short=True)
     # fired (proven long path) then collapsed hard → trend broke before the last bar:
     # an entry exists in history but is_active=False and not fresh.
     dead = _candles(_fresh_long_path() + list(np.linspace(600, 150, 40)))

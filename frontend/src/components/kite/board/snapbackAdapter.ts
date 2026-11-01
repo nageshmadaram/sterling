@@ -153,7 +153,7 @@ function flags(row: SnapbackRow): BoardOrigin[] {
       label: `runs above \u20b9${row.runner_premium.toFixed(0)}`,
       hint: intraday
         ? 'Continuation threshold. The entry and exit manager checks completed option candles, targets and broker stop updates before treating a runner as active.'
-        : 'Above this premium the position is held PAST the horizon, under a give-back ratchet, instead of being closed on the session count. The edge here is a right tail — the top 1% of trades carry 148% of the P&L — so a fixed horizon closes the few trades that pay for the rest. Out of sample this moved the book from +3.46% to +4.03% per entry day on the same 409 entry days.',
+        : 'Above this premium the position is held PAST the horizon, under a give-back ratchet, instead of being closed on the session count. This is a rule, not evidence of an edge: see the strategy\'s recorded evidence status before relying on it.',
       tone: 'blue',
     });
   }

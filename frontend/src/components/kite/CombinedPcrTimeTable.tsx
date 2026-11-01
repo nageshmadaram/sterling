@@ -94,9 +94,9 @@ export function CombinedPcrTimeTable({
                   const reasonKey = `${u.id}:${slot.hhmm}`;
                   const reasonOpen = reasonOverrides[reasonKey] ?? slot.hhmm === currentTime;
                   return (
-                    <td key={u.id} aria-label={`${u.label}: ${valid ? label : "no reading"}. ${flow?.action ?? "No new flow"}. ${mark ? slotObservationLabel(mark) : "No observation"}`}>
+                    <td key={u.id} className={flow ? `kp-flow-${ideaKind(flow.action)}` : undefined} aria-label={`${u.label}: ${valid ? label : "no reading"}. ${flow?.action ?? "No new flow"}. ${mark ? slotObservationLabel(mark) : "No observation"}`}>
                       <div className="kp-combined-cell">
-                        <span className="kp-combined-value">{label}</span>
+                        <span className={`kp-combined-value kp-band-${valid ? mark?.band ?? "empty" : "empty"}`}>{label}</span>
                         {flow ? (
                           <span className={`kp-combined-action kp-act ${ideaKind(flow.action)}`} title={flow.action}>{action}</span>
                         ) : <span className="kp-combined-action kp-muted" aria-hidden="true">—</span>}

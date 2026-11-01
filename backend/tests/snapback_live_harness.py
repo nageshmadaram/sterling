@@ -371,6 +371,9 @@ def live_env(tmp_path, monkeypatch, allow_live_execution):
     monkeypatch.setenv("STERLING_PLAN_DB_PATH", str(tmp_path / "plans.db"))
     monkeypatch.setenv("STERLING_SNAPBACK_LIVE_DB", str(tmp_path / "live.db"))
     monkeypatch.setenv("STERLING_NEW_TRADES_HALT_PATH", str(tmp_path / "halt.json"))
+    # The harness drives automatic entries end to end; the walk-forward evidence gate
+    # on AUTO is tested on its own (test_execution_safety_20261101), so waive it here.
+    monkeypatch.setenv("STERLING_SNAPBACK_EVIDENCE_WAIVED", "1")
 
     # A known-good control plane: earlier tests in a session may have left the
     # shared database in RECOVERY_REQUIRED or the kill switch engaged.

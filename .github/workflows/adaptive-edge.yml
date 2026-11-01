@@ -33,10 +33,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements.lock.txt
 
       - name: Install dependencies
-        run: pip install -r backend/requirements.txt
+        run: pip install -r backend/requirements.lock.txt
 
       - name: Run Adaptive Edge tests
         run: python -m pytest -q backend/tests/engines/adaptive_edge

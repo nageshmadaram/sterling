@@ -266,8 +266,9 @@ describe('SterlingKiteEnginePane — table-only settings', () => {
     expect(screen.getByText('Stop')).toBeInTheDocument();
     expect(screen.getByText('Trail')).toBeInTheDocument();
     expect(screen.getAllByText('123.45').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('101.20')).toBeInTheDocument();
-    expect(screen.getByText('111.30')).toBeInTheDocument();
+    // Trail 111.30 is above the initial stop 101.20, so it is the stop in force
+    // (Stop and Trail agree, QA M6); the initial stop is shown in the detail.
+    expect(screen.getAllByText('111.30').length).toBe(2);
   });
 });
 

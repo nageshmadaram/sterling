@@ -116,6 +116,33 @@ def hedge_incomplete(uid: str, account_id: str = "", *, plan_store: Any = None,
     return False
 
 
+def _evidence_allows_auto(uid: str = "") -> bool:
+    """Automatic real-money entries need a current walk-forward promotion, unless waived.
+
+    The virtual Simulation tenant is exempt: practising the strategy is how evidence
+    is gathered, and no real money is at stake.
+
+    The record says Snapback has negative or no out-of-sample evidence; letting a
+    machine take real-money entries on that is the 1 Nov QA finding H6. A trader may
+    still click a Snapback entry. ``STERLING_SNAPBACK_EVIDENCE_WAIVED=1`` restores
+    the earlier owner waiver for automatic entries.
+    """
+    import os
+
+    from app.services.simulation.identity import is_sim_uid
+
+    if is_sim_uid(uid):
+        return True
+    if str(os.environ.get("STERLING_SNAPBACK_EVIDENCE_WAIVED", "")).strip().lower() in ("1", "true", "yes", "on"):
+        return True
+    try:
+        from app.services.snapback_validation import is_promoted
+
+        return bool(is_promoted())
+    except Exception:  # noqa: BLE001 - unreadable evidence is not a promotion
+        return False
+
+
 def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool = True,
                          now: Optional[datetime] = None, plan_store: Any = None,
                          positions: Any = None) -> List[str]:
@@ -131,6 +158,8 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
         out.append("engine_disabled")
     if auto and not auto_execute(uid, cfg):
         out.append("auto_off")
+    if auto and not _evidence_allows_auto(uid):
+        out.append("evidence_not_promoted")
     if not lane_registry.LIVE_EXECUTION_ENABLED:
         out.append("kill_switch")
 
@@ -696,7 +725,9 @@ class SnapbackDispatcher:
         return result
 
     def _after_execution(self, uid: str, plan_id: str, result: Any) -> None:
-        from app.services.snapback_live_wiring import alert, detail_line, engage_kill_switch
+        from app.services.snapback_live_wiring import (
+            alert, detail_line, engage_kill_switch, halt_snapback_entries,
+        )
 
         plan = self.plan_store.get(plan_id) or {}
         title = str(plan.get("option_symbol") or plan_id)
@@ -725,14 +756,19 @@ class SnapbackDispatcher:
                   detail_line(qty=int(plan.get("option_quantity") or 0),
                               notes=[f"{result.status.replace('_', ' ').lower()}: "
                                      f"{', '.join(result.reasons) or 'see log'}",
-                                     "new entries halted" if result.stop_new_entries
+                                     ("all new entries halted" if result.status == "PROTECTION_FAILED"
+                                      else "new Snapback entries halted") if result.stop_new_entries
                                      else "the option is stopped; the hedge is being retried"
                                      if result.status == "HEDGE_FAILED" else ""]),
                   key=f"snapback:{plan_id}:INCOMPLETE:{result.status}:{int(time.time() // 300)}",
                   severity="CRITICAL",
                   uid=uid)
             if result.stop_new_entries:
-                engage_kill_switch(f"Snapback entry {plan_id} incomplete: {result.status}", uid)
+                why = f"Snapback entry {plan_id} incomplete: {result.status}"
+                if result.status == "PROTECTION_FAILED":
+                    engage_kill_switch(why, uid)     # real exposure without a broker stop
+                else:
+                    halt_snapback_entries(why, uid)
 
     # ------------------------------------------------------------------ recovery
 

@@ -271,12 +271,14 @@ class LiveConditions:
                      unresolved orders, daily-loss halt, foreign exposure, an unhealthy
                      or unreconciled system, a lane that may not originate, no broker);
     * ``session``    the clock (market closed, entry cutoff) -- not a fault;
-    * ``auto_off``   unattended entry is not switched on (a click is unaffected).
+    * ``auto_off``   unattended entry is not switched on (a click is unaffected);
+    * ``auto_blockers`` what refuses unattended entry only (no walk-forward promotion).
     """
 
     blockers: List[str] = field(default_factory=list)
     session: List[str] = field(default_factory=list)
     auto_off: bool = False
+    auto_blockers: List[str] = field(default_factory=list)
 
     @property
     def live_eligible(self) -> bool:
@@ -291,7 +293,7 @@ class LiveConditions:
     @property
     def auto_available(self) -> bool:
         """AUTO could place entries (it may or may not be switched on yet)."""
-        return not self.blockers
+        return not self.blockers and not self.auto_blockers
 
     def reason(self) -> str:
         every = [*self.blockers, *self.session]
@@ -299,7 +301,7 @@ class LiveConditions:
 
     def as_dict(self) -> Dict[str, Any]:
         return {"blockers": list(self.blockers), "session": list(self.session),
-                "auto_off": self.auto_off, "live_eligible": self.live_eligible,
+                "auto_off": self.auto_off, "auto_blockers": list(self.auto_blockers), "live_eligible": self.live_eligible,
                 "manual_eligible_now": self.manual_eligible_now,
                 "auto_available": self.auto_available}
 
@@ -343,6 +345,9 @@ REASON_TEXT: Dict[str, str] = {
     "hedge_opposes_open_hedge": "This hedge would net against an open Snapback hedge on the same futures contract.",
     "hedge_incomplete": "An entry is still waiting for its futures hedge; no new position is opened until it fills.",
     "max_open_positions": "The open-position cap is reached.",
+    "evidence_not_promoted": ("Automatic Snapback entries need a current walk-forward promotion "
+                              "(set STERLING_SNAPBACK_EVIDENCE_WAIVED=1 to waive); manual entries still work."),
+    "exceeds_freeze_quantity": "The order would exceed the exchange freeze quantity for one order; lower the lots.",
     "underlying_already_open": "This underlying already has an open or pending Snapback position.",
     "dispatcher_not_running": "The Snapback live loop is not running, so a new position would not be managed.",
 }
@@ -407,10 +412,12 @@ def live_conditions(uid: str, cfg=None, *, account_id: str = "") -> LiveConditio
     if hit and time.monotonic() - hit[0] < _CONDITIONS_TTL_S:
         return hit[1]
     every = dispatcher.origination_blockers(uid, cfg, account_id=account_id, auto=True)
+    auto_only = {"auto_off", "evidence_not_promoted"}
     out = LiveConditions(
-        blockers=[b for b in every if b != "auto_off" and not b.startswith(("session_", "entry_", "cash_signal_"))],
+        blockers=[b for b in every if b not in auto_only and not b.startswith(("session_", "entry_", "cash_signal_"))],
         session=[b for b in every if b.startswith(("session_", "entry_", "cash_signal_"))],
         auto_off="auto_off" in every,
+        auto_blockers=[b for b in every if b == "evidence_not_promoted"],
     )
     _conditions_cache.clear()
     _conditions_cache[key] = (time.monotonic(), out)

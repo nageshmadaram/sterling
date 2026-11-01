@@ -118,6 +118,28 @@ def public_error_label(code):
     return _clean_terminal_value(code)
 
 
+def cloudflared_diagnostic_event(line):
+    """Classify cloudflared output without persisting raw text, URLs or credentials.
+
+    Tunnel connectivity failures have different operator remediations. Never
+    interpolate any untrusted message fragment into the persisted event.
+    """
+    lower = line.lower()
+    if 'registered tunnel connection' in lower:
+        return 'Tunnel connection registered'
+    if not re.search(r'\b(err|error|fail|failed|failure)\b', lower):
+        return ''
+    if 'quic' in lower or ('udp' in lower and '7844' in lower):
+        return 'Tunnel QUIC UDP/7844 connection failed'
+    if 'http2' in lower or 'dial tcp' in lower or ('tcp' in lower and '7844' in lower):
+        return 'Tunnel HTTP2 TCP/7844 connection failed'
+    if any(term in lower for term in ('dns', 'lookup', 'nxdomain', 'no such host')):
+        return 'Tunnel DNS lookup failed'
+    if 'origin' in lower and ('connect' in lower or '127.0.0.1' in lower):
+        return 'Tunnel origin connection failed'
+    return 'Tunnel transport error'
+
+
 def tunnel_unavailable(origin, port):
     """An application failure is not a reason to replace a healthy hostname."""
     try:
@@ -376,7 +398,11 @@ def print_up_dashboard(state, *, reused, gateway_ready=False):
         print('  '+fmt('RELEASE ','brand')+
               f'{_clean_terminal_value(state.get("release_ref","main"))} · {release[:12]}')
     if state.get('release_stale'):
-        print('  '+fmt('! Previous committed release retained; latest build failed.','yellow'))
+        reason=state.get('release_failure_reason','')
+        detail=('Backend/UI compatibility blocked the latest publication.'
+                if reason.startswith('BACKEND_') else
+                'Latest publication failed; previous committed release retained.')
+        print('  '+fmt('! '+detail,'yellow'))
     if state.get('backend_ui_skew')=='backend_older':
         print('  '+fmt('! Backend is older than the published UI; update the checkout and '
                        'restart sterling-backend.service.','magenta'))
@@ -1027,8 +1053,20 @@ class Stack:
             proc.kill();proc.wait(3)
 
     def launch_tunnel(self):
-        self.stop_child('cloudflare');self.failures=0;self.published=False;self.status['phase']='connecting'
-        if not self.args.hostname:self.status.update(app_url='',mini_app_url='')
+        self.stop_child('cloudflare');self.failures=0;self.published=False
+        # A newly spawned tunnel must not inherit the previous hostname's
+        # errors, verification, URLs or broker callback guidance.
+        self.status.update(
+            phase='connecting',
+            public_ready={'cloudflare': False},
+            public_errors={'cloudflare': ''},
+            urls={},
+            mini_app_url='',
+            callback_url='',
+            telegram_menu_updated=False,
+            tunnel_transport_diagnostic='',
+        )
+        if not self.args.hostname:self.status.update(app_url='')
         command=[self.binary,'tunnel','--no-autoupdate']
         env=clean_env()
         protocol=env.get('STERLING_CLOUDFLARE_PROTOCOL','auto')
@@ -1049,8 +1087,12 @@ class Stack:
                     # Store diagnostic events, never raw command/config/token output.
                     found=PUBLIC_RE.search(line)
                     if found:self.urls.put((proc.pid,found.group(0)));log.write(found.group(0)+'\n');log.flush()
-                    elif 'Registered tunnel connection' in line:log.write('Tunnel connection registered\n');log.flush()
-                    elif 'ERR' in line:log.write('Tunnel transport error\n');log.flush()
+                    else:
+                        event=cloudflared_diagnostic_event(line)
+                        if event:
+                            self.status['tunnel_transport_diagnostic']=event
+                            log.write(event+'\n')
+                            log.flush()
         threading.Thread(target=collect,daemon=True).start()
         if self.args.hostname:
             self.status['app_url']=self.args.hostname.rstrip('/')

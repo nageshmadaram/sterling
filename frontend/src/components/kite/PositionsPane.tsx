@@ -145,17 +145,26 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
     const targets = openRows.filter((p: any) => selected.has(keyOf(p)));
     if (!targets.length || !window.confirm(`Exit ${targets.length} selected position${targets.length === 1 ? '' : 's'} at market price?`)) return;
     setExiting(true);
+    // Every selected exit is attempted: one refusal must not leave the rest open.
+    const failed: string[] = [];
     try {
       for (const p of targets) {
         const live = (qc.getQueryData<{ net: any[] }>(['kite-positions'])?.net ?? []).find((x: any) => keyOf(x) === keyOf(p));
         const qty = num(live?.quantity);
         if (!qty) continue;
-        await place.mutateAsync({ tradingsymbol: p.tradingsymbol, exchange: p.exchange, transaction_type: qty > 0 ? 'SELL' : 'BUY', quantity: Math.abs(qty), order_type: 'MARKET', product: p.product, variety: 'regular', validity: 'DAY' });
+        try {
+          await place.mutateAsync({ tradingsymbol: p.tradingsymbol, exchange: p.exchange, transaction_type: qty > 0 ? 'SELL' : 'BUY', quantity: Math.abs(qty), order_type: 'MARKET', product: p.product, variety: 'regular', validity: 'DAY' });
+        } catch (error: any) {
+          failed.push(`${p.tradingsymbol}: ${error?.message || 'refused'}`);
+        }
       }
-    } catch (error: any) {
-      notifyOrder({ kind: 'error', title: 'Exit failed', message: error?.message || 'Unable to exit selected positions' });
+      if (failed.length) {
+        notifyOrder({ kind: 'error', title: `${failed.length} of ${targets.length} exits failed`, message: failed.join('; ') });
+      }
     } finally {
-      setExiting(false); setSelected(new Set());
+      setExiting(false);
+      // Keep the failed rows selected so the retry is one click.
+      setSelected(new Set(targets.filter((p: any) => failed.some((f) => f.startsWith(`${p.tradingsymbol}:`))).map(keyOf)));
     }
   };
 

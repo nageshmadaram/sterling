@@ -4,7 +4,8 @@ import type { EngineSignalRow, OptionLeg } from '../../../../types/kiteEngine';
 
 const leg: OptionLeg = {
   moneyness: 'ATM', option_type: 'CE', option_symbol: 'NIFTY26OCT24000CE', strike: 24000,
-  expiry: '2026-10-27', lot_size: 75, premium_spot: 100, entry_sl: 90, premium_sl: 105,
+  // Trail below the entry: an entry plan whose stop in force (95) is under the price paid.
+  expiry: '2026-10-27', lot_size: 75, premium_spot: 100, entry_sl: 90, premium_sl: 95,
   premium_target: null, is_active: true, token: 9001,
 };
 const row = {
@@ -51,9 +52,9 @@ describe('supertrend board levels', () => {
     expect(s.levels.exit).toBeNull();
   });
 
-  it('reports risk and capital for ONE lot from the entry stop and premium', () => {
+  it('reports risk and capital for ONE lot from the stop in force and premium', () => {
     const s = supertrendLegToBoard(row, leg, 0, {});
-    expect(s.sizing.atRiskInr).toBe((100 - 90) * 75);
+    expect(s.sizing.atRiskInr).toBe((100 - 95) * 75);
     expect(s.sizing.deployedInr).toBe(100 * 75);
   });
 });
