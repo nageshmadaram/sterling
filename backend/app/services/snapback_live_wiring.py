@@ -86,6 +86,30 @@ def engage_kill_switch(reason: str, uid: str = "default") -> None:
         log.critical("Snapback live: kill switch could not be persisted (%s): %s", reason, exc)
 
 
+def halt_snapback_entries(reason: str, uid: str = "default") -> None:
+    """Stop NEW Snapback entries only; other strategies keep trading.
+
+    For an entry that did not complete (partial fill, hedge not filled, outcome
+    still reconciling): the problem is Snapback's own position, and any unresolved
+    order already blocks the account through journal recovery. Halting every
+    strategy for it (the global switch) was the 1 Nov QA finding H1. Falls back to
+    the global switch if the Snapback stop cannot be written, so it fails closed.
+    """
+    from app.services.simulation.identity import is_sim_uid
+
+    if is_sim_uid(uid):
+        engage_kill_switch(reason, uid)
+        return
+    try:
+        from app.services.snapback_family_ops import set_new_trades_halted
+
+        set_new_trades_halted(True, reason)
+        log.critical("Snapback live: new Snapback entries halted: %s", reason)
+    except Exception as exc:  # noqa: BLE001
+        log.critical("Snapback live: Snapback stop could not be written (%s); engaging the global switch", exc)
+        engage_kill_switch(reason, uid)
+
+
 def alert(event_type: str, title: str, detail: str, *, key: str, severity: str = "INFO",
           uid: str = "") -> None:
     """One lifecycle alert through the shared durable outbox. Never raises.

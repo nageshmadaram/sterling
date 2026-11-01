@@ -78,4 +78,7 @@ def test_repeated_zero_fill_hedges_stop_retrying_and_halt_entries(env):
         _cycle(env)
 
     assert len(_hedge_orders(env)) <= ex.HEDGE_ZERO_FILL_RETRIES + 1     # the first send + the retries
-    assert _kill_switch_on(), "after the retries are spent a human must look"
+    # QA 1 Nov H1: the halt is Snapback's own stop switch, not every strategy's.
+    from app.services.snapback_family_ops import new_trades_halted
+    assert new_trades_halted(), "after the retries are spent a human must look"
+    assert not _kill_switch_on(), "an incomplete Snapback hedge must not halt other strategies"

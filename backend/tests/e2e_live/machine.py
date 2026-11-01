@@ -56,6 +56,7 @@ ACCESS_TOKEN = "fake-access-token-0001"
 _ABSENT_ENV = (
     "STERLING_EXPERIMENT_ID", "STERLING_DATASET_START", "STERLING_ALLOCATION_CAPITAL_INR",
     "STERLING_LIVE_EXECUTION", "STERLING_FAMILY_MODE", "STERLING_FAMILY_ACCOUNT_ID",
+    "STERLING_SNAPBACK_EVIDENCE_WAIVED",
     "STERLING_FAMILY_USER_ID", "STERLING_PROSPECTIVE_EXPERIMENT", "STERLING_ROOT",
     "STERLING_EVIDENCE_DB", "STERLING_DEPLOYMENT_ID", "STERLING_RELEASE_TAG",
     "STERLING_EXPECTED_BUILD_SHA", "STERLING_SKIP_CLOCK_CHECK", "STERLING_ALLOW_DIRTY_WORKTREE",
@@ -159,6 +160,9 @@ class LiveMachine:
         mp.setenv("STERLING_PLAN_DB_PATH", str(data / "plans.db"))
         mp.setenv("STERLING_SNAPBACK_LIVE_DB", str(data / "live_positions.db"))
         mp.setenv("STERLING_NEW_TRADES_HALT_PATH", str(data / "new_trades_halt.json"))
+        # The machine drives automatic Snapback entries end to end under the owner's
+        # evidence waiver; the gate itself is tested in test_execution_safety_20261101.
+        mp.setenv("STERLING_SNAPBACK_EVIDENCE_WAIVED", "1")
         # The documented default (``.env.example``) and this machine's ``.env`` both name a
         # "prospective" evidence database, which the config freeze keys on.
         mp.setenv("STERLING_OBSERVATIONS_DB_PATH", str(data / "prospective_main.db"))

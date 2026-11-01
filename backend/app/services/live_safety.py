@@ -250,6 +250,10 @@ def release_idempotency(key):
     """Drop an in-flight reservation after a failed send; a completed order id stays."""
     e=_IDEMPOTENCY_CACHE.get(key) if key else None
     if e and e[1]==IDEMPOTENCY_IN_FLIGHT:_IDEMPOTENCY_CACHE.pop(key,None)
+def forget_idempotency(key):
+    """Drop a recorded order for ``key``: only for an order the broker proved dead
+    with nothing filled (REJECTED, or CANCELLED at zero), so a retry is not a duplicate."""
+    if key:_IDEMPOTENCY_CACHE.pop(key,None)
 def is_in_flight(prior):return prior==IDEMPOTENCY_IN_FLIGHT
 def duplicate_message(key,prior=None):
     """Human text for a refused duplicate: which order, and how long ago."""
