@@ -19,12 +19,45 @@ describe('system Telegram bot', () => {
     get.mockResolvedValue(bot);
     put.mockResolvedValue({ ...bot, token_hint: 'newABC' });
     wrap(<SystemTelegramBot />);
-    expect(await screen.findByText(/Token •••oldXYZ · chat 4242 · verified/)).toBeInTheDocument();
+    expect(await screen.findByText(/Token •••oldXYZ · chat 4242 · last test accepted/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('New bot token'), { target: { value: '123456789:secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Test and save' }));
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/kite/telegram/system', { bot_token: '123456789:secret', chat_id: undefined }));
     expect(await screen.findByText(/Token •••newABC/)).toBeInTheDocument();
     expect((screen.getByLabelText('New bot token') as HTMLInputElement).value).toBe('');
+  });
+
+  it('reports a competing poller even when an old test succeeded', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ ok: false, error_code: 'POLL_CONFLICT',
+      message: 'Another process is polling this bot token.' });
+    wrap(<SystemTelegramBot />);
+    expect(await screen.findByText(/last test accepted/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Check bot connection' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/control/check', {}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('POLL_CONFLICT');
+    expect(screen.getByRole('alert')).toHaveTextContent('Another process is polling');
+  });
+
+  it('reports live polling separately from a stored verification flag', async () => {
+    get.mockResolvedValue({ ...bot, verified: false });
+    post.mockResolvedValue({ ok: true, error_code: '', message: 'Bot credentials and live polling verified.' });
+    wrap(<SystemTelegramBot />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check bot connection' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Bot connected and polling');
+    expect(screen.queryByText(/last test accepted/)).toBeNull();
+  });
+
+  it('does not expose tokens or mutate the bot when checking for a revoked token', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ ok: false, error_code: 'INVALID_TOKEN',
+      message: 'Bot token is invalid or revoked.' });
+    wrap(<SystemTelegramBot />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Check bot connection' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('INVALID_TOKEN');
+    expect(put).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+    expect(screen.queryByText('123456789:SECRET_TOKEN')).toBeNull();
   });
 
   it('explains instead of offering a form when backend/.env owns the token', async () => {
