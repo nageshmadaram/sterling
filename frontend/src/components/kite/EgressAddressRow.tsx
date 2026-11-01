@@ -135,6 +135,7 @@ export function EgressAddressRow() {
     : isError ? 'IP check is unavailable.'
     : verified === true ? 'Recorded outbound IP matches the registered IP.'
     : mismatch ? 'Outbound IP differs from the registered IP.'
+    : data?.changed_from ? 'Your IP changed. Update your Kite IP settings.'
     : !observed && !expected ? 'Outbound IP and registration have not been recorded.'
     : !observed ? 'Outbound IP observation is missing.'
     : !expected ? 'Outbound IP observed; registration is missing.'
