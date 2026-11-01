@@ -50,7 +50,7 @@ it('keeps universal Surprise synchronized across TV and Radio deployment artifac
  for(const path of ['sterling-iptv/sterling-iptv.html','sterling-radio/sterling-radio.html']){
   const doc=read(path);
   const start=doc.indexOf('/* Sterling media extras, shared by Radio and TV');
-  const end=doc.indexOf('\\n</script>',start);
+  const end=doc.indexOf('\n</script>',start);
   expect(start,path+' missing bundled media Extras').toBeGreaterThanOrEqual(0);
   expect(end,path+' missing media Extras script end').toBeGreaterThan(start);
   expect(doc.slice(start,end),path+' stale bundled Extras').toBe(extras);
