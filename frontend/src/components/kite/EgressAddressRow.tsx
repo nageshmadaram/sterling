@@ -99,7 +99,9 @@ export async function readEgressStatus(): Promise<EgressStatus> {
       observed_ip: observed,
       observed_at: egress.observed_at || null,
       router_generation: null,
-      verified: egress.verified === true ? true : mismatch ? false : null,
+      // A green verdict requires both values to be present and identical.
+      // Never trust a contradictory or incomplete positive status.
+      verified: mismatch ? false : egress.verified === true && Boolean(expected && observed) ? true : null,
       reason: egress.reason || 'Outbound IP verification is incomplete.',
       changed_from: null,
       record_command: 'scripts/sterlingctl egress',
@@ -126,8 +128,10 @@ export function EgressAddressRow() {
 
   const observed = data?.observed_ip || null;
   const expected = data?.expected_ip || null;
-  const verified = data?.verified ?? null;
   const mismatch = Boolean(observed && expected && observed !== expected);
+  // Fail closed for conflicting or missing fields, even if a response
+  // accidentally returns verified:true. This is display-only.
+  const verified = mismatch ? false : data?.verified === true && Boolean(observed && expected) ? true : null;
   const tone = verified === true ? 'var(--k-green)' : mismatch ? 'var(--k-red)' : 'var(--k-amber)';
   const word = isPending ? 'CHECKING' : isError ? 'UNAVAILABLE' : verified === true ? 'VERIFIED' : mismatch ? 'MISMATCH' : 'UNVERIFIED';
 
