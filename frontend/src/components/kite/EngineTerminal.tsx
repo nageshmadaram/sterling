@@ -308,7 +308,7 @@ export function EngineTerminal() {
   const scanning = !!data?.scanning;
 
   const clearLog = () => {
-    const latest = [...(data?.events ?? []), ...diagnosticEvents].reduce((m, ev) => Math.max(m, ev.ts_ms), 0);
+    const latest = [...engineEvents, ...serverEvents, ...diagnosticEvents].reduce((m, ev) => Math.max(m, ev.ts_ms), 0);
     setClearedBefore(latest || clearedBefore + 1);
   };
 
