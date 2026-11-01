@@ -19,7 +19,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-tabs button{border:0;background:none;color:var(--k-dim);padding:0 10px;font-size:12px;cursor:pointer;font-family:inherit}
 .kite-pcr .kp-tabs button[data-on="true"]{background:transparent;color:var(--k-brand);font-weight:650}
 .kite-pcr .kp-body{flex:1;min-height:0;padding:10px 16px 16px;overflow:auto}
-.kite-pcr .kp-card{border:0;background:transparent;border-radius:0;padding:12px}
+.kite-pcr .kp-card{border:0;background:var(--k-surface);border-radius:0;padding:12px}
 .kite-pcr .kp-sub{margin:0;font-size:12px;color:var(--k-dim);line-height:1.45}
 .kite-pcr .text-up{color:var(--k-green)}
 .kite-pcr .text-down{color:var(--k-red)}
