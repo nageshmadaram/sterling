@@ -808,13 +808,17 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         position: 'absolute', inset: 0, display: 'grid', minWidth: 0, minHeight: 0,
         gridTemplateColumns: `${leftVisible ? layout.sizes.left : 0}px minmax(0,1fr) ${rightVisible ? layout.sizes.right : 0}px`,
         gridTemplateRows: `minmax(0,1fr) ${bottomVisible && centerVisible ? layout.sizes.bottom : 0}px`,
-        columnGap: leftVisible && (centerColumnOccupied || rightVisible) || rightVisible && centerColumnOccupied ? 1 : 0, rowGap: centerVisible && bottomVisible ? 1 : 0, background: 'var(--k-border-3)',
+        gap: 0, background: 'var(--k-border-3)',
       }}
     >
       {WORKSPACE_SLOTS.map((slot) => {
         const paneId = layout.slots[slot];
         if (!isVisible(paneId)) return null;
-        return <div key={slot} data-workspace-slot={slot} style={{ ...slotStyle(slot), minWidth: 0, minHeight: 0, padding: 0, overflow: 'hidden' }}>{renderPane(paneId)}</div>;
+        return <div key={slot} data-workspace-slot={slot} style={{
+          ...slotStyle(slot), minWidth: 0, minHeight: 0, padding: 0, overflow: 'hidden',
+          borderRight: (slot === 'left' && (centerColumnOccupied || rightVisible)) || ((slot === 'center' || slot === 'bottom') && rightVisible) ? '1px solid var(--k-border-3)' : undefined,
+          borderTop: slot === 'bottom' && centerVisible ? '1px solid var(--k-border-3)' : undefined,
+        }}>{renderPane(paneId)}</div>;
       })}
     </div>
   );
