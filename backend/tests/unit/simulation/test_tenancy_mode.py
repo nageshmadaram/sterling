@@ -560,3 +560,17 @@ def test_a_failed_journal_purge_is_reported_by_the_reset_not_swallowed(monkeypat
     assert journal.list_trades([SIM_UID])["total"] == 1                     # nothing was cleared, and we were told
     assert mode.reset_simulation(OWNER)["ok"] is True                       # a retry finishes the job
     assert journal.list_trades([SIM_UID])["total"] == 0
+
+
+def test_simulation_reset_clears_only_virtual_breaker_peak():
+    """The virtual book can start over, but the real owner's safety peak remains."""
+    mode.set_mode(OWNER, "supertrend", "SIMULATION")
+    assert engine_state.drawdown_multiplier(OWNER, 100_000.0) == (1.0, "clear")
+    assert engine_state.drawdown_multiplier(SIM_UID, 100_000.0) == (1.0, "clear")
+    assert db.get_config(f"kite_engine_drawdown_{OWNER}")
+    assert db.get_config(f"kite_engine_drawdown_{SIM_UID}")
+
+    result = mode.reset_simulation(OWNER)
+    assert result["ok"] is True
+    assert not db.get_config(f"kite_engine_drawdown_{SIM_UID}")
+    assert db.get_config(f"kite_engine_drawdown_{OWNER}")
