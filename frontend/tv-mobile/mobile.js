@@ -353,7 +353,7 @@
     toggle:()=>togglePlayPause(),next:()=>playNextChannel(),prev:()=>playPrevChannel(),like:()=>toggleSubscribeAndFavorite(),
     getVolume:()=>tvVideo()?.volume??1,setVolume:value=>{const v=tvVideo();if(v)v.volume=Math.max(0,Math.min(1,value));},
     current:()=>activeChannel?{id:activeChannel.url,title:activeChannel.name,subtitle:[activeChannel.group,activeChannel.lang].filter(Boolean).join(' · '),art:artwork(activeChannel)}:null,
-    pool:()=>computeFilteredCatalogPool().map(c=>({id:c.url,title:c.name})),
+    surprisePool:()=>allChannels.filter(c=>c.url&&isChannelVisible(c)).map(c=>({id:c.url,title:c.name})),
     play:url=>{const ch=findChannel(url);if(ch)playStream(ch,0);},toast:message=>showToast(message),video:tvVideo,
     handledKeys:['t','z','c','m','f','p','a','e','/'],
     extraShortcuts:[['T','Theatre mode'],['Z','Video fit'],['C','Captions'],['M','Mute'],['F','Full screen'],['P','Picture in picture'],['A','Audio equalizer'],['E','Programme guide'],['/','Search']],
