@@ -15,6 +15,7 @@ async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,
   await page.goto('/__media_test_host__');
   const frame=page.frameLocator('#player');
   await expect(frame.locator(kind==='radio'?'html[data-radio-ready="true"] #sp-mchip-all':'#tv-mobile-shell')).toBeVisible();
+  if(kind==='tv')await expect(frame.locator('body')).toHaveClass(/tm-now-open|tm-watch-view/);
   // Legacy discovery tests begin on the catalog; the actual app now enters
   // with Now Playing expanded. Keep that default visible only for entry tests.
   if(!keepStartupPlayer){
