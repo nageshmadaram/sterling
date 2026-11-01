@@ -4,6 +4,7 @@ import { api } from '../../utils/api';
 import type { User } from '../kite/SterlingUsersPanel';
 type Target = { id: string; label: string; chat_id: string; enabled: boolean; bot_token_set: boolean; bot_token_hint?: string; reachable?: boolean };
 type SystemBot = { configured: boolean; token_hint: string; chat_id: string; source: 'environment' | 'database' | 'none'; env_overrides: { bot_token: boolean; chat_id: boolean }; verified: boolean };
+type SystemBotCheck = { ok: boolean; error_code: string; message: string; polling?: { state?: string; error_code?: string; last_poll_at_ms?: number | null } };
 
 /** Replace a saved destination's token or chat in place (after a BotFather /revoke), then test it. */
 function TargetEdit({ path, userId, target }: { path: string; userId: string; target: Target }) {
@@ -34,14 +35,24 @@ export function SystemTelegramBot() {
   const path = '/api/v1/kite/telegram/system';
   const query = useQuery({ queryKey: ['system-telegram'], queryFn: () => api.get<SystemBot>(path) });
   const [token, setToken] = useState(''), [chat, setChat] = useState('');
+  const check = useMutation({ mutationFn: () => api.post<SystemBotCheck>('/api/v1/kite/telegram/control/check', {}) });
   const save = useMutation({ mutationFn: () => api.put<SystemBot>(path, { bot_token: token || undefined, chat_id: chat || undefined }),
-    onSuccess: data => { setToken(''); setChat(''); qc.setQueryData(['system-telegram'], data); }, onError: () => setToken('') });
+    onSuccess: data => { setToken(''); setChat(''); qc.setQueryData(['system-telegram'], data); check.reset(); }, onError: () => setToken('') });
   const bot = query.data;
   const locked = bot?.env_overrides.bot_token;
   return <article className="admin-connection" aria-label="System Telegram bot"><h3>System bot</h3>
     <p>Sends system alerts and answers /menu. Replace its token here after revoking it in @BotFather.</p>
     {query.isLoading && <p role="status">Loading…</p>}{query.isError && <p role="alert">{query.error.message}</p>}
-    {bot && <p>{bot.configured ? `Token •••${bot.token_hint} · chat ${bot.chat_id}${bot.verified ? ' · verified' : ''}` : 'Not configured'}{bot.source === 'environment' ? ' · set in backend/.env' : ''}</p>}
+    {bot && <p>{bot.configured ? `Token •••${bot.token_hint} · chat ${bot.chat_id}${bot.verified ? ' · last test accepted' : ''}` : 'Not configured'}{bot.source === 'environment' ? ' · set in backend/.env' : ''}</p>}
+    <p>Last test accepted does not prove the bot is responding now. A read-only connection check verifies credentials, webhook ownership and the polling worker without consuming messages.</p>
+    <button className="bac-btn" type="button" disabled={check.isPending || !bot?.configured} onClick={() => check.mutate()}>
+      {check.isPending ? 'Checking bot…' : 'Check bot connection'}
+    </button>
+    {check.isError && <p role="alert">Telegram check could not complete: {check.error.message}</p>}
+    {check.data && <p role={check.data.ok ? 'status' : 'alert'}>
+      {check.data.ok ? 'Bot connected and polling. ' : `Telegram not responding (${check.data.error_code || 'UNKNOWN'}). `}
+      {check.data.message}
+    </p>}
     {locked ? <p>The token is set in the server environment (backend/.env), which overrides this page. Remove TELEGRAM_BOT_TOKEN/TELEGRAM_TOKEN there and restart to manage it here.</p> :
     <form className="admin-secret-form" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <label>New bot token<input className="bac-input" type="password" autoComplete="new-password" maxLength={512} placeholder="From @BotFather · 123456789:ABC-DEF…" value={token} onChange={e => setToken(e.target.value)} /></label>
