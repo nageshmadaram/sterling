@@ -12,7 +12,15 @@ import React from 'react';
 import { EgressAddressRow, type EgressStatus } from '../EgressAddressRow';
 
 const get = vi.fn();
-vi.mock('../../../utils/api', () => ({ api: { get: (...args: unknown[]) => get(...args) } }));
+// Failures bypass the vi.fn: Vitest 5 tracks a mock's returned promise and
+// reports a rejection there as a test error even though the component handles it.
+let failure: ((path: string) => Error | null) | null = null;
+const requested: string[] = [];
+vi.mock('../../../utils/api', () => ({ api: { get: (...args: unknown[]) => {
+  requested.push(String(args[0]));
+  const error = failure?.(String(args[0]));
+  return error ? Promise.reject(error) : get(...args);
+} } }));
 
 function status(overrides: Partial<EgressStatus> = {}): EgressStatus {
   return {
@@ -42,7 +50,9 @@ function renderRow() {
   );
 }
 
-beforeEach(() => get.mockReset());
+const reject = (error: Error) => { failure = () => error; };
+
+beforeEach(() => { get.mockReset(); failure = null; requested.length = 0; });
 
 describe('EgressAddressRow', () => {
   it('shows the observed address with a copy control', async () => {
@@ -87,7 +97,7 @@ describe('EgressAddressRow', () => {
   });
 
   it('keeps the manual Kite developer link accessible when the status API fails', async () => {
-    get.mockRejectedValue(Object.assign(new Error('IP status unavailable'), { status: 503 }));
+    reject(Object.assign(new Error('IP status unavailable'), { status: 503 }));
     renderRow();
     await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
     expect(screen.getByRole('link', { name: /update kite ip in developer portal/i }).getAttribute('href'))
@@ -182,23 +192,20 @@ describe('EgressAddressRow', () => {
   });
 
   it('does not mislabel a failed request as two unrecorded IP addresses', async () => {
-    get.mockRejectedValue(Object.assign(new Error('Service unavailable'), { status: 503 }));
+    reject(Object.assign(new Error('Service unavailable'), { status: 503 }));
     renderRow();
     await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
     expect(screen.queryByText('Not recorded')).toBeNull();
     expect(screen.getByText('Retry IP check')).toBeTruthy();
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(requested).toEqual(['/api/v1/operations/egress']);
   });
 
   it('does not retry under a different scope after authentication failure', async () => {
-    get.mockRejectedValue(Object.assign(new Error('Unauthenticated'), { status: 401 }));
+    reject(Object.assign(new Error('Unauthenticated'), { status: 401 }));
     renderRow();
     await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(requested).toEqual(['/api/v1/operations/egress']);   // no continuity fallback on 401
     expect(screen.getByText(/Sign in to Sterling and retry/)).toBeTruthy();
   });
 
-  // The unavailable path is covered where it can be asserted without a thrown
-  // mock: FamilyOperationsPanel's unreachable test and the Playwright spec.
-  // Throwing from this module's mock fails the file even with no render at all.
 });

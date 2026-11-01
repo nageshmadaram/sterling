@@ -245,7 +245,47 @@ async def _poll_failure_code(response: dict) -> str:
     return code
 
 
+#: A rejected token stays rejected until someone replaces it; retrying every
+#: few seconds only floods the log (2026-11-01: 7 hours of 401s, nobody told).
+_INVALID_TOKEN_RETRY_S = 60.0
+_invalid_token_alerted: set[str] = set()
+
+
+def _alert_invalid_token(token: str) -> None:
+    """Tell the operator once per token that Telegram rejected it (HTTP 401)."""
+    import hashlib
+
+    fingerprint = hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()[:12]
+    if fingerprint in _invalid_token_alerted:
+        return
+    _invalid_token_alerted.add(fingerprint)
+    log.error("Telegram rejected the system bot token (401): alerts and /menu are down until it is "
+              "replaced in Administration → Telegram → System bot")
+    try:
+        from app.core.auth import DEFAULT_USER_ID
+        from app.services.notifications.notification_router import notification_router
+
+        notification_router.emit(
+            DEFAULT_USER_ID,
+            severity="CRITICAL",
+            category="system",
+            title="Telegram bot token rejected",
+            what_happened=("Telegram returned 401 Unauthorized for the Sterling bot token, usually because it "
+                           "was revoked or regenerated in @BotFather. Telegram alerts and the /menu desk "
+                           "are not working."),
+            next_action=("Open Administration → Telegram → System bot, paste the current token from "
+                         "@BotFather and press Test and save."),
+            affected=("Telegram alerts", "Telegram desk"),
+            dedupe_key=f"telegram:invalid_token:{fingerprint}",
+            source="telegram",
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Telegram invalid-token alert not routed: %s", type(exc).__name__)
+
+
 def _backoff_delay(response: dict) -> float:
+    if response.get("status") == 401:
+        return _INVALID_TOKEN_RETRY_S
     retry_after = (response.get("parameters") or {}).get("retry_after")
     try:
         delay = float(retry_after or 5.0)
@@ -312,6 +352,8 @@ async def poll_loop() -> None:
                 offset, backlog = await _skip_backlog()
                 if offset is None:
                     _poll_status.update(state="error", error_code=await _poll_failure_code(backlog))
+                    if backlog.get("status") == 401:
+                        _alert_invalid_token(configuration[0])
                     await asyncio.sleep(30 if backlog.get("status") == 409 else _backoff_delay(backlog))
                     continue
             response = await _api(
@@ -321,6 +363,8 @@ async def poll_loop() -> None:
             )
             if not response.get("ok"):
                 _poll_status.update(state="error", error_code=await _poll_failure_code(response))
+                if response.get("status") == 401:
+                    _alert_invalid_token(configuration[0])
                 await asyncio.sleep(30 if response.get("status") == 409 else _backoff_delay(response))
                 continue
             _poll_status.update(state="polling", error_code="", last_poll_at_ms=int(time.time() * 1000))
