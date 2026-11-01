@@ -661,6 +661,18 @@ describe('Expanded media player on initial mobile entry',()=>{
   expect(sheet.classList.contains('drawer-visible')).toBe(false);
   expect(errors).toEqual([]);
  });
+ it('Space hydration activates its startup channel if the earlier activate event was missed',()=>{
+  const {w,errors,flush}=boot('tv');
+  expect(w.eval('tvHostActive')).toBe(true);
+  expect(w.eval('Boolean(activeChannel?.url)')).toBe(true);
+  w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.hydrate',active:false,hostHeader:true}}));
+  expect(w.eval('tvHostActive')).toBe(false);
+  w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.hydrate',active:true,hostHeader:true}}));
+  flush();
+  expect(w.eval('tvHostActive')).toBe(true);
+  expect(w.eval('Boolean(activeChannel?.url)')).toBe(true);
+  expect(errors).toEqual([]);
+ });
  it('Space displays the startup channel immediately and does not reopen after minimize',()=>{
   const {w,errors,flush}=boot('tv');
   expect(w.eval('Boolean(activeChannel?.url)')).toBe(true);
