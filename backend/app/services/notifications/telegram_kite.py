@@ -3466,7 +3466,10 @@ async def _drain_lifecycle_locked(
                     response = await _send(html, str(_tg.TELEGRAM_CHAT_ID), keyboard)
                     ok = bool((response or {}).get("ok"))
                 else:
-                    if is_welcome_evt or is_login_evt:
+                    # Control buttons on the shared bot only work in the operator's chat.
+                    shared_bot_guest = getattr(target, "system_bot", False) and (
+                        str(target.chat_id) != str(_tg.TELEGRAM_CHAT_ID or "").strip())
+                    if (is_welcome_evt or is_login_evt) and not shared_bot_guest:
                         keyboard = welcome_kb
                         ok = bool(await kts.send_via(target.bot_token, target.chat_id, html, reply_markup=keyboard))
                     else:

@@ -52,15 +52,21 @@ class Target:
     reachable: bool = False
     created_at_ms: int = field(default_factory=_now_ms)
     updated_at_ms: int = field(default_factory=_now_ms)
+    #: Delivered through the operator's system bot; no token of its own.
+    #: The administrator links a user's chat ID this way, so users need no bot.
+    system_bot: bool = False
 
     # ── derived ──
     @property
     def bot_token(self) -> str:
+        if self.system_bot:
+            from app.services.notifications import telegram as transport
+            return str(transport.TELEGRAM_TOKEN or "")
         return decrypt(self.bot_token_enc)
 
     @property
     def bot_token_set(self) -> bool:
-        return bool(self.bot_token_enc)
+        return bool(self.bot_token) if self.system_bot else bool(self.bot_token_enc)
 
     def token_hint(self) -> str:
         try:
@@ -73,6 +79,8 @@ class Target:
 
     @property
     def credential_error(self) -> str:
+        if self.system_bot:
+            return "" if self.bot_token else "The Sterling bot is not configured yet. Ask your administrator."
         if not self.bot_token_enc:
             return "Bot token is missing."
         try:
@@ -105,6 +113,7 @@ def _load_raw(user_id: str) -> List[Target]:
             reachable=bool(d.get("reachable", False)),
             created_at_ms=int(d.get("created_at_ms") or _now_ms()),
             updated_at_ms=int(d.get("updated_at_ms") or _now_ms()),
+            system_bot=bool(d.get("system_bot", False)),
         ))
     return out
 
@@ -123,7 +132,8 @@ def get(user_id: str, target_id: str) -> Optional[Target]:
 
 
 def enabled_targets(user_id: str) -> List[Target]:
-    return [t for t in _load_raw(user_id) if t.enabled and t.bot_token_enc and t.chat_id]
+    return [t for t in _load_raw(user_id)
+            if t.enabled and t.chat_id and (t.system_bot or t.bot_token_enc)]
 
 
 def add(user_id: str, *, label: str, bot_token: str, chat_id: str, enabled: bool = True) -> Target:
@@ -163,8 +173,9 @@ def update(user_id: str, target_id: str, *, label: Optional[str] = None,
             old_token = t.bot_token
         except Exception:  # noqa: BLE001
             old_token = ""
-        if normalized_token != old_token:
+        if normalized_token != old_token or t.system_bot:
             destination_changed = True
+            t.system_bot = False
             # Fernet encryption is randomized. Re-encrypting the same plaintext
             # would change the ciphertext-based endpoint fingerprint and make
             # every active signal look undelivered.
@@ -221,6 +232,8 @@ def rotate_bot_token(new_token: str) -> int:
         targets = _load_raw(user_id)
         changed = False
         for t in targets:
+            if t.system_bot:          # follows the system token by construction
+                continue
             try:
                 old = t.bot_token
             except Exception:  # noqa: BLE001
@@ -243,6 +256,33 @@ def set_reachable(user_id: str, target_id: str, reachable: bool) -> Optional[Tar
     t = next((x for x in targets if x.id == target_id), None)
     if t is None:
         return None
+    t.reachable = reachable
+    t.updated_at_ms = _now_ms()
+    _save_raw(user_id, targets)
+    return t
+
+
+# ─── the user's chat on the shared system bot (linked by the administrator) ──
+def own_chat(user_id: str) -> Optional[Target]:
+    """The user's Sterling-bot destination (system bot + their chat ID), if any."""
+    return next((t for t in _load_raw(user_id) if t.system_bot), None)
+
+
+def set_own_chat(user_id: str, chat_id: str, *, reachable: bool,
+                 label: Optional[str] = None) -> Target:
+    """Create or re-point the user's system-bot destination.
+
+    ``enabled`` is kept on an existing destination: a pause set by the
+    administrator survives the user re-linking their chat.
+    """
+    targets = _load_raw(user_id)
+    t = next((x for x in targets if x.system_bot), None)
+    if t is None:
+        t = Target(id=uuid.uuid4().hex, label="My Telegram", system_bot=True)
+        targets.append(t)
+    if label and label.strip():
+        t.label = label.strip()
+    t.chat_id = chat_id.strip()
     t.reachable = reachable
     t.updated_at_ms = _now_ms()
     _save_raw(user_id, targets)
