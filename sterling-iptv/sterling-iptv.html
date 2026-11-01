@@ -353,7 +353,7 @@
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras">✕</button></header>
   <section><button type="button" data-mx-health class="mx-secondary">${a.kind==='tv'?'Delisted channels':'Delisted stations'}</button></section>
   <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div><label class="mx-preference-toggle"><span><strong>Show Delist beside Queue</strong><small>Off (default): in About this ${noun}. On: also show beside Queue.</small></span><input type="checkbox" data-mx-delist-queue role="switch" aria-label="Show Delist beside Queue"></label></section>
-  <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random ${noun} from this list</small></span></button></section>
+  <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random available ${noun} from the entire catalog</small></span></button></section>
   <section data-mx-part="sleep" hidden><h3>Sleep timer</h3><p class="mx-note">${a.kind==='tv'?'Video':'Sound'} fades out over the last 30 seconds, then stops.</p><div class="mx-chips" data-mx-sleep></div><p class="mx-status" data-mx-sleep-status role="status"></p></section>
   <section data-mx-part="alarm" hidden><h3>Wake-up alarm</h3><p class="mx-note">Plays a ${noun} at a set time and fades in. This page must stay open.</p>
    <div class="mx-row"><label>Time<input type="time" data-mx-alarm-time></label><label class="mx-toggle"><input type="checkbox" data-mx-alarm-on> On</label></div>
@@ -411,9 +411,17 @@
 
   // ── Surprise me ─────────────────────────────────────────────────────────
   function surprise(){
-   const pool=(a.pool?.()||[]).filter(item=>item&&item.id!==a.current?.()?.id);
-   if(!pool.length){a.toast?.(`No other ${noun}s in this list`);return;}
-   const pick=pool[Math.floor(Math.random()*pool.length)];a.play(pick.id);a.toast?.(`Surprise: ${pick.title}`);
+   // Surprise is global: the adapter provides the complete, currently available
+   // catalog, independent of the active category, language, search or queue.
+   const universe=a.surprisePool?.()??a.pool?.()??[];
+   const currentId=a.current?.()?.id,seen=new Set();
+   const pool=Array.isArray(universe)?universe.filter(item=>{
+    if(!item||typeof item.id!=='string'||!item.id||item.id===currentId||seen.has(item.id))return false;
+    seen.add(item.id);return true;
+   }):[];
+   if(!pool.length){a.toast?.(`No other available ${noun}s`);return;}
+   const pick=pool[Math.floor(Math.random()*pool.length)];
+   a.play(pick.id);a.toast?.(`Surprise: ${pick.title}`);
   }
 
   // ── Sleep timer ─────────────────────────────────────────────────────────
