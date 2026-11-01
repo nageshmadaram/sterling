@@ -155,12 +155,29 @@ def _load_breaker(uid: str, portfolio_value: float) -> DrawdownCircuitBreaker:
         # None distinguishes an absent first-ever record from an invalid blank.
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         peak = portfolio_value
+        saved_state = None
         if raw is not None:
-            saved = float(json.loads(raw)["peak"])
-            if not isfinite(saved) or saved <= 0:
-                raise ValueError("invalid saved drawdown peak")
+            record = json.loads(raw)
+            if not isinstance(record, dict):
+                raise ValueError("saved drawdown record is not an object")
+            saved = float(record["peak"])
+            observed = float(record["equity"])
+            saved_state = record["state"]
+            if (not isfinite(saved) or saved <= 0
+                    or not isfinite(observed) or observed <= 0
+                    or saved < observed):
+                raise ValueError("invalid saved drawdown equity or peak")
+            if saved_state not in {"clear", "warning", "halt", "reset"}:
+                raise ValueError("unknown saved drawdown state")
             peak = max(saved, portfolio_value)
-        return DrawdownCircuitBreaker(CircuitBreakerConfig(), peak)
+        brk = DrawdownCircuitBreaker(CircuitBreakerConfig(), peak)
+        # A HALT/RESET is an operator-relevant event, not an ephemeral
+        # in-process indicator. Recovery of equity alone must not silently
+        # grant a fresh trading budget on restart; the verified admin reset
+        # is the explicit release of this latch.
+        if saved_state in {"halt", "reset"}:
+            brk._manual_halt = True
+        return brk
     except Exception as exc:  # noqa: BLE001 - refuse exposure if any state is unreadable
         raise BreakerStorageError("drawdown breaker record unreadable") from exc
 
