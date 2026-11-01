@@ -92,11 +92,14 @@ export function WorkspaceRouter() {
   const allowed = current === 'home' || (current === 'administration' ? session?.administrator : session?.features[current]);
   return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}`}>
     {(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span>STERLING</span></button>
-      {FEATURES.includes(current as Feature) ? <button type="button" className="workspace-current workspace-cycle"
-        onClick={cycleWorkspace} title="Switch to the next permitted workspace"
-        aria-label={`Switch workspace from ${WORKSPACE_NAMES[current as Feature]}`}>
-        {WORKSPACE_NAMES[current as Feature]}
-      </button> : <span className="workspace-current">{current === 'administration' ? 'Administration' : current === 'home' ? '' : WORKSPACE_NAMES[current as Feature]}</span>}
+      {/* The active workspace is a location indicator, not a navigation action.
+          Space used to remain rendered as a prominent button after switching
+          from Kite or Echo. The wordmark and account menu still open the
+          workspace chooser; the explicit cycle event remains supported. */}
+      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">
+        {FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] :
+          current === 'administration' ? 'Administration' : ''}
+      </span>
       <div id="workspace-toolbar" className="workspace-personal" /><AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/></header>}
     {policy.isLoading ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
