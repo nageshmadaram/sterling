@@ -329,6 +329,12 @@ export function PcrPane() {
   const mixedTimeTable = prefs.showTimeTables && showSec("heat") && showSec("tape")
     && shouldMergePcrTimeTables(prefs.timeTableMode, cols.length, prefs.mergeLimit);
   const showTile = (id: TileField) => prefs.tile[id] !== false;
+  // Subgrid is appropriate only when every card renders the same core sections.
+  // Custom visibility settings fall back to compact flow instead of leaving gaps.
+  const alignTileSections = ([
+    "print", "stamp", "split", "headline", "reason", "play",
+    "bias", "conviction", "regime", "delta", "spot", "pain", "expiry",
+  ] as TileField[]).every(showTile);
   const showCol = (id: ColId) => prefs.cols[id];
   const toggleSec = (id: SectionId) => writePrefs((p) => ({ ...p, sections: { ...p.sections, [id]: !p.sections[id] } }));
   const toggleCol = (id: ColId) => writePrefs((p) => ({ ...p, cols: { ...p.cols, [id]: !p.cols[id] } }));
@@ -479,7 +485,7 @@ export function PcrPane() {
           {sumRows.length ? (
             <div className="kp-stack">
               {showSec("book") && prefs.layout === "tiles" ? (
-                <div className={`kp-tiles${cols.length === 1 ? " one" : ""}${showTile("tape") ? " with-tape" : ""}`} data-testid="pcr-index-tiles">
+                <div className={`kp-tiles${cols.length === 1 ? " one" : ""}${alignTileSections ? " aligned" : ""}${showTile("tape") ? " with-tape" : ""}`} data-testid="pcr-index-tiles">
                   {sumRows.map((row) => <IndexTile key={row.id} row={row} show={showTile} />)}
                 </div>
               ) : null}
