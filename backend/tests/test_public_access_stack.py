@@ -1132,8 +1132,15 @@ def test_foreground_service_waits_for_existing_presentation_owner(tmp_path):
  assert not thread.is_alive()
 
 
-def test_temporary_public_failures_preserve_the_quick_tunnel_login_origin():
- assert stack.should_rotate_failed_tunnel('',100,1,10000) is False
+def test_transient_public_failures_preserve_login_origin_and_sustained_failures_recover():
+ # A quick tunnel may move the public login/callback URL. Never rotate for
+ # transient or intermittent probes; rotate only after a sustained outage.
+ assert stack.should_rotate_failed_tunnel('', 0, 1, 10000) is False
+ assert stack.should_rotate_failed_tunnel('', 11, 1, 10000) is False
+ assert stack.should_rotate_failed_tunnel('', 12, 1, 250) is False
+ assert stack.should_rotate_failed_tunnel('', 12, 1, 302) is True
+ assert stack.should_rotate_failed_tunnel('', 100, 1, 10000) is True
+ # Named tunnels retain their hostname and use a shorter transport recovery gate.
  assert stack.should_rotate_failed_tunnel('https://named.example',4,1,10000) is True
  assert stack.should_rotate_failed_tunnel('https://named.example',3,1,10000) is False
  assert stack.should_rotate_failed_tunnel('https://named.example',4,100,120) is False
