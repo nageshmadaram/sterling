@@ -93,7 +93,7 @@
 }
 .hallmark-theme-selected { margin-left: auto; font-weight: 800; }
 /* Cascading Windows-style flyout on desktop, expanding toward the viewport. */
-@media (min-width: 1000px) {
+@media (min-width: 1180px) {
   .sterling-theme-menu:has(.hallmark-tree) { overflow: visible; max-height: none; }
   .sterling-theme-menu .hallmark-level > .hallmark-submenu {
     position: absolute;
@@ -124,7 +124,7 @@
   margin-block: 8px;
 }
 .account-menu .hallmark-level > .hallmark-submenu { position: static; padding-left: 12px; }
-@media (max-width: 999px) {
+@media (max-width: 1179px) {
   .sterling-theme-menu:has(.hallmark-tree) {
     width: min(340px, calc(100vw - 24px));
     max-height: min(80dvh, 680px);
@@ -135,4 +135,31 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .hallmark-level *, :root[data-appearance^="hallmark-"] .workspace-shell { transition: none !important; animation: none !important; }
+}
+
+/* Material-specific structural details are limited to shared launcher chrome.
+ * Charts, signal rows, media playback surfaces and order controls retain
+ * their own safety/functional layout contracts. */
+:root[data-hallmark-category="Technical"] .workspace-launcher {
+  background-image: linear-gradient(to right, color-mix(in srgb, var(--hallmark-border) 20%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--hallmark-border) 20%, transparent) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+:root[data-hallmark-category="Editorial"] .workspace-shell :is(.workspace-wordmark,.appearance-heading h2) {
+  font-family: var(--app-font);
+  letter-spacing: -.025em;
+}
+:root[data-hallmark-category="Editorial"] .workspace-launcher .workspace-card {
+  box-shadow: none;
+  border-top-width: 2px;
+}
+:root[data-hallmark-category="Expressive"] .workspace-launcher .workspace-card {
+  box-shadow: 4px 4px 0 var(--hallmark-border);
+  border-width: 2px;
+}
+:root[data-hallmark-category="Organic"] .workspace-launcher .workspace-card {
+  box-shadow: 0 8px 25px color-mix(in srgb, var(--hallmark-text) 10%, transparent);
+}
+:root[data-hallmark-category="Atmospheric"] .workspace-shell .workspace-header {
+  background-image: linear-gradient(115deg, transparent 15%, color-mix(in srgb, var(--hallmark-accent) 8%, transparent));
 }
