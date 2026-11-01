@@ -60,6 +60,27 @@ describe('system Telegram bot', () => {
     expect(screen.queryByText('123456789:SECRET_TOKEN')).toBeNull();
   });
 
+  it('separately tests outgoing messages without claiming /menu polling is healthy', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ ok: true, error_code: '',
+      message: 'Telegram accepted the test message. Confirm it arrived on your phone.' });
+    wrap(<SystemTelegramBot />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send test to system chat' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/system/test', {}));
+    expect(await screen.findByText(/Test accepted/)).toBeInTheDocument();
+    expect(screen.queryByText(/Bot connected and polling/)).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('reports failed delivery separately from the polling status', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ ok: false, error_code: 'SEND_FAILED',
+      message: 'Telegram did not accept a test message.' });
+    wrap(<SystemTelegramBot />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send test to system chat' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('SEND_FAILED');
+  });
+
   it('explains instead of offering a form when backend/.env owns the token', async () => {
     get.mockResolvedValue({ ...bot, source: 'environment', env_overrides: { bot_token: true, chat_id: false } });
     wrap(<SystemTelegramBot />);
