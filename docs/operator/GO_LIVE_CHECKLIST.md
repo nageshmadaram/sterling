@@ -125,7 +125,29 @@ Track receipt references and unresolved checks at
 - [ ] **B1. Set up at least one alert channel** under Settings → Alert channels
       (Telegram, phone web push, or an Apprise URL for email, Slack, Discord or
       ntfy; see [ALERTS.md](ALERTS.md)). Press **Send test notification** and
-      receive it on your phone. Proof: doctor `notification_channels ok`.
+      receive it on your phone. Do this **signed in as each user who owns a
+      live Kite account** (today `USR-0FD8F15C82`): trade alerts are routed
+      per user, and a system channel alone does not reach the trader.
+      Proof: doctor `notification_channels ok` (it now fails while a live
+      owner has no verified channel or Telegram trade alerts sit queued >15 min).
+- [ ] **B1a. Restore the registered static egress IP.** Since 1 Nov 14:30 IST
+      the host answers from `49.43.228.189`, not the registered
+      `49.43.234.68`; doctor fails `deployment_identity` and `static_egress`
+      and every entry is refused. Either get the registered IP back, or add
+      the new IP to the Zerodha Kite developer app's static IP whitelist and
+      then run `scripts/sterlingctl egress accept 49.43.228.189`.
+- [ ] **B1b. Fund the broker account.** Kite equity read −₹6,342 on 1 Nov.
+      Proof: doctor `broker_funds ok` (it reads Kite margins through the
+      running service and fails below ₹25,000).
+- [ ] **B1c. Revoke and replace the Telegram bot token** (BotFather →
+      `/revoke`). It was written to `backend.log` between 30 Sep and 4 Oct,
+      before log redaction existed; that rotated log was scrubbed on 1 Nov,
+      but treat the token as exposed. Then, signed in as `admin`, open
+      `/administration` → Telegram integrations → **System bot**, paste the
+      new token and press **Test and save** (it saves only if Telegram accepts
+      a confirmation message; no restart). If the same bot is used by a
+      user's destination, select that user and use **Replace token or chat**,
+      then **Send test**.
 - [ ] **B2. Freeze once for the exact running and approved SHA,**
       not a historical tag or automatically advanced `main`. If that
       release is already frozen and its post-freeze restore has passed,

@@ -28,6 +28,7 @@ import { BoardTicket } from './BoardTicket';
 import { useBoardRowActions } from './useBoardRowActions';
 import { useBoardView } from './useBoardView';
 import type { BoardSignal } from './boardTypes';
+import { entryBlockReason } from './boardTypes';
 import { k } from '../../../styles/kiteUI';
 import { openSettingsSection } from '../config/registry';
 import { useSignalColumns } from './useSignalColumns';
@@ -324,12 +325,13 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
             isHistoricalSim={replay}
         strategyDetailsInExpansion
             renderTrade={(sig) => {
-              const eligible = sig.status === 'armed' && manualExecutable && !researchOnly && !replay && !sig.historical && sig.executionEligible !== false;
+              const blocked = entryBlockReason(sig);
+              const eligible = blocked == null && sig.status === 'armed' && manualExecutable && !researchOnly && !replay && !sig.historical && sig.executionEligible !== false;
               return <KiteActionButtons className="sb-row-trade"
                 buyAriaLabel={`Execute Snapback ${sig.instrument.symbol}`}
                 buyLabel={execute.isPending && execute.variables === sig.id ? '…' : undefined}
                 buyDisabled={!eligible || execute.isPending}
-                disabledHint={replay || sig.historical ? 'Historical signals are read-only.' : sig.reason || manualReason || 'This signal is not eligible for entry'}
+                disabledHint={replay || sig.historical ? 'Historical signals are read-only.' : blocked || sig.reason || manualReason || 'This signal is not eligible for entry'}
                 onBuy={() => { if (eligible) execute.mutate(sig.id); }} />;
             }}
             renderChart={rowActions.renderChart}

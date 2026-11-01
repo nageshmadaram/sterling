@@ -48,19 +48,20 @@ const ITM_DEPTH_CHOICES: Array<{ id: DeepItmMoneyness; label: string; delta: str
   { id: 'ITM20', label: 'ITM-20', delta: 'δ ≈ 0.96 (Near Futures)' },
 ];
 
-const SPREAD_OPTIONS: Array<{ val: number | null; label: string; hint: string }> = [
+// Default 5% (server). 0 = off: a blank/null now reads as the default (QA H3).
+const SPREAD_OPTIONS: Array<{ val: number; label: string; hint: string }> = [
   { val: 1.5, label: '1.5%', hint: 'Strict: liquid index options' },
   { val: 2.0, label: '2.0%', hint: 'Standard: guards illiquid stock strikes' },
   { val: 3.0, label: '3.0%', hint: 'Relaxed: moderately wider spreads' },
   { val: 5.0, label: '5.0%', hint: 'Wide: blocks only severe spreads' },
-  { val: null, label: 'Off', hint: 'No spread check' },
+  { val: 0, label: 'Off', hint: 'No spread check' },
 ];
 
-const OI_FLOORS: Array<{ val: number | null; label: string }> = [
+const OI_FLOORS: Array<{ val: number; label: string }> = [
   { val: 500, label: '500 OI' },
   { val: 1000, label: '1,000 OI' },
   { val: 5000, label: '5,000 OI' },
-  { val: null, label: 'Off' },
+  { val: 0, label: 'Off' },
 ];
 
 /**
@@ -260,7 +261,7 @@ export function TradingModePanel() {
               </div>
               <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                 {SPREAD_OPTIONS.map((opt) => {
-                  const isSel = (cfg ? cfg.max_spread_pct : 2.0) === opt.val;
+                  const isSel = (cfg?.max_spread_pct ?? 5.0) === opt.val;
                   return (
                     <button
                       key={opt.label}
@@ -292,7 +293,7 @@ export function TradingModePanel() {
               </div>
               <div style={{ display: 'flex', gap: 5 }}>
                 {OI_FLOORS.map((opt) => {
-                  const isSel = (cfg?.min_oi ?? null) === opt.val;
+                  const isSel = (cfg?.min_oi ?? 500) === opt.val;
                   return (
                     <button
                       key={opt.label}

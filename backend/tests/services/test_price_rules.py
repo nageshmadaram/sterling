@@ -551,3 +551,30 @@ async def test_market_closed_is_quiet_wait_not_error(env,monkeypatch,caplog):
  p=rule(r)
  assert env.sends==0 and p['state']=='ARMED' and p['notice']=='waiting_for_market_open' and not p['error']
  assert p['revision']==rev and not caplog.records
+
+@pytest.mark.asyncio
+async def test_underlying_watch_caps_premium_slippage_against_pre_cross_premium(env):
+ # QA 1 Nov H5: watching the underlying, a premium that jumped past the cap was bought anyway.
+ env.watch['NSE:NIFTY 50']=24900;r=await planned(watch='NSE:NIFTY 50',comparison='>=',level=25000);await runtime.cycle(UID)
+ assert rule(r)['last_premium']==100
+ env.watch['NSE:NIFTY 50']=25010;env.quote.update(ltp=120,ask=120);await runtime.cycle(UID);p=rule(r)
+ assert env.sends==0 and 'entry_slippage_exceeds_cap' in p['error'] and 'before the cross' in p['error']
+ env.watch['NSE:NIFTY 50']=24900;env.quote.update(ltp=100,ask=100);await runtime.cycle(UID)
+ env.watch['NSE:NIFTY 50']=25010;env.quote.update(ltp=101,ask=101);await runtime.cycle(UID)
+ assert env.sends==1
+
+@pytest.mark.asyncio
+async def test_validity_window_starts_when_armed_not_created(env,monkeypatch):
+ import time as _t
+ r=await runtime.create(UID,dict(exchange='NFO',symbol=SYMBOL,lots=1,stop_points=20,target_points=40,valid_minutes=60))
+ later=_t.time()+45*60;monkeypatch.setattr(runtime.time,'time',lambda:later)
+ armed_rule=runtime.command(UID,r['id'],r['revision'],'arm')
+ assert armed_rule['expires_ms']==int(later*1000)+60*60000
+
+@pytest.mark.asyncio
+async def test_exit_refused_while_market_closed_keeps_the_broker_stop(env,monkeypatch):
+ r=await armed();await runtime.cycle(UID);await runtime.cycle(UID);gid=rule(r)['gtt_id']
+ from app.services.kite_engine import market_hours
+ monkeypatch.setattr(market_hours,'is_market_open',lambda **kwargs:False)
+ with pytest.raises(ValueError,match='market_closed'):await runtime.exit_position(UID,r['id'],100)
+ assert env.gtts[gid]['status']=='active' and env.sends==1

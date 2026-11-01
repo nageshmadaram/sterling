@@ -202,16 +202,24 @@ export function useEngineActivity() {
 
 // ─── Server logs (real backend logs, interleaved into the terminal) ──────────
 export interface ServerLogLine {
+  id?: string | number;
   ts_ms: number;
   level: string;
   name: string;
   message: string;
+  method?: string;
+  path?: string;
+  status?: number;
+  duration_ms?: number;
+  correlation_id?: string;
 }
 export function useEngineServerLogs(enabled: boolean) {
   return useQuery<{ logs: ServerLogLine[] }>({
     queryKey: ['kite-engine-server-logs'],
     queryFn: () => api.get<{ logs: ServerLogLine[] }>(`${E}/server-logs?limit=400`),
-    refetchInterval: enabled ? 10_000 : false,
+    // A denied global log read is an authorization decision, not a transient outage.
+    retry: (count, error) => (error as Error & {status?:number}).status !== 403 && count < 1,
+    refetchInterval: (query) => enabled && (query.state.error as (Error & {status?:number}) | null)?.status !== 403 ? 10_000 : false,
     enabled,
   });
 }

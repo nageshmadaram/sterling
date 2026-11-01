@@ -1,0 +1,48 @@
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const get = vi.fn(), put = vi.fn(), patch = vi.fn(), post = vi.fn();
+vi.mock('../../../utils/api', () => ({ api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a),
+  patch: (...a: unknown[]) => patch(...a), post: (...a: unknown[]) => post(...a), delete: vi.fn() } }));
+
+import { SystemTelegramBot, UserTelegram } from '../CentralIntegrations';
+
+const wrap = (ui: React.ReactElement) => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
+const bot = { configured: true, token_hint: 'oldXYZ', chat_id: '4242', source: 'database', env_overrides: { bot_token: false, chat_id: false }, verified: true };
+
+beforeEach(() => { cleanup(); [get, put, patch, post].forEach(f => f.mockReset()); });
+
+describe('system Telegram bot', () => {
+  it('shows only a hint and sends a new token for test-and-save', async () => {
+    get.mockResolvedValue(bot);
+    put.mockResolvedValue({ ...bot, token_hint: 'newABC' });
+    wrap(<SystemTelegramBot />);
+    expect(await screen.findByText(/Token •••oldXYZ · chat 4242 · verified/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('New bot token'), { target: { value: '123456789:secret' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test and save' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/kite/telegram/system', { bot_token: '123456789:secret', chat_id: undefined }));
+    expect(await screen.findByText(/Token •••newABC/)).toBeInTheDocument();
+    expect((screen.getByLabelText('New bot token') as HTMLInputElement).value).toBe('');
+  });
+
+  it('explains instead of offering a form when backend/.env owns the token', async () => {
+    get.mockResolvedValue({ ...bot, source: 'environment', env_overrides: { bot_token: true, chat_id: false } });
+    wrap(<SystemTelegramBot />);
+    expect(await screen.findByText(/overrides this page/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Test and save' })).toBeNull();
+  });
+});
+
+describe("a user's destination", () => {
+  it('replaces the token in place', async () => {
+    get.mockResolvedValue({ targets: [{ id: 't1', label: 'phone', chat_id: '77', enabled: true, bot_token_set: true, bot_token_hint: 'oldXYZ' }] });
+    patch.mockResolvedValue({});
+    wrap(<UserTelegram userId="USR-T" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace token or chat' }));
+    fireEvent.change(screen.getAllByLabelText('New bot token')[0], { target: { value: '123:new' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('/api/v1/admin/users/USR-T/telegram/t1', { bot_token: '123:new', chat_id: undefined }));
+  });
+});

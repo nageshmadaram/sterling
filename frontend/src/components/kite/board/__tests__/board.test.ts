@@ -118,12 +118,21 @@ describe('SuperTrend adapter', () => {
     is_active: true, ...over,
   });
 
-  it('keeps the hard stop and the trail apart', () => {
-    // One says what was risked at entry, the other where the ratchet reached.
-    // Collapsing them loses whether a trade is still at full risk.
+  it('shows the stop IN FORCE, with the initial hard stop kept in the detail', () => {
+    // The trail (185) has ratcheted above the hard stop (160): a bought option is
+    // protected at 185 now, so Stop reads 185 and the plan is coherent (QA M6).
     const s = supertrendLegToBoard(row(), leg(), 0);
-    expect(s.levels.stop).toBe(160);
+    expect(s.levels.stop).toBe(185);
     expect(s.levels.trail).toBe(185);
+    const stats = s.sections.flatMap((x) => x.stats);
+    expect(stats.find((x) => x.label === 'Initial stop (at signal)')!.value).toBe('160.00');
+    expect(stats.find((x) => x.label === 'Stop in force')!.value).toBe('185.00');
+  });
+
+  it('keeps the hard stop as the stop while the trail is still below it', () => {
+    const s = supertrendLegToBoard(row(), leg({ premium_sl: 150 }), 0);
+    expect(s.levels.stop).toBe(160);
+    expect(s.levels.trail).toBe(150);
   });
 
 
@@ -160,14 +169,18 @@ describe('SuperTrend adapter', () => {
     expect(s.reason).toBe('trail breach');
   });
 
-  it('sizes risk off the hard stop, in units', () => {
-    // (200 - 160) x 75.
-    expect(supertrendLegToBoard(row(), leg(), 0).sizing.atRiskInr).toBe(3000);
+  it('sizes risk off the stop in force, in units', () => {
+    // (200 - 185) x 75: the trail has replaced the hard stop.
+    expect(supertrendLegToBoard(row(), leg(), 0).sizing.atRiskInr).toBe(1125);
+    // (200 - 160) x 75 while the hard stop is still the higher of the two.
+    expect(supertrendLegToBoard(row(), leg({ premium_sl: 150 }), 0).sizing.atRiskInr).toBe(3000);
   });
 
-  it('reports no risk rather than a wrong one when the stop is unknown', () => {
-    const s = supertrendLegToBoard(row(), leg({ entry_sl: undefined }), 0);
+  it('reports no risk rather than a wrong one when no stop is known', () => {
+    const s = supertrendLegToBoard(row(), leg({ entry_sl: undefined, premium_sl: undefined }), 0);
     expect(s.sizing.atRiskInr).toBeNull();
+    expect(s.levels.stop).toBeNull();
+    expect(s.levelNotes?.stop?.text).toBe('No stop');
   });
 
   it('renders alignment as fast/mid/slow arrows', () => {

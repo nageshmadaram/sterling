@@ -155,3 +155,18 @@ def test_ema_unified_backtest_rejects_added_modes_before_market_access(monkeypat
             'data_source':'kite', 'timeframe':timeframe, 'strategy_params':{'mode':mode}})
         assert response.status_code == 422, response.text
         assert 'EMA_ORIGINAL_DAILY_WEEKLY_ONLY' in response.text
+
+
+def test_stock_without_history_feed_is_sized_by_replayed_candles():
+    """QA H7: a label with no Kite history token replays NIFTY 50 candles, so it is sized
+    as NIFTY (dated lot size), not with a stale stock literal, and the result says so."""
+    client = get_client()
+    payload = {"strategy": "supertrend", "symbol": "SBIN", "data_source": "kite",
+               "timeframe": "5m", "lookback_days": 7, "num_lots": 1}
+    res = client.post("/api/v1/backtest/unified/run", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["symbol"] == "SBIN"
+    assert data["lot_size"] == 65
+    assert any("replayed NIFTY 50 candles" in n for n in data["model_notes"])
+    assert all(t["qty"] == 65 for t in data["trades"])

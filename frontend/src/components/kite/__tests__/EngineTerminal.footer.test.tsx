@@ -2,6 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../../../hooks/useSterlingKiteEngine', () => ({
   useEngineActivity: () => ({ data: {
@@ -16,6 +17,8 @@ vi.mock('../../../lib/diagnostics', () => ({
   useFrontendDiagnostics: () => [],
   diagnosticBundle: () => '{}',
   redactDiagnostic: (value: string) => value,
+  safeDiagnosticValue: (value: unknown) => value,
+  setDiagnosticDetailCapture: vi.fn(),
 }));
 vi.mock('../../../hooks/useSavedSelection', () => ({
   useSavedSelection: (_key: string, initial: string) => React.useState(initial),
@@ -24,12 +27,17 @@ vi.mock('../../../store/useStore', () => ({ useTheme: () => 'light' }));
 
 import { EngineTerminal } from '../EngineTerminal';
 
+function renderTerminal(admin = false) {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  client.setQueryData(['sterling-session-policy'], {administrator: admin});
+  return render(<QueryClientProvider client={client}><EngineTerminal /></QueryClientProvider>);
+}
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('terminal unified footer', () => {
   it('has one set of source and level selectors, with no duplicate toolbars', () => {
-    render(<EngineTerminal />);
+    renderTerminal();
     const footer = screen.getByRole('contentinfo', { name: 'Terminal controls' });
     expect(within(footer).getByRole('combobox', { name: 'Log source' })).toBeVisible();
     expect(within(footer).getByRole('combobox', { name: 'Log severity' })).toBeVisible();
@@ -44,7 +52,7 @@ describe('terminal unified footer', () => {
   });
 
   it('filters by level in the footer without altering underlying events', () => {
-    render(<EngineTerminal />);
+    renderTerminal();
     const footer = screen.getByRole('contentinfo', { name: 'Terminal controls' });
     fireEvent.change(within(footer).getByRole('combobox', { name: 'Log severity' }), { target: { value: 'ERROR' } });
     expect(screen.queryByText('Started scan')).not.toBeInTheDocument();
@@ -54,7 +62,7 @@ describe('terminal unified footer', () => {
   });
 
   it('enables opt-in diagnostic capture when selecting a non-system source and resets it when disabled', () => {
-    render(<EngineTerminal />);
+    renderTerminal();
     const footer = screen.getByRole('contentinfo', { name: 'Terminal controls' });
     const source = within(footer).getByRole('combobox', { name: 'Log source' }) as HTMLSelectElement;
     const capture = within(footer).getByRole('button', { name: 'Toggle diagnostics capture' });
@@ -68,12 +76,31 @@ describe('terminal unified footer', () => {
   });
 
   it('clears the visible log without deleting captured diagnostics', () => {
-    render(<EngineTerminal />);
+    renderTerminal();
     const clear = screen.getByRole('button', { name: 'Clear terminal display' });
     fireEvent.click(clear);
     expect(screen.queryByText('Started scan')).not.toBeInTheDocument();
     expect(screen.queryByText('Failed order')).not.toBeInTheDocument();
     expect(clear).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Download diagnostics capture' })).toBeEnabled();
+  });
+});
+
+describe('terminal row inspector and authorization', () => {
+  it('opens row details and distinguishes unavailable payloads from captured responses', () => {
+    renderTerminal();
+    fireEvent.click(screen.getByRole('button', { name: /Inspect System event: Started scan/i }));
+    const details = screen.getByRole('region', {name:'Terminal event details'});
+    expect(within(details).getByText('Event')).toBeVisible();
+    expect(within(details).getByText('Request · headers and payload')).toBeVisible();
+    expect(within(details).getByText('Response · headers and payload')).toBeVisible();
+    expect(within(details).getByText('No request data recorded for this event.')).toBeVisible();
+    expect(within(details).getByRole('button', { name:'Copy event details JSON' })).toBeEnabled();
+  });
+  it('shows administrator restriction without falsely recording a backend crash', () => {
+    renderTerminal();
+    fireEvent.click(screen.getByRole('button', {name:'Toggle diagnostics capture'}));
+    expect(screen.getByRole('status')).toHaveTextContent('Backend logs require an administrator account.');
+    expect(screen.queryByText(/Backend logs unavailable: Error: Administrator privileges required/)).not.toBeInTheDocument();
   });
 });

@@ -30,7 +30,12 @@ REASON_FILE="${STERLING_RESTART_REASON_FILE:-logs/restart-reason}"
 HEAD_FILE="logs/supervisor.head"
 DEPLOY_MARKER="${STERLING_DEPLOY_MARKER:-../.runtime/stack/backend-deploy-required}"
 
+# Logs can hold broker and bot identifiers (a Telegram token once reached a
+# rotated log), so they are owner-only, including files that predate this line.
+umask 077
 mkdir -p logs
+chmod 700 logs
+chmod 600 logs/*.log logs/*.gz 2>/dev/null || true
 LOG=logs/supervisor.log
 
 log() { echo "$(date -Is) [supervisor] $*" | tee -a "$LOG"; }

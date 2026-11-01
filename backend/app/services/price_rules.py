@@ -120,7 +120,8 @@ async def create(uid, body):
                 tick=meta.tick_size, expiry=meta.expiry, quantity=lots * meta.lot_size,
                 stop_points=stop_points, target_points=target_points, watch=watch,
                 comparison=body.get("comparison", "MANUAL"), level=level,
-                created_ms=int(time.time()*1000), expires_ms=int(time.time()*1000)+units(body.get("valid_minutes", 60))*60000,
+                created_ms=int(time.time()*1000), valid_minutes=units(body.get("valid_minutes", 60)),
+                expires_ms=int(time.time()*1000)+units(body.get("valid_minutes", 60))*60000,
                 filled=0, exits={}, error="", protection_pending=False, last_side=None, notice="",
                 max_slippage_pct=positive(body.get("max_slippage_pct", MAX_SLIPPAGE_PCT)),
                 entry_timeout_s=positive(body.get("entry_timeout_s", ENTRY_TIMEOUT_S)))
@@ -159,7 +160,11 @@ def command(uid, rule_id, revision, action):
             raise ValueError("rule_has_execution_or_invalid_state")
         r["state"] = {"arm": "ARMED", "pause": "PAUSED", "cancel": "CANCELLED"}[action]
         if action == "arm":
-            r.update(last_side=None, notice="", error="")  # first live observation only seeds the side
+            r.update(last_side=None, last_premium=None, notice="", error="")  # first live observation only seeds the side
+            if r.get("valid_minutes"):
+                # Validity runs from arming: a draft written in the morning and armed
+                # at noon gets its full window, not what is left of it.
+                r["expires_ms"] = int(time.time()*1000) + units(r["valid_minutes"])*60000
         r["revision"] += 1
         return dict(r)
     return store.mutate(uid, change)
@@ -228,25 +233,44 @@ async def submit(uid, r, client):
         return note(uid, r, notice="waiting_for_market_open")  # quiet pre-open wait, not an error
     source = QuoteSource(lambda: client, owner=uid)
     side = None
+    contract = f"{r['exchange']}:{r['symbol']}"
+    watches_underlying = r["watch"] != contract
     if r["comparison"] != "MANUAL":
-        watch = (await source.books([r["watch"]], fresh=True))[r["watch"]]
+        # Watching the underlying, the contract is read in the same request: its
+        # premium before the cross is the reference the entry's slippage cap uses.
+        keys = [r["watch"], contract] if watches_underlying else [r["watch"]]
+        quotes = await source.books(keys, fresh=True)
+        watch = quotes[r["watch"]]
+        premium = quotes[contract].ask if watches_underlying else None
+        seen = {"last_premium": premium} if premium and premium > 0 else {}
         side = bool(OPS[r["comparison"]](watch.ltp, r["level"]))
         prior = r.get("last_side")
         if prior is None:  # first observation after arming only seeds the side
             warn = "condition_already_true_at_arm: waiting for a fresh cross" if side else ""
-            return note(uid, r, last_side=side, notice="", error=warn)
+            return note(uid, r, last_side=side, notice="", error=warn, **seen)
         if not (prior is False and side):  # fire only on a transition across the level
-            return note(uid, r, last_side=side, notice="", **({} if side else {"error": ""}))
+            return note(uid, r, last_side=side, notice="", **seen, **({} if side else {"error": ""}))
         cap = number(r.get("max_slippage_pct", MAX_SLIPPAGE_PCT)) / 100
-        if r["watch"] != f"{r['exchange']}:{r['symbol']}" and abs(watch.ltp - r["level"]) > r["level"] * cap:
+        if watches_underlying and abs(watch.ltp - r["level"]) > r["level"] * cap:
             return note(uid, r, last_side=side, notice="", error=f"trigger_gap_exceeds_slippage_cap: {r['watch']} {watch.ltp} vs {r['level']}")
     margins = await client.get_margins()
     capital = number(margins.get("equity", {}).get("available", {}).get("live_balance"))
     capital_ms = now_ms()
     book = await source.book(r["exchange"], r["symbol"], fresh=True)
-    if side is not None and r["watch"] == f"{r['exchange']}:{r['symbol']}" and book.ask > r["level"] * (1 + cap):
+    if side is not None and not watches_underlying and book.ask > r["level"] * (1 + cap):
         # The cross is consumed: re-entry needs the price back across the level and a fresh cross.
         return note(uid, r, last_side=side, notice="", error=f"entry_slippage_exceeds_cap: ask {book.ask} vs trigger {r['level']}")
+    if side is not None and watches_underlying:
+        # The underlying was within the cap of its level; the PREMIUM must be too,
+        # measured against the contract's ask observed before the cross. Without a
+        # reference there is nothing to cap against, so the entry is refused.
+        ref = number(r.get("last_premium") or 0)
+        if ref <= 0:
+            return note(uid, r, last_side=side, notice="",
+                        error="entry_slippage_unmeasurable: no premium observed before the cross")
+        if book.ask > ref * (1 + cap):
+            return note(uid, r, last_side=side, notice="",
+                        error=f"entry_slippage_exceeds_cap: ask {book.ask} vs premium {ref} before the cross")
     stop = snap(book.ask - r["stop_points"], r["tick"], "down")
     target = snap(book.ask + r["target_points"], r["tick"], "up") if r["target_points"] else 0
     if stop <= 0 or book.ask <= 0:
@@ -494,6 +518,11 @@ async def manage(uid,r,client,*,repair_protection=True):
 async def exit_owned(uid,rid,percent,client,*,reason="manual_exit"):
     """Claimed REDUCE MARKET SELL of owned quantity; caller holds lock(uid)."""
     r=store.load(uid)["rules"][rid]
+    from app.services.kite_engine.market_hours import is_market_open
+    if not is_market_open(exchange=r["exchange"]):
+        # The exit deletes the broker GTT before it sells. With the market shut the
+        # SELL cannot fill, so the position would sit overnight with no stop at all.
+        raise ValueError("market_closed: the exit would remove the broker stop; exit during market hours")
     if r.get("entry_status") not in TERMINAL:raise RuntimeError("entry_remainder_requires_reconciliation")
     if any(o.get("status") not in TERMINAL for o in r["exits"].values()):raise RuntimeError("exit_already_working")
     qty=await owned_units(uid,r,client)

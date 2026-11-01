@@ -25,6 +25,7 @@ import { BoardFilters } from './BoardFilters';
 import { BoardTicket } from './BoardTicket';
 import { useBoardView } from './useBoardView';
 import type { BoardSignal } from './boardTypes';
+import { entryBlockReason } from './boardTypes';
 import { k } from '../../../styles/kiteUI';
 import { LABELS, fmtPnl, pnlColor } from '../../../lib/format';
 import { useSignalColumns } from './useSignalColumns';
@@ -456,8 +457,8 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         hour12: false,
       }).format(new Date(nowMs ?? Date.now()));
       const [hour, minute] = istClock.split(':').map(Number);
-      if ((hour * 60 + minute) >= (15 * 60 + 20)) {
-        return 'Intraday entry cutoff reached (15:20 IST).';
+      if ((hour * 60 + minute) >= (15 * 60)) { // INTRADAY_ENTRY_CUTOFF (backend app/core/intraday_session.py)
+        return 'Intraday entry cutoff reached (15:00 IST).';
       }
       if (data.config?.stop_mode === 'monitor') {
         return 'Live intraday entry requires broker or both stop mode.';
@@ -657,6 +658,12 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
       ))}
 
       <ScanCost scan={data?.scan} />
+      <p data-testid="gamma-legend" style={{ ...note, borderBottom: `1px solid ${k.border}` }}>
+        Legend: <strong>HOI-1 / HOI-2</strong> = the highest and second-highest open-interest strike
+        on this side within the strike band around the zone edge. Entry, trail and target are
+        option premiums; a swing stop shown as <strong>Spot &lt; / &gt; level</strong> is an underlying
+        daily close, not a premium.
+      </p>
       {data?.scan?.recovery_source === 'scheduled_history' && (
         <p style={{ ...note, color: 'var(--k-blue-fill)', borderBottom: `1px solid ${k.border}` }}>
           Today&apos;s watchlist was reconstructed at the missed reference slot {data.scan.recovered_slot};
@@ -694,7 +701,8 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         isHistoricalSim={historicalView}
         strategyDetailsInExpansion
         renderTrade={(sig) => {
-          const reason = gammaEntryBlockReason(sig.id);
+          const reason = historicalView ? 'Historical · read-only: this day cannot be traded.'
+            : entryBlockReason(sig) ?? gammaEntryBlockReason(sig.id);
           const eligible = sig.status === 'armed' && !historicalView && !reason && sig.executionEligible !== false;
           return <KiteActionButtons className="sb-row-trade"
             buyAriaLabel={`Execute Gamma Unwind ${sig.instrument.symbol}`}

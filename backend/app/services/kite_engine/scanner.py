@@ -47,6 +47,7 @@ from app.services.kite_engine.strikes import (
 from app.services.kite_engine.universe import UniverseItem
 from app.services.kite_engine import state, market_hours
 from app.services.kite_engine.scan_refresh import RefreshBoard
+from app.services.kite_engine.ticks import floor_to_tick, round_to_tick
 
 log = get_logger(__name__)
 
@@ -77,6 +78,33 @@ PlaceCb = Callable[[EngineSignalRow, UniverseItem], Awaitable[None]]
 
 
 # ── pure helpers (unit-tested) ──────────────────────────────────────────────
+#: NSE/BSE hourly bars start at 09:15 IST; the last one is the short 15:15-15:30 bar.
+_SESSION_OPEN_MIN = 9 * 60 + 15
+_SESSION_CLOSE_MIN = 15 * 60 + 30
+
+
+def hourly_close(candles: Sequence[Candle], tf_minutes: int) -> Optional[tuple]:
+    """``(close, hour_bar_ts_ms)`` of the latest FINALIZED 1H bar in ``candles``.
+
+    Correlation takes 1H closes only. A sub-hour lane's last bar is not one, but
+    the lane bar that ends where an hourly bar ends carries that hourly close, so
+    it is fed under the hourly bar's own start time (one feed per hour, whatever
+    the lane timeframe). ``candles`` must already be finalized.
+    """
+    if not candles or tf_minutes > 60 or 60 % tf_minutes:
+        return None                      # cannot be decomposed into hourly closes
+    if tf_minutes == 60:
+        return float(candles[-1].close), int(candles[-1].timestamp_ms)
+    for c in reversed(candles):
+        start = int(c.timestamp_ms)
+        end_min = ((start // 60_000) + 330 + tf_minutes) % 1440
+        since_open = end_min - _SESSION_OPEN_MIN
+        if since_open > 0 and (since_open % 60 == 0 or end_min == _SESSION_CLOSE_MIN):
+            span = 15 if end_min == _SESSION_CLOSE_MIN else 60
+            return float(c.close), start + (tf_minutes - span) * 60_000
+    return None
+
+
 def drop_forming(candles: List[Candle], now_ms: Optional[int] = None, *,
                  allow_forming: bool = False, exchange: str | None = None,
                  cas_eligible: bool = False, timeframe_ms: int = _TF_MS) -> List[Candle]:
@@ -197,19 +225,24 @@ def _stamp_leg_premium_stops(row: EngineSignalRow, leg: OptionLeg) -> None:
     delta = greeks.delta if greeks.delta != 0.0 else (
         0.5 if str(leg.option_type).upper().startswith("C") else -0.5
     )
+    # The delta this plan was priced with, so the board can label it "at signal"
+    # beside the live delta it computes from the current quote.
+    leg.signal_delta = round(float(delta), 4)
+    # Stops/trails go DOWN to the 0.05 tick (never tighter than computed); a level
+    # off the tick is one the exchange rejects as a trigger.
     if (row.entry_sl or 0) > 0 and leg.entry_sl is None:
-        leg.entry_sl = premium_stop_from_move(
+        leg.entry_sl = floor_to_tick(premium_stop_from_move(
             entry_premium=entry, delta=delta, spot=spot, trail_level=float(row.entry_sl)
-        )
+        ))
     if (row.stop_loss or 0) > 0:
-        leg.premium_sl = premium_stop_from_move(
+        leg.premium_sl = floor_to_tick(premium_stop_from_move(
             entry_premium=entry, delta=delta, spot=spot, trail_level=float(row.stop_loss)
-        )
+        ))
     if (row.target or 0) > 0 and leg.premium_target is None:
         # Same first-order delta model as the stop, read in the profitable direction.
-        leg.premium_target = premium_stop_from_move(
+        leg.premium_target = round_to_tick(premium_stop_from_move(
             entry_premium=entry, delta=delta, spot=spot, trail_level=float(row.target)
-        )
+        ))
 
 
 def _retain_signals(eval_rows: List[EngineSignalRow], now_ms: int) -> List[EngineSignalRow]:
@@ -504,8 +537,10 @@ def evaluate_derivative_contract(
         exit_j, exit_reason = exits.resolve_exit(r, "long", int(i), last_idx, cfg, longs, shorts, is_stock=is_stock)
         active = exit_j is None
         end_idx = last_idx if exit_j is None else int(exit_j)
-        stop_loss = exits.reported_trail_level(r, "long", int(i), exit_j, last_idx, cfg)
-        entry_sl = _entry_sl_value(r, i, cfg)
+        # Both are SuperTrend lines on the PREMIUM chart, so they are premium levels:
+        # floor them onto the 0.05 tick (a bought option's stop never moves up).
+        stop_loss = floor_to_tick(exits.reported_trail_level(r, "long", int(i), exit_j, last_idx, cfg))
+        entry_sl = floor_to_tick(_entry_sl_value(r, i, cfg))
         rows.append(EngineSignalRow(
             horizon_mode=cfg.horizon_mode,
             signal_timeframe_minutes=mode_timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes),
@@ -538,6 +573,9 @@ def evaluate_derivative_contract(
             exit_reason=exit_reason or None,
             score=85.0, timestamp_ms=ts, source="derivatives",
             is_active=active, is_fresh=(ts == latest_ts),
+            # The scan skips PE contracts on a long-only lane (see the derivatives
+            # pass), so the policy is as true here as on an underlying-chart row.
+            direction_policy=None if cfg.allow_short else "long_only",
         ))
     return rows
 
@@ -630,6 +668,73 @@ def option_order_args(row: EngineSignalRow, leg: Optional[OptionLeg] = None) -> 
     }
 
 
+def _passes_liquidity(quote, max_spread_pct, min_oi) -> tuple:
+    """An enabled gate requires finite, usable broker evidence."""
+    from math import isfinite
+    if max_spread_pct is None and min_oi is None:
+        return True, ""
+    if not isinstance(quote, dict):
+        return False, "liquidity_quote_missing"
+    try:
+        if min_oi is not None:
+            value = quote.get("oi", quote.get("open_interest"))
+            if value is None or not isfinite(float(value)) or float(value) < float(min_oi):
+                return False, "OI missing or below minimum"
+        if max_spread_pct is not None:
+            depth = quote.get("depth") or {}
+            bid = float((depth.get("buy") or [{}])[0].get("price") or 0)
+            ask = float((depth.get("sell") or [{}])[0].get("price") or 0)
+            if not all(isfinite(v) and v > 0 for v in (bid, ask)) or ask < bid:
+                return False, "invalid or missing two-sided depth"
+            spread = (ask - bid) / ((ask + bid) / 2) * 100
+            if spread > float(max_spread_pct):
+                return False, f"spread {spread:.1f}% > {max_spread_pct}%"
+    except (ValueError, TypeError, IndexError, AttributeError):
+        return False, "malformed liquidity evidence"
+    return True, ""
+
+
+async def liquid_contracts(
+    client, exchange: str, contracts: Sequence[tuple], *,
+    max_spread_pct: Optional[float], min_oi: Optional[int],
+) -> Tuple[List[tuple], List[Tuple[str, str]]]:
+    """Split ``(moneyness, pick)`` contracts into liquid ones and ``(symbol, why)`` drops.
+
+    One batched quote call. Uses the same evidence rule as the auto-entry gate
+    (``service._passes_liquidity``): two-sided depth within ``max_spread_pct`` of mid
+    and open interest at or above ``min_oi``.
+
+    Display-side, an unavailable quote keeps every contract (fail-open): the board
+    must not go blank on a transient quote error, and automatic entry re-checks the
+    chosen contract with its own fail-closed quote before anything is sent.
+    """
+    from app.engines.sterling_kite_engine.schemas import liquidity_thresholds
+    spread, oi = liquidity_thresholds(max_spread_pct, min_oi)
+    if (spread is None and oi is None) or not contracts:
+        return list(contracts), []
+    quote_fn = getattr(client, "get_quote", None)
+    if quote_fn is None:
+        return list(contracts), []
+    keys = [f"{exchange}:{p.option_symbol}" for _, p in contracts if p.option_symbol]
+    try:
+        quotes = await quote_fn(keys) or {}
+    except Exception as exc:  # noqa: BLE001
+        log.debug("kite-engine liquidity quote fail %s: %s", exchange, exc)
+        return list(contracts), []
+    if not isinstance(quotes, dict) or not quotes:
+        return list(contracts), []
+    keep: List[tuple] = []
+    dropped: List[Tuple[str, str]] = []
+    for m, p in contracts:
+        q = quotes.get(f"{exchange}:{p.option_symbol}")
+        ok, why = _passes_liquidity(q, spread, oi)
+        if ok:
+            keep.append((m, p))
+        else:
+            dropped.append((p.option_symbol, why))
+    return keep, dropped
+
+
 # ── per-user scan state ─────────────────────────────────────────────────────
 @dataclass
 class ScanDiag:
@@ -651,6 +756,8 @@ class ScanDiag:
     #: bar lags the underlying's — the signal is real but it is not CURRENT, and a
     #: market order would fill nowhere near the premium the row is quoting.
     deriv_stale_skipped: int = 0
+    #: Contracts dropped by the liquidity floors (spread / OI) before charting.
+    deriv_illiquid: int = 0
     deriv_min_bars: int = 0    # premium-chart bar depth of charted contracts (history)
     deriv_max_bars: int = 0
     confluence_fired: int = 0  # merged rows where the underlying AND a leg's premium both fired
@@ -900,13 +1007,13 @@ class KiteEngineScanner:
                 is_stock = str(row.underlying).upper() not in {"NIFTY", "BANKNIFTY", "FINNIFTY", "SENSEX", "BANKEX", "MIDCPNIFTY"}
                 iv_est = 0.32 if is_stock else 0.18
                 dte = _dte_from_expiry(leg.expiry, row.timestamp_ms)
-                entry_px = bs_price(
+                entry_px = round_to_tick(bs_price(
                     spot=float(row.spot),
                     strike=float(leg.strike),
                     dte_days=max(dte, 1.0),
                     iv=iv_est,
                     option_type=leg.option_type,
-                )
+                )) or 0.0
             if entry_px > 0:
                 leg.premium_spot = entry_px
                 _stamp_leg_premium_stops(row, leg)
@@ -966,6 +1073,11 @@ class KiteEngineScanner:
         confluence_universe: Optional[List[UniverseItem]] = None,
         log_cb: Optional[Callable[[str], None]] = None,
         close_feed: Optional[Callable[..., None]] = None,
+        #: Contract liquidity floors for the DERIVATIVES pass (EngineConfigModel
+        #: ``max_spread_pct`` / ``min_oi``; ``None``/``<= 0`` = off). A contract
+        #: failing them is not charted, so it never reaches the board.
+        max_spread_pct: Optional[float] = None,
+        min_oi: Optional[int] = None,
     ) -> None:
         scan_started = time.monotonic()
         us = self._user(uid, cfg)
@@ -1033,8 +1145,8 @@ class KiteEngineScanner:
                         _no_data(item)
                         return
                 # Feed the correlation tracker the latest FINALIZED 1H close, once per bar.
-                if close_feed and candles:
-                    close_feed(item.name, float(candles[-1].close), int(candles[-1].timestamp_ms))
+                if close_feed and (hourly := hourly_close(candles, us.timeframe_minutes)):
+                    close_feed(item.name, *hourly)
                 # Too few bars to run the engine → a silent drop unless we record it.
                 if len(candles) <= cfg.warmup + 1:
                     _no_data(item)
@@ -1132,8 +1244,8 @@ class KiteEngineScanner:
                     return
                 # Correlation series take FINALIZED 1H closes only: the quote
                 # fallback above is a live LTP, not a bar close, so it is never fed.
-                if close_feed and under:
-                    close_feed(item.name, float(under[-1].close), int(under[-1].timestamp_ms))
+                if close_feed and (hourly := hourly_close(under, us.timeframe_minutes)):
+                    close_feed(item.name, *hourly)
                 option_rows = nfo_rows if item.option_exchange == "NFO" else bfo_rows
                 chain = chain_rows_for(option_rows, item.tradingsymbol, today)
                 _expiry = expiry_types_indices if (expiry_types_indices is not None and item.is_index) else expiry_types_stocks if (expiry_types_stocks is not None and not item.is_index) else expiry_types
@@ -1152,6 +1264,21 @@ class KiteEngineScanner:
                         chain = filter_chain_by_expiry_types(chain, _expiry, today)
                 contracts = pick_contracts(chain, spot=spot, moneynesses=moneyness,
                                            expiry_types=_expiry, today=today)
+                if not cfg.allow_short:
+                    # Long-only lane: a PE is only ever bought on a bearish read, which
+                    # this lane never trades. Fetching its premium history every pass
+                    # spent API calls on rows the lane could not act on.
+                    contracts = [(m, p) for m, p in contracts
+                                 if str(p.option_type).upper() == "CE"]
+                contracts, illiquid = await liquid_contracts(
+                    client, item.option_exchange, contracts,
+                    max_spread_pct=max_spread_pct, min_oi=min_oi)
+                if illiquid:
+                    diag.deriv_illiquid += len(illiquid)
+                    if log_cb:
+                        log_cb(f"{item.name}: skipped {len(illiquid)} illiquid contract(s) — "
+                               + "; ".join(f"{sym} ({why})" for sym, why in illiquid[:4])
+                               + (" …" if len(illiquid) > 4 else ""))
                 diag.deriv_resolved += len(contracts)
 
                 verified_contracts = set()
@@ -1284,8 +1411,8 @@ class KiteEngineScanner:
                         log.warning("kite-engine confluence candle fail %s: %s", item.name, exc)
                         _no_data(item)
                         return
-                if close_feed and candles:
-                    close_feed(item.name, float(candles[-1].close), int(candles[-1].timestamp_ms))
+                if close_feed and (hourly := hourly_close(candles, us.timeframe_minutes)):
+                    close_feed(item.name, *hourly)
                 if len(candles) <= cfg.warmup + 1:
                     _no_data(item)
                     return

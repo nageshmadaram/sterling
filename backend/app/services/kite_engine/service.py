@@ -33,7 +33,8 @@ from app.services.kite_engine.greeks import (
 )
 from app.services.kite_engine import market_hours
 from app.services.kite_engine.market_hours import is_management_session, is_market_open
-from app.services.kite_engine.scanner import option_order_args, scanner
+from app.services.kite_engine.ticks import floor_to_tick
+from app.services.kite_engine.scanner import _passes_liquidity, option_order_args, scanner  # noqa: F401
 from app.services.kite_engine.strikes import (chain_rows_for, expiry_window_of,
                                               pick_by_delta, pick_strikes)
 from app.services.kite_engine.universe import build_universe, select_scan_universe
@@ -576,6 +577,10 @@ async def disarm_for_manual_exit(client, uid: str, option_symbol: str) -> str:
     )
 
 
+#: Below this the readiness check warns (and at zero it blocks); doctor fails on it.
+MIN_LIVE_CAPITAL_INR = 25000.0  # 1-lot index options
+
+
 async def available_fo_capital(client) -> float:
     """Available F&O-segment capital (INR) for risk sizing. Falls back to 0 on
     error — sizing then floors to 1 lot."""
@@ -604,8 +609,12 @@ async def account_equity_inr(client, uid: str, *, strict: bool = True) -> tuple:
     as a drawdown and every exit as a recovery. Equity is instead
     ``opening_balance + intraday_payin - payout`` (the account's start-of-day cash,
     unaffected by margin blocking) ``+ today's realized P&L + unrealized MTM of open
-    positions`` (broker net book, ``live_safety.refresh_open_mtm``). When the broker
-    reports no opening balance it falls back to ``live_balance/cash + unrealized``.
+    positions`` (broker net book, ``live_safety.refresh_open_book``) ``+ the carried
+    adjustment`` (``live_safety.carried_equity_adjustment_inr``): the opening balance
+    no longer holds the premium of an option bought on an earlier day, so without it
+    an overnight carry reads as a drawdown of its whole premium the next morning.
+    When the broker reports no opening balance it falls back to
+    ``live_balance/cash + unrealized`` (cash already nets every premium paid).
     Raises when the margins cannot be read, and (``strict``, i.e. live) when the
     position book cannot; a paper account without a book counts its MTM as 0.
     """
@@ -615,16 +624,18 @@ async def account_equity_inr(client, uid: str, *, strict: bool = True) -> tuple:
     avail = margins.get("available") or {}
     util = margins.get("utilised") or {}
     try:
-        mtm = await live_safety.refresh_open_mtm(uid, client)
+        mtm, net = await live_safety.refresh_open_book(uid, client)
     except Exception:  # noqa: BLE001
         if strict:
             raise
-        mtm = 0.0
+        mtm, net = 0.0, []
     opening = _num(avail.get("opening_balance"))
     if opening > 0:
         base = opening + _num(avail.get("intraday_payin")) - _num(util.get("payout"))
-        return (base + float(state.daily_realized_pnl(uid)) + mtm,
-                "opening_balance+payin-payout+realized+unrealized")
+        carried = live_safety.carried_equity_adjustment_inr(net)
+        src = "opening_balance+payin-payout+realized+unrealized"
+        return (base + float(state.daily_realized_pnl(uid)) + mtm + carried,
+                src + "+carried" if carried else src)
     cash = _num(avail.get("live_balance") or avail.get("cash"))
     return cash + mtm, "cash+unrealized"
 
@@ -666,32 +677,6 @@ def _dte_from_expiry(expiry: str, today: Optional[datetime] = None) -> float:
         return float(max(1, (d - ref).days))
     except Exception:  # noqa: BLE001
         return 7.0
-
-
-def _passes_liquidity(quote, max_spread_pct, min_oi) -> tuple:
-    """An enabled gate requires finite, usable broker evidence."""
-    from math import isfinite
-    if max_spread_pct is None and min_oi is None:
-        return True, ""
-    if not isinstance(quote, dict):
-        return False, "liquidity_quote_missing"
-    try:
-        if min_oi is not None:
-            value = quote.get("oi", quote.get("open_interest"))
-            if value is None or not isfinite(float(value)) or float(value) < float(min_oi):
-                return False, "OI missing or below minimum"
-        if max_spread_pct is not None:
-            depth = quote.get("depth") or {}
-            bid = float((depth.get("buy") or [{}])[0].get("price") or 0)
-            ask = float((depth.get("sell") or [{}])[0].get("price") or 0)
-            if not all(isfinite(v) and v > 0 for v in (bid, ask)) or ask < bid:
-                return False, "invalid or missing two-sided depth"
-            spread = (ask - bid) / ((ask + bid) / 2) * 100
-            if spread > float(max_spread_pct):
-                return False, f"spread {spread:.1f}% > {max_spread_pct}%"
-    except (ValueError, TypeError, IndexError, AttributeError):
-        return False, "malformed liquidity evidence"
-    return True, ""
 
 
 #: Widest solved IV still treated as a real market quote (1% … 300%). ``implied_vol``
@@ -758,8 +743,9 @@ async def _resolve_premium_stop(
     # SIGNED delta: + for a CE, − for a PE. Falls back to a signed ±0.5 if BS returns
     # a degenerate 0 so the translation still produces a stop on either side.
     delta = g.delta if g.delta != 0.0 else (0.5 if str(option_type).upper().startswith("C") else -0.5)
-    stop_premium = premium_stop_from_move(
-        entry_premium=entry_premium, delta=delta, spot=float(spot), trail_level=float(trail_level))
+    # Down to the 0.05 tick: this becomes the broker's trigger price.
+    stop_premium = floor_to_tick(premium_stop_from_move(
+        entry_premium=entry_premium, delta=delta, spot=float(spot), trail_level=float(trail_level))) or 0.0
     return entry_premium, stop_premium, delta
 
 
@@ -878,6 +864,11 @@ async def _resolve_deep_itm(client, item, row, cfg) -> Optional[_ResolvedTrade]:
 #: could be placed. The cap keeps hourly at its historical 10 minutes.
 ENTRY_TTL_MIN_S = 90
 ENTRY_TTL_MAX_S = 600
+#: Extra time a scan pass that STARTED inside the TTL has to reach the placement:
+#: accounts are scanned one after another and each candidate's option history is
+#: fetched before ``place_cb``, so a pass that saw the signal in time can still get
+#: to it after the TTL. Capped at the TTL itself (1m: 90s + 90s).
+SCAN_PASS_BUDGET_MAX_S = 180
 
 
 def entry_ttl_seconds(timeframe_minutes: int) -> int:
@@ -885,7 +876,34 @@ def entry_ttl_seconds(timeframe_minutes: int) -> int:
     return min(max(int(timeframe_minutes) * 60, ENTRY_TTL_MIN_S), ENTRY_TTL_MAX_S)
 
 
-def entry_data_block_reason(row, *, exchange: str, buffer_minutes: int) -> str:
+def scan_pass_budget_seconds(timeframe_minutes: int) -> int:
+    """Placement grace past the TTL for a scan pass that started inside the TTL."""
+    return min(entry_ttl_seconds(timeframe_minutes), SCAN_PASS_BUDGET_MAX_S)
+
+
+def _intraday_entry_cut(mode: str, now: datetime) -> bool:
+    """A session-bound lane (``allow_overnight`` False: ultra-scalp, scalp, intraday)
+    takes no new entry at or after ``INTRADAY_ENTRY_CUTOFF`` (15:00 IST): it is
+    flattened at ``INTRADAY_FLAT_BY`` (15:15), so a later entry pays the spread
+    twice for minutes of exposure. The same clock Gamma Unwind uses; carry lanes
+    (overnight, swing) keep only ``block_entry_minutes_before_close``."""
+    from app.core.horizon import timeline_for
+    from app.core.intraday_session import INTRADAY_ENTRY_CUTOFF
+    return (not timeline_for(mode).allow_overnight
+            and now.astimezone(_IST).time() >= INTRADAY_ENTRY_CUTOFF)
+
+
+def entry_data_block_reason(row, *, exchange: str, buffer_minutes: int,
+                            scan_started_at: Optional[datetime] = None) -> str:
+    """Why ``row`` may not enter now ("" when it may).
+
+    Freshness is measured from the signal bar's close. Without ``scan_started_at``
+    (manual entries) the signal must be within ``entry_ttl_seconds`` now. With it
+    (the auto path: when this scan pass began), the pass must have STARTED within
+    the TTL, and the placement must land within the TTL plus
+    ``scan_pass_budget_seconds`` — a late-running pass that saw the signal in time
+    still trades it, while a pass that began after the TTL never does.
+    """
     if getattr(row, "scan_refresh_state", None):
         return "signal_refresh_" + row.scan_refresh_state
     if getattr(row, "developing", False) is True:
@@ -905,8 +923,17 @@ def entry_data_block_reason(row, *, exchange: str, buffer_minutes: int) -> str:
         # Measured from bar close: one bar, floored for the scan budget (1m → 90s),
         # capped so hourly retains its 10m TTL.
         ttl = entry_ttl_seconds(minutes)
-        if signal_at.date() != now.date() or not (0 <= age_after_close <= ttl):
+        deadline = ttl
+        if scan_started_at is not None:
+            started_age = (scan_started_at - signal_at).total_seconds() - minutes * 60
+            if started_age > ttl:
+                return "stale_or_unclosed_signal"
+            deadline = ttl + scan_pass_budget_seconds(minutes)
+        if signal_at.date() != now.date() or not (0 <= age_after_close <= deadline):
             return "stale_or_unclosed_signal"
+        if exchange in {"NFO", "BFO", "NSE", "BSE"} and _intraday_entry_cut(
+                getattr(row, "horizon_mode", "swing"), now):
+            return "intraday_entry_cutoff"
         # Signal timestamps are bar opens, never after the continuous session.
         if exchange in {"NFO", "BFO", "NSE", "BSE"}:
             from datetime import time
@@ -935,7 +962,12 @@ def _make_place_cb(client, uid: str):
 
     When directional_mode is ON and vehicle is 'futures', dispatches to the
     futures order path instead.  All existing behavior is preserved when
-    directional_mode is OFF (default)."""
+    directional_mode is OFF (default).
+
+    A callback belongs to one scan pass (built per pass); its creation time is the
+    pass start that ``entry_data_block_reason`` measures signal freshness from."""
+    pass_started_at = datetime.now(_IST)
+
     async def _cb(row, item) -> None:
         cfg = state.get_effective_config(uid)
         from app.core.mode_execution import timeframe_minutes
@@ -1052,7 +1084,8 @@ def _make_place_cb(client, uid: str):
 
         # Rechecked immediately before submission: scans cross session boundaries.
         blk = int(getattr(cfg, "block_entry_minutes_before_close", 0) or 0)
-        session_reason = entry_data_block_reason(row, exchange=row.exchange, buffer_minutes=blk)
+        session_reason = entry_data_block_reason(row, exchange=row.exchange, buffer_minutes=blk,
+                                                 scan_started_at=pass_started_at)
         if session_reason:
             state.log(uid, "order_blocked", f"{row.underlying}: {session_reason}")
             return
@@ -1305,12 +1338,21 @@ def _make_place_cb(client, uid: str):
             return
         lots = qty // trade_lot if trade_lot > 0 else lots
 
-        # ── option-leg liquidity gate (opt-in): skip thin / wide-spread strikes ─
-        if (not use_futures) and (cfg.max_spread_pct is not None or cfg.min_oi is not None):
+        # ── option-leg liquidity gate: skip thin / wide-spread strikes ──────────
+        # ON by default (max_spread_pct / min_oi; 0 = off). The same floors filter the
+        # derivatives board, so the board and auto-entry agree on what is tradable.
+        from app.engines.sterling_kite_engine.schemas import liquidity_thresholds
+        liq_spread, liq_oi = liquidity_thresholds(cfg.max_spread_pct, cfg.min_oi)
+        quote_fn = getattr(client, "get_quote", None)
+        if (not use_futures) and (liq_spread is not None or liq_oi is not None) and not (
+                quote_fn is None and client_mode is True):
+            # (A no-money client with no quote API at all — the simulated exchange,
+            # which has no order book — cannot evidence depth; every real broker
+            # session can, and must.)
             try:
                 qkey = f"{trade_exchange}:{trade_symbol}"
-                q = await client.get_quote([qkey])
-                ok, why = _passes_liquidity((q or {}).get(qkey), cfg.max_spread_pct, cfg.min_oi)
+                q = await quote_fn([qkey])
+                ok, why = _passes_liquidity((q or {}).get(qkey), liq_spread, liq_oi)
             except Exception as _exc:  # noqa: BLE001
                 log.debug("suppressed: %s", _exc)
                 ok, why = False, "liquidity_quote_unavailable"
@@ -1427,7 +1469,8 @@ def _make_place_cb(client, uid: str):
             if abs(risk_price - stop_px) * qty > available * cfg.risk_pct / 100:
                 state.log(uid, "order_blocked", f"{trade_symbol}: live fill envelope exceeds risk budget")
                 return
-        session_reason = entry_data_block_reason(row, exchange=trade_exchange, buffer_minutes=blk)
+        session_reason = entry_data_block_reason(row, exchange=trade_exchange, buffer_minutes=blk,
+                                                 scan_started_at=pass_started_at)
         if session_reason:
             state.log(uid, "order_blocked", f"{trade_symbol}: {session_reason}")
             return
@@ -1516,7 +1559,9 @@ def _make_place_cb(client, uid: str):
                 # domain at all.
                 is_stock = str(row.underlying).upper() not in {"NIFTY", "BANKNIFTY", "FINNIFTY", "SENSEX", "BANKEX", "MIDCPNIFTY"}
                 if is_stock and entry_px > 0:
-                    limit_px = round(entry_px * 1.003, 2)
+                    # Same 30bp envelope as the live limit (execution_evidence), on
+                    # the 0.05 tick: an off-tick limit is rejected by the exchange.
+                    limit_px = floor_to_tick(entry_px * 1.003)
                     order_type = "limit_order"
                 else:
                     limit_px = None
@@ -1666,6 +1711,72 @@ def _without_expiring_legs(row, cfg):
     return row if len(keep) == len(row.legs) else row.model_copy(update={"legs": keep})
 
 
+def annotate_algo_picks(rows, cfg) -> list:
+    """Copies of ``rows`` with each leg's ``algo_pick`` set, mirroring ``_make_place_cb``.
+
+    The board lists candidate contracts; automatic entry buys at most one per
+    underlying signal (or each firing contract on the premium-chart scan), and a
+    directional vehicle may buy something not on the board at all. Without this the
+    entry, stop and trail a trader reads can belong to a contract the algo would
+    never send (go-live QA 1 Nov 2026, H2). This only DESCRIBES the selection: it
+    calls the same helpers ``_cb`` uses (``_without_expiring_legs`` +
+    ``option_order_args``) and changes nothing about it.
+
+    View-only rows (another mode's preview) and replay rows are left unannotated.
+    Never mutates the scanner's rows.
+    """
+    use_futures = bool(cfg.directional_mode and cfg.vehicle == "futures"
+                       and "futures" in cfg.enabled_vehicles)
+    use_deep_itm = bool(cfg.directional_mode and cfg.vehicle == "deep_itm_options"
+                        and "deep_itm_options" in cfg.enabled_vehicles)
+    window = int(getattr(cfg, "expiry_square_off_days", 1) or 0)
+    out = []
+    for row in rows:
+        if (getattr(row, "view_only", False) or getattr(row, "is_replay", False)
+                or not getattr(row, "legs", None)):
+            out.append(row)
+            continue
+        row = row.model_copy(deep=True)
+        note = None
+        if use_futures or use_deep_itm:
+            for leg in row.legs:
+                leg.algo_pick = False
+            if use_futures:
+                note = "Automatic entry trades the index future for this signal, not these options."
+            else:
+                target = (f"the strike nearest delta {float(cfg.target_delta):.2f}" if cfg.target_delta
+                          else f"the {cfg.itm_depth or 'ITM10'} strike")
+                note = (f"Automatic entry buys a deep-ITM contract ({target}), "
+                        f"not these strikes.")
+        elif row.source == "derivatives":
+            # Each contract is its own premium-chart signal: auto-entry may buy any of
+            # them, except one the expiry square-off would sell straight back.
+            today = datetime.now(_IST).date()
+            skipped = 0
+            for leg in row.legs:
+                inside = _inside_square_off_window(str(leg.expiry or ""), today, window)
+                leg.algo_pick = not inside
+                skipped += int(inside)
+            if skipped:
+                note = (f"Contracts inside the T-{window} expiry square-off window are "
+                        f"not bought automatically.")
+        else:
+            tradable = _without_expiring_legs(row, cfg)
+            args = option_order_args(tradable) if tradable.legs else None
+            pick = args["option_symbol"] if args else None
+            for leg in row.legs:
+                leg.algo_pick = bool(pick) and leg.option_symbol == pick
+            if pick is None:
+                note = (f"Every contract is inside the T-{window} expiry square-off window; "
+                        f"automatic entry skips this signal.")
+            elif len(row.legs) > 1:
+                note = (f"Automatic entry buys {pick} (the listed strike nearest spot). "
+                        f"The other strikes are shown for a manual choice only.")
+        row.algo_pick_note = note
+        out.append(row)
+    return out
+
+
 def _inside_square_off_window(expiry: str, today, within_days: int) -> bool:
     """A contract that is still listed but within ``within_days`` of expiring.
 
@@ -1735,6 +1846,41 @@ def _persist_reconciliation_or_halt(uid: str, *, detail: str, symbol: str = "") 
 #: A live market order fills in seconds. Past this, a position still PENDING means the
 #: postback was lost, not that the order is slow.
 _PENDING_GRACE_MS = 90_000
+
+#: A live LIMIT entry still resting this long after it was placed is cancelled. The
+#: entry limit is LTP + 0.3% floored to the tick, which on a cheap option equals LTP,
+#: so it can rest all day; a fill hours later is not the signal that was taken.
+_ENTRY_UNFILLED_CANCEL_MS = 5 * 60_000
+_ORDER_RESTING = {"OPEN", "TRIGGER PENDING", "OPEN PENDING", "MODIFY PENDING",
+                  "MODIFY VALIDATION PENDING", "VALIDATION PENDING", "PUT ORDER REQ RECEIVED"}
+
+
+async def _cancel_unfilled_entry(client, uid: str, p, order_id: str) -> Optional[dict]:
+    """Cancel a resting entry and return its broker-final state, or None if unresolved.
+
+    Cancellation ACK alone is not the outcome: the order may fill (fully or partly)
+    before the cancel lands, so the final cumulative fill is read back from history
+    and fed through ``on_order_update`` by the caller, exactly as the exit path does.
+    """
+    from app.services.snapback_family_mode import INTENT_CANCEL, canonical_broker_capability
+
+    try:
+        with canonical_broker_capability(
+            f"cancel-unfilled-entry:{p.account_id}:{p.symbol}:{order_id}", intent=INTENT_CANCEL,
+        ):
+            await client.cancel_order(order_id)
+    except Exception as exc:  # noqa: BLE001 - it may have filled first; history decides
+        log.info("unfilled entry cancel for %s/%s not acknowledged: %s", uid, p.symbol, exc)
+    try:
+        hist = await client.get_order_history(order_id)
+    except Exception:  # noqa: BLE001
+        return None
+    last = (hist or [])[-1] if hist else None
+    if (not isinstance(last, dict)
+            or str(last.get("order_id") or order_id) != str(order_id)
+            or str(last.get("status") or "").upper() not in {"COMPLETE", "CANCELLED", "REJECTED"}):
+        return None
+    return {**last, "tradingsymbol": last.get("tradingsymbol") or p.symbol, "order_id": order_id}
 
 
 async def _reconcile_pending_positions(client, uid: str) -> None:
@@ -1827,6 +1973,21 @@ async def _reconcile_pending_positions(client, uid: str) -> None:
             # read the final fill and re-arm the stop.
             if await monitor.resolve_resting_exit(client, uid, p, order=last):
                 continue
+        elif (_live_like(client)
+              and str(last.get("status") or "").upper() in _ORDER_RESTING
+              and now_ms - int(p.opened_ms or 0) >= _ENTRY_UNFILLED_CANCEL_MS):
+            age_s = (now_ms - int(p.opened_ms or 0)) // 1000
+            final = await _cancel_unfilled_entry(client, uid, p, order_id)
+            if final is None:
+                state.log(uid, "order_failed",
+                          f"⚠ {p.symbol}: entry #{order_id} rested unfilled {age_s}s; cancel sent "
+                          "but the final state is not confirmed yet — will re-check")
+                continue
+            state.log(uid, "info",
+                      f"{p.symbol}: entry #{order_id} rested unfilled {age_s}s and was cancelled "
+                      f"({str(final.get('status')).lower()}, filled {final.get('filled_quantity') or 0})")
+            await monitor.on_order_update(uid, final, client=client)
+            continue
         state.log(uid, "info",
                   f"{p.symbol}: fill postback never arrived — reconciling from the order "
                   f"book ({str(last.get('status')).lower()})")
@@ -2156,10 +2317,12 @@ def _new_trail_for_open(p, rows) -> Optional[float]:
         elif getattr(p, "vehicle", "") == "futures":
             p_dir = "long" if str(getattr(p, "direction", "")).lower() in ("buy", "long") else "short"
         else:
-            sym_upper = str(getattr(p, "symbol", "")).upper()
-            if "PE" in sym_upper:
+            # The option type is the symbol's SUFFIX (NIFTY26NOV23000PE). A substring
+            # test read PERSISTENT26NOV5000CE as a put and froze its trail backwards.
+            sym_upper = str(getattr(p, "symbol", "")).strip().upper()
+            if sym_upper.endswith("PE"):
                 p_dir = "short"
-            elif "CE" in sym_upper:
+            elif sym_upper.endswith("CE"):
                 p_dir = "long"
             elif getattr(p, "entry_delta", None) is not None:
                 p_dir = "long" if float(p.entry_delta) > 0 else "short"
@@ -2696,7 +2859,8 @@ async def _preview_next_mode(client, uid: str, cfg_model, *, spot_universe, nfo,
             expiry_types_stocks=cfg_model.scan_expiries_stocks,
             expiry_types_derivatives=cfg_model.deriv_expiries,
             place_cb=None, deriv_universe=deriv_universe, confluence_universe=confluence_universe,
-            log_cb=None, close_feed=None)
+            log_cb=None, close_feed=None,
+            max_spread_pct=cfg_model.max_spread_pct, min_oi=cfg_model.min_oi)
         state.log(uid, "info", f"View-only {mode} scan refreshed ({len(scanner.snapshot(preview_key(uid, mode)).rows)} rows)")
     except Exception as exc:  # noqa: BLE001 - a preview must never break the live cycle
         log.warning("SuperTrend view-only %s scan failed for %s: %s", mode, uid, exc)
@@ -2791,7 +2955,8 @@ async def scan_user(client, uid: str, *, interval_s: float = SCAN_INTERVAL_S) ->
             deriv_universe=deriv_universe, confluence_universe=confluence_universe,
             log_cb=lambda msg: state.log(uid, "info", msg),
             close_feed=((lambda name, close, ts=None: state.feed_correlation(uid, name, close, bar_ts_ms=ts))
-                        if cfg_model.wire_risk_infra else None))
+                        if cfg_model.wire_risk_infra else None),
+            max_spread_pct=cfg_model.max_spread_pct, min_oi=cfg_model.min_oi)
         snap = scanner.snapshot(uid)
         # Release scope is intentionally limited to SuperTrend, Gamma-Unwind,
         # and Snapback. Navigator confirmation/origination is not part of this
@@ -3279,6 +3444,88 @@ def _lot_ceiling_diagnostic(rows, mode, max_lots, hard_halt, now_ms):
     return data, warning
 
 
+def effective_entry_limits(uid: str, cfg, capital: float, *, is_live: bool) -> dict:
+    """The limits that actually bind a SuperTrend entry, and where each comes from.
+
+    Several independent limits exist (strategy ``max_lots`` / ``risk_pct`` /
+    ``max_daily_loss_pct``, the shared risk settings, the account daily-loss hard
+    halt, and, live only, the day-one envelope in ``core/live_minimum``), and every
+    one of them blocks on its own, so the effective limit is the tightest. This only
+    REPORTS them; it decides nothing. Rupee figures that need capital are ``None``
+    when capital is unreadable rather than a placeholder.
+    """
+    from app.services.shared_risk import selected, sizing_inputs
+
+    def _pick(cands: list) -> dict:
+        known = [c for c in cands if c.get("value") is not None]
+        if not known:
+            return {"value": None, "binding": [], "candidates": cands}
+        low = min(c["value"] for c in known)
+        return {"value": low, "binding": [c["source"] for c in known if c["value"] == low],
+                "candidates": cands}
+
+    envelope = None
+    if is_live:
+        from app.core.live_minimum import configured_envelope
+        envelope = configured_envelope()
+
+    # Lots per entry.
+    lots = [{"source": "strategy max_lots", "value": int(cfg.max_lots)}]
+    if envelope is not None and envelope.max_lots is not None:
+        lots.append({"source": "live day-one envelope ("
+                     + str(envelope.sources.get("max_lots", "default: one lot per entry")) + ")",
+                     "value": int(envelope.max_lots)})
+
+    # Risk per trade (rupees at the current capital).
+    shared = selected(uid, "supertrend")
+    risk = None
+    if getattr(cfg, "risk_sizing", True) and capital > 0:
+        risk_capital, risk_pct = sizing_inputs(uid, capital, float(cfg.risk_pct))
+        src = ("shared risk per-trade limit" if shared and shared.per_trade_risk_inr is not None
+               else f"strategy risk_pct {float(cfg.risk_pct):g}%")
+        risk = {"value": round(risk_capital * risk_pct / 100, 2), "source": src,
+                "pct": round(risk_pct, 4), "capital_inr": round(risk_capital, 2)}
+
+    # Daily loss (rupees). Each is a separate breaker; the smallest trips first.
+    daily = []
+    pct = getattr(cfg, "max_daily_loss_pct", None)
+    if pct is not None and shared and shared.max_daily_loss_inr is not None:
+        daily.append({"source": "shared risk max daily loss", "basis": "realized+unrealized",
+                      "value": float(shared.max_daily_loss_inr)})
+    elif pct is not None:
+        daily.append({"source": f"strategy max_daily_loss_pct {float(pct):g}%"
+                                + ("" if capital > 0 else " (capital unreadable)"),
+                      "basis": "realized+unrealized",
+                      "value": round(capital * float(pct) / 100, 2) if capital > 0 else None})
+    acct = live_safety.daily_loss_config(uid)
+    halt = abs(float(acct.hard_halt_inr))
+    if acct.enabled:
+        daily.append({"source": "account daily-loss hard halt", "basis": "realized+unrealized",
+                      "value": halt})
+    if envelope is not None:
+        budget = envelope.daily_loss_budget
+        if budget is None and halt:
+            budget = halt
+        if budget is not None:
+            daily.append({"source": "live day-one envelope ("
+                          + str(envelope.sources.get(
+                              "daily_loss_budget", "derived: the account's daily-loss hard halt"))
+                          + ")",
+                          "basis": "realized", "value": float(budget)})
+
+    out = {"lots": _pick(lots), "daily_loss_inr": _pick(daily), "risk_per_trade_inr": risk}
+    lot_v, loss_v = out["lots"], out["daily_loss_inr"]
+    parts = [f"{lot_v['value']} lot(s) per entry ({' = '.join(lot_v['binding'])})"]
+    if risk:
+        parts.append(f"risk \u20b9{risk['value']:,.0f} per trade ({risk['source']})")
+    if loss_v["value"] is not None:
+        parts.append(f"daily loss -\u20b9{loss_v['value']:,.0f} ({' = '.join(loss_v['binding'])})")
+    else:
+        parts.append("daily loss: rupee limit shown once Zerodha funds are readable")
+    out["summary"] = "Binding now: " + "; ".join(parts) + "."
+    return out
+
+
 async def check_live_readiness(client, uid: str) -> dict:
     """Comprehensive pre-flight health and safety diagnostic for live production trading.
 
@@ -3356,7 +3603,7 @@ async def check_live_readiness(client, uid: str) -> dict:
             cap = await available_fo_capital(client)
         except Exception:
             cap = 0.0
-    min_capital = 25000.0  # ₹25,000 threshold for 1-lot index options
+    min_capital = MIN_LIVE_CAPITAL_INR
     if cap <= 0:
         if is_live:
             blockers.append(f"Available F&O capital is ₹{cap:.2f}. Minimum ₹{min_capital:,.0f} required for live trading.")
@@ -3443,7 +3690,7 @@ async def check_live_readiness(client, uid: str) -> dict:
         }
 
     # 5. Emergency Kill Switch
-    ks = live_safety.kill_switch_state()
+    ks = live_safety.effective_kill_switch_state()
     if ks.get("enabled"):
         reason = ks.get("reason") or "manual halt"
         blockers.append(f"Global Kill Switch is ACTIVE: {reason}")
@@ -3484,8 +3731,14 @@ async def check_live_readiness(client, uid: str) -> dict:
             }
     else:
         from app.services.shared_risk import daily_loss_limit
-        loss_limit_inr = daily_loss_limit(uid, cap, loss_pct) if cap > 0 else 1500.0
-        if cap > 0 and day_pnl < 0 and (-day_pnl) >= loss_limit_inr:
+        # No placeholder rupee figure: with unreadable capital the limit is unknown
+        # (a shared-risk rupee limit is still known).
+        from app.services.shared_risk import selected as _shared_selected
+        _shared = _shared_selected(uid, "supertrend")
+        loss_limit_inr = (daily_loss_limit(uid, cap, loss_pct)
+                          if cap > 0 or (_shared and _shared.max_daily_loss_inr is not None)
+                          else None)
+        if loss_limit_inr is not None and day_pnl < 0 and (-day_pnl) >= loss_limit_inr:
             blockers.append(f"Daily loss limit breached: ₹{-day_pnl:,.2f} >= ₹{loss_limit_inr:,.2f} ({loss_pct}%).")
             checks["circuit_breaker"] = {
                 "name": "Daily Loss Circuit Breaker",
@@ -3495,7 +3748,7 @@ async def check_live_readiness(client, uid: str) -> dict:
             }
         else:
             # With no readable capital the rupee figure is a placeholder, not 3% of anything.
-            cap_text = (f"-₹{loss_limit_inr:,.0f}" if cap > 0
+            cap_text = (f"-₹{loss_limit_inr:,.0f}" if loss_limit_inr is not None
                         else "rupee amount shown once Zerodha funds are readable")
             checks["circuit_breaker"] = {
                 "name": "Daily Loss Circuit Breaker",
@@ -3553,6 +3806,17 @@ async def check_live_readiness(client, uid: str) -> dict:
         checks["account_daily_loss"] = {
             "name": "Account Daily-Loss Limit", "status": "warning",
             "detail": f"Could not be read: {exc}"}
+
+    # 6c. The single effective limit. Every limit above blocks on its own; the trader
+    # needs the one that binds first and what sets it, not four disagreeing numbers.
+    try:
+        eff = effective_entry_limits(uid, cfg, cap, is_live=is_live)
+        checks["effective_limits"] = {
+            "name": "Effective Limits", "status": "ok", "detail": eff["summary"], "data": eff}
+    except Exception as exc:  # noqa: BLE001 - reporting only; never blocks
+        checks["effective_limits"] = {
+            "name": "Effective Limits", "status": "warning",
+            "detail": f"Could not be computed: {exc}"}
 
     # 7. Stop Mode
     if cfg.stop_mode not in ("broker", "both"):
@@ -3881,7 +4145,7 @@ async def emergency_halt(client, uid: str, reason: str = "Operator Emergency Hal
             f"{unresolved} failed/unknown."
             + (f" {square_off_res['other_strategies']}." if square_off_res.get("other_strategies") else "")
         ),
-        "kill_switch": live_safety.kill_switch_state(),
+        "kill_switch": live_safety.effective_kill_switch_state(),
         "square_off": square_off_res,
         "degraded": degraded,
     }

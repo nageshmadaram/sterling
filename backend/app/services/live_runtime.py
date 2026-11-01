@@ -1004,6 +1004,15 @@ def _exposure_summary() -> dict[str, Any]:
     return summary
 
 
+def _operator_kill_switch() -> dict[str, Any]:
+    from app.services import live_safety
+
+    try:
+        return live_safety.effective_kill_switch_state()
+    except Exception as exc:  # noqa: BLE001 - unreadable is reported as engaged
+        return {"enabled": True, "reason": f"kill switch unreadable: {type(exc).__name__}", "halts": []}
+
+
 def _admission_summary(live: list[Any]) -> dict[str, Any]:
     """What the single admission authority says right now, per live account."""
     from app.services.safety_supervisor import SafetySupervisor
@@ -1115,6 +1124,9 @@ def live_status() -> dict[str, Any]:
         "booted_at": _iso(_STATE.booted_ms),
         "boot_id": _STATE.boot_id,
         "live_execution": execution,
+        # The operator kill switch, including a durable control-plane HALT that
+        # outlives restarts. live_execution.kill_switch is only the env variable.
+        "operator_kill_switch": _operator_kill_switch(),
         "safe_mode": safe_mode,
         "safe_mode_boot": _STATE.safe_mode_boot.as_dict() if _STATE.safe_mode_boot else None,
         "recovery": {

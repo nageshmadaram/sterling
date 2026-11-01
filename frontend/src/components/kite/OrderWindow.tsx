@@ -58,7 +58,6 @@ interface Props {
 }
 
 type Tab = 'quick' | 'regular';
-const TTL_OPTIONS = [1, 2, 3, 5, 10, 15, 30, 45, 60];
 
 const inr = (n: number) => '₹' + (Number.isFinite(n) ? n : 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const num = (v: any) => Number(v ?? 0);
@@ -111,7 +110,6 @@ export function OrderWindow({ options, onClose }: Props) {
   const [price, setPrice] = useState<number>(instr.lastPrice);
   const [trigger, setTrigger] = useState<number>(0);
   const [validity, setValidity] = useState<Validity>('DAY');
-  const [ttlMins, setTtlMins] = useState<number>(1);
   const [disclosedQty, setDisclosedQty] = useState<number>(0);
   const [marketProtection, setMarketProtection] = useState(true);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -133,8 +131,11 @@ export function OrderWindow({ options, onClose }: Props) {
   const [charges, setCharges] = useState<Record<string, any> | null>(null);
   const { data: funds, refetch: refetchFunds } = useKiteMargins(true);
   const { data: activity } = useEngineActivity();
-  const variety = resolveVariety(activity?.market_open);
+  // Paper orders go to the virtual exchange, which simulates only the regular variety during
+  // the session (no AMO), so only a live account is ever offered an After Market Order.
+  const variety = isLive ? resolveVariety(activity?.market_open) : 'regular';
   const amoConfirmNeeded = variety === 'amo';
+  const paperMarketClosed = !isLive && activity?.market_open === false;
   const [amoConfirmed, setAmoConfirmed] = useState(false);
 
   const fullSym = `${instr.exchange}:${instr.symbol}`;
@@ -188,9 +189,9 @@ export function OrderWindow({ options, onClose }: Props) {
 
   const args = useMemo(() => ({
     tradingsymbol: instr.symbol, exchange: instr.exchange, side, quantity: qty, product, orderType,
-    price, trigger, validity, validityTtl: ttlMins, variety,
+    price, trigger, validity, variety,
     disclosedQty: tab === 'regular' ? disclosedQty : 0, tag,
-  }), [instr.symbol, instr.exchange, side, qty, product, orderType, price, trigger, validity, ttlMins, disclosedQty, tab, tag, variety]);
+  }), [instr.symbol, instr.exchange, side, qty, product, orderType, price, trigger, validity, disclosedQty, tab, tag, variety]);
 
   const available = useMemo(() => {
     const seg = (funds as any)?.[marginSegment(instr.exchange)];
@@ -518,20 +519,12 @@ export function OrderWindow({ options, onClose }: Props) {
                       <span style={{ fontSize: 11, color: k.dim }}>Validity</span>
                       <Radio accent={accent} checked={validity === 'DAY'} onChange={() => setValidity('DAY')}>Day</Radio>
                       {!isLive && <Radio accent={accent} checked={validity === 'IOC'} onChange={() => setValidity('IOC')}>Immediate <span style={{ fontSize: 10, color: k.dim }}>IOC</span></Radio>}
-                      {!isLive && <Radio accent={accent} checked={validity === 'TTL'} onChange={() => setValidity('TTL')}>Minutes</Radio>}
                       {orderType === 'MARKET' && (
                         <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12.5, color: k.text, cursor: 'pointer', marginTop: 2 }}>
                           <input type="checkbox" checked={marketProtection} onChange={(e) => setMarketProtection(e.target.checked)} style={{ accentColor: accent, width: 14, height: 14 }} />Market protection
                         </label>
                       )}
                     </div>
-                    {!isLive && <div style={{ flex: 1, minWidth: 0 }}>
-                      <Field label="" disabled={validity !== 'TTL'}>
-                        <select disabled={validity !== 'TTL'} value={ttlMins} onChange={(e) => setTtlMins(Number(e.target.value))} style={{ ...fieldInput, fontSize: 15, cursor: validity === 'TTL' ? 'pointer' : 'default' }}>
-                          {TTL_OPTIONS.map((m) => <option key={m} value={m}>{m} minute{m !== 1 ? 's' : ''}</option>)}
-                        </select>
-                      </Field>
-                    </div>}
                     {!isLive && <div style={{ flex: 1, minWidth: 0 }}>
                       <Field label="Disclosed qty.">
                         <input className="ow-num" type="number" min={0} step={lot} value={disclosedQty || ''} placeholder="0" onChange={(e) => setDisclosedQty(Number(e.target.value))} style={fieldInput} />
@@ -573,6 +566,11 @@ export function OrderWindow({ options, onClose }: Props) {
             {!error && buyHint && <div style={{ padding: '6px 16px', color: k.dim, fontSize: 11.5 }}>{buyHint}</div>}
 
             {engineOwnedProtection && <p role="status" style={{ padding: '0 16px', fontSize: 12 }}>The engine owns protection from the admitted server plan; ticket percentages do not change it. {amoPolicyBlocked ? 'Strategy AMO entries are unavailable; review a fresh plan during an open session.' : ''}</p>}
+            {paperMarketClosed && (
+              <div role="status" style={{ padding: '8px 16px', background: tint(k.amber, 12), color: 'var(--k-warn-ink)', fontSize: 12 }}>
+                Market is closed. Paper orders are simulated only during the trading session (no AMO).
+              </div>
+            )}
             {amoConfirmNeeded && !amoPolicyBlocked && (
               <div style={{ padding: '8px 16px', background: tint(k.amber, 12), color: 'var(--k-warn-ink)', fontSize: 12 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>

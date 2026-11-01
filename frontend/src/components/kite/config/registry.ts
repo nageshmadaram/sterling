@@ -270,16 +270,16 @@ export const FIELDS = F({
   max_spread_pct: {
     key: 'max_spread_pct',
     label: 'Max spread %',
-    help: 'Skip ALGO trades when the spread is wider than this. Blank = off.',
-    owner: 'execution', applies: 'auto', stage: 'entry', rescan: false, home: 'autoRules',
-    evidence: 'service._make_place_cb makes one quote call at automatic entry.',
+    help: 'Hide contracts and skip ALGO trades when the spread is wider than this. Default 5%. 0 = off.',
+    owner: 'execution', applies: 'both', stage: 'entry', rescan: true, home: 'autoRules',
+    evidence: 'scanner.liquid_contracts filters the derivatives board; service._make_place_cb makes one quote call at automatic entry.',
   },
   min_oi: {
     key: 'min_oi',
     label: 'Min open interest',
-    help: 'Skip ALGO trades when open interest is below this. Blank = off.',
-    owner: 'execution', applies: 'auto', stage: 'entry', rescan: false, home: 'autoRules',
-    evidence: 'service._make_place_cb makes one quote call at automatic entry.',
+    help: 'Hide contracts and skip ALGO trades when open interest is below this. Default 500. 0 = off.',
+    owner: 'execution', applies: 'both', stage: 'entry', rescan: true, home: 'autoRules',
+    evidence: 'scanner.liquid_contracts filters the derivatives board; service._make_place_cb makes one quote call at automatic entry.',
   },
   max_daily_loss_pct: {
     key: 'max_daily_loss_pct',

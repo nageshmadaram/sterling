@@ -31,3 +31,27 @@ it('exports valid JSON and redacts backend exceptions at the export boundary', (
   expect(json).not.toContain('local secret');
   expect(JSON.parse(json).sources.backend).toBe('available');
 });
+
+import {safeDiagnosticHeaders, safeDiagnosticValue} from '../diagnostics';
+it('retains safe HTTP metadata but never records bearer, cookies or arbitrary headers', () => {
+  const headers = safeDiagnosticHeaders({
+    Authorization: 'Bearer private-token',
+    Cookie: 'session=private-cookie',
+    'Content-Type': 'application/json',
+    'X-Correlation-Id': 'trace-123',
+    'X-Internal-Secret': 'private-secret',
+  });
+  expect(headers).toEqual({'content-type':'application/json', 'x-correlation-id':'trace-123'});
+  expect(JSON.stringify(headers)).not.toContain('private-');
+});
+it('recursively redacts protected payload keys while retaining HTTP diagnostics', () => {
+  const data = safeDiagnosticValue({quantity:2, nested:{
+    access_token:'private-token', password:'private-password',
+    method:'POST', status:409, payload:[{option_symbol:'NIFTY', cookie:'private-cookie'}],
+  }});
+  expect(data).toMatchObject({quantity:2, nested:{
+    access_token:'[redacted]', password:'[redacted]', method:'POST', status:409,
+    payload:[{option_symbol:'NIFTY', cookie:'[redacted]'}],
+  }});
+  expect(JSON.stringify(data)).not.toContain('private-');
+});

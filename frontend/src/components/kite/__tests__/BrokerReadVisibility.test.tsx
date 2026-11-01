@@ -12,7 +12,7 @@ vi.mock('../../../hooks/useKite',()=>({
  useKiteOrders:()=>h.orders,useKiteHoldings:()=>h.holdings,
  useKiteLtp:()=>({data:undefined}),useKiteQuote:()=>({data:undefined}),
  useKiteWatchlist:()=>({add:vi.fn()}),useKiteAuctions:()=>({data:[]}),
- useConvertKitePosition:()=>({mutate:vi.fn()}),usePlaceKiteOrder:()=>({mutate:vi.fn()}),
+ useConvertKitePosition:()=>({mutate:vi.fn()}),usePlaceKiteOrder:()=>({mutate:vi.fn()}),useKiteAccounts:()=>({data:undefined}),
  useInitiateHoldingsAuth:()=>({mutate:vi.fn()}),useCancelKiteOrder:()=>({mutate:vi.fn()}),
  useKiteMfSips:()=>({data:[]}),useCancelKiteMfSip:()=>({mutate:vi.fn()}),
 }));

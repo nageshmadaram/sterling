@@ -45,6 +45,16 @@ async def check(base_url: str) -> dict:
         })
         response.raise_for_status()
         token = response.json()["access_token"]
+        # Administrators hold no product feature by default and the stream is a
+        # Kite surface: grant this throwaway admin Kite, as an operator would.
+        headers = {"Authorization": f"Bearer {token}"}
+        response = await client.get(f"{base_url}/api/v1/auth/users", headers=headers)
+        response.raise_for_status()
+        admin_id = response.json()["current_user_id"]
+        response = await client.put(f"{base_url}/api/v1/auth/users/{admin_id}/features", headers=headers, json={
+            "expected_revision": 0, "features": {"kite": True, "tv": False, "radio": False},
+        })
+        response.raise_for_status()
 
     ws_url = base_url.replace("http://", "ws://") + "/api/v1/stream/ws"
     async with websockets.connect(ws_url, origin=base_url, proxy=None, open_timeout=5) as ws:
@@ -111,7 +121,17 @@ def main() -> None:
                     ["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", str(frontend_port), "--strictPort"],
                     cwd=root / "frontend", env=env, stdout=frontend_log, stderr=subprocess.STDOUT,
                 ))
-                result = asyncio.run(check(f"http://127.0.0.1:{frontend_port}"))
+                try:
+                    result = asyncio.run(check(f"http://127.0.0.1:{frontend_port}"))
+                except BaseException:
+                    # The temporary directory (and both logs) is deleted on exit;
+                    # show why the servers refused before it goes.
+                    backend_log.flush()
+                    frontend_log.flush()
+                    for name in ("backend.log", "frontend.log"):
+                        tail = (state / name).read_text(errors="replace").splitlines()[-40:]
+                        print(f"--- {name} (last {len(tail)} lines) ---", *tail, sep="\n", file=sys.stderr)
+                    raise
                 rendered = json.dumps(result, indent=2) + "\n"
                 if args.report:
                     args.report.write_text(rendered)

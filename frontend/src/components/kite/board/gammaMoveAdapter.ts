@@ -47,7 +47,7 @@ function unrealisedInr(pos: GammaPositionRow): number | null {
 const GATE_FLAG: Record<string, { label: string; tone: BoardOrigin['tone'] }> = {
   reference_swing_protection_unavailable: { label: 'SWING · NOT LIVE', tone: 'amber' },
   live_intraday_broker_protection_required: { label: 'STOP MODE', tone: 'amber' },
-  intraday_entry_cutoff: { label: 'AFTER 15:20', tone: 'amber' },
+  intraday_entry_cutoff: { label: 'AFTER 15:00', tone: 'amber' },
   live_execution_disabled: { label: 'LIVE OFF', tone: 'amber' },
   broker_mode_unknown: { label: 'MODE UNKNOWN', tone: 'dim' },
   signal_stale: { label: 'EXPIRED', tone: 'dim' },
@@ -60,7 +60,7 @@ function gateFlags(gate?: GammaEntryGate): BoardOrigin[] {
     return [{
       label: gate.hold.toUpperCase(), tone: 'dim',
       hint: gate.hold === 'intraday'
-        ? 'Expiry tomorrow or today: stop at base low, exit by 15:20.'
+        ? 'Expiry tomorrow or today: stop at base low, no entry from 15:00, flat by 15:15.'
         : 'Swing: stop on a daily close past the zone, exit on day 5.',
     }];
   }
@@ -163,7 +163,7 @@ function positionMarks(pos?: GammaPositionRow): BoardOrigin[] {
       label: pos.hold.toUpperCase(),
       tone: pos.hold === 'intraday' ? 'blue' : 'purple',
       hint: pos.hold === 'intraday'
-        ? 'DTE≤1: base-low premium SL and 15:20 exit.'
+        ? 'DTE≤1: base-low premium SL and 15:15 exit.'
         : 'Swing: stop on a daily close past the zone. Held at most the set days.',
     },
   ];
@@ -250,7 +250,8 @@ function watchSection(row: GammaSignalRow): BoardSection {
     summary: row.reason,
     stats: [
       { label: 'List', value: row.list_name || '—' },
-      { label: 'Contract rank', value: row.tag || 'HOI-1' },
+      { label: 'Contract rank', value: row.tag || 'HOI-1',
+        hint: 'HOI-n = the n-th highest open-interest strike of this side within the strike band around the zone edge (HOI-1 is the largest).' },
       { label: 'OI drop', value: m.oi_drop_pct == null ? '—' : num(m.oi_drop_pct) + '%' },
       { label: 'Vol ratio', value: m.vol_ratio == null ? '—' : num(m.vol_ratio) + '×' },
       { label: 'A / B / C / H',
@@ -304,7 +305,7 @@ function planSection(
       ? pos.hold + ' · ' + pos.trade_state
       : swing
         ? 'Swing: D68 daily-close stop before T1'
-        : 'Intraday: base-low premium SL, exit 15:20',
+        : 'Intraday: base-low premium SL, exit 15:15',
     stats: [
       { label: LABELS.entry, value: num(entry) },
       { label: LABELS.sl, value: num(stop),
@@ -373,12 +374,14 @@ function toSignal(
     },
     levelNotes: {
       ...(stop == null && !intraday ? { stop: {
-        text: `U ${row.watch.zone_edge.toFixed(2)}`,
-        hint: 'Swing has no premium stop before T1: a daily close of the underlying beyond its zone edge exits.',
+        // The ONLY level on this row in underlying points; say so in the cell,
+        // not with a bare "U" beside premium entries (QA M20).
+        text: `Spot ${row.instrument.option_type === 'PE' ? '>' : '<'} ${row.watch.zone_edge.toFixed(2)}`,
+        hint: `Underlying price, not a premium. Swing has no premium stop before T1: a daily close of ${row.underlying} ${row.instrument.option_type === 'PE' ? 'above' : 'below'} its zone edge ${row.watch.zone_edge.toFixed(2)} exits. Entry, trail and target on this row are option premiums.`,
       } } : {}),
       ...(!trailing ? { trail: { text: 'at T1', hint: 'At T1 (+20%) the stop moves to the entry price and trails from there.' } } : {}),
     },
-    exitProgress: pos ? pos.trade_state : intraday ? 'T2 · 15:20' : 'T2 · day 5',
+    exitProgress: pos ? pos.trade_state : intraday ? 'T2 · 15:15' : 'T2 · day 5',
     quoteAgeS: (pos ? pos.ltp_age_s : row.levels.ltp_age_s) ?? null,
     sizing: {
       lots: pos?.lots ?? planned?.lots ?? null,

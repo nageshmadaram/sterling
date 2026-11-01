@@ -83,8 +83,10 @@ describe('SterlingKiteEnginePane — confluence source + signal-table columns', 
     // The confirmed leg's own premium entry (premium_spot), initial SL (entry_sl) and
     // ratcheting TSL (premium_sl) render, plus the row-level exit-counter progress.
     expect(screen.getAllByText('120.50').length).toBeGreaterThanOrEqual(1);  // Entry premium
-    expect(screen.getByText('95.00')).toBeInTheDocument();    // SL (entry_sl)
-    expect(screen.getByText('100.00')).toBeInTheDocument();   // TSL (premium_sl)
+    // The trail (100) has ratcheted above the initial stop (95), so it is the stop
+    // IN FORCE and both Stop and Trail read 100.00 (QA M6); 95 lives in the detail.
+    expect(screen.getAllByText('100.00').length).toBe(2);     // Stop in force + TSL
+    expect(screen.queryByText('95.00')).toBeNull();
     expect(screen.getByText('0/1 red')).toBeInTheDocument(); // Exit (exit_state)
   });
 });

@@ -72,8 +72,8 @@ export const TILE_FIELDS = [
   { id: "spot", label: "Spot" },
   { id: "pain", label: "Max pain" },
   { id: "expiry", label: "Expiry" },
-  { id: "putOi", label: "Put OI" },
-  { id: "callOi", label: "Call OI" },
+  { id: "putOi", label: "Put OI (when the source reports it)" },
+  { id: "callOi", label: "Call OI (when the source reports it)" },
 ] as const;
 
 export const SECTIONS = [
@@ -256,7 +256,13 @@ export type DeskRow = {
   flowAction?: PcrAction;
   flowWhy?: string;
   tape?: FlowTapeItem[];
+  /** Raw open interest behind the ratio. The index PCR feed reports only the ratio, so these
+   *  are usually absent, and the tile then omits them instead of printing "—" next to a PCR. */
+  putOi?: number | null;
+  callOi?: number | null;
 };
+
+const fmtOi = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) => boolean }) {
   const put = row.putPct == null ? null : Math.round(row.putPct * 100);
@@ -288,7 +294,7 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
                 <div className="kp-tile-stamp">
                   <span className="kp-tile-time">{row.observationLabel ?? (row.hhmm || "—")}</span>
                   {row.band !== "empty" || row.pcr != null ? (
-                    <span className="kp-tile-band"> · {bandLine(row.band)}</span>
+                    <span className="kp-tile-band">{bandLine(row.band)}</span>
                   ) : null}
                 </div>
               ) : null}
@@ -298,15 +304,19 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
       ) : null}
       {show("split") && put != null ? (
         <div className="kp-split-wrap">
-          <div className="kp-split-lab"><span>Puts {put}%</span><span>Calls {call}%</span></div>
+          <div className="kp-split-lab" title="Share of open interest implied by the PCR (put / call), not raw OI counts"><span>Puts {put}%</span><span>Calls {call}%</span></div>
           <div className="kp-split">
             <span className="kp-split-put" style={{ width: `${put}%` }} />
             <span className="kp-split-call" style={{ width: `${call}%` }} />
           </div>
         </div>
       ) : null}
-      {show("headline") ? <h2>{row.insight.headline}</h2> : null}
-      {show("reason") ? <p className="kp-sub">{row.insight.reason}</p> : null}
+      {(show("headline") || show("reason")) ? (
+        <div className="kp-tile-narrative">
+          {show("headline") ? <h2>{row.insight.headline}</h2> : null}
+          {show("reason") ? <p className="kp-sub">{row.insight.reason}</p> : null}
+        </div>
+      ) : null}
       {show("play") ? (
         <div className="kp-read-play">
           <span className={`kp-play-tag kp-act ${ideaKind(row.insight.action)}`}>{row.insight.action}</span>
@@ -316,19 +326,19 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
       {(show("bias") || show("conviction") || show("regime")) ? (
         <div className="kp-conv">
           {show("bias") ? (
-            <div>
+            <div className="kp-conv-cell kp-conv-bias">
               <div className="lab">Bias</div>
               <div className={`val ${row.insight.bias === "Bullish" ? "text-up" : row.insight.bias === "Bearish" ? "text-down" : ""}`}>{row.insight.bias}</div>
             </div>
           ) : null}
           {show("conviction") ? (
-            <div style={{ flex: 1 }}>
+            <div className="kp-conv-cell kp-conv-confidence">
               <div className="lab">Conviction {row.insight.conviction}</div>
               <div className="kp-bar"><span style={{ width: `${row.insight.conviction}%` }} /></div>
             </div>
           ) : null}
           {show("regime") ? (
-            <div>
+            <div className="kp-conv-cell kp-conv-regime">
               <div className="lab">Regime</div>
               <div className="val">{row.insight.regime}</div>
             </div>
@@ -360,13 +370,13 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
       ) : null}
       <div className="kp-stats">
         {show("delta") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Δ 15m</div>
             <div className={`val ${(row.delta ?? 0) > 0 ? "text-up" : (row.delta ?? 0) < 0 ? "text-down" : ""}`}>{formatDelta(row.delta)}</div>
           </div>
         ) : null}
         {show("spot") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Spot</div>
             <div className="val">
               {fmtLtp(row.spot)}
@@ -379,27 +389,27 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
           </div>
         ) : null}
         {show("pain") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Max pain</div>
             <div className="val">{fmtLtp(row.maxPain)}</div>
           </div>
         ) : null}
         {show("expiry") ? (
-          <div>
+          <div className="kp-stat">
             <div className="lab">Expiry</div>
             <div className="val">{row.expiryLong}</div>
           </div>
         ) : null}
-        {show("putOi") ? (
-          <div>
+        {show("putOi") && row.putOi != null && Number.isFinite(row.putOi) ? (
+          <div className="kp-stat">
             <div className="lab">Put OI</div>
-            <div className="val">—</div>
+            <div className="val">{fmtOi(row.putOi)}</div>
           </div>
         ) : null}
-        {show("callOi") ? (
-          <div>
+        {show("callOi") && row.callOi != null && Number.isFinite(row.callOi) ? (
+          <div className="kp-stat">
             <div className="lab">Call OI</div>
-            <div className="val">—</div>
+            <div className="val">{fmtOi(row.callOi)}</div>
           </div>
         ) : null}
       </div>

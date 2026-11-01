@@ -662,6 +662,43 @@ test('Radio expanded player replaces device copy with Surprise station',async({p
 });
 
 
+
+test('TV Surprise reaches globally available channels outside the active News filter',async({page})=>{
+  const frame=await seededTv(page);
+  await frame.locator('#tv-mobile-nav [data-tm-action="home"]').click();
+  await frame.locator('#tv-mobile-home [data-tm-category="News"]').first().click();
+  await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 01');
+  // Fixture contains 84 channels alternating News/Movies. The last is Movies.
+  // Force the highest eligible random index to make cross-category selection deterministic.
+  await frame.locator('body').evaluate(()=>{Math.random=()=>0.999999;});
+  await frame.getByRole('button',{name:'Surprise channel',exact:true}).click();
+  await expect(frame.locator('#tm-now-title')).toHaveText('Channel 84');
+  expect(await frame.locator('body').evaluate(()=>(window as any).eval('catalogCategory'))).toBe('News');
+});
+
+test('Radio Surprise escapes Akashvani and respects a globally loaded directory',async({page})=>{
+  const frame=await openPlayer(page,'radio');
+  await frame.locator('#sp-mchip-air').click();
+  const expected=await frame.locator('body').evaluate(()=>(window as any).eval(`(() => {
+    const current=MASTER_POOL.find(s=>s.kind==='radio'&&s.category==='akashvani'&&s.streamUrl);
+    if(!current)throw Error('Akashvani fixture missing');
+    startPlayback(current);
+    const target=MASTER_POOL.find(s=>s.kind==='radio'&&s.category!=='akashvani'&&s.streamUrl&&window.SterlingStreamHealth?.isAvailable(s)!==false);
+    if(!target)throw Error('Global radio fixture missing');
+    Math.random=()=>{
+      const candidates=MASTER_POOL.filter(s=>s.kind==='radio'&&s.id&&s.streamUrl&&s.id!==activeStream?.id&&window.SterlingStreamHealth?.isAvailable(s)!==false);
+      return (candidates.findIndex(s=>s.id===target.id)+0.5)/candidates.length;
+    };
+    return target.title;
+  })()`));
+  await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  await frame.getByRole('button',{name:'Surprise station',exact:true}).click();
+  await expect(frame.locator('#sheet-title')).toHaveText(expected);
+  await expect(frame.locator('html')).toHaveAttribute('data-radio-category','akashvani');
+});
+
+
 test('frontend media compatibility updates old TV control markup without backend restart',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
