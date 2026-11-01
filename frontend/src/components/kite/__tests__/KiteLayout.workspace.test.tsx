@@ -14,9 +14,11 @@ import { WORKSPACE_LAYOUT_KEY } from '../workspaceLayout';
 // though useEngineActivity itself is mocked below.
 function renderTerminal() {
   const qc = new QueryClient();
-  const ui = <QueryClientProvider client={qc}><EngineTerminal /></QueryClientProvider>;
-  const result = render(ui);
-  return { ...result, rerenderTerminal: () => result.rerender(ui) };
+  // A fresh element on every render: React skips re-rendering an identical one,
+  // so reusing it would never re-read the mocked activity.
+  const ui = () => <QueryClientProvider client={qc}><EngineTerminal /></QueryClientProvider>;
+  const result = render(ui());
+  return { ...result, rerenderTerminal: () => result.rerender(ui()) };
 }
 function renderLayout(componentProps: typeof props) {
   const qc = new QueryClient();
