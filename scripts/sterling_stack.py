@@ -153,12 +153,18 @@ def tunnel_unavailable(origin, port):
 
 
 def should_rotate_failed_tunnel(hostname, failures, started_at, now):
-    """Never discard an authenticated quick-tunnel origin on a transient probe.
+    """Recover sustained transport outages while preserving transient Quick Tunnel URLs.
 
-    A named origin survives transport replacement. Quick tunnels instead rely on
-    cloudflared's own reconnect, process supervision, or explicit operator rotation.
+    Call only after the local gateway is ready *and* the public origin is
+    unavailable (tunnel_unavailable); an application-side error never qualifies.
+    Named tunnels retain their stable hostname. Quick tunnels change origin on
+    replacement, so require 12 consecutive failures and >5 minutes of outage
+    before replacing an otherwise live cloudflared process.
     """
-    return bool(hostname) and failures >= 4 and now - started_at > 90
+    elapsed = now - started_at
+    if hostname:
+        return failures >= 4 and elapsed > 90
+    return failures >= 12 and elapsed > 300
 
 
 def _gateway_listener_pids(port):
