@@ -211,6 +211,13 @@
     display: flex !important;
   }
 }
+@media (max-width: 900px) {
+  /* The short action spells BUY on phones; allow its label to fit. */
+  .sterling-watchlist .mw-actions .kite-buy-action,
+  .sterling-watchlist .sr-actions .kite-buy-action {
+    min-width: 42px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .sterling-watchlist .mw-item,
   .sterling-watchlist .sr-item {
