@@ -17,6 +17,8 @@ vi.mock('../../../lib/diagnostics', () => ({
   useFrontendDiagnostics: () => [],
   diagnosticBundle: () => '{}',
   redactDiagnostic: (value: string) => value,
+  safeDiagnosticValue: (value: unknown) => value,
+  setDiagnosticDetailCapture: vi.fn(),
 }));
 vi.mock('../../../hooks/useSavedSelection', () => ({
   useSavedSelection: (_key: string, initial: string) => React.useState(initial),
