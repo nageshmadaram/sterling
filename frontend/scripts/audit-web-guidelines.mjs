@@ -35,6 +35,10 @@ const patterns = [
   { id: 'outline-removed', re: /\boutline\s*:\s*(?:none|0)(?![\d.])/g, severity: 'review' },
   { id: 'zoom-disabled', re: /\b(?:user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?(?:\s|,|"|$))/gi, severity: 'critical' },
   { id: 'paste-blocked', re: /\bonPaste\s*=\s*\{[\s\S]{0,200}?preventDefault\s*\(/g, severity: 'critical' },
+  { id: 'nonsemantic-click', re: /<(?:div|span)\b(?=[^>]*\bonClick\s*=)[^>]*>/g, severity: 'review' },
+  { id: 'image-without-alt', re: /<img\b(?![^>]*\balt\s*=)[^>]*>/g, severity: 'review' },
+  { id: 'unqualified-autofocus', re: /\bautoFocus(?:\s|=|\/?>)/g, severity: 'review' },
+  { id: 'nonresponsive-transition', re: /\btransition\s*:\s*(?:width|height|top|left)\b/g, severity: 'review' },
 ];
 for (const file of files) {
   const content = readFileSync(file, 'utf8');

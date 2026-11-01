@@ -62,6 +62,14 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (submitting) return;
+    // Native required handles empty strings; whitespace-only usernames require
+    // trimming and a field-focused recovery path before network submission.
+    if (!username.trim()) {
+      setError('Enter your username to sign in.');
+      document.getElementById('sterling-username')?.focus();
+      return;
+    }
     setSubmitting(true);
     setError('');
     try {
