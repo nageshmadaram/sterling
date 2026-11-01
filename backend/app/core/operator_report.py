@@ -32,6 +32,9 @@ EXIT_OK = 0
 EXIT_UNSAFE = 1
 EXIT_COULD_NOT_CHECK = 2
 
+#: A trade alert queued longer than this has not reached the trader.
+TRADE_ALERT_MAX_AGE_S = 15 * 60
+
 
 @dataclass(frozen=True)
 class DoctorCheck:
@@ -582,7 +585,49 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
             )
         return True, f"{len(verified)} verified CRITICAL channel(s); channels: {listing}"
 
+    def _trade_alert_delivery():
+        """A system channel that delivers says nothing about a trader whose own
+        trade alerts (fills, stops, halts) are queued with nowhere to go."""
+        from app.services.notifications import telegram_lifecycle
+
+        stuck = []
+        for uid in telegram_lifecycle.pending_uids():
+            summary = telegram_lifecycle.pending_summary(uid)
+            if not summary.get("readable"):
+                return None, f"the trade alert queue for {uid} could not be read"
+            age = int(summary.get("oldest_age_s") or 0)
+            if summary.get("pending") and age > TRADE_ALERT_MAX_AGE_S:
+                stuck.append(f"{uid}: {summary['pending']} queued, oldest {age // 60}m")
+        if stuck:
+            return False, (
+                "trade alerts are not reaching the trader; bind a Telegram chat or web "
+                "push to the trading user (Settings → Alert channels): " + "; ".join(stuck)
+            )
+        return True, f"no trade alert has waited longer than {TRADE_ALERT_MAX_AGE_S // 60}m"
+
+    def _broker_funds():
+        """Allocation capital is a setting; this is what the broker last said."""
+        from app.services import broker_funds
+        from app.services.exchanges.kite import accounts as kite_accounts
+
+        kite_accounts.bootstrap()
+        live = [a for a in kite_accounts.live_accounts() if not getattr(a, "is_paper", True)]
+        if not live:
+            return None, "no live broker account is configured on this host"
+        results = []
+        for acct in live:
+            passed, detail = broker_funds.verdict(broker_funds.observed(acct.api_key))
+            results.append((passed, f"{acct.kite_user_id or acct.id}: {detail}"))
+        details = "; ".join(d for _p, d in results)
+        if any(p is False for p, _d in results):
+            return False, details
+        if any(p is None for p, _d in results):
+            return None, details
+        return True, details
+
     add("broker_flatness", _broker_flatness)
+    add("broker_funds", _broker_funds)
+    add("trade_alert_delivery", _trade_alert_delivery)
     add("deployment_identity", _deployment_identity)
     add("broker_session", _broker_session)
     add("market_freshness", _market_freshness)

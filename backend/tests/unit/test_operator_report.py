@@ -282,6 +282,10 @@ def test_the_doctor_covers_the_gaps_preflight_does_not(monkeypatch):
         "restore_check",
         "safe_mode_state",
         "execution_control_state",
+        # Go-live QA 1 Nov 2026: what the broker last said about funds, and
+        # whether the trading user's own trade alerts are reaching them.
+        "broker_funds",
+        "trade_alert_delivery",
         # The broker's own answer about what it holds. Sterling's stores read
         # flat while the account held 16625 of a CDSL call.
         "broker_flatness",

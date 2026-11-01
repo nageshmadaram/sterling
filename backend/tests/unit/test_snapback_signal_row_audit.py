@@ -329,8 +329,10 @@ async def test_a_tape_fetched_just_after_the_close_is_refreshed_soon(monkeypatch
 
 
 def test_served_row_preserves_strategy_reason_and_explains_execution_refusal(monkeypatch):
+    from app.core import lane_registry
     from app.services import snapback_readiness
     cfg = SnapbackConfig(enabled=True)
+    monkeypatch.setattr(lane_registry, "LIVE_EXECUTION_ENABLED", False)
     monkeypatch.setattr(snapback_readiness, "row_execution_state",
                         lambda *a, **kw: (False, ["kill_switch", "session_closed"]))
     row = {"signal_id": "s1", "state": "armed", "reason": "Completed daily fade",

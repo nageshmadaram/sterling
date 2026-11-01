@@ -22,6 +22,14 @@ const TONES: Record<Tone, { fg: string; border: string; bg: string }> = {
  * the Resume action live in Trading Config. Nothing renders when the status endpoint is
  * unavailable: an invented "LIVE" would be worse than a blank.
  */
+function haltSince(ms: number): string {
+  const days = Math.floor((Date.now() - ms) / 86_400_000);
+  const when = new Date(ms).toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata',
+  });
+  return days >= 1 ? `${when} IST (${days}d)` : `${when} IST`;
+}
+
 function LiveStateChip() {
   const live = useLiveStatus().data;
   const status = live?.available ? live.status : null;
@@ -35,6 +43,11 @@ function LiveStateChip() {
     tone = 'bad';
     text = 'SAFE MODE';
     hint = `Safe mode: new entries blocked${status.safeMode.reason ? ` (${status.safeMode.reason})` : ''}. Open Trading Config to resume.`;
+  } else if (status.halt.engaged === true) {
+    tone = 'bad';
+    text = 'HALTED';
+    const since = status.halt.sinceMs ? ` since ${haltSince(status.halt.sinceMs)}` : '';
+    hint = `Kill switch engaged${since}: ${status.halt.reason ?? 'no reason recorded'}. New entries are blocked; exits and stops keep running. An administrator lifts it in Trading Config.`;
   } else if (status.liveExecution === false) {
     tone = 'warn';
     text = 'ENTRIES OFF';

@@ -77,6 +77,33 @@ PlaceCb = Callable[[EngineSignalRow, UniverseItem], Awaitable[None]]
 
 
 # ── pure helpers (unit-tested) ──────────────────────────────────────────────
+#: NSE/BSE hourly bars start at 09:15 IST; the last one is the short 15:15-15:30 bar.
+_SESSION_OPEN_MIN = 9 * 60 + 15
+_SESSION_CLOSE_MIN = 15 * 60 + 30
+
+
+def hourly_close(candles: Sequence[Candle], tf_minutes: int) -> Optional[tuple]:
+    """``(close, hour_bar_ts_ms)`` of the latest FINALIZED 1H bar in ``candles``.
+
+    Correlation takes 1H closes only. A sub-hour lane's last bar is not one, but
+    the lane bar that ends where an hourly bar ends carries that hourly close, so
+    it is fed under the hourly bar's own start time (one feed per hour, whatever
+    the lane timeframe). ``candles`` must already be finalized.
+    """
+    if not candles or tf_minutes > 60 or 60 % tf_minutes:
+        return None                      # cannot be decomposed into hourly closes
+    if tf_minutes == 60:
+        return float(candles[-1].close), int(candles[-1].timestamp_ms)
+    for c in reversed(candles):
+        start = int(c.timestamp_ms)
+        end_min = ((start // 60_000) + 330 + tf_minutes) % 1440
+        since_open = end_min - _SESSION_OPEN_MIN
+        if since_open > 0 and (since_open % 60 == 0 or end_min == _SESSION_CLOSE_MIN):
+            span = 15 if end_min == _SESSION_CLOSE_MIN else 60
+            return float(c.close), start + (tf_minutes - span) * 60_000
+    return None
+
+
 def drop_forming(candles: List[Candle], now_ms: Optional[int] = None, *,
                  allow_forming: bool = False, exchange: str | None = None,
                  cas_eligible: bool = False, timeframe_ms: int = _TF_MS) -> List[Candle]:
@@ -1033,8 +1060,8 @@ class KiteEngineScanner:
                         _no_data(item)
                         return
                 # Feed the correlation tracker the latest FINALIZED 1H close, once per bar.
-                if close_feed and candles:
-                    close_feed(item.name, float(candles[-1].close), int(candles[-1].timestamp_ms))
+                if close_feed and (hourly := hourly_close(candles, us.timeframe_minutes)):
+                    close_feed(item.name, *hourly)
                 # Too few bars to run the engine → a silent drop unless we record it.
                 if len(candles) <= cfg.warmup + 1:
                     _no_data(item)
@@ -1132,8 +1159,8 @@ class KiteEngineScanner:
                     return
                 # Correlation series take FINALIZED 1H closes only: the quote
                 # fallback above is a live LTP, not a bar close, so it is never fed.
-                if close_feed and under:
-                    close_feed(item.name, float(under[-1].close), int(under[-1].timestamp_ms))
+                if close_feed and (hourly := hourly_close(under, us.timeframe_minutes)):
+                    close_feed(item.name, *hourly)
                 option_rows = nfo_rows if item.option_exchange == "NFO" else bfo_rows
                 chain = chain_rows_for(option_rows, item.tradingsymbol, today)
                 _expiry = expiry_types_indices if (expiry_types_indices is not None and item.is_index) else expiry_types_stocks if (expiry_types_stocks is not None and not item.is_index) else expiry_types
@@ -1284,8 +1311,8 @@ class KiteEngineScanner:
                         log.warning("kite-engine confluence candle fail %s: %s", item.name, exc)
                         _no_data(item)
                         return
-                if close_feed and candles:
-                    close_feed(item.name, float(candles[-1].close), int(candles[-1].timestamp_ms))
+                if close_feed and (hourly := hourly_close(candles, us.timeframe_minutes)):
+                    close_feed(item.name, *hourly)
                 if len(candles) <= cfg.warmup + 1:
                     _no_data(item)
                     return

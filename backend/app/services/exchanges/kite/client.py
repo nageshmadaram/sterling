@@ -798,7 +798,12 @@ class KiteClient(TradingExchangeAdapter):
 
     async def get_margins(self, segment: Optional[str] = None) -> dict:
         path = f"/user/margins/{segment}" if segment else "/user/margins"
-        return await self._auth_get(path) or {}
+        data = await self._auth_get(path) or {}
+        if not self._is_paper and self._access_token and segment in (None, "equity"):
+            from app.services import broker_funds
+
+            broker_funds.record(self._api_key, data)
+        return data
 
     async def order_margins(self, orders: list) -> list:
         return await self._auth_post_json("/margins/orders", orders) or []

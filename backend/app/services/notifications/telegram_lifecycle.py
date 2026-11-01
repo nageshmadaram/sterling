@@ -485,6 +485,16 @@ def pending_summary(uid: str, *, now_ms: int | None = None) -> dict:
         }
 
 
+def pending_uids() -> list[str]:
+    """Every user with at least one undelivered alert. Raises when unreadable."""
+    _init()
+    with _fast_conn() as conn:
+        rows = conn.execute(
+            f"SELECT DISTINCT uid FROM {_TABLE} WHERE completed = 0"
+        ).fetchall()
+    return sorted(str(r["uid"]) for r in rows)
+
+
 def delivery_state(event_id: str) -> dict:
     """Read-only probe used by the notification router's Telegram channel."""
     _init()

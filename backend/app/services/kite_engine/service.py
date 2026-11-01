@@ -3388,7 +3388,7 @@ async def check_live_readiness(client, uid: str) -> dict:
         }
 
     # 5. Emergency Kill Switch
-    ks = live_safety.kill_switch_state()
+    ks = live_safety.effective_halt_state(uid)
     if ks.get("enabled"):
         reason = ks.get("reason") or "manual halt"
         blockers.append(f"Global Kill Switch is ACTIVE: {reason}")

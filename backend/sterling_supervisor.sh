@@ -18,7 +18,12 @@ STOP_GRACE="${STERLING_STOP_GRACE:-60}"
 LOG_MAX_BYTES="${STERLING_LOG_MAX_BYTES:-104857600}"   # 100 MB
 LOG_KEEP="${STERLING_LOG_KEEP:-14}"
 
+# Logs can hold broker and bot identifiers (a Telegram token once reached a
+# rotated log), so they are owner-only, including files that predate this line.
+umask 077
 mkdir -p logs
+chmod 700 logs
+chmod 600 logs/*.log logs/*.gz 2>/dev/null || true
 LOG=logs/supervisor.log
 
 log() { echo "$(date -Is) [supervisor] $*" | tee -a "$LOG"; }

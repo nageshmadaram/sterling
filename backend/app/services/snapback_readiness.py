@@ -348,7 +348,30 @@ REASON_TEXT: Dict[str, str] = {
 }
 
 
+def _kill_switch_text() -> str:
+    """Name the switch that is actually engaged.
+
+    ``kill_switch`` arrives both from the env master switch and from a durable
+    control-plane HALT. Blaming the env var while it reads true sends the
+    operator to the wrong place, so say which one it is, who set it and when.
+    """
+    from app.core import lane_registry
+    from app.services import live_safety
+
+    if not lane_registry.LIVE_EXECUTION_ENABLED:
+        return REASON_TEXT["kill_switch"]
+    halt = live_safety.effective_halt_state()
+    if halt.get("enabled") and halt.get("reason"):
+        return f"New entries are halted by the kill switch: {halt['reason']}."
+    return "New entries are halted by the kill switch (see Operations for who engaged it)."
+
+
 def reason_text(code: str) -> str:
+    if str(code) == "kill_switch":
+        try:
+            return _kill_switch_text()
+        except Exception:  # noqa: BLE001 - fall back to the static text
+            pass
     text = REASON_TEXT.get(str(code))
     if text:
         return text

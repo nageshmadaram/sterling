@@ -9,6 +9,36 @@ log=logging.getLogger(__name__)
 _KILL_SWITCH={"enabled":False,"reason":"","set_ts_ms":0}; _IDEMPOTENCY_CACHE={}; _IDEMPOTENCY_TTL_MS=60000; _RETRY_QUEUE={}
 
 def kill_switch_state(): return dict(_KILL_SWITCH)
+
+def effective_halt_state(uid: Optional[str] = None) -> Dict[str, Any]:
+    """What blocks new entries for ``uid``, for every screen that reports it.
+
+    ``kill_switch_state`` is this process's memory and starts disarmed after a
+    restart, while the durable control plane (what ``assert_safe_to_trade``
+    actually refuses on) may still be HALTED. Screens read this instead, so they
+    never say Disarmed while orders are refused. Fails closed when unreadable.
+    """
+    out = dict(_KILL_SWITCH)
+    out.update(source="process" if out.get("enabled") else "", halts=[])
+    from app.services import db
+    try:
+        rows = db.halted_execution_controls()
+    except Exception as exc:  # noqa: BLE001
+        out.update(enabled=True, source="control_plane_unreadable",
+                   reason=f"Control plane unreadable, treat as halted: {type(exc).__name__}")
+        return out
+    mine = [r for r in rows
+            if (r.get("uid"), r.get("account_id")) == ("default", "default")
+            or (uid and r.get("uid") == uid)]
+    if mine:
+        out.update(
+            enabled=True,
+            source="control_plane",
+            reason="; ".join(db.describe_halt(r) for r in mine),
+            set_ts_ms=int(mine[0].get("updated_ms") or 0),
+            halts=mine,
+        )
+    return out
 def set_kill_switch(enabled: bool, reason: str = "", uid: str = "default", reason_code: str = "kill_switch"):
     _KILL_SWITCH.update({"enabled": bool(enabled), "reason": reason or ("manual halt" if enabled else ""), "set_ts_ms": int(time.time() * 1000)})
     from app.services import db

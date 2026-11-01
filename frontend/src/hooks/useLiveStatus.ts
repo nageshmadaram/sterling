@@ -29,6 +29,8 @@ export interface LiveStatus {
   liveExecution: boolean | null;
   /** true only when the operator kill switch itself is engaged. */
   killSwitch: boolean | null;
+  /** The durable kill switch for this user (control plane), which survives restarts. */
+  halt: { engaged: boolean | null; reason: string | null; sinceMs: number | null };
   recoveryState: string | null;
   exposure: { observed: boolean | null; fresh: boolean | null; ageS: number | null };
 }
@@ -70,6 +72,13 @@ export function normalizeLiveStatus(raw: unknown): LiveStatus | null {
     else if (killSwitch === true) liveExecution = false;
   }
 
+  const h = obj(r.halt);
+  const halt = {
+    engaged: typeof h.enabled === 'boolean' ? h.enabled : null,
+    reason: str(h.reason),
+    sinceMs: num(h.set_ts_ms) || null,
+  };
+
   const recoveryState = str(r.recovery_state) ?? str(obj(r.recovery).overall);
   const observed = typeof ex.observed === 'boolean' ? ex.observed : null;
 
@@ -85,6 +94,7 @@ export function normalizeLiveStatus(raw: unknown): LiveStatus | null {
     },
     liveExecution,
     killSwitch,
+    halt,
     recoveryState,
     exposure: {
       observed,

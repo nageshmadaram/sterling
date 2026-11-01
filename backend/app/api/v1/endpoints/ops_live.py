@@ -101,11 +101,19 @@ class SafeModeResumeRequest(BaseModel):
 
 
 @router.get("/live-status")
-def live_status(_user: UserContext = Depends(get_current_user)) -> dict:
-    """Live execution, safe mode, recovery and exposure freshness in one place."""
-    from app.services import live_runtime
+def live_status(user: UserContext = Depends(get_current_user)) -> dict:
+    """Live execution, safe mode, recovery and exposure freshness in one place.
 
-    return live_runtime.live_status()
+    ``halt`` is the durable kill switch as it applies to this user, so the footer
+    shows HALTED whenever orders are actually refused, not only when the env
+    master switch is off.
+    """
+    from app.services import live_runtime, live_safety
+
+    payload = live_runtime.live_status()
+    halt = live_safety.effective_halt_state(user.user_id)
+    payload["halt"] = {k: halt.get(k) for k in ("enabled", "reason", "source", "set_ts_ms")}
+    return payload
 
 
 @router.get("/safe-mode")

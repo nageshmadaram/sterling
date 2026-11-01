@@ -1253,15 +1253,18 @@ def _require_admin_role(user: UserContext, what: str) -> None:
 
 
 @router.get("/trading/kill-switch")
-async def get_kill_switch(_user: UserContext = Depends(get_current_user)):
+async def get_kill_switch(user: UserContext = Depends(get_current_user)):
     """The halt every order path checks first, whatever the daily loss says.
 
     `live_safety.assert_safe_to_trade` has always consulted this and no route
     exposed it, so the only way to engage it was a Python shell. It is the one
     control an operator needs when something is going wrong and they cannot say
     exactly what, which is precisely when a shell is the wrong interface.
+
+    Reports the durable control plane too: after a restart the process flag is
+    disarmed while a persisted HALT still refuses every entry.
     """
-    return live_safety.kill_switch_state()
+    return live_safety.effective_halt_state(user.user_id)
 
 
 @router.post("/trading/kill-switch")

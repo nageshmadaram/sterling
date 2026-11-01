@@ -159,6 +159,16 @@ describe('the live-state chip', () => {
     expect(screen.getByTestId('footer-live-state')).toHaveTextContent('RECOVERY');
   });
 
+  it('reads HALTED, with reason and age, while the durable kill switch is engaged', () => {
+    setLive({ halt: { enabled: true, reason: 'kill_switch for everyone: manual halt (by operator)',
+      source: 'control_plane', set_ts_ms: Date.now() - 6 * 86_400_000 } });
+    render(<KiteFooterStatus onOpenSession={vi.fn()} />);
+    const chip = screen.getByTestId('footer-live-state');
+    expect(chip).toHaveTextContent('HALTED');
+    expect(chip.title).toMatch(/manual halt \(by operator\)/);
+    expect(chip.title).toMatch(/\(6d\)/);
+  });
+
   it('never claims LIVE when safe mode cannot be read', () => {
     setLive({ safe_mode: 'broken' });
     render(<KiteFooterStatus onOpenSession={vi.fn()} />);
