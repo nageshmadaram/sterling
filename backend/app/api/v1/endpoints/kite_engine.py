@@ -305,10 +305,33 @@ async def reset_drawdown_breaker(body: DrawdownResetRequest,
     reason = (body.reason or "").strip()
     if len(reason) < 3:
         raise HTTPException(400, "A reason is required to reset the drawdown breaker")
+    # A typed-in equity value is not evidence of the broker's current account
+    # state. Reconcile it against a fresh bound Kite read before clearing a HALT.
     try:
-        rec = state.reset_drawdown_breaker(user.user_id, float(body.equity_inr))
+        client = await _client(user)
+        observed_equity, source = await service.account_equity_inr(
+            client, user.user_id, strict=True
+        )
+    except Exception as exc:  # noqa: BLE001 - refuse reset when broker cannot be read
+        raise HTTPException(503, "Cannot verify broker equity for breaker reset") from exc
+    if observed_equity is None or not isinstance(observed_equity, (int, float)):
+        raise HTTPException(503, "Broker equity unavailable; breaker reset refused")
+    from math import isfinite
+    if not isfinite(float(observed_equity)) or float(observed_equity) <= 0:
+        raise HTTPException(409, "Broker equity is not positive; breaker reset refused")
+    if not isfinite(body.equity_inr) or body.equity_inr <= 0:
+        raise HTTPException(422, "equity_inr must be positive")
+    if abs(float(observed_equity) - body.equity_inr) > max(1.0, float(observed_equity) * 0.001):
+        raise HTTPException(
+            409,
+            "Requested equity differs from the bound Kite account; breaker reset refused",
+        )
+    try:
+        rec = state.reset_drawdown_breaker(user.user_id, float(observed_equity))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    except state.BreakerStorageError as exc:
+        raise HTTPException(503, "Drawdown breaker could not be saved; reset refused") from exc
     log.warning("Drawdown breaker reset for %s by %s at ₹%.0f: %s",
                 user.user_id, user.username, body.equity_inr, reason)
     return {"enabled": bool(state.get_config(user.user_id).wire_risk_infra), **rec}
