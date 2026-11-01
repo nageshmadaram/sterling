@@ -150,7 +150,7 @@ def test_status_passes_a_real_health_reading():
     # it permanently is how an operator learns to ignore the one line that
     # matters.
     body = STERLINGCTL.read_text()
-    assert "system_health()" in body
+    assert "system_health(ask_service=True)" in body
     assert "operator_dashboard(health)" in body
 
 

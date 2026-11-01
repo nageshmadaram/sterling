@@ -425,7 +425,7 @@ class SnapbackExitManager:
 
     async def manage(self, client: Any, pos: LivePosition) -> str:
         from app.services.kite_engine.market_hours import (
-            PHASE_CONTINUOUS_UNVERIFIED, management_session_phase,
+            PHASE_CONTINUOUS_UNVERIFIED, PHASE_SPECIAL_CONTINUOUS, management_session_phase,
         )
 
         now = self.now()
@@ -441,7 +441,8 @@ class SnapbackExitManager:
         phase = management_session_phase(now, exchange=pos.option_exchange)
         if phase == PHASE_CONTINUOUS_UNVERIFIED:
             self._alert_calendar_unverified(now, pos.uid)
-        elif phase != "continuous":
+        elif phase not in {"continuous", PHASE_SPECIAL_CONTINUOUS}:
+            # A special session (Muhurat) is a live market: held positions are managed.
             return ""
         establishing = (pos.status == ENTERING
                         and int(now.timestamp() * 1000) - int(pos.opened_ms or 0)

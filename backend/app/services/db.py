@@ -829,6 +829,9 @@ def _storage_recovered() -> None:
                      "operator releases it", int(had.get("attempts", 0)))
 
 
+_announced_paths: set = set()
+
+
 def init() -> bool:
     global _available
     conn = None
@@ -841,7 +844,13 @@ def init() -> bool:
         conn.execute("PRAGMA busy_timeout=30000")
         _create_tables(conn)
         _available = True
-        log.info("SQLite positions store: %s", _DB_PATH)
+        # init() is re-entered by many callers (CLI probes, health checks): say it
+        # once per path at INFO, then only at DEBUG (it was ~24k lines a month).
+        if _DB_PATH not in _announced_paths:
+            _announced_paths.add(_DB_PATH)
+            log.info("SQLite positions store: %s", _DB_PATH)
+        else:
+            log.debug("SQLite positions store: %s", _DB_PATH)
         _storage_recovered()
         return True
     except Exception as exc:

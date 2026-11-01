@@ -73,6 +73,11 @@ class ComponentHealth:
     name: str
     status: SystemHealth
     detail: str = ""
+    #: Reported, never composed into ``overall``. For research bookkeeping (the
+    #: prospective evidence runner) whose failure says nothing about whether
+    #: trading positions are reconciled; folding it in made every evidence gap
+    #: read as RECOVERY_REQUIRED, which taught operators to ignore that state.
+    advisory: bool = False
 
 
 @dataclass(frozen=True)
@@ -98,7 +103,8 @@ class HealthReport:
             "overall": self.overall.value,
             "may_open_new_exposure": self.may_open_new_exposure,
             "components": [
-                {"name": c.name, "status": c.status.value, "detail": c.detail}
+                {"name": c.name, "status": c.status.value, "detail": c.detail,
+                 "advisory": c.advisory}
                 for c in self.components
             ],
             "missing_components": list(self.missing),
@@ -117,7 +123,7 @@ def compose_health(components: Mapping[str, ComponentHealth]) -> HealthReport:
     missing = tuple(sorted(REQUIRED_COMPONENTS - set(components)))
     reported = tuple(components[name] for name in sorted(components))
 
-    statuses = [c.status for c in reported]
+    statuses = [c.status for c in reported if not c.advisory]
     statuses.extend(_MISSING_COMPONENT_HEALTH[name] for name in missing)
 
     synthesised = tuple(

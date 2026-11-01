@@ -424,6 +424,20 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
                 "the last tick timestamp is in the future; "
                 "clock state is not trustworthy"
             )
+        try:
+            from app.services.kite_engine.market_hours import is_management_session, session_phase
+
+            trading = is_management_session()
+            phase = session_phase()
+        except Exception:  # noqa: BLE001
+            trading, phase = True, "unknown"
+        if not trading:
+            # Kite sends a snapshot tick on every subscription, even on a Sunday.
+            # A recent tick on a closed market proves nothing about a live feed.
+            return None, (
+                f"market closed (session {phase}); the last tick ({age // 1000}s ago) "
+                "is a closed-session snapshot, not a live feed"
+            )
         if age > 60_000:
             return False, f"the last tick arrived {age // 1000}s ago"
         return True, f"last tick {age // 1000}s ago"
@@ -678,7 +692,10 @@ def render_dashboard(payload: Mapping[str, Any]) -> str:
         "",
         f"{'System':<18}{str(system['overall']).upper()}",
     ]
+    advisory = [c for c in system.get("components", []) if c.get("advisory")]
     for component in system.get("components", []):
+        if component.get("advisory"):
+            continue
         lines.append(
             f"{'  ' + component['name']:<18}{str(component['status']).upper()}"
             + (f"   {component['detail']}" if component["detail"] else "")
@@ -687,6 +704,15 @@ def render_dashboard(payload: Mapping[str, Any]) -> str:
         lines.append(
             f"{'  not reported':<18}{', '.join(system['missing_components'])}"
         )
+    if advisory:
+        # Shown, never composed into System: research bookkeeping cannot make
+        # trading read as RECOVERY_REQUIRED, and cannot hide behind "waived".
+        lines.extend(["", "RESEARCH (advisory; does not gate trading)"])
+        for component in advisory:
+            lines.append(
+                f"{'  ' + component['name']:<18}{str(component['status']).upper()}"
+                + (f"   {component['detail']}" if component["detail"] else "")
+            )
 
     current = None
     for row in payload["lanes"]:

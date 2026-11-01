@@ -17,6 +17,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
+from app.core.logging import log_throttled
+
 log = logging.getLogger(__name__)
 
 OBSERVE = "OBSERVE"
@@ -72,7 +74,8 @@ def _reconciliation_clean(uid: str = "default") -> bool:
         # evidence and a connected broker could read LIVE_ELIGIBLE before any
         # reconciliation had run.
         if snapshot is None:
-            log.info("Readiness: no reconciliation snapshot for %s yet", account_id)
+            log_throttled(log, logging.INFO, ("readiness-no-snapshot", account_id),
+                          "Readiness: no reconciliation snapshot for %s yet", account_id)
             return False
 
         # Reconciling a different account proves nothing about this one.
@@ -85,7 +88,8 @@ def _reconciliation_clean(uid: str = "default") -> bool:
 
         # A stale snapshot describes a book that may have moved since.
         if not snapshot_is_fresh(snapshot):
-            log.info("Readiness: reconciliation snapshot is stale")
+            log_throttled(log, logging.INFO, ("readiness-stale", account_id),
+                          "Readiness: reconciliation snapshot for %s is stale", account_id)
             return False
 
         return snapshot.clean is True

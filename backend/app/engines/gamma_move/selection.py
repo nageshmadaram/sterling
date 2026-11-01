@@ -4,23 +4,19 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Iterable, Literal, Sequence
 
+from app.core.exchange_calendar import EXCHANGE_VERIFIED_YEARS, holidays_in
+
 from .config import CLIENT_TOP_N_OI, GammaMoveConfig
 
 EPS = 1e-9
 Side = Literal["PE", "CE"]
 
-# Uploaded client config/nse_holidays.yaml (2026). For an unlisted year the
-# reference calendar treats weekdays as trading days and warns; Sterling keeps
-# the same counting semantics here without importing its generic exchange
-# calendar, so Gamma expiry-list parity cannot drift with another subsystem.
-_NSE_HOLIDAYS = {
-    date(2026, 1, 15), date(2026, 1, 26), date(2026, 3, 3),
-    date(2026, 3, 26), date(2026, 3, 31), date(2026, 4, 3),
-    date(2026, 4, 14), date(2026, 5, 1), date(2026, 5, 28),
-    date(2026, 6, 26), date(2026, 9, 14), date(2026, 10, 2),
-    date(2026, 10, 20), date(2026, 11, 10), date(2026, 11, 24),
-    date(2026, 12, 25),
-}
+# The uploaded client config/nse_holidays.yaml (2026) equals the exchange list
+# in app.core.exchange_calendar, so Gamma reads that one table instead of a
+# third hand-copied list. Only exchange-verified years are loaded: for an
+# unlisted year the reference calendar treats weekdays as trading days, and
+# Gamma keeps exactly those counting semantics (no 2025 aggregator dates).
+_NSE_HOLIDAYS = holidays_in(EXCHANGE_VERIFIED_YEARS)
 _SMALL_TICK_BELOW = 250.0
 _SMALL_TICK = 0.01
 _STD_TICK = 0.05

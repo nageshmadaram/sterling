@@ -3298,12 +3298,68 @@ def next_bar_close_delay_s(now: datetime, timeframe_minutes: int, *,
     return float(step.total_seconds())
 
 
+#: A scan this long after the session close sees the final bar published.
+_POST_CLOSE_SETTLE_S = 120.0
+
+
+def _persisted_board_generated_s() -> float:
+    """Oldest board time (epoch s) across connected live accounts; 0 if any has none.
+
+    Lets a restart on a closed market reuse the board the last post-close pass
+    already persisted, instead of re-scanning the universe at 01:00 on a Sunday.
+    """
+    import json as _json
+
+    from app.services import db
+    from app.services.exchanges.kite import accounts as kite_accounts
+
+    oldest = None
+    for account in kite_accounts._load_from_db():
+        if not account.connected or not account.is_active or is_sim_uid(account.user_id):
+            continue
+        raw = db.get_config(f"kite_engine_signals_{account.user_id}")
+        generated_ms = int((_json.loads(raw) or {}).get("generated_ms") or 0) if raw else 0
+        if generated_ms <= 0:
+            return 0.0
+        oldest = generated_ms / 1000 if oldest is None else min(oldest, generated_ms / 1000)
+    return float(oldest or 0.0)
+
+
+def _closed_market_scan_due(now_s: float | None = None) -> bool:
+    """On a closed market, scan only if no pass has run since the last session close.
+
+    That one pass is the post-close refresh (the last bar of the session, or a
+    host that slept through the session). Everything after it on a weekend or a
+    holiday re-reads bars that cannot change and spends Kite API budget for
+    nothing; the previous rule re-scanned every four hours all weekend and on
+    every restart. When the calendar cannot say when the market last closed, the
+    old four-hour catch-up applies.
+    """
+    now_s = time.time() if now_s is None else now_s
+    last_scan = _last_scan_wall_s
+    if not _first_scan_done:
+        try:
+            last_scan = max(last_scan, _persisted_board_generated_s())
+        except Exception as exc:  # noqa: BLE001 - unknown board -> seed it
+            log.debug("persisted board time unreadable: %s", exc)
+            last_scan = 0.0
+    try:
+        close = market_hours.last_session_close(datetime.fromtimestamp(now_s, _IST))
+    except Exception:  # noqa: BLE001
+        close = None
+    if close is None:
+        return (now_s - last_scan) >= _CATCHUP_STALE_S
+    due_after = close.timestamp() + _POST_CLOSE_SETTLE_S
+    return now_s >= due_after and last_scan < due_after
+
+
 async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
     """Background task: scan all connected accounts, aligned to bar closes.
     Each wake is the earliest next bar close (+ ``BAR_CLOSE_GRACE_S``) across the
-    active lanes, never later than ``interval_s``. Runs one initial scan regardless
-    of market hours (to seed the DB cache), then gates subsequent iterations on
-    market-open only."""
+    active lanes, never later than ``interval_s``. Scans run during a management
+    session; on a closed market only one post-close refresh runs (or a seed scan
+    when no board was persisted since the last close), see
+    :func:`_closed_market_scan_due`."""
     global _auto_running
     _auto_running = True
     deadline_task = asyncio.create_task(_mode_deadline_loop(), name='supertrend-mode-deadlines')
@@ -3311,8 +3367,7 @@ async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
     try:
         while True:
             try:
-                if (_first_scan_done and not is_management_session()
-                        and (time.time() - _last_scan_wall_s) < _CATCHUP_STALE_S):
+                if not is_management_session() and not _closed_market_scan_due():
                     await asyncio.sleep(30)  # check market hours every 30s when closed
                     continue
                 pass_started = time.monotonic()
