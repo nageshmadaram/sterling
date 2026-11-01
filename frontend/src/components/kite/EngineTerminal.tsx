@@ -1,6 +1,6 @@
 import { formatInstrumentText } from '../../lib/instrument';
 import {diagnosticBundle, redactDiagnostic, safeDiagnosticValue, setDiagnosticDetailCapture, useFrontendDiagnostics} from '../../lib/diagnostics';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import { fmtTimeIST } from '../../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
@@ -223,8 +223,14 @@ function readTerminalMode(): TerminalMode {
 
 export function EngineTerminal() {
   const { data } = useEngineActivity();
-  const queryClient = useQueryClient();
-  const isAdministrator = queryClient.getQueryData<{administrator?:boolean}>(['sterling-session-policy'])?.administrator === true;
+  // Subscribe to the verified /auth/me query without initiating another request.
+  // getQueryData() is not reactive: an initially missing policy could permanently
+  // hide administrator logs even after the signed-in session becomes available.
+  const sessionPolicy = useQuery<{administrator?: boolean}>({
+    queryKey: ['sterling-session-policy'],
+    enabled: false,
+  });
+  const isAdministrator = sessionPolicy.data?.administrator === true;
   // Server logs are opt-in (persisted) and only polled while enabled.
   const [showServerLogs, setShowServerLogs] = useState<boolean>(
     () => localStorage.getItem('kite_terminal_server_logs') === '1');
