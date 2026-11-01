@@ -190,7 +190,7 @@
 
   // ── Render ──────────────────────────────────────────────────────────────
   function render(){
-   $('[data-mx-delist-queue]').checked=saved.showDelistBesideQueue===true;
+   $('[data-mx-delist-placement]').value=getDelistPlacement();
    const chips=$('[data-mx-sleep]');chips.replaceChildren();
    for(const min of [0,15,30,45,60,90]){const b=el('button','',min?`${min} min`:'Off');b.type='button';b.setAttribute('aria-pressed',String(min===sleepMin));b.addEventListener('click',()=>setSleep(min));chips.append(b);}
    $('[data-mx-sleep-status]').textContent=sleepEnd?`Stops in ${clock(sleepEnd-Date.now())}`:'Off';
