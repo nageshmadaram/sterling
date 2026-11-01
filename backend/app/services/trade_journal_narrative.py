@@ -431,6 +431,7 @@ _SKIP_PATTERNS: List[Tuple[str, str]] = [
     (r"cross guard|already holding a position on this underlying", "duplicate_underlying"),
     (r"scale_in_blocked|already holding", "already_holding"),
     (r"stale_or_unclosed_signal", "stale_or_unclosed_signal"),
+    (r"intraday_entry_cutoff", "intraday_entry_cutoff"),
     (r"session_|entry_close_buffer|cash_signal_auction", "session_closed"),
     (r"canonical execution|canonical entry", "execution_refused"),
     (r"blocked:|safety", "safety_blocked"),
