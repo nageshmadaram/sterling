@@ -73,7 +73,8 @@ def test_halt_survives_restart(uid):
 
     _restart(uid)
     mult, st = state.drawdown_multiplier(uid, 880_000.0)
-    assert (mult, st) == (0.0, "halt")
+    # A saved HALT is latched as RESET until explicit broker-verified approval.
+    assert (mult, st) == (0.0, "reset")
     assert state.drawdown_status(uid)["peak"] == pytest.approx(1_000_000.0)
 
 
@@ -99,7 +100,7 @@ def test_state_reset_preserves_persisted_breaker(uid):
     state.drawdown_multiplier(uid, 1_000_000.0)
     state.drawdown_multiplier(uid, 880_000.0)
     state.reset(uid)
-    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "halt")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "reset")
 
 
 def test_only_admin_may_turn_risk_guards_off(uid):
@@ -296,3 +297,29 @@ def test_admin_reset_must_read_back_the_new_peak(uid, monkeypatch):
         state.reset_drawdown_breaker(uid, 880_000.0)
     assert state._breakers[uid].size_multiplier() == 0.0
     assert seen == [SafeModeTrigger.STORAGE_UNAVAILABLE]
+
+
+def test_latched_halt_cannot_self_clear_on_equity_recovery(uid):
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "halt")
+    _restart(uid)
+    assert state.drawdown_multiplier(uid, 990_000.0) == (0.0, "reset")
+    # An explicitly approved reset, not merely a newer quote, releases it.
+    state.reset_drawdown_breaker(uid, 990_000.0)
+    _restart(uid)
+    assert state.drawdown_multiplier(uid, 990_000.0) == (1.0, "clear")
+
+
+@pytest.mark.parametrize("broken", [
+    '{"peak":1000000,"equity":900000,"state":"unknown"}',
+    '{"peak":1000000,"equity":1100000,"state":"clear"}',
+    '{"peak":1000000,"state":"clear"}',
+    '{"peak":1000000,"equity":"nan","state":"clear"}',
+])
+def test_malformed_saved_breaker_metadata_is_not_silently_accepted(uid, monkeypatch, broken):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    db.set_config(f"kite_engine_drawdown_{uid}", broken)
+    assert state.drawdown_multiplier(uid, 900_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
