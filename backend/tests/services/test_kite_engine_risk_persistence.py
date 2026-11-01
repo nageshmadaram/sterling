@@ -275,3 +275,19 @@ def test_storage_fault_requests_independent_file_safe_mode(uid, monkeypatch):
     db.set_config(f"kite_engine_drawdown_{uid}", '{"peak":"corrupt"}')
     assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
     assert seen and seen[0][0] == SafeModeTrigger.STORAGE_UNAVAILABLE
+
+
+def test_admin_reset_must_read_back_the_new_peak(uid, monkeypatch):
+    state.drawdown_multiplier(uid, 1_000_000.0)
+    state.drawdown_multiplier(uid, 880_000.0)
+    original = db.get_config_strict
+
+    def read_failure_after_write(key, default=""):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("read-after-write unavailable")
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", read_failure_after_write)
+    with pytest.raises(state.BreakerStorageError, match="could not be verified"):
+        state.reset_drawdown_breaker(uid, 880_000.0)
+    assert state._breakers[uid].size_multiplier() == 0.0
