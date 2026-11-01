@@ -577,3 +577,37 @@ describe('swipe-down never minimizes a mobile TV or Radio player',()=>{
     expect(errors).toEqual([]);
   });
 });
+
+
+describe('Universal Surprise selection contract',()=>{
+  it('uses the full available universe instead of the current section, deduplicates, and handles no alternative',()=>{
+    const {w,errors}=boot('tv');
+    let active='air-1';
+    let selected:string[]=[];
+    let notice='';
+    let universe=[
+      {id:'air-1',title:'Akashvani One'},
+      {id:'air-2',title:'Akashvani Two'},
+      {id:'global-3',title:'Worldwide Station'},
+      {id:'global-3',title:'Duplicate worldwide station'}
+    ];
+    const extras=(w as any).SterlingMediaExtras.mount({
+      kind:'surprise-audit',noun:'station',storageKey:'audit-surprise',
+      storage:{get:()=>null,set:()=>{}},
+      pool:()=>[{id:'air-1',title:'Only the active category'}],
+      surprisePool:()=>universe,
+      current:()=>({id:active}),
+      play:(id:string)=>{selected.push(id);active=id;},
+      toast:(message:string)=>{notice=message;}
+    });
+    w.Math.random=()=>0.999999;
+    extras.surprise();
+    expect(selected).toEqual(['global-3']);
+    expect(notice).toBe('Surprise: Worldwide Station');
+    universe=[{id:'global-3',title:'Worldwide Station'}];
+    extras.surprise();
+    expect(selected).toEqual(['global-3']);
+    expect(notice).toBe('No other available stations');
+    expect(errors).toEqual([]);
+  });
+});
