@@ -63,7 +63,7 @@ it('embeds the exact shared Surprise implementation in both standalone exports',
  const canonical=readFileSync(resolve(root,'frontend/media/extras.js'),'utf8').trim();
  for(const path of ['sterling-iptv/sterling-iptv.html','sterling-radio/sterling-radio.html']){
   const html=readFileSync(resolve(root,path),'utf8');
-  const scripts=[...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)]
+  const scripts=[...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
    .map(match=>match[1].trim())
    .filter(script=>script.includes('window.SterlingMediaExtras=Object.freeze'));
   expect(scripts,path+' must embed exactly one shared Extras script').toHaveLength(1);
