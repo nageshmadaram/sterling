@@ -34,9 +34,10 @@ it("renders native clear text with actual Inter bold weights", () => {
   expect(globalCss).not.toContain("-moz-osx-font-smoothing: grayscale");
 });
 
-it("removes borders and shaded treatment from PCR Buy CE / explanatory readout", () => {
+it("preserves PCR Buy CE / explanatory readout shading and spacing without a border", () => {
   expect(PCR_CSS).toContain(
-    ".kp-read-play{margin-top:10px;padding:2px 0;background:transparent;border:0;border-radius:0;box-shadow:none}",
+    ".kp-read-play{margin-top:10px;padding:8px 10px;background:var(--k-surface-hover);border:0;border-radius:0;box-shadow:none}",
   );
   expect(PCR_CSS).not.toContain(".kp-read-play{margin-top:10px;padding:8px 10px;background:var(--k-surface-hover);border:1px");
+  expect(PCR_CSS).not.toContain(".kp-read-play{margin-top:10px;padding:2px 0;background:transparent");
 });
