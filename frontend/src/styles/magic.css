@@ -1,0 +1,226 @@
+/*
+ * Magic visual treatment (Light "magic" and Dark "magic-dark"). App-wide:
+ * Home, Administration, KITE, and the TV/Radio shells. Tokens live in
+ * magicTheme.ts.
+ *
+ * Presentation only. No layout, routing, workflow, broker, chart-engine,
+ * media-playback or font-download changes. Trading semantics are untouched:
+ * no buy/sell, P&L, signal-row or study colours are set here. Inside KITE the
+ * orange navigation identity stays exactly as in Light/Dark/Europe.
+ * Decorative backgrounds are static gradients (no image or network assets);
+ * motion is composited and disabled for reduced motion or Motion: off.
+ */
+
+/* 01 — Global: selection, scrollbars, focus, inputs, disabled. */
+:root[data-appearance^="magic"] {
+  scrollbar-color: var(--border-strong) transparent;
+}
+:root[data-appearance^="magic"] ::selection {
+  background: var(--accent-glow);
+  color: inherit;
+}
+:root[data-appearance^="magic"] :is(button,a,input,select,textarea,summary,[tabindex],[role="tab"],[role="menuitem"],[role="menuitemradio"]):focus-visible {
+  outline: 2px solid var(--border-focus) !important;
+  outline-offset: 2px !important;
+}
+:root[data-appearance^="magic"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),textarea,select) {
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  caret-color: var(--accent-primary);
+}
+:root[data-appearance^="magic"] :is(input,textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-appearance^="magic"] :is(input[type="checkbox"],input[type="radio"],input[type="range"],progress) {
+  accent-color: var(--accent-primary);
+}
+:root[data-appearance^="magic"] :is(button,[role="button"]):disabled {
+  opacity: .66;
+  cursor: not-allowed;
+}
+
+/* 02 — App shell outside KITE: night-sky / dawn canvas behind Home,
+   Administration and access states. Static layers; no animation. */
+:root[data-appearance^="magic"] .workspace-shell:not(.is-kite) {
+  background-color: var(--bg-base);
+  background-image:
+    radial-gradient(1px 1px at 22px 34px, var(--gold-soft), transparent 60%),
+    radial-gradient(1px 1px at 140px 96px, var(--accent-glow), transparent 60%),
+    radial-gradient(ellipse 70% 55% at 8% -10%, var(--accent-glow), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 100% 110%, var(--gold-soft), transparent 70%);
+  background-size: 180px 180px, 260px 260px, 100% 100%, 100% 100%;
+  background-attachment: fixed;
+  color: var(--text-primary);
+}
+/* Media workspaces: shell chrome only. The player document and its video or
+   artwork keep their own colours. */
+:root[data-appearance^="magic"] .workspace-shell:not(.is-kite) :is(.workspace-media,.workspace-media-layer) {
+  background-color: var(--bg-base);
+}
+:root[data-appearance^="magic"] .workspace-shell:not(.is-kite) .workspace-media-toolbar {
+  background: var(--bg-elevated);
+  border-bottom-color: var(--border-subtle);
+}
+
+/* 03 — Workspace header and wordmark. */
+:root[data-appearance^="magic"] .workspace-header {
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(90deg, transparent, var(--accent-secondary) 22%, var(--gold) 50%, var(--accent-secondary) 78%, transparent) 1;
+  -webkit-backdrop-filter: saturate(1.2) blur(10px);
+  backdrop-filter: saturate(1.2) blur(10px);
+}
+:root[data-appearance^="magic"] .workspace-header .workspace-wordmark span {
+  background: linear-gradient(95deg, var(--accent-primary), var(--gold));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+:root[data-appearance^="magic"] .workspace-header button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+/* 04 — Home launcher and workspace chooser cards. */
+:root[data-appearance^="magic"] .chooser-option {
+  background: var(--bg-card);
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--duration-normal) ease-out,
+              box-shadow var(--duration-normal) ease-out,
+              border-color var(--duration-fast) ease-out;
+}
+:root[data-appearance^="magic"] .chooser-option:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--accent-secondary);
+  box-shadow: var(--shadow-md), 0 0 0 4px var(--accent-glow);
+}
+:root[data-appearance^="magic"] .chooser-icon {
+  color: var(--accent-primary);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--gold-soft);
+}
+:root[data-appearance^="magic"] .chooser-brand {
+  color: var(--accent-primary);
+}
+
+/* 05 — Dialogs: account menu, workspace chooser, theme menu, profile. */
+:root[data-appearance^="magic"] :is(.account-menu,.workspace-dialog) {
+  background: var(--bg-floating);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-xl), 0 0 0 1px var(--gold-soft);
+}
+:root[data-appearance^="magic"] :is(.account-menu,.workspace-dialog)::backdrop {
+  background: var(--bg-overlay);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+:root[data-appearance^="magic"] :is(.cdlg-panel,.kite-login-modal,.appearance-panel,.profile-panel,[role="dialog"]) {
+  --ui-modal-shadow: var(--shadow-xl);
+}
+:root[data-appearance^="magic"] .account-theme button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-secondary);
+}
+:root[data-appearance^="magic"] .sterling-theme-menu {
+  background: var(--bg-floating);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-appearance^="magic"] :is(.sterling-theme-menu [role="menuitemradio"],.sterling-theme-menu [role="menuitem"]) {
+  color: var(--text-primary);
+}
+:root[data-appearance^="magic"] :is(.sterling-theme-menu [role="menuitemradio"],.sterling-theme-menu [role="menuitem"]):hover {
+  background: var(--accent-soft);
+}
+/* The Magic star glyph in every theme picker, so it reads as one family. */
+.sterling-magic-glyph {
+  /* --gold exists only under Magic; elsewhere warn-ink is the AA-safe gold. */
+  color: var(--gold, var(--k-warn-ink, #8a6100));
+}
+
+/* 06 — Administration: tabs and summary cards follow the Magic accent
+   through --k-brand / --st-ui-* (magicTheme.ts); add depth only. */
+:root[data-appearance^="magic"] .administration :is(section,article,.admin-summary) {
+  border-color: var(--border-subtle);
+}
+
+/* 07 — KITE: quiet layered depth like Europe; dense data stays neutral. */
+:root[data-appearance^="magic"] .workspace-shell.is-kite {
+  color: var(--text-primary);
+  --polish-canvas: var(--bg-base);
+  --polish-panel: var(--bg-card);
+  --polish-soft: var(--bg-subtle);
+  --polish-line: var(--border-subtle);
+  --polish-shadow: var(--shadow-xs);
+  --polish-dialog-shadow: var(--shadow-lg);
+  --polish-hover: var(--accent-soft);
+  --polish-radius: var(--radius-md);
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite :is(.term-root,.sterling-workspace-shell) {
+  background: var(--bg-base) !important;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite .sterling-workspace-shell .kw-pane {
+  background: var(--bg-card) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite .kw-pane > div:first-child {
+  background: var(--bg-panel) !important;
+  border-bottom-color: var(--border-subtle) !important;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite .sterling-header-row {
+  border-bottom: 1px solid transparent;
+  border-image: linear-gradient(90deg, transparent, var(--accent-secondary) 25%, var(--gold) 50%, var(--accent-secondary) 75%, transparent) 1;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite :is(.kw-dock-chip,.kw-menu-button,.kite-topnav > button,.more-tabs > button) {
+  transition: background-color var(--duration-fast) ease-out,
+              color var(--duration-fast) ease-out,
+              border-color var(--duration-fast) ease-out,
+              box-shadow var(--duration-normal) ease-out;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite .kw-menu-button:hover:not(:disabled) {
+  background: var(--accent-soft) !important;
+}
+/* KITE top navigation keeps the same orange text and underline as Kite
+   Light/Dark/Europe; never substitute the Magic violet or a filled pill. */
+:root[data-appearance^="magic"] .workspace-shell.is-kite :is(.kite-topnav > button,.more-tabs > button) {
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite .kite-topnav > button,
+:root[data-appearance^="magic"] .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  background: transparent !important;
+  border-bottom: 2px solid transparent !important;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  color: var(--k-brand) !important;
+  border-bottom: 2px solid var(--k-brand) !important;
+  font-weight: 650 !important;
+}
+:root[data-appearance^="magic"] .workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
+  background: transparent !important;
+  color: var(--k-brand) !important;
+  border-bottom-color: var(--k-brand) !important;
+}
+:root[data-appearance^="magic"] .kite-notice {
+  background: var(--bg-floating) !important;
+  border-color: var(--border-default) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+/* 08 — Motion: reduced-motion and Motion: off remove every Magic transition. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-appearance^="magic"] .workspace-shell *,
+  :root[data-appearance^="magic"] .workspace-shell *::before,
+  :root[data-appearance^="magic"] .workspace-shell *::after,
+  :root[data-appearance^="magic"] .kite-notice {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  :root[data-appearance^="magic"] .chooser-option:hover { transform: none; }
+}
+:root[data-appearance^="magic"][data-appearance-motion="off"] .chooser-option:hover { transform: none; }

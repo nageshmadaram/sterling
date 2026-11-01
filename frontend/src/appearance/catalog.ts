@@ -12,6 +12,9 @@ export type ThemePreset = { id: string; name: string; family: string; dark: bool
 const palettes: Array<[string, string, boolean, string, string, string, string, FontId, number]> = [
   // KITE-only Europe token system; gallery values are for its preview tile.
   ["Europe", "Sterling", false, "#f4f6f8", "#ffffff", "#17212f", "#245a9b", "inter", 8],
+  // App-wide Magic token system (magicTheme.ts), Light and Dark variants.
+  ["Magic", "Sterling", false, "#f6f3fc", "#ffffff", "#1f1638", "#6a3dc4", "inter", 10],
+  ["Magic Dark", "Sterling", true, "#0e0b1a", "#17132d", "#f1ecff", "#b9a0ff", "inter", 10],
   ["Cupertino", "Apple", false, "#f3f6fc", "#ffffff", "#17202e", "#2563eb", "rounded", 16],
   ["Graphite", "Apple", true, "#19131a", "#2b202b", "#f0f3f8", "#ffb86c", "rounded", 16],
   ["Sequoia", "Apple", true, "#141726", "#24263b", "#f0f3f8", "#c4a5ff", "rounded", 16],

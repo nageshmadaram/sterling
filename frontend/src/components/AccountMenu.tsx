@@ -32,6 +32,8 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       <button onClick={()=>action('sterling-select-workspace')}>Switch workspace</button>
       <div className="account-theme" role="group" aria-label="Appearance">
         {(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&!appearance.settings.preset} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}
+        {/* Magic is app-wide, so it is offered in every workspace's menu. */}
+        {([['magic','light','Magic'],['magic-dark','dark','Magic Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&appearance.settings.preset===preset} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> {label}</button>)}
         {showEurope && <button type="button" aria-pressed={theme==='light'&&appearance.settings.preset==='europe'} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>◈ Europe</button>}
       </div>
       {children && <div onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>{children}</div>}

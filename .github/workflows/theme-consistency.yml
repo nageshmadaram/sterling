@@ -41,9 +41,9 @@ jobs:
         run: npm ci --silent
       - name: Verify token contrast and media search contracts
         working-directory: frontend
-        run: npx vitest run src/styles/__tests__/theme.test.ts src/styles/__tests__/europeTheme.test.ts src/styles/__tests__/mediaColorScheme.test.ts src/components/media/__tests__/MediaSearchLightTheme.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/MobileExperienceMenu.test.tsx src/pages/__tests__/SimpleTerminal.tv.test.tsx src/store/__tests__/useKiteNotifications.test.ts
+        run: npx vitest run src/styles/__tests__/theme.test.ts src/styles/__tests__/europeTheme.test.ts src/styles/__tests__/magicTheme.test.ts src/components/__tests__/AccountMenu.magic.test.tsx src/styles/__tests__/mediaColorScheme.test.ts src/components/media/__tests__/MediaSearchLightTheme.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/MobileExperienceMenu.test.tsx src/pages/__tests__/SimpleTerminal.tv.test.tsx src/store/__tests__/useKiteNotifications.test.ts
 
-      - name: Compile production frontend to verify Europe chart and notification TypeScript
+      - name: Compile production frontend to verify Europe/Magic chart and notification TypeScript
         working-directory: frontend
         run: npm run build
 
