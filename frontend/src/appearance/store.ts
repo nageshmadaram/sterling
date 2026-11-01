@@ -64,7 +64,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   const root = document.documentElement;
   // Remove our previous overrides so switching back to stock themes fully restores them.
   for (const [name] of THEME_TOKENS) root.style.removeProperty(`--k-${name}`);
-  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','hallmark-accent','hallmark-emphasis','color-bg-body','color-bg-default','color-text-default']) root.style.removeProperty(`--${name}`);
+  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','hallmark-accent','hallmark-emphasis','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay']) root.style.removeProperty(`--${name}`);
   root.dataset.workspace = workspace;
   const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
   const europeOutsideKite = candidate?.id === 'europe' && workspace !== 'kite';
@@ -99,6 +99,21 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('color-bg-body', p.bg);
     put('color-bg-default', p.surface);
     put('color-text-default', p.text);
+    // Shared product surfaces use app-wide, non-semantic material roles.
+    put('st-ui-canvas', p.bg);
+    put('st-ui-surface', p.surface);
+    put('st-ui-surface-muted', blend(p.surface,p.bg,.45));
+    put('st-ui-surface-hover', blend(p.surface,p.text,.09));
+    put('st-ui-selected', blend(p.surface,p.accent,.12));
+    put('st-ui-line', p.border ?? blend(p.surface,p.text,.22));
+    put('st-ui-line-strong', blend(p.surface,p.text,.3));
+    put('st-ui-ink', p.text);
+    put('st-ui-ink-muted', blend(p.text,p.surface,.22));
+    put('st-ui-shadow', p.dark ? '0 3px 12px #0006' : '0 3px 12px #0002');
+    put('st-ui-shadow-overlay', p.dark ? '0 20px 65px #0009' : '0 20px 65px #0003');
+    const corners = settings.corners === 'square' ? 0 : settings.corners === 'soft' ? 18 : p.radius;
+    for (const [name, n] of [['xs',.4],['sm',.7],['md',1],['lg',1.3],['overlay',1.6]] as const) put(`st-ui-radius-${name}`, `${Math.round(corners*n)}px`);
+
   }
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.
