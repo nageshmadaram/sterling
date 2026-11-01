@@ -86,6 +86,55 @@ describe('EgressAddressRow', () => {
     await waitFor(() => expect(screen.getByText(/Your IP changed. Update your Kite IP settings./)).toBeTruthy());
   });
 
+  it('falls back to the existing authenticated continuity report when a non-admin gets 403', async () => {
+    get.mockImplementation((path: string) => path === '/api/v1/operations/egress'
+      ? Promise.reject(Object.assign(new Error('Administrator privileges required'), { status: 403 }))
+      : Promise.resolve({ egress: {
+          expected: '203.0.113.7',
+          observed: '203.0.113.7',
+          observed_at: '2026-09-18T12:00:00Z',
+          verified: true,
+          reason: 'recorded identity verified',
+        } }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress VERIFIED')).toBeTruthy());
+    expect(get).toHaveBeenCalledWith('/api/v1/continuity/status');
+    expect(screen.getAllByText('203.0.113.7')).toHaveLength(2);
+  });
+
+  it('preserves unknown when the continuity report has no registered IP', async () => {
+    get.mockImplementation((path: string) => path === '/api/v1/operations/egress'
+      ? Promise.reject(Object.assign(new Error('Not found'), { status: 404 }))
+      : Promise.resolve({ egress: {
+          expected: null, observed: '198.51.100.9',
+          observed_at: '2026-11-01T00:00:00Z',
+          verified: false,
+          reason: 'no static address is registered for this deployment',
+        } }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress UNVERIFIED')).toBeTruthy());
+    expect(screen.getByText('198.51.100.9')).toBeTruthy();
+    expect(screen.getByText('Not recorded')).toBeTruthy();
+    expect(screen.getByText(/no static address is registered/i)).toBeTruthy();
+  });
+
+  it('does not mislabel a failed request as two unrecorded IP addresses', async () => {
+    get.mockRejectedValue(Object.assign(new Error('Service unavailable'), { status: 503 }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
+    expect(screen.queryByText('Not recorded')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry IP check' })).toBeTruthy();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry under a different scope after authentication failure', async () => {
+    get.mockRejectedValue(Object.assign(new Error('Unauthenticated'), { status: 401 }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Sign in to Sterling and retry/)).toBeTruthy();
+  });
+
   // The unavailable path is covered where it can be asserted without a thrown
   // mock: FamilyOperationsPanel's unreachable test and the Playwright spec.
   // Throwing from this module's mock fails the file even with no render at all.
