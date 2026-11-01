@@ -312,12 +312,21 @@ export interface BoardSignal {
    */
   underlyingPrice?: number | null;
   /**
+   * The underlying's LIVE price, when the engine has one. The detail pane's
+   * Greeks use it so they match the row's live delta; without it they fell back
+   * to the signal-time spot and disagreed with the row (QA M7).
+   */
+  liveUnderlyingPrice?: number | null;
+  /**
    * Option delta, where the engine knows it.
    *
    * Shown beside the moneyness and used to mark the most responsive leg of a
    * signal, which is a comparison only worth making between siblings.
+   * On SuperTrend this is the LIVE delta (current quote and spot).
    */
   delta?: number | null;
+  /** Delta at signal time (what priced the plan), labelled apart from the live one. */
+  signalDelta?: number | null;
   /**
    * This row's levels are a PLAN, so price an order off `levels.entry` rather
    * than off the live tick.
@@ -342,6 +351,14 @@ export interface BoardSignal {
   noTrailingStop?: boolean;
   /** False means draw the action controls but refuse live order entry. */
   executionEligible?: boolean;
+  /**
+   * Whether automatic entry would buy THIS contract (SuperTrend, from the
+   * server's `algo_pick`). `false` labels a row the algo would not send, so its
+   * entry/stop/trail are read as a manual plan only (QA H2). Unset = unknown.
+   */
+  algoPick?: boolean | null;
+  /** Why this contract is or is not the algo's selection. */
+  algoPickNote?: string | null;
   /** Everything this engine knows that the others do not. */
   sections: BoardSection[];
   /**
@@ -667,6 +684,24 @@ export function markLegs(legs: readonly BoardSignal[]): Map<string, Set<'bestRR'
 export function trailBreached(signal: BoardSignal): boolean {
   const { ltp, trail } = signal.levels;
   return signal.status !== 'ended' && ltp != null && trail != null && ltp <= trail;
+}
+
+/**
+ * Why a row's Buy must be disabled regardless of engine, or null.
+ *
+ * Ended, historical (replay / read-only day) and trail-breached rows are not
+ * entries: an ended signal one click from a manual buy is exactly what the
+ * 1 Nov go-live QA found (M3). Engines add their own gates on top of this.
+ */
+export function entryBlockReason(signal: BoardSignal): string | null {
+  if (signal.historical) return 'Historical signals are read-only.';
+  if (signal.status === 'ended') {
+    return `Signal has ended${signal.exitProgress ? ` (${signal.exitProgress})` : ''}; it cannot be bought.`;
+  }
+  if (trailBreached(signal)) {
+    return `Live price ${signal.levels.ltp!.toFixed(2)} is at or below the trailing stop ${signal.levels.trail!.toFixed(2)}; the plan is broken, so it cannot be bought.`;
+  }
+  return null;
 }
 
 

@@ -72,6 +72,36 @@ describe('EgressAddressRow', () => {
     await waitFor(() => expect(screen.getByLabelText('egress UNVERIFIED')).toBeTruthy());
   });
 
+  it('offers the exact Kite developer profile link for manual IP editing', async () => {
+    get.mockResolvedValue(status({
+      observed_ip: '198.51.100.9',
+      expected_ip: '203.0.113.7',
+      verified: false,
+    }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress MISMATCH')).toBeTruthy());
+    const link = screen.getByRole('link', { name: /update kite ip in developer portal/i });
+    expect(link.getAttribute('href')).toBe('https://developers.kite.trade/profile');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')?.split(' ')).toEqual(expect.arrayContaining(['noopener', 'noreferrer']));
+  });
+
+  it('keeps the manual Kite developer link accessible when the status API fails', async () => {
+    get.mockRejectedValue(Object.assign(new Error('IP status unavailable'), { status: 503 }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
+    expect(screen.getByRole('link', { name: /update kite ip in developer portal/i }).getAttribute('href'))
+      .toBe('https://developers.kite.trade/profile');
+    expect(screen.queryByText('Not recorded')).toBeNull();
+  });
+
+  it('also offers manual IP access when the saved addresses already match', async () => {
+    get.mockResolvedValue(status());
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress VERIFIED')).toBeTruthy());
+    expect(screen.getByRole('link', { name: /update kite ip in developer portal/i })).toBeTruthy();
+  });
+
   it('a mismatch is called out, not softened', async () => {
     get.mockResolvedValue(
       status({ observed_ip: '198.51.100.9', verified: false, reason: 'does not match' }),

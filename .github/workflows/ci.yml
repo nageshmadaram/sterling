@@ -129,7 +129,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements.lock.txt
       - name: Install frontend deps
         working-directory: frontend
         run: npm ci --silent
@@ -193,9 +193,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements.lock.txt
       - name: Install dependencies
-        run: pip install -r backend/requirements.txt
+        run: pip install -r backend/requirements.lock.txt
       - name: Run safety tests
         working-directory: backend
         run: |
@@ -223,9 +223,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: backend/requirements.lock.txt
       - name: Install deps
-        run: pip install -r backend/requirements.txt
+        run: pip install -r backend/requirements.lock.txt
       - name: Run parity tests
         working-directory: backend
         run: python -m pytest tests/test_common_trailing.py -q --disable-warnings -m "${{ matrix.parity }}" --tb=line

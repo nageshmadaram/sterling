@@ -88,11 +88,13 @@
 .workspace-shell.is-kite .sterling-workspace-shell {
   background: var(--polish-canvas) !important;
 }
-.workspace-shell.is-kite .kw-pane {
-  border: 1px solid var(--polish-line) !important;
-  border-radius: var(--polish-radius) !important;
+/* Workspace slots own their single-pixel separation; a border/shadow on each
+   pane creates doubled vertical rails next to the resize hit area. */
+.workspace-shell.is-kite .sterling-workspace-shell .kw-pane {
+  border: 0 !important;
+  border-radius: 0 !important;
   background: var(--polish-panel) !important;
-  box-shadow: var(--polish-shadow) !important;
+  box-shadow: none !important;
   isolation: isolate;
 }
 .workspace-shell.is-kite .kw-pane > div:first-child {

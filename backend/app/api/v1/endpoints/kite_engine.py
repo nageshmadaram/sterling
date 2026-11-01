@@ -176,6 +176,11 @@ def _signals_response(uid: str, *, today_only: bool = False) -> SignalsResponse:
             replay_live=replay_live,
         )
 
+    try:
+        # Mark which contract automatic entry would buy (QA H2). Display only.
+        live_rows = service.annotate_algo_picks(live_rows, state.get_effective_config(uid))
+    except Exception as exc:  # noqa: BLE001 - annotation must never blank the board
+        log.debug("algo-pick annotation failed user=%s: %s", uid, exc)
     return SignalsResponse(
         generated_ms=generated_ms,
         scanning=scanning,

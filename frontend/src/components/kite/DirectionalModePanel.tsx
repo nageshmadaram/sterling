@@ -362,6 +362,13 @@ export function DirectionalModePanel({ cfg, onUpdate, busy, liveLotSize, livePre
               ? <>Algo buys the strike <strong>closest to δ {parseFloat(customDelta).toFixed(2)}</strong> — not “above this value”. The OTM / ATM / ITM buttons follow this number.</>
               : <>Leave blank to use the profile default (now δ {activeProfile.delta.toFixed(2)}). Algo picks the nearest live delta to that target.</>}
           </div>
+          {(activeId === 'otm' || activeId === 'atm') && (
+            <div role="note" data-testid="otm-selection-note" style={{ ...S.hint, lineHeight: 1.45, marginTop: 4, color: 'var(--k-ink-4)' }}>
+              On {activeProfile.label}, automatic entry does <strong>not</strong> search by delta: it buys the
+              scanned strike nearest spot from your strike list (on premium-chart scans, each contract that fires).
+              The delta target applies to the ITM vehicles. Rows the algo would buy are marked <strong>ALGO</strong> on the board.
+            </div>
+          )}
         </div>
       )}
 

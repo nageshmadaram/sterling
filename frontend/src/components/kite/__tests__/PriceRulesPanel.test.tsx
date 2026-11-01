@@ -15,12 +15,23 @@ beforeEach(() => { state.simulation = false; state.post.mockReset(); state.post.
 describe('Price Rules operator controls', () => {
   it('sends the displayed revision when arming', () => {
     render(<PriceRulesPanel />); fireEvent.click(screen.getByRole('button', { name: 'Arm revision 9' }));
+    // Arming is a real-money instruction: the first click only asks for confirmation.
+    expect(state.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm arm' }));
     expect(state.post).toHaveBeenCalledWith('/api/v1/price-rules/plans/rule-1/command', { revision: 9, action: 'arm' });
+  });
+  it('backs out of an arm without sending anything', () => {
+    render(<PriceRulesPanel />); fireEvent.click(screen.getByRole('button', { name: 'Arm revision 9' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(state.post).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Arm revision 9' })).toBeInTheDocument();
   });
   it('blocks entries but preserves owned exits under an entry halt', () => {
     state.query.data = { entry_allowed: false, entry_blocker: 'SAFE_MODE', rules: [{ ...rule, state: 'OPEN', filled: 50 }] };
     render(<PriceRulesPanel />); expect(screen.getByRole('button', { name: 'Publish entry plan' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Exit owned 100%' }));
+    expect(state.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm exit' }));
     expect(state.post).toHaveBeenCalledWith('/api/v1/price-rules/positions/rule-1/exit', { percent: 100 });
   });
   it('refuses commands from an unreadable snapshot', () => {

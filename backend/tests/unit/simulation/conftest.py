@@ -19,6 +19,17 @@ def _no_sockets(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(socket, "create_connection", refuse)
+    # Whole-app boots start the Telegram bot/alert workers, which dial
+    # api.telegram.org whenever an earlier test left a bot configured in the
+    # shared test database. They are outside this suite's subject: keep them idle.
+    import sys
+
+    main = sys.modules.get("main")
+    if main is not None:
+        async def _idle(*args, **kwargs):
+            return None
+
+        monkeypatch.setattr(main, "_supervise_telegram", _idle)
     yield attempts
     assert not attempts
 

@@ -35,6 +35,8 @@ from app.engines.sterling_kite_engine import exits
 from app.engines.sterling_kite_engine.config import SterlingKiteEngineConfig
 from app.engines.sterling_kite_engine.regime import compute_regime, entry_transitions
 from app.services.kite_engine.greeks import bs_price
+from app.services import snapback_costs_v2 as _v2
+from app.services.simulation import charges as _charges
 
 
 # ── Indian options cost model ────────────────────────────────────────────────
@@ -45,7 +47,7 @@ class OptionCosts:
     can override. STT applies to the SELL side only (on premium)."""
     brokerage_per_order: float = 20.0      # ₹ flat per order (typical discount broker)
     stt_sell_pct: Optional[float] = None   # None = effective-date statutory schedule
-    exchange_txn_pct: float = 0.00035      # ~0.035% of premium turnover (NSE options)
+    exchange_txn_pct: float = _v2.EXCHANGE_TXN[(_v2.EXCHANGE_NFO, "OPTIONS")]  # NSE options, shared schedule
     gst_pct: float = 0.18                  # on (brokerage + exchange txn)
     sebi_pct: float = 0.000001             # ₹10 per crore
     stamp_pct: float = 0.00003             # 0.003% on buy side
@@ -58,8 +60,7 @@ class OptionCosts:
         brokerage = self.brokerage_per_order * 2
         day = (datetime.fromtimestamp(exit_ms / 1000, ZoneInfo("Asia/Kolkata")).date()
                if exit_ms is not None else date.today())
-        rate = (0.0015 if day >= date(2026, 4, 1) else 0.001 if day >= date(2024, 10, 1)
-                else 0.000625 if day >= date(2023, 4, 1) else 0.0005)
+        rate = _charges.stt_sell_rate(_charges.KIND_OPTION, day)
         stt = sell_turnover * (rate if self.stt_sell_pct is None else self.stt_sell_pct)
         exch = (buy_turnover + sell_turnover) * self.exchange_txn_pct
         sebi = (buy_turnover + sell_turnover) * self.sebi_pct
@@ -76,8 +77,8 @@ class FuturesCosts:
     Not a variant of :class:`OptionCosts` — the two differ in the places that decide
     whether a strategy is profitable. Futures turnover is NOTIONAL (contract value),
     not premium, so a rate that is negligible on a ₹120 option premium is the whole
-    edge on a ₹24,000 index future. STT on the sell side is 0.02% here against 0.15%
-    on option premium, and the exchange charge is ~20x smaller. Passing OptionCosts
+    edge on a ₹24,000 index future. STT on the sell side is 0.05% of notional (from
+    2026-04-01; dated via ``simulation.charges.stt_sell_rate``) against 0.15% on option premium, and the exchange charge is ~20x smaller. Passing OptionCosts
     to a futures replay understates nothing — it overstates costs by roughly an order
     of magnitude and would reject a strategy that works.
 
@@ -87,7 +88,7 @@ class FuturesCosts:
     """
     brokerage_per_order: float = 20.0      # ₹ flat per order (typical discount broker)
     stt_sell_pct: Optional[float] = None   # None = effective-date statutory schedule
-    exchange_txn_pct: float = 0.0000173    # NSE futures, ~0.0019% of turnover
+    exchange_txn_pct: float = _v2.EXCHANGE_TXN[(_v2.EXCHANGE_NFO, "FUTURES")]  # NSE futures, shared schedule
     gst_pct: float = 0.18                  # on (brokerage + exchange txn + sebi)
     sebi_pct: float = 0.000001             # ₹10 per crore
     stamp_pct: float = 0.00002             # 0.002% on the buy side
@@ -101,8 +102,9 @@ class FuturesCosts:
         brokerage = self.brokerage_per_order * 2
         day = (datetime.fromtimestamp(exit_ms / 1000, ZoneInfo("Asia/Kolkata")).date()
                if exit_ms is not None else date.today())
-        # STT on the sale of a futures contract: 0.02% from 2024-10-01, 0.0125% before.
-        rate = 0.0002 if day >= date(2024, 10, 1) else 0.000125
+        # STT on the sale of a futures contract, from the shared dated schedule
+        # (0.05% from 2026-04-01, 0.02% from 2024-10-01, 0.0125% from 2023-04-01).
+        rate = _charges.stt_sell_rate(_charges.KIND_FUTURE, day)
         stt = sell_turnover * (rate if self.stt_sell_pct is None else self.stt_sell_pct)
         exch = (buy_turnover + sell_turnover) * self.exchange_txn_pct
         sebi = (buy_turnover + sell_turnover) * self.sebi_pct

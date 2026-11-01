@@ -20,10 +20,48 @@ function exchangeAllowed(symbol: string): boolean {
   return isKiteExchangeEnabled(exchangeFromSymbol(symbol));
 }
 
+// Index names are unique across venues, so an index pinned as NSE:, BSE: or INDICES: is the
+// same instrument (same quote token). Without this, `NSE:NIFTY 50` and `INDICES:NIFTY 50`
+// (or a case / spacing variant) both survived the Set dedupe and the strip showed
+// NIFTY 50, SENSEX, NIFTY 50, SENSEX.
+const INDEX_VENUES = new Set(['NSE', 'BSE', 'INDICES', '']);
+const KNOWN_INDICES = new Set([
+  'NIFTY 50', 'NIFTY BANK', 'NIFTY FIN SERVICE', 'NIFTY MID SELECT', 'NIFTY NEXT 50', 'NIFTY 100',
+  'INDIA VIX', 'SENSEX', 'BANKEX', 'SENSEX50',
+]);
+
+/** Identity of a pin: one key per instrument, however its symbol string was written. */
+export function pinKey(symbol: string): string {
+  const raw = String(symbol ?? '').trim().replace(/\s+/g, ' ').toUpperCase();
+  const at = raw.indexOf(':');
+  const exchange = at >= 0 ? raw.slice(0, at).trim() : '';
+  const ts = at >= 0 ? raw.slice(at + 1).trim() : raw;
+  if (INDEX_VENUES.has(exchange) && KNOWN_INDICES.has(ts)) return `INDEX:${ts}`;
+  return `${exchange}:${ts}`;
+}
+
+/** Keep the first pin of each instrument, in order. */
+export function dedupePins(pins: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const symbol of pins) {
+    const key = pinKey(symbol);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(symbol);
+  }
+  return out;
+}
+
+const hasPin = (pins: readonly string[], symbol: string) => {
+  const key = pinKey(symbol);
+  return pins.some((s) => pinKey(s) === key);
+};
+
 function filterPins(pins: unknown): string[] {
   if (!Array.isArray(pins)) return [...DEFAULT_PINS];
   const filtered = pins.filter((symbol): symbol is string => typeof symbol === 'string' && exchangeAllowed(symbol));
-  return filtered.length ? Array.from(new Set(filtered)) : [...DEFAULT_PINS];
+  return filtered.length ? dedupePins(filtered) : [...DEFAULT_PINS];
 }
 
 interface TickerPinsState {
@@ -60,18 +98,18 @@ export const useTickerPins = create<TickerPinsState>()(
       tileScale: DEFAULT_TILE_SCALE,
       tileStyle: DEFAULT_TILE_STYLE,
       stripEnabled: true,
-      isPinned: (symbol) => get().pins.includes(symbol),
+      isPinned: (symbol) => hasPin(get().pins, symbol),
       pin: (symbol) => {
         if (!exchangeAllowed(symbol)) return;
-        set((st) => (st.pins.includes(symbol) ? st : { pins: [...st.pins, symbol] }));
+        set((st) => (hasPin(st.pins, symbol) ? st : { pins: dedupePins([...st.pins, symbol]) }));
       },
-      unpin: (symbol) => set((st) => ({ pins: st.pins.filter((s) => s !== symbol) })),
+      unpin: (symbol) => set((st) => ({ pins: st.pins.filter((s) => pinKey(s) !== pinKey(symbol)) })),
       toggle: (symbol) => {
-        if (!exchangeAllowed(symbol) && !get().pins.includes(symbol)) return;
+        if (!exchangeAllowed(symbol) && !hasPin(get().pins, symbol)) return;
         set((st) =>
-          st.pins.includes(symbol)
-            ? { pins: st.pins.filter((s) => s !== symbol) }
-            : { pins: [...st.pins, symbol] },
+          hasPin(st.pins, symbol)
+            ? { pins: st.pins.filter((s) => pinKey(s) !== pinKey(symbol)) }
+            : { pins: dedupePins([...st.pins, symbol]) },
         );
       },
       increaseTileScale: () => set((st) => ({ tileScale: clampTileScale((st.tileScale ?? DEFAULT_TILE_SCALE) + TILE_SCALE_STEP) })),
@@ -85,7 +123,7 @@ export const useTickerPins = create<TickerPinsState>()(
     }),
     {
       name: 'sterling.kite.tickerPins.v1',
-      version: 6,
+      version: 7,
       migrate: (persisted: unknown) => {
         const state = (persisted ?? {}) as Partial<TickerPinsState>;
         return {

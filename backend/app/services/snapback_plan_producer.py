@@ -292,6 +292,11 @@ async def build_plan(row: Dict[str, Any], ctx: PlanContext) -> PlanOutcome:
 
     lots = int(levels["lots"])
     qty = lots * lot_size
+    from app.services.kite_engine.sizing import freeze_refusal
+
+    oversized = freeze_refusal(row.get("symbol"), qty)
+    if oversized:
+        return _refuse("exceeds_freeze_quantity", detail=oversized)
 
     # ── hedge (swing only, when the strategy defines one) ───────────────────
     hedge: Dict[str, Any] = {}

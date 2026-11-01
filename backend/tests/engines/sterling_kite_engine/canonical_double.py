@@ -79,7 +79,12 @@ class CanonicalBrokerDouble:
         for key in keys:
             entry = prices.get(key) or prices.get(str(key).split(":")[-1]) or {}
             last = entry.get("last_price") if isinstance(entry, dict) else entry
-            out[key] = dict(last_price=float(last or 100.0), timestamp=now, last_trade_time=now)
+            px = float(last or 100.0)
+            # A liquid two-sided book: the default liquidity floors (QA H3) need
+            # depth + OI evidence before an automatic entry.
+            out[key] = dict(last_price=px, timestamp=now, last_trade_time=now, oi=1_000_000,
+                            depth={"buy": [{"price": round(px * 0.995, 2)}],
+                                   "sell": [{"price": round(px * 1.005, 2)}]})
         return out
 
     async def place_order(self, symbol=None, side=None, size=None, **kwargs):

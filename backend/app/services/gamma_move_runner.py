@@ -682,6 +682,11 @@ async def arm(uid: str, signal_id: str) -> dict:
         qty = int(cfg.execution_lots) * lot_size
         if qty <= 0:
             return {"ok": False, "message": "execution size resolves to zero"}
+        from app.services.kite_engine.sizing import freeze_refusal
+
+        oversized = freeze_refusal(getattr(inst, "name", "") or getattr(sig.contract, "underlying", ""), qty)
+        if oversized:
+            return {"ok": False, "code": "exceeds_freeze_quantity", "message": oversized}
 
         client = await _client(uid)
         hold = hold_for_dte(sig.contract.dte)

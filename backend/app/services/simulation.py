@@ -6,6 +6,7 @@ configurable speeds, allowing users to watch strategies execute on
 past trading days as if they were live.
 """
 import asyncio
+import math
 from datetime import datetime, timedelta, timezone
 import time
 import uuid
@@ -558,20 +559,14 @@ _IST = timezone(timedelta(hours=5, minutes=30))
 _SESSION_END = (15, 30)  # NSE cash close. A forming daily bar is not a close.
 
 
-# Last-resort lot sizes. The exchange revises these, and the live path resolves
-# them from the Kite instrument master (`exchanges/kite/instruments.py`), so
-# these literals are a FALLBACK — used only when the master is unavailable.
-# Every quantity, invested figure and P&L in a replay scales linearly with this
-# number, so a silent drift between here and the exchange rescales the whole
-# session. `_lot_size_source()` reports which one was used.
-INDEX_LOT_SIZES = {
-    "NIFTY": 25,
-    "BANKNIFTY": 15,
-    "FINNIFTY": 25,
-    "MIDCPNIFTY": 50,
-    "SENSEX": 10,
-    "BANKEX": 15,
-}
+# Lot sizes: the live path resolves them from the Kite instrument master
+# (`exchanges/kite/instruments.py`); a replay primes the same master once per run
+# (`prime_lot_sizes`). When the master is unreachable, or the replay date is before the
+# latest exchange revision, `app.services.lot_sizes` supplies the size that was in force on
+# that DATE (index underlyings only). There is no undated literal table any more: every
+# quantity, invested figure and P&L in a replay scales linearly with this number, and the
+# old literals (NIFTY 25, BANKNIFTY 15, ...) mis-scaled a 2026 replay by ~2.6x.
+# `_lot_size_source()` reports which one was used.
 
 #: Lot sizes resolved from the instrument master this session, by canonical
 #: symbol. Populated once per replay by `prime_lot_sizes()`; empty means the
@@ -594,57 +589,65 @@ def reset_lot_sizes() -> None:
 async def prime_lot_sizes(kite_client: Any, symbols: List[str]) -> str:
     """Resolve lot sizes for `symbols` from the Kite instrument master.
 
-    The derivatives dump carries one row per option contract, each tagged with
-    its underlying's `name` and the contract's `lot_size`; one pass over it
-    gives every underlying we are about to replay. Best effort — any failure
-    leaves the literal table in force and says so, rather than blocking a
-    replay on a broker lookup. Returns the source in effect.
+    Best effort — any failure leaves the dated table (`app.services.lot_sizes`) in force
+    and says so, rather than blocking a replay on a broker lookup. Returns the source in
+    effect.
     """
     global _LOT_SIZE_SOURCE
-    wanted = {_canonical_symbol(s) for s in symbols if s}
-    if not wanted or kite_client is None:
+    from app.services import lot_sizes as _lots
+
+    if not symbols or kite_client is None:
         return _LOT_SIZE_SOURCE
     try:
-        cache = getattr(kite_client, "_instruments", None)
-        if cache is None:
-            return _LOT_SIZE_SOURCE
-        found: Dict[str, int] = {}
-        for exchange in ("NFO", "BFO"):
-            try:
-                rows = await cache.load(exchange)
-            except Exception:
-                continue
-            for r in rows:
-                if str(r.get("instrument_type", "")).upper() not in ("CE", "PE"):
-                    continue
-                name = _canonical_symbol(str(r.get("name", "")))
-                if name not in wanted or name in found:
-                    continue
-                try:
-                    size = int(r.get("lot_size") or 0)
-                except (TypeError, ValueError):
-                    continue
-                if size > 0:
-                    found[name] = size
+        found = await _lots.master_lot_sizes(kite_client, symbols)
         if found:
             _LOT_SIZE_CACHE.update(found)
             _LOT_SIZE_SOURCE = "instruments"
             log.info("Replay lot sizes from instrument master: %s", found)
     except Exception as exc:  # noqa: BLE001
-        log.info("Instrument master unavailable for lot sizes (%s); using fallback table.", exc)
+        log.info("Instrument master unavailable for lot sizes (%s); using dated table.", exc)
     return _LOT_SIZE_SOURCE
 
 
-def _lot_size(symbol: str) -> int:
+_UNRESOLVED_LOT_WARNED: set = set()
+
+
+def _as_date(day: Any):
+    """`date` from a date / datetime / ``YYYY-MM-DD`` string / epoch-ms, else None."""
+    from datetime import date as _date
+
+    if day is None or day == "":
+        return None
+    if isinstance(day, datetime):
+        return day.astimezone(_IST).date() if day.tzinfo else day.date()
+    if isinstance(day, _date):
+        return day
+    if isinstance(day, (int, float)):
+        return datetime.fromtimestamp(float(day) / 1000.0, tz=_IST).date()
+    try:
+        return datetime.strptime(str(day)[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def _lot_size(symbol: str, day: Any = None) -> int:
+    """Lot size for `symbol` on `day` (date / ISO string / epoch-ms; default today).
+
+    Instrument master for current contracts, dated exchange table for past dates. A
+    single stock the master did not answer for has no honest default: it is sized as 1
+    unit (so the replay is visibly un-scaled rather than silently mis-scaled) and logged.
+    """
+    from app.services import lot_sizes as _lots
+
+    size, _source = _lots.resolve_lot_size(symbol, _as_date(day), master=_LOT_SIZE_CACHE)
+    if size:
+        return int(size)
     canon = _canonical_symbol(symbol)
-    resolved = _LOT_SIZE_CACHE.get(canon)
-    if resolved:
-        return resolved
-    if canon in INDEX_LOT_SIZES:
-        return INDEX_LOT_SIZES[canon]
-    if _is_index(symbol):
-        return 25
-    return 15
+    if canon not in _UNRESOLVED_LOT_WARNED:
+        _UNRESOLVED_LOT_WARNED.add(canon)
+        log.warning("No lot size for %s (instrument master unavailable, not a tracked index); "
+                    "sizing as 1 unit.", canon)
+    return 1
 
 
 def _strike_step(symbol: str, spot: float) -> float:
@@ -712,7 +715,7 @@ def _option_contract(
     signed = offset if opt_type == "CE" else -offset
     strike = max(step, atm + signed * step)
 
-    lot_size = _lot_size(symbol)
+    lot_size = _lot_size(symbol, sim_date or (getattr(config, "date", None) if config else None))
     # Rough premium: ~2% of spot at ATM, decaying as the strike moves away.
     intrinsic = max(0.0, (spot - strike) if opt_type == "CE" else (strike - spot))
     extrinsic = max(0.05, spot * 0.02 - abs(strike - atm) * 0.35)
@@ -2995,7 +2998,7 @@ class SimulationRunner:
 
         cfg_lots = max(1, self._config.lots) if self._config else 1
         opt_type = "PE" if direction in ("BEARISH", "SHORT") else "CE"
-        lot_size = _lot_size(sym)
+        lot_size = _lot_size(sym, rec.get("timestamp_ms"))
         canon_sym = _canonical_symbol(sym)
 
         expiry_tag = "26AUG"
@@ -3263,11 +3266,24 @@ class SimulationRunner:
             self._status_message = msg
             self._publish_state()
 
+        # One monotonic progress counter across every hydration pass (session bars, daily,
+        # and 1H when SuperTrend runs). Each pass used to restart at 1/N, so a replay that
+        # had reached 179/202 appeared to begin again at 12/202.
+        _wants_hourly = any(name in _sim_strats for name in ('supertrend', 'all', '*'))
+        hydrate_progress = _HydrationProgress(len(instruments), 3 if _wants_hourly else 2,
+                                              _report_hydrate)
+        # Daily history only as deep as the strategies need. Snapback's warm-up is a number
+        # of SESSIONS (`warmup_bars()`); the old fixed 1500 calendar days hydrated back to
+        # 2022 for a single-day replay. Other strategies read <= 90 days of dailies.
+        daily_lookback_days = 90
+        if _sim_wants_snapback:
+            daily_lookback_days = max(90, _daily_lookback_days(sb_cfg.warmup_bars()))
+
         try:
             hydration_end_epoch = end_epoch + (86400 * 3 if _sim_wants_snapback else 0)
             await _hydrate_missing_candles(
                 instruments, res, warmup_start, hydration_end_epoch,
-                session_start=start_epoch, on_progress=_report_hydrate
+                session_start=start_epoch, on_progress=hydrate_progress.reporter(res)
             )
         except Exception as exc:  # noqa: BLE001
             log.error("Simulation hydration failed: %s", exc, exc_info=True)
@@ -3279,20 +3295,22 @@ class SimulationRunner:
             return
         try:
             await _hydrate_missing_candles(
-                instruments, "1d", start_epoch - (1500 if _sim_wants_snapback else 90) * 86400, hydration_end_epoch,
-                session_start=start_epoch - (1500 if _sim_wants_snapback else 90) * 86400, on_progress=_report_hydrate
+                instruments, "1d", start_epoch - daily_lookback_days * 86400, hydration_end_epoch,
+                session_start=start_epoch - daily_lookback_days * 86400,
+                on_progress=hydrate_progress.reporter("daily")
             )
         except Exception as exc:
             log.warning("Daily candle hydration notice: %s", exc)
 
         self._supertrend_hourly = {}
-        if any(name in _sim_strats for name in ('supertrend', 'all', '*')):
+        if _wants_hourly:
             from app.services.kite_engine.service import _ts_cfg
             from app.services.kite_engine.state import get_config as engine_config
             self._supertrend_cfg = _ts_cfg(engine_config(getattr(self, '_uid', 'default')))
             try:
                 await _hydrate_missing_candles(instruments, '1h', start_epoch - 90 * 86400, end_epoch,
-                                               session_start=start_epoch, on_progress=_report_hydrate)
+                                               session_start=start_epoch,
+                                               on_progress=hydrate_progress.reporter('1h'))
                 from app.services.ohlcv_store import get_candles_bulk as hourly_bulk
                 self._supertrend_hourly = hourly_bulk(instruments, '1h', limit_per_symbol=4000,
                                                       since=start_epoch - 90 * 86400, until=end_epoch + 1)
@@ -3422,7 +3440,7 @@ class SimulationRunner:
                 asof_day = datetime.fromtimestamp(float(pre_asof), ist).date()
 
                 # Bulk pre-fill daily tape cache to avoid 204 individual 1500-day SQL queries
-                bulk_hist_daily = get_candles_bulk(instruments, "1d", limit_per_symbol=900, since=int(pre_asof - 1500 * 86400), until=int(pre_asof) + 1)
+                bulk_hist_daily = get_candles_bulk(instruments, "1d", limit_per_symbol=900, since=int(pre_asof - daily_lookback_days * 86400), until=int(pre_asof) + 1)
                 for sym in instruments:
                     sym_u = sym.upper()
                     raw_h = bulk_hist_daily.get(sym_u, [])
@@ -3876,7 +3894,7 @@ class SimulationRunner:
 
             atm_strike = ev.strike if (ev.strike and ev.strike > 0) else round(spot_val / step) * step
             exch = "BSE" if "SENSEX" in inst_u else "NSE"
-            lot_size = _lot_size(inst_u)
+            lot_size = _lot_size(inst_u, ev.timestamp_ms)
             canon_inst = _canonical_symbol(inst_u)
 
             # Generate option ladder legs (ITM1, ATM, OTM1)
@@ -4823,6 +4841,44 @@ class SimulationRunner:
                 self._publish("trade", trade.model_dump())
 
 
+def _daily_lookback_days(warmup_sessions: int) -> int:
+    """Calendar days of daily bars that hold ``warmup_sessions`` trading sessions.
+
+    ~5 sessions per 7 calendar days, plus 10% and two weeks for exchange holidays.
+    """
+    sessions = max(1, int(warmup_sessions)) + 2
+    return int(math.ceil(sessions * 7 / 5 * 1.1)) + 14
+
+
+class _HydrationProgress:
+    """One monotonic ``n/total`` counter (with ETA) across several hydration passes.
+
+    Every pass walks the same instrument list, so pass ``k`` owns steps
+    ``k*per_pass+1 .. (k+1)*per_pass`` and the counter never goes backwards.
+    """
+
+    def __init__(self, per_pass: int, passes: int, emit: Any) -> None:
+        self.per_pass = max(1, int(per_pass))
+        self.total = self.per_pass * max(1, int(passes))
+        self._emit = emit
+        self._next_base = 0
+        self._started = time.monotonic()
+
+    def reporter(self, phase: str):
+        base = self._next_base
+        self._next_base = min(self.total, base + self.per_pass)
+
+        def _on_progress(symbol: str, idx: int, count: int) -> None:
+            done = min(self.total, base + int(idx))
+            eta = ""
+            if 0 < done < self.total:
+                remaining = (time.monotonic() - self._started) / done * (self.total - done)
+                eta = f" · ~{int(remaining // 60)}m{int(remaining % 60):02d}s left"
+            self._emit(f"⚡ Hydrating {phase} {symbol} ({done}/{self.total}){eta}...")
+
+        return _on_progress
+
+
 async def _hydrate_missing_candles(
     instruments: List[str],
     resolution: str,
@@ -4939,7 +4995,7 @@ async def _hydrate_missing_candles(
 
                 if on_progress:
                     try:
-                        on_progress(f"⚡ Hydrating {canon_sym} ({idx + 1}/{len(instruments)})...")
+                        on_progress(canon_sym, idx + 1, len(instruments))
                         await asyncio.sleep(0.001)
                     except Exception:
                         pass

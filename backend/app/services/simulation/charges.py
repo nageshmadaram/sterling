@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from datetime import date
 from typing import Iterable, Optional
 
 from app.services import snapback_costs_v2 as _v2
@@ -74,6 +75,37 @@ class ChargeSchedule:
 
 
 DEFAULT_SCHEDULE = ChargeSchedule()
+
+# Dated sell-side STT history for derivatives, newest first: (effective_from, rate). The
+# newest entry of each table is the CURRENT rate and is read from ``snapback_costs_v2``, so a
+# backtest replaying a past trade charges the rate in force on its exit date while a trade on
+# or after the latest revision is charged exactly what a live/simulated fill is charged.
+STT_SELL_HISTORY = {
+    KIND_OPTION: (
+        (date(2026, 4, 1), float(_v2.STT_SELL_OPTIONS)),   # 0.15% of premium
+        (date(2024, 10, 1), 0.001),                         # 0.1%
+        (date(2023, 4, 1), 0.000625),                       # 0.0625%
+        (date(1900, 1, 1), 0.0005),                         # 0.05%
+    ),
+    KIND_FUTURE: (
+        (date(2026, 4, 1), float(_v2.STT_SELL_FUTURES)),   # 0.05% of notional
+        (date(2024, 10, 1), 0.0002),                        # 0.02%
+        (date(2023, 4, 1), 0.000125),                       # 0.0125%
+        (date(1900, 1, 1), 0.0001),                         # 0.01%
+    ),
+}
+
+
+def stt_sell_rate(kind: str, day: Optional[date] = None) -> float:
+    """Sell-side STT fraction for an option/future sold on ``day`` (default: today)."""
+    table = STT_SELL_HISTORY.get(kind)
+    if table is None:
+        raise ValueError(f"no dated STT schedule for {kind!r}")
+    day = day or date.today()
+    for effective_from, rate in table:
+        if day >= effective_from:
+            return rate
+    return table[-1][1]
 
 
 @dataclass(frozen=True)
@@ -179,4 +211,5 @@ def compute_charges(
 __all__ = [
     "BUY", "SELL", "KIND_OPTION", "KIND_FUTURE", "KIND_EQUITY", "ChargeSchedule",
     "DEFAULT_SCHEDULE", "Charges", "ZERO", "total_of", "instrument_kind", "compute_charges",
+    "STT_SELL_HISTORY", "stt_sell_rate",
 ]

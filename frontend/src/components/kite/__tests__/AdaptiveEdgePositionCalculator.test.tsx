@@ -210,3 +210,13 @@ it('carries a canonical signal stop into its ticket after an editable SL change'
  fireEvent.click(screen.getByRole('button',{name:/Place BUY/}));
  expect(useOrderWindowStore.getState().options).toMatchObject({fromSignal:true,planStop:80,lastPrice:100,initialSlPct:-10});
 });
+
+it('explains a zero-lot plan instead of showing 0 Qty and ₹0.00 capital', () => {
+  render(<AdaptiveEdgePositionCalculator symbol="NIFTY26NOV23000CE" lotSize={65}
+    defaultEntryPrice={197.8} allowOrder={false}
+    unavailableReason="Capital −₹6,342: fund the account" />);
+  expect(screen.queryByText(/0 Qty/)).toBeNull();
+  expect(screen.getByText('Not sized · Capital −₹6,342: fund the account')).toBeInTheDocument();
+  expect(screen.getByText('Entry / capital').parentElement).toHaveTextContent('not sized');
+  expect(screen.getByText('Entry / capital').parentElement).not.toHaveTextContent('₹0.00');
+});

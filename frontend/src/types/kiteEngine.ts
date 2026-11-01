@@ -42,6 +42,10 @@ export interface OptionLeg {
   /** Own derivative-contract exit; null/absent legacy data stays unknown. */
   exit_reason?: string | null;
   resolution_note?: string | null;
+  /** BS delta at SIGNAL time (what priced the premium stop). Not the live delta. */
+  signal_delta?: number | null;
+  /** Whether automatic entry would buy this contract under the current config. */
+  algo_pick?: boolean | null;
 }
 
 export interface SignalChartData {
@@ -107,6 +111,8 @@ export interface EngineSignalRow {
   developing?: boolean;
   // 'long_only' = the frozen core never shorts, so this underlying-chart lane only buys CE.
   direction_policy?: 'long_only' | null;
+  /** Why legs not marked `algo_pick` differ from what automatic entry buys. */
+  algo_pick_note?: string | null;
   horizon_mode?: 'ultra_scalping' | 'scalping' | 'intraday' | 'overnight' | 'swing';
   signal_timeframe_minutes?: number;
 }

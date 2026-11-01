@@ -28,6 +28,8 @@ export interface EgressStatus {
 }
 
 export const EGRESS_PATH = '/api/v1/operations/egress';
+/** The user-maintained developer console is external to Sterling. */
+export const KITE_DEVELOPER_PROFILE_URL = 'https://developers.kite.trade/profile';
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
@@ -145,7 +147,8 @@ export function EgressAddressRow() {
     : !expected ? 'Outbound IP observed; registration is missing.'
     : 'Outbound IP has not been verified.';
 
-  return <details className="kite-session-disclosure egress-summary" data-testid="egress-address">
+  return <div className="egress-address-section">
+    <details className="kite-session-disclosure egress-summary" data-testid="egress-address">
     <summary><span style={{ color: tone }} aria-label={'egress ' + word}>{message}</span></summary>
     <div className="kite-session-disclosure-body">
       {isError ? (
@@ -164,7 +167,29 @@ export function EgressAddressRow() {
       )}
       <button type="button" onClick={() => void refetch()} disabled={isFetching}>{isFetching ? 'Checking…' : 'Retry IP check'}</button>
     </div>
-  </details>;
+    </details>
+    <a
+      href={KITE_DEVELOPER_PROFILE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label="Update Kite IP in developer portal (opens in new tab)"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        minHeight: 32,
+        maxWidth: '100%',
+        padding: '4px 0',
+        fontSize: 11,
+        fontWeight: 600,
+        color: 'var(--k-blue-kite, #387ed1)',
+        textDecoration: 'underline',
+        textUnderlineOffset: 3,
+      }}
+    >
+      Update Kite IP <span aria-hidden="true">↗</span>
+    </a>
+  </div>;
 }
 
 export default EgressAddressRow;

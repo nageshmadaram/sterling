@@ -41,6 +41,32 @@ const CURATED_FNO_STOCKS = [
 
 const BACKTESTABLE_STRATEGIES = new Set(['supertrend', 'ema_trend']);
 
+/** How the numbers were produced: modelled option premium, exit model, fill rule, lot size. */
+export function BacktestModelNotes({ result }: { result: UnifiedBacktestResult }) {
+  const notes = result.model_notes ?? [];
+  const modelled = result.pricing_model === 'modelled_premium';
+  if (!notes.length && !modelled && result.lot_size == null) return null;
+  return (
+    <div role="note" aria-label="Backtest model notes" style={{
+      marginBottom: 14, padding: '10px 12px', borderRadius: 6, fontSize: 12, lineHeight: 1.45,
+      border: `1px solid ${modelled ? 'var(--k-amber)' : k.border}`,
+      background: modelled ? 'color-mix(in srgb, var(--k-amber) 10%, transparent)' : 'var(--k-surface-2)',
+    }}>
+      {modelled && <div style={{ fontWeight: 700, marginBottom: 4 }}>Modelled premium: option P&amp;L is an estimate, not real option prices.</div>}
+      {result.lot_size != null && (
+        <div style={{ color: 'var(--k-ink-6)' }}>
+          Lot size {result.lot_size}{result.lot_size_source ? ` (${result.lot_size_source.replace(/_/g, ' ')})` : ''}
+        </div>
+      )}
+      {notes.length > 0 && (
+        <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+          {notes.map((n) => <li key={n}>{n}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function UnifiedBacktestPane() {
   const { data: allStrategies = [] } = useUnifiedStrategies();
   // The backtester replays SuperTrend, the one release strategy with a historical engine.
@@ -75,7 +101,6 @@ export function UnifiedBacktestPane() {
   const [trailPoints, setTrailPoints] = useState<number | undefined>(25);
   const [slippagePoints, setSlippagePoints] = useState(0.5);
   const [brokerage, setBrokerage] = useState(20.0);
-  const [sttPct, setSttPct] = useState(0.0002);
 
   // View state
   const [activeTab, setActiveTab] = useState<'equity' | 'drawdown' | 'trades' | 'monte_carlo'>('equity');
@@ -138,7 +163,6 @@ export function UnifiedBacktestPane() {
       trail_points: dynamicMode ? undefined : trailPoints,
       slippage_points: slippagePoints,
       brokerage_per_order: brokerage,
-      stt_pct: sttPct,
       session_cutoff_hour: 15,
       session_cutoff_min: 15,
     };
@@ -239,7 +263,9 @@ export function UnifiedBacktestPane() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-green-deep)', background: 'rgba(46,125,50,0.08)', padding: '4px 10px', borderRadius: 4 }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--k-green-deep)' }} />
-          REAL DATA: {result?.data_source ?? (dataSource === 'kite' ? 'ZERODHA KITE ENGINE' : 'TRUEDATA V2.6 ENGINE')}
+          {result?.data_source?.includes('REPLAY_SIM')
+            ? `SYNTHETIC DATA (provider offline): ${result.data_source}`
+            : `REAL DATA: ${result?.data_source ?? (dataSource === 'kite' ? 'ZERODHA KITE ENGINE' : 'TRUEDATA V2.6 ENGINE')}`}
         </div>
       </div>
 
@@ -410,18 +436,20 @@ export function UnifiedBacktestPane() {
                   onChange={(e) => setSingleSymbol(e.target.value)}
                   style={{ width: '100%', padding: '6px 8px', fontSize: 12.5, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
                 >
-                  <option value="NIFTY 50">NIFTY 50 (Lot: 25)</option>
-                  <option value="NIFTY BANK">BANKNIFTY (Lot: 15)</option>
-                  <option value="NIFTY FIN SERVICE">FINNIFTY (Lot: 25)</option>
-                  <option value="SENSEX">SENSEX (Lot: 10)</option>
-                  <option value="RELIANCE">RELIANCE (Lot: 250)</option>
-                  <option value="HDFCBANK">HDFCBANK (Lot: 550)</option>
-                  <option value="ICICIBANK">ICICIBANK (Lot: 700)</option>
-                  <option value="SBIN">SBIN (Lot: 750)</option>
-                  <option value="INFY">INFY (Lot: 400)</option>
-                  <option value="TCS">TCS (Lot: 175)</option>
-                  <option value="TATAMOTORS">TATAMOTORS (Lot: 575)</option>
-                  <option value="BAJFINANCE">BAJFINANCE (Lot: 125)</option>
+                  {/* Lot sizes come from the instrument master (or the dated exchange table)
+                      at run time; the result reports the one used. No literals here. */}
+                  <option value="NIFTY 50">NIFTY 50</option>
+                  <option value="NIFTY BANK">BANKNIFTY</option>
+                  <option value="NIFTY FIN SERVICE">FINNIFTY</option>
+                  <option value="SENSEX">SENSEX</option>
+                  <option value="RELIANCE">RELIANCE</option>
+                  <option value="HDFCBANK">HDFCBANK</option>
+                  <option value="ICICIBANK">ICICIBANK</option>
+                  <option value="SBIN">SBIN</option>
+                  <option value="INFY">INFY</option>
+                  <option value="TCS">TCS</option>
+                  <option value="TATAMOTORS">TATAMOTORS</option>
+                  <option value="BAJFINANCE">BAJFINANCE</option>
                 </select>
               </div>
             )}
@@ -699,7 +727,7 @@ export function UnifiedBacktestPane() {
               </div>
             </div>
             <div style={{ fontSize: 11, color: 'var(--k-ink-6)', lineHeight: 1.4 }}>
-              Includes STT (0.125%), Exchange Turnover (0.05%), and 18% GST on brokerage.
+              Charges use the shared statutory schedule by trade date: STT 0.15% of option premium / 0.05% of futures notional (from Apr 2026), NSE/BSE exchange charges, stamp, SEBI fee and 18% GST.
             </div>
           </div>
 
@@ -757,6 +785,7 @@ export function UnifiedBacktestPane() {
 
           {result && !runMutation.isPending && (
             <>
+              <BacktestModelNotes result={result} />
               {/* ── KPI Metric Scorecard ── */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: 18 }}>
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>

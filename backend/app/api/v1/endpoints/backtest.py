@@ -140,6 +140,30 @@ async def get_unified_presets() -> List[Dict[str, Any]]:
     ]
 
 
+# Kite history tokens the unified backtest can fetch. Any other symbol is replayed on NIFTY 50
+# candles (legacy behaviour), so lot sizing must follow the CANDLES, not the label.
+_KITE_HISTORY_TOKENS = {
+    "NIFTY 50": 256265,
+    "NIFTY": 256265,
+    "NIFTY BANK": 260105,
+    "BANKNIFTY": 260105,
+    "NIFTY FIN SERVICE": 257801,
+    "FINNIFTY": 257801,
+    "SENSEX": 265,
+    "RELIANCE": 738561,
+    "HDFCBANK": 341249,
+    "INFY": 408065,
+    "ICICIBANK": 1270529,
+    "TCS": 2953215,
+}
+
+
+def _candle_symbol(body: UnifiedBacktestRequest) -> str:
+    """The instrument whose candles a Kite-sourced unified backtest actually replays."""
+    sym = body.symbol.upper()
+    return sym if sym in _KITE_HISTORY_TOKENS else "NIFTY 50"
+
+
 async def _load_backtest_candles(
     body: UnifiedBacktestRequest,
     request: Request,
@@ -191,21 +215,7 @@ async def _load_backtest_candles(
         to_date = datetime.now()
         from_date = to_date - timedelta(days=body.lookback_days + 5)
 
-        token_map = {
-            "NIFTY 50": 256265,
-            "NIFTY": 256265,
-            "NIFTY BANK": 260105,
-            "BANKNIFTY": 260105,
-            "NIFTY FIN SERVICE": 257801,
-            "FINNIFTY": 257801,
-            "SENSEX": 265,
-            "RELIANCE": 738561,
-            "HDFCBANK": 341249,
-            "INFY": 408065,
-            "ICICIBANK": 1270529,
-            "TCS": 2953215,
-        }
-        token = token_map.get(sym, 256265)
+        token = _KITE_HISTORY_TOKENS.get(sym, _KITE_HISTORY_TOKENS["NIFTY 50"])
 
         kite_client = getattr(request.app.state, "kite_client", None)
         if kite_client is not None:
@@ -277,8 +287,31 @@ async def run_unified_backtest_endpoint(
         return await _run_ema_trend_backtest(body, _user)
 
     candles, resolved_source = await _load_backtest_candles(body, request)
+    from app.engines.backtest.unified_engine import LotSizeUnavailable
+    from app.services import lot_sizes
+
+    # Size by the instrument whose candles are replayed. A portfolio label or a stock with no
+    # history token is replayed on NIFTY 50 candles; sizing it with that stock's lot size
+    # (the old fuzzy literal table) mis-scaled the result.
+    sized = body.symbol.upper() if resolved_source == "TRUEDATA_V2.6" else _candle_symbol(body)
+    run_req = body if sized == body.symbol.upper() else body.model_copy(update={"symbol": sized})
+    master: Dict[str, int] = {}
+    if not body.lot_size:
+        try:  # best effort: the instrument master is the truth for current contracts
+            master = await lot_sizes.master_lot_sizes(
+                getattr(request.app.state, "kite_client", None), [sized])
+        except Exception:
+            master = {}
     try:
-        return run_unified_backtest(candles=candles, req=body, data_source_label=resolved_source)
+        result = run_unified_backtest(candles=candles, req=run_req, data_source_label=resolved_source,
+                                      master_lot_sizes=master)
+        if sized != body.symbol.upper():
+            result.symbol = body.symbol
+            result.model_notes.insert(0, f"{body.symbol} has no history feed here; the run replayed "
+                                         f"{sized} candles and is sized as {sized}.")
+        return result
+    except LotSizeUnavailable as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Backtest calculation error: {str(exc)}") from exc
 
