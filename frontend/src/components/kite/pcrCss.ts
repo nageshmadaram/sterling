@@ -315,6 +315,19 @@ export const PCR_CSS = `
 .kite-pcr .kp-tabs button { min-height:32px; }
 .kite-pcr .kp-body { overflow-x:hidden; overflow-y:auto; }
 .kite-pcr .kp-stack,.kite-pcr .kp-notes { min-width:0; }
+/* Dense table mode must scroll inside its own dock instead of squeezing every
+   column into a few pixels or overflowing across the adjacent workspace. */
+.kite-pcr .kp-sheet:not(.kp-sheet-heat):not(.kp-sheet-tape):not(.kp-sheet-combined) {
+  max-width:100%; min-width:0; overflow-x:auto; overflow-y:auto;
+  overscroll-behavior-x:contain;
+}
+.kite-pcr .kp-book { min-width:840px; width:100%; }
+.kite-pcr .kp-book td,.kite-pcr .kp-book th { overflow-wrap:anywhere; }
+.kite-pcr .kp-sheet-heat,.kite-pcr .kp-sheet-tape,.kite-pcr .kp-sheet-combined,
+.kite-pcr .kp-tape-viewport,.kite-pcr .kp-combined-viewport {
+  min-width:0; max-width:100%;
+}
+
 .kite-pcr .kp-tiles {
   width:100%; min-width:0; display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
