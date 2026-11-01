@@ -83,7 +83,7 @@ def test_effective_config_does_not_mutate_or_persist_strategy_values(store):
         effective.max_daily_loss_pct == 10
         and effective.allow_min_lot_over_risk is False
     )
-    assert store.sizing_inputs("owner", 20000, 1) == (10000, 5)
+    assert store.sizing_inputs("owner", 20000, 1) == (10000, 2.0)  # 5% derived, clamped to MAX_RISK_PCT
     assert store.daily_loss_limit("owner", 20000, 2) == 1000
     assert store.daily_loss_limit("other", 20000, 2) == 400
     snap = SnapbackConfig(capital_inr=100000, premium_pct_of_capital=2)

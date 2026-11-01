@@ -148,14 +148,22 @@ def supertrend_config(uid, base):
 
 
 def sizing_inputs(uid, capital, risk_pct):
+    """SuperTrend sizing inputs; effective risk never exceeds ``MAX_RISK_PCT``.
+
+    A per-trade INR budget is converted to a percentage of capital, and on a
+    small allocation that percentage can be large (₹1,000 of ₹10,000 is 10%).
+    The schema clamps the configured ``risk_pct``; this clamps the derived one.
+    """
+    from app.engines.sterling_kite_engine.schemas import MAX_RISK_PCT
+
     cfg = selected(uid, "supertrend")
     if not cfg:
-        return capital, risk_pct
+        return capital, min(MAX_RISK_PCT, risk_pct)
     if cfg.allocation_inr is not None:
         capital = min(capital, cfg.allocation_inr)
     if cfg.per_trade_risk_inr is not None and capital > 0:
-        risk_pct = min(100.0, cfg.per_trade_risk_inr / capital * 100)
-    return capital, risk_pct
+        risk_pct = cfg.per_trade_risk_inr / capital * 100
+    return capital, min(MAX_RISK_PCT, risk_pct)
 
 
 def committed_value(request, capital_required):

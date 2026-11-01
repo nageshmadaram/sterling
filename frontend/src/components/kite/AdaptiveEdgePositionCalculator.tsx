@@ -298,7 +298,9 @@ export function AdaptiveEdgePositionCalculator({
               </button>
             )}
             <span style={{ fontSize: 11, color: k.dim, fontVariantNumeric: 'tabular-nums' }}>
-              {totalQty} Qty ({numLots} Lot{numLots > 1 ? 's' : ''} × {lotSize})
+              {numLots > 0
+                ? `${totalQty} Qty (${numLots} Lot${numLots > 1 ? 's' : ''} × ${lotSize})`
+                : `Not sized${unavailableReason ? ` · ${unavailableReason}` : ''}`}
             </span>
           </div>
         </div>
@@ -513,8 +515,8 @@ export function AdaptiveEdgePositionCalculator({
       </div>
 
       <div className="plan-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
-        <MetricCard title="Position estimate" summary={lotSize > 0 ? `${totalQty} Qty` : 'Lot size required'}>
-          <Metric label="Entry / capital" value={entryPrice > 0 ? `₹${fmtTick(entryPrice)} · ${lotSize > 0 ? fmtINR(totalInvestment) : '—'}` : '—'} />
+        <MetricCard title="Position estimate" summary={lotSize <= 0 ? 'Lot size required' : numLots > 0 ? `${totalQty} Qty` : 'Not sized'}>
+          <Metric label="Entry / capital" value={entryPrice > 0 ? `₹${fmtTick(entryPrice)} · ${lotSize > 0 && numLots > 0 ? fmtINR(totalInvestment) : 'not sized'}` : '—'} />
           <Metric label="Current LTP" value={currentLtp != null ? `₹${fmtTick(liveLtp)}` : '—'}
             detail={currentLtp != null && entryPrice > 0 ? `${coveredPoints >= 0 ? '+' : ''}${fmtTick(coveredPoints)} pts (${coveredPct >= 0 ? '+' : ''}${coveredPct.toFixed(2)}%)` : 'Quote unavailable'} tone={isProfit ? k.green : k.red} />
           <Metric label="Gross MTM estimate" value={currentLtp != null && entryPrice > 0 && lotSize > 0 ? fmtINR(unrealizedPnl, { showSign: true }) : '—'}
@@ -556,7 +558,7 @@ export function AdaptiveEdgePositionCalculator({
           <strong title={tradingsymbol || symbol} style={{ color: k.text }}>{formatInstrument(tradingsymbol || symbol)}</strong>
           <span style={{ color: k.dim }}>({exchange})</span>
           <span style={{ color: k.dim, marginLeft: 4 }}>·</span>
-          <span style={{ color: k.text, fontVariantNumeric: 'tabular-nums' }}>{totalQty} Qty @ ₹{fmtTick(entryPrice)}</span>
+          <span style={{ color: k.text, fontVariantNumeric: 'tabular-nums' }}>{numLots > 0 ? `${totalQty} Qty` : 'Not sized'} @ ₹{fmtTick(entryPrice)}</span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
