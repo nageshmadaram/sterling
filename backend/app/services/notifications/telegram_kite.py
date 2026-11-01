@@ -2783,7 +2783,25 @@ async def handle_clear_chat(chat_id: str, message_id: int | None = None) -> None
 
 
 async def handle_kite_command(chat_id: str) -> None:
-    await _send(build_kite_status_text(), chat_id, kite_menu_kb())
+    """Reply to /menu even if a nonessential status source is unavailable.
+
+    A failed account/config/public-access read must not make the bot look dead.
+    The fallback is read-only and contains no order, login or execution actions.
+    """
+    try:
+        text = build_kite_status_text()
+        keyboard = kite_menu_kb()
+    except Exception as exc:  # noqa: BLE001 — never include secret-bearing exception text
+        log.warning("Telegram /menu status unavailable (%s)", type(exc).__name__)
+        await _send(
+            "⚠️ <b>STERLING DESK</b>\n\n"
+            "The bot received your /menu command, but backend status is "
+            "temporarily unavailable. Check Sterling health in the app. "
+            "Trading controls remain unchanged.",
+            chat_id,
+        )
+        return
+    await _send(text, chat_id, keyboard)
 
 
 async def handle_text_command(chat_id: str, text: str, message_id: int | None = None) -> None:
