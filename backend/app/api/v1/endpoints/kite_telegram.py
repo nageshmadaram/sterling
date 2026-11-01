@@ -251,6 +251,8 @@ async def update_system_bot(body: SystemBotIn, user: UserContext = Depends(get_c
         db.set_config_strict("telegram_chat_id", chat)
     db.set_config_strict("telegram_verified", "1")
     transport.restore_legacy_config_from_store()   # the control-bot poller picks up the change itself
+    if new_token:
+        store.rotate_bot_token(new_token)          # user destinations on the same bot
     log.warning("System Telegram bot updated by %s (token %s, chat %s)", user.user_id,
                 "replaced" if new_token else "unchanged", "replaced" if new_chat else "unchanged")
     return _system_view()
