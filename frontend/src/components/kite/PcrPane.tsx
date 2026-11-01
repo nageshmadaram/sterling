@@ -479,7 +479,7 @@ export function PcrPane() {
           {sumRows.length ? (
             <div className="kp-stack">
               {showSec("book") && prefs.layout === "tiles" ? (
-                <div className={`kp-tiles${cols.length === 1 ? " one" : ""}`}>
+                <div className={`kp-tiles${cols.length === 1 ? " one" : ""}${showTile("tape") ? " with-tape" : ""}`} data-testid="pcr-index-tiles">
                   {sumRows.map((row) => <IndexTile key={row.id} row={row} show={showTile} />)}
                 </div>
               ) : null}
