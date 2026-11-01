@@ -29,6 +29,8 @@ export interface LiveStatus {
   liveExecution: boolean | null;
   /** true only when the operator kill switch itself is engaged. */
   killSwitch: boolean | null;
+  /** Why the operator kill switch is engaged, with who and since when when known. */
+  killSwitchReason: string | null;
   recoveryState: string | null;
   exposure: { observed: boolean | null; fresh: boolean | null; ageS: number | null };
 }
@@ -70,6 +72,19 @@ export function normalizeLiveStatus(raw: unknown): LiveStatus | null {
     else if (killSwitch === true) liveExecution = false;
   }
 
+  // The operator kill switch (incl. a durable control-plane HALT) blocks entries
+  // even when the env master switch is on.
+  const oks = obj(r.operator_kill_switch);
+  let killSwitchReason: string | null = null;
+  if (oks.enabled === true) {
+    killSwitch = true;
+    liveExecution = false;
+    const halts = Array.isArray(oks.halts) ? oks.halts.filter((h): h is string => typeof h === 'string') : [];
+    killSwitchReason = halts[0] ?? str(oks.reason);
+  } else if (oks.enabled === false && killSwitch === null) {
+    killSwitch = false;
+  }
+
   const recoveryState = str(r.recovery_state) ?? str(obj(r.recovery).overall);
   const observed = typeof ex.observed === 'boolean' ? ex.observed : null;
 
@@ -85,6 +100,7 @@ export function normalizeLiveStatus(raw: unknown): LiveStatus | null {
     },
     liveExecution,
     killSwitch,
+    killSwitchReason,
     recoveryState,
     exposure: {
       observed,

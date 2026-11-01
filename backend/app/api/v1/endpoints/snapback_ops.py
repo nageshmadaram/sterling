@@ -345,5 +345,46 @@ async def ops_runtime(request: Request) -> dict:
     except Exception as exc:  # noqa: BLE001
         feed["detail"] = f"ticker state unreadable: {exc}"
 
-    return {"broker": broker, "feed": feed,
+    funds = await _bound_account_funds(bound_account, broker.get("connected"))
+
+    return {"broker": broker, "feed": feed, "funds": funds,
             "checked_at": datetime.now(timezone.utc).isoformat()}
+
+
+_FUNDS_CACHE: dict = {}
+_FUNDS_TTL_S = 300.0
+
+
+async def _bound_account_funds(account, connected) -> dict:
+    """Broker cash for the bound account, read from Kite at most every 5 minutes.
+
+    Doctor's allocation check reads the configured capital, which said ₹50,000
+    while the account was ₹6,342 in debit and every entry was refused. Only the
+    running process holds a broker session, so it answers. `available_inr` null
+    means it could not be read.
+    """
+    import time as _time
+
+    out: dict = {"available_inr": None, "net_inr": None, "observed_ms": None, "detail": ""}
+    if account is None or connected is not True:
+        out["detail"] = "no connected live broker account"
+        return out
+    key = str(getattr(account, "id", ""))
+    hit = _FUNDS_CACHE.get(key)
+    if hit and _time.time() - hit[0] < _FUNDS_TTL_S:
+        return dict(hit[1])
+    try:
+        from app.services.exchanges.kite import accounts as kite_accounts
+
+        client = await kite_accounts.acquire_client(account)
+        margins = await client.get_margins("equity") or {}
+        avail = margins.get("available") or {}
+        out.update({
+            "available_inr": float(avail.get("live_balance") or avail.get("cash") or 0.0),
+            "net_inr": float(margins.get("net") or 0.0),
+            "observed_ms": int(_time.time() * 1000),
+        })
+        _FUNDS_CACHE[key] = (_time.time(), dict(out))
+    except Exception as exc:  # noqa: BLE001
+        out["detail"] = f"margins unreadable: {type(exc).__name__}: {exc}"
+    return out

@@ -1260,8 +1260,9 @@ async def get_kill_switch(_user: UserContext = Depends(get_current_user)):
     exposed it, so the only way to engage it was a Python shell. It is the one
     control an operator needs when something is going wrong and they cannot say
     exactly what, which is precisely when a shell is the wrong interface.
+    A durable control-plane HALT reads as engaged here, as it does for orders.
     """
-    return live_safety.kill_switch_state()
+    return live_safety.effective_kill_switch_state()
 
 
 @router.post("/trading/kill-switch")

@@ -35,6 +35,10 @@ function LiveStateChip() {
     tone = 'bad';
     text = 'SAFE MODE';
     hint = `Safe mode: new entries blocked${status.safeMode.reason ? ` (${status.safeMode.reason})` : ''}. Open Trading Config to resume.`;
+  } else if (status.killSwitch === true) {
+    tone = 'bad';
+    text = 'HALTED';
+    hint = `Kill switch engaged: new entries blocked${status.killSwitchReason ? ` (${status.killSwitchReason})` : ''}. Exits and stops keep running.`;
   } else if (status.liveExecution === false) {
     tone = 'warn';
     text = 'ENTRIES OFF';

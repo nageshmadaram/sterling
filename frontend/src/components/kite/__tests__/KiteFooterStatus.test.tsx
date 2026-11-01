@@ -159,6 +159,15 @@ describe('the live-state chip', () => {
     expect(screen.getByTestId('footer-live-state')).toHaveTextContent('RECOVERY');
   });
 
+  it('reads HALTED, with who and why, while a durable kill switch outlives a restart', () => {
+    setLive({ operator_kill_switch: { enabled: true, reason: 'deployment pause',
+      halts: ['kill_switch for everyone: deployment pause (by operator, since 2026-10-27 21:22 IST)'] } });
+    render(<KiteFooterStatus onOpenSession={vi.fn()} />);
+    const chip = screen.getByTestId('footer-live-state');
+    expect(chip).toHaveTextContent('HALTED');
+    expect(chip.title).toMatch(/since 2026-10-27 21:22 IST/);
+  });
+
   it('never claims LIVE when safe mode cannot be read', () => {
     setLive({ safe_mode: 'broken' });
     render(<KiteFooterStatus onOpenSession={vi.fn()} />);

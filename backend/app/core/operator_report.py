@@ -428,6 +428,32 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
             return False, f"the last tick arrived {age // 1000}s ago"
         return True, f"last tick {age // 1000}s ago"
 
+    def _broker_funds():
+        """Broker cash, not configured allocation: Kite refuses entries the account cannot pay for."""
+        import json
+        import urllib.request
+
+        from app.services.kite_engine.service import MIN_LIVE_CAPITAL_INR
+
+        base = os.environ.get("STERLING_OPS_URL", "http://127.0.0.1:8000")
+        try:
+            with urllib.request.urlopen(  # noqa: S310 - loopback, operator's own host
+                f"{base.rstrip('/')}/api/v1/ops/runtime", timeout=10.0
+            ) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001
+            return None, f"the running service could not be asked: {exc}"
+        funds = body.get("funds") or {}
+        avail = funds.get("available_inr")
+        if avail is None:
+            return None, funds.get("detail") or "the running service did not report broker funds"
+        net = funds.get("net_inr")
+        figures = f"available ₹{float(avail):,.2f}" + (f", net ₹{float(net):,.2f}" if net is not None else "")
+        if float(avail) < MIN_LIVE_CAPITAL_INR:
+            return False, (f"broker funds {figures} are below the ₹{MIN_LIVE_CAPITAL_INR:,.0f} "
+                           "minimum; every live entry will be refused. Add funds in Kite.")
+        return True, figures
+
     def _backup_age():
         """How old the newest backup is, and whether its restore was proved."""
         from datetime import datetime, timezone
@@ -580,12 +606,44 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
                 f"{len(capable)} CRITICAL-capable channel(s) configured but none has delivered "
                 "yet; press 'Send test' in Settings → Alert channels; channels: " + listing
             )
+        # A working system channel is not the trader's channel: trade alerts are
+        # routed per user, and a live-account owner with no channel of their own
+        # had 31 alerts queued for days while this check passed.
+        from app.services.exchanges.kite import accounts as kite_accounts
+
+        kite_accounts.bootstrap()
+        owners = sorted({str(a.user_id) for a in kite_accounts.live_accounts()
+                         if not getattr(a, "is_paper", True) and getattr(a, "user_id", "")})
+        unreached = [u for u in owners if not any(
+            c["critical_capable"] and c["last_success_ms"] for uid, c in rows if uid == u)]
+        if unreached:
+            return False, (
+                f"live-account owner(s) {', '.join(unreached)} have no verified CRITICAL channel "
+                "of their own, so their trade alerts are not delivered; sign in as that user, "
+                "add a channel in Settings → Alert channels and press 'Send test'; channels: " + listing
+            )
+        from app.services.notifications import telegram_lifecycle
+        from app.services.notifications.channels import _telegram_destinations
+
+        stuck = []
+        for uid in owners:
+            targets, legacy = _telegram_destinations(uid)
+            if not targets and not legacy:
+                continue  # no Telegram here; the queue waits for one and other channels carry the alerts
+            q = telegram_lifecycle.pending_summary(uid)
+            if q.get("readable") is False:
+                return None, f"the trade-alert queue for {uid} could not be read"
+            if q.get("pending") and int(q.get("oldest_age_s") or 0) > 900:
+                stuck.append(f"{uid}: {q['pending']} queued, oldest {int(q['oldest_age_s']) // 60} min")
+        if stuck:
+            return False, "Telegram trade alerts are not being delivered (" + "; ".join(stuck) + "); channels: " + listing
         return True, f"{len(verified)} verified CRITICAL channel(s); channels: {listing}"
 
     add("broker_flatness", _broker_flatness)
     add("deployment_identity", _deployment_identity)
     add("broker_session", _broker_session)
     add("market_freshness", _market_freshness)
+    add("broker_funds", _broker_funds)
     add("backup_age", _backup_age)
     add("restore_check", _restore_check)
     add("safe_mode_state", _safe_mode_state)

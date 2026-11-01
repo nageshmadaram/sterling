@@ -576,6 +576,10 @@ async def disarm_for_manual_exit(client, uid: str, option_symbol: str) -> str:
     )
 
 
+#: Below this the readiness check warns (and at zero it blocks); doctor fails on it.
+MIN_LIVE_CAPITAL_INR = 25000.0  # 1-lot index options
+
+
 async def available_fo_capital(client) -> float:
     """Available F&O-segment capital (INR) for risk sizing. Falls back to 0 on
     error — sizing then floors to 1 lot."""
@@ -3301,7 +3305,7 @@ async def check_live_readiness(client, uid: str) -> dict:
             cap = await available_fo_capital(client)
         except Exception:
             cap = 0.0
-    min_capital = 25000.0  # ₹25,000 threshold for 1-lot index options
+    min_capital = MIN_LIVE_CAPITAL_INR
     if cap <= 0:
         if is_live:
             blockers.append(f"Available F&O capital is ₹{cap:.2f}. Minimum ₹{min_capital:,.0f} required for live trading.")
@@ -3388,7 +3392,7 @@ async def check_live_readiness(client, uid: str) -> dict:
         }
 
     # 5. Emergency Kill Switch
-    ks = live_safety.kill_switch_state()
+    ks = live_safety.effective_kill_switch_state()
     if ks.get("enabled"):
         reason = ks.get("reason") or "manual halt"
         blockers.append(f"Global Kill Switch is ACTIVE: {reason}")
@@ -3826,7 +3830,7 @@ async def emergency_halt(client, uid: str, reason: str = "Operator Emergency Hal
             f"{unresolved} failed/unknown."
             + (f" {square_off_res['other_strategies']}." if square_off_res.get("other_strategies") else "")
         ),
-        "kill_switch": live_safety.kill_switch_state(),
+        "kill_switch": live_safety.effective_kill_switch_state(),
         "square_off": square_off_res,
         "degraded": degraded,
     }
