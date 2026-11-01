@@ -12,6 +12,10 @@ import { WORKSPACE_LAYOUT_KEY } from '../workspaceLayout';
 // KiteLayout reads useQueryClient() directly (to invalidate the signals query
 // on scan-state edges), so it needs a real QueryClientProvider ancestor even
 // though useEngineActivity itself is mocked below.
+function renderTerminal() {
+  const qc = new QueryClient();
+  return render(<QueryClientProvider client={qc}><EngineTerminal /></QueryClientProvider>);
+}
 function renderLayout(componentProps: typeof props) {
   const qc = new QueryClient();
   return render(<QueryClientProvider client={qc}><KiteLayout {...componentProps} /></QueryClientProvider>);
@@ -230,7 +234,7 @@ describe('Compact screenshot-style terminal console', () => {
       { ts_ms: 1793357001674, kind: 'scan_start', message: 'Scanning new contracts' },
       { ts_ms: 1793357002674, kind: 'order_blocked', message: 'Risk control rejected entry' },
     ] };
-    render(<EngineTerminal />);
+    renderTerminal();
     const log = screen.getByRole('log', { name: 'Sterling terminal events' });
     expect(within(log).getByText('Scanning new contracts')).toBeInTheDocument();
     expect(within(log).getByText('Risk control rejected entry')).toBeInTheDocument();
@@ -247,7 +251,7 @@ describe('Compact screenshot-style terminal console', () => {
       { ts_ms: 102, kind: 'order_blocked', message: 'Warning event' },
       { ts_ms: 103, kind: 'order_failed', message: 'Error event' },
     ] };
-    render(<EngineTerminal />);
+    renderTerminal();
     const severity = screen.getByLabelText('Log severity');
     fireEvent.change(severity, { target: { value: 'WARN' } });
     expect(screen.getByText('Warning event')).toBeInTheDocument();
@@ -265,14 +269,14 @@ describe('Compact screenshot-style terminal console', () => {
     mockTerminalActivity = { scanning: false, events: [
       { ts_ms: 300, kind: 'info', message: 'Old event' },
     ] };
-    const view = render(<EngineTerminal />);
+    const view = renderTerminal();
     fireEvent.click(screen.getByRole('button', { name: 'Clear terminal display' }));
     expect(screen.queryByText('Old event')).not.toBeInTheDocument();
     mockTerminalActivity = { scanning: false, events: [
       { ts_ms: 300, kind: 'info', message: 'Old event' },
       { ts_ms: 301, kind: 'info', message: 'Fresh event' },
     ] };
-    view.rerender(<EngineTerminal />);
+    view.rerenderTerminal();
     expect(screen.getByText('Fresh event')).toBeInTheDocument();
     expect(screen.queryByText('Old event')).not.toBeInTheDocument();
   });
@@ -289,7 +293,7 @@ describe('EngineTerminal workspace synchronization', () => {
         message: `perf-entry-${i}`,
       })),
     };
-    render(<EngineTerminal />);
+    renderTerminal();
     expect(screen.getByText('perf-entry-299')).toBeInTheDocument();
     expect(screen.queryByText('perf-entry-0')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Show older terminal entries' }));
@@ -301,7 +305,7 @@ describe('EngineTerminal workspace synchronization', () => {
 
   it('switches log sources and returns to the engine-only view', () => {
     recordDiagnostic('INFO', 'Log shortcut fixture');
-    render(<EngineTerminal />);
+    renderTerminal();
     const source = screen.getByLabelText('Log source');
     expect(within(source).getByRole('option', { name: 'Backend' })).toBeInTheDocument();
     fireEvent.change(source, { target: { value: 'frontend' } });
@@ -312,7 +316,7 @@ describe('EngineTerminal workspace synchronization', () => {
   it('opens diagnostics separately and filters frontend severity', () => {
     recordDiagnostic('DEBUG','Diagnostic debug fixture');
     recordDiagnostic('ERROR','Diagnostic error fixture');
-    render(<EngineTerminal />);
+    renderTerminal();
     const capture = screen.getByRole('button',{name:'Toggle diagnostics capture'});
     fireEvent.click(capture);
     expect(capture).toHaveAttribute('aria-pressed','true');
@@ -327,12 +331,12 @@ describe('EngineTerminal workspace synchronization', () => {
   it('re-reads normal mode after a minimized terminal is restored while unmounted', () => {
     // The dock owns minimize (#345); the console must re-read the saved mode on mount.
     localStorage.setItem(TERMINAL_MODE_KEY, 'minimized');
-    const first = render(<EngineTerminal />);
+    const first = renderTerminal();
     expect(screen.getByTitle('Expand terminal')).toBeInTheDocument();
     first.unmount();
 
     localStorage.setItem(TERMINAL_MODE_KEY, 'normal');
-    render(<EngineTerminal />);
+    renderTerminal();
 
     expect(screen.getByText(/Waiting for background scan/)).toBeInTheDocument();
     expect(screen.queryByTitle('Expand terminal')).toBeNull();
