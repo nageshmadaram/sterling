@@ -25,7 +25,8 @@ def uid():
     u = f"USR-RISK-{uuid.uuid4().hex[:8]}"
     yield u
     state.reset(u)
-    for key in (f"kite_engine_config_{u}", f"kite_engine_risk_infra_migrated_{u}"):
+    for key in (f"kite_engine_config_{u}", f"kite_engine_risk_infra_migrated_{u}",
+                f"kite_engine_drawdown_{u}"):
         db.set_config(key, "")
 
 
@@ -87,10 +88,11 @@ def test_reset_reseeds_peak(uid):
         state.reset_drawdown_breaker(uid, 0.0)
 
 
-def test_state_reset_clears_persisted_breaker(uid):
+def test_state_reset_preserves_persisted_breaker(uid):
     state.drawdown_multiplier(uid, 1_000_000.0)
+    state.drawdown_multiplier(uid, 880_000.0)
     state.reset(uid)
-    assert state.drawdown_multiplier(uid, 880_000.0) == (1.0, "clear")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "halt")
 
 
 def test_only_admin_may_turn_risk_guards_off(uid):
@@ -108,7 +110,16 @@ def test_only_admin_may_turn_risk_guards_off(uid):
     assert asyncio.run(ep.patch_config({"wire_risk_infra": True}, user=trader)).wire_risk_infra is True
 
 
-def test_breaker_reset_endpoint_requires_admin_and_reason(uid):
+def test_breaker_reset_endpoint_requires_admin_and_reason(uid, monkeypatch):
+    async def bound_client(_user):
+        return object()
+
+    async def bound_equity(_client, _uid, *, strict):
+        assert strict is True
+        return 500_000.0, "broker-equity"
+
+    monkeypatch.setattr(ep, "_client", bound_client)
+    monkeypatch.setattr(ep.service, "account_equity_inr", bound_equity)
     trader = UserContext(user_id=uid, username="trader", role="user")
     admin = UserContext(user_id=uid, username="admin", role="admin")
     body = ep.DrawdownResetRequest(equity_inr=500_000.0, reason="payout on 1 Nov")
@@ -122,3 +133,116 @@ def test_breaker_reset_endpoint_requires_admin_and_reason(uid):
     out = asyncio.run(ep.reset_drawdown_breaker(body, user=admin))
     assert out["peak"] == pytest.approx(500_000.0) and out["state"] == "clear"
     assert asyncio.run(ep.get_drawdown_breaker(user=trader))["halt_dd"] == pytest.approx(0.10)
+
+
+def test_corrupt_breaker_record_refuses_new_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    observed = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: observed.append((user, reason)))
+    db.set_config(f"kite_engine_drawdown_{uid}", '{"peak":"broken","state":"halt"}')
+
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert uid not in state._breakers
+    assert observed and observed[-1][0] == uid
+
+
+def test_unreadable_breaker_record_refuses_new_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    original = db.get_config
+
+    def fail_read(key):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("database read failed")
+        return original(key)
+
+    monkeypatch.setattr(state.db, "get_config", fail_read)
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
+
+
+def test_initial_breaker_write_failure_refuses_new_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    original = db.set_config_strict
+
+    def fail_write(key, value):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("disk full")
+        return original(key, value)
+
+    monkeypatch.setattr(state.db, "set_config_strict", fail_write)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert uid not in state._breakers
+    assert seen == [uid]
+
+
+def test_halt_write_failure_blocks_and_requests_durable_kill_switch(uid, monkeypatch):
+    from app.services.simulation import halt
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    original = db.set_config_strict
+
+    def fail_write(key, value):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("storage fault while halting")
+        return original(key, value)
+
+    monkeypatch.setattr(state.db, "set_config_strict", fail_write)
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
+    assert state._breakers[uid].size_multiplier() == 0.0
+
+
+def test_admin_reset_failed_persistence_never_reports_success(uid, monkeypatch):
+    state.drawdown_multiplier(uid, 1_000_000.0)
+    state.drawdown_multiplier(uid, 880_000.0)
+    original = db.set_config_strict
+
+    def fail_write(key, value):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("write refused")
+        return original(key, value)
+
+    monkeypatch.setattr(state.db, "set_config_strict", fail_write)
+    with pytest.raises(state.BreakerStorageError, match="persistence failed"):
+        state.reset_drawdown_breaker(uid, 880_000.0)
+    assert state._breakers[uid].size_multiplier() == 0.0
+
+
+def test_admin_reset_checks_fresh_bound_broker_equity(uid, monkeypatch):
+    async def bound_client(_user):
+        return object()
+
+    async def bound_equity(_client, _uid, *, strict):
+        return 500_000.0, "broker-equity"
+
+    monkeypatch.setattr(ep, "_client", bound_client)
+    monkeypatch.setattr(ep.service, "account_equity_inr", bound_equity)
+    admin = UserContext(user_id=uid, username="admin", role="admin")
+
+    with pytest.raises(HTTPException) as mismatch:
+        asyncio.run(ep.reset_drawdown_breaker(
+            ep.DrawdownResetRequest(equity_inr=900_000, reason="payout reconciled"),
+            user=admin,
+        ))
+    assert mismatch.value.status_code == 409
+
+    async def cannot_read(_client, _uid, *, strict):
+        raise TimeoutError("broker unreachable")
+
+    monkeypatch.setattr(ep.service, "account_equity_inr", cannot_read)
+    with pytest.raises(HTTPException) as unreadable:
+        asyncio.run(ep.reset_drawdown_breaker(
+            ep.DrawdownResetRequest(equity_inr=500_000, reason="payout reconciled"),
+            user=admin,
+        ))
+    assert unreadable.value.status_code == 503
+
+
+def test_unavailable_equity_never_returns_clear(uid):
+    assert state.drawdown_multiplier(uid, 0.0) == (0.0, "equity_unavailable")
+    assert state.drawdown_multiplier(uid, float("nan")) == (0.0, "equity_unavailable")
