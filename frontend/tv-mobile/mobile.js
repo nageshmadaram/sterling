@@ -512,8 +512,13 @@
     const data=event.data;
     if(data?.type==='sterling.tv.hydrate'){
       hosted=data.hostHeader===true;hydrated=true;document.documentElement.classList.toggle('tv-hosted',hosted);
-      // Core hydration finishes first; restore the saved UI after its boot.
-      restoreUi();schedule();return;
+      // Recover from a host activation message delivered before iframe readiness.
+      // Only an active host may start the default channel; repeated hydration
+      // must never reset an already playing stream or reopen a closed player.
+      restoreUi();
+      const shouldActivate=data.active!==false;
+      if(shouldActivate!==tvHostActive)activateTv(shouldActivate);
+      schedule();return;
     }
     if(data?.type!=='sterling.tv.command'||!hosted)return;
     if(data.action==='theme'&&['youtube','spotify','netflix'].includes(data.value))run(data.value);
