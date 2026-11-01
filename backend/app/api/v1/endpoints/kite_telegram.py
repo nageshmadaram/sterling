@@ -212,6 +212,36 @@ async def get_system_bot(user: UserContext = Depends(get_current_user)) -> dict:
     return _system_view()
 
 
+@router.post("/system/test")
+async def test_system_bot(user: UserContext = Depends(get_current_user)) -> dict:
+    """Explicitly test outbound system-bot delivery; never change bot ownership.
+
+    Credential, poll-worker and webhook diagnostics remain separate. An accepted
+    Telegram message proves sendMessage only, not that /menu polling is healthy.
+    """
+    from app.services.notifications import telegram as transport
+
+    _require_operator(user)
+    token = str(transport.TELEGRAM_TOKEN or "").strip()
+    chat = str(transport.TELEGRAM_CHAT_ID or "").strip()
+    if not token or not chat:
+        return {"ok": False, "error_code": "MISSING_CONFIGURATION",
+                "message": "System bot token or chat is not configured."}
+    accepted = await store.send_via(
+        token, chat,
+        "✅ <b>Sterling system bot delivery test.</b> "
+        "This confirms sending only. Check bot connection to verify /menu polling.",
+    )
+    return {"ok": bool(accepted),
+            "error_code": "" if accepted else "SEND_FAILED",
+            "message": (
+                "Telegram accepted the test message. Confirm it arrived on your phone."
+                if accepted else
+                "Telegram did not accept a test message for the configured bot/chat. "
+                "Check credentials, chat permissions and backend connectivity."
+            )}
+
+
 @router.put("/system")
 async def update_system_bot(body: SystemBotIn, user: UserContext = Depends(get_current_user)) -> dict:
     """Replace the primary bot token and/or chat, e.g. after a /revoke in BotFather.
