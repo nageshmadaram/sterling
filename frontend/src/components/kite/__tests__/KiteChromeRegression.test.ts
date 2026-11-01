@@ -67,6 +67,10 @@ it('uses a single neutral dock separator rather than wide orange resize bands', 
   expect(workspaceSource).toContain('.kw-resizer::after');
   expect(workspaceSource).toContain("borderRight: (slot === 'left'");
   expect(workspaceSource).toContain("borderTop: slot === 'bottom'");
+  expect(workspaceSource).toContain('container: sterling-dock / inline-size;');
+  expect(workspaceSource).toContain('@container sterling-dock (max-width: 460px)');
+  expect(workspaceSource).toContain('@container sterling-dock (max-width: 330px)');
+  expect(workspaceSource).toContain('className="kw-pane-slot-label"');
 });
 
 it('theme overrides cannot restore thick outlines or panel shadows on workspace docks', () => {
