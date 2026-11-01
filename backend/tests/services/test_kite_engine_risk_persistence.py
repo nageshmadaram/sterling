@@ -347,3 +347,38 @@ def test_operator_breaker_status_remains_explicit_after_valid_persistence(uid):
     assert status["state"] == "clear"
     assert status["storage_ok"] is True
     assert status["peak"] == pytest.approx(100_000.0)
+
+
+def test_halt_stays_latched_after_equity_recovery_in_same_process(uid):
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "halt")
+    assert state.drawdown_multiplier(uid, 990_000.0) == (0.0, "reset")
+    assert state.drawdown_status(uid)["state"] == "reset"
+
+
+def test_durable_breaker_disappearing_after_cache_warmup_blocks_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch",
+                        lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    with db.connection() as conn:
+        conn.execute("DELETE FROM system_config WHERE key=?",
+                     (f"kite_engine_drawdown_{uid}",))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (
+        0.0, "storage_unavailable"
+    )
+    assert seen == [uid]
+
+
+def test_corrupt_durable_record_after_cache_warmup_blocks_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch",
+                        lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    db.set_config(f"kite_engine_drawdown_{uid}", '{"peak":"corrupt"}')
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (
+        0.0, "storage_unavailable"
+    )
+    assert seen == [uid]
