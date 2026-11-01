@@ -170,10 +170,10 @@
 /* 04 — KITE: headers, dense docks, dashboard and signal context.
    Do NOT style cells, direction colors, entry buttons or order confirmations. */
 .workspace-shell.is-kite .sterling-workspace-shell { min-width: 0; }
-.workspace-shell.is-kite .kw-pane {
-  border-color: var(--st-ui-line) !important;
-  border-radius: var(--st-ui-radius-md) !important;
-  box-shadow: var(--st-ui-shadow) !important;
+.workspace-shell.is-kite .sterling-workspace-shell .kw-pane {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   background: var(--k-bg);
 }
 .workspace-shell.is-kite .kw-pane>div:first-child {
