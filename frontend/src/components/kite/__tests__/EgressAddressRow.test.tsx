@@ -80,6 +80,24 @@ describe('EgressAddressRow', () => {
     await waitFor(() => expect(screen.getByLabelText('egress MISMATCH')).toBeTruthy());
   });
 
+  it('never shows VERIFIED when admin response contradicts its own address fields', async () => {
+    get.mockResolvedValue(status({
+      observed_ip: '198.51.100.9',
+      expected_ip: '203.0.113.7',
+      verified: true,
+    }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress MISMATCH')).toBeTruthy());
+    expect(screen.queryByLabelText('egress VERIFIED')).toBeNull();
+  });
+
+  it('never shows VERIFIED when a response omits its recorded addresses', async () => {
+    get.mockResolvedValue(status({ observed_ip: null, verified: true }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress UNVERIFIED')).toBeTruthy());
+    expect(screen.queryByLabelText('egress VERIFIED')).toBeNull();
+  });
+
   it('a changed address tells the operator to re-approve it', async () => {
     get.mockResolvedValue(status({ changed_from: '198.51.100.9', verified: false }));
     renderRow();
@@ -100,6 +118,21 @@ describe('EgressAddressRow', () => {
     await waitFor(() => expect(screen.getByLabelText('egress VERIFIED')).toBeTruthy());
     expect(get).toHaveBeenCalledWith('/api/v1/continuity/status');
     expect(screen.getAllByText('203.0.113.7')).toHaveLength(2);
+  });
+
+  it('does not trust a contradictory verified flag from continuity fallback', async () => {
+    get.mockImplementation((path: string) => path === '/api/v1/operations/egress'
+      ? Promise.reject(Object.assign(new Error('Forbidden'), { status: 403 }))
+      : Promise.resolve({ egress: {
+          expected: '203.0.113.7',
+          observed: '198.51.100.9',
+          observed_at: '2026-11-01T00:00:00Z',
+          verified: true,
+          reason: 'inconsistent backend evidence',
+        } }));
+    renderRow();
+    await waitFor(() => expect(screen.getByLabelText('egress MISMATCH')).toBeTruthy());
+    expect(screen.queryByLabelText('egress VERIFIED')).toBeNull();
   });
 
   it('preserves unknown when the continuity report has no registered IP', async () => {
