@@ -215,7 +215,7 @@ def test_admin_reset_failed_persistence_never_reports_success(uid, monkeypatch):
         return original(key, value)
 
     monkeypatch.setattr(state.db, "set_config_strict", fail_write)
-    with pytest.raises(state.BreakerStorageError, match="persistence failed"):
+    with pytest.raises(state.BreakerStorageError, match="reset could not be verified"):
         state.reset_drawdown_breaker(uid, 880_000.0)
     assert state._breakers[uid].size_multiplier() == 0.0
 
@@ -278,6 +278,10 @@ def test_storage_fault_requests_independent_file_safe_mode(uid, monkeypatch):
 
 
 def test_admin_reset_must_read_back_the_new_peak(uid, monkeypatch):
+    from app.services.safe_mode import SafeModeService, SafeModeTrigger
+    seen = []
+    monkeypatch.setattr(SafeModeService, "engage",
+                        lambda self, *, trigger, reason: seen.append(trigger))
     state.drawdown_multiplier(uid, 1_000_000.0)
     state.drawdown_multiplier(uid, 880_000.0)
     original = db.get_config_strict
@@ -291,3 +295,4 @@ def test_admin_reset_must_read_back_the_new_peak(uid, monkeypatch):
     with pytest.raises(state.BreakerStorageError, match="could not be verified"):
         state.reset_drawdown_breaker(uid, 880_000.0)
     assert state._breakers[uid].size_multiplier() == 0.0
+    assert seen == [SafeModeTrigger.STORAGE_UNAVAILABLE]
