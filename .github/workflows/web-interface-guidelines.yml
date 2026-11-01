@@ -35,6 +35,12 @@ jobs:
       - name: Compile production frontend
         working-directory: frontend
         run: npm run build
+      - name: Install Chromium for isolated interaction evidence
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Verify browser focus, touch and reduced-motion contracts
+        working-directory: frontend
+        run: npx playwright test -c playwright.guidelines.config.ts
       - name: Preserve guideline audit evidence
         if: always()
         uses: actions/upload-artifact@v4
