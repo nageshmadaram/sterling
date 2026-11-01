@@ -71,6 +71,8 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   const p = candidate && (candidate.dark ? base !== 'light' : base === 'light')
     && (candidate.id !== 'europe' || workspace === 'kite') ? candidate : undefined;
   root.dataset.appearance = p?.id ?? 'default';
+  if (p?.id.startsWith('hallmark-')) root.dataset.hallmarkCategory = p.category ?? 'Modern';
+  else delete root.dataset.hallmarkCategory;
   root.dataset.appearanceMotion = europeOutsideKite ? 'system' : settings.motion;
   root.dataset.appearanceBackground = europeOutsideKite ? 'plain' : settings.background;
   const put = (key: string, value: string) => root.style.setProperty(`--${key}`, value);
