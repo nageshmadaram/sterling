@@ -356,9 +356,16 @@ export function KiteSearchBar({
             {showSettings && (
               <>
                 <div style={{ width: 1, height: 16, background: t.border }} />
-                <div style={{ cursor: 'pointer', color: searchSettingsOpen ? t.blue : t.dim, display: 'flex', alignItems: 'center' }} onClick={() => setSearchSettingsOpen(!searchSettingsOpen)}>
+                <button
+                  type="button"
+                  aria-label="Watchlist display settings"
+                  aria-expanded={searchSettingsOpen}
+                  title="Watchlist display settings"
+                  style={{ cursor: 'pointer', color: searchSettingsOpen ? t.blue : t.dim, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 'none', padding: 4 }}
+                  onClick={() => setSearchSettingsOpen(!searchSettingsOpen)}
+                >
                   <Icons.Sliders />
-                </div>
+                </button>
               </>
             )}
           </div>
