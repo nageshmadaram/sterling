@@ -36,8 +36,9 @@ export function SystemTelegramBot() {
   const query = useQuery({ queryKey: ['system-telegram'], queryFn: () => api.get<SystemBot>(path) });
   const [token, setToken] = useState(''), [chat, setChat] = useState('');
   const check = useMutation({ mutationFn: () => api.post<SystemBotCheck>('/api/v1/kite/telegram/control/check', {}) });
+  const delivery = useMutation({ mutationFn: () => api.post<SystemBotCheck>('/api/v1/kite/telegram/system/test', {}) });
   const save = useMutation({ mutationFn: () => api.put<SystemBot>(path, { bot_token: token || undefined, chat_id: chat || undefined }),
-    onSuccess: data => { setToken(''); setChat(''); qc.setQueryData(['system-telegram'], data); check.reset(); }, onError: () => setToken('') });
+    onSuccess: data => { setToken(''); setChat(''); qc.setQueryData(['system-telegram'], data); check.reset(); delivery.reset(); }, onError: () => setToken('') });
   const bot = query.data;
   const locked = bot?.env_overrides.bot_token;
   return <article className="admin-connection" aria-label="System Telegram bot"><h3>System bot</h3>
@@ -52,6 +53,14 @@ export function SystemTelegramBot() {
     {check.data && <p role={check.data.ok ? 'status' : 'alert'}>
       {check.data.ok ? 'Bot connected and polling. ' : `Telegram not responding (${check.data.error_code || 'UNKNOWN'}). `}
       {check.data.message}
+    </p>}
+    <button className="bac-btn" type="button" disabled={delivery.isPending || !bot?.configured} onClick={() => delivery.mutate()}>
+      {delivery.isPending ? 'Sending test…' : 'Send test to system chat'}
+    </button>
+    {delivery.isError && <p role="alert">Telegram delivery test failed: {delivery.error.message}</p>}
+    {delivery.data && <p role={delivery.data.ok ? 'status' : 'alert'}>
+      {delivery.data.ok ? 'Test accepted. ' : `Test failed (${delivery.data.error_code || 'SEND_FAILED'}). `}
+      {delivery.data.message}
     </p>}
     {locked ? <p>The token is set in the server environment (backend/.env), which overrides this page. Remove TELEGRAM_BOT_TOKEN/TELEGRAM_TOKEN there and restart to manage it here.</p> :
     <form className="admin-secret-form" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
