@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { FONTS, THEME_PRESETS, type FontId } from './catalog';
 import { THEME_TOKENS } from '../styles/theme';
+import { isMagicPreset } from '../styles/magicTheme';
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
 export type Appearance = { base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[] };
 export const DEFAULT_APPEARANCE: Appearance = { base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
@@ -74,9 +75,11 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   root.dataset.appearanceMotion = europeOutsideKite ? 'system' : settings.motion;
   root.dataset.appearanceBackground = europeOutsideKite ? 'plain' : settings.background;
   const put = (key: string, value: string) => root.style.setProperty(`--${key}`, value);
-  // Europe has its own complete semantic dictionary in europeTheme.ts.
-  // Avoid inline values that would defeat its workspace-scoped cascade.
-  if (p && p.id !== 'europe') {
+  // Europe (europeTheme.ts) and Magic (magicTheme.ts) carry complete semantic
+  // dictionaries in the theme stylesheet. Avoid inline values that would
+  // defeat their scoped cascade.
+  const semantic = p?.id === 'europe' || isMagicPreset(p?.id);
+  if (p && !semantic) {
     for (const [name] of THEME_TOKENS) {
       if (name === 'bg') put('k-bg', p.surface);
       else if (name.startsWith('surface') || name.startsWith('hairline')) put(`k-${name}`, blend(p.surface, p.bg, name.includes('hover') ? .8 : .5));
@@ -89,7 +92,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   }
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.
-  const accent = europeOutsideKite ? '' : (workspace === 'kite' ? settings.accent : (settings.accent || (p?.id === 'europe' ? '' : p?.accent)));
+  const accent = europeOutsideKite ? '' : (workspace === 'kite' ? settings.accent : (settings.accent || (semantic ? '' : p?.accent)));
   if (accent) {
     put('brand-1', accent);
     put('brand-2', accent);
