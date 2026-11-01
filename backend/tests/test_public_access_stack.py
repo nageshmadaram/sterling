@@ -1137,8 +1137,9 @@ def test_transient_public_failures_preserve_login_origin_and_sustained_failures_
  # transient or intermittent probes; rotate only after a sustained outage.
  assert stack.should_rotate_failed_tunnel('', 0, 1, 10000) is False
  assert stack.should_rotate_failed_tunnel('', 11, 1, 10000) is False
- assert stack.should_rotate_failed_tunnel('', 12, 1, 250) is False
- assert stack.should_rotate_failed_tunnel('', 12, 1, 302) is True
+ assert stack.should_rotate_failed_tunnel('', 20, 1, 10000) is False
+ assert stack.should_rotate_failed_tunnel('', 21, 1, 250) is False
+ assert stack.should_rotate_failed_tunnel('', 21, 1, 302) is True
  assert stack.should_rotate_failed_tunnel('', 100, 1, 10000) is True
  # Named tunnels retain their hostname and use a shorter transport recovery gate.
  assert stack.should_rotate_failed_tunnel('https://named.example',4,1,10000) is True
