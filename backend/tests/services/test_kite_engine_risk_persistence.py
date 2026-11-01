@@ -150,14 +150,14 @@ def test_unreadable_breaker_record_refuses_new_entries(uid, monkeypatch):
     from app.services.simulation import halt
     seen = []
     monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
-    original = db.get_config
+    original = db.get_config_strict
 
-    def fail_read(key):
+    def fail_read(key, default=""):
         if key == f"kite_engine_drawdown_{uid}":
             raise OSError("database read failed")
-        return original(key)
+        return original(key, default)
 
-    monkeypatch.setattr(state.db, "get_config", fail_read)
+    monkeypatch.setattr(state.db, "get_config_strict", fail_read)
     assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
     assert seen == [uid]
 
@@ -246,3 +246,12 @@ def test_admin_reset_checks_fresh_bound_broker_equity(uid, monkeypatch):
 def test_unavailable_equity_never_returns_clear(uid):
     assert state.drawdown_multiplier(uid, 0.0) == (0.0, "equity_unavailable")
     assert state.drawdown_multiplier(uid, float("nan")) == (0.0, "equity_unavailable")
+
+
+def test_blank_saved_breaker_is_corrupt_not_fresh(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    db.set_config(f"kite_engine_drawdown_{uid}", "")
+    assert state.drawdown_multiplier(uid, 900_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
