@@ -27,7 +27,7 @@ describe("PCR Read card signal styling", () => {
   });
 
   it("keeps the original surface behind the Read card and other PCR notes", () => {
-    const rule = PCR_CSS.match(/\\.kite-pcr \\.kp-card\\{([^}]*)\\}/)?.[1];
+    const rule = PCR_CSS.match(/\.kite-pcr \.kp-card\{([^}]*)\}/)?.[1];
     expect(rule).toBeDefined();
     expect(rule).toContain("background:var(--k-surface)");
     expect(rule).toContain("border:0");
