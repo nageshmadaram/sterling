@@ -611,3 +611,38 @@ describe('Universal Surprise selection contract',()=>{
     expect(errors).toEqual([]);
   });
 });
+
+describe('Universal Surprise uses the real mounted TV and Radio adapters',()=>{
+ it('TV leaves its News filter intact while selecting a Movies channel',()=>{
+  const {w,errors}=boot('tv');
+  const result=w.eval(`(() => {
+   allChannels=[
+    {name:'News One',url:'https://fixture.test/news.m3u8',group:'News',lang:'English'},
+    {name:'Movies Two',url:'https://fixture.test/movies.m3u8',group:'Movies',lang:'English'}
+   ];
+   catalogScope='all';catalogCategory='News';catalogLanguage='All';
+   playStream(allChannels[0]);
+   Math.random=()=>0.99;
+   window.tvExtras.surprise();
+   return {selected:activeChannel?.url,category:catalogCategory};
+  })()`);
+  expect(result).toEqual({selected:'https://fixture.test/movies.m3u8',category:'News'});
+  expect(errors).toEqual([]);
+ });
+ it('Radio legacy Shuffle escapes an Akashvani-only playlist',()=>{
+  const {w,errors}=boot('radio');
+  const result=w.eval(`(() => {
+   MASTER_POOL.splice(0,MASTER_POOL.length,
+    {id:'air-test',title:'Akashvani Fixture',kind:'radio',category:'akashvani',streamUrl:'https://fixture.test/air.mp3',backupUrls:[]},
+    {id:'world-test',title:'World Fixture',kind:'radio',category:'featured',streamUrl:'https://fixture.test/world.mp3',backupUrls:[]}
+   );
+   appConfig.activeCategory='akashvani';catalogItems=[MASTER_POOL[0]];
+   startPlayback(MASTER_POOL[0]);
+   Math.random=()=>0.99;
+   playRandomChannel();
+   return {selected:activeStream?.id,category:appConfig.activeCategory};
+  })()`);
+  expect(result).toEqual({selected:'world-test',category:'akashvani'});
+  expect(errors).toEqual([]);
+ });
+});
