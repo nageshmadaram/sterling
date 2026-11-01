@@ -172,7 +172,9 @@ def _load_breaker(uid: str, portfolio_value: float, *,
                 raise ValueError("invalid saved drawdown equity or peak")
             if saved_state not in {"clear", "warning", "halt", "reset"}:
                 raise ValueError("unknown saved drawdown state")
-            peak = max(saved, portfolio_value)
+            # Return the actual saved peak. update() must observe and persist a
+            # new high; pre-promoting it here would hide the change.
+            peak = saved
         brk = DrawdownCircuitBreaker(CircuitBreakerConfig(), peak)
         # A HALT/RESET is an operator-relevant event, not an ephemeral
         # in-process indicator. Recovery of equity alone must not silently
