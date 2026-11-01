@@ -64,7 +64,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   const root = document.documentElement;
   // Remove our previous overrides so switching back to stock themes fully restores them.
   for (const [name] of THEME_TOKENS) root.style.removeProperty(`--k-${name}`);
-  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius']) root.style.removeProperty(`--${name}`);
+  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','hallmark-accent','hallmark-emphasis','color-bg-body','color-bg-default','color-text-default']) root.style.removeProperty(`--${name}`);
   root.dataset.workspace = workspace;
   const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
   const europeOutsideKite = candidate?.id === 'europe' && workspace !== 'kite';
@@ -86,6 +86,19 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('bg', p.bg); put('bg-card', p.surface); put('bg-surface', blend(p.surface,p.bg,.5)); put('bg-input',p.surface);
     put('border',blend(p.surface,p.text,.22)); put('border-light',blend(p.surface,p.text,.3));
     put('text-primary',p.text); put('text-muted',blend(p.text,p.surface,.15)); put('text-dim',blend(p.text,p.surface,.24)); put('text-faint',blend(p.text,p.surface,.32));
+  }
+  // Hallmark material tokens are app-wide. This does not modify action,
+  // instrument, chart-sign, buy/sell, warning, or broker execution semantics.
+  if (p?.id.startsWith('hallmark-')) {
+    put('hallmark-bg', p.bg);
+    put('hallmark-surface', p.surface);
+    put('hallmark-text', p.text);
+    put('hallmark-border', p.border ?? blend(p.surface, p.text, .22));
+    put('hallmark-accent', p.accent);
+    put('hallmark-emphasis', accentFill(p.accent, base));
+    put('color-bg-body', p.bg);
+    put('color-bg-default', p.surface);
+    put('color-text-default', p.text);
   }
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.
