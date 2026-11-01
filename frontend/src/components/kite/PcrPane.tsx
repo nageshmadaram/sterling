@@ -329,6 +329,12 @@ export function PcrPane() {
   const mixedTimeTable = prefs.showTimeTables && showSec("heat") && showSec("tape")
     && shouldMergePcrTimeTables(prefs.timeTableMode, cols.length, prefs.mergeLimit);
   const showTile = (id: TileField) => prefs.tile[id] !== false;
+  // Subgrid is appropriate only when every card renders the same core sections.
+  // Custom visibility settings fall back to compact flow instead of leaving gaps.
+  const alignTileSections = ([
+    "print", "stamp", "split", "headline", "reason", "play",
+    "bias", "conviction", "regime", "delta", "spot", "pain", "expiry",
+  ] as TileField[]).every(showTile);
   const showCol = (id: ColId) => prefs.cols[id];
   const toggleSec = (id: SectionId) => writePrefs((p) => ({ ...p, sections: { ...p.sections, [id]: !p.sections[id] } }));
   const toggleCol = (id: ColId) => writePrefs((p) => ({ ...p, cols: { ...p.cols, [id]: !p.cols[id] } }));
@@ -479,7 +485,7 @@ export function PcrPane() {
           {sumRows.length ? (
             <div className="kp-stack">
               {showSec("book") && prefs.layout === "tiles" ? (
-                <div className={`kp-tiles${cols.length === 1 ? " one" : ""}`}>
+                <div className={`kp-tiles${cols.length === 1 ? " one" : ""}${alignTileSections ? " aligned" : ""}${showTile("tape") ? " with-tape" : ""}`} data-testid="pcr-index-tiles">
                   {sumRows.map((row) => <IndexTile key={row.id} row={row} show={showTile} />)}
                 </div>
               ) : null}
@@ -749,15 +755,15 @@ export function PcrPane() {
                     <p className="kp-sub">{insight.play}</p>
                   </div>
                   <div className="kp-conv">
-                    <div>
+                    <div className="kp-conv-cell kp-conv-bias">
                       <div className="lab">Bias</div>
                       <div className={`val ${insight.bias === "Bullish" ? "text-up" : insight.bias === "Bearish" ? "text-down" : ""}`}>{insight.bias}</div>
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div className="kp-conv-cell kp-conv-confidence">
                       <div className="lab">Conviction {insight.conviction}</div>
                       <div className="kp-bar"><span style={{ width: `${insight.conviction}%` }} /></div>
                     </div>
-                    <div>
+                    <div className="kp-conv-cell kp-conv-regime">
                       <div className="lab">Regime</div>
                       <div className="val">{insight.regime}</div>
                     </div>

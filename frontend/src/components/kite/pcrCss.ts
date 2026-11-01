@@ -303,4 +303,165 @@ export const PCR_CSS = `
  .kite-pcr .kp-sheet-heat .kp-heat-flow-tag{font-size:9px;padding:0;white-space:nowrap}
  .kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}
 }
+
+/* PCR desk responsive layout: width follows the resizable dock, not the browser viewport.
+   The paired index cards share section baselines when subgrid is supported. */
+.kite-pcr .kp-desk { container-type:inline-size; min-width:0; }
+.kite-pcr .kp-head,.kite-pcr .kp-body { min-width:0; }
+.kite-pcr .kp-head-row { min-width:0; align-items:center; row-gap:8px; }
+.kite-pcr .kp-head-row > * { min-width:0; }
+.kite-pcr .kp-head-row .kp-title { line-height:1.3; }
+.kite-pcr .kp-tabs { flex-wrap:wrap; height:auto; min-height:32px; }
+.kite-pcr .kp-tabs button { min-height:32px; }
+.kite-pcr .kp-body { overflow-x:hidden; overflow-y:auto; }
+.kite-pcr .kp-stack,.kite-pcr .kp-notes { min-width:0; }
+/* Dense table mode must scroll inside its own dock instead of squeezing every
+   column into a few pixels or overflowing across the adjacent workspace. */
+.kite-pcr .kp-sheet:not(.kp-sheet-heat):not(.kp-sheet-tape):not(.kp-sheet-combined) {
+  max-width:100%; min-width:0; overflow-x:auto; overflow-y:auto;
+  overscroll-behavior-x:contain;
+}
+.kite-pcr .kp-book { min-width:840px; width:100%; }
+.kite-pcr .kp-book td,.kite-pcr .kp-book th { overflow-wrap:anywhere; }
+.kite-pcr .kp-sheet-heat,.kite-pcr .kp-sheet-tape,.kite-pcr .kp-sheet-combined,
+.kite-pcr .kp-tape-viewport,.kite-pcr .kp-combined-viewport {
+  min-width:0; max-width:100%;
+}
+
+.kite-pcr .kp-tiles {
+  width:100%; min-width:0; display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  column-gap:clamp(12px,1.5vw,22px); row-gap:0;
+  align-items:stretch;
+}
+.kite-pcr .kp-tiles.one { grid-template-columns:minmax(0,1fr); }
+.kite-pcr .kp-tile {
+  min-width:0; width:100%; padding:14px 12px 16px;
+  gap:10px; overflow:visible; align-items:stretch;
+}
+.kite-pcr .kp-tile-top,.kite-pcr .kp-tile-narrative,.kite-pcr .kp-split-wrap,
+.kite-pcr .kp-tile-hero,.kite-pcr .kp-read-play,.kite-pcr .kp-conv,.kite-pcr .kp-stats { min-width:0; }
+.kite-pcr .kp-tile-top { min-height:22px; align-items:start; }
+.kite-pcr .kp-tile-name { font-size:14px; font-weight:650; line-height:1.4; overflow-wrap:anywhere; }
+.kite-pcr .kp-tile-hero {
+  display:grid; grid-template-columns:max-content minmax(0,1fr);
+  align-items:center; justify-content:start; column-gap:clamp(14px,1.7vw,24px);
+  margin:0; min-height:64px;
+}
+.kite-pcr .kp-tile-pcr {
+  align-self:center; min-width:0; max-width:100%; font-size:clamp(30px,3vw,38px);
+  font-weight:650; line-height:1.1; letter-spacing:-.025em;
+}
+.kite-pcr .kp-tile-side {
+  min-width:0; margin:0; padding:0;
+  display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+  gap:4px; text-align:left;
+}
+.kite-pcr .kp-tile-action {
+  max-width:100%; line-height:1.3; white-space:normal;
+  overflow-wrap:anywhere; font-size:14px;
+}
+.kite-pcr .kp-tile-stamp {
+  display:flex; flex-direction:column; align-items:flex-start; gap:3px;
+  font-size:12px; line-height:1.35; text-align:left;
+  overflow-wrap:anywhere; white-space:normal;
+}
+.kite-pcr .kp-tile-time,.kite-pcr .kp-tile-band { display:block; min-width:0; max-width:100%; white-space:normal; }
+.kite-pcr .kp-tile-band { font-weight:450; }
+.kite-pcr .kp-split-wrap { margin:0; }
+.kite-pcr .kp-split-lab { display:flex; flex-wrap:wrap; gap:4px 12px; align-items:baseline; line-height:1.35; }
+.kite-pcr .kp-split-lab span:last-child { margin-left:auto; text-align:right; }
+.kite-pcr .kp-split { height:5px; border-radius:2px; }
+.kite-pcr .kp-tile-narrative {
+  display:flex; flex-direction:column; gap:6px; align-self:start;
+}
+.kite-pcr .kp-tile-narrative h2 {
+  margin:0; max-width:100%; font-size:15px; line-height:1.4;
+  overflow-wrap:anywhere;
+}
+.kite-pcr .kp-tile-narrative .kp-sub { line-height:1.5; overflow-wrap:anywhere; }
+.kite-pcr .kp-tile .kp-read-play,.kite-pcr .kp-read .kp-read-play {
+  display:flex; flex-direction:column; align-items:flex-start;
+  gap:5px; margin:0; padding:10px 12px;
+  border:0; border-radius:0;
+  background:var(--k-surface-hover);
+  min-width:0; overflow-wrap:anywhere;
+}
+.kite-pcr .kp-read-play .kp-play-tag { margin:0; line-height:1.35; }
+.kite-pcr .kp-read-play .kp-sub { min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.kite-pcr .kp-conv {
+  display:grid; grid-template-columns:minmax(0,.85fr) minmax(90px,1.4fr) minmax(0,.95fr);
+  align-items:end; gap:12px; margin:0; min-width:0;
+}
+.kite-pcr .kp-conv-cell,.kite-pcr .kp-conv > div { min-width:0; }
+.kite-pcr .kp-conv .lab,.kite-pcr .kp-stats .lab {
+  font-size:11px; font-weight:450; line-height:1.35; color:var(--k-dim);
+  overflow-wrap:anywhere;
+}
+.kite-pcr .kp-conv .val,.kite-pcr .kp-stats .val {
+  margin-top:4px; font-size:13px; font-weight:550; line-height:1.4;
+  min-width:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+}
+.kite-pcr .kp-bar { margin-top:7px; width:100%; }
+.kite-pcr .kp-stats {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px 18px; align-items:start; margin:0;
+}
+.kite-pcr .kp-stat { min-width:0; overflow-wrap:anywhere; }
+.kite-pcr .kp-stats .val > span { display:inline; overflow-wrap:anywhere; }
+.kite-pcr .kp-tile-tape { min-width:0; border:0; margin:0; }
+.kite-pcr .kp-notes { grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); }
+.kite-pcr .kp-prefs { width:min(320px,calc(100cqw - 24px)); max-width:calc(100cqw - 24px); }
+
+/* With two or more cards, align header, print, split, explanation, play,
+   conviction and metric rows across peers. No fixed heights clip longer text. */
+@supports (grid-template-rows:subgrid) {
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile {
+    display:grid; grid-row:span 7; grid-template-rows:subgrid;
+    align-content:stretch; row-gap:10px;
+  }
+  .kite-pcr .kp-tiles.with-tape.aligned:not(.one) .kp-tile { grid-row:span 8; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile-top { grid-row:1; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile-hero { grid-row:2; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-split-wrap { grid-row:3; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile-narrative { grid-row:4; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-read-play { grid-row:5; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-conv { grid-row:6; }
+  .kite-pcr .kp-tiles.with-tape.aligned:not(.one) .kp-tile-tape { grid-row:7; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-stats { grid-row:7; }
+  .kite-pcr .kp-tiles.with-tape.aligned:not(.one) .kp-stats { grid-row:8; }
+}
+/* Responsive to PCR dock width even when its viewport occupies half a large screen. */
+@container (max-width:790px) {
+  .kite-pcr .kp-tiles,.kite-pcr .kp-tiles.one { grid-template-columns:minmax(0,1fr); row-gap:12px; }
+  .kite-pcr .kp-tiles:not(.one) .kp-tile,
+  .kite-pcr .kp-tiles.with-tape:not(.one) .kp-tile {
+    display:flex; flex-direction:column; gap:10px; grid-row:auto;
+  }
+  .kite-pcr .kp-tile { padding:12px 8px; }
+  .kite-pcr .kp-tile-hero { justify-content:start; }
+  .kite-pcr .kp-notes { grid-template-columns:minmax(0,1fr); }
+}
+@container (max-width:430px) {
+  .kite-pcr .kp-head,.kite-pcr .kp-body { padding-left:8px; padding-right:8px; }
+  .kite-pcr .kp-head-row { align-items:flex-start; }
+  .kite-pcr .kp-tile-hero { column-gap:14px; }
+  .kite-pcr .kp-tile-pcr { font-size:32px; }
+  .kite-pcr .kp-conv {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-areas:"bias regime" "confidence confidence";
+    align-items:start; gap:10px 12px;
+  }
+  .kite-pcr .kp-conv-bias { grid-area:bias; }
+  .kite-pcr .kp-conv-regime { grid-area:regime; }
+  .kite-pcr .kp-conv-confidence { grid-area:confidence; }
+  .kite-pcr .kp-stats { gap:12px; }
+  .kite-pcr .kp-read-play { padding:10px; }
+}
+@container (max-width:300px) {
+  .kite-pcr .kp-tile-hero { grid-template-columns:minmax(0,1fr); gap:7px; }
+  .kite-pcr .kp-tile-side { gap:2px; }
+  .kite-pcr .kp-stats { grid-template-columns:minmax(0,1fr); }
+  .kite-pcr .kp-tabs { width:100%; }
+}
 `;
