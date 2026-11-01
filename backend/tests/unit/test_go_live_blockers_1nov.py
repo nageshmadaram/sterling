@@ -52,6 +52,26 @@ def test_an_unreadable_control_plane_reads_as_engaged(flag_off, monkeypatch):
     assert live_safety.effective_kill_switch_state()["enabled"] is True
 
 
+def test_unavailable_durable_control_db_reads_as_engaged(flag_off, monkeypatch):
+    monkeypatch.setattr(db, "is_available", lambda: False)
+    ks = live_safety.effective_kill_switch_state()
+    assert ks["enabled"] is True
+    assert ks["source"] == "control_plane"
+    assert "database unavailable" in ks["reason"]
+
+
+def test_unreadable_halt_description_reads_as_engaged(flag_off, monkeypatch):
+    monkeypatch.setattr(db, "halted_execution_controls", lambda: [_GLOBAL])
+
+    def failed_description(_row):
+        raise db.ControlPlaneUnavailableError("locked")
+
+    monkeypatch.setattr(db, "describe_halt", failed_description)
+    ks = live_safety.effective_kill_switch_state()
+    assert ks["enabled"] is True
+    assert "unreadable" in ks["reason"]
+
+
 def test_no_halt_reads_as_disarmed(flag_off, monkeypatch):
     monkeypatch.setattr(db, "halted_execution_controls", lambda: [])
     assert live_safety.effective_kill_switch_state()["enabled"] is False
