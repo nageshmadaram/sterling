@@ -386,6 +386,9 @@ def _require_clear(uid: str, label: str) -> None:
 _CONFIG_KEYS = (
     "kite_engine_config_{u}", "kite_engine_positions_{u}", "kite_engine_auto_open_{u}",
     "kite_engine_daily_pnl_{u}", "kite_engine_signals_{u}",
+    # Only the explicitly scoped sim:<owner> tenant reset may delete its
+    # virtual drawdown history. Normal live/cache resets must preserve HALT.
+    "kite_engine_drawdown_{u}",
     "gamma_move_config:{u}", "gamma_move_positions_{u}", "gamma_move_record_{u}",
     "gamma_move_legacy_positions_{u}", "snapback_config:{u}",
     "ema_trend_mode_seed:{u}",
