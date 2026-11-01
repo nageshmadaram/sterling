@@ -31,7 +31,7 @@ it('keeps universal Surprise synchronized across TV and Radio deployment artifac
  const legacyRadioMarker='if(radioExtras){radioExtras.surprise();return;}';
  expect(tvAdapter).toContain(tvMarker);
  for(const path of ['backend/app/media_templates/tv.html','sterling-iptv/sterling-iptv.html']){
-  const doc=read(path),start='<!-- TV MOBILE SCRIPT START -->\\n<script>\\n',end='</script>\\n<!-- TV MOBILE SCRIPT END -->';
+  const doc=read(path),start='<!-- TV MOBILE SCRIPT START -->\n<script>\n',end='</script>\n<!-- TV MOBILE SCRIPT END -->';
   const from=doc.indexOf(start),to=doc.indexOf(end,from+start.length);
   expect(from, path+' missing embedded TV adapter').toBeGreaterThanOrEqual(0);
   expect(to, path+' missing TV adapter end marker').toBeGreaterThan(from);
