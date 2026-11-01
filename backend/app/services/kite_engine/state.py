@@ -201,9 +201,24 @@ def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
         return brk.size_multiplier(), st.value
     except BreakerStorageError as exc:
         _logger.critical("SuperTrend %s: %s; new entries blocked", uid, exc)
+        reason = f"drawdown safety storage unavailable: {exc}"
+        # File-backed SAFE_MODE is independent of the failing trading DB.
+        # It persists an entry block across restarts until an operator
+        # investigates. A Simulation tenant must not halt real accounts.
+        try:
+            from app.services.simulation.identity import is_sim_uid
+            if not is_sim_uid(uid):
+                from app.services.safe_mode import SafeModeService, SafeModeTrigger
+                from app.services.safety_supervisor import safe_mode_path
+                SafeModeService(safe_mode_path()).engage(
+                    trigger=SafeModeTrigger.STORAGE_UNAVAILABLE, reason=reason,
+                )
+        except Exception as safe_exc:  # noqa: BLE001
+            _logger.critical("SuperTrend %s: file-backed SAFE_MODE also failed: %s",
+                             uid, safe_exc)
         try:
             from app.services.simulation.halt import engage_kill_switch
-            engage_kill_switch(uid, f"drawdown safety storage unavailable: {exc}")
+            engage_kill_switch(uid, reason)
         except Exception as halt_exc:  # noqa: BLE001
             _logger.critical("SuperTrend %s: durable halt also failed: %s", uid, halt_exc)
         return 0.0, "storage_unavailable"
