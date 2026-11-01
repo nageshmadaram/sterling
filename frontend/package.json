@@ -20,6 +20,7 @@
     "predev": "npm run media:styles",
     "pretest": "npm run media:styles",
     "ui:inventory": "node scripts/audit-ui.mjs",
+    "ui:guidelines": "node scripts/audit-web-guidelines.mjs",
     "ui:verify:read-only": "node ../scripts/ui/verify-product.mjs"
   },
   "dependencies": {

@@ -1,0 +1,44 @@
+name: Web Interface Guidelines
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/web-interface-guidelines.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  incremental-ui-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install exact frontend dependencies
+        working-directory: frontend
+        run: npm ci --silent
+      - name: Audit guidelines invariants and legacy debt inventory
+        working-directory: frontend
+        run: npm run ui:guidelines
+      - name: Run focused app-level UI regression tests
+        working-directory: frontend
+        run: npx vitest run src/components/__tests__/WebGuidelinesApp.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/KiteChromeRegression.test.ts src/components/kite/__tests__/MobilePullToRefresh.test.tsx src/components/kite/__tests__/KiteCommandPalette.test.tsx
+      - name: Compile production frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Preserve guideline audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-interface-guidelines-audit
+          path: guidelines-audit-output/
+          if-no-files-found: warn
