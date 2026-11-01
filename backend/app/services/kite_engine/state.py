@@ -145,7 +145,8 @@ class BreakerStorageError(RuntimeError):
     """The drawdown safety state could not be read or durably saved."""
 
 
-def _load_breaker(uid: str, portfolio_value: float) -> DrawdownCircuitBreaker:
+def _load_breaker(uid: str, portfolio_value: float, *,
+                  require_existing: bool = False) -> DrawdownCircuitBreaker:
     # Only an ABSENT record may initialize a new peak. Corrupt or unreadable
     # records are not equivalent to no record: forgetting the prior HALT/peak
     # would allow additional live exposure after a restart.
@@ -156,6 +157,8 @@ def _load_breaker(uid: str, portfolio_value: float) -> DrawdownCircuitBreaker:
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         peak = portfolio_value
         saved_state = None
+        if raw is None and require_existing:
+            raise ValueError("persisted breaker disappeared during an active session")
         if raw is not None:
             record = json.loads(raw)
             if not isinstance(record, dict):
@@ -235,7 +238,7 @@ def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
         # Read the durable record at EACH new-entry assessment, even if the
         # in-process multiplier is unchanged. A cache hit must never mask a
         # subsequently corrupted/deleted peak or an unreadable trading DB.
-        persisted = _load_breaker(uid, portfolio_value)
+        persisted = _load_breaker(uid, portfolio_value, require_existing=not fresh)
         if fresh:
             brk = persisted
         else:
