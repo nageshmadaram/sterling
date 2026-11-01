@@ -55,6 +55,7 @@ describe("PCR index tile responsive structure", () => {
     expect(PCR_CSS).toContain(".kp-desk { container-type:inline-size;");
     expect(PCR_CSS).toContain("grid-template-columns:repeat(2,minmax(0,1fr))");
     expect(PCR_CSS).toContain("@supports (grid-template-rows:subgrid)");
+    expect(PCR_CSS).toContain(".kp-tiles.aligned:not(.one) .kp-tile");
     expect(PCR_CSS).toContain("@container (max-width:790px)");
     expect(PCR_CSS).toContain("@container (max-width:430px)");
     expect(PCR_CSS).toContain("@container (max-width:300px)");
