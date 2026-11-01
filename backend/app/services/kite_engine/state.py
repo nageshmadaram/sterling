@@ -177,6 +177,32 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
 
 
+def _halt_breaker_storage(uid: str, failure: str) -> None:
+    """Persist a tenant-appropriate halt on any critical breaker storage fault.
+
+    SAFE_MODE is stored independently of the trading DB, so a failed breaker
+    write or uncertain admin reset cannot turn into new exposure on restart.
+    """
+    reason = f"drawdown safety storage unavailable: {failure}"
+    try:
+        from app.services.simulation.identity import is_sim_uid
+        if not is_sim_uid(uid):
+            from app.services.safe_mode import SafeModeService, SafeModeTrigger
+            from app.services.safety_supervisor import safe_mode_path
+            SafeModeService(safe_mode_path()).engage(
+                trigger=SafeModeTrigger.STORAGE_UNAVAILABLE, reason=reason,
+            )
+    except Exception as safe_exc:  # noqa: BLE001
+        _logger.critical("SuperTrend %s: file-backed SAFE_MODE failed: %s",
+                         uid, safe_exc)
+    try:
+        from app.services.simulation.halt import engage_kill_switch
+        engage_kill_switch(uid, reason)
+    except Exception as halt_exc:  # noqa: BLE001
+        _logger.critical("SuperTrend %s: durable halt also failed: %s",
+                         uid, halt_exc)
+
+
 def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
     """Fail closed on invalid equity or loss of the durable safety state.
 
@@ -201,26 +227,7 @@ def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
         return brk.size_multiplier(), st.value
     except BreakerStorageError as exc:
         _logger.critical("SuperTrend %s: %s; new entries blocked", uid, exc)
-        reason = f"drawdown safety storage unavailable: {exc}"
-        # File-backed SAFE_MODE is independent of the failing trading DB.
-        # It persists an entry block across restarts until an operator
-        # investigates. A Simulation tenant must not halt real accounts.
-        try:
-            from app.services.simulation.identity import is_sim_uid
-            if not is_sim_uid(uid):
-                from app.services.safe_mode import SafeModeService, SafeModeTrigger
-                from app.services.safety_supervisor import safe_mode_path
-                SafeModeService(safe_mode_path()).engage(
-                    trigger=SafeModeTrigger.STORAGE_UNAVAILABLE, reason=reason,
-                )
-        except Exception as safe_exc:  # noqa: BLE001
-            _logger.critical("SuperTrend %s: file-backed SAFE_MODE also failed: %s",
-                             uid, safe_exc)
-        try:
-            from app.services.simulation.halt import engage_kill_switch
-            engage_kill_switch(uid, reason)
-        except Exception as halt_exc:  # noqa: BLE001
-            _logger.critical("SuperTrend %s: durable halt also failed: %s", uid, halt_exc)
+        _halt_breaker_storage(uid, str(exc))
         return 0.0, "storage_unavailable"
 
 def drawdown_status(uid:str)->dict:
@@ -236,14 +243,16 @@ def reset_drawdown_breaker(uid:str,equity:float)->dict:
     """Re-seed the peak at ``equity`` (an administrator decision, e.g. after a payout)."""
     if not (isfinite(equity) and equity>0):raise ValueError("equity must be a positive number")
     brk=DrawdownCircuitBreaker(CircuitBreakerConfig(),equity);brk.update(equity)
-    _persist_breaker(uid,brk,equity)
-    # A reset is safety-critical. Do not acknowledge it unless the exact
-    # new peak can be read back from durable storage.
+    # A reset may already have changed the durable peak before its read-back
+    # fails. Even when the HTTP endpoint returns an error, latch SAFE_MODE so
+    # the unconfirmed reset cannot re-enable entries after restart.
     try:
+        _persist_breaker(uid,brk,equity)
         stored = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         if stored is None or float(json.loads(stored)["peak"]) != float(equity):
             raise ValueError("saved breaker peak differs from requested equity")
     except Exception as exc:  # noqa: BLE001
+        _halt_breaker_storage(uid, f"admin breaker reset unverified: {exc}")
         raise BreakerStorageError("drawdown breaker reset could not be verified") from exc
     _breakers[uid]=brk
     return drawdown_status(uid)
