@@ -524,7 +524,8 @@
       // one-shot activate event can precede iframe readiness and be lost.
       // Respect a deliberately inactive frame; never start its playback.
       restoreUi();
-      if(data.active!==false&&!tvHostActive)activateTv(true);
+      const shouldActivate=data.active!==false;
+      if(shouldActivate!==tvHostActive)activateTv(shouldActivate);
       schedule();return;
     }
     if(data?.type!=='sterling.tv.command'||!hosted)return;
