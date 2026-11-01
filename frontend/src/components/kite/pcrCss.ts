@@ -416,20 +416,20 @@ export const PCR_CSS = `
 /* With two or more cards, align header, print, split, explanation, play,
    conviction and metric rows across peers. No fixed heights clip longer text. */
 @supports (grid-template-rows:subgrid) {
-  .kite-pcr .kp-tiles:not(.one) .kp-tile {
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile {
     display:grid; grid-row:span 7; grid-template-rows:subgrid;
     align-content:stretch; row-gap:10px;
   }
-  .kite-pcr .kp-tiles.with-tape:not(.one) .kp-tile { grid-row:span 8; }
-  .kite-pcr .kp-tiles:not(.one) .kp-tile-top { grid-row:1; }
-  .kite-pcr .kp-tiles:not(.one) .kp-tile-hero { grid-row:2; }
-  .kite-pcr .kp-tiles:not(.one) .kp-split-wrap { grid-row:3; }
-  .kite-pcr .kp-tiles:not(.one) .kp-tile-narrative { grid-row:4; }
-  .kite-pcr .kp-tiles:not(.one) .kp-read-play { grid-row:5; }
-  .kite-pcr .kp-tiles:not(.one) .kp-conv { grid-row:6; }
-  .kite-pcr .kp-tiles.with-tape:not(.one) .kp-tile-tape { grid-row:7; }
-  .kite-pcr .kp-tiles:not(.one) .kp-stats { grid-row:7; }
-  .kite-pcr .kp-tiles.with-tape:not(.one) .kp-stats { grid-row:8; }
+  .kite-pcr .kp-tiles.with-tape.aligned:not(.one) .kp-tile { grid-row:span 8; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile-top { grid-row:1; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile-hero { grid-row:2; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-split-wrap { grid-row:3; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-tile-narrative { grid-row:4; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-read-play { grid-row:5; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-conv { grid-row:6; }
+  .kite-pcr .kp-tiles.with-tape.aligned:not(.one) .kp-tile-tape { grid-row:7; }
+  .kite-pcr .kp-tiles.aligned:not(.one) .kp-stats { grid-row:7; }
+  .kite-pcr .kp-tiles.with-tape.aligned:not(.one) .kp-stats { grid-row:8; }
 }
 /* Responsive to PCR dock width even when its viewport occupies half a large screen. */
 @container (max-width:790px) {
