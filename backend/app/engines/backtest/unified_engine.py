@@ -8,11 +8,10 @@ Replays genuine historical market data across 5 institutional trading strategies
 4. Directional Momentum (VCP Contractions + Volume Expansion Sweeps)
 5. Mean Reversion (RSI Extreme Rejection + Bollinger Band Sweeps)
 
-Includes precise Indian F&O regulatory and transaction cost modeling:
-- Flat Brokerage (₹20/order)
-- STT (0.125% on option sell turnover)
-- Exchange Turnover (0.05%)
-- GST (18% on Brokerage + Turnover)
+Indian F&O transaction costs come from the SHARED schedule the simulator and the Snapback
+ledger use (``app.services.simulation.charges`` / ``snapback_costs_v2``): STT from the dated
+statutory history by exit date, venue-aware exchange charges, stamp, SEBI and GST on
+(brokerage + exchange + SEBI). Plus:
 - Configurable Slippage Buffer
 - Maximum Adverse / Favorable Excursion (MAE / MFE)
 - 500-iteration Monte Carlo bootstrap confidence intervals
@@ -22,12 +21,15 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
+from app.services import lot_sizes as _lot_sizes
+from app.services import snapback_costs_v2 as _v2
+from app.services.simulation import charges as _charges
 from app.schemas.backtest import (
     BacktestTradeLog,
     EquityPoint,
@@ -38,53 +40,22 @@ from app.schemas.backtest import (
 )
 
 
-FNO_LOT_SIZES = {
-    "NIFTY 50": 25,
-    "NIFTY BANK": 15,
-    "NIFTY FIN SERVICE": 25,
-    "MIDCPNIFTY": 50,
-    "SENSEX": 10,
-    "BANKEX": 15,
-    "RELIANCE": 250,
-    "HDFCBANK": 550,
-    "ICICIBANK": 700,
-    "SBIN": 750,
-    "INFY": 400,
-    "TCS": 175,
-    "TATAMOTORS": 575,
-    "BAJFINANCE": 125,
-    "BHARTIARTL": 475,
-    "KOTAKBANK": 400,
-    "AXISBANK": 625,
-    "ADANIENT": 300,
-    "ADANIPORTS": 400,
-    "JSWSTEEL": 675,
-    "TATASTEEL": 5500,
-    "HINDALCO": 1400,
-    "MARUTI": 50,
-    "TITAN": 175,
-    "ASIANPAINT": 200,
-    "ITC": 1600,
-    "HCLTECH": 350,
-    "TECHM": 600,
-    "WIPRO": 1500,
-    "NTPC": 1500,
-    "POWERGRID": 1800,
-    "COALINDIA": 2100,
-    "ONGC": 3850,
-}
+class LotSizeUnavailable(ValueError):
+    """No lot size for the symbol: not in the instrument master and not a tracked index."""
 
 
-def _resolve_lot_size(symbol: str, override: Optional[int] = None) -> int:
-    if override and override > 0:
-        return override
-    sym = symbol.upper().strip()
-    if sym in FNO_LOT_SIZES:
-        return FNO_LOT_SIZES[sym]
-    for k, v in FNO_LOT_SIZES.items():
-        if k in sym or sym in k:
-            return v
-    return 25  # default F&O lot size
+def _resolve_lot_size(symbol: str, override: Optional[int] = None, *, day: Optional[date] = None,
+                      master: Optional[Dict[str, int]] = None) -> Tuple[int, str]:
+    """``(lot_size, source)`` for ``symbol`` on ``day``: override > instrument master (current
+    contracts) > dated exchange table (index underlyings). No guessed default: the old
+    literal table (NIFTY 25, BANKNIFTY 15, ...) and its "unknown symbol = 25" fallback
+    mis-scaled every result once the exchange revised lot sizes."""
+    size, source = _lot_sizes.resolve_lot_size(symbol, day, master=master, override=override)
+    if not size:
+        raise LotSizeUnavailable(
+            f"No lot size for {symbol!r}: the instrument master did not answer and it is not a "
+            "tracked index. Enter the lot size explicitly.")
+    return int(size), source
 
 
 def calculate_atr(df: pd.DataFrame, period: int = 14) -> pd.Series:
@@ -303,10 +274,62 @@ def generate_strategy_signals(
     return long_signals.fillna(False), short_signals.fillna(False)
 
 
+def _bar_date(ts: Any) -> Optional[date]:
+    try:
+        t = pd.Timestamp(ts)
+        if t.tzinfo is not None:
+            t = t.tz_convert("Asia/Kolkata")
+        return t.date()
+    except Exception:
+        return None
+
+
+def _option_charges(entry_premium: float, exit_premium: float, qty: int, *, brokerage_per_order: float,
+                    exit_day: Optional[date], bse: bool) -> float:
+    """Round-trip charges on a bought option, from the shared schedule (rates by exit date)."""
+    buy_t, sell_t = entry_premium * qty, exit_premium * qty
+    brokerage = brokerage_per_order * 2.0
+    stt = sell_t * _charges.stt_sell_rate(_charges.KIND_OPTION, exit_day)
+    exch = (buy_t + sell_t) * _v2.EXCHANGE_TXN[(_v2.EXCHANGE_BFO if bse else _v2.EXCHANGE_NFO, "OPTIONS")]
+    stamp = buy_t * _v2.STAMP_DUTY_BUY_OPTIONS
+    sebi = (buy_t + sell_t) * _v2.SEBI_CHARGES
+    gst = (brokerage + exch + sebi) * _v2.GST_RATE
+    return round(brokerage + stt + exch + stamp + sebi + gst, 2)
+
+
+def _futures_charges(entry_price: float, exit_price: float, qty: int, *, brokerage_per_order: float,
+                     exit_day: Optional[date], bse: bool, stt_override: Optional[float]) -> float:
+    """Round-trip charges on a futures position, from the shared schedule (rates by exit date)."""
+    buy_t, sell_t = entry_price * qty, exit_price * qty
+    brokerage = min(brokerage_per_order, buy_t * _v2.BROKERAGE_FUTURES_PCT) + \
+        min(brokerage_per_order, sell_t * _v2.BROKERAGE_FUTURES_PCT)
+    rate = stt_override if stt_override is not None else _charges.stt_sell_rate(_charges.KIND_FUTURE, exit_day)
+    stt = sell_t * rate
+    exch = (buy_t + sell_t) * _v2.EXCHANGE_TXN[(_v2.EXCHANGE_BFO if bse else _v2.EXCHANGE_NFO, "FUTURES")]
+    stamp = buy_t * _v2.STAMP_DUTY_BUY_FUTURES
+    sebi = (buy_t + sell_t) * _v2.SEBI_CHARGES
+    gst = (brokerage + exch + sebi) * _v2.GST_RATE
+    return round(brokerage + stt + exch + stamp + sebi + gst, 2)
+
+
+OPTIONS_MODEL_NOTE = (
+    "MODELLED PREMIUM: option P&L is the underlying move x a fixed per-moneyness delta minus an "
+    "ATR-scaled theta, on a premium estimated at ~1% of spot. No gamma, no IV, no real option "
+    "prices. Treat option results as indicative only, not go-live evidence."
+)
+EXIT_MODEL_NOTE = (
+    "Exits use this engine's stop / target / trail model (dynamic mode: target 2.2R, break-even "
+    "at 1R, 0.8x ATR trail beyond 1.8R), NOT the live SuperTrend red-counter exit. For live-exit "
+    "parity use the Kite Engine backtest."
+)
+FILL_MODEL_NOTE = "Entries fill at the next bar's open after the signal bar closes (no same-bar fill)."
+
+
 def run_unified_backtest(
     candles: List[Dict[str, Any]],
     req: UnifiedBacktestRequest,
     data_source_label: Optional[str] = None,
+    master_lot_sizes: Optional[Dict[str, int]] = None,
 ) -> UnifiedBacktestResult:
     """
     Executes a high-fidelity bar-by-bar backtest simulation on real historical candles.
@@ -341,8 +364,15 @@ def run_unified_backtest(
     df.sort_values("dt", inplace=True)
     df.reset_index(drop=True, inplace=True)
 
-    lot_size = _resolve_lot_size(req.symbol, req.lot_size)
+    # Lot size is resolved per trade by ENTRY date (exchange revisions mid-range), so
+    # ``total_qty`` is set when a position opens. Validate up front so an unknown symbol
+    # fails before any work, not on the first signal.
+    _first_day = _bar_date(df["dt"].iloc[0])
+    lot_size, _lot_src = _resolve_lot_size(req.symbol, req.lot_size, day=_first_day, master=master_lot_sizes)
+    lot_sources: Dict[str, int] = {}
     total_qty = lot_size * req.num_lots
+    is_bse = _lot_sizes.canonical_underlying(req.symbol) in ("SENSEX", "BANKEX", "SENSEX50")
+    pending_entry: Optional[Dict[str, Any]] = None
     capital = req.starting_capital
     initial_capital = capital
 
@@ -370,6 +400,37 @@ def run_unified_backtest(
         bar_close = float(bar["close"])
         curr_atr = float(atr_series.iloc[i]) if not math.isnan(atr_series.iloc[i]) else (bar_close * 0.005)
 
+        # ── 0. Fill a signal from the previous bar at THIS bar's open ─────────
+        # The signal is only known once its bar has closed, so the earliest honest
+        # fill is the next bar's open. Stop/target distances were sized at the signal
+        # bar (from data available then) and are re-anchored to the actual fill.
+        if pending_entry is not None and current_trade is None:
+            pe = pending_entry
+            pending_entry = None
+            is_long = pe["direction"] == "LONG"
+            entry_fill = bar_open + (eff_slippage if is_long else -eff_slippage)
+            stop_dist, target_dist = pe["stop_dist"], pe["target_dist"]
+            sl_price = (entry_fill - stop_dist) if is_long else (entry_fill + stop_dist)
+            tp_price = (entry_fill + target_dist) if is_long else (entry_fill - target_dist)
+            trade_lot, trade_src = _resolve_lot_size(req.symbol, req.lot_size, day=_bar_date(bar["dt"]),
+                                                     master=master_lot_sizes)
+            lot_sources[trade_src] = lot_sources.get(trade_src, 0) + 1
+            current_trade = {
+                "direction": pe["direction"],
+                "entry_price": entry_fill,
+                "entry_time": curr_dt_str,
+                "entry_bar_idx": i,
+                "signal_time": pe["signal_time"],
+                "sl_price": sl_price,
+                "tp_price": tp_price,
+                "tsl_price": sl_price,
+                "sl_dist": stop_dist,
+                "tp_dist": target_dist,
+                "mae": 0.0,
+                "mfe": 0.0,
+                "qty": trade_lot * req.num_lots,
+            }
+
         # ── 1. Check open position exit triggers ──────────────────────────────
         if current_trade is not None:
             direction = current_trade["direction"]
@@ -378,6 +439,7 @@ def run_unified_backtest(
             tp_price = current_trade["tp_price"]
             tsl_price = current_trade["tsl_price"]
             bars_held = i - current_trade["entry_bar_idx"]
+            total_qty = current_trade["qty"]
 
             # Update MAE & MFE
             if direction == "LONG":
@@ -535,39 +597,19 @@ def run_unified_backtest(
 
                 gross_pnl = contract_pts * total_qty
 
-                # Indian F&O Friction Engine (Exact SEBI/NSE Tariff Schedule)
+                # Indian F&O charges from the shared schedule (STT by exit date).
+                exit_day = _bar_date(bar["dt"])
                 if is_option:
                     est_premium_entry = max(5.0, (entry_price * 0.010 * (delta / 0.50)))
                     est_premium_exit = max(1.0, est_premium_entry + contract_pts)
-                    entry_turnover = est_premium_entry * total_qty
-                    exit_turnover = est_premium_exit * total_qty
-                    total_turnover = entry_turnover + exit_turnover
-
-                    brokerage = req.brokerage_per_order * 2.0  # ₹20 Entry + ₹20 Exit
-                    stt = exit_turnover * 0.001  # STT 0.1% on options sell premium turnover
-                    turnover_charge = total_turnover * 0.0005  # Exchange 0.05% on options premium
-                    stamp_duty = entry_turnover * 0.00003  # Stamp Duty 0.003% on options buy
-                    sebi_charge = total_turnover * 0.000001
-                    gst = (brokerage + turnover_charge) * 0.18
-                    slippage_cost = req.slippage_points * total_qty * 2.0
-                    total_friction = round(brokerage + stt + turnover_charge + stamp_duty + sebi_charge + gst + slippage_cost, 2)
-                    slippage_cost = eff_slippage * total_qty * 2.0
-                    total_friction = round(brokerage + stt + turnover_charge + stamp_duty + sebi_charge + gst, 2)
+                    total_friction = _option_charges(
+                        est_premium_entry, est_premium_exit, total_qty,
+                        brokerage_per_order=req.brokerage_per_order, exit_day=exit_day, bse=is_bse)
                 else:
-                    entry_turnover = entry_price * total_qty
-                    exit_turnover = exit_price * total_qty
-                    total_turnover = entry_turnover + exit_turnover
-
-                    brokerage = req.brokerage_per_order * 2.0
-                    stt = exit_turnover * req.stt_pct  # 0.02% Futures sell turnover
-                    turnover_charge = total_turnover * 0.000019  # NSE Futures 0.0019%
-                    stamp_duty = entry_turnover * 0.00002  # Stamp Duty 0.002% on buy
-                    sebi_charge = total_turnover * 0.000001
-                    gst = (brokerage + turnover_charge) * 0.18
-                    slippage_cost = req.slippage_points * total_qty * 2.0
-                    total_friction = round(brokerage + stt + turnover_charge + stamp_duty + sebi_charge + gst + slippage_cost, 2)
-                    slippage_cost = eff_slippage * total_qty * 2.0
-                    total_friction = round(brokerage + stt + turnover_charge + stamp_duty + sebi_charge + gst, 2)
+                    total_friction = _futures_charges(
+                        entry_price, exit_price, total_qty,
+                        brokerage_per_order=req.brokerage_per_order, exit_day=exit_day, bse=is_bse,
+                        stt_override=req.stt_pct)
 
                 net_pnl = round(gross_pnl - total_friction, 2)
                 return_pct = round((net_pnl / capital) * 100.0, 2) if capital > 0 else 0.0
@@ -617,41 +659,28 @@ def run_unified_backtest(
 
             if is_long or is_short:
                 direction = "LONG" if is_long else "SHORT"
-                # Entry fill on next bar open (or current close + slippage)
-                entry_fill = bar_close + (req.slippage_points if is_long else -req.slippage_points)
-                entry_fill = bar_close + (eff_slippage if is_long else -eff_slippage)
-
-                # Dynamic or manual Stop & Target points
+                # Size stop/target from what is known at the signal bar's close; the fill
+                # itself happens at the NEXT bar's open (step 0 above).
+                ref_px = bar_close
                 if getattr(req, "dynamic_mode", True):
                     lookback_w = min(5, i)
                     if is_long:
                         swing_low = df["low"].iloc[i - lookback_w : i + 1].min()
-                        structure_sl = entry_fill - swing_low
-                        stop_dist = max(curr_atr * 1.5, structure_sl, entry_fill * 0.003)
+                        structure_sl = ref_px - swing_low
                     else:
                         swing_high = df["high"].iloc[i - lookback_w : i + 1].max()
-                        structure_sl = swing_high - entry_fill
-                        stop_dist = max(curr_atr * 1.5, structure_sl, entry_fill * 0.003)
+                        structure_sl = swing_high - ref_px
+                    stop_dist = max(curr_atr * 1.5, structure_sl, ref_px * 0.003)
                     target_dist = stop_dist * 2.2
                 else:
                     stop_dist = req.stop_points if req.stop_points and req.stop_points > 0 else (curr_atr * 1.5)
                     target_dist = req.target_points if req.target_points and req.target_points > 0 else (stop_dist * 2.0)
 
-                sl_price = (entry_fill - stop_dist) if is_long else (entry_fill + stop_dist)
-                tp_price = (entry_fill + target_dist) if is_long else (entry_fill - target_dist)
-
-                current_trade = {
+                pending_entry = {
                     "direction": direction,
-                    "entry_price": entry_fill,
-                    "entry_time": curr_dt_str,
-                    "entry_bar_idx": i,
-                    "sl_price": sl_price,
-                    "tp_price": tp_price,
-                    "tsl_price": sl_price,
-                    "sl_dist": stop_dist,
-                    "tp_dist": target_dist,
-                    "mae": 0.0,
-                    "mfe": 0.0,
+                    "signal_time": curr_dt_str,
+                    "stop_dist": stop_dist,
+                    "target_dist": target_dist,
                 }
 
         # ── 3. Record Equity Curve ────────────────────────────────────────────
@@ -691,6 +720,16 @@ def run_unified_backtest(
         trades=trades,
         monte_carlo=monte_carlo,
         timestamp_ms=int(time.time() * 1000),
+        pricing_model=("modelled_premium" if "options" in getattr(req, "contract_type", "futures")
+                       else "underlying_points"),
+        lot_size=lot_size,
+        lot_size_source=",".join(sorted(lot_sources)) or _lot_src,
+        model_notes=[n for n in (
+            OPTIONS_MODEL_NOTE if "options" in getattr(req, "contract_type", "futures") else None,
+            EXIT_MODEL_NOTE, FILL_MODEL_NOTE,
+            ("Some trades predate the dated lot-size table; their lot size is the oldest known band."
+             if _lot_sizes.SOURCE_TABLE_PRE in lot_sources else None),
+        ) if n],
     )
 
 

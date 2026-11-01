@@ -416,9 +416,14 @@ export function describeFlow(
 ): FlowLine {
   const clock = formatHhmm12(hhmm);
   const to = pcr != null && Number.isFinite(pcr) ? roundPcr(pcr) : null;
-  const from = to != null ? roundPcr(to - delta) : null;
+  // Baseline is the prior slot's exact print (pcr - delta), rounded once. Rounding `to`
+  // first and then subtracting the raw delta drifted a cent from the table: the tape said
+  // "1.39 -> 1.37" while the prior row of the table read 1.40.
+  const from = to != null && pcr != null ? roundPcr(pcr - delta) : null;
   const n = to ?? 0;
-  const base = { name, hhmm, clock, from, to, move: delta };
+  // The displayed move is the difference of the two displayed prints, so the tape adds up.
+  const move = from != null && to != null ? roundPcr(to - from) : delta;
+  const base = { name, hhmm, clock, from, to, move };
 
   if (delta > 0) {
     if (n >= 1.2) return { ...base, action: "Buy CE", why: flowWhy(metric, "ceHard") };

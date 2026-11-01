@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useConvertKitePosition,
+  useKiteAccounts,
   useKiteLtp,
   useKitePositions,
   useKiteQuote,
@@ -101,6 +102,11 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
   const [menu, setMenu] = useState<{ key: string; top: number; left: number } | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [convertKey, setConvertKey] = useState<string | null>(null);
+  // Product conversion is refused (423) for a live account — it can extend intraday exposure
+  // outside canonical execution — so it is offered only to an account that says it is paper.
+  const { data: accountList } = useKiteAccounts();
+  const activeAccount = accountList?.accounts?.find((a) => a.id === accountList.active_id);
+  const canConvert = activeAccount?.is_paper === true;
   const [info, setInfo] = useState<any | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -200,11 +206,11 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
                 <td style={{ ...td, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={p.tradingsymbol} /><span style={{ marginLeft: 6, fontSize: 9, color: C.muted, background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 2 }}>{p.exchange}</span>{!open && <span style={{ marginLeft: 6, fontSize: 9, color: C.muted }}>CLOSED</span>}</td>
                 <td style={{ ...td, textAlign: 'right', color: open ? C.blue : C.muted }}>{qty}</td><td style={{ ...td, textAlign: 'right' }}>{num(p.average_price).toFixed(2)}</td><td style={{ ...td, textAlign: 'right' }}>{num(p.last_price).toFixed(2)}</td>
                 <td style={{ ...td, textAlign: 'right', color: color(num(p.pnl)), background: 'var(--k-surface-5)' }}>{money(num(p.pnl))}</td>
-                <td style={{ ...td, textAlign: 'right', color: color(chg) }}>{convertKey === k ? <ConvertInline position={p} onClose={() => setConvertKey(null)} /> : `${chg.toFixed(2)}%`}</td>
+                <td style={{ ...td, textAlign: 'right', color: color(chg) }}>{canConvert && convertKey === k ? <ConvertInline position={p} onClose={() => setConvertKey(null)} /> : `${chg.toFixed(2)}%`}</td>
                 <td style={{ ...td, textAlign: 'center', paddingLeft: 0, paddingRight: 0 }}>{open && <button className="pos-more" aria-label={`More actions for ${p.tradingsymbol}`} title="More" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ key: k, top: r.bottom + 3, left: Math.max(8, r.right - 190) }); }} style={{ border: 0, background: 'transparent', color: C.muted, cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>⋮</button>}</td>
               </tr>;
             })}</tbody>
-            <tfoot><tr><td colSpan={6} style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right' }}>Total P&amp;L</td><td style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right', color: color(totalPnl), background: 'var(--k-surface-5)', fontSize: 14 }}>{money(totalPnl)}</td><td colSpan={2} /></tr></tfoot>
+            <tfoot><tr><td colSpan={6} style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right' }} title="Before charges, same basis as the footer">Gross P&amp;L</td><td style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right', color: color(totalPnl), background: 'var(--k-surface-5)', fontSize: 14 }}>{money(totalPnl)}</td><td colSpan={2} /></tr></tfoot>
           </table>
         </div>
 
@@ -216,7 +222,7 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
 
       {menu && menuPosition && <div onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', top: menu.top, left: menu.left, width: 190, background: 'var(--k-bg)', border: `1px solid ${C.border}`, boxShadow: 'var(--kite-europe-shadow-lg, 0 5px 18px rgba(0,0,0,.18))', zIndex: 1300, padding: '5px 0', borderRadius: 3 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: `1px solid ${C.border}`, paddingBottom: 4, marginBottom: 4 }}><div className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'SELL' : 'BUY'); setMenu(null); }}>↪ Exit</div><div className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'BUY' : 'SELL'); setMenu(null); }}>＋ Add</div></div>
-        <div className="pos-menu-item" onClick={() => { setConvertKey(keyOf(menuPosition)); setMenu(null); }}>◫ Convert</div>
+        {canConvert && <div className="pos-menu-item" onClick={() => { setConvertKey(keyOf(menuPosition)); setMenu(null); }}>◫ Convert</div>}
         <div className="pos-menu-item" onClick={() => { setInfo(menuPosition); setMenu(null); }}>ⓘ Info</div>
         <div className="pos-menu-sep" />
         <div className="pos-menu-item" onClick={() => { onOpenInstrument?.(`${menuPosition.exchange}:${menuPosition.tradingsymbol}`, 'chart'); setMenu(null); }}>⌁ Chart</div>

@@ -43,7 +43,8 @@ export interface UnifiedBacktestRequest {
   num_lots: number;
   slippage_points: number;
   brokerage_per_order: number;
-  stt_pct: number;
+  /** Futures STT override; omit to use the shared dated statutory schedule. */
+  stt_pct?: number;
   stop_points?: number;
   target_points?: number;
   trail_points?: number;
@@ -131,6 +132,12 @@ export interface UnifiedBacktestResult {
   trades: BacktestTrade[];
   monte_carlo?: MonteCarloSummary;
   timestamp_ms: number;
+  /** "modelled_premium" (options P&L from a delta/theta model) or "underlying_points". */
+  pricing_model?: string | null;
+  lot_size?: number | null;
+  lot_size_source?: string | null;
+  /** Plain-language caveats about how the result was produced. */
+  model_notes?: string[];
 }
 
 /** Native fill/campaign result; never cast into the legacy one-entry/one-exit ledger. */

@@ -30,7 +30,8 @@ def test_atm_call_snaps_to_the_index_strike_step():
     assert leg["strike"] == 24_500.0
     assert leg["contract"].startswith("NIFTY")
     assert leg["contract"].endswith("CE")
-    assert leg["lot_size"] == 25
+    # Dated exchange lot size for 2026-09 (NIFTY 65 since 2025-12-30), not the stale 25.
+    assert leg["lot_size"] == 65
 
 
 def test_bearish_signal_resolves_to_a_put():
@@ -80,7 +81,7 @@ def test_index_aliases_produce_clean_contract_symbols_without_spaces():
     assert leg["contract"].startswith("NIFTY26")
     assert " " not in leg["contract"]
     assert leg["strike"] == 24_500.0
-    assert leg["lot_size"] == 25
+    assert leg["lot_size"] == 65
 
     leg_bank = _option_contract("NIFTY BANK", 52_300.0, "BEARISH", SimConfig(date="2026-09-04"))
     assert leg_bank["contract"].startswith("BANKNIFTY26")
@@ -111,9 +112,11 @@ def test_pick_moneyness_takes_the_first_concrete_leg():
     assert _pick_moneyness(SimConfig(date="d", moneyness="nonsense")) == "ATM"
 
 
-def test_stock_lot_size_differs_from_index():
+def test_stock_lot_size_without_master_is_visibly_unscaled():
+    # No instrument master and no dated table for a single stock: sized as 1 unit, never a
+    # guessed literal (the old 15) that silently mis-scales P&L.
     stock = _option_contract("RELIANCE", 3_000.0, "BULLISH", SimConfig(date="d"))
-    assert stock["lot_size"] == 15
+    assert stock["lot_size"] == 1
 
 
 # ── Execution friction ───────────────────────────────────────────────────────
@@ -608,14 +611,17 @@ def test_seek_warms_bar_history_for_indicator_continuity():
 
 
 def test_lot_size_resolution():
-    assert _lot_size("NIFTY") == 25
-    assert _lot_size("NIFTY 50") == 25
-    assert _lot_size("BANKNIFTY") == 15
-    assert _lot_size("NIFTY BANK") == 15
-    assert _lot_size("FINNIFTY") == 25
-    assert _lot_size("MIDCPNIFTY") == 50
-    assert _lot_size("SENSEX") == 10
-    assert _lot_size("RELIANCE") == 15
+    # Dated exchange table (no instrument master in tests), by replay date.
+    day = "2026-09-04"
+    assert _lot_size("NIFTY", day) == 65
+    assert _lot_size("NIFTY 50", day) == 65
+    assert _lot_size("BANKNIFTY", day) == 35
+    assert _lot_size("NIFTY BANK", day) == 35
+    assert _lot_size("FINNIFTY", day) == 60
+    assert _lot_size("MIDCPNIFTY", day) == 140
+    assert _lot_size("SENSEX", day) == 20
+    assert _lot_size("NIFTY", "2024-06-03") == 25
+    assert _lot_size("RELIANCE", day) == 1
 
 
 def test_get_kite_signals_response_canonical_symbols_and_moneyness():
@@ -680,7 +686,8 @@ def test_get_adaptive_edge_snapshot_uses_canonical_symbols_and_lot_sizes():
     for leg in sig["legs"]:
         assert " " not in leg["option_symbol"]
         assert leg["option_symbol"].startswith("NIFTY")
-        assert leg["lot_size"] == 25
+        # The event is dated 2025-08-28: NIFTY's lot size then was 75 (dated table).
+        assert leg["lot_size"] == 75
 
 
 def test_settle_open_positions_matches_canonical_and_aliased_bar_symbols():
