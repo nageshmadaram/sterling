@@ -2619,6 +2619,9 @@
 
       if (bootStation.freqKhz) previewSwDial(bootStation.freqKhz);
       syncPlayerUI(getStationIdentityThumbnail(bootStation));
+      // Echo opens straight into Now Playing on phone/tablet. This changes
+      // presentation only; quiet boot still never starts audio automatically.
+      if(radioHostActive&&matchMedia('(max-width: 1023px)').matches)openMobileSheet();
 
       radioActivated=radioHostActive;
       if (radioHostActive && appConfig.bootBehavior !== 'quiet') {
