@@ -1,8 +1,9 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { HALLMARK_THEMES, type ThemePreset } from '../appearance/catalog';
 
 function Disclosure({initialOpen, className, children}: {initialOpen: boolean; className: string; children: ReactNode}) {
   const [open, setOpen] = useState(initialOpen);
+  useEffect(() => setOpen(initialOpen), [initialOpen]);
   return <details className={className} open={open} onToggle={event=>{
     if(event.target === event.currentTarget) setOpen(event.currentTarget.open);
   }}>{children}</details>;
