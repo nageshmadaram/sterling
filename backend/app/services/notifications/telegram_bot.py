@@ -25,7 +25,7 @@ COMMANDS = [
         ("scan",      "Run a SuperTrend scan now"),
         ("algo",      "Turn ALGO on or off"),
         ("alerts",    "Mute or unmute signal alerts"),
-        ("login",     "Broker login"),
+        ("login",     "Log in to Kite: one tap, then your code"),
         ("health",    "Desk status"),
         ("panic",     "Emergency halt: stop entries, exit positions"),
         ("app",       "Open the Sterling Mini App"),

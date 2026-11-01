@@ -385,10 +385,16 @@ async def _remind_daily_login(acct) -> None:
         return
     _login_reminded[acct.id] = day
     try:
-        from app.services.notifications import telegram
+        import html
+        from app.services.notifications import telegram, telegram_kite_login
+        # One tap logs in from Telegram when the account's Kite user ID and password are saved.
+        quick = any(a.id == acct.id for a in telegram_kite_login.loginable_accounts())
         await telegram.send(
-            f"Kite is not logged in ({acct.label or acct.id}). No prices and no orders until you log in: "
-            f"Sterling → Tools → Connect → Log in to Kite. Do it before 09:15.")
+            f"🔑 <b>Kite is not logged in</b> ({html.escape(acct.label or acct.id)}). No prices and no orders until you log in. "
+            + ("Tap below, then reply with your 6-digit code." if quick
+               else "Sterling → Tools → Connect → Log in to Kite.")
+            + " Do it before 09:15.",
+            reply_markup={"inline_keyboard": [[telegram_kite_login.login_button(acct.id)]]} if quick else None)
     except Exception as exc:  # noqa: BLE001 - a reminder must never break the keeper
         log.warning("Kite login reminder could not be sent: %s", exc)
 
