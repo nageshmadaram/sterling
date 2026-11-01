@@ -136,13 +136,15 @@ button,a{-webkit-tap-highlight-color:transparent}
   overflow-wrap:normal;line-height:1.35;}
 @media(max-width:420px){.media-account-actions{grid-template-columns:minmax(0,1fr);}
   .account-menu .media-account-actions button{min-height:38px;}}
-/* Media workspace header refinement */
-.workspace-header button.workspace-cycle {
-  display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;
-  min-width:0;max-width:28vw;padding:6px 10px;color:var(--k-text);
-  font-size:13px;font-weight:700;text-overflow:ellipsis;white-space:nowrap;
+/* Current workspace is a passive location label. Workspace switching
+   remains in the wordmark / account menu, not a misleading Space button. */
+.workspace-header .workspace-active-name {
+  display:inline-flex!important;align-items:center;flex:0 1 auto;
+  min-width:0;max-width:22vw;padding:0 6px;
+  color:var(--k-dim);font-size:12px;font-weight:600;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  cursor:default;user-select:text;
 }
-.workspace-header button.workspace-cycle span {font-size:12px;opacity:.65;}
 @media(min-width:1024px) {
   .workspace-header:has(.sterling-media-expanded-search) {
     position:relative;min-height:64px;
@@ -160,10 +162,8 @@ button,a{-webkit-tap-highlight-color:transparent}
     >button:first-child {display:none;}
 }
 @media(max-width:760px) {
-  .workspace-header button.workspace-cycle {max-width:30vw;padding:6px;}
+  .workspace-header .workspace-active-name {max-width:19vw;padding:0 2px;font-size:11px;}
 }
-
-.workspace-cycle{display:inline-flex;align-items:center;border:0;background:transparent;color:inherit;cursor:pointer;user-select:none;-webkit-user-select:none;}
 .account-menu-trigger{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;padding:0;overflow:hidden;font-size:15px;font-weight:600;}
 .account-menu-trigger>img{width:100%;height:100%;object-fit:cover;}.account-menu-trigger>span{display:grid;place-items:center;width:100%;height:100%;background:var(--k-surface-2);color:var(--k-text);}
 
@@ -177,3 +177,43 @@ button,a{-webkit-tap-highlight-color:transparent}
 .workspace-media-layer[data-active="true"]{pointer-events:auto;z-index:1}
 .workspace-media-layer[data-active="false"]{opacity:0;pointer-events:none;z-index:-1}
 .workspace-media-layer>.workspace-media{height:100%;width:100%}
+
+/* All active workspace names are location labels, never clickable tabs.
+   The separate switch affordance remains keyboard- and touch-accessible. */
+.sterling-header-row .spectrum-active-label{
+  display:inline-flex;align-items:center;justify-content:center;
+  cursor:default;user-select:text;pointer-events:none;
+  min-height:38px;flex:0 0 auto;
+  color:var(--k-text);font-weight:700;
+  border-bottom:2px solid var(--k-green);
+}
+.sterling-header-row .spectrum-active-label[data-active-view="simulation"],
+.sterling-header-row .spectrum-active-label[data-testid="spectrum-simulation-tab"]{
+  border-bottom-color:var(--k-amber);
+}
+.sterling-header-row .spectrum-cycle-group{
+  display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;min-width:0;
+}
+.sterling-header-row .spectrum-cycle-action{
+  display:inline-grid;place-items:center;flex:0 0 auto;width:34px;height:38px;
+  border:0;border-radius:8px;background:transparent;color:var(--k-text);
+  cursor:pointer;font-size:18px;touch-action:manipulation;
+}
+.sterling-header-row .spectrum-cycle-action:hover{background:var(--k-surface-2);}
+.sterling-header-row .spectrum-cycle-action:focus-visible{outline:2px solid var(--k-brand);outline-offset:2px;}
+.sterling-header-row .spectrum-cycle-action:disabled{opacity:.4;cursor:default;}
+.sterling-header-row .workspace-active-name{cursor:default;user-select:text;border:0;}
+/* Cropping belongs to the visible avatar, not only its clickable container. */
+.workspace-shell .account-menu-trigger,
+.workspace-shell .account-menu-trigger .account-profile-photo,
+.account-menu .account-identity .account-profile-photo,
+.account-menu .account-identity .account-avatar{
+  border-radius:50%!important;
+}
+.workspace-shell .account-menu-trigger .account-profile-photo{
+  display:block;width:100%;height:100%;aspect-ratio:1/1;object-fit:cover;
+}
+.account-menu .account-identity .account-profile-photo,
+.account-menu .account-identity .account-avatar{
+  width:36px;height:36px;flex:0 0 36px;object-fit:cover;overflow:hidden;
+}

@@ -27,22 +27,30 @@ export function SpectrumNavigation({ workspace, onSelect }: SpectrumNavigationPr
 
   if (options.spectrumLayout === 'cycle') {
     const currentLabel = label(active);
-    return <button type="button" data-testid="spectrum-cycle-switch"
-      data-active-view={active === 'simulation' ? 'simulation' : 'live'}
-      className="mobile-view-toggle unified-view-toggle"
-      aria-label={`Toggle Spectrum: ${currentLabel}`}
-      title={selected.includes('simulation') && !simulationAllowed ? 'Simulation unavailable: owner authorization required. Other selected workspaces remain available.' : navigable.length > 1 ? 'Switch to next selected workspace' : currentLabel}
-      disabled={navigable.length < 2}
-      onClick={() => navigate(navigable[(navigable.indexOf(active) + 1) % navigable.length])}>
-      {currentLabel}
-    </button>;
+    return <div className="spectrum-cycle-group">
+      <span data-testid="spectrum-active-label" data-active-view={active === 'simulation' ? 'simulation' : 'live'}
+        className="mobile-view-toggle unified-view-toggle spectrum-active-label" aria-current="page">
+        {currentLabel}
+      </span>
+      <button type="button" data-testid="spectrum-cycle-switch"
+        className="spectrum-cycle-action" aria-label={`Switch workspace from ${currentLabel}`}
+        title={selected.includes('simulation') && !simulationAllowed
+          ? 'Simulation unavailable: owner authorization required. Other selected workspaces remain available.'
+          : navigable.length > 1 ? 'Switch to next selected workspace' : currentLabel}
+        disabled={navigable.length < 2}
+        onClick={() => navigate(navigable[(navigable.indexOf(active) + 1) % navigable.length])}>
+        <span aria-hidden="true">⇄</span>
+      </button>
+    </div>;
   }
-  return <>{selected.map(key => <button key={key} type="button"
-    className="mobile-view-toggle unified-view-toggle"
-    data-testid={`spectrum-${key}-tab`}
-    aria-current={current === key ? 'page' : undefined}
-    aria-label={label(key)} title={key === 'simulation' && !simulationAllowed ?
-      'Simulation requires owner authorization' : label(key)}
-    disabled={key === 'simulation' && !simulationAllowed}
-    onClick={() => navigate(key)}>{label(key)}</button>)}</>;
+  return <>{selected.map(key => current === key
+    ? <span key={key} className="mobile-view-toggle unified-view-toggle spectrum-active-label"
+        data-testid={`spectrum-${key}-tab`} aria-current="page">{label(key)}</span>
+    : <button key={key} type="button"
+        className="mobile-view-toggle unified-view-toggle"
+        data-testid={`spectrum-${key}-tab`}
+        aria-label={label(key)} title={key === 'simulation' && !simulationAllowed ?
+          'Simulation requires owner authorization' : label(key)}
+        disabled={key === 'simulation' && !simulationAllowed}
+        onClick={() => navigate(key)}>{label(key)}</button>)}</>;
 }
