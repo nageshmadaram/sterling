@@ -105,8 +105,11 @@ const WORKSPACE_CSS = `
 .kw-pane-control:hover { color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 9%,transparent); }
 .kw-pane-control:active { transform:scale(.92); }
 .kw-pane-control[aria-pressed="true"] { color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 11%,transparent); }
-.kw-resizer { position:absolute; z-index:40; touch-action:none; background:transparent; transition:background .15s,box-shadow .15s; }
-.kw-resizer:hover,.kw-resizer[data-active="true"] { background:color-mix(in srgb,var(--k-brand) 22%,transparent); box-shadow:0 0 0 1px color-mix(in srgb,var(--k-brand) 8%,transparent); }
+.kw-resizer { position:absolute; z-index:40; touch-action:none; background:transparent; box-shadow:none; }
+.kw-resizer:hover,.kw-resizer[data-active="true"] { background:transparent; box-shadow:none; }
+.kw-resizer::after { content:""; position:absolute; top:50%; left:50%; width:2px; height:34px; border-radius:2px; transform:translate(-50%,-50%); background:var(--k-blue); opacity:0; pointer-events:none; transition:opacity .15s; }
+.kw-resizer[aria-orientation="horizontal"]::after { width:34px; height:2px; }
+.kw-resizer:is(:hover,:focus-visible,[data-active="true"])::after { opacity:.9; }
 .kw-drop-zone { border:1px dashed color-mix(in srgb,var(--k-brand) 48%,transparent); background:color-mix(in srgb,var(--k-bg) 72%,transparent); color:var(--k-brand-deep); font:600 11px/1 system-ui,sans-serif; letter-spacing:.02em; backdrop-filter:blur(5px); transition:background .14s,border-color .14s,transform .14s; }
 .kw-drop-zone:hover,.kw-drop-zone[data-active="true"] { border-color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 12%,transparent); color:var(--k-brand-deep); transform:scale(.985); }
 .kw-dock-chip { height:26px; display:inline-flex; align-items:center; gap:7px; padding:0 10px; border:1px solid var(--k-border-strong-3); border-radius:7px; background:var(--k-bg); color:var(--k-ink-3); cursor:pointer; font:600 11px/1 system-ui,sans-serif; box-shadow:var(--shadow-xs,0 1px 2px rgba(0,0,0,.04)); transition:border-color .15s,color .15s,transform .15s; }
@@ -212,7 +215,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
       className="kw-pane"
       data-workspace-pane={pane.id}
       aria-label={`${pane.title} pane`}
-      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid var(--k-border)', boxShadow: focusedHere ? 'var(--kite-europe-shadow-lg, 0 10px 36px rgba(0,0,0,.09))' : 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}
+      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: 'none', boxShadow: 'none' }}
     >
       <div
         draggable={canDrag}
@@ -220,7 +223,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
         onDragEnd={onDragEnd}
         onDoubleClick={() => focusedHere ? onRestoreFocus() : onFocus(pane.id, 'maximized')}
         title={locked ? 'Layout locked' : focusedHere ? 'Double-click to restore workspace' : focus ? 'Double-click to focus this pane' : 'Drag to reposition · double-click to maximize'}
-        style={{ height: compact ? 28 : 31, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '0 5px 0 9px', borderBottom: '1px solid var(--k-border-2)', background: 'var(--k-surface-3)', cursor: canDrag ? 'grab' : 'default', userSelect: 'none' }}
+        style={{ height: compact ? 28 : 31, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '0 5px 0 9px', borderBottom: '1px solid var(--k-border-3)', background: 'var(--k-surface)', cursor: canDrag ? 'grab' : 'default', userSelect: 'none' }}
       >
         {canDrag && <DragDots />}
         <span style={{ color: pane.accent, display: 'inline-flex' }}><PaneGlyph pane={pane.id} size={13} /></span>
@@ -805,13 +808,13 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         position: 'absolute', inset: 0, display: 'grid', minWidth: 0, minHeight: 0,
         gridTemplateColumns: `${leftVisible ? layout.sizes.left : 0}px minmax(0,1fr) ${rightVisible ? layout.sizes.right : 0}px`,
         gridTemplateRows: `minmax(0,1fr) ${bottomVisible && centerVisible ? layout.sizes.bottom : 0}px`,
-        gap: 0, background: 'var(--k-border-3)',
+        columnGap: leftVisible && (centerColumnOccupied || rightVisible) || rightVisible && centerColumnOccupied ? 1 : 0, rowGap: centerVisible && bottomVisible ? 1 : 0, background: 'var(--k-border-3)',
       }}
     >
       {WORKSPACE_SLOTS.map((slot) => {
         const paneId = layout.slots[slot];
         if (!isVisible(paneId)) return null;
-        return <div key={slot} data-workspace-slot={slot} style={{ ...slotStyle(slot), minWidth: 0, minHeight: 0, padding: 1, overflow: 'hidden' }}>{renderPane(paneId)}</div>;
+        return <div key={slot} data-workspace-slot={slot} style={{ ...slotStyle(slot), minWidth: 0, minHeight: 0, padding: 0, overflow: 'hidden' }}>{renderPane(paneId)}</div>;
       })}
     </div>
   );
@@ -819,7 +822,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const focusedWorkspace = focus && isVisible(focus.pane) ? (() => {
     if (focus.mode === 'maximized') {
       return (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 60, padding: 1, background: 'var(--k-border-3)' }}>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 60, padding: 0, background: 'var(--k-border-3)' }}>
           {renderPane(focus.pane)}
         </div>
       );
@@ -827,7 +830,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
     if (focus.mode === 'fullscreen') return null;
     const companions = available.filter((id) => id !== focus.pane && isVisible(id));
     return (
-      <div style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 3, padding: 3, background: 'var(--k-border-2)' }}>
+      <div style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 1, padding: 0, background: 'var(--k-border-3)' }}>
         <div style={{ minWidth: 0, minHeight: 0, order: focus.side === 'right' ? 2 : 1 }}>{renderPane(focus.pane)}</div>
         <div style={{ minWidth: 0, minHeight: 0, order: focus.side === 'right' ? 1 : 2, display: 'grid', gridTemplateColumns: companions.length > 1 ? 'repeat(2,minmax(0,1fr))' : '1fr', gridAutoRows: 'minmax(0,1fr)', gap: 3 }}>
           {companions.map((id, index) => <div key={id} style={{ minWidth: 0, minHeight: 0, gridColumn: companions.length === 3 && index === 0 ? '1 / -1' : undefined }}>{renderPane(id, true)}</div>)}
