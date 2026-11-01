@@ -38,7 +38,36 @@ from app.services.notifications.telegram_bot import _answer_cb, _btn, _delete, _
 
 log = get_logger(__name__)
 
+#: The operator: owns the system bot and the control chat (the admin user).
 UID = DEFAULT_USER_ID
+
+
+def desk_uid() -> str:
+    """The Sterling user whose live Kite account the Telegram desk shows and controls.
+
+    The operator when they have a live Kite account. Otherwise the one user who
+    does (the operator trades through another Sterling login), so Positions, P&L,
+    ALGO and the home card are not stuck on "no account". ``telegram_desk_uid``
+    in system_config pins it when several users have live accounts.
+    """
+    from app.services import db
+    from app.services.exchanges.kite import accounts
+
+    try:
+        owners = {a.user_id for a in accounts.live_accounts() if not a.is_paper}
+    except Exception:  # noqa: BLE001 — never break the desk over account discovery
+        owners = set()
+    pinned = str(db.get_config("telegram_desk_uid", "") or "").strip()
+    if pinned and pinned in owners | {UID}:
+        return pinned
+    if UID in owners or len(owners) != 1:
+        return UID
+    return next(iter(owners))
+
+
+def _control_chat_uids() -> set[str]:
+    """Users whose alerts may use the control chat when they have no chat of their own."""
+    return {UID, desk_uid()}
 IST = ZoneInfo("Asia/Kolkata")
 
 # Successful per-endpoint deliveries.
@@ -190,8 +219,9 @@ def _prune_alerted(uid: str, *, now_ms: int | None = None) -> bool:
     return True
 
 
-def alerts_enabled(uid: str = UID) -> bool:
+def alerts_enabled(uid: Optional[str] = None) -> bool:
     """Persisted per-user signal-alert preference; unset defaults to enabled."""
+    uid = uid or desk_uid()
     try:
         from app.services import db
         return db.get_config(f"kite_tg_alerts_enabled:{uid}", "1") != "0"
@@ -762,12 +792,14 @@ def _strategy_alerts(uid: str) -> list[StrategyAlert]:
 
 
 # ── account / context ─────────────────────────────────────────────────────────
-def _active_account(uid: str = UID):
+def _active_account(uid: Optional[str] = None):
+    uid = uid or desk_uid()
     from app.services.exchanges.kite import accounts as kite_accounts
     return kite_accounts.get_active(uid)
 
 
-def _mode_label(uid: str = UID) -> str:
+def _mode_label(uid: Optional[str] = None) -> str:
+    uid = uid or desk_uid()
     acct = _active_account(uid)
     if acct is None:
         return "no account"
@@ -854,9 +886,9 @@ def markets_kb() -> dict:
 def controls_text(note: str = "") -> str:
     from app.services.kite_engine import state
 
-    auto = bool(getattr(state.get_config(UID), "auto_execute", False))
-    alerted = alerts_enabled(UID)
-    conn = connection_state(UID)
+    auto = bool(getattr(state.get_config(desk_uid()), "auto_execute", False))
+    alerted = alerts_enabled(desk_uid())
+    conn = connection_state(desk_uid())
     kite = "🟢 Connected" if conn == "CONNECTED" else ("🔴 Offline" if conn == "OFFLINE" else f"🟡 {_html.escape(conn.title())}")
     lines = [
         f"⚙️ <b>CONTROLS</b>  ·  <code>{_mode_label()}</code>",
@@ -873,8 +905,8 @@ def controls_text(note: str = "") -> str:
 def controls_kb() -> dict:
     from app.services.kite_engine import state
 
-    auto = bool(getattr(state.get_config(UID), "auto_execute", False))
-    alerted = alerts_enabled(UID)
+    auto = bool(getattr(state.get_config(desk_uid()), "auto_execute", False))
+    alerted = alerts_enabled(desk_uid())
     return _nav_kb(
         "kctl",
         [_btn("🟢 Turn ALGO off" if auto else "⚪ Turn ALGO on", "kauto")],
@@ -989,8 +1021,9 @@ _ST_SUBLABEL = {
 }
 
 
-def _navigator_on(uid: str = UID) -> bool:
+def _navigator_on(uid: Optional[str] = None) -> bool:
     """True when the user has explicitly enabled the Value-Flow Navigator."""
+    uid = uid or desk_uid()
     try:
         from app.services import archived_strategies
         return archived_strategies.enabled(uid, "navigator")
@@ -999,13 +1032,15 @@ def _navigator_on(uid: str = UID) -> bool:
 
 
 # ── data access ───────────────────────────────────────────────────────────────
-def _snapshot(uid: str = UID):
+def _snapshot(uid: Optional[str] = None):
+    uid = uid or desk_uid()
     from app.services.kite_engine.scanner import scanner
     return scanner.snapshot(uid)
 
 
-def _ready_rows(uid: str = UID) -> list:
+def _ready_rows(uid: Optional[str] = None) -> list:
     """Fresh-today rows: `is_active AND is_fresh AND today`. Used for BUY order buttons only."""
+    uid = uid or desk_uid()
     rows = getattr(_snapshot(uid), "rows", []) or []
     today = datetime.now(IST).date()
     ready = []
@@ -1027,8 +1062,9 @@ def _ready_rows(uid: str = UID) -> list:
     return ready
 
 
-def _active_rows(uid: str = UID) -> list:
+def _active_rows(uid: Optional[str] = None) -> list:
     """ALL currently-active SuperTrend & Navigator rows."""
+    uid = uid or desk_uid()
     nav_on = _navigator_on(uid)
     rows   = getattr(_snapshot(uid), "rows", []) or []
     result = []
@@ -1059,8 +1095,9 @@ class BoardSignal:
     row_ref: object = None
 
 
-async def _all_strategy_signals(uid: str = UID) -> list[BoardSignal]:
+async def _all_strategy_signals(uid: Optional[str] = None) -> list[BoardSignal]:
     """Gather all active signals across ALL strategies for the Telegram signal board."""
+    uid = uid or desk_uid()
     signals: list[BoardSignal] = []
 
     # 1. SuperTrend & Navigator rows
@@ -1994,8 +2031,9 @@ async def build_kite_pcr_flow_tape_text(symbol: str = "NIFTY") -> str:
     return "\n".join(lines)
 
 
-async def build_kite_funds_text(uid: str = UID) -> str:
+async def build_kite_funds_text(uid: Optional[str] = None) -> str:
     """Live broker margins & available funds card."""
+    uid = uid or desk_uid()
     acct = _active_account(uid)
     if acct is None:
         return "💵 <b>BROKER FUNDS</b>\n\n⚠️ No active Kite account connected."
@@ -2077,8 +2115,9 @@ def build_kite_ticker_text() -> str:
     return "\n".join(lines)
 
 
-async def build_kite_search_text(query: str, uid: str = UID) -> str:
+async def build_kite_search_text(query: str, uid: Optional[str] = None) -> str:
     """Search live market quote for a stock or option symbol."""
+    uid = uid or desk_uid()
     raw = (query or "").strip()
     if not raw:
         return (
@@ -2337,7 +2376,8 @@ def panic_confirm_card() -> tuple[str, dict]:
     return text, kb
 
 
-def connection_state(uid: str = UID) -> str:
+def connection_state(uid: Optional[str] = None) -> str:
+    uid = uid or desk_uid()
     from app.services.exchanges.kite import session
     acct = _active_account(uid)
     if acct is None:
@@ -2353,8 +2393,9 @@ def connection_state(uid: str = UID) -> str:
     return "SESSION STORED · broker validation in app"
 
 
-def build_welcome_text(uid: str = UID) -> str:
+def build_welcome_text(uid: Optional[str] = None) -> str:
     """The desk's home card: what is connected, what is armed, what is happening."""
+    uid = uid or desk_uid()
     from app.services import live_runtime
     from app.services.kite_engine import state
 
@@ -2410,7 +2451,7 @@ def build_welcome_text(uid: str = UID) -> str:
 
 
 def build_kite_status_text() -> str:
-    return build_welcome_text(UID)
+    return build_welcome_text(desk_uid())
 
 
 def broker_login_card() -> tuple[str, dict]:
@@ -2452,7 +2493,7 @@ async def broker_login_status_text() -> str:
         )
     was_expired = bool(acct.access_token) and session.is_expired(acct.token_expires_at)
     try:
-        health = await auth.ensure_session(UID, acct, force_validate=True)
+        health = await auth.ensure_session(desk_uid(), acct, force_validate=True)
     except Exception:  # noqa: BLE001 — exceptions may contain credentials
         log.warning("Telegram broker login check unavailable for account %s", acct.id)
         health = None
@@ -2507,7 +2548,7 @@ async def _recover_broker_login(chat_id: str, callback_url: str) -> None:
         return
     try:
         request_token, login_state = login_recovery.parse_callback_handoff(
-            callback_url, expected_user_id=UID, expected_account_id=acct.id,
+            callback_url, expected_user_id=desk_uid(), expected_account_id=acct.id,
         )
     except ValueError:
         await _send(
@@ -2518,7 +2559,7 @@ async def _recover_broker_login(chat_id: str, callback_url: str) -> None:
         )
         return
     try:
-        data = await login_recovery.complete_login(UID, acct, request_token, login_state=login_state)
+        data = await login_recovery.complete_login(desk_uid(), acct, request_token, login_state=login_state)
     except Exception:  # noqa: BLE001 — broker failures may contain credentials
         await _send(
             "⚠️ <b>Could not finish Kite login</b>\n\n"
@@ -2531,7 +2572,7 @@ async def _recover_broker_login(chat_id: str, callback_url: str) -> None:
         # Every successful delivery, including this chat, goes through the same
         # durable acknowledgement. The callback scheduler may already be sending.
         try:
-            await asyncio.wait_for(_deliver_broker_login_confirmation(UID, event_id), timeout=12.0)
+            await asyncio.wait_for(_deliver_broker_login_confirmation(desk_uid(), event_id), timeout=12.0)
         except Exception as exc:  # noqa: BLE001 — the saved login and queued retry remain valid
             log.warning("Telegram recovery confirmation queued for retry: %s", type(exc).__name__)
         return
@@ -2550,17 +2591,18 @@ async def checked_broker_login_card() -> tuple[str, dict]:
 
 
 def live_health_text() -> str:
-    return build_welcome_text(UID)
+    return build_welcome_text(desk_uid())
 
 
 _connection_seen: dict[str, str] = {}
 
 
-def check_connection_alert(uid: str = UID) -> None:
+def check_connection_alert(uid: Optional[str] = None) -> None:
     """Transition alerts run outside market hours and independently of signal preferences.
     Only enqueues notifications for warning/critical states (OFFLINE, EXPIRED, etc.).
     Normal healthy connection transitions are logged silently to avoid message spam.
     """
+    uid = uid or desk_uid()
     current = connection_state(uid)
     if _connection_seen.get(uid) == current:
         return
@@ -2575,8 +2617,9 @@ def check_connection_alert(uid: str = UID) -> None:
         )
 
 
-def _lifecycle_html(event, uid: str = UID) -> str:
+def _lifecycle_html(event, uid: Optional[str] = None) -> str:
     """Lifecycle card: canonical wording, IST time, HTML-safe, <= 4096 chars."""
+    uid = uid or desk_uid()
     evt_type = str(getattr(event, "event_type", "")).upper()
     sev = str(getattr(event, "severity", "INFO")).upper()
     if evt_type == "BROKER CONNECTED":
@@ -2586,7 +2629,7 @@ def _lifecycle_html(event, uid: str = UID) -> str:
             "You can close the browser and return to Telegram.",
             _lf.footer(_mode_label(uid), getattr(event, "created_at_ms", 0)),
         ])
-    if evt_type in {"LIVE STATUS", "TRADING READY", "LIVE READY", "LIVE BOOT", "BROKER CONNECTION"} and uid == UID and sev not in {"WARNING", "CRITICAL", "ERROR"}:
+    if evt_type in {"LIVE STATUS", "TRADING READY", "LIVE READY", "LIVE BOOT", "BROKER CONNECTION"} and uid in _control_chat_uids() and sev not in {"WARNING", "CRITICAL", "ERROR"}:
         return live_health_text()
     return _lf.render_lifecycle(
         strategy=getattr(event, "strategy", ""),
@@ -2608,8 +2651,8 @@ def strategies_text() -> str:
         "",
         "<b>Built-in Engines</b>",
         "<b>SuperTrend</b>  ·  Signals · Scan · ALGO execution",
-        f"<b>Gamma Unwind</b>  ·  {'Enabled' if _strategy_enabled(UID, 'gamma_move') else 'Disabled'}",
-        f"<b>Snapback</b>  ·  {'Enabled' if _strategy_enabled(UID, 'snapback') else 'Disabled'}",
+        f"<b>Gamma Unwind</b>  ·  {'Enabled' if _strategy_enabled(desk_uid(), 'gamma_move') else 'Disabled'}",
+        f"<b>Snapback</b>  ·  {'Enabled' if _strategy_enabled(desk_uid(), 'snapback') else 'Disabled'}",
         "<b>Price Rules</b>  ·  Configured in app settings",
     ]
     archived = list(archived_strategies.CATALOG.items())
@@ -2617,7 +2660,7 @@ def strategies_text() -> str:
         lines.append("")
         lines.append("<b>Archived Engines</b>  <i>(tap to toggle)</i>")
         for key, (name, desc) in archived:
-            on   = archived_strategies.enabled(UID, key)
+            on   = archived_strategies.enabled(desk_uid(), key)
             icon = "🟢" if on else "⚫"
             state_label = "On" if on else "Off"
             lines.append(f"{icon}  <b>{_html.escape(name)}</b>  ·  {state_label}")
@@ -2633,7 +2676,7 @@ def strategies_kb() -> dict:
     kb: list = []
     archived = list(archived_strategies.CATALOG.items())
     for key, (name, _) in archived:
-        on    = archived_strategies.enabled(UID, key)
+        on    = archived_strategies.enabled(desk_uid(), key)
         icon  = "🟢" if on else "⚫"
         label = f"{icon} {'Disable' if on else 'Enable'}  {name}"
         kb.append([_btn(label, f"kstrat_toggle|{key}")])
@@ -2726,8 +2769,9 @@ def _confirm_text(action: dict) -> str:
             f"\n"
             f"<i>Tap ✓ Confirm to proceed.</i>"
         )
-def _signal_action_current(action: dict, uid: str = UID) -> bool:
+def _signal_action_current(action: dict, uid: Optional[str] = None) -> bool:
     """Verify that a staged signal action matches a currently active signal."""
+    uid = uid or desk_uid()
     opt_sym = action.get("option_symbol")
     sig_ts  = action.get("signal_timestamp_ms")
     if not opt_sym:
@@ -2741,7 +2785,8 @@ def _signal_action_current(action: dict, uid: str = UID) -> bool:
     return False
 
 
-async def _run_action(action: dict, uid: str = UID) -> str:
+async def _run_action(action: dict, uid: Optional[str] = None) -> str:
+    uid = uid or desk_uid()
     from app.services.kite_engine import service, state
     kind = action["kind"]
     if kind == "order":
@@ -2988,8 +3033,8 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
     elif command == "/scan":
         await _request_scan(chat_id)
     elif command == "/alerts":
-        on = not alerts_enabled(UID)
-        set_alerts_enabled(UID, on)
+        on = not alerts_enabled(desk_uid())
+        set_alerts_enabled(desk_uid(), on)
         await _show(controls_text(f"{'🔔 Signal alerts on.' if on else '🔕 Signal alerts muted.'} Trade alerts always arrive."),
                     chat_id, controls_kb())
     elif command in {"/markets", "/market_menu"}:
@@ -2998,7 +3043,7 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
         await _show(controls_text(), chat_id, controls_kb())
     elif command == "/algo":
         from app.services.kite_engine import state
-        current = bool(state.get_config(UID).auto_execute)
+        current = bool(state.get_config(desk_uid()).auto_execute)
         action = {"kind": "auto", "to": "OFF" if current else "ON"}
         token = _stage(action)
         await _show(_confirm_text(action), chat_id, _confirm_kb(token))
@@ -3078,8 +3123,8 @@ async def handle_kite_callback(chat_id: str, message_id: int, cb_id: str, data: 
     elif kind == "kstrat_toggle":
         from app.services import archived_strategies
         try:
-            currently_on = archived_strategies.enabled(UID, arg)
-            archived_strategies.set_enabled(UID, arg, not currently_on)
+            currently_on = archived_strategies.enabled(desk_uid(), arg)
+            archived_strategies.set_enabled(desk_uid(), arg, not currently_on)
             new_state = "enabled" if not currently_on else "disabled"
             name = archived_strategies.CATALOG.get(arg, (arg, ""))[0]
             icon = "🟢" if not currently_on else "⚫"
@@ -3148,14 +3193,14 @@ async def handle_kite_callback(chat_id: str, message_id: int, cb_id: str, data: 
         await _request_scan(chat_id, message_id)
 
     elif kind == "kalert":
-        on = not alerts_enabled(UID)
-        set_alerts_enabled(UID, on)
+        on = not alerts_enabled(desk_uid())
+        set_alerts_enabled(desk_uid(), on)
         await show(controls_text(f"{'🔔 Signal alerts on.' if on else '🔕 Signal alerts muted.'} Trade alerts always arrive."),
                    chat_id, controls_kb())
 
     elif kind == "kauto":
         from app.services.kite_engine import state
-        cur    = getattr(state.get_config(UID), "auto_execute", False)
+        cur    = getattr(state.get_config(desk_uid()), "auto_execute", False)
         action = {"kind": "auto", "to": "OFF" if cur else "ON"}
         ptok   = _stage(action)
         await show(_confirm_text(action), chat_id, _confirm_kb(ptok))
@@ -3223,7 +3268,7 @@ async def _run_scan() -> str:
         return "⚠️ <b>Scan failed</b>\n\nNo active Kite account."
     try:
         client = await kite_accounts.acquire_client(acct)
-        await service.scan_user(client, UID)
+        await service.scan_user(client, desk_uid())
         active = len(_active_rows())
         fresh  = len(_ready_rows())
         icon   = "📡" if active else "ℹ️"
@@ -3240,8 +3285,9 @@ async def _run_scan() -> str:
 
 
 # ── alert push ────────────────────────────────────────────────────────────────
-def _alert_html(alert: StrategyAlert, uid: str = UID) -> str:
+def _alert_html(alert: StrategyAlert, uid: Optional[str] = None) -> str:
     """Signal alert card — concise, scannable, consistent with lifecycle cards."""
+    uid = uid or desk_uid()
     if alert.strategy == "pcr_flow" or alert.strategy.startswith("gamma_move_"):
         return alert.detail
 
@@ -3375,7 +3421,7 @@ async def _deliver_broker_login_confirmation(uid: str, event_id: str) -> None:
     from app.services.notifications import kite_telegram_store as kts
 
     targets = await asyncio.to_thread(kts.enabled_targets, uid)
-    use_legacy = uid == UID and not targets and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
+    use_legacy = uid in _control_chat_uids() and not targets and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
     if targets or use_legacy:
         await _drain_lifecycle(uid, targets, use_legacy, event_id=event_id)
 
@@ -3409,7 +3455,7 @@ def _lifecycle_destinations(uid: str, targets: list, use_legacy: bool, *, login:
         return destinations
     # Login is an answer to the controller, even when trade-alert destinations
     # were configured separately. Deduplicate aliases for the same bot and chat.
-    primary = uid == UID and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
+    primary = uid in _control_chat_uids() and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
     if primary and not use_legacy:
         destinations.insert(0, ("legacy", None))
     result, endpoints = [], set()
@@ -3553,6 +3599,32 @@ def _warn_undeliverable(uid: str) -> None:
         )
 
 
+_DESK_OWNER_SEEN = "telegram_desk_owner_seen"
+
+
+def _sync_desk_owner() -> None:
+    """When the desk starts acting for a new user, retire their stale queue once.
+
+    That user's alerts may have queued for days with nowhere to go; routing
+    them to the control chat must not replay that history as a burst.
+    """
+    from app.services import db
+
+    try:
+        owner = desk_uid()
+        if owner == (db.get_config(_DESK_OWNER_SEEN, "") or UID):
+            return
+        if owner != UID:
+            from app.services.notifications import telegram_lifecycle
+
+            for uid in (owner, _sim_identity.sim_uid(owner)):
+                telegram_lifecycle.expire_backlog(uid)
+        db.set_config_strict(_DESK_OWNER_SEEN, owner)
+        log.info("Telegram desk now acts for %s", owner)
+    except Exception as exc:  # noqa: BLE001 — retried next cycle
+        log.warning("Telegram desk owner sync skipped: %s", type(exc).__name__)
+
+
 async def push_kite_alerts(*, include_signals: bool = True) -> None:
     """Drain durable lifecycle alerts, then push current signals.
 
@@ -3565,13 +3637,15 @@ async def push_kite_alerts(*, include_signals: bool = True) -> None:
     cannot create a new signal notification after the session.
 
     Delivery is acknowledged per destination. A failed send remains eligible for
-    retry on the next cycle. The legacy single bot is fallback-only for the
-    historical default user; it is never used to leak another tenant's signals.
-    One tenant's failure never prevents delivery to the others.
+    retry on the next cycle. The legacy single bot (the control chat) is
+    fallback-only for the operator and the desk's account owner; it is never
+    used to leak another tenant's signals. One tenant's failure never prevents
+    delivery to the others.
     """
     from app.services.notifications import kite_telegram_store as kts
 
     legacy_ok = bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
+    _sync_desk_owner()
     try:
         # A condition no strategy raises on its own: a missing broker session.
         # (The single boot message belongs to live_runtime.)
@@ -3603,7 +3677,7 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
         log.warning("Kite Telegram targets unavailable for %s: %s", uid, exc)
         return
 
-    use_legacy = route_uid == UID and not targets and legacy_ok
+    use_legacy = route_uid in _control_chat_uids() and not targets and legacy_ok
     if not targets and not use_legacy:
         _warn_undeliverable(uid)
         return

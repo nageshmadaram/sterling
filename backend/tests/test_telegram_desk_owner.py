@@ -1,0 +1,84 @@
+"""The Telegram desk acts for the user who holds the live Kite account."""
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.services.notifications import telegram_kite as desk
+
+
+def _acct(user_id, *, paper=False):
+    return SimpleNamespace(user_id=user_id, is_paper=paper)
+
+
+@pytest.fixture
+def world(monkeypatch):
+    config = {}
+    live = []
+    monkeypatch.setattr("app.services.exchanges.kite.accounts.live_accounts", lambda: list(live))
+    monkeypatch.setattr("app.services.db.get_config", lambda key, default="": config.get(key, default))
+    monkeypatch.setattr("app.services.db.set_config_strict", lambda key, value: config.__setitem__(key, value))
+    return SimpleNamespace(config=config, live=live)
+
+
+def test_operator_with_a_live_account_keeps_the_desk(world):
+    world.live += [_acct("default"), _acct("USR-F")]
+    assert desk.desk_uid() == "default"
+
+
+def test_the_one_user_with_a_live_account_owns_the_desk(world):
+    world.live += [_acct("USR-F"), _acct("USR-P", paper=True)]
+    assert desk.desk_uid() == "USR-F"
+    assert desk._control_chat_uids() == {"default", "USR-F"}
+
+
+def test_several_live_users_stay_on_the_operator_unless_pinned(world):
+    world.live += [_acct("USR-F"), _acct("USR-G")]
+    assert desk.desk_uid() == "default"
+    world.config["telegram_desk_uid"] = "USR-G"
+    assert desk.desk_uid() == "USR-G"
+    world.config["telegram_desk_uid"] = "USR-GONE"      # a stale pin is ignored
+    assert desk.desk_uid() == "default"
+
+
+def test_desk_helpers_default_to_the_desk_owner(world, monkeypatch):
+    world.live.append(_acct("USR-F"))
+    seen = []
+    monkeypatch.setattr("app.services.exchanges.kite.accounts.get_active", lambda uid: seen.append(uid))
+    desk._active_account()
+    assert seen == ["USR-F"]
+
+
+def test_switching_owner_retires_the_stale_queue_once(world, monkeypatch):
+    from app.services.notifications import telegram_lifecycle
+    expire = MagicMock(return_value=34)
+    monkeypatch.setattr(telegram_lifecycle, "expire_backlog", expire)
+    world.live.append(_acct("USR-F"))
+    desk._sync_desk_owner()
+    assert [c.args[0] for c in expire.call_args_list] == ["USR-F", "sim:USR-F"]
+    assert world.config["telegram_desk_owner_seen"] == "USR-F"
+    desk._sync_desk_owner()
+    assert expire.call_count == 2
+
+
+def test_an_unchanged_operator_desk_retires_nothing(world, monkeypatch):
+    from app.services.notifications import telegram_lifecycle
+    expire = MagicMock()
+    monkeypatch.setattr(telegram_lifecycle, "expire_backlog", expire)
+    world.live.append(_acct("default"))
+    desk._sync_desk_owner()
+    expire.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_the_desk_owners_alerts_use_the_control_chat(world, monkeypatch):
+    world.live.append(_acct("USR-F"))
+    drained = []
+    async def drain(uid, targets, use_legacy, **kw):
+        drained.append((uid, use_legacy))
+    monkeypatch.setattr(desk, "_drain_lifecycle", drain)
+    monkeypatch.setattr(desk, "alerts_enabled", lambda uid=None: False)
+    kts = SimpleNamespace(enabled_targets=lambda uid: [])
+    await desk._push_user("USR-F", kts, True, False)
+    await desk._push_user("USR-OTHER", kts, True, False)   # never another tenant's
+    assert drained == [("USR-F", True)]
