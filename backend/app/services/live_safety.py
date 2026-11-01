@@ -22,13 +22,20 @@ def effective_kill_switch_state() -> Dict[str, Any]:
     ks = kill_switch_state()
     ks["halts"] = []
     from app.services import db
-    if not db.is_available():
-        return ks
     try:
+        if not db.is_available():
+            return {**ks, "enabled": True,
+                    "reason": "durable execution control database unavailable",
+                    "source": "control_plane"}
         rows = db.halted_execution_controls()
+        descriptions = [db.describe_halt(r) for r in rows]
     except Exception as exc:
-        return {**ks, "enabled": True, "reason": f"execution control unreadable: {exc}", "source": "control_plane"}
-    ks["halts"] = [db.describe_halt(r) for r in rows]
+        # A failed control-plane read must never be presented as "disarmed".
+        # Orders themselves remain subject to their separate fail-closed gate.
+        return {**ks, "enabled": True,
+                "reason": f"execution control unreadable: {type(exc).__name__}",
+                "source": "control_plane"}
+    ks["halts"] = descriptions
     glob = [r for r in rows if (r.get("scope"), r.get("uid"), r.get("account_id")) == ("global", "default", "default")]
     if glob and not ks.get("enabled"):
         r = glob[-1]
