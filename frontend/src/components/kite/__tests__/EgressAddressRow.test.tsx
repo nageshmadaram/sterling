@@ -9,7 +9,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 
-import { EgressAddressRow, type EgressStatus } from '../EgressAddressRow';
+import { EgressAddressRow, readEgressStatus, EGRESS_PATH, type EgressStatus } from '../EgressAddressRow';
 
 const get = vi.fn();
 vi.mock('../../../utils/api', () => ({ api: { get: (...args: unknown[]) => get(...args) } }));
@@ -205,7 +205,14 @@ describe('EgressAddressRow', () => {
     expect(screen.getByText(/Sign in to Sterling and retry/)).toBeTruthy();
   });
 
-  // The unavailable path is covered where it can be asserted without a thrown
-  // mock: FamilyOperationsPanel's unreachable test and the Playwright spec.
-  // Throwing from this module's mock fails the file even with no render at all.
+  it('rejects unavailable and unauthenticated API status without probing a second scope', async () => {
+    for (const code of [503, 401]) {
+      get.mockReset();
+      const failure = Object.assign(new Error('IP status unavailable'), { status: code });
+      get.mockRejectedValueOnce(failure);
+      await expect(readEgressStatus()).rejects.toBe(failure);
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(get).toHaveBeenCalledWith(EGRESS_PATH);
+    }
+  });
 });
