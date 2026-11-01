@@ -84,3 +84,40 @@ def test_admin_replaces_and_tests_a_users_destination(configs, client, monkeypat
     monkeypatch.setattr(store, "send_via", AsyncMock(return_value=True))
     assert client.post(base + "/test").json()["reachable"] is True
     assert client.patch("/api/v1/admin/users/USR-T/telegram/missing", json={"chat_id": "1"}).status_code == 404
+
+
+def test_explicit_system_delivery_test_does_not_change_credentials(configs, client, monkeypatch):
+    monkeypatch.setattr(transport, "TELEGRAM_TOKEN", "synthetic-secret-token")
+    monkeypatch.setattr(transport, "TELEGRAM_CHAT_ID", "4242")
+    send = AsyncMock(return_value=True)
+    monkeypatch.setattr(store, "send_via", send)
+
+    response = client.post("/api/v1/kite/telegram/system/test")
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+    assert "sending only" in send.await_args.args[2].lower()
+    assert send.await_args.args[:2] == ("synthetic-secret-token", "4242")
+    assert configs == {}
+    assert "synthetic-secret-token" not in response.text
+
+
+def test_failed_system_delivery_is_reported_without_false_success(configs, client, monkeypatch):
+    monkeypatch.setattr(transport, "TELEGRAM_TOKEN", "synthetic-secret-token")
+    monkeypatch.setattr(transport, "TELEGRAM_CHAT_ID", "4242")
+    send = AsyncMock(return_value=False)
+    monkeypatch.setattr(store, "send_via", send)
+
+    response = client.post("/api/v1/kite/telegram/system/test")
+    assert response.status_code == 200
+    assert response.json()["ok"] is False
+    assert response.json()["error_code"] == "SEND_FAILED"
+    assert not configs
+
+
+def test_system_delivery_test_requires_operator(configs, client, monkeypatch):
+    monkeypatch.setattr(store, "send_via", AsyncMock())
+    client.app.dependency_overrides[get_current_user] = lambda: UserContext(
+        user_id="USR-T", username="other", role="user",
+    )
+    assert client.post("/api/v1/kite/telegram/system/test").status_code == 403
+    store.send_via.assert_not_awaited()
