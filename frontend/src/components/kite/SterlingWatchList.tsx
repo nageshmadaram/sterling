@@ -81,7 +81,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
   const totalSell = hasQ ? num(q.sell_quantity) : 0;
 
   return (
-    <div style={{ padding: '16px', background: t.bg, borderBottom: `1px solid ${t.border}`, fontFamily: t.fontFamily }}>
+    <div className="watchlist-quote-detail" style={{ padding: '16px', background: t.bg, borderBottom: `1px solid ${t.border}`, fontFamily: t.fontFamily }}>
       {!hideHeaderAndActions && (
         <>
           <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
@@ -94,7 +94,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
       )}
       {/* ── Market Depth ── */}
       {hasQ && (<div style={{ marginBottom: hideHeaderAndActions ? 0 : 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <div className="watchlist-depth-columns" style={{ display: 'flex', justifyContent: 'space-between' }}>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px 8px 0', color: t.dim, fontSize: 11, background: t.bg }}>
                 <span style={{flex: 1, textAlign: 'left'}}>Bid</span><span style={{flex: 1, textAlign: 'center'}}>Orders</span><span style={{flex: 1, textAlign: 'right'}}>Qty.</span>
@@ -118,7 +118,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
                 <span style={{ color: t.blue, flex: 1, textAlign: 'right' }}>{num(q.buy_quantity) ? num(q.buy_quantity).toLocaleString('en-IN') : '0'}</span>
               </div>
             </div>
-            <div style={{ width: 1, background: t.border, margin: '0 8px' }} />
+            <div className="watchlist-depth-divider" style={{ width: 1, background: t.border, margin: '0 8px' }} />
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0 8px 8px', color: t.dim, fontSize: 11, background: t.bg }}>
                 <span style={{flex: 1, textAlign: 'left'}}>Offer</span><span style={{flex: 1, textAlign: 'center'}}>Orders</span><span style={{flex: 1, textAlign: 'right'}}>Qty.</span>
@@ -147,7 +147,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
 
       {/* ── OHLC Box ── */}
       {hasQ && (<div style={{ background: 'var(--k-surface)', padding: '12px 16px', borderRadius: 4, marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Open</span><span style={{ color: t.text }}>{formatPrice(q.ohlc?.open)}</span>
           </div>
@@ -155,7 +155,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
             <span style={{ color: t.dim }}>Prev. Close</span><span style={{ color: t.text }}>{formatPrice(q.ohlc?.close)}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Low</span><span style={{ color: t.text }}>{formatPrice(q.ohlc?.low)}</span>
           </div>
@@ -174,7 +174,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
 
       {/* ── Key Stats ── */}
       {hasQ && (<div style={{ background: 'var(--k-surface)', padding: '12px 16px', borderRadius: 4, display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Volume</span><span style={{ color: t.text }}>{q.volume != null ? num(q.volume).toLocaleString('en-IN') : 'N/A'}</span>
           </div>
@@ -183,7 +183,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
         
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Lower circuit</span><span style={{ color: t.text }}>{formatPrice(q.lower_circuit_limit) || 'N/A'}</span>
           </div>
@@ -192,7 +192,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>LTQ</span><span style={{ color: t.text }}>{q.last_quantity != null ? q.last_quantity : 'N/A'}</span>
           </div>
@@ -201,7 +201,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
         
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Expiry</span><span style={{ color: t.text }}>{formatExpiry(expiry)}</span>
           </div>
@@ -213,7 +213,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
 
       {/* ── Greeks ── */}
       {greeks && (<div style={{ background: 'var(--k-surface)', padding: '12px 16px', borderRadius: 4, display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>IV</span><span style={{ color: t.text }}>{(greeks.iv * 100).toFixed(1)}%</span>
           </div>
@@ -222,7 +222,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
         
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Γ gamma</span><span style={{ color: t.text }}>{greeks.gamma.toFixed(5)}</span>
           </div>
@@ -231,7 +231,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>V vega</span><span style={{ color: t.text }}>{greeks.vega.toFixed(1)}</span>
           </div>
