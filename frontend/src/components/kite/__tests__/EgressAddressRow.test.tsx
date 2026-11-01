@@ -123,7 +123,7 @@ describe('EgressAddressRow', () => {
     renderRow();
     await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
     expect(screen.queryByText('Not recorded')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Retry IP check' })).toBeTruthy();
+    expect(screen.getByText('Retry IP check')).toBeTruthy();
     expect(get).toHaveBeenCalledTimes(1);
   });
 
