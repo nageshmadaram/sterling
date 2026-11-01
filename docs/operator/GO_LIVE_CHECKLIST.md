@@ -22,6 +22,18 @@ This is the **operator-reported pinned release**; GitHub `main` was later at
 `8e53730b23064dcde3b26fa7f966e0e1effa81e9`. Do **not** substitute
 `main` for the pinned release without a new approved deployment.
 
+A subsequent 1 Nov trader QA on the earlier `ead7933e` build reported
+that stored SuperTrend configurations disabled `wire_risk_infra` and
+that the drawdown breaker lost HALT state on restart; it also observed
+broker equity in debit at that time. A risk-control source patch was
+merged as PR #381 at `0dac350362c2b1fef9669878c732de7c17aa4731`
+**after** the frozen `dc8afe1a` release. No claim is made that this
+patch is deployed or certified. Keep new entries disabled, obtain fresh
+broker equity and risk-configuration evidence, and do not automatically
+upgrade the backend without a separately approved exact-SHA release.
+The merged patch's durable-store failure behaviour must also be
+reviewed for fail-closed semantics before live acceptance.
+
 The operator reports backend and local/dev/public UI parity on `dc8afe1a`,
 successful freeze as `sterling-rc-20261101-dc8afe1a`, a backed-up isolated
 restore-check of 1,735,686 rows across two databases, clean checkout, and
@@ -38,19 +50,24 @@ Track receipt references and unresolved checks at
 
 ## A. Deploy the fixes (outside market hours, broker flat)
 
-- [ ] **A0. Restore GitHub Actions and qualify the exact release SHA.**
-      On 1 Nov 2026 the PR #373 and #377 Actions jobs were still queued
-      without completed passing results; the reported GitHub account
-      billing/spending-limit message needs an account owner to inspect job
-      annotations, payment status, spending limits, and Actions policy
-      before establishing the exact cause (Settings → Billing and licensing).
-      GitHub repository source changes cannot repair account billing.
-      Once runners actually execute steps, run required CI,
-      Regression Gate, Snapback release gate, and URL parity checks against
-      the **selected final release commit**, not only the older PR head.
-      Record completed PASS results and any review findings. If CI is
-      unavailable or fails, block release certification. PR #373 has
-      already been merged; there is no pending #373 merge to perform.
+- [ ] **A0. Resolve real CI failures and qualify the exact release SHA.**
+      GitHub Actions runners have resumed actual execution on the draft
+      checklist branch (1 Nov 2026). CI [41240004975](https://github.com/nageshmadaram/sterling/actions/runs/41240004975),
+      Regression [41240005046](https://github.com/nageshmadaram/sterling/actions/runs/41240005046)
+      and Snapback [41240004969](https://github.com/nageshmadaram/sterling/actions/runs/41240004969)
+      **ran and FAILED**; this is no longer only a queued-runner/billing
+      issue. Vitest had one outdated PCR styling expectation (draft PR #382
+      contains a test-only correction); the Snapback harness had seven
+      Freezegun/Pydantic schema failures; the Regression Gate reported
+      32 failures and six errors, including unsafe outbound socket attempts
+      during Simulation tests. Mobile Expo dependency validation and
+      frontend API acceptance also failed. Triage the full logs, correct
+      root causes, and run the required suites again. A prior billing
+      warning does not prove a current billing block. Run required CI,
+      Regression Gate, Snapback release gate and URL parity on the
+      **approved exact final release SHA**, not just a different PR head.
+      Record completed PASS jobs and any review findings. If any job fails,
+      is cancelled, missing or not executed, block release certification.
 - [ ] **A1. Confirm the broker is flat.** Open the Kite app and check that
       there are no open positions and no pending orders.
 - [ ] **A2. Deploy the exact approved, immutable release SHA** if a new
