@@ -287,6 +287,8 @@ def test_the_doctor_covers_the_gaps_preflight_does_not(monkeypatch):
         "broker_flatness",
         # A CRITICAL alert that reaches nobody is a silent failure.
         "notification_channels",
+        # Broker cash, not configured allocation (trader QA 1 Nov: ₹-6,342 passed).
+        "broker_funds",
     }
 
 

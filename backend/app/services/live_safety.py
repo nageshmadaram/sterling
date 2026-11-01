@@ -9,6 +9,39 @@ log=logging.getLogger(__name__)
 _KILL_SWITCH={"enabled":False,"reason":"","set_ts_ms":0}; _IDEMPOTENCY_CACHE={}; _IDEMPOTENCY_TTL_MS=60000; _RETRY_QUEUE={}
 
 def kill_switch_state(): return dict(_KILL_SWITCH)
+
+def effective_kill_switch_state() -> Dict[str, Any]:
+    """The kill switch as the order path enforces it, for anything that displays it.
+
+    The in-memory flag starts False on every restart, while a durable global HALT
+    in ``execution_control`` keeps blocking every entry (``assert_safe_to_trade``
+    checks it first). Showing only the flag told traders "Disarmed" for days while
+    nothing could trade. An unreadable control plane reads as engaged: the order
+    path refuses in that case too.
+    """
+    ks = kill_switch_state()
+    ks["halts"] = []
+    from app.services import db
+    try:
+        if not db.is_available():
+            return {**ks, "enabled": True,
+                    "reason": "durable execution control database unavailable",
+                    "source": "control_plane"}
+        rows = db.halted_execution_controls()
+        descriptions = [db.describe_halt(r) for r in rows]
+    except Exception as exc:
+        # A failed control-plane read must never be presented as "disarmed".
+        # Orders themselves remain subject to their separate fail-closed gate.
+        return {**ks, "enabled": True,
+                "reason": f"execution control unreadable: {type(exc).__name__}",
+                "source": "control_plane"}
+    ks["halts"] = descriptions
+    glob = [r for r in rows if (r.get("scope"), r.get("uid"), r.get("account_id")) == ("global", "default", "default")]
+    if glob and not ks.get("enabled"):
+        r = glob[-1]
+        ks.update({"enabled": True, "reason": r.get("reason") or "halted", "set_ts_ms": int(r.get("updated_ms") or 0),
+                   "actor": r.get("actor") or "", "source": "control_plane"})
+    return ks
 def set_kill_switch(enabled: bool, reason: str = "", uid: str = "default", reason_code: str = "kill_switch"):
     _KILL_SWITCH.update({"enabled": bool(enabled), "reason": reason or ("manual halt" if enabled else ""), "set_ts_ms": int(time.time() * 1000)})
     from app.services import db
