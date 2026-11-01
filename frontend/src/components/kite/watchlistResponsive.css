@@ -179,6 +179,28 @@
     flex-wrap: wrap;
   }
 }
+@container sterling-watchlist (max-width: 420px) {
+  /* In a narrow left dock, depth ladders and two-column statistics must stack. */
+  .sterling-watchlist .watchlist-quote-detail {
+    padding: 12px !important;
+  }
+  .sterling-watchlist .watchlist-depth-columns,
+  .sterling-watchlist .watchlist-stat-row {
+    flex-direction: column;
+    gap: 9px;
+  }
+  .sterling-watchlist .watchlist-stat-row > div {
+    width: 100%;
+    min-width: 0;
+    padding-right: 0 !important;
+  }
+  .sterling-watchlist .watchlist-depth-divider {
+    width: 100% !important;
+    height: 1px;
+    margin: 3px 0 !important;
+    background: var(--wl-divider) !important;
+  }
+}
 @container sterling-watchlist (max-width: 320px) {
   .sterling-watchlist .watchlist-search-toolbar input {
     flex: 1 0 100% !important;
