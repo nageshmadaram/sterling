@@ -6,7 +6,7 @@ import {useConfigurationCapabilities} from '../hooks/useConfigurationCapabilitie
 import {AccessEditor} from '../components/admin/AccessEditor';
 import {AccessRequests,type AccessRequest} from '../components/admin/AccessRequests';
 import {CentralConnections,BrokerCard} from '../components/admin/CentralConnections';
-import {UserTelegram} from '../components/admin/CentralIntegrations';
+import {SystemTelegramBot, UserTelegram} from '../components/admin/CentralIntegrations';
 import {SterlingUsersPanel,type User} from '../components/kite/SterlingUsersPanel';
 import {useConfirm} from '../components/kite/ConfirmDialog';
 import {hasUnsavedDraft} from '../components/kite/config/unsavedDraftGuard';
@@ -98,7 +98,7 @@ export default function Administration(){
           </div>}
           {detail==='access'&&<AccessEditor key={person.id} userId={person.id}/>}
           {detail==='brokers'&&<div>{directory.data?.brokers.map(broker=><BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}{!directory.data?.brokers.length&&<p>No broker connections.</p>}</div>}
-          {detail==='telegram'&&<UserTelegram key={person.id} userId={person.id}/>}
+          {detail==='telegram'&&<>{person.id==='default'&&<SystemTelegramBot/>}<UserTelegram key={person.id} userId={person.id}/></>}
           {detail==='activity'&&(person.activity.length?<div className="directory-activity">{person.activity.map((activity,index)=><article key={index}><strong>{activity.browser} · {activity.os} · {activity.device}</strong><span>{activity.online?'Online':'Last seen '+time(activity.last_seen_ms)}</span><span>{activity.ip}{activity.country?' · '+activity.country:''}</span><span>Login {time(activity.last_login_ms)}</span></article>)}</div>:<p>No activity recorded.</p>)}
         </>}
       </section>
