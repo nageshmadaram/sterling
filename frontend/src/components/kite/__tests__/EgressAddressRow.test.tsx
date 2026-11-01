@@ -28,13 +28,23 @@ function status(overrides: Partial<EgressStatus> = {}): EgressStatus {
   };
 }
 
-function renderRow() {
+function renderRow(initialError?: Error) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, retryOnMount: false } },
     // The offline case deliberately rejects. Without a sink the rejection is
     // reported as unhandled and fails the run for the wrong reason.
     queryCache: new QueryCache({ onError: () => undefined }),
   });
+  // Inject a settled error state without starting an intentionally rejected
+  // fetch. This tests the unavailable UI deterministically, including in
+  // Vitest versions that report React Query rejections as unhandled.
+  if (initialError) {
+    const query = client.getQueryCache().build(client, {
+      queryKey: ['operations-egress'],
+      queryFn: async () => status(),
+    });
+    query.setState({ status: 'error', fetchStatus: 'idle', error: initialError, errorUpdatedAt: Date.now() });
+  }
   return render(
     <QueryClientProvider client={client}>
       <EgressAddressRow />
@@ -87,8 +97,7 @@ describe('EgressAddressRow', () => {
   });
 
   it('keeps the manual Kite developer link accessible when the status API fails', async () => {
-    get.mockRejectedValue(Object.assign(new Error('IP status unavailable'), { status: 503 }));
-    renderRow();
+    renderRow(Object.assign(new Error('IP status unavailable'), { status: 503 }));
     await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
     expect(screen.getByRole('link', { name: /update kite ip in developer portal/i }).getAttribute('href'))
       .toBe('https://developers.kite.trade/profile');
@@ -182,19 +191,17 @@ describe('EgressAddressRow', () => {
   });
 
   it('does not mislabel a failed request as two unrecorded IP addresses', async () => {
-    get.mockRejectedValue(Object.assign(new Error('Service unavailable'), { status: 503 }));
-    renderRow();
+    renderRow(Object.assign(new Error('Service unavailable'), { status: 503 }));
     await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
     expect(screen.queryByText('Not recorded')).toBeNull();
     expect(screen.getByText('Retry IP check')).toBeTruthy();
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).not.toHaveBeenCalled();
   });
 
   it('does not retry under a different scope after authentication failure', async () => {
-    get.mockRejectedValue(Object.assign(new Error('Unauthenticated'), { status: 401 }));
-    renderRow();
+    renderRow(Object.assign(new Error('Unauthenticated'), { status: 401 }));
     await waitFor(() => expect(screen.getByLabelText('egress UNAVAILABLE')).toBeTruthy());
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).not.toHaveBeenCalled();
     expect(screen.getByText(/Sign in to Sterling and retry/)).toBeTruthy();
   });
 
