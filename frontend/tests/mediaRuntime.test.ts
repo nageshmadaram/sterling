@@ -407,9 +407,9 @@ it('Music Mixes chips open categorized stations and safe YouTube links across al
 });
 
 
-describe('Delist beside Queue defaults to the About section in both players',()=>{
+describe('one Delist icon location preference in both TV and Radio',()=>{
   for(const kind of ['tv','radio'] as const){
-    it(`${kind}: keeps About as default and honors the Player controls switch`,async()=>{
+    it(`${kind}: switches Off / About / Queue / Both without altering Queue`,()=>{
       const {w,errors}=boot(kind);
       const about=w.document.querySelector(kind==='tv'
         ?'#tv-now-playing .media-about [data-about-delist]'
@@ -420,26 +420,30 @@ describe('Delist beside Queue defaults to the About section in both players',()=
       const queueOriginal=w.document.querySelector(kind==='tv'
         ?'#tv-now-playing [data-tm-action="queue"]'
         :'#mobile-player-sheet #sheet-queue');
-      const input=w.document.querySelector('.mx-dialog [data-mx-delist-queue]') as HTMLInputElement|null;
+      const input=w.document.querySelector('.mx-dialog [data-mx-delist-placement]') as HTMLSelectElement|null;
+      const extras=(w as any).SterlingMediaExtras.forKind(kind);
       expect(about).not.toBeNull();
       expect(queue).not.toBeNull();
       expect(queueOriginal).not.toBeNull();
       expect(queue?.nextElementSibling).toBe(queueOriginal);
       expect(input).not.toBeNull();
-      expect(input?.getAttribute('role')).toBe('switch');
+      expect(input?.tagName).toBe('SELECT');
+      expect(input?.options).toHaveLength(4);
+      expect(input?.closest('[data-mx-part="delist"]')?.nextElementSibling).toBeNull();
+      expect(extras.getDelistPlacement()).toBe('about');
       expect(queue?.hidden).toBe(true);
-      // Show the optional shortcut without removing About or hijacking Queue.
-      input!.checked=true;
-      input!.dispatchEvent(new w.Event('change',{bubbles:true}));
-      expect(queue?.hidden).toBe(Boolean(about?.hidden));
-      expect(about?.isConnected).toBe(true);
-      expect(queueOriginal?.isConnected).toBe(true);
-      expect(queue?.getAttribute('aria-label')).toBe(about?.getAttribute('aria-label'));
-      // Hiding the optional shortcut leaves the About action intact.
-      input!.checked=false;
-      input!.dispatchEvent(new w.Event('change',{bubbles:true}));
-      expect(queue?.hidden).toBe(true);
-      expect(about?.isConnected).toBe(true);
+      const available=about?.dataset.delistAvailable==='true';
+
+      for(const [placement,showAbout,showQueue] of [
+        ['both',true,true],['queue',false,true],['off',false,false],['about',true,false],
+      ] as const){
+        input!.value=placement;
+        input!.dispatchEvent(new w.Event('change',{bubbles:true}));
+        expect(extras.getDelistPlacement()).toBe(placement);
+        expect(about?.hidden).toBe(!available||!showAbout);
+        expect(queue?.hidden).toBe(!available||!showQueue);
+        expect(queueOriginal?.isConnected).toBe(true);
+      }
       expect(errors).toEqual([]);
     });
   }
@@ -477,28 +481,26 @@ describe('native mobile player scrolling stays outside synchronous template rend
 });
 
 describe('primary mobile Delist settings are available without a backend restart',()=>{
-  it('TV legacy options menu receives the saved switch from the frontend asset',async()=>{
+  it('TV legacy options menu receives the one placement setting at the end',async()=>{
     const {w,errors}=boot('tv');
     const sheet=w.document.getElementById('tv-mobile-sheet') as HTMLElement;
-    // A running older backend still creates the menu dynamically. The
-    // committed frontend layer backfills this setting without replacing HTML.
     sheet.classList.add('tm-sheet-open');
     sheet.innerHTML='<div class="tm-sheet-content"><div class="tm-sheet-title"><h2>Your TV, your way</h2></div><button type="button" data-tm-action="queue">Queue</button></div>';
     await new Promise<void>(resolve=>w.setTimeout(resolve,0));
-    const input=sheet.querySelector('[data-media-queue-toggle]') as HTMLInputElement|null;
+    const input=sheet.querySelector('[data-media-delist-placement]') as HTMLSelectElement|null;
     expect(input).not.toBeNull();
-    expect(input?.getAttribute('role')).toBe('switch');
+    expect(input?.tagName).toBe('SELECT');
+    expect(input?.closest('.media-delist-setting')).toBe(sheet.querySelector('.tm-sheet-content')?.lastElementChild);
     const extras=(w as any).SterlingMediaExtras.forKind('tv');
-    expect(extras).not.toBeNull();
-    expect(extras.getShowDelistBesideQueue()).toBe(false);
-    input!.checked=true;
+    expect(extras.getDelistPlacement()).toBe('about');
+    input!.value='off';
     input!.dispatchEvent(new w.Event('change',{bubbles:true}));
-    expect(extras.getShowDelistBesideQueue()).toBe(true);
+    expect(extras.getDelistPlacement()).toBe('off');
+    input!.value='both';
+    input!.dispatchEvent(new w.Event('change',{bubbles:true}));
+    expect(extras.getDelistPlacement()).toBe('both');
     expect(sheet.querySelector('[data-tm-action="queue"]')).not.toBeNull();
     expect(w.document.querySelector('#tv-now-playing [data-about-delist]')).not.toBeNull();
-    input!.checked=false;
-    input!.dispatchEvent(new w.Event('change',{bubbles:true}));
-    expect(extras.getShowDelistBesideQueue()).toBe(false);
     expect(errors).toEqual([]);
   });
 
