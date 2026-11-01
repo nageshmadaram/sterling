@@ -188,9 +188,11 @@
     const candidate=title?indexedNames.get(title):null;
     return candidate&&candidate!==false?candidate:null;
   }
-  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
-  // This preference adds a shortcut. About remains the always-available
-  // default placement, including when the Queue shortcut is turned off.
+  let delistPlacement='about',radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
+  const placeAbout=()=>delistPlacement==='about'||delistPlacement==='both';
+  const placeQueue=()=>delistPlacement==='queue'||delistPlacement==='both';
+  // One placement controls both shortcuts. The underlying delist action
+  // remains available even when its About button is visually hidden.
   function refreshQueueShortcut(){
     const kind=config?.kind;
     const queue=kind==='tv'
@@ -211,7 +213,7 @@
     const about=document.querySelector(kind==='tv'
       ?'#tv-now-playing [data-about-delist]'
       :'#mobile-player-sheet [data-about-delist]');
-    shortcut.hidden=!showDelistBesideQueue||!about||about.hidden;
+    shortcut.hidden=!placeQueue()||!about||about.dataset.delistAvailable!=='true';
     shortcut.disabled=Boolean(about?.disabled);
     shortcut.textContent=about?.textContent||'⊖';
     shortcut.title=about?.title||'Delist';
@@ -279,7 +281,8 @@
     radioRefresh=()=>{
       const station=selectedRadioStation(),k=station?key(station):'';
       const delisted=Boolean(k&&review.has(k));
-      toggle.hidden=!k;toggle.disabled=Boolean(radioBusy);
+      toggle.dataset.delistAvailable=String(Boolean(k));
+      toggle.hidden=!k||!placeAbout();toggle.disabled=Boolean(radioBusy);
       toggle.setAttribute('aria-pressed',String(delisted));
       toggle.textContent=delisted?'↺':'⊖';
       toggle.title=delisted?'Restore station':'Delist station';
@@ -332,16 +335,18 @@
         (kind==='tv'?window.tvExtras:null);
       const heading=menu.querySelector(kind==='tv'?'.tm-sheet-title':'header');
       if(!heading||!extras)return;
-      let input=menu.querySelector('[data-media-queue-toggle]');
+      // Replace old separate switches with one compact placement control,
+      // always placed after the rest of the TV/Radio options.
+      menu.querySelectorAll('.media-queue-setting:has([data-media-queue-toggle])').forEach(node=>node.remove());
+      let input=menu.querySelector('[data-media-delist-placement]');
       if(!input){
-        // Even on a backend HTML version that predates the primary Settings
-        // switch, the frontend-only publisher can add it to the real menu.
-        const label=el('label',null,'mx-preference-toggle media-queue-setting');
-        label.innerHTML='<span><strong>Show Delist beside Queue</strong><small>Off: Delist stays in About this '+(kind==='tv'?'channel':'station')+'</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue">';
-        heading.after(label);input=label.querySelector('input');
-        input.addEventListener('change',()=>extras.setShowDelistBesideQueue?.(input.checked));
+        const group=el('div',null,'media-delist-setting');
+        group.innerHTML='<label><strong>Delist icon location</strong><small>Choose where Delist / Restore appears.</small></label><select data-media-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this '+(kind==='tv'?'channel':'station')+'</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select>';
+        const host=menu.querySelector(kind==='tv'?'.tm-sheet-content':'.radio-features-content')||menu.querySelector('.tm-sheet-content')||menu;
+        host.append(group);input=group.querySelector('select');
+        input.addEventListener('change',()=>extras.setDelistPlacement?.(input.value));
       }
-      input.checked=extras.getShowDelistBesideQueue?.()===true;
+      input.value=extras.getDelistPlacement?.()||'about';
     };
     if(kind==='tv'){
       const menu=document.getElementById('tv-mobile-sheet');
@@ -357,9 +362,9 @@
     window.addEventListener('sterling.media.delist-placement',event=>{
       if(event.detail?.kind!==kind)return;
       const input=document.querySelector(kind==='tv'
-        ?'#tv-mobile-sheet [data-media-queue-toggle]'
-        :'#radio-features-sheet [data-media-queue-toggle]');
-      if(input)input.checked=event.detail.enabled===true;
+        ?'#tv-mobile-sheet [data-media-delist-placement]'
+        :'#radio-features-sheet [data-media-delist-placement]');
+      if(input)input.value=event.detail.placement||'about';
     });
     paint();
   }
@@ -486,7 +491,8 @@
       const ch=selectedChannel(),k=ch?key(ch):'';
       if(!toggle)return;
       const delisted=Boolean(k&&review.has(k));
-      toggle.hidden=!k;toggle.disabled=Boolean(busyKey);
+      toggle.dataset.delistAvailable=String(Boolean(k));
+      toggle.hidden=!k||!placeAbout();toggle.disabled=Boolean(busyKey);
       toggle.setAttribute('aria-pressed',String(delisted));
       const verb=delisted?'Restore':'Delist';
       toggle.setAttribute('aria-label',verb+' '+(ch?String(config.name(ch)).slice(0,90):'current channel'));
@@ -717,9 +723,13 @@
     // catalogue on every poll. Hidden/inactive media pages remain idle.
     setInterval(()=>{if(!document.hidden&&!busy)void request('list').then(accept).catch(()=>{});},60000);
     setInterval(()=>{if(panel?.open&&!busy){const version=manualRevision;void request('list').then(result=>acceptIfCurrent(result,version)).catch(error=>note(error.message));}},10000);
-  },open,report,setQueueDelistVisibility(kind,enabled){
+  },open,report,setDelistPlacement(kind,placement){
+    if(kind!==config?.kind||!['off','about','queue','both'].includes(placement))return;
+    delistPlacement=placement;
+    aboutRefresh();radioRefresh();refreshQueueShortcut();
+  },setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
-    showDelistBesideQueue=enabled;refreshQueueShortcut();
+    this.setDelistPlacement(kind,enabled?'both':'about');
   },radioStationChanged(station){
     if(config?.kind!=='radio')return;
     // Exact identity is preferred over a catalogue-wide title lookup.
