@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {test,expect,type Page} from '@playwright/test';
 
-async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,unknown>={}){
+async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,unknown>={},keepStartupExpanded=false){
   // Exercise the real opaque-origin player without authentication or broker fixtures.
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
@@ -15,8 +15,42 @@ async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,
   await page.goto('/__media_test_host__');
   const frame=page.frameLocator('#player');
   await expect(frame.locator(kind==='radio'?'html[data-radio-ready="true"] #sp-mchip-all':'#tv-mobile-shell')).toBeVisible();
+  const mobile=await frame.locator('body').evaluate((_,mediaKind)=>
+    matchMedia(mediaKind==='radio'?'(max-width: 1023px)':'(max-width:767px), (max-width:1024px) and (max-height:600px)').matches,kind);
+  if(mobile) {
+    // Existing discovery tests start after explicitly closing the new default player.
+    if(kind==='tv') {
+      await expect(frame.locator('#tv-now-playing')).toBeVisible();
+      if(!keepStartupExpanded)await frame.locator('#tv-now-playing [data-tm-action="collapse"]').click();
+    } else {
+      const sheet=frame.locator('#mobile-player-sheet.drawer-visible');
+      const tuner=frame.locator('#sw-player-window:not(.hidden)');
+      await expect.poll(async()=>await sheet.isVisible()||await tuner.isVisible()).toBe(true);
+      if(!keepStartupExpanded){
+        if(await tuner.isVisible())await tuner.getByRole('button',{name:'Close shortwave player'}).click();
+        else await sheet.getByRole('button',{name:'Close Now Playing'}).click();
+      }
+    }
+  }
   return frame;
 }
+
+for(const kind of ['radio','tv'] as const)test(`${kind} opens its expanded player by default on mobile entry`,async({page})=>{
+  await page.setViewportSize({width:393,height:844});
+  const frame=await openPlayer(page,kind,{},true);
+  if(kind==='radio') {
+    await expect(frame.locator('#mobile-player-sheet.drawer-visible')).toBeVisible();
+    await frame.getByRole('button',{name:'Close Now Playing'}).click();
+    await expect(frame.locator('#mobile-player-sheet')).toHaveClass(/drawer-hidden/);
+  } else {
+    await expect(frame.locator('#tv-now-playing')).toBeVisible();
+    await frame.locator('#tv-now-playing [data-tm-action="collapse"]').click();
+    await expect(frame.locator('#tv-now-playing')).toBeHidden();
+    // Activation events after a user collapse must not force the player open.
+    await frame.locator('body').evaluate(()=>dispatchEvent(new Event('sterling-media-activated')));
+    await expect(frame.locator('#tv-now-playing')).toBeHidden();
+  }
+});
 
 test('Radio categories suppress home shelves and SW/AM is a separate shared player',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));

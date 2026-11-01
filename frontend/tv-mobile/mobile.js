@@ -608,7 +608,18 @@
   const video=document.getElementById('video-player');video.addEventListener('playing',()=>{if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});['play','pause','playing','ended','emptied','error','loadedmetadata'].forEach(event=>video.addEventListener(event,schedule));
   mobile.addEventListener('change',()=>{if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
   window.addEventListener('resize',schedule);
-  window.addEventListener('sterling-media-activated',()=>{renderHome();schedule();});
+  // Open the actual player on first entry, after the startup channel is ready.
+  // Do not reopen it after an explicit collapse or a later activity event.
+  let startupPlayerOpened=false;
+  function expandStartupPlayer(){
+    if(startupPlayerOpened||!isMobile()||!activeChannel||!tvHostActive)return;
+    startupPlayerOpened=true;
+    if(currentTheme==='spotify')setExpanded(true);
+    else {view='watch';renderHome();sync();}
+  }
+  window.addEventListener('sterling-media-activated',()=>{
+    renderHome();expandStartupPlayer();schedule();
+  });
   window.addEventListener('sterling-tv-playback-intent',schedule);
   home.addEventListener('error',event=>{const img=event.target;if(img.tagName!=='IMG')return;const ch=allChannels.find(c=>c.url===img.closest('[data-tm-channel]')?.dataset.tmChannel);if(ch){rejectedArtwork.add(img.src);img.src=artwork({...ch,logo:''});}},true);
   mini.querySelector('img').addEventListener('error',event=>{if(activeChannel){rejectedArtwork.add(event.target.src);event.target.src=artwork({...activeChannel,logo:''});}});
