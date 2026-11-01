@@ -150,9 +150,12 @@ def _load_breaker(uid: str, portfolio_value: float) -> DrawdownCircuitBreaker:
     # records are not equivalent to no record: forgetting the prior HALT/peak
     # would allow additional live exposure after a restart.
     try:
-        raw = db.get_config(_BREAKER_KEY.format(uid=uid))
+        # get_config silently turns I/O failures into empty strings. That is
+        # unsafe for a circuit breaker: a failed read could erase a HALT.
+        # None distinguishes an absent first-ever record from an invalid blank.
+        raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         peak = portfolio_value
-        if raw:
+        if raw is not None:
             saved = float(json.loads(raw)["peak"])
             if not isfinite(saved) or saved <= 0:
                 raise ValueError("invalid saved drawdown peak")
