@@ -3,8 +3,9 @@ import {render,screen,fireEvent,cleanup} from '@testing-library/react';
 import {AccountMenu} from '../AccountMenu';
 import {useAppearance,DEFAULT_APPEARANCE} from '../../appearance/store';
 import {useStore} from '../../store/useStore';
-vi.mock('../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:''}})}));
-beforeEach(()=>{HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
+const profileFixture=vi.hoisted(()=>({photo:''}));
+vi.mock('../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:profileFixture.photo}})}));
+beforeEach(()=>{profileFixture.photo='';HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
 afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
 
 // Home, Administration, TV and Radio render AccountMenu without showEurope.
@@ -31,4 +32,18 @@ it('returns from Magic Dark to classic Dark without leaving the preset selected'
   expect(useAppearance.getState().settings.preset).toBe('');
   expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByRole('button',{name:'Magic Dark'})).toHaveAttribute('aria-pressed','false');
+});
+
+it.each([undefined,'tv','radio'] as const)('applies circular picture styling to header and account menu (mediaKind=%s)',mediaKind=>{
+  profileFixture.photo='data:image/png;base64,cGxhY2Vob2xkZXI=';
+  render(<AccountMenu mediaKind={mediaKind}/>);
+  const trigger=screen.getByRole('button',{name:'Menu'});
+  const triggerPhoto=trigger.querySelector('img');
+  expect(triggerPhoto).not.toBeNull();
+  expect(triggerPhoto).toHaveClass('account-profile-photo');
+  fireEvent.click(trigger);
+  const identity=screen.getByRole('button',{name:/Member/});
+  const menuPhoto=identity.querySelector('img');
+  expect(menuPhoto).not.toBeNull();
+  expect(menuPhoto).toHaveClass('account-profile-photo');
 });
