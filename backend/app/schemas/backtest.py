@@ -48,11 +48,11 @@ class UnifiedBacktestRequest(BaseModel):
     timeframe: str = Field(default="5m", description="Candle timeframe: 1m, 3m, 5m, 15m, 30m, 1h, mtf_confluence")
     lookback_days: int = Field(default=30, ge=3, le=365, description="Lookback window in calendar days")
     starting_capital: float = Field(default=100000.0, ge=1000.0, description="Starting capital in INR")
-    lot_size: Optional[int] = Field(default=None, description="Lot size override (e.g. 25 for Nifty, 15 for BankNifty)")
+    lot_size: Optional[int] = Field(default=None, description="Lot size override. Default: instrument master, else the dated exchange table for index underlyings")
     num_lots: int = Field(default=1, ge=1, le=100, description="Number of lots traded per setup")
     slippage_points: float = Field(default=0.5, ge=0.0, le=20.0, description="Slippage buffer in points per fill")
     brokerage_per_order: float = Field(default=20.0, ge=0.0, description="Flat brokerage in INR per order")
-    stt_pct: float = Field(default=0.0002, ge=0.0, description="STT rate on sell turnover (0.02% for Futures, 0.1% for Options)")
+    stt_pct: Optional[float] = Field(default=None, ge=0.0, description="Futures STT override on sell turnover. Default None = shared dated statutory schedule (0.05% from 2026-04-01)")
     stop_points: Optional[float] = Field(default=None, description="Manual hard stop override in points (if dynamic_mode is disabled)")
     target_points: Optional[float] = Field(default=None, description="Manual profit target override in points (if dynamic_mode is disabled)")
     trail_points: Optional[float] = Field(default=None, description="Manual trailing stop override in points (if dynamic_mode is disabled)")
@@ -141,5 +141,11 @@ class UnifiedBacktestResult(BaseModel):
     monte_carlo: Optional[MonteCarloResult] = None
     timestamp_ms: int
     ema_trend_report: Optional[Dict[str, Any]] = None
+    # How the P&L was produced, so the UI can label it: "modelled_premium" (options priced by
+    # a delta/theta model, not real option prices) or "underlying_points" (futures/spot).
+    pricing_model: Optional[str] = None
+    lot_size: Optional[int] = None
+    lot_size_source: Optional[str] = None
+    model_notes: List[str] = Field(default_factory=list)
 
 

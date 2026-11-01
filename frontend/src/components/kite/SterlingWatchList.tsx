@@ -903,7 +903,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
             )}
           </div>
         ) : (
-          <div>
+          <div className="mw-list">
             {watch.length === 0 && (
               hasPendingAutoSeed ? (
                 <div style={{ padding: 32, textAlign: 'center', color: t.dim, fontSize: 13 }}>
@@ -929,6 +929,15 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
               )
             )}
             <style>{`
+              /* A docked watchlist can be ~190px wide. The change columns then ate the
+                 whole row and only the hover B/S buttons were visible, so below 260px
+                 the row keeps just symbol + LTP. */
+              .mw-list { container-type: inline-size; container-name: mwlist; }
+              @container mwlist (max-width: 260px) {
+                .mw-item { padding: 0 8px !important; }
+                .mw-list .mw-chg, .mw-list .mw-dir { display: none !important; }
+                .mw-list .mw-symbol { min-width: 56px; }
+              }
               .mw-item {
                 position: relative;
                 display: flex;
@@ -1075,10 +1084,10 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                     />
                     
                     <div className="mw-prices" style={{ opacity: isExp ? 0 : 1, transition: 'opacity 0.2s', pointerEvents: isExp ? 'none' : 'auto' }}>
-                      {s.showPriceChange && <PriceCell text={chgAbs != null ? chgAbs.toFixed(2) : '—'} value={chgAbs ?? null} color={t.dim} style={{ fontSize: 11, minWidth: 44, textAlign: 'right' }} />}
-                      {s.showPriceChangePct && <PriceCell text={chgVal != null ? `${chgVal.toFixed(2)}%` : '—'} value={chgVal ?? null} color={t.text} style={{ fontSize: 11, marginLeft: 4, minWidth: 48, textAlign: 'right' }} />}
+                      {s.showPriceChange && <span className="mw-chg"><PriceCell text={chgAbs != null ? chgAbs.toFixed(2) : '—'} value={chgAbs ?? null} color={t.dim} style={{ fontSize: 11, minWidth: 44, textAlign: 'right' }} /></span>}
+                      {s.showPriceChangePct && <span className="mw-chg"><PriceCell text={chgVal != null ? `${chgVal.toFixed(2)}%` : '—'} value={chgVal ?? null} color={t.text} style={{ fontSize: 11, marginLeft: 4, minWidth: 48, textAlign: 'right' }} /></span>}
                       {s.showPriceDirection && (
-                        <span style={{ color: chgColor, display: 'flex', alignItems: 'center', marginTop: 1, margin: '0 2px' }}>
+                        <span className="mw-dir" style={{ color: chgColor, display: 'flex', alignItems: 'center', marginTop: 1, margin: '0 2px' }}>
                           {chgAbs != null && chgAbs !== 0 ? (chgAbs > 0 ? <Icons.ChevronUp /> : <Icons.ChevronDown />) : null}
                           {chgAbs === 0 && <span style={{fontSize:14, padding:'0 2px', lineHeight:1}}>∘</span>}
                         </span>

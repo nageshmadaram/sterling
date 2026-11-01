@@ -72,8 +72,8 @@ export const TILE_FIELDS = [
   { id: "spot", label: "Spot" },
   { id: "pain", label: "Max pain" },
   { id: "expiry", label: "Expiry" },
-  { id: "putOi", label: "Put OI" },
-  { id: "callOi", label: "Call OI" },
+  { id: "putOi", label: "Put OI (when the source reports it)" },
+  { id: "callOi", label: "Call OI (when the source reports it)" },
 ] as const;
 
 export const SECTIONS = [
@@ -256,7 +256,13 @@ export type DeskRow = {
   flowAction?: PcrAction;
   flowWhy?: string;
   tape?: FlowTapeItem[];
+  /** Raw open interest behind the ratio. The index PCR feed reports only the ratio, so these
+   *  are usually absent, and the tile then omits them instead of printing "—" next to a PCR. */
+  putOi?: number | null;
+  callOi?: number | null;
 };
+
+const fmtOi = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 0 });
 
 export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) => boolean }) {
   const put = row.putPct == null ? null : Math.round(row.putPct * 100);
@@ -298,7 +304,7 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
       ) : null}
       {show("split") && put != null ? (
         <div className="kp-split-wrap">
-          <div className="kp-split-lab"><span>Puts {put}%</span><span>Calls {call}%</span></div>
+          <div className="kp-split-lab" title="Share of open interest implied by the PCR (put / call), not raw OI counts"><span>Puts {put}%</span><span>Calls {call}%</span></div>
           <div className="kp-split">
             <span className="kp-split-put" style={{ width: `${put}%` }} />
             <span className="kp-split-call" style={{ width: `${call}%` }} />
@@ -394,16 +400,16 @@ export function IndexTile({ row, show }: { row: DeskRow; show: (id: TileField) =
             <div className="val">{row.expiryLong}</div>
           </div>
         ) : null}
-        {show("putOi") ? (
+        {show("putOi") && row.putOi != null && Number.isFinite(row.putOi) ? (
           <div className="kp-stat">
             <div className="lab">Put OI</div>
-            <div className="val">—</div>
+            <div className="val">{fmtOi(row.putOi)}</div>
           </div>
         ) : null}
-        {show("callOi") ? (
+        {show("callOi") && row.callOi != null && Number.isFinite(row.callOi) ? (
           <div className="kp-stat">
             <div className="lab">Call OI</div>
-            <div className="val">—</div>
+            <div className="val">{fmtOi(row.callOi)}</div>
           </div>
         ) : null}
       </div>

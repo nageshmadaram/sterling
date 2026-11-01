@@ -23,6 +23,7 @@ vi.mock('../../../hooks/useKite', () => ({
   useKiteLtp: () => ({ data: undefined }),
   useKiteQuote: () => ({ data: undefined }),
   useKiteWatchlist: () => ({ add: vi.fn() }),
+  useKiteAccounts: () => ({ data: undefined }),
   usePlaceKiteOrder: () => ({ mutateAsync: mockMutateAsync }),
 }));
 

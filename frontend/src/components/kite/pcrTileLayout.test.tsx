@@ -14,6 +14,7 @@ const row: DeskRow = {
   delta: 0.02, putPct: 0.60, expiry: "2026-11-03",
   expiryLong: "Weekly · Tue, 3 Nov", maxPain: 23000, hhmm: "15:30",
   band: "extreme-positive", observationLabel: "Slot 15:30 · observed 15:30",
+  putOi: 1_250_000, callOi: 820_000,
   insight: {
     headline: "Put writing on the bounce", bias: "Bullish",
     reason: "PCR climbed to 1.52 with spot higher. Dips get supported.",

@@ -120,7 +120,11 @@ async def test_full_runner_confirms_board_signal_then_fills_next_open(replay_tap
     assert all(b['high'] == b['low'] == b['close'] for b in r._candles)
     assert 'MOTILALOFS' in hydrate.call_args_list[0].args[0]
     daily_fetch = hydrate.call_args_list[1].args
-    assert daily_fetch[3] - daily_fetch[2] >= 1500 * 86400
+    # Daily hydration is as deep as Snapback's warm-up needs (QA M19), not a fixed 1500
+    # calendar days back to 2022 — and the board signal above still confirms and fills.
+    span = daily_fetch[3] - daily_fetch[2]
+    assert span >= sim._daily_lookback_days(snapback.get_config().warmup_bars()) * 86400
+    assert span < 1500 * 86400
     snapback._history_cache.clear()
     assert snapback.recent_signals('u') == history_before
 

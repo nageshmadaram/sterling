@@ -11,6 +11,7 @@ import {
   useKiteStatus,
 } from '../../hooks/useKite';
 import { useCandles } from '../../hooks/useCandles';
+import { useEngineActivity } from '../../hooks/useSterlingKiteEngine';
 import { MacReveal, MacSkeleton } from './MacLoadingSurface';
 import { k } from '../../styles/kiteUI';
 import { readThemeHex } from '../../styles/theme';
@@ -112,7 +113,21 @@ function HoldingsSummary({ holdings }: { holdings: any[] }) {
   );
 }
 
-function MarketChart({ symbol }: { symbol: string }) {
+/** Why a movers list is empty, so a weekend/holiday never looks like a broken page. */
+export function moversEmptyText({ hasSymbols, marketOpen }: { hasSymbols: boolean; marketOpen: boolean | undefined }): string {
+  const closed = marketOpen === false ? 'Market closed. ' : '';
+  if (!hasSymbols) return `${closed}Movers are drawn from your holdings and positions, and there are none to rank.`;
+  if (marketOpen === false) return 'Market closed. No last-session quotes were returned for your holdings and positions.';
+  return 'No quotes returned for your holdings and positions yet.';
+}
+
+export function marketChartEmptyText(marketOpen: boolean | undefined): string {
+  return marketOpen === false
+    ? 'Market closed, and no NIFTY 50 daily history was returned. The chart fills when the feed reconnects.'
+    : 'NIFTY 50 daily history is unavailable right now.';
+}
+
+function MarketChart({ symbol, marketOpen }: { symbol: string; marketOpen?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const { data: candles = [], isLoading } = useCandles(symbol, 'D', 260);
   const baseTheme = useTheme();
@@ -159,13 +174,14 @@ function MarketChart({ symbol }: { symbol: string }) {
   }, [candles, theme]);
 
   if (isLoading && !candles.length) return <MacSkeleton width="100%" height={145} radius={4} />;
+  if (!candles.length) return <div className="kd-empty-mini" role="status">{marketChartEmptyText(marketOpen)}</div>;
   return <div ref={host} className="kd-market-chart" />;
 }
 
-function Movers({ title, rows, positive }: { title: string; rows: any[]; positive: boolean }) {
+function Movers({ title, rows, positive, emptyText, closed }: { title: string; rows: any[]; positive: boolean; emptyText: string; closed: boolean }) {
   return (
     <section className="kd-movers">
-      <header><span>{title}</span><small>Nifty 500</small><button type="button" aria-label="More">⋮</button></header>
+      <header><span>{title}</span><small>{closed ? 'Last session · ' : ''}Holdings &amp; positions</small><button type="button" aria-label="More">⋮</button></header>
       <div className="kd-mover-list">
         {rows.length ? rows.slice(0, 8).map((row) => {
           const change = pct(row.changePct);
@@ -175,7 +191,7 @@ function Movers({ title, rows, positive }: { title: string; rows: any[]; positiv
               <div className={positive ? 'positive' : 'negative'}><b>{money(row.price)}</b><small>{positive ? '▲' : '▼'} {Math.abs(change).toFixed(2)}%</small></div>
             </div>
           );
-        }) : <div className="kd-empty-mini">No market movers available.</div>}
+        }) : <div className="kd-empty-mini" role="status">{emptyText}</div>}
       </div>
       <button className="kd-view-all" type="button" onClick={() => nav('more')}>View all →</button>
     </section>
@@ -245,6 +261,9 @@ export function KiteDashboard() {
     return { symbol, name: symbol.split(':').pop() || symbol, exchange: symbol.split(':')[0] || 'NSE', price: last, changePct };
   }).filter((row) => row.price > 0), [quoteSymbols, quotesQuery.data]);
 
+  const { data: activity } = useEngineActivity();
+  const marketOpen: boolean | undefined = activity?.market_open;
+  const moversEmpty = moversEmptyText({ hasSymbols: quoteSymbols.length > 0, marketOpen });
   const gainers = [...movers].filter((row) => row.changePct >= 0).sort((a, b) => b.changePct - a.changePct);
   const losers = [...movers].filter((row) => row.changePct < 0).sort((a, b) => a.changePct - b.changePct);
   const margins = marginsQuery.data;
@@ -319,12 +338,12 @@ export function KiteDashboard() {
           {holdingsQuery.isLoading && !holdings.length ? <MacSkeleton width="70%" height={150} radius={5} /> : holdings.length ? <HoldingsSummary holdings={holdings} /> : <EmptyHoldings />}
         </div>
         <div className="kd-middle">
-          <Movers title="Top Gainers" rows={gainers} positive />
-          <Movers title="Top Losers" rows={losers} positive={false} />
+          <Movers title="Top Gainers" rows={gainers} positive emptyText={moversEmpty} closed={marketOpen === false} />
+          <Movers title="Top Losers" rows={losers} positive={false} emptyText={moversEmpty} closed={marketOpen === false} />
           <IpoCalendar ipos={iposQuery.data || []} corporateActions={actionsQuery.data || []} />
         </div>
         <div className="kd-bottom">
-          <section className="kd-market"><h3>⌁ Market overview</h3><div className="kd-market-select">NIFTY 50⌄</div><MarketChart symbol="NSE:NIFTY 50" /></section>
+          <section className="kd-market"><h3>⌁ Market overview</h3><div className="kd-market-select">NIFTY 50⌄</div><MarketChart symbol="NSE:NIFTY 50" marketOpen={marketOpen} /></section>
           <PositionsChart positions={positions} />
         </div>
       </div>
