@@ -232,11 +232,28 @@ def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
     try:
         brk = _breakers.get(uid)
         fresh = brk is None
+        # Read the durable record at EACH new-entry assessment, even if the
+        # in-process multiplier is unchanged. A cache hit must never mask a
+        # subsequently corrupted/deleted peak or an unreadable trading DB.
+        persisted = _load_breaker(uid, portfolio_value)
         if fresh:
-            brk = _load_breaker(uid, portfolio_value)
+            brk = persisted
+        else:
+            # Preserve whichever peak and safety latch are more restrictive.
+            # A concurrent worker must not lower an already observed peak.
+            brk._peak = max(brk.peak, persisted.peak)
+            brk._manual_halt = brk._manual_halt or persisted._manual_halt
         old_peak, old_state = brk.peak, brk.state
+        old_manual_halt = brk._manual_halt
         st = brk.update(portfolio_value)
-        if fresh or brk.peak != old_peak or st != old_state:
+        # Once the 10% HALT or 15% RESET threshold is crossed, a subsequent
+        # equity recovery is not a fresh authorization to trade. The reset
+        # endpoint is the only supported operation that clears this latch.
+        if st.value in {"halt", "reset"}:
+            brk._manual_halt = True
+        if (fresh or brk.peak != old_peak or st != old_state
+                or brk._manual_halt != old_manual_halt
+                or brk.peak != persisted.peak):
             _persist_breaker(uid, brk, portfolio_value)
         # Publish a freshly loaded breaker only after its initial durable write.
         if fresh:
