@@ -5,6 +5,8 @@ import globalsCss from '../../../styles/globals.css?raw';
 import polishCss from '../../../styles/copilotPolish.css?raw';
 import profileSource from '../ProfileMenu.tsx?raw';
 import watchlistSource from '../SterlingWatchList.tsx?raw';
+import watchlistResponsiveCss from '../watchlistResponsive.css?raw';
+import workspaceSource from '../KiteLayout.tsx?raw';
 
 it('keeps Kite orange text and underlines on every selected top-level destination', () => {
   expect(terminal).toContain('className="kite-topnav"');
@@ -42,4 +44,26 @@ it('keeps Profile & Security visible, scrollable and functional on mobile', () =
   expect(globalsCss).toContain('body > .sterling-profile-modal > .profile-panel');
   expect(globalsCss).toContain('max-height: calc(100dvh - 32px) !important');
   expect(globalsCss).toContain('.sterling-profile-modal .profile-panel .profile-primary-action');
+});
+
+it('reflows the watchlist by pane width and prevents overlapping actions', () => {
+  expect(watchlistResponsiveCss).toContain('container: sterling-watchlist / inline-size;');
+  expect(watchlistResponsiveCss).toContain('@container sterling-watchlist (max-width: 540px)');
+  expect(watchlistResponsiveCss).toContain('@container sterling-watchlist (max-width: 420px)');
+  expect(watchlistResponsiveCss).toContain('@container sterling-watchlist (max-width: 320px)');
+  expect(watchlistResponsiveCss).toContain('.mw-item .mw-actions');
+  expect(watchlistResponsiveCss).toContain('grid-column: 1 / -1;');
+  expect(watchlistResponsiveCss).toContain('flex-wrap: wrap;');
+  expect(watchlistResponsiveCss).toContain('.watchlist-depth-columns');
+  expect(watchlistResponsiveCss).toContain('@media (hover: none)');
+  expect(watchlistSource).toContain('className="sterling-watchlist"');
+  expect(watchlistSource).toContain('className="mw-symbol"');
+  expect(watchlistSource).toContain('className="watchlist-quote-detail"');
+});
+
+it('uses a single neutral dock separator rather than wide orange resize bands', () => {
+  expect(workspaceSource).toContain('.kw-resizer:hover,.kw-resizer[data-active="true"] { background:transparent; box-shadow:none; }');
+  expect(workspaceSource).toContain('.kw-resizer::after');
+  expect(workspaceSource).toContain("borderRight: (slot === 'left'");
+  expect(workspaceSource).toContain("borderTop: slot === 'bottom'");
 });
