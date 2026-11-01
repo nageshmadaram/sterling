@@ -12,12 +12,13 @@ import { useTickerPins } from '../../store/useTickerPins';
 import { computeGreeksFromSymbol } from '../../utils/computeGreeks';
 import { useDebounced } from '../../hooks/useDebounced';
 import { notifyOrder } from '../../store/useKiteNotifications';
+import './watchlistResponsive.css';
 
 const S = {
   container: { display: 'flex', flexDirection: 'column' as const, height: '100%', background: t.bg, fontFamily: t.fontFamily },
   searchContainer: { padding: '12px 16px', borderBottom: `1px solid ${t.border}`, background: t.bg, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky' as const, top: 0, zIndex: 10 },
   search: { flex: 1, background: t.bg, color: t.text, border: 'none', padding: '8px 32px 8px 12px', fontFamily: 'inherit', fontSize: 13, outline: 'none' },
-  listContainer: { flex: 1, overflowY: 'auto' as const },
+  listContainer: { flex: 1, minWidth: 0, minHeight: 0, overflowX: 'hidden' as const, overflowY: 'auto' as const },
   hint: { color: t.dim, fontSize: 12 },
 };
 
@@ -80,7 +81,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
   const totalSell = hasQ ? num(q.sell_quantity) : 0;
 
   return (
-    <div style={{ padding: '16px', background: t.bg, borderBottom: `1px solid ${t.border}`, fontFamily: t.fontFamily }}>
+    <div className="watchlist-quote-detail" style={{ padding: '16px', background: t.bg, borderBottom: `1px solid ${t.border}`, fontFamily: t.fontFamily }}>
       {!hideHeaderAndActions && (
         <>
           <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
@@ -93,7 +94,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
       )}
       {/* ── Market Depth ── */}
       {hasQ && (<div style={{ marginBottom: hideHeaderAndActions ? 0 : 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <div className="watchlist-depth-columns" style={{ display: 'flex', justifyContent: 'space-between' }}>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 8px 8px 0', color: t.dim, fontSize: 11, background: t.bg }}>
                 <span style={{flex: 1, textAlign: 'left'}}>Bid</span><span style={{flex: 1, textAlign: 'center'}}>Orders</span><span style={{flex: 1, textAlign: 'right'}}>Qty.</span>
@@ -117,7 +118,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
                 <span style={{ color: t.blue, flex: 1, textAlign: 'right' }}>{num(q.buy_quantity) ? num(q.buy_quantity).toLocaleString('en-IN') : '0'}</span>
               </div>
             </div>
-            <div style={{ width: 1, background: t.border, margin: '0 8px' }} />
+            <div className="watchlist-depth-divider" style={{ width: 1, background: t.border, margin: '0 8px' }} />
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0 8px 8px', color: t.dim, fontSize: 11, background: t.bg }}>
                 <span style={{flex: 1, textAlign: 'left'}}>Offer</span><span style={{flex: 1, textAlign: 'center'}}>Orders</span><span style={{flex: 1, textAlign: 'right'}}>Qty.</span>
@@ -146,7 +147,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
 
       {/* ── OHLC Box ── */}
       {hasQ && (<div style={{ background: 'var(--k-surface)', padding: '12px 16px', borderRadius: 4, marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Open</span><span style={{ color: t.text }}>{formatPrice(q.ohlc?.open)}</span>
           </div>
@@ -154,7 +155,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
             <span style={{ color: t.dim }}>Prev. Close</span><span style={{ color: t.text }}>{formatPrice(q.ohlc?.close)}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12, fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Low</span><span style={{ color: t.text }}>{formatPrice(q.ohlc?.low)}</span>
           </div>
@@ -173,7 +174,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
 
       {/* ── Key Stats ── */}
       {hasQ && (<div style={{ background: 'var(--k-surface)', padding: '12px 16px', borderRadius: 4, display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Volume</span><span style={{ color: t.text }}>{q.volume != null ? num(q.volume).toLocaleString('en-IN') : 'N/A'}</span>
           </div>
@@ -182,7 +183,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
         
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Lower circuit</span><span style={{ color: t.text }}>{formatPrice(q.lower_circuit_limit) || 'N/A'}</span>
           </div>
@@ -191,7 +192,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>LTQ</span><span style={{ color: t.text }}>{q.last_quantity != null ? q.last_quantity : 'N/A'}</span>
           </div>
@@ -200,7 +201,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
         
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Expiry</span><span style={{ color: t.text }}>{formatExpiry(expiry)}</span>
           </div>
@@ -212,7 +213,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
 
       {/* ── Greeks ── */}
       {greeks && (<div style={{ background: 'var(--k-surface)', padding: '12px 16px', borderRadius: 4, display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>IV</span><span style={{ color: t.text }}>{(greeks.iv * 100).toFixed(1)}%</span>
           </div>
@@ -221,7 +222,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
         
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>Γ gamma</span><span style={{ color: t.text }}>{greeks.gamma.toFixed(5)}</span>
           </div>
@@ -230,7 +231,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           </div>
         </div>
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+        <div className="watchlist-stat-row" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
           <div style={{ flex: 1, display: 'flex', justifyContent: 'space-between', paddingRight: 32 }}>
             <span style={{ color: t.dim }}>V vega</span><span style={{ color: t.text }}>{greeks.vega.toFixed(1)}</span>
           </div>
@@ -286,14 +287,14 @@ export function KiteSearchBar({
   // bar must not add a second one on top of it.
   const outerPad = compact ? '0' : '0 16px';
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', minWidth: 0 }}>
       <style>{`
         .kite-radio, .kite-checkbox { display: none; }
         @keyframes kitePositionsSpin { to { transform: rotate(360deg); } }
       `}</style>
-      <div style={{ padding: outerPad, background: t.bg, display: 'flex', alignItems: 'center', height }}>
+      <div className={compact ? undefined : 'watchlist-search-toolbar'} style={{ padding: outerPad, background: t.bg, display: 'flex', alignItems: 'center', height }}>
         <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>
-          <span style={{
+          <span className={compact ? undefined : 'watchlist-search-icon'} style={{
             position: 'absolute', left: compact ? 7 : 0, color: t.dim,
             display: 'flex', alignItems: 'center',
             // Scaled down with the field; the watchlist's icon is sized for a
@@ -312,7 +313,7 @@ export function KiteSearchBar({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
           />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className={compact ? undefined : 'watchlist-search-tools'} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {watchCount !== undefined && <span style={{ color: t.dim, fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>{watchCount} / 50</span>}
             {onSyncPositions && (
               <button
@@ -355,18 +356,25 @@ export function KiteSearchBar({
             {showSettings && (
               <>
                 <div style={{ width: 1, height: 16, background: t.border }} />
-                <div style={{ cursor: 'pointer', color: searchSettingsOpen ? t.blue : t.dim, display: 'flex', alignItems: 'center' }} onClick={() => setSearchSettingsOpen(!searchSettingsOpen)}>
+                <button
+                  type="button"
+                  aria-label="Watchlist display settings"
+                  aria-expanded={searchSettingsOpen}
+                  title="Watchlist display settings"
+                  style={{ cursor: 'pointer', color: searchSettingsOpen ? t.blue : t.dim, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 'none', padding: 4 }}
+                  onClick={() => setSearchSettingsOpen(!searchSettingsOpen)}
+                >
                   <Icons.Sliders />
-                </div>
+                </button>
               </>
             )}
           </div>
         </div>
       </div>
       {showSettings && searchSettingsOpen && (
-        <div style={{ position: 'absolute', top: height, left: 0, right: 0, zIndex: 100, padding: '24px 16px', background: t.bg, borderBottom: `1px solid ${t.border}`, boxShadow: 'var(--kite-europe-shadow-md, 0 4px 12px rgba(0,0,0,0.1))', fontSize: 13, color: t.text }}>
-          <div style={{ display: 'flex', marginBottom: 24, alignItems: 'center' }}>
-            <div style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, display: 'flex', alignItems: 'center' }}>CHANGE TYPE <span style={{ marginLeft: 6, cursor: 'pointer' }}><Icons.Info /></span></div>
+        <div className="watchlist-settings" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100, padding: '24px 16px', background: t.bg, borderBottom: `1px solid ${t.border}`, boxShadow: 'var(--kite-europe-shadow-md, 0 4px 12px rgba(0,0,0,0.1))', fontSize: 13, color: t.text }}>
+          <div className="watchlist-settings-row" style={{ display: 'flex', marginBottom: 24, alignItems: 'center' }}>
+            <div className="watchlist-settings-label" style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, display: 'flex', alignItems: 'center' }}>CHANGE TYPE <span style={{ marginLeft: 6, cursor: 'pointer' }}><Icons.Info /></span></div>
             <div style={{ display: 'flex', gap: 24 }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: s.chgType === 'close' ? t.text : t.dim }}>
                 <div style={{ width: 14, height: 14, borderRadius: '50%', border: `1px solid ${s.chgType === 'close' ? t.blue : 'var(--k-faint-5)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -383,8 +391,8 @@ export function KiteSearchBar({
             </div>
           </div>
           
-          <div style={{ display: 'flex', marginBottom: 24 }}>
-            <div style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, paddingTop: 2 }}>SHOW</div>
+          <div className="watchlist-settings-row" style={{ display: 'flex', marginBottom: 24 }}>
+            <div className="watchlist-settings-label" style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, paddingTop: 2 }}>SHOW</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 24px', flex: 1, color: t.dim }}>
               {[
                 { lbl: 'Price change', val: s.showPriceChange, set: () => s.toggleShow('showPriceChange') },
@@ -403,9 +411,9 @@ export function KiteSearchBar({
             </div>
           </div>
           
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <div style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5 }}>SORT BY</div>
-            <div style={{ display: 'flex', gap: 8 }}>
+          <div className="watchlist-settings-row" style={{ display: 'flex', alignItems: 'center' }}>
+            <div className="watchlist-settings-label" style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5 }}>SORT BY</div>
+            <div className="watchlist-sort-buttons" style={{ display: 'flex', gap: 8 }}>
               {['%', 'LTP', 'A-Z', 'EXCH'].map(lbl => (
                 <button 
                   key={lbl} 
@@ -706,7 +714,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
   }, [watch, quotes, ltp, s.sortBy, s.chgType]);
 
   return (
-    <div style={S.container}>
+    <div className="sterling-watchlist" style={S.container}>
       <div style={{ position: 'sticky', top: 0, zIndex: 10 }}>
         <KiteSearchBar 
           query={query} 
@@ -1027,6 +1035,15 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                 >
                   <div
                     className={`mw-item mac-hover-tint ${isExp ? 'expanded' : ''}`}
+                    tabIndex={0}
+                    aria-label={`${rawTs} details`}
+                    aria-expanded={isExp}
+                    onKeyDown={(event) => {
+                      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                        event.preventDefault();
+                        toggleExpand(w.symbol);
+                      }
+                    }}
                     onClick={() => toggleExpand(w.symbol)}
                   >
                     <div className="mw-drag-handle" title="Drag to reorder">
@@ -1040,8 +1057,8 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                       </svg>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>
-                      <span style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>
+                    <div className="mw-symbol" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>
+                      <span className="mw-symbol-label" style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>
                       <SignalMarker symbol={w.symbol} color={t.dim} />
                     </div>
 

@@ -101,12 +101,27 @@ const WORKSPACE_CSS = `
 .kl-scan-dot { animation: kl-scan-pulse 1.1s ease-in-out infinite; }
 .kl-scan-text { background-image: linear-gradient(90deg,var(--k-brand-deep) 0%,var(--k-brand-deep) 38%,var(--k-orange) 50%,var(--k-brand-deep) 62%,var(--k-brand-deep) 100%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; animation:kl-scan-shimmer 1.6s linear infinite; }
 .kw-pane { animation: kw-pane-in .16s cubic-bezier(.2,.8,.2,1); }
+.sterling-workspace-shell .kw-pane { container: sterling-dock / inline-size; }
+@container sterling-dock (max-width: 460px) {
+  .kw-pane-slot-label { display:none; }
+}
+@container sterling-dock (max-width: 330px) {
+  .kw-pane-drag-dots,
+  .kw-pane-control[aria-label^="Half screen"],
+  .kw-pane-control[aria-label^="Full screen"] { display:none; }
+}
+@container sterling-dock (max-width: 240px) {
+  .kw-pane-glyph { display:none !important; }
+}
 .kw-pane-control { width:26px; height:24px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:5px; color:var(--k-ink-5); background:transparent; cursor:pointer; transition:color .15s,background .15s,transform .15s; }
 .kw-pane-control:hover { color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 9%,transparent); }
 .kw-pane-control:active { transform:scale(.92); }
 .kw-pane-control[aria-pressed="true"] { color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 11%,transparent); }
-.kw-resizer { position:absolute; z-index:40; touch-action:none; background:transparent; transition:background .15s,box-shadow .15s; }
-.kw-resizer:hover,.kw-resizer[data-active="true"] { background:color-mix(in srgb,var(--k-brand) 22%,transparent); box-shadow:0 0 0 1px color-mix(in srgb,var(--k-brand) 8%,transparent); }
+.kw-resizer { position:absolute; z-index:40; touch-action:none; background:transparent; box-shadow:none; }
+.kw-resizer:hover,.kw-resizer[data-active="true"] { background:transparent; box-shadow:none; }
+.kw-resizer::after { content:""; position:absolute; top:50%; left:50%; width:2px; height:34px; border-radius:2px; transform:translate(-50%,-50%); background:var(--k-blue); opacity:0; pointer-events:none; transition:opacity .15s; }
+.kw-resizer[aria-orientation="horizontal"]::after { width:34px; height:2px; }
+.kw-resizer:is(:hover,:focus-visible,[data-active="true"])::after { opacity:.9; }
 .kw-drop-zone { border:1px dashed color-mix(in srgb,var(--k-brand) 48%,transparent); background:color-mix(in srgb,var(--k-bg) 72%,transparent); color:var(--k-brand-deep); font:600 11px/1 system-ui,sans-serif; letter-spacing:.02em; backdrop-filter:blur(5px); transition:background .14s,border-color .14s,transform .14s; }
 .kw-drop-zone:hover,.kw-drop-zone[data-active="true"] { border-color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 12%,transparent); color:var(--k-brand-deep); transform:scale(.985); }
 .kw-dock-chip { height:26px; display:inline-flex; align-items:center; gap:7px; padding:0 10px; border:1px solid var(--k-border-strong-3); border-radius:7px; background:var(--k-bg); color:var(--k-ink-3); cursor:pointer; font:600 11px/1 system-ui,sans-serif; box-shadow:var(--shadow-xs,0 1px 2px rgba(0,0,0,.04)); transition:border-color .15s,color .15s,transform .15s; }
@@ -158,7 +173,7 @@ function PaneGlyph({ pane, size = 14 }: { pane: WorkspacePaneId; size?: number }
 
 function DragDots() {
   return (
-    <span aria-hidden="true" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: 'var(--k-ink-5)', flexShrink: 0 }}>
+    <span aria-hidden="true" className="kw-pane-drag-dots" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: 'var(--k-ink-5)', flexShrink: 0 }}>
       {Array.from({ length: 6 }).map((_, index) => <span key={index} style={{ width: 2.5, height: 2.5, borderRadius: '50%', background: 'currentColor' }} />)}
     </span>
   );
@@ -212,20 +227,21 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
       className="kw-pane"
       data-workspace-pane={pane.id}
       aria-label={`${pane.title} pane`}
-      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: '1px solid var(--k-border)', boxShadow: focusedHere ? 'var(--kite-europe-shadow-lg, 0 10px 36px rgba(0,0,0,.09))' : 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' }}
+      style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: 'none', boxShadow: 'none' }}
     >
       <div
+        className="kw-pane-header"
         draggable={canDrag}
         onDragStart={(event) => onDragStart(pane.id, event)}
         onDragEnd={onDragEnd}
         onDoubleClick={() => focusedHere ? onRestoreFocus() : onFocus(pane.id, 'maximized')}
         title={locked ? 'Layout locked' : focusedHere ? 'Double-click to restore workspace' : focus ? 'Double-click to focus this pane' : 'Drag to reposition · double-click to maximize'}
-        style={{ height: compact ? 28 : 31, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '0 5px 0 9px', borderBottom: '1px solid var(--k-border-2)', background: 'var(--k-surface-3)', cursor: canDrag ? 'grab' : 'default', userSelect: 'none' }}
+        style={{ height: compact ? 28 : 31, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '0 5px 0 9px', borderBottom: '1px solid var(--k-border-3)', background: 'var(--k-surface)', cursor: canDrag ? 'grab' : 'default', userSelect: 'none' }}
       >
         {canDrag && <DragDots />}
-        <span style={{ color: pane.accent, display: 'inline-flex' }}><PaneGlyph pane={pane.id} size={13} /></span>
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 650, color: 'var(--k-text)', letterSpacing: '.01em' }}>{pane.title}</span>
-        {!compact && <span style={{ fontSize: 9, color: 'var(--k-faint)', whiteSpace: 'nowrap' }}>{SLOT_LABEL[slot]}</span>}
+        <span className="kw-pane-glyph" style={{ color: pane.accent, display: 'inline-flex' }}><PaneGlyph pane={pane.id} size={13} /></span>
+        <span className="kw-pane-title" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 650, color: 'var(--k-text)', letterSpacing: '.01em' }}>{pane.title}</span>
+        {!compact && <span className="kw-pane-slot-label" style={{ fontSize: 9, color: 'var(--k-faint)', whiteSpace: 'nowrap' }}>{SLOT_LABEL[slot]}</span>}
         <div draggable={false} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
           {focusedHere && (
             <button type="button" className="kw-pane-control" aria-label={`Restore ${pane.title}`} title="Restore workspace" onClick={(event) => { event.stopPropagation(); onRestoreFocus(); }}>
@@ -811,7 +827,11 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
       {WORKSPACE_SLOTS.map((slot) => {
         const paneId = layout.slots[slot];
         if (!isVisible(paneId)) return null;
-        return <div key={slot} data-workspace-slot={slot} style={{ ...slotStyle(slot), minWidth: 0, minHeight: 0, padding: 1, overflow: 'hidden' }}>{renderPane(paneId)}</div>;
+        return <div key={slot} data-workspace-slot={slot} style={{
+          ...slotStyle(slot), minWidth: 0, minHeight: 0, padding: 0, overflow: 'hidden',
+          borderRight: (slot === 'left' && (centerColumnOccupied || rightVisible)) || ((slot === 'center' || slot === 'bottom') && rightVisible) ? '1px solid var(--k-border-3)' : undefined,
+          borderTop: slot === 'bottom' && centerVisible ? '1px solid var(--k-border-3)' : undefined,
+        }}>{renderPane(paneId)}</div>;
       })}
     </div>
   );
@@ -819,7 +839,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const focusedWorkspace = focus && isVisible(focus.pane) ? (() => {
     if (focus.mode === 'maximized') {
       return (
-        <div style={{ position: 'absolute', inset: 0, zIndex: 60, padding: 1, background: 'var(--k-border-3)' }}>
+        <div style={{ position: 'absolute', inset: 0, zIndex: 60, padding: 0, background: 'var(--k-border-3)' }}>
           {renderPane(focus.pane)}
         </div>
       );
@@ -827,7 +847,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
     if (focus.mode === 'fullscreen') return null;
     const companions = available.filter((id) => id !== focus.pane && isVisible(id));
     return (
-      <div style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 3, padding: 3, background: 'var(--k-border-2)' }}>
+      <div style={{ position: 'absolute', inset: 0, zIndex: 60, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 1, padding: 0, background: 'var(--k-border-3)' }}>
         <div style={{ minWidth: 0, minHeight: 0, order: focus.side === 'right' ? 2 : 1 }}>{renderPane(focus.pane)}</div>
         <div style={{ minWidth: 0, minHeight: 0, order: focus.side === 'right' ? 1 : 2, display: 'grid', gridTemplateColumns: companions.length > 1 ? 'repeat(2,minmax(0,1fr))' : '1fr', gridAutoRows: 'minmax(0,1fr)', gap: 3 }}>
           {companions.map((id, index) => <div key={id} style={{ minWidth: 0, minHeight: 0, gridColumn: companions.length === 3 && index === 0 ? '1 / -1' : undefined }}>{renderPane(id, true)}</div>)}

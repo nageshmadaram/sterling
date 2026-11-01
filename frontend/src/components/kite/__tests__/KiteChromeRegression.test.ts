@@ -1,10 +1,13 @@
 import { expect, it } from 'vitest';
 import terminal from '../../../pages/SimpleTerminal.tsx?raw';
 import europeCss from '../../../styles/europe.css?raw';
+import systemCss from '../../../styles/copilotSystem.css?raw';
 import globalsCss from '../../../styles/globals.css?raw';
 import polishCss from '../../../styles/copilotPolish.css?raw';
 import profileSource from '../ProfileMenu.tsx?raw';
 import watchlistSource from '../SterlingWatchList.tsx?raw';
+import watchlistResponsiveCss from '../watchlistResponsive.css?raw';
+import workspaceSource from '../KiteLayout.tsx?raw';
 
 it('keeps Kite orange text and underlines on every selected top-level destination', () => {
   expect(terminal).toContain('className="kite-topnav"');
@@ -42,4 +45,43 @@ it('keeps Profile & Security visible, scrollable and functional on mobile', () =
   expect(globalsCss).toContain('body > .sterling-profile-modal > .profile-panel');
   expect(globalsCss).toContain('max-height: calc(100dvh - 32px) !important');
   expect(globalsCss).toContain('.sterling-profile-modal .profile-panel .profile-primary-action');
+});
+
+it('reflows the watchlist by pane width and prevents overlapping actions', () => {
+  expect(watchlistResponsiveCss).toContain('container: sterling-watchlist / inline-size;');
+  expect(watchlistResponsiveCss).toContain('@container sterling-watchlist (max-width: 540px)');
+  expect(watchlistResponsiveCss).toContain('@container sterling-watchlist (max-width: 420px)');
+  expect(watchlistResponsiveCss).toContain('@container sterling-watchlist (max-width: 320px)');
+  expect(watchlistResponsiveCss).toContain('.mw-item .mw-actions');
+  expect(watchlistResponsiveCss).toContain('grid-column: 1 / -1;');
+  expect(watchlistResponsiveCss).toContain('flex-wrap: wrap;');
+  expect(watchlistResponsiveCss).toContain('.watchlist-depth-columns');
+  expect(watchlistResponsiveCss).toContain('@media (hover: none)');
+  expect(watchlistSource).toContain('className="sterling-watchlist"');
+  expect(watchlistSource).toContain('className="mw-symbol"');
+  expect(watchlistSource).toContain('className="watchlist-quote-detail"');
+});
+
+it('uses a single neutral dock separator rather than wide orange resize bands', () => {
+  expect(workspaceSource).toContain('.kw-resizer:hover,.kw-resizer[data-active="true"] { background:transparent; box-shadow:none; }');
+  expect(workspaceSource).toContain('.kw-resizer::after');
+  expect(workspaceSource).toContain("borderRight: (slot === 'left'");
+  expect(workspaceSource).toContain("borderTop: slot === 'bottom'");
+  expect(workspaceSource).toContain('container: sterling-dock / inline-size;');
+  expect(workspaceSource).toContain('@container sterling-dock (max-width: 460px)');
+  expect(workspaceSource).toContain('@container sterling-dock (max-width: 330px)');
+  expect(workspaceSource).toContain('className="kw-pane-slot-label"');
+});
+
+it('theme overrides cannot restore thick outlines or panel shadows on workspace docks', () => {
+  expect(polishCss).toContain('.workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
+  expect(systemCss).toContain('.workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
+  expect(europeCss).toContain('[data-appearance="europe"] .workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
+  for (const themeCss of [polishCss, systemCss, europeCss]) {
+    const dockRule = themeCss.split('.sterling-workspace-shell .kw-pane {')[1]?.split('}')[0];
+    expect(dockRule).toBeTruthy();
+    expect(dockRule).toContain('border: 0 !important;');
+    expect(dockRule).toContain('box-shadow: none !important;');
+    expect(dockRule).toContain('border-radius: 0 !important;');
+  }
 });

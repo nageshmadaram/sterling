@@ -30,6 +30,42 @@ describe('SterlingWatchList Empty & Sync', () => {
     expect(menu).toHaveStyle({zIndex:100070});
     expect(screen.getByText('Option chain',{exact:true})).toBeInTheDocument();
   });
+  it('exposes dock-safe row actions and expands details from the keyboard', () => {
+    localStorage.setItem('sterling.kite.watchlist.v1', JSON.stringify([
+      { symbol: 'NSE:INFY', name: 'INFY', exchange: 'NSE', instrument_token: 408065 },
+    ]));
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <div style={{ width: 220 }}><SterlingWatchList /></div>
+      </QueryClientProvider>,
+    );
+    const row = screen.getByLabelText('INFY details');
+    expect(row).toHaveAttribute('tabindex', '0');
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+    expect(row.querySelector('.mw-symbol')).toBeInTheDocument();
+    expect(row.querySelector('.mw-prices')).toBeInTheDocument();
+    expect(row.querySelector('.mw-actions')).toBeInTheDocument();
+    expect(row.querySelectorAll('.mw-actions button').length).toBeGreaterThanOrEqual(7);
+    expect(container.querySelector('.sterling-watchlist')).toBeInTheDocument();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(row, { key: ' ' });
+    expect(row).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens and closes the accessible display settings without a fixed top offset', () => {
+    localStorage.setItem('sterling.kite.watchlist.v1', '[]');
+    localStorage.setItem('sterling.kite.watchlist.manual-empty.v1', '1');
+    render(<QueryClientProvider client={queryClient}><SterlingWatchList /></QueryClientProvider>);
+    const toggle = screen.getByRole('button', { name: 'Watchlist display settings' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('SORT BY')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('renders stable empty state prompt with sync button when watchlist is empty', () => {
     localStorage.setItem('sterling.kite.watchlist.v1', '[]');
     localStorage.setItem('sterling.kite.watchlist.manual-empty.v1', '1');

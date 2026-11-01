@@ -17,10 +17,11 @@
 :root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite :is(.term-root,.sterling-workspace-shell) {
   background: var(--bg-base) !important;
 }
-:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kw-pane {
+:root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .sterling-workspace-shell .kw-pane {
   background: var(--bg-card) !important;
-  border-color: var(--border-subtle) !important;
-  box-shadow: var(--shadow-xs) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
 }
 :root[data-workspace="kite"][data-appearance="europe"] .workspace-shell.is-kite .kw-pane > div:first-child {
   background: var(--bg-panel) !important;
