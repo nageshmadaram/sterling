@@ -44,4 +44,16 @@ it('keeps universal Surprise synchronized across TV and Radio deployment artifac
   expect(doc, path+' legacy Shuffle diverged').toContain(legacyRadioMarker);
   expect(doc).not.toContain('pool:()=>(catalogItems.length?catalogItems:MASTER_POOL).map');
  }
+ // Exported players embed media/extras.js; stale inline copies silently ignore
+ // surprisePool and leave Surprise in both standalone apps nonfunctional.
+ const extras=read('frontend/media/extras.js');
+ for(const path of ['sterling-iptv/sterling-iptv.html','sterling-radio/sterling-radio.html']){
+  const doc=read(path);
+  const start=doc.indexOf('/* Sterling media extras, shared by Radio and TV');
+  const end=doc.indexOf('\\n</script>',start);
+  expect(start,path+' missing bundled media Extras').toBeGreaterThanOrEqual(0);
+  expect(end,path+' missing media Extras script end').toBeGreaterThan(start);
+  expect(doc.slice(start,end),path+' stale bundled Extras').toBe(extras);
+  expect(doc).toContain('const universe=a.surprisePool?.()??a.pool?.()??[]');
+ }
 });
