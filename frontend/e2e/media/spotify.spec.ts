@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {test,expect,type Page} from '@playwright/test';
 
-async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,unknown>={}){
+async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,unknown>={},keepStartupPlayer=false){
   // Exercise the real opaque-origin player without authentication or broker fixtures.
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
@@ -15,6 +15,19 @@ async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,
   await page.goto('/__media_test_host__');
   const frame=page.frameLocator('#player');
   await expect(frame.locator(kind==='radio'?'html[data-radio-ready="true"] #sp-mchip-all':'#tv-mobile-shell')).toBeVisible();
+  // Legacy discovery tests begin on the catalog; the actual app now enters
+  // with Now Playing expanded. Keep that default visible only for entry tests.
+  if(!keepStartupPlayer){
+    if(kind==='radio'){
+      await expect(frame.locator('#mobile-player-sheet')).toHaveClass(/drawer-visible/);
+      await frame.locator('#mobile-player-sheet [aria-label="Close Now Playing"]').click();
+    }else{
+      const now=frame.locator('#tv-now-playing');
+      if(await now.isVisible())await now.locator('[data-tm-action="collapse"]').click();
+      else if(await frame.locator('body').evaluate(el=>el.classList.contains('tm-watch-view')))
+        await frame.locator('#tv-mobile-shell [data-tm-action="home"]').first().click();
+    }
+  }
   return frame;
 }
 
@@ -1109,4 +1122,26 @@ test('Radio feature menu follows TV sizing, opens children in front and restores
   await menu.getByRole('button',{name:'Default startup station'}).click();await expect(menu).toBeHidden();await expect(frame.locator('#startup-modal')).toBeVisible();expect(await frame.locator('#startup-modal').evaluate(el=>el.matches(':modal'))).toBe(true);
   await frame.locator('#startup-modal').press('Escape');await frame.getByRole('button',{name:'Radio options',exact:true}).click();await expect(grip).toHaveAttribute('aria-valuenow','72');
   await menu.getByRole('button',{name:'Close Radio features'}).click();await expect(menu).toBeHidden();
+});
+
+test('Echo opens the expanded player on entry and respects explicit minimize',async({page})=>{
+ const frame=await openPlayer(page,'radio',{bootBehavior:'quiet'},true);
+ const sheet=frame.locator('#mobile-player-sheet');
+ await expect(sheet).toBeVisible();
+ await expect(sheet).toHaveClass(/drawer-visible/);
+ await expect(sheet.locator('#sheet-title')).not.toHaveText('Select a Station');
+ await sheet.getByRole('button',{name:'Close Now Playing'}).click();
+ await expect(sheet).toHaveClass(/drawer-hidden/);
+ await expect(sheet).toBeHidden();
+});
+
+test('Space opens the expanded Now Playing on entry and respects explicit minimize',async({page})=>{
+ const frame=await openPlayer(page,'tv',{},true);
+ const now=frame.locator('#tv-now-playing');
+ await expect(now).toBeVisible();
+ await expect(frame.locator('body')).toHaveClass(/tm-now-open/);
+ await expect(now.locator('#tm-now-title')).not.toBeEmpty();
+ await now.getByRole('button',{name:'Close Now Playing'}).click();
+ await expect(now).toBeHidden();
+ await expect(frame.locator('body')).not.toHaveClass(/tm-now-open/);
 });
