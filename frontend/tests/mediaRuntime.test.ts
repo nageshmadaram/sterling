@@ -646,3 +646,34 @@ describe('Universal Surprise uses the real mounted TV and Radio adapters',()=>{
   expect(errors).toEqual([]);
  });
 });
+
+describe('Expanded media player on initial mobile entry',()=>{
+ it('Echo starts in Now Playing even in quiet mode; minimize remains closed',()=>{
+  const {w,errors}=boot('radio');
+  const sheet=w.document.getElementById('mobile-player-sheet')!;
+  expect(sheet.classList.contains('drawer-visible')).toBe(true);
+  expect(sheet.getAttribute('aria-label')).toBe('Now Playing');
+  expect(w.eval('appConfig.bootBehavior')).toBe('quiet');
+  expect(w.eval('isPlaying')).toBe(false);
+  w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.radio.command',action:'minimize'}}));
+  expect(sheet.classList.contains('drawer-hidden')).toBe(true);
+  w.eval('syncPlayerUI(getStationIdentityThumbnail(activeStream))');
+  expect(sheet.classList.contains('drawer-visible')).toBe(false);
+  expect(errors).toEqual([]);
+ });
+ it('Space displays the startup channel immediately and does not reopen after minimize',()=>{
+  const {w,errors,flush}=boot('tv');
+  expect(w.eval('Boolean(activeChannel?.url)')).toBe(true);
+  const theme=w.eval('currentTheme');
+  if(theme==='spotify')expect(w.document.body.classList.contains('tm-now-open')).toBe(true);
+  else expect(w.document.body.classList.contains('tm-watch-view')).toBe(true);
+  w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.command',action:'collapse'}}));
+  flush();
+  expect(w.document.body.classList.contains('tm-now-open')).toBe(false);
+  expect(w.document.body.classList.contains('tm-watch-view')).toBe(false);
+  w.eval('sync()');
+  expect(w.document.body.classList.contains('tm-now-open')).toBe(false);
+  expect(w.document.body.classList.contains('tm-watch-view')).toBe(false);
+  expect(errors).toEqual([]);
+ });
+});
