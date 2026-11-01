@@ -12,6 +12,7 @@ import { useTickerPins } from '../../store/useTickerPins';
 import { computeGreeksFromSymbol } from '../../utils/computeGreeks';
 import { useDebounced } from '../../hooks/useDebounced';
 import { notifyOrder } from '../../store/useKiteNotifications';
+import './watchlistResponsive.css';
 
 const S = {
   container: { display: 'flex', flexDirection: 'column' as const, height: '100%', background: t.bg, fontFamily: t.fontFamily },
@@ -286,14 +287,14 @@ export function KiteSearchBar({
   // bar must not add a second one on top of it.
   const outerPad = compact ? '0' : '0 16px';
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', position: 'relative', minWidth: 0 }}>
       <style>{`
         .kite-radio, .kite-checkbox { display: none; }
         @keyframes kitePositionsSpin { to { transform: rotate(360deg); } }
       `}</style>
-      <div style={{ padding: outerPad, background: t.bg, display: 'flex', alignItems: 'center', height }}>
+      <div className={compact ? undefined : 'watchlist-search-toolbar'} style={{ padding: outerPad, background: t.bg, display: 'flex', alignItems: 'center', height }}>
         <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex', alignItems: 'center' }}>
-          <span style={{
+          <span className={compact ? undefined : 'watchlist-search-icon'} style={{
             position: 'absolute', left: compact ? 7 : 0, color: t.dim,
             display: 'flex', alignItems: 'center',
             // Scaled down with the field; the watchlist's icon is sized for a
@@ -312,7 +313,7 @@ export function KiteSearchBar({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
           />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <div className={compact ? undefined : 'watchlist-search-tools'} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {watchCount !== undefined && <span style={{ color: t.dim, fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>{watchCount} / 50</span>}
             {onSyncPositions && (
               <button
@@ -364,9 +365,9 @@ export function KiteSearchBar({
         </div>
       </div>
       {showSettings && searchSettingsOpen && (
-        <div style={{ position: 'absolute', top: height, left: 0, right: 0, zIndex: 100, padding: '24px 16px', background: t.bg, borderBottom: `1px solid ${t.border}`, boxShadow: 'var(--kite-europe-shadow-md, 0 4px 12px rgba(0,0,0,0.1))', fontSize: 13, color: t.text }}>
-          <div style={{ display: 'flex', marginBottom: 24, alignItems: 'center' }}>
-            <div style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, display: 'flex', alignItems: 'center' }}>CHANGE TYPE <span style={{ marginLeft: 6, cursor: 'pointer' }}><Icons.Info /></span></div>
+        <div className="watchlist-settings" style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 100, padding: '24px 16px', background: t.bg, borderBottom: `1px solid ${t.border}`, boxShadow: 'var(--kite-europe-shadow-md, 0 4px 12px rgba(0,0,0,0.1))', fontSize: 13, color: t.text }}>
+          <div className="watchlist-settings-row" style={{ display: 'flex', marginBottom: 24, alignItems: 'center' }}>
+            <div className="watchlist-settings-label" style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, display: 'flex', alignItems: 'center' }}>CHANGE TYPE <span style={{ marginLeft: 6, cursor: 'pointer' }}><Icons.Info /></span></div>
             <div style={{ display: 'flex', gap: 24 }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: s.chgType === 'close' ? t.text : t.dim }}>
                 <div style={{ width: 14, height: 14, borderRadius: '50%', border: `1px solid ${s.chgType === 'close' ? t.blue : 'var(--k-faint-5)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -383,8 +384,8 @@ export function KiteSearchBar({
             </div>
           </div>
           
-          <div style={{ display: 'flex', marginBottom: 24 }}>
-            <div style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, paddingTop: 2 }}>SHOW</div>
+          <div className="watchlist-settings-row" style={{ display: 'flex', marginBottom: 24 }}>
+            <div className="watchlist-settings-label" style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5, paddingTop: 2 }}>SHOW</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 24px', flex: 1, color: t.dim }}>
               {[
                 { lbl: 'Price change', val: s.showPriceChange, set: () => s.toggleShow('showPriceChange') },
@@ -403,9 +404,9 @@ export function KiteSearchBar({
             </div>
           </div>
           
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            <div style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5 }}>SORT BY</div>
-            <div style={{ display: 'flex', gap: 8 }}>
+          <div className="watchlist-settings-row" style={{ display: 'flex', alignItems: 'center' }}>
+            <div className="watchlist-settings-label" style={{ width: 120, color: t.dim, fontWeight: 600, fontSize: 11, letterSpacing: 0.5 }}>SORT BY</div>
+            <div className="watchlist-sort-buttons" style={{ display: 'flex', gap: 8 }}>
               {['%', 'LTP', 'A-Z', 'EXCH'].map(lbl => (
                 <button 
                   key={lbl} 
@@ -706,7 +707,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
   }, [watch, quotes, ltp, s.sortBy, s.chgType]);
 
   return (
-    <div style={S.container}>
+    <div className="sterling-watchlist" style={S.container}>
       <div style={{ position: 'sticky', top: 0, zIndex: 10 }}>
         <KiteSearchBar 
           query={query} 
@@ -1027,6 +1028,15 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                 >
                   <div
                     className={`mw-item mac-hover-tint ${isExp ? 'expanded' : ''}`}
+                    tabIndex={0}
+                    aria-label={`${rawTs} details`}
+                    aria-expanded={isExp}
+                    onKeyDown={(event) => {
+                      if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+                        event.preventDefault();
+                        toggleExpand(w.symbol);
+                      }
+                    }}
                     onClick={() => toggleExpand(w.symbol)}
                   >
                     <div className="mw-drag-handle" title="Drag to reorder">
@@ -1040,8 +1050,8 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                       </svg>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>
-                      <span style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>
+                    <div className="mw-symbol" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>
+                      <span className="mw-symbol-label" style={{ color: chgColor, fontWeight: 400, fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={w.symbol} /></span>
                       <SignalMarker symbol={w.symbol} color={t.dim} />
                     </div>
 
