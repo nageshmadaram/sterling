@@ -141,32 +141,69 @@ def reconcile_auto_open(uid:str,broker_slots:Set[str])->Set[str]:
 #: state and timestamps are kept for operators.
 _BREAKER_KEY = "kite_engine_drawdown_{uid}"
 
-def _load_breaker(uid:str,portfolio_value:float)->DrawdownCircuitBreaker:
-    peak=portfolio_value
+class BreakerStorageError(RuntimeError):
+    """The drawdown safety state could not be read or durably saved."""
+
+
+def _load_breaker(uid: str, portfolio_value: float) -> DrawdownCircuitBreaker:
+    # Only an ABSENT record may initialize a new peak. Corrupt or unreadable
+    # records are not equivalent to no record: forgetting the prior HALT/peak
+    # would allow additional live exposure after a restart.
     try:
-        raw=db.get_config(_BREAKER_KEY.format(uid=uid))
+        raw = db.get_config(_BREAKER_KEY.format(uid=uid))
+        peak = portfolio_value
         if raw:
-            saved=float(json.loads(raw).get("peak") or 0.0)
-            if isfinite(saved) and saved>0:peak=max(saved,portfolio_value)
-    except Exception as exc:  # noqa: BLE001
-        _logger.error("SuperTrend %s: drawdown breaker record unreadable (%s); seeding at current equity", uid, exc)
-    return DrawdownCircuitBreaker(CircuitBreakerConfig(),peak)
+            saved = float(json.loads(raw)["peak"])
+            if not isfinite(saved) or saved <= 0:
+                raise ValueError("invalid saved drawdown peak")
+            peak = max(saved, portfolio_value)
+        return DrawdownCircuitBreaker(CircuitBreakerConfig(), peak)
+    except Exception as exc:  # noqa: BLE001 - refuse exposure if any state is unreadable
+        raise BreakerStorageError("drawdown breaker record unreadable") from exc
 
-def _persist_breaker(uid:str,brk:DrawdownCircuitBreaker,portfolio_value:float)->None:
-    payload=json.dumps({"peak":brk.peak,"state":brk.state.value,"equity":portfolio_value,
-                        "updated_ms":int(time.time()*1000)})
-    try:db.set_config_strict(_BREAKER_KEY.format(uid=uid),payload)
-    except Exception as exc:  # noqa: BLE001 - the in-memory breaker still gates this process
-        _logger.error("SuperTrend %s: drawdown breaker could not be persisted (%s); a restart would forget it", uid, exc)
 
-def drawdown_multiplier(uid:str,portfolio_value:float)->tuple:
-    if portfolio_value<=0:return 1.0,"clear"
-    brk=_breakers.get(uid);fresh=brk is None
-    if fresh:brk=_load_breaker(uid,portfolio_value);_breakers[uid]=brk
-    old_peak,old_state=brk.peak,brk.state
-    st=brk.update(portfolio_value)
-    if fresh or brk.peak!=old_peak or st!=old_state:_persist_breaker(uid,brk,portfolio_value)
-    return brk.size_multiplier(),st.value
+def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
+                     portfolio_value: float) -> None:
+    payload = json.dumps({
+        "peak": brk.peak, "state": brk.state.value, "equity": portfolio_value,
+        "updated_ms": int(time.time() * 1000),
+    })
+    try:
+        db.set_config_strict(_BREAKER_KEY.format(uid=uid), payload)
+    except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
+        raise BreakerStorageError("drawdown breaker persistence failed") from exc
+
+
+def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
+    """Fail closed on invalid equity or loss of the durable safety state.
+
+    Return a zero multiplier (never an apparently clear state) and attempt
+    a durable tenant-aware kill switch. Do not change the protective exit path.
+    """
+    if not isfinite(portfolio_value) or portfolio_value <= 0:
+        return 0.0, "equity_unavailable"
+
+    try:
+        brk = _breakers.get(uid)
+        fresh = brk is None
+        if fresh:
+            brk = _load_breaker(uid, portfolio_value)
+        old_peak, old_state = brk.peak, brk.state
+        st = brk.update(portfolio_value)
+        if fresh or brk.peak != old_peak or st != old_state:
+            _persist_breaker(uid, brk, portfolio_value)
+        # Publish a freshly loaded breaker only after its initial durable write.
+        if fresh:
+            _breakers[uid] = brk
+        return brk.size_multiplier(), st.value
+    except BreakerStorageError as exc:
+        _logger.critical("SuperTrend %s: %s; new entries blocked", uid, exc)
+        try:
+            from app.services.simulation.halt import engage_kill_switch
+            engage_kill_switch(uid, f"drawdown safety storage unavailable: {exc}")
+        except Exception as halt_exc:  # noqa: BLE001
+            _logger.critical("SuperTrend %s: durable halt also failed: %s", uid, halt_exc)
+        return 0.0, "storage_unavailable"
 
 def drawdown_status(uid:str)->dict:
     """The durable breaker record, for operators. Empty when it has never run."""
@@ -181,7 +218,8 @@ def reset_drawdown_breaker(uid:str,equity:float)->dict:
     """Re-seed the peak at ``equity`` (an administrator decision, e.g. after a payout)."""
     if not (isfinite(equity) and equity>0):raise ValueError("equity must be a positive number")
     brk=DrawdownCircuitBreaker(CircuitBreakerConfig(),equity);brk.update(equity)
-    _breakers[uid]=brk;_persist_breaker(uid,brk,equity)
+    _persist_breaker(uid,brk,equity)
+    _breakers[uid]=brk
     return drawdown_status(uid)
 
 def _ist_today_iso()->str:
@@ -448,7 +486,10 @@ def load_signal_cache(uid:str):
 def reset(uid:str="")->None:
     if uid:
         _config.pop(uid,None);_activity.pop(uid,None);_status.pop(uid,None);_auto_open.pop(uid,None);_breakers.pop(uid,None);_correlation.pop(uid,None);[_correlation_last_ts.pop(k,None) for k in [k for k in _correlation_last_ts if k[0]==uid]];_daily_pnl.pop(uid,None)
-        try:db.set_config(f"kite_engine_daily_pnl_{uid}","");db.set_config(_BREAKER_KEY.format(uid=uid),"")
+        # Cache/test reset must NOT erase the durable peak or an existing HALT.
+        # Only reset_drawdown_breaker (the separately audited admin operation)
+        # can intentionally re-seed the stored peak.
+        try:db.set_config(f"kite_engine_daily_pnl_{uid}","")
         except Exception:pass
     else:
         _config.clear();_activity.clear();_status.clear();_auto_open.clear();_breakers.clear();_correlation.clear();_correlation_last_ts.clear();_daily_pnl.clear()
