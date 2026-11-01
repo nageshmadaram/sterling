@@ -85,7 +85,7 @@ export function redactDiagnostic(text: string): string {
     });
 }
 export function recordDiagnostic(level: string, message: string, meta: Partial<Omit<Diagnostic, 'id' | 'ts_ms' | 'level' | 'message'>> = {}) {
-  entries = [...entries, { ...safeDiagnosticValue(meta) as typeof meta, source: meta.source || 'frontend', id: ++sequence, ts_ms: Date.now(),
+  entries = [...entries, { ...(safeDiagnosticValue(meta) as typeof meta), source: meta.source || 'frontend', id: ++sequence, ts_ms: Date.now(),
     level: level === 'WARNING' ? 'WARN' : level, message: redactDiagnostic(message).slice(0, 4000) }].slice(-1000);
   listeners.forEach(fn => fn());
 }
