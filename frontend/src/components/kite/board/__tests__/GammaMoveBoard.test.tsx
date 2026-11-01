@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import { GammaMoveBoard } from '../GammaMoveBoard';
 
-// 11:00 IST on a trading day: the 15:20 intraday cutoff must not depend on when
+// 11:00 IST on a trading day: the 15:00 intraday cutoff must not depend on when
 // the suite runs.
 const MORNING = Date.UTC(2026, 9, 5, 5, 30);
 
@@ -337,7 +337,7 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
 
 
 
-  it('blocks live intraday ENTRY at the 15:20 IST cutoff before submission', () => {
+  it('blocks live intraday ENTRY at the 15:00 IST cutoff before submission', () => {
     snap.data = data({
       candidates: [signal({
         watch: { ...signal().watch, dte: 1 },
@@ -352,7 +352,7 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
       },
     });
 
-    const afterCutoff = Date.UTC(2026, 9, 5, 9, 51); // 15:21 IST
+    const afterCutoff = Date.UTC(2026, 9, 5, 9, 30); // 15:00 IST, same clock as the backend
     renderEvidence(<GammaMoveBoard nowMs={afterCutoff} />);
     fireEvent.click(screen.getByText(/RELIANCE/));
 
@@ -360,7 +360,7 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
     expect(blocked).toBeDisabled();
     expect(blocked).toHaveAttribute(
       'title',
-      expect.stringContaining('15:20 IST'),
+      expect.stringContaining('15:00 IST'),
     );
     expect(armState.mutate).not.toHaveBeenCalled();
   });

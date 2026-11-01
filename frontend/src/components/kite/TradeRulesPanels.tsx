@@ -1,5 +1,5 @@
 import React from 'react';
-import { useEngineSignals } from '../../hooks/useSterlingKiteEngine';
+import { useEngineReadiness, useEngineSignals } from '../../hooks/useSterlingKiteEngine';
 import { useAlgoToggles } from '../../hooks/useAlgoToggles';
 import {
   BORDER, ChoiceRow, DIM, Field, MUTED, Section, SOFT, Switch, TEXT, inputStyle,
@@ -211,6 +211,35 @@ export function ManualRulesPanel() {
   );
 }
 
+// ── Effective (binding) limits ──────────────────────────────────────────────
+
+interface BindingLimit { value: number | null; binding: string[] }
+export interface EffectiveLimits {
+  lots?: BindingLimit;
+  daily_loss_inr?: BindingLimit;
+  summary?: string;
+}
+
+const inrWhole = (v: number) => `₹${Math.round(v).toLocaleString('en-IN')}`;
+
+/**
+ * The limit that actually binds, from the backend readiness `effective_limits`
+ * check. Several limits (strategy, shared risk, account hard halt, live day-one
+ * envelope) each block on their own, so the setting on this page is not always
+ * the one that stops an entry. Returns null when the setting itself binds.
+ */
+export function bindingLotsNote(eff: EffectiveLimits | undefined, maxLots: number): string | null {
+  const lots = eff?.lots;
+  if (!lots || lots.value == null || lots.value >= maxLots) return null;
+  return `${lots.value} lot${lots.value === 1 ? '' : 's'} per entry binds now: ${lots.binding.join(', ')}.`;
+}
+
+export function bindingDailyLossNote(eff: EffectiveLimits | undefined): string | null {
+  const loss = eff?.daily_loss_inr;
+  if (!loss || loss.value == null || !loss.binding.length) return null;
+  return `Binding now: -${inrWhole(loss.value)} (${loss.binding.join(', ')}).`;
+}
+
 // ── Automatic rules ─────────────────────────────────────────────────────────
 
 export function AutomaticRulesPanel() {
@@ -218,10 +247,16 @@ export function AutomaticRulesPanel() {
   // Rules need current solvability, not historical signal rows.
   const { data: stData } = useEngineSignals(true);
   const algoToggles = useAlgoToggles();
+  const { data: readiness } = useEngineReadiness();
+  const effective = readiness?.checks?.effective_limits?.data as EffectiveLimits | undefined;
 
   if (!cfg) return <div style={{ padding: 18, color: DIM, fontSize: 12 }}>Loading…</div>;
 
   const autoOn = !!cfg.auto_execute;
+  const lotsNote = bindingLotsNote(effective, cfg.max_lots);
+  const lossNote = bindingDailyLossNote(effective);
+  const bindingLots = lotsNote ? effective?.lots?.value : null;
+  const bindingLoss = effective?.daily_loss_inr?.value;
   const pick = (cfg as Record<string, any>).vehicle_profiles?.[cfg.vehicle] ?? { vehicle: cfg.vehicle, underlying: 'NIFTY' };
   const leg = (stData as Record<string, any>)?.solvable?.[pick.underlying];
 
@@ -336,9 +371,10 @@ export function AutomaticRulesPanel() {
         <Section
           title="Position size"
           description="How many lots per order."
-          summary={cfg.risk_sizing ? `${cfg.risk_pct}% risk · max ${cfg.max_lots} lots` : `Fixed · max ${cfg.max_lots} lots`}
+          summary={`${cfg.risk_sizing ? `${cfg.risk_pct}% risk` : 'Fixed'} · max ${bindingLots ?? cfg.max_lots} lot${(bindingLots ?? cfg.max_lots) === 1 ? '' : 's'}${bindingLots != null ? ` (setting ${cfg.max_lots})` : ''}`}
           defaultOpen
         >
+          {lotsNote && <ConfigNote>{lotsNote}</ConfigNote>}
           <Field label={FIELDS.risk_sizing.label} hint={FIELDS.risk_sizing.help}>
             <Switch
               checked={cfg.risk_sizing} label="Size by risk"
@@ -409,9 +445,12 @@ export function AutomaticRulesPanel() {
         <Section
           title="Daily loss limit"
           description="Stop new entries after a set daily loss. Never force-closes open trades."
-          summary={cfg.max_daily_loss_pct != null ? `${cfg.max_daily_loss_pct}%` : 'Not set · entries blocked'}
+          summary={cfg.max_daily_loss_pct == null ? 'Not set · entries blocked'
+            : bindingLoss != null ? `${cfg.max_daily_loss_pct}% · binds at -${inrWhole(bindingLoss)}`
+            : `${cfg.max_daily_loss_pct}%`}
           defaultOpen
         >
+          {lossNote && <ConfigNote>{lossNote}</ConfigNote>}
           <Field label={FIELDS.max_daily_loss_pct.label} hint={FIELDS.max_daily_loss_pct.help}>
             {num('max_daily_loss_pct', 'daily-loss-input', cfg.max_daily_loss_pct,
               (v) => patch({ max_daily_loss_pct: v }, 'max_daily_loss_pct'), { max: 100, step: 0.5 })}

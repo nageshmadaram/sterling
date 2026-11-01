@@ -11,9 +11,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
-import { ManualRulesPanel, AutomaticRulesPanel } from '../TradeRulesPanels';
+import {
+  ManualRulesPanel, AutomaticRulesPanel, bindingLotsNote, bindingDailyLossNote,
+} from '../TradeRulesPanels';
 
 let cfg: Record<string, unknown>;
+let readiness: unknown;
+// The Algo page reads the staged engine config (useEngineConfig), not useConfigPatch.
+let engineCfg: Record<string, unknown> = {};
 const patch = vi.fn();
 
 vi.mock('../config/useConfigPatch', () => ({
@@ -21,8 +26,9 @@ vi.mock('../config/useConfigPatch', () => ({
 }));
 vi.mock('../../../hooks/useSterlingKiteEngine', () => ({
   useEngineSignals: () => ({ data: { rows: [] } }),
-  useEngineConfig: () => ({ data: { auto_execute: false } }),
+  useEngineConfig: () => ({ data: { auto_execute: false, ...engineCfg } }),
   usePatchEngineConfig: () => ({ mutate: vi.fn(), isPending: false }),
+  useEngineReadiness: () => ({ data: readiness }),
 }));
 vi.mock('../../../hooks/useNavigator', () => ({
   useNavigatorConfig: () => ({ data: { record: { config: { enabled: false } } } }),
@@ -37,6 +43,8 @@ vi.mock('../../../hooks/useAlgoToggles', () => ({
 
 beforeEach(() => {
   patch.mockClear();
+  readiness = undefined;
+  engineCfg = {};
   cfg = {
     stop_mode: 'both',
     protect_manual_orders: true,
@@ -74,5 +82,33 @@ describe('shared settings disclose that they are shared', () => {
     for (const note of screen.getAllByText(/One setting, shared with/i)) {
       expect(note.textContent).not.toMatch(/Manual Trade/i);
     }
+  });
+});
+
+// QA 1 Nov 2026 M9: the setting on this page is not always the limit that binds.
+describe('effective limits', () => {
+  const eff = {
+    lots: { value: 1, binding: ['live day-one envelope (default: one lot per entry)'] },
+    daily_loss_inr: { value: 1500, binding: ['account daily-loss hard halt'] },
+  };
+
+  it('names the binding lot cap only when it is tighter than the setting', () => {
+    expect(bindingLotsNote(eff, 10)).toMatch(/1 lot per entry binds now: live day-one envelope/);
+    expect(bindingLotsNote(eff, 1)).toBeNull();
+    expect(bindingLotsNote(undefined, 10)).toBeNull();
+  });
+
+  it('names the binding daily loss and its source', () => {
+    expect(bindingDailyLossNote(eff)).toMatch(/-₹1,500 \(account daily-loss hard halt\)/);
+    expect(bindingDailyLossNote({ daily_loss_inr: { value: null, binding: [] } })).toBeNull();
+  });
+
+  it('the algo page shows the binding limits, not just its own settings', () => {
+    engineCfg = { ...cfg, max_daily_loss_pct: 2 };
+    readiness = { checks: { effective_limits: { data: eff } } };
+    render(<AutomaticRulesPanel />);
+    expect(screen.getByText(/max 1 lot \(setting 10\)/)).toBeTruthy();
+    expect(screen.getByText(/2% · binds at -₹1,500/)).toBeTruthy();
+    expect(screen.getByText(/Binding now: -₹1,500 \(account daily-loss hard halt\)/)).toBeTruthy();
   });
 });

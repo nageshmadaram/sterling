@@ -75,7 +75,7 @@ export function GammaMoveSettings() {
     <ConfigNote><span><strong>{strategy.reference_package} · {strategy.spec_version} · {strategy.edition} edition.</strong>{' '}{strategy.how_it_works}</span></ConfigNote>
     <ConfigNote><span><strong>Execution is an adapter, not part of the supplied client.</strong>{' '}
       Only ENTRY can execute. STRONG WATCHLIST alerts only; WATCHLIST stays on the board.
-      Live Gamma Unwind trades intraday contracts only (expiry today or tomorrow, exit 15:20 IST).
+      Live Gamma Unwind trades intraday contracts only (expiry today or tomorrow, no entry from 15:00, flat by 15:15 IST).
       A swing has no broker premium stop before T1, so a live swing ENTRY is refused and shown as NOT LIVE.
     </span></ConfigNote>
     {(data.warnings ?? []).map((w) => <ConfigNote key={w}><span>{w}</span></ConfigNote>)}
@@ -257,7 +257,7 @@ export function GammaMoveSettings() {
     <Section title="Trade follow-up" description="Reference T1/T2, D68 and hold horizon."
       summary={'T1 +20% · T2 +40% · ' + cfg.swing_days + ' trading days'}
       persistKey="gamma-unwind-hold" defaultOpen>
-      <ConfigNote><span>Expiry-day trades: stop at the base low, exit by 15:20. Longer trades: no option stop until target 1, then the stop moves to entry. Target 2 closes the trade.</span></ConfigNote>
+      <ConfigNote><span>Expiry-day trades: stop at the base low, no entry from 15:00, exit by 15:15. Longer trades: no option stop until target 1, then the stop moves to entry. Target 2 closes the trade.</span></ConfigNote>
       <NumberField label="Swing trading days" hint="Maximum swing hold before the reference 15:20 exit."
         value={cfg.swing_days} defaultValue={defaults.swing_days}
         onChange={(v) => patch({ swing_days: v })} min={1} max={20} step={1} suffix=" trading days" />
