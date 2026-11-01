@@ -211,17 +211,18 @@ function readTerminalMode(): TerminalMode {
 
 export function EngineTerminal() {
   const { data } = useEngineActivity();
+  const queryClient = useQueryClient();
+  const isAdministrator = queryClient.getQueryData<{administrator?:boolean}>(['sterling-session-policy'])?.administrator === true;
   // Server logs are opt-in (persisted) and only polled while enabled.
   const [showServerLogs, setShowServerLogs] = useState<boolean>(
     () => localStorage.getItem('kite_terminal_server_logs') === '1');
-  const { data: serverLogs, error: serverLogError } = useEngineServerLogs(showServerLogs);
+  const { data: serverLogs, error: serverLogError } = useEngineServerLogs(showServerLogs && isAdministrator);
   const frontendLogs=useFrontendDiagnostics();
   const [captureStart, setCaptureStart] = useState(Date.now());
-  const [backendFailure, setBackendFailure] = useState<ActivityEvent | null>(null);
   useEffect(() => {
-    setBackendFailure(serverLogError ? { ts_ms: Date.now(), kind: 'srv_error',
-      message: 'Backend logs unavailable: ' + redactDiagnostic(String(serverLogError)) } : null);
-  }, [serverLogError]);
+    setDiagnosticDetailCapture(showServerLogs);
+    return () => setDiagnosticDetailCapture(false);
+  }, [showServerLogs]);
   const [logSource,setLogSource]=useSavedSelection<string>('terminal.source','engine');
   const [logLevel,setLogLevel]=useSavedSelection<string>('terminal.severity','all');
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -257,29 +258,36 @@ export function EngineTerminal() {
   }, []);
 
   const t = THEME[theme];
-  // Merge engine activity with real server logs (when enabled), ordered by time.
-  const serverEvents: ActivityEvent[] = showServerLogs
-    ? (serverLogs?.logs ?? []).map((l) => ({
-        ts_ms: l.ts_ms,
-        kind: SERVER_KIND[l.level] ?? 'srv_info',
-        message: `${l.name}: ${l.message}`,
-      }))
-    : [];
-  const diagnosticEvents: ActivityEvent[] = showServerLogs ? [...serverEvents, ...frontendLogs.map(l => ({
-    ts_ms: l.ts_ms,
-    kind: (SERVER_KIND[l.level === 'WARN' ? 'WARNING' : l.level] || 'srv_info').replace('srv_', l.source === 'network' ? 'net_' : 'ui_'),
-    message: l.message,
-  })), ...(backendFailure ? [backendFailure] : [])] : [];
-  const sourceOf = (ev: ActivityEvent) => ev.kind.startsWith('ui_') ? 'frontend' : ev.kind.startsWith('net_') ? 'network' : ev.kind.startsWith('srv_') ? 'backend' : 'engine';
-  const events = [...(data?.events ?? []), ...diagnosticEvents]
+
+  // Preserve structured evidence; engine activity has no associated HTTP transaction.
+  const serverEvents: TerminalEvent[] = showServerLogs && isAdministrator
+    ? (serverLogs?.logs ?? []).map((l,i)=>({
+      ts_ms:l.ts_ms,kind:SERVER_KIND[l.level] ?? 'srv_info',
+      message:`${l.name}: ${l.message}`, entryId:`srv-${l.id ?? l.ts_ms}-${i}`,detail:{...l},
+    })) : [];
+  const diagnosticEvents: TerminalEvent[] = showServerLogs ? frontendLogs.map(l=>({
+    ts_ms:l.ts_ms,
+    kind:(SERVER_KIND[l.level === 'WARN' ? 'WARNING' : l.level] || 'srv_info')
+      .replace('srv_',l.source === 'network' ? 'net_' : 'ui_'),
+    message:l.message,entryId:`${l.source}-${l.id}`,detail:{...l},
+  })) : [];
+  const engineEvents: TerminalEvent[] = (data?.events ?? []).map((ev,i)=>({
+    ...ev,entryId:`engine-${ev.ts_ms}-${i}`,
+    detail:{kind:ev.kind,timestamp_ms:ev.ts_ms,
+      availability:'Engine activity provides timestamp, kind and message; HTTP payload not recorded.'},
+  }));
+  const sourceOf = (ev:ActivityEvent) => ev.kind.startsWith('ui_') ? 'frontend'
+    : ev.kind.startsWith('net_') ? 'network' : ev.kind.startsWith('srv_') ? 'backend' : 'engine';
+  const events = [...engineEvents,...serverEvents,...diagnosticEvents]
     .filter(ev => (showServerLogs || sourceOf(ev) === 'engine') && (logSource === 'all' || sourceOf(ev) === logSource))
     .filter(ev => logLevel === 'all' || (KIND_META[ev.kind]?.level || 'INFO') === logLevel)
     .filter(ev => ev.ts_ms > clearedBefore)
-    .sort((a, b) => a.ts_ms - b.ts_ms);
+    .sort((x,y)=>x.ts_ms-y.ts_ms);
   const olderLogCount = Math.max(0, events.length - visibleLogLimit);
   const displayedEvents = olderLogCount ? events.slice(-visibleLogLimit) : events;
   const exportLogs = () => {
-    const content = diagnosticBundle(serverLogs?.logs, data?.events, serverLogError, captureStart);
+    const content = diagnosticBundle(isAdministrator ? serverLogs?.logs : undefined, data?.events,
+      isAdministrator ? serverLogError : 'administrator access required', captureStart);
     const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
     const link = document.createElement('a'); link.href = url;
     link.download = `sterling-diagnostics-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
@@ -323,9 +331,17 @@ export function EngineTerminal() {
               const el = e.currentTarget;
               followTail.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
             }}>
+            {showServerLogs && (!isAdministrator || serverLogError) && (
+              <div className="kt-console-notice" role="status">
+                {!isAdministrator ? 'Backend logs require an administrator account. System, app and network diagnostics remain available.'
+                  : (serverLogError as Error & {status?:number})?.status === 403
+                    ? 'Backend logs are restricted for this session. Administrator permission must be verified.'
+                    : 'Backend log source temporarily unavailable. Other diagnostics remain active.'}
+              </div>
+            )}
             {events.length === 0
               ? <div style={{ padding: 12, color: t.dim }}>{showServerLogs ? 'No diagnostics match these filters.' : 'Waiting for background scan…'}</div>
-              : displayedEvents.map((ev, i) => <Line key={ev.ts_ms + ':' + i} ev={ev} t={t} />)}
+              : displayedEvents.map(ev => <Line key={ev.entryId} ev={ev} t={t} />)}
           </div>
           <footer className="kt-console-footer" aria-label="Terminal controls">
             <div className="kt-console-footer-summary" title={scanning ? data?.scanning_label || 'Scanning' : data?.auto_scan ? 'Automatic scan enabled' : 'Scanner idle'}>
