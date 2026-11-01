@@ -749,15 +749,15 @@ export function PcrPane() {
                     <p className="kp-sub">{insight.play}</p>
                   </div>
                   <div className="kp-conv">
-                    <div>
+                    <div className="kp-conv-cell kp-conv-bias">
                       <div className="lab">Bias</div>
                       <div className={`val ${insight.bias === "Bullish" ? "text-up" : insight.bias === "Bearish" ? "text-down" : ""}`}>{insight.bias}</div>
                     </div>
-                    <div style={{ flex: 1 }}>
+                    <div className="kp-conv-cell kp-conv-confidence">
                       <div className="lab">Conviction {insight.conviction}</div>
                       <div className="kp-bar"><span style={{ width: `${insight.conviction}%` }} /></div>
                     </div>
-                    <div>
+                    <div className="kp-conv-cell kp-conv-regime">
                       <div className="lab">Regime</div>
                       <div className="val">{insight.regime}</div>
                     </div>
