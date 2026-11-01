@@ -189,3 +189,23 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 /* Theme changes must not fade play controls through an unreadable grey state. */
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
+
+/* Hallmark overrides the material of the real sandboxed player, retaining
+   media imagery, native video, playback state and the user's player skin. */
+html[data-material^="hallmark-"] {
+  --media-canvas:var(--hallmark-bg);--media-muted:var(--text-muted);
+  --text-primary:var(--hallmark-text);--border:var(--hallmark-border);
+  --sp-surface:var(--hallmark-surface);
+}
+html[data-material^="hallmark-"] body,
+html[data-material^="hallmark-"] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,#ytmusic-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg) {
+  background:var(--hallmark-bg)!important;color:var(--hallmark-text)!important;
+}
+html[data-material^="hallmark-"] body :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player,.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav,#mobile-player-sheet,#tv-now-playing,#tv-mobile-mini,.solid-sp-miniplayer) {
+  background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important;
+}
+html[data-material^="hallmark-"] body :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100,.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#sheet-title,#sheet-sub) {color:var(--hallmark-text)!important}
+html[data-material^="hallmark-"] body :is(.text-gray-400,.text-gray-500,.text-zinc-400,.text-neutral-400,.tm-album small,.sps-root small) {color:var(--text-muted)!important}
+html[data-material^="hallmark-"] body :is(input,select,textarea) {background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important}
+html[data-material^="hallmark-"] body {font-family:var(--hallmark-font,system-ui)!important}
+html[data-material^="hallmark-"] :is(.tm-quick button,.sps-card,.sp-card,.tm-album) {border-radius:var(--hallmark-radius,8px)}

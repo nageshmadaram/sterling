@@ -42,9 +42,9 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
   React.useEffect(()=>{
     if(!open)return;
     const close=(e:MouseEvent)=>{if(!anchor.current?.contains(e.target as Node)&&!panel.current?.contains(e.target as Node))setOpen(false);};
-    const options=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')??[]).filter(el=>{
+    const options=()=>Array.from(panel.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"], summary')??[]).filter(el=>{
       for(let parent=el.parentElement; parent&&parent!==panel.current;parent=parent.parentElement){
-        if(parent instanceof HTMLDetailsElement&&!parent.open)return false;
+        if(parent instanceof HTMLDetailsElement&&!parent.open&&!(el.tagName==='SUMMARY'&&el.parentElement===parent))return false;
       }
       return true;
     });
@@ -52,7 +52,7 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
     const key=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){setOpen(false);anchor.current?.focus();}
       if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
-        e.preventDefault();const items=options(),index=items.indexOf(document.activeElement as HTMLButtonElement);
+        e.preventDefault();const items=options(),index=items.indexOf(document.activeElement as HTMLElement);
         const next=e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;
         items[next]?.focus();
       }

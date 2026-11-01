@@ -102,3 +102,99 @@ Upstream: [Nutlope/hallmark](https://github.com/Nutlope/hallmark), MIT license
 4. Check AA contrast, visible focus, reduced-motion preferences, large/long text, touch target sizing, legacy theme migration, account sync, device reload, and theme rollback.
 5. Prove media playback/startup/refresh/navigation and trading UI functionality have not regressed. Broker live activation remains out of scope.
 6. Merge only after review and evidence. The automatic production publishing process, if configured, must not publish an uncertified branch.
+
+## Rework validation (2026-11-02)
+
+The original branch could not compile: `site/themes/*/tokens.css` in three block
+comments closed the comment at the wildcard. Those headers now use `<slug>`.
+
+The shared disclosure selector now supports Right to enter, Left/Escape to return,
+Up/Down and Home/End to navigate, restores focus, and hides closed groups from
+assistive technology and tab navigation. Opening a sibling closes the previous
+branch. KITE's top-level arrow navigation includes the Hallmark summary.
+Desktop flyouts use viewport-clamped fixed coordinates, convert through the
+application's viewport scale, and scroll within the viewport. Compact and account
+menus retain touch-sized inline disclosures.
+
+Validation executed in the cloud environment:
+
+- TypeScript and Vite production build passed.
+- Focused appearance/menu suite: 51 tests passed, including all 50 materials in
+  five workspaces (250 token application/reset combinations).
+- Paper-mode backend `/health`: status `ok`, live execution disabled.
+- Backend environment-isolation smoke tests: 8 passed.
+- Chromium selected Ink through the account hierarchy with synthetic API fixtures.
+
+`frontend/e2e/hallmark.spec.ts` adds desktop and mobile browser coverage for all
+50 selections, persisted reload and return to classic Light. It isolates API
+responses; it does not certify broker authentication or real media streams.
+Browser binaries are a separate prerequisite; this cloud instance has system
+Chromium, while CI installs the Playwright-pinned browsers.
+
+Remaining certification boundaries: this is an adapted material theme system,
+not 50 independent page layouts. Live broker operations, authenticated operator
+journeys, actual media playback, cross-browser screenshots, and every workspace's
+visual presentation are separate checks. No deployment or merge is implied.
+
+Browser follow-through: both all-50-theme selection tests passed in system Chromium
+at 1440×900 and 390×900, including reload persistence and classic-Light reset
+(2 tests, 54.2 seconds). The standard invocation first failed because the
+Playwright-managed browser was not installed; the successful run used a temporary
+configuration selecting `/usr/bin/chromium` and the already running Vite server.
+The committed spec continues to use the repository's normal CI browser setup.
+
+Secondary text now derives muted/dim/faint colors subject to a 4.5:1 contrast
+floor on both canvas and surface for Hallmark materials. The all-material token
+sweep checks those foreground pairs in every workspace; semantic trading colors
+remain untouched.
+
+## Completed integration rework
+
+This section supersedes the pre-rework execution-pending statuses above.
+
+- Catalog headers compile; all 50 namespaced materials remain registered.
+- Secondary text derives accessible muted/dim/faint colors on both canvas and surface.
+- Keyboard navigation includes the disclosure summaries, with focus restoration,
+  sibling closure and inert hidden groups.
+- Desktop cascades clamp to the viewport. The menu suppresses its containing-block
+  animation, bounds its scrolling, and positions ancestors before descendants
+  when reopening a selected path.
+- A narrowly validated display-only bridge propagates Hallmark colors, fonts and
+  corners into the real opaque-origin TV and Radio documents. It replays after
+  iframe load, accepts readiness only from the mounted frame, and clears material
+  overrides on classic-theme reset. No same-origin sandbox permission was added.
+- Media search chrome follows the same palette in light and dark modes.
+- Standalone TV/Radio exports were regenerated from canonical shared assets.
+- The IP-status error-path test fixture now throws from its API wrapper rather
+  than from a rejecting spy; existing error-state assertions and production
+  behavior remain unchanged.
+
+Validation evidence:
+
+| Check | Result |
+| --- | --- |
+| Complete frontend suite | 320 files, 2,776 tests passed |
+| Additional iframe-load and sender-isolation tests | 2 passed |
+| Final affected suites after positioning/load corrections | Passed |
+| TypeScript and production build | Passed; bundle-size warning remains advisory |
+| Backend isolation smoke | 8 passed; paper-mode health healthy, live execution off |
+
+The browser matrix uses real workspace components and the real sandboxed player
+HTML, with deterministic session/API responses and external stream requests blocked.
+It covers all 50 selections per route at 390×900 and 1440×900, persisted reload,
+classic reset, player material propagation, and visible desktop flyout bounds.
+Its screenshot and computed-style attachments are available through the standard
+Playwright report. Local Chromium requires its local-network-access test permission
+to load player assets from a loopback server; application sandbox restrictions
+remain intact.
+
+These checks establish presentation integration, not live broker certification,
+actual external-stream playback, cross-device server synchronization, or pixel
+approval of every dynamic trading state. No merge or deployment is included.
+
+Browser outcome: all ten workspace/viewport journeys passed across the final
+matrix and corrected desktop rerun: 500 theme selections in total. The desktop
+assertions measure only visible disclosure branches; retained open descendants of
+closed branches are not rendered menu panels. Explicit CSS hiding also prevents
+closed branches from retaining fixed-position flyouts. The final desktop journey
+includes all 50 materials, viewport bounds, reload and classic reset.

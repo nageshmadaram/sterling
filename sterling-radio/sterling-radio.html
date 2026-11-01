@@ -4091,6 +4091,26 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
+/* Hallmark overrides the material of the real sandboxed player, retaining
+   media imagery, native video, playback state and the user's player skin. */
+html[data-material^="hallmark-"] {
+  --media-canvas:var(--hallmark-bg);--media-muted:var(--text-muted);
+  --text-primary:var(--hallmark-text);--border:var(--hallmark-border);
+  --sp-surface:var(--hallmark-surface);
+}
+html[data-material^="hallmark-"] body,
+html[data-material^="hallmark-"] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,#ytmusic-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg) {
+  background:var(--hallmark-bg)!important;color:var(--hallmark-text)!important;
+}
+html[data-material^="hallmark-"] body :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player,.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav,#mobile-player-sheet,#tv-now-playing,#tv-mobile-mini,.solid-sp-miniplayer) {
+  background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important;
+}
+html[data-material^="hallmark-"] body :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100,.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#sheet-title,#sheet-sub) {color:var(--hallmark-text)!important}
+html[data-material^="hallmark-"] body :is(.text-gray-400,.text-gray-500,.text-zinc-400,.text-neutral-400,.tm-album small,.sps-root small) {color:var(--text-muted)!important}
+html[data-material^="hallmark-"] body :is(input,select,textarea) {background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important}
+html[data-material^="hallmark-"] body {font-family:var(--hallmark-font,system-ui)!important}
+html[data-material^="hallmark-"] :is(.tm-quick button,.sps-card,.sp-card,.tm-album) {border-radius:var(--hallmark-radius,8px)}
+
 </style>
 <script>
 /* Display-only bridge; only the embedding window can select a supported scheme. */
@@ -4101,9 +4121,25 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
     document.documentElement.style.colorScheme=value==='light'?'light':'dark';
     document.documentElement.classList.toggle('dark',value!=='light');
   };
+  const material = data => {
+    const root = document.documentElement;
+    const names = ['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted'];
+    if (typeof data.preset !== 'string' || !/^hallmark-[a-z0-9-]+$/.test(data.preset)) {
+      delete root.dataset.material;
+      names.concat(['hallmark-font','hallmark-radius']).forEach(name=>root.style.removeProperty('--'+name));
+      return;
+    }
+    if (!data.tokens || !names.every(name=>/^#[0-9a-f]{6}$/i.test(data.tokens[name]))) return;
+    names.forEach(name=>root.style.setProperty('--'+name,data.tokens[name]));
+    root.style.removeProperty('--hallmark-font');root.style.removeProperty('--hallmark-radius');
+    if(typeof data.font==='string' && data.font.length<=240 && /^[a-z0-9 "',_-]+$/i.test(data.font))root.style.setProperty('--hallmark-font',data.font);
+    if(Number.isFinite(data.radius)&&data.radius>=0&&data.radius<=48)root.style.setProperty('--hallmark-radius',data.radius+'px');
+    root.dataset.material=data.preset;
+  };
   addEventListener('message',event=>{
     if(event.source!==parent||!event.data||typeof event.data!=='object')return;
     const d=event.data;
+    if(d.type==='sterling.media.material')material(d);
     if(['sterling.radio.hydrate','sterling.tv.hydrate'].includes(d.type))apply(d.appearance);
     if(['sterling.radio.command','sterling.tv.command'].includes(d.type)&&d.action==='appearance')apply(d.value);
   });
@@ -6501,6 +6537,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
         else if(radioWasPlaying)startPlayback(activeStream);
         pumpStationArtworkQueue();scheduleStationArtworkPaint();
         syncPlayerUI(getStationIdentityThumbnail(activeStream));
+        expandStartupRadioPlayer();
         requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:'sterling.radio.painted'},'*')));
       }
     }
@@ -6563,6 +6600,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
       if (radioHostActive && appConfig.bootBehavior !== 'quiet') {
         attemptBootAutoplay(bootStation);
       }
+      if (radioHostActive) expandStartupRadioPlayer();
       window.setTimeout(() => {
         if (radioBooted && radioHostActive) initRadioDirectory();
       }, 0);
@@ -8168,6 +8206,18 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
     let radioSheetReturnFocus=null;
     // Back minimizes the player: opening it records one step on the Back stack.
     let radioPlayerNav=null;
+    // Only the first active mobile entry expands automatically. A user collapse
+    // remains authoritative until the workspace or iframe is opened afresh.
+    let startupRadioPlayerOpened=false;
+    function expandStartupRadioPlayer(){
+      if(startupRadioPlayerOpened||!radioHostActive||!activeStream||
+          !window.matchMedia('(max-width: 1023px)').matches)return;
+      const sheet=document.getElementById('mobile-player-sheet');
+      if(!sheet||window.getComputedStyle(sheet).display==='none')return;
+      startupRadioPlayerOpened=true;
+      if(activeStream.freqKhz)openMobileTuner();
+      else openMobileSheet();
+    }
     function rememberPlayerOpen(){if(!radioPlayerNav)radioPlayerNav=radioNav?.push(()=>{radioPlayerNav=null;closeMobileSheet();})||null;}
     function forgetPlayerOpen(){if(radioPlayerNav&&!radioNav?.isRestoring())radioNav?.drop(radioPlayerNav);radioPlayerNav=null;}
     function openMobileSheet() {

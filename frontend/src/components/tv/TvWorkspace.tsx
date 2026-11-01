@@ -1,3 +1,4 @@
+import {useMediaMaterial} from '../media/useMediaMaterial';
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
@@ -50,6 +51,7 @@ function readTvPreferences(): Partial<Record<TvKey, string>> {
 export type TvHeaderState = {theme:'youtube'|'spotify'|'netflix';query:string};
 export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(value:TvHeaderState)=>void;onPlayerState?:(expanded:boolean)=>void} = {}) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const sendMaterial = useMediaMaterial(ref);
   const activeRef=useRef(active);activeRef.current=active;
   useEffect(()=>{ref.current?.contentWindow?.postMessage({type:'sterling.tv.activate',active},'*');},[active]);
   const stateCallback = useRef(onState); stateCallback.current = onState;
@@ -72,6 +74,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
   useStartupPending(false);
 
   const onLoad = useCallback(() => {
+    sendMaterial();
     // Mobile WebKit can finish frame navigation before its one-shot "ready"
     // message reaches React's effect listener. The child repeats "ready"
     // until hydration; this extra onLoad nudge covers that race too.
@@ -79,7 +82,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
     if (frame?.contentWindow) frame.contentWindow.postMessage({
       type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,
     }, '*');
-  }, []);
+  }, [sendMaterial]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

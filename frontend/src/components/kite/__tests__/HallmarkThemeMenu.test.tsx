@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 import { HallmarkThemeMenu } from '../../HallmarkThemeMenu';
 import { HALLMARK_THEMES, THEME_PRESETS } from '../../../appearance/catalog';
 import { applyAppearance, DEFAULT_APPEARANCE, validateAppearance, useAppearance } from '../../../appearance/store';
@@ -52,6 +52,23 @@ describe('Hallmark 50-theme integration', () => {
     expect(choose).toHaveBeenCalledWith(expect.objectContaining({id:'hallmark-dusk',dark:true,category:'Atmospheric'}));
   });
 
+  it('opens and closes the hierarchy with arrow keys and restores focus', async () => {
+    const {container} = render(<HallmarkThemeMenu selectedId="" onChoose={vi.fn()} />);
+    const root = container.querySelector('summary')!;
+    root.focus();
+    fireEvent.keyDown(root, {key:'ArrowRight'});
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('Light'));
+    const light = document.activeElement!;
+    fireEvent.keyDown(light, {key:'ArrowDown'});
+    expect(document.activeElement?.textContent).toContain('Dark');
+    fireEvent.keyDown(document.activeElement!, {key:'ArrowRight'});
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('Atmospheric'));
+    fireEvent.keyDown(document.activeElement!, {key:'ArrowRight'});
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Darkroom'));
+    fireEvent.keyDown(document.activeElement!, {key:'Escape'});
+    expect(document.activeElement?.textContent).toContain('Atmospheric');
+  });
+
   it('persists appearance and applies materials in KITE, media and administration without changing trading semantic colors', () => {
     const theme = HALLMARK_THEMES.find(p => p.id === 'hallmark-cobalt')!;
     const next = validateAppearance({...DEFAULT_APPEARANCE,base:'light',preset:theme.id});
@@ -66,6 +83,26 @@ describe('Hallmark 50-theme integration', () => {
       expect(root.style.getPropertyValue('--hallmark-border')).toBe(theme.border);
       expect(root.style.getPropertyValue('--k-green')).toBe('');
       expect(root.style.getPropertyValue('--k-red')).toBe('');
+    }
+  });
+
+  it('applies every material across all workspaces and restores classic tokens', () => {
+    for (const theme of HALLMARK_THEMES) {
+      for (const workspace of ['kite','tv','radio','home','administration']) {
+        const base = theme.dark ? 'dark' : 'light';
+        applyAppearance({...DEFAULT_APPEARANCE,base,preset:theme.id},base,workspace);
+        expect(document.documentElement.dataset.appearance).toBe(theme.id);
+        expect(document.documentElement.style.getPropertyValue('--st-ui-ink')).toBe(theme.text);
+        for (const token of ['--text-muted','--text-dim','--text-faint','--st-ui-ink-muted']) {
+          const color = document.documentElement.style.getPropertyValue(token);
+          expect(contrast(color,theme.bg),theme.id+' '+token+' canvas').toBeGreaterThanOrEqual(4.5);
+          expect(contrast(color,theme.surface),theme.id+' '+token+' surface').toBeGreaterThanOrEqual(4.5);
+        }
+        expect(document.documentElement.style.getPropertyValue('--k-red')).toBe('');
+        expect(document.documentElement.style.getPropertyValue('--k-green')).toBe('');
+        applyAppearance(DEFAULT_APPEARANCE,'light',workspace);
+        expect(document.documentElement.style.getPropertyValue('--hallmark-bg')).toBe('');
+      }
     }
   });
 

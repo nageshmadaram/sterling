@@ -1,4 +1,4 @@
-/** Hallmark v2 materials translated from Nutlope/hallmark site/themes/*/tokens.css.
+/** Hallmark v2 materials translated from Nutlope/hallmark site/themes/<slug>/tokens.css.
  * Source license: MIT. RGB values are derived from the source OKLCH tokens.
  * Presentation only; financial semantics and business logic are not themed. */
 export const HALLMARK_A = [

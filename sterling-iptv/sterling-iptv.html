@@ -3959,6 +3959,26 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
+/* Hallmark overrides the material of the real sandboxed player, retaining
+   media imagery, native video, playback state and the user's player skin. */
+html[data-material^="hallmark-"] {
+  --media-canvas:var(--hallmark-bg);--media-muted:var(--text-muted);
+  --text-primary:var(--hallmark-text);--border:var(--hallmark-border);
+  --sp-surface:var(--hallmark-surface);
+}
+html[data-material^="hallmark-"] body,
+html[data-material^="hallmark-"] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,#ytmusic-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg) {
+  background:var(--hallmark-bg)!important;color:var(--hallmark-text)!important;
+}
+html[data-material^="hallmark-"] body :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player,.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav,#mobile-player-sheet,#tv-now-playing,#tv-mobile-mini,.solid-sp-miniplayer) {
+  background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important;
+}
+html[data-material^="hallmark-"] body :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100,.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#sheet-title,#sheet-sub) {color:var(--hallmark-text)!important}
+html[data-material^="hallmark-"] body :is(.text-gray-400,.text-gray-500,.text-zinc-400,.text-neutral-400,.tm-album small,.sps-root small) {color:var(--text-muted)!important}
+html[data-material^="hallmark-"] body :is(input,select,textarea) {background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important}
+html[data-material^="hallmark-"] body {font-family:var(--hallmark-font,system-ui)!important}
+html[data-material^="hallmark-"] :is(.tm-quick button,.sps-card,.sp-card,.tm-album) {border-radius:var(--hallmark-radius,8px)}
+
 </style>
 <script>
 /* Display-only bridge; only the embedding window can select a supported scheme. */
@@ -3969,9 +3989,25 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
     document.documentElement.style.colorScheme=value==='light'?'light':'dark';
     document.documentElement.classList.toggle('dark',value!=='light');
   };
+  const material = data => {
+    const root = document.documentElement;
+    const names = ['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted'];
+    if (typeof data.preset !== 'string' || !/^hallmark-[a-z0-9-]+$/.test(data.preset)) {
+      delete root.dataset.material;
+      names.concat(['hallmark-font','hallmark-radius']).forEach(name=>root.style.removeProperty('--'+name));
+      return;
+    }
+    if (!data.tokens || !names.every(name=>/^#[0-9a-f]{6}$/i.test(data.tokens[name]))) return;
+    names.forEach(name=>root.style.setProperty('--'+name,data.tokens[name]));
+    root.style.removeProperty('--hallmark-font');root.style.removeProperty('--hallmark-radius');
+    if(typeof data.font==='string' && data.font.length<=240 && /^[a-z0-9 "',_-]+$/i.test(data.font))root.style.setProperty('--hallmark-font',data.font);
+    if(Number.isFinite(data.radius)&&data.radius>=0&&data.radius<=48)root.style.setProperty('--hallmark-radius',data.radius+'px');
+    root.dataset.material=data.preset;
+  };
   addEventListener('message',event=>{
     if(event.source!==parent||!event.data||typeof event.data!=='object')return;
     const d=event.data;
+    if(d.type==='sterling.media.material')material(d);
     if(['sterling.radio.hydrate','sterling.tv.hydrate'].includes(d.type))apply(d.appearance);
     if(['sterling.radio.command','sterling.tv.command'].includes(d.type)&&d.action==='appearance')apply(d.value);
   });
@@ -8536,8 +8572,13 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     const data=event.data;
     if(data?.type==='sterling.tv.hydrate'){
       hosted=data.hostHeader===true;hydrated=true;document.documentElement.classList.toggle('tv-hosted',hosted);
-      // Core hydration finishes first; restore the saved UI after its boot.
-      restoreUi();schedule();return;
+      // Recover from a host activation message delivered before iframe readiness.
+      // Only an active host may start the default channel; repeated hydration
+      // must never reset an already playing stream or reopen a closed player.
+      restoreUi();
+      const shouldActivate=data.active!==false;
+      if(shouldActivate!==tvHostActive)activateTv(shouldActivate);
+      schedule();return;
     }
     if(data?.type!=='sterling.tv.command'||!hosted)return;
     if(data.action==='theme'&&['youtube','spotify','netflix'].includes(data.value))run(data.value);
@@ -8632,7 +8673,18 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   const video=document.getElementById('video-player');video.addEventListener('playing',()=>{if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});['play','pause','playing','ended','emptied','error','loadedmetadata'].forEach(event=>video.addEventListener(event,schedule));
   mobile.addEventListener('change',()=>{if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
   window.addEventListener('resize',schedule);
-  window.addEventListener('sterling-media-activated',()=>{renderHome();schedule();});
+  // Open the actual player on first entry, after the startup channel is ready.
+  // Do not reopen it after an explicit collapse or a later activity event.
+  let startupPlayerOpened=false;
+  function expandStartupPlayer(){
+    if(startupPlayerOpened||!isMobile()||!activeChannel||!tvHostActive)return;
+    startupPlayerOpened=true;
+    if(currentTheme==='spotify')setExpanded(true);
+    else {view='watch';renderHome();sync();}
+  }
+  window.addEventListener('sterling-media-activated',()=>{
+    renderHome();expandStartupPlayer();schedule();
+  });
   window.addEventListener('sterling-tv-playback-intent',schedule);
   home.addEventListener('error',event=>{const img=event.target;if(img.tagName!=='IMG')return;const ch=allChannels.find(c=>c.url===img.closest('[data-tm-channel]')?.dataset.tmChannel);if(ch){rejectedArtwork.add(img.src);img.src=artwork({...ch,logo:''});}},true);
   mini.querySelector('img').addEventListener('error',event=>{if(activeChannel){rejectedArtwork.add(event.target.src);event.target.src=artwork({...activeChannel,logo:''});}});

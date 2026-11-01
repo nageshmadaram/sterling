@@ -34,6 +34,25 @@ function blend(a: string, b: string, ratio: number): string {
   const parse = (s: string) => s.slice(1).match(/.{2}/g)!.map(v => parseInt(v, 16));
   return '#' + parse(a).map((v, i) => Math.round(v * (1 - ratio) + parse(b)[i] * ratio).toString(16).padStart(2, '0')).join('');
 }
+/** Derived secondary text must remain readable on both material surfaces. */
+function materialText(text: string, surface: string, bg: string, amount: number): string {
+  const luminance = (hex: string) => {
+    const c = hex.slice(1).match(/../g)!.map(v => {
+      const n = parseInt(v,16)/255;
+      return n <= .04045 ? n/12.92 : ((n+.055)/1.055)**2.4;
+    });
+    return c[0]*.2126+c[1]*.7152+c[2]*.0722;
+  };
+  const ratio = (a:string,b:string) => {
+    const x=luminance(a),y=luminance(b);
+    return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  };
+  for (let step=0;step<=100;step++) {
+    const color=blend(text,surface,amount*(1-step/100));
+    if ([surface,bg].every(background=>ratio(color,background)>=4.5)) return color;
+  }
+  return text;
+}
 /** Keep custom accent foreground pairs legible without silently changing
  * the canonical Kite colors when a user selects an ordinary preset. */
 function accentFill(accent: string, base: string): string {
@@ -75,6 +94,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   else delete root.dataset.hallmarkCategory;
   root.dataset.appearanceMotion = europeOutsideKite ? 'system' : settings.motion;
   root.dataset.appearanceBackground = europeOutsideKite ? 'plain' : settings.background;
+  const secondary = (amount:number) => p?.id.startsWith('hallmark-') ? materialText(p.text,p.surface,p.bg,amount) : blend(p!.text,p!.surface,amount);
   const put = (key: string, value: string) => root.style.setProperty(`--${key}`, value);
   // Europe has its own complete semantic dictionary in europeTheme.ts.
   // Avoid inline values that would defeat its workspace-scoped cascade.
@@ -83,11 +103,11 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
       if (name === 'bg') put('k-bg', p.surface);
       else if (name.startsWith('surface') || name.startsWith('hairline')) put(`k-${name}`, blend(p.surface, p.bg, name.includes('hover') ? .8 : .5));
       else if (name.startsWith('border')) put(`k-${name}`, blend(p.surface, p.text, .22));
-      else if (/^(ink|text|dim|faint)/.test(name)) put(`k-${name}`, blend(p.text, p.surface, name.includes('faint') ? .32 : name.includes('dim') ? .24 : .1));
+      else if (/^(ink|text|dim|faint)/.test(name)) put(`k-${name}`, secondary(name.includes('faint') ? .32 : name.includes('dim') ? .24 : .1));
     }
     put('bg', p.bg); put('bg-card', p.surface); put('bg-surface', blend(p.surface,p.bg,.5)); put('bg-input',p.surface);
     put('border',blend(p.surface,p.text,.22)); put('border-light',blend(p.surface,p.text,.3));
-    put('text-primary',p.text); put('text-muted',blend(p.text,p.surface,.15)); put('text-dim',blend(p.text,p.surface,.24)); put('text-faint',blend(p.text,p.surface,.32));
+    put('text-primary',p.text); put('text-muted',secondary(.15)); put('text-dim',secondary(.24)); put('text-faint',secondary(.32));
   }
   // Hallmark material tokens are app-wide. This does not modify action,
   // instrument, chart-sign, buy/sell, warning, or broker execution semantics.
@@ -110,7 +130,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('st-ui-line', p.border ?? blend(p.surface,p.text,.22));
     put('st-ui-line-strong', blend(p.surface,p.text,.3));
     put('st-ui-ink', p.text);
-    put('st-ui-ink-muted', blend(p.text,p.surface,.22));
+    put('st-ui-ink-muted', secondary(.22));
     put('st-ui-shadow', p.dark ? '0 3px 12px #0006' : '0 3px 12px #0002');
     put('st-ui-shadow-overlay', p.dark ? '0 20px 65px #0009' : '0 20px 65px #0003');
     const corners = settings.corners === 'square' ? 0 : settings.corners === 'soft' ? 18 : p.radius;

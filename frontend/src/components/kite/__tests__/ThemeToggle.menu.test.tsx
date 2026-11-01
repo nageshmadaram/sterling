@@ -28,6 +28,8 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/Europe/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(document.activeElement?.textContent).toContain('Hallmark');
+ fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/Light/})).toHaveFocus();
  expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();
  fireEvent.click(screen.getByRole('menuitemradio',{name:/Dark/}));
