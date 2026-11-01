@@ -12,22 +12,29 @@ import { ConfirmProvider } from './components/kite/ConfirmDialog';
 import './styles/product.css';
 import { WorkspaceRouter } from './pages/WorkspaceRouter';
 import { SkipToContent } from './components/SkipToContent';
+import {useInterfaceGuidelines} from './appearance/store';
 import { syncBrowserChrome } from './utils/browserChrome';
 const queryClient = new QueryClient({ defaultOptions: appQueryDefaults });
 
 function ThemedApp() {
   const theme = useTheme();
+  const enhanced = useInterfaceGuidelines();
   // Keeps the layout on its design width whatever the monitor hands us.
   useViewportScale();
 
   useLayoutEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.interfaceGuidelines = enhanced ? 'enabled' : 'disabled';
+    if (!enhanced) {
+      document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content','#ffffff');
+      return;
+    }
     const frame = window.requestAnimationFrame(syncBrowserChrome);
     return () => window.cancelAnimationFrame(frame);
-  }, [theme]);
+  }, [theme, enhanced]);
 
-  return <><SkipToContent /><LoginGate><WorkspaceRouter /><BackendSkewNotice /></LoginGate></>;
+  return <>{enhanced && <SkipToContent />}<LoginGate><WorkspaceRouter /><BackendSkewNotice /></LoginGate></>;
 }
 
 export function App() {

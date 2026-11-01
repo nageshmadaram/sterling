@@ -110,6 +110,8 @@ const ACCENTS: readonly Token[] = [
   ['blue-strong', '#2563eb', '#5b8def'],
   ['blue-vivid', '#2962ff', '#5b85ff'],
   ['red', '#df514c', '#ef5350'],
+  // Readable status text on tinted danger surfaces; chart/trade red is unchanged.
+  ['danger-ink', '#b91c1c', '#ff8a87'],
   ['red-strong', '#e53935', '#f0605c'],
   ['red-deep', '#dc2626', '#f2554f'],
   ['red-chart', '#f23645', '#ff5a68'],

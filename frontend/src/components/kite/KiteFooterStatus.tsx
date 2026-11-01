@@ -13,8 +13,8 @@ import { openSettingsSection } from './config/registry';
 type Tone = 'good' | 'warn' | 'bad';
 const TONES: Record<Tone, { fg: string; border: string; bg: string }> = {
   good: { fg: k.green, border: 'rgba(34, 197, 94, 0.45)', bg: 'rgba(34, 197, 94, 0.12)' },
-  warn: { fg: k.orange, border: 'rgba(245, 158, 11, 0.45)', bg: 'rgba(245, 158, 11, 0.12)' },
-  bad: { fg: k.red, border: 'rgba(239, 68, 68, 0.45)', bg: 'rgba(239, 68, 68, 0.12)' },
+  warn: { fg: 'var(--interface-warn-ink, var(--k-orange))', border: 'rgba(245, 158, 11, 0.45)', bg: 'rgba(245, 158, 11, 0.12)' },
+  bad: { fg: 'var(--interface-danger-ink, var(--k-red))', border: 'rgba(239, 68, 68, 0.45)', bg: 'rgba(239, 68, 68, 0.12)' },
 };
 
 /**
@@ -96,7 +96,7 @@ export function KiteFooterStatus({ onOpenSession }: { onOpenSession: () => void 
 
   const unknown = !!status?.transient;
   const connected = !!status?.connected;
-  const brokerTone = connected ? k.green : (savedUnverified || unknown) ? k.orange : k.red;
+  const brokerTone = connected ? k.green : (savedUnverified || unknown) ? 'var(--interface-warn-ink, var(--k-orange))' : 'var(--interface-danger-ink, var(--k-red))';
   const brokerText = connected ? 'KITE' : savedUnverified ? 'KITE SAVED ?' : unknown ? 'KITE ?' : 'KITE OFF';
 
   const brokerHint = connected

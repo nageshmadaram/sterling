@@ -1,3 +1,4 @@
+import {InterfaceGuidelinesToggle} from './InterfaceGuidelinesToggle';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSterlingProfile } from './kite/ProfileMenu';
 import { useTheme, useSetTheme } from '../store/useStore';
@@ -34,6 +35,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         {(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&!appearance.settings.preset} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}
         {showEurope && <button type="button" aria-pressed={theme==='light'&&appearance.settings.preset==='europe'} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>◈ Europe</button>}
       </div>
+    <InterfaceGuidelinesToggle/>
       {children && <div onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>{children}</div>}
       {!install.installed&&<button type="button" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}>Install app</button>}
       {installNote&&<p role="status">{installNote}</p>}

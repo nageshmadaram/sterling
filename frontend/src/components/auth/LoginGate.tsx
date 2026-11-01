@@ -1,3 +1,4 @@
+import {useInterfaceGuidelines} from '../../appearance/store';
 import {consumeEarlyStartup} from '../../utils/earlyStartup';
 import {useStartupPending} from '../StartupCurtain';
 import {preloadDestination,prepareVerifiedStartup,clearStartupPreparation} from '../../utils/startupPreparation';
@@ -8,11 +9,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { clearAuthTokens, loginSterling, rememberSterlingSession } from '../../utils/auth';
 import '../../styles/workspace.css';
+import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
 
 type Phase = 'checking' | 'login' | 'ready';
 
 export function LoginGate({ children }: { children: ReactNode }) {
+  const enhanced=useInterfaceGuidelines();
   const explicitSignIn = useRef(new URLSearchParams(window.location.search).get('sterling_login') === '1');
   const [phase, setPhase] = useState<Phase>(() => explicitSignIn.current ? 'login' : 'checking');
   const [connectionAttempt,setConnectionAttempt]=useState(0);
@@ -21,6 +24,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [remember, setRemember] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState('');
+  const [usernameInvalid, setUsernameInvalid] = useState(false);
+  const usernameInput = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const qc = useQueryClient();
   useStartupPending(phase==='checking'&&!error);
@@ -67,9 +72,11 @@ export function LoginGate({ children }: { children: ReactNode }) {
     // trimming and a field-focused recovery path before network submission.
     if (!username.trim()) {
       setError('Enter your username to sign in.');
-      document.getElementById('sterling-username')?.focus();
+      setUsernameInvalid(true);
+      usernameInput.current?.focus();
       return;
     }
+    setUsernameInvalid(false);
     setSubmitting(true);
     setError('');
     try {
@@ -87,11 +94,20 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (remember) await rememberSterlingSession();
       setPhase('ready');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(err instanceof Error ? (enhanced ? `${err.message}. Check your credentials and try again.` : err.message) : 'Login failed');
+      if(enhanced) usernameInput.current?.focus();
     } finally {
       setSubmitting(false);
     }
   }
+
+  useEffect(() => {
+    if (phase !== 'login') return;
+    document.title = enhanced ? 'Sign in | Sterling' : 'Sterling';
+    if(!enhanced)return;
+    const frame = requestAnimationFrame(syncBrowserChrome);
+    return () => cancelAnimationFrame(frame);
+  }, [phase, enhanced]);
 
   // Do not mount the workspace until the operator session is verified.
   // An inert wrapper disables interaction but does not stop subscriptions,
@@ -103,18 +119,18 @@ export function LoginGate({ children }: { children: ReactNode }) {
   </SessionRestoreCard>;
   if (phase === 'ready') return <>{children}</>;
 
-  return <main className="sterling-signin">
+  return <main id="sterling-main" className="sterling-signin">
     <section className="signin-intro"><div className="signin-brand">STERLING</div></section>
-    <form onSubmit={submit} className="signin-card" aria-label="Sterling login">
+    <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="Sterling login">
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
-      <input id="sterling-username" name="username" required autoComplete="username" spellCheck={false} maxLength={64} value={username} onChange={e => setUsername(e.target.value)} />
+      <input ref={usernameInput} aria-invalid={enhanced && usernameInvalid || undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} id="sterling-username" name={enhanced ? "username" : undefined} required autoFocus={!enhanced} autoComplete="username" spellCheck={enhanced ? false : undefined} maxLength={64} value={username} onChange={e => { setUsername(e.target.value); setUsernameInvalid(false); }} />
       <label htmlFor="sterling-password">Password</label>
-      <div className="signin-password"><input id="sterling-password" name="password" required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" spellCheck={false} value={password} onChange={e => setPassword(e.target.value)} />
+      <div className="signin-password"><input id="sterling-password" name={enhanced ? "password" : undefined} required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" spellCheck={enhanced ? false : undefined} value={password} onChange={e => setPassword(e.target.value)} />
         <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(value => !value)}>{passwordVisible ? 'Hide' : 'Show'}</button></div>
-      <label className="signin-remember"><input type="checkbox" name="remember-device" checked={remember} onChange={e => setRemember(e.target.checked)} />Remember this device</label>
-      {error && <p role="alert" className="signin-error">{error}</p>}
-      <button disabled={submitting} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Sign in'}</button>
+      <label className="signin-remember"><input type="checkbox" name={enhanced ? "remember-device" : undefined} checked={remember} onChange={e => setRemember(e.target.checked)} />Remember this device</label>
+      {error && <p id="sterling-signin-error" role="alert" className="signin-error">{error}</p>}
+      <button disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Sign in'}</button>
     </form>
   </main>;
 }

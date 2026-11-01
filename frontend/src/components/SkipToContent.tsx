@@ -7,9 +7,11 @@ import type { MouseEvent } from 'react';
  */
 export function SkipToContent() {
   const skip = (event: MouseEvent<HTMLAnchorElement>) => {
-    const target = document.querySelector<HTMLElement>(
-      'main:not([hidden]), [role="main"]:not([hidden]), .term-root, .workspace-shell, .sterling-signin',
-    );
+    // A selector list is returned in document order, not preference order. Never
+    // focus the shell/header or a retained, inactive media player's main.
+    const target = [...document.querySelectorAll<HTMLElement>('main, [role="main"]')]
+      .find(element => !element.closest('[hidden], [inert], [aria-hidden="true"]')
+        && getComputedStyle(element).display !== 'none');
     if (!target) return;
     event.preventDefault();
     const needsTabIndex = !target.hasAttribute('tabindex');
@@ -20,5 +22,5 @@ export function SkipToContent() {
       target.addEventListener('blur', () => target.removeAttribute('tabindex'), { once: true });
     }
   };
-  return <a className="sterling-skip-link" href="#root" onClick={skip}>Skip to main content</a>;
+  return <a className="sterling-skip-link" href="#sterling-main" onClick={skip}>Skip to main content</a>;
 }

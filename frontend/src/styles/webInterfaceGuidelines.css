@@ -4,7 +4,7 @@
  * alter modal stacking, or inflate compact market-data table rows.
  */
 
-.sterling-skip-link {
+:root[data-interface-guidelines="enabled"] .sterling-skip-link {
   position: fixed;
   inset-block-start: max(8px, env(safe-area-inset-top));
   inset-inline-start: max(8px, env(safe-area-inset-left));
@@ -19,51 +19,50 @@
   text-decoration: none;
   transform: translateY(-200%);
 }
-.sterling-skip-link:focus-visible {
+:root[data-interface-guidelines="enabled"] .sterling-skip-link:focus-visible {
   transform: translateY(0);
   outline: 3px solid var(--k-brand, var(--blue, #2563eb));
   outline-offset: 2px;
 }
-:where(.workspace-shell, .sterling-signin, .term-root, .workspace-dialog, .cdlg-panel)
-  :is(button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"], [tabindex]:not([tabindex="-1"])):focus-visible {
+:root[data-interface-guidelines="enabled"] :is(button, a[href], input, select, textarea, summary, [role="switch"], [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"], [role="option"], [tabindex]:not([tabindex="-1"])):focus-visible {
   outline: 2px solid var(--k-border-focus, var(--k-brand, var(--blue, #2563eb))) !important;
   outline-offset: 2px !important;
 }
-:where(.signin-password, .workspace-settings):focus-within {
+:root[data-interface-guidelines="enabled"] :where(.signin-password, .workspace-settings):focus-within {
   border-radius: 8px;
 }
-:is(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"]) {
+:root[data-interface-guidelines="enabled"] :is(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"]) {
   touch-action: manipulation;
 }
-:is(h1, h2, h3, h4, h5, h6) {
+:root[data-interface-guidelines="enabled"] :is(h1, h2, h3, h4, h5, h6) {
   scroll-margin-block-start: 4rem;
   text-wrap: balance;
 }
-:is(table, [data-numeric], .tabular-nums) {
+:root[data-interface-guidelines="enabled"] :is(table, [data-numeric], .tabular-nums) {
   font-variant-numeric: tabular-nums;
 }
-:is(.cdlg-panel, .workspace-dialog, [role="dialog"][aria-modal="true"]) {
+:root[data-interface-guidelines="enabled"] :is(.cdlg-panel, .workspace-dialog, [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog) {
   overscroll-behavior: contain;
 }
-:where(.workspace-shell, .sterling-signin) select,
-:where(.workspace-shell, .sterling-signin) select option {
+:root[data-interface-guidelines="enabled"] select,
+:root[data-interface-guidelines="enabled"] select option {
   background-color: var(--k-bg, var(--bg, #fff));
   color: var(--k-text, var(--text-primary, #111));
 }
 /* Keep the native browser zoom and coarse-pointer pull-to-refresh enabled. */
 @media (max-width: 760px) {
-  :where(.workspace-shell, .sterling-signin) :is(
+  :root[data-interface-guidelines="enabled"] :is(
     input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
     textarea, select
   ) {
-    font-size: max(16px, 1em);
+    font-size: max(16px, 1em) !important;
   }
 }
 @media (pointer: coarse) {
-  :is(.workspace-header, .cdlg-actions, .signin-password, .account-menu-content)
+  :root[data-interface-guidelines="enabled"] :is(.workspace-header, .cdlg-actions, .signin-password, .account-menu-content)
     :is(button, a[href], summary),
-  .kite-notification-dismiss,
-  .workspace-shell .sterling-media-icon-button {
+:root[data-interface-guidelines="enabled"] .kite-notification-dismiss,
+:root[data-interface-guidelines="enabled"] .workspace-shell .sterling-media-icon-button {
     min-height: 44px;
     min-width: 44px;
   }
@@ -71,5 +70,35 @@
 /* PerformanceOverrides.css already handles reduced-motion globally.
  * This covers the single skip-link reveal without competing transitions. */
 @media (prefers-reduced-motion: no-preference) {
-  .sterling-skip-link { transition: transform 120ms ease-out; }
+  :root[data-interface-guidelines="enabled"] .sterling-skip-link { transition: transform 120ms ease-out; }
 }
+
+/* Keep focused controls clear of sticky chrome without changing table density. */
+:root[data-interface-guidelines="enabled"] :is(button, a[href], input, select, textarea, [tabindex]) {
+  scroll-margin-block: 4rem;
+}
+/* Password reveal remains inside its field when coarse targets are enlarged. */
+@media (pointer: coarse) {
+  :root[data-interface-guidelines="enabled"] .signin-remember { min-height: 44px; cursor: pointer; }
+  :root[data-interface-guidelines="enabled"] .signin-password button { inset-block-start: 1px; inset-inline-end: 2px; }
+}
+
+/* These overrides are active only after the user opts in. */
+:root[data-interface-guidelines="enabled"] {
+  --interface-danger-ink: var(--k-danger-ink);
+  --interface-warn-ink: var(--k-warn-ink);
+}
+:root[data-interface-guidelines="enabled"] *, :root[data-interface-guidelines="enabled"] *::before, :root[data-interface-guidelines="enabled"] *::after {
+  transition-property: transform, opacity, background-color, color, border-color, box-shadow !important;
+}
+:root[data-interface-guidelines="enabled"] .signin-submit, :root[data-interface-guidelines="enabled"] .administration .bac-btn-primary {
+  background: var(--k-brand-fill);
+  border-color: var(--k-brand-fill);
+}
+:root[data-interface-guidelines="enabled"][data-workspace][data-appearance] .workspace-shell.is-kite :is(
+  .kite-topnav > button[aria-current="page"], .kite-topnav > button:hover,
+  .more-tabs > button[aria-selected="true"], .mobile-pane-tabs [role="tab"][aria-selected="true"]
+) { color: var(--k-brand-fill) !important; }
+:root[data-interface-guidelines="enabled"] .kw-pane-slot-label { color: var(--k-dim) !important; }
+:root[data-interface-guidelines="enabled"] .watchlist-sync-positions { color: var(--k-blue-strong) !important; }
+:root[data-interface-guidelines="enabled"] :is(.chooser-option, .chooser-management) { text-decoration: none; min-width: 0; }

@@ -1,3 +1,4 @@
+import {InterfaceGuidelinesToggle} from '../InterfaceGuidelinesToggle';
 import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import { THEME_PRESETS, FONTS, type ThemePreset } from '../../appearance/catalog';
@@ -21,6 +22,7 @@ export function AppearanceSettings() {
   const shown = THEME_PRESETS.filter(p => (family === 'All' || p.family === family) && (!favoritesOnly || settings.favorites.includes(p.id)) && `${p.name} ${p.family}`.toLowerCase().includes(search.toLowerCase()));
   return <section className="appearance-settings" aria-label="Themes and appearance">
     <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>{THEME_PRESETS.length} themes. Local fonts. A look that stays yours across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    <InterfaceGuidelinesToggle/>
     <div className="appearance-toolbar">
       <input aria-label="Search themes" placeholder="Find Apple, Ubuntu, Terminal…" value={search} onChange={e => setSearch(e.target.value)} />
       <select aria-label="Theme family" value={family} onChange={e => setFamily(e.target.value)}>{['All', ...new Set(THEME_PRESETS.map(p => p.family))].map(f => <option key={f}>{f}</option>)}</select>

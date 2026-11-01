@@ -1,3 +1,4 @@
+import {useInterfaceGuidelines} from '../appearance/store';
 import { useViewStore, type AppView } from '../store/useViewStore';
 import { useSterlingProfile } from '../components/kite/ProfileMenu';
 import { useExperienceOptions, orderedNavigation, NAV_OPTIONS } from '../store/useExperienceOptions';
@@ -26,6 +27,7 @@ import { useSimStatus, isOwnerDenied } from '../hooks/useSim';
 import { notificationDestination } from '../lib/notificationDestination';
 
 export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}) {
+  const enhanced=useInterfaceGuidelines();
   const mobileStyle = useMobileExperience(s => s.style);
   useEffect(() => { document.body.dataset.mobileStyle = mobileStyle; return () => { delete document.body.dataset.mobileStyle; }; }, [mobileStyle]);
   useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get('view')==='live'&&notificationDestination(params.get('notification')))useViewStore.getState().setView('live');},[]);
@@ -335,7 +337,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                     background: 'transparent', border: 0, cursor: 'pointer',
                     borderRadius: 0, boxSizing: 'border-box',
                     fontFamily: 'inherit', fontSize: 13, fontWeight: kiteNav === item.id ? 650 : 400,
-                    color: kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-text)',
+                    color: kiteNav === item.id ? (enhanced ? 'var(--k-brand-fill)' : 'var(--k-brand)') : 'var(--k-text)',
                     borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)' : '2px solid transparent',
                     padding: '0 9px', height: '100%',
                     transition: 'color .15s ease',
@@ -364,7 +366,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                   style={{ display: 'block', width: '100%', padding: '9px 12px',
                     textAlign: 'left', border: 0, borderRadius: 5, cursor: 'pointer',
                     background: kiteNav === item.id ? 'var(--k-surface-2)' : 'transparent',
-                    color: kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-text)' }}>
+                    color: kiteNav === item.id ? (enhanced ? 'var(--k-brand-fill)' : 'var(--k-brand)') : 'var(--k-text)' }}>
                   {item.label}
                 </button>)}
               </div>}
@@ -437,7 +439,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
       {spectrum === 'kite' && <SimBanner />}
 
       {/* ── Content ──────────────────────────────────────────────── */}
-      {spectrum === 'kite' && <div id="sterling-kite-surface" role="tabpanel" aria-label="KITE workspace"
+      {spectrum === 'kite' && <div id={enhanced ? "sterling-main" : "sterling-kite-surface"} role={enhanced ? "main" : "tabpanel"} aria-label="KITE workspace"
         hidden={spectrum !== 'kite'}
         style={{ display: spectrum === 'kite' ? 'flex' : 'none', flex: 1,
           minHeight: 0, overflow: 'hidden', flexDirection: 'column' }}>

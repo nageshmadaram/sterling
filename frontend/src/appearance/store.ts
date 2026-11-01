@@ -2,11 +2,12 @@ import { create } from 'zustand';
 import { FONTS, THEME_PRESETS, type FontId } from './catalog';
 import { THEME_TOKENS } from '../styles/theme';
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
-export type Appearance = { base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[] };
-export const DEFAULT_APPEARANCE: Appearance = { base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
+export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[] };
+export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
 export function validateAppearance(raw: unknown): Appearance {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Expected an appearance settings object.');
   const r = raw as Record<string, unknown>;
+  if (r.interfaceGuidelines != null && typeof r.interfaceGuidelines !== 'boolean') throw new Error('Invalid interface guidelines setting.');
   const one = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
     if (r[key] == null) return fallback;
     if (!allowed.includes(r[key] as T)) throw new Error(`Invalid ${key}.`);
@@ -18,7 +19,7 @@ export function validateAppearance(raw: unknown): Appearance {
   const preset = r.preset === 'gpt' ? '' : one('preset', ['', ...THEME_PRESETS.map(p => p.id)], '');
   const accent = typeof r.accent === 'string' ? r.accent : '';
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('Accent must be a six-digit hex colour.');
-  return { base: one('base', ['light', 'dark', 'grey'], 'light'), preset, accent, font: one('font', ['preset', ...Object.keys(FONTS)] as Array<FontId | 'preset'>, 'preset'),
+  return { interfaceGuidelines: r.interfaceGuidelines === true, base: one('base', ['light', 'dark', 'grey'], 'light'), preset, accent, font: one('font', ['preset', ...Object.keys(FONTS)] as Array<FontId | 'preset'>, 'preset'),
     motion: one('motion', ['system', 'off', 'calm', 'expressive'], 'system'),
     background: one('background', ['plain', 'glow', 'grid', 'dots'], 'plain'),
     corners: one('corners', ['preset', 'square', 'soft'], 'preset'),
@@ -118,3 +119,5 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   put('appearance-radius', `${settings.corners === 'square' ? 0 : settings.corners === 'soft' ? 18 : p?.radius ?? 9}px`);
   root.dispatchEvent(new Event('sterling-appearance-change'));
 }
+
+export const useInterfaceGuidelines = () => useAppearance(s => s.settings.interfaceGuidelines);

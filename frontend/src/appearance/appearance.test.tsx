@@ -103,3 +103,17 @@ describe('retired appearance preset migration',()=>{
   }
  });
 });
+
+it('keeps enhanced interface opt-in, validates it and persists both toggle states',()=>{
+  expect(validateAppearance({}).interfaceGuidelines).toBe(false);
+  expect(()=>validateAppearance({interfaceGuidelines:'true'})).toThrow();
+  render(<AppearanceSettings/>);
+  const toggle=screen.getByRole('switch',{name:'Enhanced interface'});
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(toggle);
+  expect(useAppearance.getState().settings.interfaceGuidelines).toBe(true);
+  const saved=JSON.parse(localStorage.getItem(APPEARANCE_KEY)!);
+  expect(validateAppearance(saved).interfaceGuidelines).toBe(true);
+  fireEvent.click(toggle);
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).interfaceGuidelines).toBe(false);
+});

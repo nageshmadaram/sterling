@@ -77,7 +77,7 @@ describe('Kite-wide interactive colour contract', () => {
   });
 
   it('shows bright orange on selected Dashboard, PCR, More, and secondary tabs', () => {
-    expect(terminalSource).toContain("color: kiteNav === item.id ? 'var(--k-brand)'");
+    expect(terminalSource).toContain("color: kiteNav === item.id ? (enhanced ? 'var(--k-brand-fill)' : 'var(--k-brand)')");
     expect(terminalSource).toContain("borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)'");
     expect(polishCss).toContain('border-bottom: 2px solid var(--k-brand) !important;');
     expect(polishCss).not.toContain('color: var(--k-brand-fill) !important;');

@@ -13,7 +13,7 @@ it('keeps Kite orange text and underlines on every selected top-level destinatio
   expect(terminal).toContain('className="kite-topnav"');
   expect(terminal).toContain("aria-current={kiteNav === item.id ? 'page' : undefined}");
   expect(terminal).toContain("borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)'");
-  expect(terminal).toContain("color: kiteNav === item.id ? 'var(--k-brand)'");
+  expect(terminal).toContain("color: kiteNav === item.id ? (enhanced ? 'var(--k-brand-fill)' : 'var(--k-brand)')");
   expect(terminal).toContain('fontWeight: kiteNav === item.id ? 650 : 400');
   // Inline styles and both CSS layers must agree on the bright orange underline.
   expect(polishCss).toContain('.kite-topnav > button[aria-current="page"]');

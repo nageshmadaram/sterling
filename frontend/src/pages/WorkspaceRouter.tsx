@@ -66,7 +66,8 @@ export function WorkspaceRouter() {
   useLayoutEffect(() => {
     applyAppearance(appearance, theme, current);
     const title = current === 'kite' ? 'KITE' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : '';
-    document.title = title ? `${title} | Sterling` : 'Sterling';
+    document.title = appearance.interfaceGuidelines && title ? `${title} | Sterling` : 'Sterling';
+    if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
     return () => window.cancelAnimationFrame(frame);
   }, [appearance, theme, current]);

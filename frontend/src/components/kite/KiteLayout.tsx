@@ -1,3 +1,4 @@
+import {useInterfaceGuidelines} from '../../appearance/store';
 import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -290,6 +291,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 }
 
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
+  const enhanced=useInterfaceGuidelines();
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
   const mobile = phone;
@@ -894,18 +896,28 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         <TodaySignalPriorityStatus />
         <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
           {mobile ? <>
-            {<div className="mobile-pane-tabs" role="tablist" aria-label="Workspace panes">
-              {(['dashboard','signals','watchlist','terminal'] as WorkspacePaneId[]).map(id => <button key={id} type="button" role="tab" aria-selected={mobilePane === id}
+            {<div className="mobile-pane-tabs" role={enhanced ? undefined : "tablist"} aria-label={enhanced ? undefined : "Workspace panes"}>
+              <div role={enhanced ? "tablist" : undefined} aria-label={enhanced ? "Workspace panes" : undefined} style={{display:'contents'}} onKeyDown={event => {
+                if (!enhanced || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+                const tabs=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+                const index=tabs.indexOf(document.activeElement as HTMLButtonElement);
+                if(index<0)return;
+                event.preventDefault();
+                const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+                tabs[next]?.focus();tabs[next]?.click();
+              }}>
+              {(['dashboard','signals','watchlist','terminal'] as WorkspacePaneId[]).map(id => <button key={id} id={`mobile-pane-tab-${id}`} type="button" role="tab" tabIndex={enhanced ? (mobilePane === id ? 0 : -1) : undefined} aria-selected={mobilePane === id}
                 aria-controls={`mobile-pane-${id}`} onClick={() => { if(!available.includes(id)){pendingMobilePane.current=id;onNavClick('dashboard');return;} if (id === 'dashboard') { setMobilePane('dashboard'); window.dispatchEvent(new Event('sterling-open-kite')); } else { if(id === 'terminal') window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'})); setMobilePane(id); } }}>
                 <PaneGlyph pane={id} size={20} /><span>{id === 'dashboard' ? 'Home' : panes[id].title}</span>
               </button>)}
+              </div>
               <button type="button" aria-label="Open replay" aria-pressed={useReplayOpenValue} onClick={()=>{useReplayStore.getState().setOpen(!useReplayStore.getState().open);}}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg><span>Replay</span>
               </button>
             </div>}
             <div className="mobile-pane-host"><MobilePullToRefresh/>
               {available.map(id => <div id={`mobile-pane-${id}`} key={id} role="tabpanel"
-                aria-label={panes[id].title} hidden={mobilePane !== id} style={{height:'100%', minWidth:0, minHeight:0}}>
+                aria-labelledby={enhanced ? `mobile-pane-tab-${id}` : undefined} aria-label={enhanced ? undefined : panes[id].title} hidden={mobilePane !== id} style={{height:'100%', minWidth:0, minHeight:0}}>
                 {renderPane(id, true)}
               </div>)}
             </div>
