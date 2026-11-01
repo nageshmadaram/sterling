@@ -19,7 +19,11 @@ buttons are not sent to linked users and `/menu` stays operator-only. These
 destinations store only the chat ID (`system_bot: true`) and always use the
 current system token. Spec: [implementation/2026-11-02-telegram-user-alerts.md](implementation/2026-11-02-telegram-user-alerts.md).
 
-Send `/menu` to get current controls. The worker installs `/start`, `/menu`, `/help`, `/status`, `/signals`, `/positions`, `/pnl`, `/scan`, `/alerts` and `/algo`. `/kite` remains an alias. Old unsupported commands show help; unsupported old buttons show the current menu. Buy and Square-off buttons require a fresh confirmation, expire, and use random handles that cannot be reused across restarts. Orders still go through the canonical execution service. SuperTrend supplies the interactive signal and scan views; other strategies retain their own entry authorities.
+Send `/menu` to open the **desk**: one message that navigation edits in place, so the chat never fills with menus. Trade, protection and signal alerts still arrive as their own messages, and buttons under an alert open a fresh desk instead of overwriting the alert.
+
+- **Home** shows Kite connection, ALGO and alert state, active SuperTrend signals and the enabled strategies, then six doors: Signals, Positions, P&L, Orders, **Markets** (PCR, flow tapes, market pulse, funds, live feed, scan) and **Controls** (ALGO, signal-alert mute, strategies, quick order, broker and Sterling login, health, help, emergency halt), plus ↻ Refresh, ↗ Open Sterling and the Mini App when configured.
+- Every screen ends with ← Home, the drawer it came from and ↻ Refresh. Toggles redraw the same screen and say what changed.
+- Advertised commands: `/menu /signals /positions /pnl /orders /markets /controls /scan /algo /alerts /login /health /panic /app /help`. Older commands (`/pcr`, `/pcr_nifty`, `/funds`, `/ticker`, `/search`, `/order`, `/strategies`, `/url`, `/clear`…) and buttons on old messages keep working.
 
 Scans run as one background task per control chat, leaving the menu responsive. A repeated scan request reports that the existing scan is running. Shutdown cancels and awaits scan tasks. ALGO requires confirmation and the same admission preflight as the app. The Alerts toggle affects signal cards only; trade lifecycle and protection alerts continue.
 

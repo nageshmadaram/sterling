@@ -15,35 +15,21 @@ _API = "https://api.telegram.org"
 COMMANDS = [
     {"command": command, "description": description}
     for command, description in (
-        # Home & Mini App
-        ("menu",       "Home — status & navigation"),
-        ("app",        "📱 Launch Sterling Mini App"),
-        ("operator",   "Manage Sterling username/password or add a user"),
-        ("url",        "Current app and Telegram desk address"),
-        ("clear",      "Reset desk navigation"),
-        # Market & Analytics
-        ("signals",    "Active signals & signal board"),
-        ("positions",  "Open positions & square off"),
-        ("orders",     "Today's executed & pending orders"),
-        ("pnl",        "P&L summary (realized + unrealized)"),
-        ("pcr",        "PCR analytics & Put-Call Ratio"),
-        ("pcr_nifty",  "📈 Nifty 15m PCR flow tape"),
-        ("pcr_sensex", "📈 Sensex 15m PCR flow tape"),
-        ("market",     "Current market signals and data availability"),
-        ("scan",       "Run SuperTrend scan now"),
-        ("funds",      "Broker account funds & margins"),
-        ("ticker",     "Live quote feed & ticker health"),
-        ("search",     "Search live stock & option quotes"),
-        # Controls & Quick Order
-        ("order",      "⚡ Quick Order Terminal"),
-        ("algo",       "SuperTrend ALGO execution control"),
-        ("alerts",     "Toggle real-time signal alerts"),
-        ("panic",      "Emergency halt and attempt position exits"),
-        # System
-        ("health",     "System & broker health"),
-        ("login",      "Broker Login — connection and fresh login link"),
-        ("strategies", "Strategy toggles & archived engines"),
-        ("help",       "All commands & quick guide"),
+        ("menu",      "Open the desk"),
+        ("signals",   "Signal board"),
+        ("positions", "Open positions · close one"),
+        ("pnl",       "Today's P&L"),
+        ("orders",    "Today's orders"),
+        ("markets",   "PCR, flow tapes, funds, live feed"),
+        ("controls",  "ALGO, alerts, strategies, login"),
+        ("scan",      "Run a SuperTrend scan now"),
+        ("algo",      "Turn ALGO on or off"),
+        ("alerts",    "Mute or unmute signal alerts"),
+        ("login",     "Broker login"),
+        ("health",    "Desk status"),
+        ("panic",     "Emergency halt: stop entries, exit positions"),
+        ("app",       "Open the Sterling Mini App"),
+        ("help",      "How the desk works"),
     )
 ]
 _poll_status = {"state": "starting", "error_code": "", "last_poll_at_ms": None,
