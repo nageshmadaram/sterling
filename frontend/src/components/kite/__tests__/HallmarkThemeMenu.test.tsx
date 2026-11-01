@@ -11,6 +11,18 @@ beforeEach(() => {
   useAppearance.getState().replace(DEFAULT_APPEARANCE);
   applyAppearance(DEFAULT_APPEARANCE, 'light', 'kite');
 });
+const luminance = (hex: string) => {
+  const rgb = (hex.slice(1).match(/../g) ?? []).map(x => {
+    const n = parseInt(x, 16) / 255;
+    return n <= .04045 ? n / 12.92 : ((n + .055) / 1.055) ** 2.4;
+  });
+  return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+};
+const contrast = (a: string, b: string) => {
+  const x = luminance(a), y = luminance(b);
+  return (Math.max(x,y) + .05) / (Math.min(x,y) + .05);
+};
+
 describe('Hallmark 50-theme integration', () => {
   it('keeps precisely 50 distinct source-derived, namespaced materials', () => {
     expect(HALLMARK_THEMES).toHaveLength(50);
@@ -24,6 +36,8 @@ describe('Hallmark 50-theme integration', () => {
         expect(color).toMatch(/^#[0-9a-f]{6}$/i);
       }
       expect(theme.category).toBeTruthy();
+      expect(contrast(theme.text,theme.bg),theme.id+' background').toBeGreaterThanOrEqual(4.5);
+      expect(contrast(theme.text,theme.surface),theme.id+' surface').toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -47,6 +61,7 @@ describe('Hallmark 50-theme integration', () => {
       applyAppearance(next,'light',workspace);
       const root = document.documentElement;
       expect(root.dataset.appearance).toBe(theme.id);
+      expect(root.dataset.hallmarkCategory).toBe(theme.category);
       expect(root.style.getPropertyValue('--st-ui-surface')).toBe(theme.surface);
       expect(root.style.getPropertyValue('--hallmark-border')).toBe(theme.border);
       expect(root.style.getPropertyValue('--k-green')).toBe('');
@@ -60,6 +75,7 @@ describe('Hallmark 50-theme integration', () => {
     expect(document.documentElement.style.getPropertyValue('--st-ui-canvas')).toBe(theme.bg);
     applyAppearance(DEFAULT_APPEARANCE,'light','radio');
     expect(document.documentElement.dataset.appearance).toBe('default');
+    expect(document.documentElement.dataset.hallmarkCategory).toBeUndefined();
     for (const token of ['--hallmark-bg','--st-ui-canvas','--st-ui-ink','--color-bg-body','--st-ui-radius-md']) {
       expect(document.documentElement.style.getPropertyValue(token),token).toBe('');
     }
