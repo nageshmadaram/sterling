@@ -323,3 +323,27 @@ def test_malformed_saved_breaker_metadata_is_not_silently_accepted(uid, monkeypa
     db.set_config(f"kite_engine_drawdown_{uid}", broken)
     assert state.drawdown_multiplier(uid, 900_000.0) == (0.0, "storage_unavailable")
     assert seen == [uid]
+
+
+def test_unreadable_operator_breaker_status_is_unknown(uid, monkeypatch):
+    original = db.get_config_strict
+
+    def unreadable(key, default=""):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("cannot read breaker state")
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", unreadable)
+    status = state.drawdown_status(uid)
+    assert status["state"] == "unknown"
+    assert status["storage_ok"] is False
+    assert status["error"] == "drawdown_storage_unavailable"
+    assert status["halt_dd"] == pytest.approx(0.10)
+
+
+def test_operator_breaker_status_remains_explicit_after_valid_persistence(uid):
+    state.drawdown_multiplier(uid, 100_000.0)
+    status = state.drawdown_status(uid)
+    assert status["state"] == "clear"
+    assert status["storage_ok"] is True
+    assert status["peak"] == pytest.approx(100_000.0)
