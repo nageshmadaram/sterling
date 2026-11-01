@@ -137,6 +137,7 @@ def add(user_id: str, *, label: str, bot_token: str, chat_id: str, enabled: bool
     )
     targets.append(t)
     _save_raw(user_id, targets)
+    rotate_bot_token(bot_token or "")
     return t
 
 
@@ -176,7 +177,65 @@ def update(user_id: str, target_id: str, *, label: Optional[str] = None,
         t.reachable = False
     t.updated_at_ms = _now_ms()
     _save_raw(user_id, targets)
+    if bot_token and bot_token.strip():
+        rotate_bot_token(bot_token)
     return t
+
+
+def _bot_id(token: str) -> str:
+    head, sep, _ = (token or "").strip().partition(":")
+    return head if sep and head.isdigit() else ""
+
+
+def rotate_bot_token(new_token: str) -> int:
+    """Put ``new_token`` everywhere a token for the same bot is stored.
+
+    BotFather /revoke issues a new token for the same bot (same numeric id before
+    the colon) and kills the old one. The system bot and every user destination
+    keep their own encrypted copy, so replacing only one left the others on the
+    dead token: the /menu poller and system alerts failed with 401 while the
+    edited destination worked. Returns how many other copies were replaced.
+    """
+    new_token = (new_token or "").strip()
+    bot = _bot_id(new_token)
+    if not bot:
+        return 0
+    replaced = 0
+
+    from app.services.notifications import telegram as transport
+
+    stored = db.get_config("telegram_bot_token", "")
+    try:
+        old_system = decrypt(stored) if stored else ""
+    except Exception:  # noqa: BLE001
+        old_system = ""
+    if _bot_id(old_system) == bot and old_system != new_token:
+        db.set_config_strict("telegram_bot_token", encrypt(new_token))
+        transport.restore_legacy_config_from_store()  # env still wins, as at startup
+        replaced += 1
+
+    for key in db.get_all_configs():
+        if not key.startswith(_KEY_PREFIX):
+            continue
+        user_id = key[len(_KEY_PREFIX):]
+        targets = _load_raw(user_id)
+        changed = False
+        for t in targets:
+            try:
+                old = t.bot_token
+            except Exception:  # noqa: BLE001
+                continue
+            if _bot_id(old) == bot and old != new_token:
+                t.bot_token_enc = encrypt(new_token)
+                t.reachable = False
+                t.updated_at_ms = _now_ms()
+                changed = True
+                replaced += 1
+        if changed:
+            _save_raw(user_id, targets)
+    if replaced:
+        log.warning("Telegram bot %s token rotated in %d other stored location(s)", bot, replaced)
+    return replaced
 
 
 def set_reachable(user_id: str, target_id: str, reachable: bool) -> Optional[Target]:

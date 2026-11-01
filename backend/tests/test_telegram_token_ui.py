@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api.v1.endpoints import admin_connections, kite_telegram as api
 from app.core.auth import UserContext, get_current_user
-from app.core.security import decrypt
+from app.core.security import decrypt, encrypt
 from app.services.notifications import kite_telegram_store as store, telegram as transport
 
 NEW = "123456789:" + "A" * 35
@@ -20,6 +20,7 @@ def configs(monkeypatch):
     values = {}
     monkeypatch.setattr(store.db, "get_config", lambda key, default="": values.get(key, default))
     monkeypatch.setattr(store.db, "set_config_strict", lambda key, value: values.__setitem__(key, value))
+    monkeypatch.setattr(store.db, "get_all_configs", lambda: dict(values))
     for name in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(transport, "TELEGRAM_TOKEN", "999:old-token")
@@ -84,3 +85,35 @@ def test_admin_replaces_and_tests_a_users_destination(configs, client, monkeypat
     monkeypatch.setattr(store, "send_via", AsyncMock(return_value=True))
     assert client.post(base + "/test").json()["reachable"] is True
     assert client.patch("/api/v1/admin/users/USR-T/telegram/missing", json={"chat_id": "1"}).status_code == 404
+
+
+REVOKED = "123456789:" + "R" * 35   # same bot as NEW, token killed by /revoke
+
+
+def test_replacing_a_destination_token_also_rotates_the_system_bot(configs, monkeypatch):
+    configs["telegram_bot_token"] = encrypt(REVOKED)
+    configs["telegram_chat_id"] = "4242"
+    transport.restore_legacy_config_from_store()
+    other = store.add("USR-T", label="other user", bot_token=REVOKED, chat_id="88")
+    unrelated = store.add("USR-T", label="other bot", bot_token="555:" + "U" * 35, chat_id="99")
+    t = store.add("default", label="phone", bot_token=REVOKED, chat_id="77")
+
+    store.update("default", t.id, bot_token=NEW)
+
+    assert decrypt(configs["telegram_bot_token"]) == NEW and transport.TELEGRAM_TOKEN == NEW
+    assert store.get("USR-T", other.id).bot_token == NEW
+    assert store.get("USR-T", unrelated.id).bot_token == "555:" + "U" * 35
+
+
+def test_a_rotated_destination_token_does_not_shadow_an_environment_token(configs, monkeypatch):
+    configs["telegram_bot_token"] = encrypt(REVOKED)
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "1:env")
+    store.rotate_bot_token(NEW)
+    assert transport.TELEGRAM_TOKEN == "1:env"
+
+
+def test_replacing_the_system_token_rotates_destinations_on_the_same_bot(configs, client, monkeypatch):
+    monkeypatch.setattr(store, "send_via", AsyncMock(return_value=True))
+    t = store.add("default", label="phone", bot_token=REVOKED, chat_id="77")
+    assert client.put("/api/v1/kite/telegram/system", json={"bot_token": NEW}).status_code == 200
+    assert store.get("default", t.id).bot_token == NEW
