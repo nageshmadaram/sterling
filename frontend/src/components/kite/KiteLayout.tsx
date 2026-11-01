@@ -101,6 +101,18 @@ const WORKSPACE_CSS = `
 .kl-scan-dot { animation: kl-scan-pulse 1.1s ease-in-out infinite; }
 .kl-scan-text { background-image: linear-gradient(90deg,var(--k-brand-deep) 0%,var(--k-brand-deep) 38%,var(--k-orange) 50%,var(--k-brand-deep) 62%,var(--k-brand-deep) 100%); background-size:200% 100%; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; color:transparent; animation:kl-scan-shimmer 1.6s linear infinite; }
 .kw-pane { animation: kw-pane-in .16s cubic-bezier(.2,.8,.2,1); }
+.sterling-workspace-shell .kw-pane { container: sterling-dock / inline-size; }
+@container sterling-dock (max-width: 460px) {
+  .kw-pane-slot-label { display:none; }
+}
+@container sterling-dock (max-width: 330px) {
+  .kw-pane-drag-dots,
+  .kw-pane-control[aria-label^="Half screen"],
+  .kw-pane-control[aria-label^="Full screen"] { display:none; }
+}
+@container sterling-dock (max-width: 240px) {
+  .kw-pane-glyph { display:none !important; }
+}
 .kw-pane-control { width:26px; height:24px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:5px; color:var(--k-ink-5); background:transparent; cursor:pointer; transition:color .15s,background .15s,transform .15s; }
 .kw-pane-control:hover { color: var(--k-brand); background:color-mix(in srgb,var(--k-brand) 9%,transparent); }
 .kw-pane-control:active { transform:scale(.92); }
@@ -161,7 +173,7 @@ function PaneGlyph({ pane, size = 14 }: { pane: WorkspacePaneId; size?: number }
 
 function DragDots() {
   return (
-    <span aria-hidden="true" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: 'var(--k-ink-5)', flexShrink: 0 }}>
+    <span aria-hidden="true" className="kw-pane-drag-dots" style={{ width: 10, display: 'grid', gridTemplateColumns: 'repeat(2,3px)', gap: 2, color: 'var(--k-ink-5)', flexShrink: 0 }}>
       {Array.from({ length: 6 }).map((_, index) => <span key={index} style={{ width: 2.5, height: 2.5, borderRadius: '50%', background: 'currentColor' }} />)}
     </span>
   );
@@ -218,6 +230,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
       style={{ height: '100%', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', background: 'var(--k-bg)', border: 'none', boxShadow: 'none' }}
     >
       <div
+        className="kw-pane-header"
         draggable={canDrag}
         onDragStart={(event) => onDragStart(pane.id, event)}
         onDragEnd={onDragEnd}
@@ -226,9 +239,9 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
         style={{ height: compact ? 28 : 31, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 7, padding: '0 5px 0 9px', borderBottom: '1px solid var(--k-border-3)', background: 'var(--k-surface)', cursor: canDrag ? 'grab' : 'default', userSelect: 'none' }}
       >
         {canDrag && <DragDots />}
-        <span style={{ color: pane.accent, display: 'inline-flex' }}><PaneGlyph pane={pane.id} size={13} /></span>
-        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 650, color: 'var(--k-text)', letterSpacing: '.01em' }}>{pane.title}</span>
-        {!compact && <span style={{ fontSize: 9, color: 'var(--k-faint)', whiteSpace: 'nowrap' }}>{SLOT_LABEL[slot]}</span>}
+        <span className="kw-pane-glyph" style={{ color: pane.accent, display: 'inline-flex' }}><PaneGlyph pane={pane.id} size={13} /></span>
+        <span className="kw-pane-title" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 650, color: 'var(--k-text)', letterSpacing: '.01em' }}>{pane.title}</span>
+        {!compact && <span className="kw-pane-slot-label" style={{ fontSize: 9, color: 'var(--k-faint)', whiteSpace: 'nowrap' }}>{SLOT_LABEL[slot]}</span>}
         <div draggable={false} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
           {focusedHere && (
             <button type="button" className="kw-pane-control" aria-label={`Restore ${pane.title}`} title="Restore workspace" onClick={(event) => { event.stopPropagation(); onRestoreFocus(); }}>
