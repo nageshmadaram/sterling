@@ -7,10 +7,10 @@
  *
  * Two things this must not do. It must not imply an address is registered when
  * none is: an unrecorded address reads NOT RECORDED, not blank. And it must not
- * present a detected address as a verified one — Sterling never asks the
- * internet what its own address is, because a safety check that depends on a
- * third party fails when that third party does. What the panel shows is what
- * the deployment recorded, and the command to record it.
+ * present a detected address as a broker-approved one. Sterling's background
+ * observer uses independent public-IP echoes, but only the deployment record
+ * and configured registration are displayed here. An unverified observation
+ * must never grant permission to trade.
  */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
