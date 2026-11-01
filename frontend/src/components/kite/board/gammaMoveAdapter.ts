@@ -250,7 +250,8 @@ function watchSection(row: GammaSignalRow): BoardSection {
     summary: row.reason,
     stats: [
       { label: 'List', value: row.list_name || '—' },
-      { label: 'Contract rank', value: row.tag || 'HOI-1' },
+      { label: 'Contract rank', value: row.tag || 'HOI-1',
+        hint: 'HOI-n = the n-th highest open-interest strike of this side within the strike band around the zone edge (HOI-1 is the largest).' },
       { label: 'OI drop', value: m.oi_drop_pct == null ? '—' : num(m.oi_drop_pct) + '%' },
       { label: 'Vol ratio', value: m.vol_ratio == null ? '—' : num(m.vol_ratio) + '×' },
       { label: 'A / B / C / H',
@@ -373,8 +374,10 @@ function toSignal(
     },
     levelNotes: {
       ...(stop == null && !intraday ? { stop: {
-        text: `U ${row.watch.zone_edge.toFixed(2)}`,
-        hint: 'Swing has no premium stop before T1: a daily close of the underlying beyond its zone edge exits.',
+        // The ONLY level on this row in underlying points; say so in the cell,
+        // not with a bare "U" beside premium entries (QA M20).
+        text: `Spot ${row.instrument.option_type === 'PE' ? '>' : '<'} ${row.watch.zone_edge.toFixed(2)}`,
+        hint: `Underlying price, not a premium. Swing has no premium stop before T1: a daily close of ${row.underlying} ${row.instrument.option_type === 'PE' ? 'above' : 'below'} its zone edge ${row.watch.zone_edge.toFixed(2)} exits. Entry, trail and target on this row are option premiums.`,
       } } : {}),
       ...(!trailing ? { trail: { text: 'at T1', hint: 'At T1 (+20%) the stop moves to the entry price and trails from there.' } } : {}),
     },

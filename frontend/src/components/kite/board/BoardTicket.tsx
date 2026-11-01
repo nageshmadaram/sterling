@@ -67,6 +67,9 @@ export function BoardTicket({ signal, tag, allowTrade = true, executionAction }:
   // parent's spot section; falling back to the premium would be nonsense, so
   // when it is absent the Greeks are simply not computed.
   const spot = React.useMemo(() => {
+    // The LIVE underlying first, so this delta and the row's live delta come from
+    // one source; the section's "Spot" is the signal-time price (QA M7).
+    if (signal.liveUnderlyingPrice != null && signal.liveUnderlyingPrice > 0) return signal.liveUnderlyingPrice;
     for (const section of signal.sections) {
       for (const stat of section.stats) {
         if (!/^spot( entry)?$/i.test(stat.label)) continue;
@@ -75,7 +78,7 @@ export function BoardTicket({ signal, tag, allowTrade = true, executionAction }:
       }
     }
     return null;
-  }, [signal.sections]);
+  }, [signal.sections, signal.liveUnderlyingPrice]);
 
   const greeks = React.useMemo(() => {
     if (strike == null || !expiry || !optionType || !spot) return null;
