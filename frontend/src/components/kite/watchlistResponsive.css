@@ -1,0 +1,219 @@
+/*
+ * Watchlist is a resizable workspace pane, not a page-width layout.
+ * Container queries react to the pane's actual inline size even on wide monitors.
+ * Keep the small set of high-signal separators; never use accent borders as dividers.
+ */
+.sterling-watchlist {
+  container: sterling-watchlist / inline-size;
+  min-width: 0;
+  overflow: hidden;
+  --wl-divider: color-mix(in srgb, var(--k-border) 58%, transparent);
+}
+
+.sterling-watchlist .watchlist-search-toolbar {
+  min-width: 0;
+  min-height: 50px;
+  box-sizing: border-box;
+}
+.sterling-watchlist .watchlist-search-toolbar > div {
+  min-width: 0;
+}
+.sterling-watchlist .watchlist-search-tools {
+  margin-left: auto;
+}
+.sterling-watchlist .watchlist-search-tools button,
+.sterling-watchlist .watchlist-search-tools [role="button"] {
+  min-width: 28px;
+  min-height: 28px;
+  justify-content: center;
+}
+.sterling-watchlist .watchlist-settings {
+  box-sizing: border-box;
+  max-height: min(70dvh, 500px);
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.sterling-watchlist .watchlist-settings-row {
+  min-width: 0;
+}
+.sterling-watchlist .watchlist-sort-buttons {
+  flex-wrap: wrap;
+}
+
+/* No fixed 41px row or toolbar overlaid over the symbol/price. */
+.sterling-watchlist .mw-item,
+.sterling-watchlist .sr-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 5px;
+  height: auto;
+  min-height: 48px;
+  padding: 7px clamp(10px, 3cqw, 16px);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--wl-divider);
+  background: var(--k-bg);
+}
+.sterling-watchlist .mw-item:hover,
+.sterling-watchlist .sr-item:hover,
+.sterling-watchlist .mw-item:focus-within,
+.sterling-watchlist .sr-item:focus-within {
+  background: var(--k-surface-hover, var(--k-surface));
+}
+.sterling-watchlist .mw-item .mw-symbol {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  padding-right: 0 !important;
+}
+.sterling-watchlist .mw-symbol-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.sterling-watchlist .mw-item .mw-prices {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+.sterling-watchlist .mw-item:hover .mw-prices {
+  visibility: visible;
+}
+.sterling-watchlist .mw-item .mw-actions,
+.sterling-watchlist .sr-item .sr-actions {
+  position: static;
+  inset: auto;
+  transform: none;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 1px 0;
+  background: transparent;
+  display: none !important;
+}
+.sterling-watchlist .mw-item:is(:hover, :focus-within) .mw-actions,
+.sterling-watchlist .sr-item:is(:hover, :focus-within) .sr-actions {
+  display: flex !important;
+}
+.sterling-watchlist .sr-item .sr-name {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.sterling-watchlist .sr-item .sr-meta {
+  grid-column: 2;
+  grid-row: 1;
+  visibility: visible;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+.sterling-watchlist .sr-item:hover .sr-meta { visibility: visible; }
+.sterling-watchlist .mw-drag-handle {
+  left: 0;
+  z-index: 1;
+}
+.sterling-watchlist .mw-item:hover .mw-symbol,
+.sterling-watchlist .mw-item:focus-within .mw-symbol {
+  padding-left: 8px;
+}
+
+@container sterling-watchlist (max-width: 540px) {
+  /* Compact docks and phones must expose controls without hover. */
+  .sterling-watchlist .mw-item .mw-actions,
+  .sterling-watchlist .sr-item .sr-actions {
+    display: flex !important;
+  }
+  .sterling-watchlist .mw-item .mw-prices > :not(:last-child) {
+    display: none;
+  }
+  .sterling-watchlist .mw-item .mw-prices {
+    gap: 0;
+  }
+  .sterling-watchlist .sr-item .sr-meta {
+    max-width: 115px;
+  }
+  .sterling-watchlist .mw-actions > button,
+  .sterling-watchlist .sr-actions > button {
+    min-height: 28px;
+  }
+  .sterling-watchlist .watchlist-search-toolbar {
+    height: auto !important;
+    padding: 7px 12px !important;
+  }
+  .sterling-watchlist .watchlist-search-toolbar > div {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    row-gap: 3px;
+  }
+  .sterling-watchlist .watchlist-search-tools {
+    gap: 7px !important;
+  }
+  .sterling-watchlist .watchlist-settings {
+    padding: 14px 12px !important;
+  }
+  .sterling-watchlist .watchlist-settings-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .sterling-watchlist .watchlist-settings-label {
+    flex: 0 0 100%;
+    width: auto !important;
+  }
+  .sterling-watchlist .watchlist-settings-row > div:last-child {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+}
+@container sterling-watchlist (max-width: 320px) {
+  .sterling-watchlist .watchlist-search-toolbar input {
+    flex: 1 0 100% !important;
+    min-width: 0;
+  }
+  .sterling-watchlist .watchlist-search-icon {
+    top: 7px;
+  }
+  .sterling-watchlist .watchlist-search-tools {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+  .sterling-watchlist .mw-item,
+  .sterling-watchlist .sr-item {
+    padding-inline: 9px;
+    column-gap: 4px;
+  }
+  .sterling-watchlist .sr-item .sr-meta .sr-exp,
+  .sterling-watchlist .sr-item .sr-meta .sr-tag {
+    display: none;
+  }
+  .sterling-watchlist .sr-item .sr-meta {
+    max-width: 62px;
+  }
+}
+@media (hover: none) {
+  /* Touch devices have no hover state to reveal actions, including wide tablets. */
+  .sterling-watchlist .mw-item .mw-actions,
+  .sterling-watchlist .sr-item .sr-actions {
+    display: flex !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sterling-watchlist .mw-item,
+  .sterling-watchlist .sr-item {
+    transition: none;
+  }
+}
