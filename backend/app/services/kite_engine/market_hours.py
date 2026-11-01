@@ -8,31 +8,40 @@ Entries and the management of positions that already exist are different
 questions. A date with no verified holiday list refuses every NEW entry, but a
 position that is open must still be watched, protected and exited, so
 :func:`management_session_phase` answers on weekday hours alone for those dates
-and never invents a holiday. Adding a year means adding its exchange-published
-holiday list here AND to ``navigator/calendar.py`` (a test pins the two equal);
-until then 2027 and later stay entry-refused.
+and never invents a holiday. The holiday lists and special sessions live in
+:mod:`app.core.exchange_calendar`, the one table every calendar reads; adding a
+year means adding it there. Until then 2027 and later stay entry-refused.
+
+Special sessions (Muhurat): during the published window the exchange is open,
+so :func:`is_market_open` and :func:`is_management_session` say so and open
+positions are protected, trailed and exited. New automated entries stay
+refused (``session_special_muhurat``) unless the operator sets
+``STERLING_MUHURAT_NEW_ENTRIES=1``: one thin, hour-long session is not the
+market the strategies were validated on.
 """
 from __future__ import annotations
 
-from datetime import date, datetime, time
+import os
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from app.core.exchange_calendar import (
+    EXCHANGE_VERIFIED_YEARS,
+    PENDING_YEARS,
+    holidays_in,
+    special_session,
+)
+
 _IST = ZoneInfo("Asia/Kolkata")
-POLICY_VERSION = "nse-2026-09-07-v1"
+POLICY_VERSION = "nse-2026-11-01-v2"
 CAS_START = date(2026, 8, 3)
 PREOPEN_START = date(2026, 9, 7)
-_HOLIDAYS = frozenset(date.fromisoformat(d) for d in (
-    "2026-01-15", "2026-01-26", "2026-03-03", "2026-03-26", "2026-03-31",
-    "2026-04-03", "2026-04-14", "2026-05-01", "2026-05-28", "2026-06-26",
-    "2026-09-14", "2026-10-02", "2026-10-20", "2026-11-10", "2026-11-24",
-    "2026-12-25",
-))
-
 
 #: Calendar years whose holiday list has been verified against the exchange
 #: circulars cited above. A date outside these years is not "probably a working
 #: day" — it is unknown, and every caller must fail closed on it.
-VERIFIED_YEARS = frozenset({2026})
+VERIFIED_YEARS = EXCHANGE_VERIFIED_YEARS
+_HOLIDAYS = holidays_in(VERIFIED_YEARS)
 
 SUPPORTED_EXCHANGES = frozenset({"NSE", "NFO", "BSE", "BFO"})
 
@@ -43,6 +52,27 @@ PHASE_CALENDAR_UNKNOWN = "calendar_unknown"
 PHASE_CONTINUOUS_UNVERIFIED = "continuous_unverified"
 #: Warn this many days before the last verified year ends.
 CALENDAR_RUNWAY_WARN_DAYS = 60
+#: ``session_phase`` inside a special session's continuous window (Muhurat).
+PHASE_SPECIAL_CONTINUOUS = "special_continuous"
+#: ``session_phase`` in a special session's pre-open (never authorizes orders).
+PHASE_SPECIAL_PREOPEN = "special_preopen"
+#: Entry refusal inside a special session unless the operator opts in.
+REASON_SPECIAL_SESSION = "session_special_muhurat"
+#: Operator opt-in for new automated entries during a special session.
+SPECIAL_SESSION_ENTRIES_ENV = "STERLING_MUHURAT_NEW_ENTRIES"
+
+
+def special_session_entries_allowed() -> bool:
+    """Has the operator opted in to new automated entries during Muhurat? Default no."""
+    return (os.environ.get(SPECIAL_SESSION_ENTRIES_ENV) or "").strip().lower() in {
+        "1", "true", "yes", "on"}
+
+
+def pending_calendar_note() -> str:
+    """Why the next year is not loaded yet (empty when nothing is pending)."""
+    if not VERIFIED_YEARS:
+        return ""
+    return PENDING_YEARS.get(max(VERIFIED_YEARS) + 1, "")
 
 
 def calendar_covers(day: date) -> bool:
@@ -94,6 +124,15 @@ def session_phase(now: datetime | None = None, *, exchange: str = "NFO",
     exchange = exchange.upper()
     if t.year not in VERIFIED_YEARS or exchange not in SUPPORTED_EXCHANGES:
         return "calendar_unknown"
+    special = special_session(t.date())
+    if special is not None:
+        clock = t.time()
+        close = continuous_close(t.date(), exchange, cas_eligible=cas_eligible)
+        if special.open_time <= clock < close:
+            return PHASE_SPECIAL_CONTINUOUS
+        if exchange in {"NSE", "NFO"} and special.preopen_start <= clock < special.open_time:
+            return PHASE_SPECIAL_PREOPEN
+        return "closed"
     if t.weekday() >= 5 or t.date() in _HOLIDAYS:
         return "closed"
     clock = t.time()
@@ -121,8 +160,21 @@ def session_phase(now: datetime | None = None, *, exchange: str = "NFO",
 
 
 def is_market_open(now: datetime | None = None, *, exchange: str = "NFO",
-                   cas_eligible: bool = False) -> bool:
-    return session_phase(now, exchange=exchange, cas_eligible=cas_eligible) == "continuous"
+                   cas_eligible: bool = False, include_special: bool = True) -> bool:
+    """Is the continuous market trading? A special session (Muhurat) counts unless
+    ``include_special`` is False; whether it may originate entries is a separate
+    question answered by :func:`entry_block_reason`."""
+    phase = session_phase(now, exchange=exchange, cas_eligible=cas_eligible)
+    if phase == PHASE_SPECIAL_CONTINUOUS:
+        return include_special
+    return phase == "continuous"
+
+
+def is_special_session(now: datetime | None = None, *, exchange: str = "NFO",
+                       cas_eligible: bool = False) -> bool:
+    """Is a special session's continuous window (Muhurat) open right now?"""
+    return session_phase(now, exchange=exchange,
+                         cas_eligible=cas_eligible) == PHASE_SPECIAL_CONTINUOUS
 
 
 def management_session_phase(now: datetime | None = None, *, exchange: str = "NFO",
@@ -155,7 +207,48 @@ def is_management_session(now: datetime | None = None, *, exchange: str = "NFO",
                           cas_eligible: bool = False) -> bool:
     """Should open positions be managed right now? See :func:`management_session_phase`."""
     return management_session_phase(now, exchange=exchange, cas_eligible=cas_eligible) in {
-        "continuous", PHASE_CONTINUOUS_UNVERIFIED}
+        "continuous", PHASE_SPECIAL_CONTINUOUS, PHASE_CONTINUOUS_UNVERIFIED}
+
+
+def last_session_close(now: datetime | None = None, *, exchange: str = "NFO",
+                       lookback_days: int = 14) -> datetime | None:
+    """The most recent continuous-session close at or before ``now``.
+
+    Used to decide whether a closed-market refresh already happened. A day the
+    verified calendar cannot answer falls back to the weekday test (it can only
+    report a close that did not happen, i.e. ask for one refresh too many).
+    Returns ``None`` when no close is found inside ``lookback_days``.
+    """
+    t = _local(now)
+    for offset in range(max(1, lookback_days) + 1):
+        day = t.date() - timedelta(days=offset)
+        if day.year in VERIFIED_YEARS:
+            traded = special_session(day) is not None or (
+                day.weekday() < 5 and day not in _HOLIDAYS)
+        else:
+            traded = day.weekday() < 5
+        if not traded:
+            continue
+        close = datetime.combine(day, continuous_close(day, exchange), tzinfo=_IST)
+        if close <= t:
+            return close
+    return None
+
+
+def tick_is_fresh(last_tick_ms: int, now: datetime | None = None, *,
+                  max_age_ms: int = 60_000, exchange: str = "NFO") -> bool:
+    """A tick is fresh only while the market is trading AND it is recent.
+
+    Kite answers a subscription with a snapshot tick even on a closed market, so
+    "a tick arrived 20s ago" on a Sunday says nothing about a live feed.
+    """
+    if not last_tick_ms or last_tick_ms <= 0:
+        return False
+    t = _local(now)
+    if not is_management_session(t, exchange=exchange):
+        return False
+    age = int(t.timestamp() * 1000) - int(last_tick_ms)
+    return 0 <= age <= max_age_ms
 
 
 def calendar_runway_days(today: date | None = None) -> int:
@@ -183,7 +276,10 @@ def entry_block_reason(now: datetime | None = None, *, exchange: str = "NFO",
     """
     t = _local(now)
     phase = session_phase(t, exchange=exchange)
-    if phase != "continuous":
+    if phase == PHASE_SPECIAL_CONTINUOUS:
+        if not special_session_entries_allowed():
+            return REASON_SPECIAL_SESSION
+    elif phase != "continuous":
         return f"session_{phase}"
     if cash_signal and t.date() >= CAS_START and t.time() >= time(15, 15):
         return "cash_signal_auction"

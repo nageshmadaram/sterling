@@ -37,6 +37,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 log = logging.getLogger(__name__)
@@ -444,6 +445,13 @@ def _step_fresh_feed() -> StepResult:
     if last_tick_ms <= 0:
         return StepResult(11, "fresh market feed", None, "no tick has arrived yet")
     age_ms = int(time.time() * 1000) - last_tick_ms
+    if feed.get("session_open") is False:
+        # A closed market cannot prove a live feed; a recent tick there is the
+        # snapshot Kite sends on subscription. Starting the service on a weekend
+        # must stay possible, so this passes, but it never claims freshness.
+        return StepResult(11, "fresh market feed", True,
+                          f"market closed; last tick {age_ms // 1000}s ago is a "
+                          "closed-session snapshot, freshness is checked at the open")
     if age_ms > MAX_TICK_AGE_MS:
         return StepResult(11, "fresh market feed", False, f"last tick {age_ms // 1000}s ago")
     return StepResult(11, "fresh market feed", True, f"last tick {age_ms // 1000}s ago")
@@ -576,7 +584,23 @@ def _step_no_abandoned_exposure() -> StepResult:
                       external_note.strip() or "")
 
 
+def _note_restart_reason(reason: str) -> None:
+    """Leave the supervisor a one-line reason for the stop it is about to receive.
+
+    ``sterling_supervisor.sh`` cannot see who signalled it; without this note
+    every stop reads "unrecorded" in supervisor.log. Never raises.
+    """
+    try:
+        path = Path(__file__).resolve().parents[2] / "logs" / "restart-reason"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        user = os.environ.get("USER") or os.environ.get("LOGNAME") or "unknown"
+        path.write_text(f"{reason} (user {user}, pid {os.getpid()})\n", encoding="utf-8")
+    except Exception:  # noqa: BLE001 - a missing note must never block a stop
+        pass
+
+
 def _step_stop_unit() -> StepResult:
+    _note_restart_reason("sterlingctl stop")
     try:
         completed = _systemctl("stop", _UNIT)
     except FileNotFoundError:

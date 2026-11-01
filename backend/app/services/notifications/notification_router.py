@@ -43,6 +43,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Iterable, Optional, Sequence
 
+from app.core.logging import log_throttled
+
 log = logging.getLogger(__name__)
 
 SEVERITIES = ("INFO", "WARNING", "CRITICAL")
@@ -1001,8 +1003,13 @@ class NotificationRouter:
                 delivered += 1
             elif not result.waiting and not result.skipped:
                 # Never log the error text verbatim beyond the adapter's own safe summary.
-                log.warning("notification delivery failed [%s/%s %s]: %s",
-                            channel_id, n.severity, n.category, result.error)
+                # Throttled per channel/severity/category/error: an unregistered
+                # phone fails identically on every retry of every alert.
+                log_throttled(log, logging.WARNING,
+                              ("notify-delivery", channel_id, n.severity, n.category,
+                               str(result.error)[:120]),
+                              "notification delivery failed [%s/%s %s]: %s",
+                              channel_id, n.severity, n.category, result.error)
             try:
                 await asyncio.to_thread(self._record, n, channel_id, attempts, result, now)
             except Exception as exc:  # noqa: BLE001

@@ -702,7 +702,8 @@ async def auto_scan_loop(interval_s: float = SCAN_INTERVAL_S) -> None:
     try:
         while True:
             try:
-                if _first_scan_done and not is_market_open():
+                # Navigator does not scan a special session (Muhurat); see its calendar.
+                if _first_scan_done and not is_market_open(include_special=False):
                     await asyncio.sleep(30)
                     continue
                 scanned_uids = await _scan_all_connected_once(interval_s)

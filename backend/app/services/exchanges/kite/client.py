@@ -49,6 +49,22 @@ from .instruments import InstrumentCache
 
 log = get_logger(__name__)
 
+
+def describe_fetch_error(exc: BaseException, timeout_s: float | None = None) -> str:
+    """Exception class plus message, and the timeout for a timeout.
+
+    httpx timeouts (ReadTimeout, ConnectTimeout, PoolTimeout) usually carry an
+    empty message, which made the retry log read "failed ...: . Retrying".
+    """
+    name = type(exc).__name__
+    text = str(exc).strip()
+    out = f"{name}: {text}" if text else f"{name} (no message)"
+    if timeout_s is not None and isinstance(exc, (httpx.TimeoutException, asyncio.TimeoutError,
+                                                  TimeoutError)):
+        out += f" after timeout {float(timeout_s):g}s"
+    return out
+
+
 # Re-exported for backwards compat with the legacy adapter module.
 _RESOLUTION_MAP = K.RESOLUTION_MAP
 _INDIA_VIX_TOKEN = K.INDIA_VIX_TOKEN
@@ -1332,7 +1348,7 @@ class KiteClient(TradingExchangeAdapter):
                     # Fail fast, fall back to the local OHLCV store instead.
                     log.warning(
                         "Kite candle fetch unavailable for %s (%s) — trying local OHLCV store",
-                        instrument.underlying, exc,
+                        instrument.underlying, describe_fetch_error(exc, self._timeout),
                     )
                     break
                 is_429 = "429" in str(exc)
@@ -1341,11 +1357,13 @@ class KiteClient(TradingExchangeAdapter):
                     # scan recovers instead of dropping contracts; short retry otherwise.
                     sleep_time = min(8.0, 0.75 * (2 ** attempt)) if is_429 else 0.5
                     log.warning("Kite candle fetch failed for %s (attempt %d): %s. Retrying in %ss...",
-                                instrument.underlying, attempt + 1, exc, sleep_time)
+                                instrument.underlying, attempt + 1,
+                                describe_fetch_error(exc, self._timeout), sleep_time)
                     await asyncio.sleep(sleep_time)
                 else:
                     log.exception("Kite candle fetch failed for %s after %d attempts: %s",
-                              instrument.underlying, max_retries, exc)
+                              instrument.underlying, max_retries,
+                              describe_fetch_error(exc, self._timeout))
                     break  # fall through to OHLCV store fallback
 
         candles: List[Candle] = []

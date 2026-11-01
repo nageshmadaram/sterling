@@ -144,7 +144,7 @@ try:
     from app.services.snapback_system_health import system_health
 
     accounts.bootstrap()        # a CLI process sees no broker accounts until loaded, as doctor does
-    health = system_health()
+    health = system_health(ask_service=True)
 except Exception as exc:
     health = None
     print(f"(health probes unavailable: {exc}; every component reads as failed)")
@@ -219,6 +219,15 @@ for check in report.checks:
 print()
 if split.advisories:
     print("waived (" + WAIVER_NOTE + "): " + ", ".join(c.name for c in split.advisories))
+    print()
+# "waived" must never hide a dead research runner: say its liveness explicitly.
+try:
+    from app.services.snapback_system_health import describe_runner, runner_state_from_service
+    print("evidence runner (advisory, never gates trading): "
+          + describe_runner(runner_state_from_service())[1])
+    print()
+except Exception as exc:  # noqa: BLE001
+    print(f"evidence runner (advisory): state unreadable ({type(exc).__name__})")
     print()
 if split.safe:
     print("All blocking checks ran and passed.")

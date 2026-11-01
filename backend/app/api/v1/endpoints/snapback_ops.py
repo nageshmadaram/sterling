@@ -345,5 +345,23 @@ async def ops_runtime(request: Request) -> dict:
     except Exception as exc:  # noqa: BLE001
         feed["detail"] = f"ticker state unreadable: {exc}"
 
-    return {"broker": broker, "feed": feed,
+    # Ticks outside a trading session are subscription snapshots, never "fresh".
+    try:
+        from app.services.kite_engine.market_hours import is_management_session, tick_is_fresh
+
+        feed["session_open"] = bool(is_management_session())
+        feed["fresh"] = (tick_is_fresh(int(feed["last_tick_ms"] or 0))
+                         if feed.get("last_tick_ms") is not None else None)
+    except Exception:  # noqa: BLE001
+        feed["session_open"] = None
+        feed["fresh"] = None
+
+    try:
+        from app.services.snapback_health import evidence_runner_state
+
+        evidence_runner = evidence_runner_state()
+    except Exception as exc:  # noqa: BLE001
+        evidence_runner = {"state": None, "detail": f"unreadable: {type(exc).__name__}"}
+
+    return {"broker": broker, "feed": feed, "evidence_runner": evidence_runner,
             "checked_at": datetime.now(timezone.utc).isoformat()}
