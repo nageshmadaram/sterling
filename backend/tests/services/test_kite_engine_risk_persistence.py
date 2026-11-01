@@ -20,6 +20,13 @@ from app.services import db
 from app.services.kite_engine import state
 
 
+@pytest.fixture(autouse=True)
+def _avoid_real_safe_mode_file_writes(monkeypatch):
+    # Fail-closed tests must not modify the developer's or CI runner's SAFE_MODE.
+    from app.services.safe_mode import SafeModeService
+    monkeypatch.setattr(SafeModeService, "engage", lambda self, *, trigger, reason: None)
+
+
 @pytest.fixture
 def uid():
     u = f"USR-RISK-{uuid.uuid4().hex[:8]}"
@@ -255,3 +262,16 @@ def test_blank_saved_breaker_is_corrupt_not_fresh(uid, monkeypatch):
     db.set_config(f"kite_engine_drawdown_{uid}", "")
     assert state.drawdown_multiplier(uid, 900_000.0) == (0.0, "storage_unavailable")
     assert seen == [uid]
+
+
+def test_storage_fault_requests_independent_file_safe_mode(uid, monkeypatch):
+    from app.services.safe_mode import SafeModeService, SafeModeTrigger
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(SafeModeService, "engage", lambda self, *, trigger, reason:
+                        seen.append((trigger, reason)))
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *a, **k: None)
+
+    db.set_config(f"kite_engine_drawdown_{uid}", '{"peak":"corrupt"}')
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert seen and seen[0][0] == SafeModeTrigger.STORAGE_UNAVAILABLE
