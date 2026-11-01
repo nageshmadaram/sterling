@@ -513,8 +513,8 @@ describe('primary mobile Delist settings are available without a backend restart
     const shortcut=w.document.querySelector('#mobile-player-sheet [data-queue-delist]') as HTMLButtonElement;
     expect(about.hidden).toBe(false);
     expect(shortcut.hidden).toBe(true);
-    const preference=w.document.querySelector('.mx-dialog [data-mx-delist-queue]') as HTMLInputElement;
-    preference.checked=true;
+    const preference=w.document.querySelector('.mx-dialog [data-mx-delist-placement]') as HTMLSelectElement;
+    preference.value='both';
     preference.dispatchEvent(new w.Event('change',{bubbles:true}));
     expect(shortcut.hidden).toBe(false);
     expect(shortcut.nextElementSibling?.id).toBe('sheet-queue');
