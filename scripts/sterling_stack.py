@@ -158,13 +158,13 @@ def should_rotate_failed_tunnel(hostname, failures, started_at, now):
     Call only after the local gateway is ready *and* the public origin is
     unavailable (tunnel_unavailable); an application-side error never qualifies.
     Named tunnels retain their stable hostname. Quick tunnels change origin on
-    replacement, so require 12 consecutive failures and >5 minutes of outage
+    replacement, so require 21 consecutive failures (at 15-second probes) and >5 minutes of tunnel age
     before replacing an otherwise live cloudflared process.
     """
     elapsed = now - started_at
     if hostname:
         return failures >= 4 and elapsed > 90
-    return failures >= 12 and elapsed > 300
+    return failures >= 21 and elapsed > 300
 
 
 def _gateway_listener_pids(port):
