@@ -14,7 +14,9 @@ import { WORKSPACE_LAYOUT_KEY } from '../workspaceLayout';
 // though useEngineActivity itself is mocked below.
 function renderTerminal() {
   const qc = new QueryClient();
-  return render(<QueryClientProvider client={qc}><EngineTerminal /></QueryClientProvider>);
+  const ui = <QueryClientProvider client={qc}><EngineTerminal /></QueryClientProvider>;
+  const result = render(ui);
+  return { ...result, rerenderTerminal: () => result.rerender(ui) };
 }
 function renderLayout(componentProps: typeof props) {
   const qc = new QueryClient();
