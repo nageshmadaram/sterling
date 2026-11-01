@@ -3,6 +3,8 @@
 These routes keep the real actor separate from the selected Sterling tenant.
 They do not reinterpret management authority as trading or broker-login authority.
 """
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from app.core.auth import UserContext, get_current_user
@@ -131,6 +133,44 @@ async def create_telegram(user_id: str, body: TelegramCreate, user: UserContext 
     from app.services.notifications import kite_telegram_store as store
     from app.api.v1.endpoints.kite_telegram import _to_out
     return _to_out(store.add(user_id, label=body.label, bot_token=body.bot_token, chat_id=body.chat_id, enabled=True))
+
+
+class TelegramUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    label: Optional[str] = Field(default=None, max_length=100)
+    #: Blank or omitted keeps the stored token.
+    bot_token: Optional[str] = Field(default=None, max_length=512)
+    chat_id: Optional[str] = Field(default=None, max_length=128)
+    enabled: Optional[bool] = None
+
+
+@router.patch('/users/{user_id}/telegram/{target_id}')
+async def update_telegram(user_id: str, target_id: str, body: TelegramUpdate, user: UserContext = Depends(get_current_user)):
+    """Replace a user's bot token or chat in place, e.g. after a BotFather /revoke."""
+    _admin(user)
+    _target(user_id)
+    from app.services.notifications import kite_telegram_store as store
+    from app.api.v1.endpoints.kite_telegram import _to_out
+    updated = store.update(user_id, target_id, label=body.label, bot_token=body.bot_token,
+                           chat_id=body.chat_id or None, enabled=body.enabled)
+    if updated is None:
+        raise HTTPException(404, 'Telegram destination not found.')
+    return _to_out(updated)
+
+
+@router.post('/users/{user_id}/telegram/{target_id}/test')
+async def test_telegram(user_id: str, target_id: str, user: UserContext = Depends(get_current_user)):
+    _admin(user)
+    _target(user_id)
+    from app.services.notifications import kite_telegram_store as store
+    from app.api.v1.endpoints.kite_telegram import _to_out
+    t = store.get(user_id, target_id)
+    if t is None:
+        raise HTTPException(404, 'Telegram destination not found.')
+    if getattr(t, 'credential_error', ''):
+        raise HTTPException(409, t.credential_error)
+    ok = await store.send_via(t.bot_token, t.chat_id, '✅ Sterling alerts connected for this user.')
+    return _to_out(store.set_reachable(user_id, target_id, ok) or t)
 
 
 @router.delete('/users/{user_id}/telegram/{target_id}', status_code=204)

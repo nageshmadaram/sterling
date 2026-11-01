@@ -67,6 +67,31 @@ def get_heartbeat(name: str) -> Optional[datetime]:
         return _heartbeats.get(name)
 
 
+def evidence_runner_state(now: Optional[datetime] = None) -> Dict[str, Any]:
+    """What THIS process knows about the prospective evidence runner.
+
+    ``state`` is one of ``alive``, ``dead`` (it ticked, then stopped),
+    ``not_started`` (its preflight refused it), or ``no_heartbeat`` (nothing
+    recorded here: a CLI process, or a runner that never ticked). The evidence
+    runner is research bookkeeping; it never gates trading, but a dead one must
+    be said out loud rather than folded into a "waived" line.
+    """
+    now = now or datetime.now(timezone.utc)
+    tick = get_heartbeat("runner_tick")
+    with _lock:
+        refused = "prospective_runner_unavailable" in _errors
+        refused_detail = _errors.get("prospective_runner_unavailable", "")
+    out: Dict[str, Any] = {"state": "no_heartbeat", "last_tick": None, "age_s": None,
+                           "detail": ""}
+    if tick is not None:
+        age = max(0, int((now - tick).total_seconds()))
+        out.update(last_tick=tick.isoformat(), age_s=age,
+                   state="alive" if age <= RUNNER_STALE_AFTER_SECONDS else "dead")
+    elif refused:
+        out.update(state="not_started", detail=str(refused_detail or "startup preflight refused it"))
+    return out
+
+
 #: Errors that describe the prospective EVIDENCE runner and its observation warehouse.
 #: They say nothing about whether live Snapback can trade safely right now, so the
 #: live gate ignores them (the live path re-quotes and re-checks the broker itself).

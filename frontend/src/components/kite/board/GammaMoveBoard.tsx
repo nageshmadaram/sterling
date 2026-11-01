@@ -457,8 +457,8 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         hour12: false,
       }).format(new Date(nowMs ?? Date.now()));
       const [hour, minute] = istClock.split(':').map(Number);
-      if ((hour * 60 + minute) >= (15 * 60 + 20)) {
-        return 'Intraday entry cutoff reached (15:20 IST).';
+      if ((hour * 60 + minute) >= (15 * 60)) { // INTRADAY_ENTRY_CUTOFF (backend app/core/intraday_session.py)
+        return 'Intraday entry cutoff reached (15:00 IST).';
       }
       if (data.config?.stop_mode === 'monitor') {
         return 'Live intraday entry requires broker or both stop mode.';

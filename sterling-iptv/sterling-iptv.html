@@ -8061,7 +8061,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   const sheet=document.createElement('div');sheet.id='tv-mobile-sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','TV features');sheet.setAttribute('aria-modal','true');
   document.body.append(nav,mini,now,sheet);
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
-  let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null,startupPlayerOpened=false;
+  let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null;
   const activeTheme=()=>['spotify','youtube','netflix'].includes(currentTheme);
   const isMobile=()=>mobile.matches && activeTheme();
   const artworkCache=new Map();
@@ -8128,14 +8128,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     scheduled=false;
     if(typeof tvHostActive!=='undefined'&&!tvHostActive)return;
     const enabled=isMobile();
-    // Open the selected startup channel on entry, once after host hydration.
-    // Spotify has a full-screen Now Playing sheet; YouTube/Netflix use Watch.
-    // Never re-expand on a later repaint after the user explicitly minimizes.
-    if(!startupPlayerOpened&&hydrated&&enabled&&activeChannel){
-      startupPlayerOpened=true;
-      if(currentTheme==='spotify'){setExpanded(true);return;}
-      view='watch';
-    }
     document.body.dataset.mediaView=view;
     document.body.classList.toggle('tm-host-header',hosted);
     applyBackdrop();
@@ -8544,13 +8536,8 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     const data=event.data;
     if(data?.type==='sterling.tv.hydrate'){
       hosted=data.hostHeader===true;hydrated=true;document.documentElement.classList.toggle('tv-hosted',hosted);
-      // Hydration must also activate the startup channel: the parent's
-      // one-shot activate event can precede iframe readiness and be lost.
-      // Respect a deliberately inactive frame; never start its playback.
-      restoreUi();
-      const shouldActivate=data.active!==false;
-      if(shouldActivate!==tvHostActive)activateTv(shouldActivate);
-      schedule();return;
+      // Core hydration finishes first; restore the saved UI after its boot.
+      restoreUi();schedule();return;
     }
     if(data?.type!=='sterling.tv.command'||!hosted)return;
     if(data.action==='theme'&&['youtube','spotify','netflix'].includes(data.value))run(data.value);

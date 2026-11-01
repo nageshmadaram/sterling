@@ -683,9 +683,11 @@ describe('Expanded media player on initial mobile entry',()=>{
   flush();
   expect(w.document.body.classList.contains('tm-now-open')).toBe(false);
   expect(w.document.body.classList.contains('tm-watch-view')).toBe(false);
-  w.eval('sync()');
+  w.dispatchEvent(new w.Event('sterling-media-activated'));
+  flush();
   expect(w.document.body.classList.contains('tm-now-open')).toBe(false);
   expect(w.document.body.classList.contains('tm-watch-view')).toBe(false);
   expect(errors).toEqual([]);
  });
 });
+

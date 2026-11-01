@@ -2562,6 +2562,7 @@
         else if(radioWasPlaying)startPlayback(activeStream);
         pumpStationArtworkQueue();scheduleStationArtworkPaint();
         syncPlayerUI(getStationIdentityThumbnail(activeStream));
+        expandStartupRadioPlayer();
         requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:'sterling.radio.painted'},'*')));
       }
     }
@@ -2619,14 +2620,12 @@
 
       if (bootStation.freqKhz) previewSwDial(bootStation.freqKhz);
       syncPlayerUI(getStationIdentityThumbnail(bootStation));
-      // Echo opens straight into Now Playing on phone/tablet. This changes
-      // presentation only; quiet boot still never starts audio automatically.
-      if(radioHostActive&&matchMedia('(max-width: 1023px)').matches)openMobileSheet();
 
       radioActivated=radioHostActive;
       if (radioHostActive && appConfig.bootBehavior !== 'quiet') {
         attemptBootAutoplay(bootStation);
       }
+      if (radioHostActive) expandStartupRadioPlayer();
       window.setTimeout(() => {
         if (radioBooted && radioHostActive) initRadioDirectory();
       }, 0);
@@ -4232,6 +4231,18 @@
     let radioSheetReturnFocus=null;
     // Back minimizes the player: opening it records one step on the Back stack.
     let radioPlayerNav=null;
+    // Only the first active mobile entry expands automatically. A user collapse
+    // remains authoritative until the workspace or iframe is opened afresh.
+    let startupRadioPlayerOpened=false;
+    function expandStartupRadioPlayer(){
+      if(startupRadioPlayerOpened||!radioHostActive||!activeStream||
+          !window.matchMedia('(max-width: 1023px)').matches)return;
+      const sheet=document.getElementById('mobile-player-sheet');
+      if(!sheet||window.getComputedStyle(sheet).display==='none')return;
+      startupRadioPlayerOpened=true;
+      if(activeStream.freqKhz)openMobileTuner();
+      else openMobileSheet();
+    }
     function rememberPlayerOpen(){if(!radioPlayerNav)radioPlayerNav=radioNav?.push(()=>{radioPlayerNav=null;closeMobileSheet();})||null;}
     function forgetPlayerOpen(){if(radioPlayerNav&&!radioNav?.isRestoring())radioNav?.drop(radioPlayerNav);radioPlayerNav=null;}
     function openMobileSheet() {

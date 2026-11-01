@@ -1,6 +1,6 @@
 """Fail-closed live execution safety primitives."""
 from __future__ import annotations
-import hashlib,json,logging,time,uuid
+import hashlib,json,logging,math,time,uuid
 from dataclasses import dataclass,field
 from typing import Any,Dict,List,Optional
 
@@ -217,13 +217,65 @@ def unrealized_from_net_positions(net)->float:
             continue
     return round(total,2)
 
+async def refresh_open_book(uid:str,client)->tuple:
+    """``(unrealized_mtm, net_rows)``: read the broker book once, record the MTM
+    snapshot and hand the rows back. Raises on a failed read."""
+    raw=await client.get_positions_raw()
+    net=(raw or {}).get("net") or []
+    mtm=unrealized_from_net_positions(net)
+    record_open_mtm(uid,mtm)
+    return mtm,net
+
 async def refresh_open_mtm(uid:str,client)->float:
     """Read the broker book and record the account's unrealized MTM. Raises on a
     failed read; the caller decides whether that blocks the entry."""
-    raw=await client.get_positions_raw()
-    mtm=unrealized_from_net_positions((raw or {}).get("net") or [])
-    record_open_mtm(uid,mtm)
-    return mtm
+    return (await refresh_open_book(uid,client))[0]
+
+#: Equity-segment exchanges whose cash is the ``margins("equity")`` opening balance.
+_EQUITY_SEGMENT_EXCHANGES=frozenset({"NSE","BSE","NFO","BFO"})
+
+def carried_equity_adjustment_inr(net)->float:
+    """What ``opening_balance + realized + unrealised`` misses for legs carried in
+    from an earlier session (Kite ``overnight_quantity``).
+
+    The broker's opening balance is cash after yesterday's settlement, so a long
+    option (or delivery) bought on an earlier day has already left it, while
+    ``unrealised``/``pnl`` are measured against the buy price: day-2 equity would
+    read lower by the carried premium. A futures leg is the mirror case: its MTM
+    up to yesterday's close is already settled into the opening balance and is
+    counted again by ``unrealised``.
+
+    Per row, using Kite's two P&L references (``m2m`` vs ``close_price`` for the
+    carried leg, ``pnl`` vs ``average_price``):
+
+    * every row: ``m2m - pnl`` = carried qty x (carried buy price - previous close),
+      i.e. removes the already-settled part (0 when nothing is carried);
+    * full-value rows (options, delivery; not ``…FUT``): ``+ overnight_quantity x
+      close_price x multiplier``, the carried leg's value at the previous close.
+
+    Together a carried long option contributes its cost basis back (so a flat
+    overnight carry is flat equity) and a short one its premium liability. A row
+    without the needed fields, or with no previous close (the simulator reports 0),
+    adds nothing: equity then reads lower, which only makes the breaker stricter.
+    """
+    total=0.0
+    for r in net or []:
+        try:
+            ovn=int(r.get("overnight_quantity") or 0)
+            if ovn==0 or str(r.get("exchange") or "").upper() not in _EQUITY_SEGMENT_EXCHANGES:
+                continue
+            close=float(r.get("close_price") or 0.0)
+            m2m,pnl=r.get("m2m"),r.get("pnl")
+            if close<=0 or m2m is None or pnl is None:
+                continue
+            adj=float(m2m)-float(pnl)
+            if not str(r.get("tradingsymbol") or "").upper().endswith("FUT"):
+                adj+=ovn*close*float(r.get("multiplier") or 1.0)
+            if math.isfinite(adj):
+                total+=adj
+        except (TypeError,ValueError,AttributeError):
+            continue
+    return round(total,2)
 
 def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|None=None):
     """Today's loss level from realized P&L PLUS unrealized MTM of open positions.

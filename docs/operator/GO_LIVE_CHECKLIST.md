@@ -142,8 +142,12 @@ Track receipt references and unresolved checks at
 - [ ] **B1c. Revoke and replace the Telegram bot token** (BotFather →
       `/revoke`). It was written to `backend.log` between 30 Sep and 4 Oct,
       before log redaction existed; that rotated log was scrubbed on 1 Nov,
-      but treat the token as exposed. Update it in `backend/.env`, restart,
-      and send a test notification.
+      but treat the token as exposed. Then, signed in as `admin`, open
+      `/administration` → Telegram integrations → **System bot**, paste the
+      new token and press **Test and save** (it saves only if Telegram accepts
+      a confirmation message; no restart). If the same bot is used by a
+      user's destination, select that user and use **Replace token or chat**,
+      then **Send test**.
 - [ ] **B2. Freeze once for the exact running and approved SHA,**
       not a historical tag or automatically advanced `main`. If that
       release is already frozen and its post-freeze restore has passed,

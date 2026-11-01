@@ -47,7 +47,7 @@ function unrealisedInr(pos: GammaPositionRow): number | null {
 const GATE_FLAG: Record<string, { label: string; tone: BoardOrigin['tone'] }> = {
   reference_swing_protection_unavailable: { label: 'SWING · NOT LIVE', tone: 'amber' },
   live_intraday_broker_protection_required: { label: 'STOP MODE', tone: 'amber' },
-  intraday_entry_cutoff: { label: 'AFTER 15:20', tone: 'amber' },
+  intraday_entry_cutoff: { label: 'AFTER 15:00', tone: 'amber' },
   live_execution_disabled: { label: 'LIVE OFF', tone: 'amber' },
   broker_mode_unknown: { label: 'MODE UNKNOWN', tone: 'dim' },
   signal_stale: { label: 'EXPIRED', tone: 'dim' },
@@ -60,7 +60,7 @@ function gateFlags(gate?: GammaEntryGate): BoardOrigin[] {
     return [{
       label: gate.hold.toUpperCase(), tone: 'dim',
       hint: gate.hold === 'intraday'
-        ? 'Expiry tomorrow or today: stop at base low, exit by 15:20.'
+        ? 'Expiry tomorrow or today: stop at base low, no entry from 15:00, flat by 15:15.'
         : 'Swing: stop on a daily close past the zone, exit on day 5.',
     }];
   }
@@ -163,7 +163,7 @@ function positionMarks(pos?: GammaPositionRow): BoardOrigin[] {
       label: pos.hold.toUpperCase(),
       tone: pos.hold === 'intraday' ? 'blue' : 'purple',
       hint: pos.hold === 'intraday'
-        ? 'DTE≤1: base-low premium SL and 15:20 exit.'
+        ? 'DTE≤1: base-low premium SL and 15:15 exit.'
         : 'Swing: stop on a daily close past the zone. Held at most the set days.',
     },
   ];
@@ -305,7 +305,7 @@ function planSection(
       ? pos.hold + ' · ' + pos.trade_state
       : swing
         ? 'Swing: D68 daily-close stop before T1'
-        : 'Intraday: base-low premium SL, exit 15:20',
+        : 'Intraday: base-low premium SL, exit 15:15',
     stats: [
       { label: LABELS.entry, value: num(entry) },
       { label: LABELS.sl, value: num(stop),
@@ -381,7 +381,7 @@ function toSignal(
       } } : {}),
       ...(!trailing ? { trail: { text: 'at T1', hint: 'At T1 (+20%) the stop moves to the entry price and trails from there.' } } : {}),
     },
-    exitProgress: pos ? pos.trade_state : intraday ? 'T2 · 15:20' : 'T2 · day 5',
+    exitProgress: pos ? pos.trade_state : intraday ? 'T2 · 15:15' : 'T2 · day 5',
     quoteAgeS: (pos ? pos.ltp_age_s : row.levels.ltp_age_s) ?? null,
     sizing: {
       lots: pos?.lots ?? planned?.lots ?? null,

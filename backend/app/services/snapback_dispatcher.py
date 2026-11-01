@@ -340,6 +340,7 @@ class SnapbackDispatcher:
         """
         from app.services.kite_engine.market_hours import (
             CALENDAR_RUNWAY_WARN_DAYS, VERIFIED_YEARS, calendar_runway_days,
+            pending_calendar_note,
         )
         from app.services.snapback_live_wiring import alert, detail_line
 
@@ -349,9 +350,17 @@ class SnapbackDispatcher:
             return
         self._runway_alerted = today.isoformat()
         year = max(VERIFIED_YEARS)
+        # Say exactly what is and is not blocked: an operator reading "unknown"
+        # cannot tell whether to act today.
+        notes = [f"the verified exchange holiday list ends with {year} ({days} days left)",
+                 f"new entries are NOT blocked yet; from 1 Jan {year + 1} every new entry "
+                 f"is refused until the {year + 1} list is added to app/core/exchange_calendar.py",
+                 "exits and protection of open positions keep running"]
+        pending = pending_calendar_note()
+        if pending:
+            notes.append(pending)
         alert("CALENDAR EXPIRING", "Snapback",
-              detail_line(notes=[f"the verified exchange holiday list ends with {year} ({days} days left)",
-                                 f"add the {year + 1} list before then or new entries stop"]),
+              detail_line(notes=notes),
               key=f"snapback:CALENDAR:RUNWAY:{today.isoformat()}",
               severity="CRITICAL" if days <= 14 else "WARNING")
 

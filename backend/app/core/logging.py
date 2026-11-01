@@ -116,6 +116,7 @@ def setup_logging() -> None:
     # libraries have nothing operators need at INFO.
     for name in _NOISY_HTTP_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
+    quiet_access_log()
     attach_ring_logger()
 
 import asyncio
@@ -153,4 +154,92 @@ def attach_ws_logger():
 
 def get_logger(name: str) -> logging.Logger:
     return logging.getLogger(name)
+
+
+# ── repeated-message throttling ──────────────────────────────────────────────
+# Loops that run every few seconds (schedulers, health probes, delivery retries)
+# repeat the same failure thousands of times a day while, say, the broker is
+# logged out. The first occurrence is what an operator needs; after that, one
+# line every few minutes with a count says "still happening" without burying
+# every other warning.
+
+import threading as _threading
+import time as _time
+
+_THROTTLE_LOCK = _threading.Lock()
+#: key -> [last_emitted_monotonic, suppressed_since_then]
+_THROTTLE_STATE: "dict[object, list]" = {}
+_THROTTLE_MAX_KEYS = 4096
+
+
+def log_throttled(logger: logging.Logger, level: int, key: object, msg: str, *args,
+                  interval_s: float = 600.0, now: "float | None" = None) -> bool:
+    """Log ``msg`` the first time ``key`` is seen, then at most once per ``interval_s``.
+
+    A repeat inside the window is counted, not logged; the next emitted line says
+    how many were suppressed. Returns whether this call emitted. Never raises.
+    """
+    try:
+        t = _time.monotonic() if now is None else now
+        with _THROTTLE_LOCK:
+            state = _THROTTLE_STATE.get(key)
+            if state is not None and t - state[0] < interval_s:
+                state[1] += 1
+                return False
+            suppressed = state[1] if state is not None else 0
+            if state is None and len(_THROTTLE_STATE) >= _THROTTLE_MAX_KEYS:
+                _THROTTLE_STATE.clear()  # bounded: forgetting only re-logs once
+            _THROTTLE_STATE[key] = [t, 0]
+        if suppressed:
+            msg = f"{msg} (repeated {suppressed}x in the last {int(interval_s // 60) or 1} min)"
+        logger.log(level, msg, *args)
+        return True
+    except Exception:  # noqa: BLE001 - logging must never break the caller
+        return False
+
+
+def reset_log_throttle(key: object = None) -> None:
+    """Forget one key (or all): the next occurrence logs immediately."""
+    with _THROTTLE_LOCK:
+        if key is None:
+            _THROTTLE_STATE.clear()
+        else:
+            _THROTTLE_STATE.pop(key, None)
+
+
+class QuietAccessLogFilter(logging.Filter):
+    """Drop uvicorn access lines for successful read-only requests.
+
+    The UI polls dozens of GET endpoints every few seconds; their 200s were ~95%
+    of backend.log. Errors (>= 400), redirects and every mutating method are kept,
+    and mutating requests are separately audited by the HTTP hardening layer.
+    ``STERLING_ACCESS_LOG_ALL=1`` restores every line.
+    """
+
+    _QUIET_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            import os as _os
+
+            if (_os.environ.get("STERLING_ACCESS_LOG_ALL") or "").strip() in {"1", "true", "yes"}:
+                return True
+            args = record.args
+            # uvicorn: (client_addr, method, full_path, http_version, status_code)
+            if not isinstance(args, tuple) or len(args) < 5:
+                return True
+            method, status = str(args[1]).upper(), int(args[4])
+            return not (method in self._QUIET_METHODS and status < 300)
+        except Exception:  # noqa: BLE001
+            return True
+
+
+_QUIET_ACCESS = QuietAccessLogFilter()
+
+
+def quiet_access_log() -> None:
+    """Install :class:`QuietAccessLogFilter` on uvicorn's access logger (idempotent)."""
+    access = logging.getLogger("uvicorn.access")
+    if _QUIET_ACCESS not in access.filters:
+        access.addFilter(_QUIET_ACCESS)
 

@@ -8,9 +8,11 @@
 These are NOT the primary NSE circular. Reconcile against the exchange's
 own official notice (nseindia.com > Markets > Market Timings & Holidays)
 before promoting anything gated by this calendar out of shadow/advisory
-mode. Muhurat trading (a bonus Sunday session, 2026-11-08) is NOT modeled
-as a trading day here — it is a special extra session, not a regular one,
-and Navigator does not scan it.
+mode. Muhurat trading (a bonus Sunday session, 2026-11-08) is NOT a
+trading day here — it is a special extra session, not a regular one, and
+Navigator does not scan it. The session policy models it
+(``app.core.exchange_calendar.SPECIAL_SESSIONS`` /
+``kite_engine.market_hours``) so open positions are managed during it.
 
 Coverage is intentionally narrow: `COVERED_YEARS` lists only years this
 module has verified holiday data for. Any date outside that set raises
@@ -21,6 +23,8 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from app.core.exchange_calendar import HOLIDAYS_BY_YEAR
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -35,46 +39,12 @@ CALENDAR_FETCHED_ON = "2026-07-27"
 SESSION_OPEN_TIME = time(9, 15)
 SESSION_CLOSE_TIME = time(15, 30)
 
-_NSE_HOLIDAYS_2025: frozenset[date] = frozenset({
-    date(2025, 2, 26),   # Mahashivratri
-    date(2025, 3, 14),   # Holi
-    date(2025, 3, 31),   # Id-Ul-Fitr
-    date(2025, 4, 10),   # Shri Mahavir Jayanti
-    date(2025, 4, 14),   # Dr. Baba Saheb Ambedkar Jayanti
-    date(2025, 4, 18),   # Good Friday
-    date(2025, 5, 1),    # Maharashtra Day
-    date(2025, 8, 15),   # Independence Day
-    date(2025, 8, 27),   # Ganesh Chaturthi
-    date(2025, 10, 2),   # Mahatma Gandhi Jayanti / Dussehra
-    date(2025, 10, 21),  # Diwali Laxmi Pujan
-    date(2025, 10, 22),  # Balipratipada
-    date(2025, 11, 5),   # Prakash Gurpurb Sri Guru Nanak Dev
-    date(2025, 12, 25),  # Christmas
-})
-
-_NSE_HOLIDAYS_2026: frozenset[date] = frozenset({
-    date(2026, 1, 15),   # Municipal Corporation Election - Maharashtra
-    date(2026, 1, 26),   # Republic Day
-    date(2026, 3, 3),    # Holi
-    date(2026, 3, 26),   # Shri Ram Navami
-    date(2026, 3, 31),   # Shri Mahavir Jayanti
-    date(2026, 4, 3),    # Good Friday
-    date(2026, 4, 14),   # Dr. Baba Saheb Ambedkar Jayanti
-    date(2026, 5, 1),    # Maharashtra Day
-    date(2026, 5, 28),   # Bakri Id
-    date(2026, 6, 26),   # Muharram
-    date(2026, 9, 14),   # Ganesh Chaturthi
-    date(2026, 10, 2),   # Mahatma Gandhi Jayanti
-    date(2026, 10, 20),  # Dussehra
-    date(2026, 11, 10),  # Diwali - Balipratipada
-    date(2026, 11, 24),  # Prakash Gurpurb Sri Guru Nanak Dev
-    date(2026, 12, 25),  # Christmas
-})
-
-_HOLIDAYS_BY_YEAR: dict[int, frozenset[date]] = {
-    2025: _NSE_HOLIDAYS_2025,
-    2026: _NSE_HOLIDAYS_2026,
-}
+# One table for every calendar in Sterling: app.core.exchange_calendar. This
+# module covers every year that table has a list for (2025 is secondary-sourced
+# history; see that module's docstring), not only the exchange-verified ones.
+_NSE_HOLIDAYS_2025: frozenset[date] = HOLIDAYS_BY_YEAR[2025]
+_NSE_HOLIDAYS_2026: frozenset[date] = HOLIDAYS_BY_YEAR[2026]
+_HOLIDAYS_BY_YEAR: dict[int, frozenset[date]] = dict(HOLIDAYS_BY_YEAR)
 COVERED_YEARS: frozenset[int] = frozenset(_HOLIDAYS_BY_YEAR)
 
 

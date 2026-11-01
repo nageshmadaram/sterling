@@ -33,6 +33,20 @@ describe('Mobile TV theme interactions',()=>{
     expect(document.querySelectorAll('video')).toHaveLength(1);expect(document.querySelector('video')).toBe(video);
     expect(document.querySelector('#tv-mobile-home')?.textContent).toContain('Jump back in');
   });
+  it('opens saved Spotify channel on first activation but respects a manual collapse',()=>{
+    click('[data-tm-action="spotify"]');
+    window.dispatchEvent(new Event('sterling-media-activated'));
+    expect(document.body.classList.contains('tm-now-open')).toBe(true);
+    click('#tv-now-playing [data-tm-action="collapse"]');
+    expect(document.body.classList.contains('tm-now-open')).toBe(false);
+    window.dispatchEvent(new Event('sterling-media-activated'));
+    expect(document.body.classList.contains('tm-now-open')).toBe(false);
+  });
+  it('starts YouTube in watch mode without changing the selected theme',()=>{
+    window.dispatchEvent(new Event('sterling-media-activated'));
+    expect(document.body.classList.contains('tm-watch-view')).toBe(true);
+    expect(env.currentTheme).toBe('youtube');
+  });
   it('plays the exact selected channel and expands the existing player',()=>{
     click('[data-tm-action="spotify"]');click(`[data-tm-channel="${other.url}"]`);
     expect(originalPlay).toHaveBeenCalledWith(other,0);expect(document.body.classList.contains('tm-now-open')).toBe(true);

@@ -322,6 +322,13 @@ export function TradingModeControls() {
           ALGO is on, but Kite is not connected. Log in to Kite so trades can be placed.
         </div>
       )}
+      {/* The one limit that binds first (strategy, shared risk, account halt or live
+          day-one envelope), so the screens' separate settings don't read as rivals. */}
+      {readiness?.checks?.effective_limits?.detail && (
+        <div data-testid="effective-limits" style={{ marginTop: 8, ...S.hint }}>
+          {readiness.checks.effective_limits.detail}
+        </div>
+      )}
 
       {/* ── Per strategy: stay off, practise with virtual money, or trade real money ── */}
       <div style={{ marginTop: 16 }}>

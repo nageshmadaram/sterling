@@ -52,6 +52,18 @@ Start in the chat, add the bot token and chat ID in Settings → Notifications,
 then press Test. Telegram trade alerts are still sent by the existing Telegram
 worker; the router only watches them, so you never get the same message twice.
 
+**Replacing a bot token** (for example after `/revoke` in BotFather), signed in
+as `admin`:
+
+- **System bot** (system alerts and the `/menu` control bot):
+  `/administration` → Telegram integrations → **System bot** → new token and/or
+  chat ID → **Test and save**. Sterling sends a confirmation message with the
+  new details and saves only if Telegram accepts it; it takes effect at once.
+  If `TELEGRAM_BOT_TOKEN`/`TELEGRAM_TOKEN` is set in `backend/.env`, that wins
+  and the page says so: remove it there and restart to manage it in the UI.
+- **A user's destination:** same page, select the user, **Replace token or
+  chat** → **Save changes**, then **Send test**.
+
 ## Web push on your phone
 
 - **Android (Chrome):** open your Sterling HTTPS address, go to Settings → Push

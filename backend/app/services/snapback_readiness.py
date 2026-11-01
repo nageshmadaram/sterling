@@ -17,6 +17,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
+from app.core.logging import log_throttled
+
 log = logging.getLogger(__name__)
 
 OBSERVE = "OBSERVE"
@@ -72,7 +74,8 @@ def _reconciliation_clean(uid: str = "default") -> bool:
         # evidence and a connected broker could read LIVE_ELIGIBLE before any
         # reconciliation had run.
         if snapshot is None:
-            log.info("Readiness: no reconciliation snapshot for %s yet", account_id)
+            log_throttled(log, logging.INFO, ("readiness-no-snapshot", account_id),
+                          "Readiness: no reconciliation snapshot for %s yet", account_id)
             return False
 
         # Reconciling a different account proves nothing about this one.
@@ -85,7 +88,8 @@ def _reconciliation_clean(uid: str = "default") -> bool:
 
         # A stale snapshot describes a book that may have moved since.
         if not snapshot_is_fresh(snapshot):
-            log.info("Readiness: reconciliation snapshot is stale")
+            log_throttled(log, logging.INFO, ("readiness-stale", account_id),
+                          "Readiness: reconciliation snapshot for %s is stale", account_id)
             return False
 
         return snapshot.clean is True
@@ -353,7 +357,31 @@ REASON_TEXT: Dict[str, str] = {
 }
 
 
+def _kill_switch_text() -> str:
+    """Name the switch that is actually engaged.
+
+    ``kill_switch`` arrives both from the env master switch and from a durable
+    control-plane HALT. Blaming the env var while it reads true sends the
+    operator to the wrong place, so say which one it is, who set it and when.
+    """
+    from app.core import lane_registry
+    from app.services import live_safety
+
+    if not lane_registry.LIVE_EXECUTION_ENABLED:
+        return REASON_TEXT["kill_switch"]
+    halt = live_safety.effective_kill_switch_state()
+    detail = (halt.get("halts") or [None])[0] or halt.get("reason")
+    if halt.get("enabled") and detail:
+        return f"New entries are halted by the kill switch: {detail}."
+    return "New entries are halted by the kill switch (see Operations for who engaged it)."
+
+
 def reason_text(code: str) -> str:
+    if str(code) == "kill_switch":
+        try:
+            return _kill_switch_text()
+        except Exception:  # noqa: BLE001 - fall back to the static text
+            pass
     text = REASON_TEXT.get(str(code))
     if text:
         return text

@@ -24,3 +24,17 @@ it('denies ordinary users before fetching the directory',async()=>{api.get.mockR
 
 it('opens creation with access controls directly from the directory',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Add user'}));expect(await screen.findByRole('form',{name:'Create Sterling user'})).toBeVisible();expect(screen.getByLabelText('Allow tv access')).toBeVisible();expect(screen.getByLabelText('Telegram settings')).toBeVisible();});
 it('filters users by name and exposes an empty search state',async()=>{show();fireEvent.change(await screen.findByRole('searchbox',{name:'Find a user'}),{target:{value:'no-such-member'}});expect(screen.queryByLabelText('Select Member')).toBeNull();expect(screen.getByText('No users match your search.')).toBeVisible();});
+it('offers the system Telegram bot on the administrator\'s Telegram tab only',async()=>{
+ const admin={...member,id:'default',username:'admin',role:'admin'};
+ const base=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>{
+  if(url==='/api/v1/admin/directory')return {users:[admin],brokers:[]};
+  if(url==='/api/v1/kite/telegram/system')return {configured:true,token_hint:'oldXYZ',chat_id:'4242',source:'database',env_overrides:{bot_token:false,chat_id:false},verified:true};
+  if(url.endsWith('/telegram'))return {targets:[]};
+  return base(url);
+ });
+ show();await screen.findByRole('heading',{name:'admin'});
+ fireEvent.click(screen.getByRole('button',{name:/^Telegram/}));
+ expect(await screen.findByRole('heading',{name:'System bot'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'Test and save'})).toBeVisible();
+});

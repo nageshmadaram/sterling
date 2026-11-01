@@ -37,7 +37,7 @@
   const sheet=document.createElement('div');sheet.id='tv-mobile-sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','TV features');sheet.setAttribute('aria-modal','true');
   document.body.append(nav,mini,now,sheet);
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
-  let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null,startupPlayerOpened=false;
+  let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null;
   const activeTheme=()=>['spotify','youtube','netflix'].includes(currentTheme);
   const isMobile=()=>mobile.matches && activeTheme();
   const artworkCache=new Map();
@@ -104,14 +104,6 @@
     scheduled=false;
     if(typeof tvHostActive!=='undefined'&&!tvHostActive)return;
     const enabled=isMobile();
-    // Open the selected startup channel on entry, once after host hydration.
-    // Spotify has a full-screen Now Playing sheet; YouTube/Netflix use Watch.
-    // Never re-expand on a later repaint after the user explicitly minimizes.
-    if(!startupPlayerOpened&&hydrated&&enabled&&activeChannel){
-      startupPlayerOpened=true;
-      if(currentTheme==='spotify'){setExpanded(true);return;}
-      view='watch';
-    }
     document.body.dataset.mediaView=view;
     document.body.classList.toggle('tm-host-header',hosted);
     applyBackdrop();
@@ -520,9 +512,9 @@
     const data=event.data;
     if(data?.type==='sterling.tv.hydrate'){
       hosted=data.hostHeader===true;hydrated=true;document.documentElement.classList.toggle('tv-hosted',hosted);
-      // Hydration must also activate the startup channel: the parent's
-      // one-shot activate event can precede iframe readiness and be lost.
-      // Respect a deliberately inactive frame; never start its playback.
+      // Recover from a host activation message delivered before iframe readiness.
+      // Only an active host may start the default channel; repeated hydration
+      // must never reset an already playing stream or reopen a closed player.
       restoreUi();
       const shouldActivate=data.active!==false;
       if(shouldActivate!==tvHostActive)activateTv(shouldActivate);
@@ -621,7 +613,18 @@
   const video=document.getElementById('video-player');video.addEventListener('playing',()=>{if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});['play','pause','playing','ended','emptied','error','loadedmetadata'].forEach(event=>video.addEventListener(event,schedule));
   mobile.addEventListener('change',()=>{if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
   window.addEventListener('resize',schedule);
-  window.addEventListener('sterling-media-activated',()=>{renderHome();schedule();});
+  // Open the actual player on first entry, after the startup channel is ready.
+  // Do not reopen it after an explicit collapse or a later activity event.
+  let startupPlayerOpened=false;
+  function expandStartupPlayer(){
+    if(startupPlayerOpened||!isMobile()||!activeChannel||!tvHostActive)return;
+    startupPlayerOpened=true;
+    if(currentTheme==='spotify')setExpanded(true);
+    else {view='watch';renderHome();sync();}
+  }
+  window.addEventListener('sterling-media-activated',()=>{
+    renderHome();expandStartupPlayer();schedule();
+  });
   window.addEventListener('sterling-tv-playback-intent',schedule);
   home.addEventListener('error',event=>{const img=event.target;if(img.tagName!=='IMG')return;const ch=allChannels.find(c=>c.url===img.closest('[data-tm-channel]')?.dataset.tmChannel);if(ch){rejectedArtwork.add(img.src);img.src=artwork({...ch,logo:''});}},true);
   mini.querySelector('img').addEventListener('error',event=>{if(activeChannel){rejectedArtwork.add(event.target.src);event.target.src=artwork({...activeChannel,logo:''});}});
