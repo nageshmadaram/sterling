@@ -22,7 +22,7 @@
   const dialog=el('dialog','mx-dialog');dialog.setAttribute('aria-label',`${a.kind==='tv'?'TV':'Radio'} extras`);
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras">✕</button></header>
   <section><button type="button" data-mx-health class="mx-secondary">${a.kind==='tv'?'Delisted channels':'Delisted stations'}</button></section>
-  <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div><label class="mx-preference-toggle"><span><strong>Show Delist beside Queue</strong><small>Off (default): in About this ${noun}. On: also show beside Queue.</small></span><input type="checkbox" data-mx-delist-queue role="switch" aria-label="Show Delist beside Queue"></label></section>
+  <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div></section>
   <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random available ${noun} from the entire catalog</small></span></button></section>
   <section data-mx-part="sleep" hidden><h3>Sleep timer</h3><p class="mx-note">${a.kind==='tv'?'Video':'Sound'} fades out over the last 30 seconds, then stops.</p><div class="mx-chips" data-mx-sleep></div><p class="mx-status" data-mx-sleep-status role="status"></p></section>
   <section data-mx-part="alarm" hidden><h3>Wake-up alarm</h3><p class="mx-note">Plays a ${noun} at a set time and fades in. This page must stay open.</p>
@@ -30,22 +30,33 @@
    <p class="mx-status" data-mx-alarm-status role="status"></p><button type="button" data-mx="alarm-use" class="mx-secondary">Use the ${noun} playing now</button></section>
   <section data-mx-part="stats" hidden><h3>Your ${a.kind==='tv'?'watching':'listening'}</h3><div class="mx-stats" data-mx-stats></div><ol class="mx-top" data-mx-top></ol></section>
   <section><h3>Backup</h3><p class="mx-note">Save your liked ${noun}s, sources and settings to a file, or restore them.</p><div class="mx-row"><button type="button" data-mx="export" class="mx-secondary">Export backup</button><button type="button" data-mx="import" class="mx-secondary">Restore from file</button><input type="file" accept="application/json,.json" data-mx-file hidden></div><p class="mx-status" data-mx-backup-status role="status"></p></section>
-  <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>`;
+  <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>
+  <section class="media-delist-setting" data-mx-part="delist"><label for="mx-delist-placement-${a.kind}"><strong>Delist icon location</strong><small>Choose where the current ${noun}'s Delist / Restore control appears.</small></label><select id="mx-delist-placement-${a.kind}" data-mx-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this ${noun}</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
+  const validDelistPlacements=new Set(['off','about','queue','both']);
+  const getDelistPlacement=()=>validDelistPlacements.has(saved.delistPlacement)
+    ?saved.delistPlacement:(saved.showDelistBesideQueue===true?'both':'about');
   const publishDelistSetting=()=>{
-    const enabled=saved.showDelistBesideQueue===true;
-    window.SterlingStreamHealth?.setQueueDelistVisibility?.(a.kind,enabled);
-    window.dispatchEvent(new CustomEvent('sterling.media.delist-placement',{detail:{kind:a.kind,enabled}}));
+    const placement=getDelistPlacement();
+    window.SterlingStreamHealth?.setDelistPlacement?.(a.kind,placement);
+    window.dispatchEvent(new CustomEvent('sterling.media.delist-placement',{
+      detail:{kind:a.kind,placement,enabled:placement==='queue'||placement==='both'}
+    }));
+    const selector=$('[data-mx-delist-placement]');if(selector)selector.value=placement;
   };
-  // One owner-scoped preference, shared by the primary Settings menu and the
-  // detailed Extras panel. Both update the same allowlisted persisted key.
-  const setShowDelistBesideQueue=enabled=>{
-    saved.showDelistBesideQueue=enabled===true;
-    $('[data-mx-delist-queue]').checked=saved.showDelistBesideQueue;
+  // One owner-scoped placement, with migration from the legacy Queue switch.
+  const setDelistPlacement=value=>{
+    if(!validDelistPlacements.has(value))return;
+    saved.delistPlacement=value;
+    saved.showDelistBesideQueue=value==='queue'||value==='both';
     publishDelistSetting();persist();
   };
-  $('[data-mx-delist-queue]').addEventListener('change',e=>setShowDelistBesideQueue(e.target.checked));
+  // Compatibility with older hosts that still dispatch the boolean Queue action.
+  const setShowDelistBesideQueue=enabled=>setDelistPlacement(
+    enabled?(getDelistPlacement()==='off'||getDelistPlacement()==='queue'?'queue':'both')
+      :(getDelistPlacement()==='queue'?'off':'about'));
+  $('[data-mx-delist-placement]').addEventListener('change',e=>setDelistPlacement(e.target.value));
   // Host preferences are delivered asynchronously to this isolated iframe.
   // Read them after hydration, preserving the user's setting.
   window.addEventListener('message',event=>{
@@ -54,7 +65,7 @@
       try{
         const restored=JSON.parse(a.storage?.get(a.storageKey)||'{}');
         if(restored&&typeof restored==='object'&&!Array.isArray(restored)){
-          saved={...restored,...(saved.showDelistBesideQueue!==undefined?{showDelistBesideQueue:saved.showDelistBesideQueue}:{})};
+          saved={...restored,...(saved.delistPlacement!==undefined?{delistPlacement:saved.delistPlacement}:{})};
           saved.stats=saved.stats&&typeof saved.stats==='object'?saved.stats:{};
           saved.alarm=saved.alarm&&typeof saved.alarm==='object'?saved.alarm:{on:false,time:'07:00',id:'',title:''};
         }
@@ -195,7 +206,8 @@
   dialog.addEventListener('click',e=>{const action=e.target.closest('[data-mx]')?.dataset.mx;
    if(action==='close')close();else if(action==='surprise'){surprise();close();}else if(action==='export')exportBackup();else if(action==='import')$('[data-mx-file]').click();
    else if(action==='alarm-use'){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;saved.alarm.on=true;persist();render();}}});
-  const api=Object.freeze({open,close,surprise,setSleep,getShowDelistBesideQueue:()=>saved.showDelistBesideQueue===true,setShowDelistBesideQueue});
+  const api=Object.freeze({open,close,surprise,setSleep,getDelistPlacement,setDelistPlacement,
+    getShowDelistBesideQueue:()=>['queue','both'].includes(getDelistPlacement()),setShowDelistBesideQueue});
   if(['tv','radio'].includes(a.kind))mounts.set(a.kind,api);
   return api;
  }
