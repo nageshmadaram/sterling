@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import terminal from '../../../pages/SimpleTerminal.tsx?raw';
 import europeCss from '../../../styles/europe.css?raw';
+import systemCss from '../../../styles/copilotSystem.css?raw';
 import globalsCss from '../../../styles/globals.css?raw';
 import polishCss from '../../../styles/copilotPolish.css?raw';
 import profileSource from '../ProfileMenu.tsx?raw';
@@ -66,4 +67,17 @@ it('uses a single neutral dock separator rather than wide orange resize bands', 
   expect(workspaceSource).toContain('.kw-resizer::after');
   expect(workspaceSource).toContain("borderRight: (slot === 'left'");
   expect(workspaceSource).toContain("borderTop: slot === 'bottom'");
+});
+
+it('theme overrides cannot restore thick outlines or panel shadows on workspace docks', () => {
+  expect(polishCss).toContain('.workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
+  expect(systemCss).toContain('.workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
+  expect(europeCss).toContain('[data-appearance="europe"] .workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
+  for (const themeCss of [polishCss, systemCss, europeCss]) {
+    const dockRule = themeCss.match(/\\.sterling-workspace-shell \\.kw-pane \\{([^}]+)\\}/)?.[1];
+    expect(dockRule).toBeTruthy();
+    expect(dockRule).toContain('border: 0 !important;');
+    expect(dockRule).toContain('box-shadow: none !important;');
+    expect(dockRule).toContain('border-radius: 0 !important;');
+  }
 });
