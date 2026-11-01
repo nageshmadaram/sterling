@@ -880,7 +880,8 @@ def controls_kb() -> dict:
         [_btn("🟢 Turn ALGO off" if auto else "⚪ Turn ALGO on", "kauto")],
         [_btn("🔕 Mute signal alerts" if alerted else "🔔 Unmute signal alerts", "kalert")],
         [_btn("🎯 Strategies", "kstrat"),     _btn("⚡ Quick order", "kquick_order")],
-        [_btn("🔑 Broker login", "klogin"),   _btn("👤 Sterling login", "koperator")],
+        [_btn("🔑 Log in to Kite", "kal"),    _btn("🌐 Browser login", "klogin")],
+        [_btn("👤 Sterling login", "koperator")],
         [_btn("🩺 Health", "khealth"),        _btn("❓ Help", "khelp")],
         [_btn("🚨 Emergency halt", "kpanic")],
     )
@@ -2365,7 +2366,7 @@ def build_welcome_text(uid: str = UID) -> str:
     if conn == "CONNECTED":
         kite = "🟢 Kite connected"
     elif conn == "OFFLINE":
-        kite = "🔴 Kite offline  ·  <i>Controls → Broker login</i>"
+        kite = "🔴 Kite offline  ·  <i>/login, or Controls → Log in to Kite</i>"
     elif conn == "NO ACCOUNT":
         kite = "⚪ Kite not set up  ·  <i>add it in Sterling → Connect</i>"
     elif "SESSION" in conn:
@@ -2434,8 +2435,8 @@ def broker_login_card() -> tuple[str, dict]:
 
 def _login_status_kb() -> dict:
     return {"inline_keyboard": [
-        [_btn("✅ Check login status", "kloginstatus")],
-        [_btn("🔑 Broker Login", "klogin"), _btn("← Home", "kmenu")],
+        [_btn("🔑 Log in to Kite", "kal"), _btn("✅ Check login status", "kloginstatus")],
+        [_btn("🌐 Browser login", "klogin"), _btn("← Home", "kmenu")],
     ]}
 
 
@@ -2853,6 +2854,10 @@ async def handle_kite_command(chat_id: str) -> None:
 
 
 async def handle_text_command(chat_id: str, text: str, message_id: int | None = None) -> None:
+    from app.services.notifications import telegram_kite_login
+    # A 6-digit reply while a Kite login waits is the authenticator code.
+    if await telegram_kite_login.take_code(chat_id, text, message_id):
+        return
     # Phone browsers cannot reach a callback registered as localhost. The full
     # signed redirect can instead be handed to this already-authorized chat.
     if text.lower().startswith(("http://", "https://")) and (
@@ -2944,7 +2949,9 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
         parts = text.split(maxsplit=1)
         if len(parts) > 1:
             await _recover_broker_login(chat_id, parts[1].strip())
-        else:
+        elif telegram_kite_login.loginable_accounts():
+            await telegram_kite_login.start(chat_id, None)
+        else:   # nothing saved to log in with here: the browser login card
             text_out, keyboard = await checked_broker_login_card()
             await _show(text_out, chat_id, keyboard)
     elif command == "/health":
@@ -3040,6 +3047,14 @@ async def handle_kite_callback(chat_id: str, message_id: int, cb_id: str, data: 
 
     elif kind in {"kclear", "kclear_chat"}:
         await handle_clear_chat(chat_id, message_id)
+
+    elif kind == "kal":
+        from app.services.notifications import telegram_kite_login
+        await telegram_kite_login.start(chat_id, message_id, arg)
+
+    elif kind == "kalx":
+        from app.services.notifications import telegram_kite_login
+        await telegram_kite_login.cancel(chat_id, message_id, arg)
 
     elif kind in {"klogin", "klogincopy"}:
         text_out, keyboard = await checked_broker_login_card()

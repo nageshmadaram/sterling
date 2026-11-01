@@ -46,7 +46,7 @@ def test_offline_broker_points_to_controls(monkeypatch):
     monkeypatch.setattr(tk, "_active_rows", lambda uid=tk.UID: [])
     monkeypatch.setattr(tk, "_ready_rows", lambda uid=tk.UID: [])
     card = tk.build_welcome_text()
-    assert "🔴 Kite offline" in card and "Broker login" in card
+    assert "🔴 Kite offline" in card and "Log in to Kite" in card
     assert "No active SuperTrend signals" in card
 
 
