@@ -74,7 +74,7 @@ it('theme overrides cannot restore thick outlines or panel shadows on workspace 
   expect(systemCss).toContain('.workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
   expect(europeCss).toContain('[data-appearance="europe"] .workspace-shell.is-kite .sterling-workspace-shell .kw-pane {');
   for (const themeCss of [polishCss, systemCss, europeCss]) {
-    const dockRule = themeCss.match(/\\.sterling-workspace-shell \\.kw-pane \\{([^}]+)\\}/)?.[1];
+    const dockRule = themeCss.split('.sterling-workspace-shell .kw-pane {')[1]?.split('}')[0];
     expect(dockRule).toBeTruthy();
     expect(dockRule).toContain('border: 0 !important;');
     expect(dockRule).toContain('box-shadow: none !important;');
