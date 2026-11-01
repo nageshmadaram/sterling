@@ -696,7 +696,7 @@ export function PcrPane() {
                                 );
                               }
                               return (
-                                <td key={u.id} className="kp-tape-td">
+                                <td key={u.id} className={`kp-tape-td kp-flow-${ideaKind(flow.action)}`}>
                                   {s.live && <small className="kp-observation">{slotObservationLabel(s)}</small>}
                                   <div className="kp-tape-cell">
                                     <div className="kp-tape-cell-head" title={flow.why}>

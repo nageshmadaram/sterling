@@ -72,11 +72,15 @@ it('spreads the PCR table across the dock and separates fixed ratio/action lanes
   expect(PCR_CSS).toContain('font-variant-numeric:tabular-nums;min-width:4.8ch;width:4.8ch;text-align:right');
   expect(PCR_CSS).toContain('.kp-heat-flow-tag{display:block;padding:0;width:auto;min-width:4.6ch');
   expect(PCR_CSS).toContain('.kp-heat-flow-tag--empty{visibility:hidden}');
-  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat{border:0;background:transparent');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat{border:0}');
+  expect(PCR_CSS).not.toContain('.kp-sheet-heat .kp-heat{border:0;background:transparent');
+  expect(PCR_CSS).toContain('.kp-band-extreme-positive{background:#1b5e4a;color:#f4f4f5}');
+  expect(PCR_CSS).toContain('.kp-band-extreme-negative{background:#a33a3a;color:#f4f4f5}');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-val{font-size:12px;font-weight:550;letter-spacing:0;font-variant-numeric:tabular-nums;min-width:4.8ch;width:4.8ch;text-align:right;color:inherit}');
   expect(PCR_CSS).not.toContain('.kp-heat.kp-band-extreme-positive{--kp-band-accent:');
   expect(PCR_CSS).not.toContain('.kp-heat-row:nth-child(even) td');
-  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.ce{color:var(--k-green);background:transparent}');
-  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.wait{color:var(--k-dim);background:transparent}');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.ce{color:inherit;background:transparent}');
+  expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.wait{color:inherit;background:transparent}');
   expect(PCR_CSS).toContain('max-height:min(65vh,560px)');
 });
 
@@ -155,6 +159,7 @@ it('renders compact five-row Flow Tape viewport, keeps older rows scrollable and
   expect(rows[rows.length - 1]).toHaveTextContent('09:15');
   expect(screen.getByText(/Showing 5 of 7 rows/)).toBeInTheDocument();
   expect(viewport.querySelectorAll('.kp-tape-reason summary').length).toBeGreaterThan(0);
+  expect(viewport.querySelectorAll('td.kp-flow-ce, td.kp-flow-pe').length).toBeGreaterThan(0);
   expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).toHaveTextContent(/nifty/i);
   expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).not.toHaveTextContent('Buy CE');
   fireEvent.click(screen.getByRole('button', { name: 'Newest first ↓' }));
@@ -168,6 +173,10 @@ it('uses the same minimal, aligned design in Flow Tape with a five-row scroll li
   expect(PCR_CSS).toContain('grid-template-columns:4.6ch minmax(0,1fr) auto');
   expect(PCR_CSS).toContain('.kp-tape-reason summary{list-style:none;cursor:pointer');
   expect(PCR_CSS).not.toContain('.kp-tape-row:nth-child(even) td{background:color-mix(');
+  expect(PCR_CSS).toContain('.kp-tape-row td{height:42px;padding:7px 10px;border-bottom:1px solid color-mix(in srgb,var(--k-border) 45%,transparent);vertical-align:middle;font-size:11.5px;line-height:1.3;text-align:left;background:var(--kp-flow-bg,var(--k-surface))}');
+  expect(PCR_CSS).toContain('.kp-flow-ce{--kp-flow-bg:color-mix(in srgb,var(--k-green) 12%,var(--k-surface))}');
+  expect(PCR_CSS).toContain('.kp-flow-pe{--kp-flow-bg:color-mix(in srgb,var(--k-red) 12%,var(--k-surface))}');
+  expect(PCR_CSS).toContain('.kp-tape-row:nth-child(even) td{background:var(--kp-flow-bg,var(--k-surface))}');
   expect(PCR_CSS).toContain('.kp-sheet-tape.one{width:100%;max-width:100%}');
   expect(PCR_CSS).toContain('.kp-sheet-tape.one table{width:100%}');
 });
@@ -235,6 +244,8 @@ it.each([
     expect(within(table).getAllByRole('columnheader')).toHaveLength(indices.length + 1);
     expect(table.querySelector('tbody tr td')?.textContent).toMatch(/1\.\d\d/);
     expect(viewport.querySelectorAll('.kp-combined-action').length).toBeGreaterThan(0);
+    expect(viewport.querySelectorAll('.kp-combined-value.kp-band-extreme-positive, .kp-combined-value.kp-band-highly-positive').length).toBeGreaterThan(0);
+    expect(viewport.querySelectorAll('td.kp-flow-ce, td.kp-flow-pe').length).toBeGreaterThan(0);
     expect(viewport.querySelectorAll('.kp-combined-reason summary').length).toBeGreaterThan(0);
     expect(screen.queryByRole('region', { name: 'PCR time grid' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Flow Tape entries' })).toBeNull();
