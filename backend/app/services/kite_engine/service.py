@@ -1041,6 +1041,10 @@ def _make_place_cb(client, uid: str):
         # precede it. Fed equity (``account_equity_inr``), never the F&O margin
         # figure. An unreadable equity read refuses a live entry.
         dd_mult = 1.0
+        if _live_like(client) and not cfg.wire_risk_infra:
+            state.log(uid, "order_blocked",
+                      f"{row.underlying}: live portfolio risk guards disabled — auto-entry refused")
+            return
         if cfg.wire_risk_infra:
             try:
                 equity, eq_src = await account_equity_inr(
