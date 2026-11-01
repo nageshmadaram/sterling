@@ -1348,7 +1348,7 @@ class KiteClient(TradingExchangeAdapter):
                     # Fail fast, fall back to the local OHLCV store instead.
                     log.warning(
                         "Kite candle fetch unavailable for %s (%s) — trying local OHLCV store",
-                        instrument.underlying, describe_fetch_error(exc, self._timeout),
+                        instrument.underlying, describe_fetch_error(exc, getattr(self, "_timeout", None)),
                     )
                     break
                 is_429 = "429" in str(exc)
@@ -1358,12 +1358,12 @@ class KiteClient(TradingExchangeAdapter):
                     sleep_time = min(8.0, 0.75 * (2 ** attempt)) if is_429 else 0.5
                     log.warning("Kite candle fetch failed for %s (attempt %d): %s. Retrying in %ss...",
                                 instrument.underlying, attempt + 1,
-                                describe_fetch_error(exc, self._timeout), sleep_time)
+                                describe_fetch_error(exc, getattr(self, "_timeout", None)), sleep_time)
                     await asyncio.sleep(sleep_time)
                 else:
                     log.exception("Kite candle fetch failed for %s after %d attempts: %s",
                               instrument.underlying, max_retries,
-                              describe_fetch_error(exc, self._timeout))
+                              describe_fetch_error(exc, getattr(self, "_timeout", None)))
                     break  # fall through to OHLCV store fallback
 
         candles: List[Candle] = []
