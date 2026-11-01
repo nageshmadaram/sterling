@@ -130,3 +130,39 @@ def test_the_command_list_is_short():
     assert len(bot.COMMANDS) <= 15
     assert {"menu", "signals", "positions", "pnl", "orders", "markets", "controls", "panic", "help"} <= {
         c["command"] for c in bot.COMMANDS}
+
+
+def test_a_rejected_token_backs_off_and_alerts_the_operator_once(monkeypatch):
+    emitted = []
+    from app.services.notifications import notification_router as nr
+    monkeypatch.setattr(nr.notification_router, "emit", lambda uid, **kw: emitted.append((uid, kw)))
+    bot._invalid_token_alerted.clear()
+    assert bot._backoff_delay({"status": 401}) == 60.0
+    assert bot._backoff_delay({"status": 500}) == 5.0
+    bot._alert_invalid_token("123:revoked")
+    bot._alert_invalid_token("123:revoked")
+    assert len(emitted) == 1
+    uid, kw = emitted[0]
+    assert kw["severity"] == "CRITICAL" and "System bot" in kw["next_action"] and "123:revoked" not in str(kw)
+    bot._alert_invalid_token("123:replaced-but-also-bad")
+    assert len(emitted) == 2
+    bot._invalid_token_alerted.clear()
+
+
+@pytest.mark.asyncio
+async def test_poll_loop_raises_the_alert_on_401(monkeypatch):
+    import asyncio
+    monkeypatch.setattr(bot._tg, "TELEGRAM_TOKEN", "123:revoked")
+    monkeypatch.setattr(bot._tg, "TELEGRAM_CHAT_ID", "4242")
+    alerted = []
+    monkeypatch.setattr(bot, "_alert_invalid_token", lambda token: alerted.append(token))
+    async def reply(method, payload, **kwargs):
+        return {"ok": False, "status": 401, "description": "Unauthorized"}
+    monkeypatch.setattr(bot, "_api", reply)
+    async def stop(delay):
+        assert delay == 60.0
+        raise asyncio.CancelledError()
+    monkeypatch.setattr(bot.asyncio, "sleep", stop)
+    with pytest.raises(asyncio.CancelledError):
+        await bot.poll_loop()
+    assert alerted == ["123:revoked"]
