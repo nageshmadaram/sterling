@@ -18,6 +18,7 @@ import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
 import { MobileExperienceMenu } from '../components/kite/MobileExperienceMenu';
+import { AccountMenu } from '../components/AccountMenu';
 import { ThemeToggle } from '../components/kite/ThemeToggle';
 import { useMobileExperience } from '../store/useMobileExperience';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
@@ -288,6 +289,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
         }
         .kite-header-actions > * { flex-shrink: 0; }
         .kite-desktop-theme-picker { display: inline-flex; align-items: center; flex-shrink: 0; }
+        @media (max-width: 900px) { .kite-desktop-account-menu { display: none !important; } }
         @media (max-width: 900px) { .kite-desktop-theme-picker { display: none !important; } }
         .kite-topnav {
           display: flex; align-items: center; gap: 6px; height: 100%;
@@ -378,6 +380,10 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
 
             {/* Desktop KITE appearance selector. Mobile uses the Account menu. */}
             <div className="kite-desktop-theme-picker"><ThemeToggle size={32} /></div>
+            {/* Profile avatar opens the same account overlay as mobile and other workspaces. */}
+            <div className="kite-desktop-account-menu" style={{display:'inline-flex',alignItems:'center',flexShrink:0}}>
+              <AccountMenu showEurope />
+            </div>
             {/* More options (three dots) */}
             <button onClick={() => setShowSettings(true)} title="More options" style={{
               background: 'none', border: '1px solid var(--t-border)', cursor: 'pointer',

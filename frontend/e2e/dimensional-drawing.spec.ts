@@ -8,8 +8,9 @@ async function openDrawings(page:Page,theme:GuidelineTheme='light',enhanced=fals
   page.on('dialog',dialog=>dialog.accept());
   await page.goto('/kite');
   await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
-  const account=page.getByRole('button',{name:'Sterling account profile',exact:true});
-  const trigger=(page.viewportSize()?.width||1440)<900?page.getByRole('button',{name:'Menu',exact:true}):account;
+  const trigger=(page.viewportSize()?.width||1440)<900
+    ?page.locator('.sterling-mobile-controls .account-menu-trigger')
+    :page.locator('.kite-desktop-account-menu .account-menu-trigger');
   await expect(trigger).toBeVisible({timeout:15000});
   await trigger.click();
   const launch=page.getByRole('button',{name:'Open dimensional drawings',exact:true});
@@ -65,7 +66,7 @@ test('selector validation, manual frame seeking and reduced-motion behavior',asy
   await dialog.getByRole('combobox',{name:'Component',exact:true}).selectOption('selector');
   await dialog.getByLabel('CSS selector',{exact:true}).fill('button[');
   await dialog.getByRole('button',{name:'Measure selector'}).click();await expect(dialog.getByRole('alert')).toBeVisible();
-  await dialog.getByLabel('CSS selector',{exact:true}).fill('.appearance-heading');
+  await dialog.getByLabel('CSS selector',{exact:true}).fill('.account-menu-trigger');
   await dialog.getByRole('button',{name:'Measure selector'}).click();
   await expect(dialog.getByRole('img',{name:'Selected component dimensional drawing'})).toBeVisible();
   await dialog.getByLabel('Animation time',{exact:true}).fill('4.5');

@@ -11,7 +11,8 @@ Enhanced interface setting.
 ## Drawing workflow
 
 Click the user profile picture and select **Open dimensional drawings** in the
-profile/account overlay (in KITE desktop, it is also inside **Profile & security**).
+profile/account overlay (in KITE desktop the account avatar appears beside the appearance selector;
+**Profile & security** offers a second launcher).
 Then choose a workspace card, the shared settings control, a theme preview card,
 or a rendered component by CSS selector. Reference specimens are measured in an
 inert area. If the appearance page is open, the theme-card mode inspects its live
