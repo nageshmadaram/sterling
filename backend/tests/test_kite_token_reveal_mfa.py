@@ -236,3 +236,17 @@ async def test_reveal_never_renews_or_clears_the_broker_session(monkeypatch,stor
     assert result['access_token']=='secret-only-in-reveal'
     renew.assert_not_awaited()
     clear.assert_not_called()
+
+
+def test_corrupt_mfa_encryption_is_unavailable_not_a_security_bypass(monkeypatch,store):
+    pair=mfa.enroll('owner')
+    mfa.verify('owner',code(pair['secret'],store[0]),confirm=True)
+    store[0]+=30
+    def broken_decrypt(ciphertext):
+        raise RuntimeError('internal key and storage details must remain private')
+    monkeypatch.setattr(mfa,'decrypt',broken_decrypt)
+    with pytest.raises(HTTPException) as failure:
+        mfa.verify('owner','123456')
+    assert failure.value.status_code == 503
+    assert 'internal key' not in str(failure.value.detail)
+    assert mfa.status('owner') is True  # secret was not overwritten or reset
