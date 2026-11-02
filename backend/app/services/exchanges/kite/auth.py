@@ -380,10 +380,14 @@ async def _remind_daily_login(acct) -> None:
     expires_at = acct.token_expires_at
     if acct.access_token_enc and expires_at is not None and not kite_session.is_expired(expires_at):
         return
-    day = ist.date().isoformat()
-    if _login_reminded.get(acct.id) == day:
+    # Two nudges before the open: the first check from 08:30, and a last call
+    # from 09:00 if still not logged in. Never more than one per slot per day.
+    slot = f"{ist.date().isoformat()}:{'last' if ist.hour * 60 + ist.minute >= 9 * 60 else 'first'}"
+    if slot in _login_reminded.get(acct.id, set()):
         return
-    _login_reminded[acct.id] = day
+    _login_reminded.setdefault(acct.id, set()).add(slot)
+    if len(_login_reminded[acct.id]) > 8:   # bounded: keep only today's slots
+        _login_reminded[acct.id] = {slot}
     try:
         import html
         from app.services.notifications import telegram, telegram_kite_login
@@ -393,7 +397,7 @@ async def _remind_daily_login(acct) -> None:
             f"🔑 <b>Kite is not logged in</b> ({html.escape(acct.label or acct.id)}). No prices and no orders until you log in. "
             + ("Tap below, then reply with your 6-digit code." if quick
                else "Sterling → Tools → Connect → Log in to Kite.")
-            + " Do it before 09:15.",
+            + (" Do it before 09:15." if ist.hour * 60 + ist.minute < 9 * 60 + 15 else " The market is open."),
             reply_markup={"inline_keyboard": [[telegram_kite_login.login_button(acct.id)]]} if quick else None)
     except Exception as exc:  # noqa: BLE001 - a reminder must never break the keeper
         log.warning("Kite login reminder could not be sent: %s", exc)

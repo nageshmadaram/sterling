@@ -840,7 +840,14 @@ def kite_menu_kb() -> dict:
     from app.services import public_access
     access = public_access.status()
     app_url = (access.get("urls") or {}).get("cloudflare") or access.get("app_url", "")
-    rows = [
+    rows = []
+    try:   # Kite offline: logging in is the first thing to do, so it leads the desk
+        offline = connection_state() == "OFFLINE"
+    except Exception:  # noqa: BLE001 — the keyboard must render without a broker
+        offline = False
+    if offline:
+        rows.append([_btn("🔑 Log in to Kite", "kal")])
+    rows += [
         [_btn("📡 Signals", "ksig"),  _btn("📊 Positions", "kpos")],
         [_btn("💰 P&L", "kpnl"),      _btn("📜 Orders", "korders")],
         [_btn("📈 Markets", "kmk"),   _btn("⚙️ Controls", "kctl")],
