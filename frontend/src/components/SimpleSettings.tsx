@@ -40,6 +40,13 @@ export function SimpleSettingsDrawer({ open, onClose }: { open: boolean; onClose
         </div>
 
         <div style={{ marginBottom: 24 }}><SwitchWorkspaceButton className="bac-btn" onSwitch={onClose} /><p>Return to the Kite, Echo and Space selection page.</p></div>
+        <div style={{ marginBottom: 24 }}>
+          <button type="button" className="bac-btn" onClick={() => {
+            onClose();
+            requestAnimationFrame(() => window.dispatchEvent(new Event('sterling-open-profile')));
+          }}>Profile &amp; security</button>
+          <p>Manage your account and open Dimensional drawings from the profile window.</p>
+        </div>
 
         {/* ── UI preferences ── */}
         <div style={{ marginBottom: 28 }}>
