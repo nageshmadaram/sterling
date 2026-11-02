@@ -6,6 +6,10 @@
         "serve"
       ],
       "type": "stdio"
+    },
+    "icons8": {
+      "url": "https://mcp.icons8.com/mcp/",
+      "type": "http"
     }
   }
 }

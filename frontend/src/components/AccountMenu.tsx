@@ -4,6 +4,7 @@ import { useSterlingProfile } from './kite/ProfileMenu';
 import { useTheme, useSetTheme } from '../store/useStore';
 import { useAppearance } from '../appearance/store';
 import { HallmarkThemeMenu } from './HallmarkThemeMenu';
+import { useIcons8Experience } from '../store/useIcons8Experience';
 import {useAppInstall} from '../store/useAppInstall';
 import { api } from '../utils/api';
 import { clearAuthTokens } from '../utils/auth';
@@ -14,6 +15,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
   const install=useAppInstall();
+  const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');
   const [drawingOpen,setDrawingOpen]=useState(false);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -61,6 +63,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       {children && <div onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>{children}</div>}
       {!install.installed&&<button type="button" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}>Install app</button>}
       {installNote&&<p role="status">{installNote}</p>}
+      <button type="button" aria-pressed={icons8.options.enabled} onClick={icons8.toggleMaster}><span aria-hidden="true">✦</span> Icons8 Experience: {icons8.options.enabled ? 'On' : 'Off'}</button>
       <button disabled={busy} onClick={()=>void logout()}>Sign out</button>{error&&<p role="alert">{error}</p>}
       </div>
     </dialog>

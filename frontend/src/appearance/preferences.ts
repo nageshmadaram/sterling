@@ -1,4 +1,5 @@
 import { useExperienceOptions, readExperienceOptions } from '../store/useExperienceOptions';
+import { useIcons8Experience, readIcons8Options } from '../store/useIcons8Experience';
 import { create } from 'zustand';
 import { api } from '../utils/api';
 import { isPreferenceKey, fitsPreference, MEDIA_PREFERENCE_KEYS } from './preferenceKeys';
@@ -198,6 +199,7 @@ export async function flushPreferences() {
 export function stopPreferenceSync(){generation++;owner='';needsRestore=false;backgroundRetryAfter=0;clearTimeout(timer);clearInterval(retry);}
 async function hydrateStores() {
  useExperienceOptions.setState({options:readExperienceOptions()});
+ useIcons8Experience.setState({options:readIcons8Options()});
  const kiteRaw=localStorage.getItem('kite-settings');useKiteSettings.setState(useKiteSettings.getInitialState());if(kiteRaw!==null)originalSet.call(localStorage,'kite-settings',kiteRaw);else originalRemove.call(localStorage,'kite-settings');await useKiteSettings.persist.rehydrate();
  const pinsRaw=localStorage.getItem('sterling.kite.tickerPins.v1');useTickerPins.setState(useTickerPins.getInitialState());if(pinsRaw!==null)originalSet.call(localStorage,'sterling.kite.tickerPins.v1',pinsRaw);else originalRemove.call(localStorage,'sterling.kite.tickerPins.v1');await useTickerPins.persist.rehydrate();
  const read=(key:string,fallback:string)=>localStorage.getItem(key)??fallback;

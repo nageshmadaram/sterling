@@ -15,6 +15,8 @@ import { AlertsPane } from './AlertsPane';
 import { InstrumentLabel } from './InstrumentLabel';
 import { ModifyOrderModal } from './ModifyOrderModal';
 import { OrderHistoryRow } from './OrderHistoryRow';
+import { Icons8Illustration } from '../icons8/Icons8Illustration';
+import { useIcons8Experience } from '../../store/useIcons8Experience';
 
 const S: Record<string, React.CSSProperties> = {
   emptyContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 100 },
@@ -58,7 +60,21 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
   const readStatus = <BrokerReadStatus label="orders" error={error} hasData={orders != null} retry={refetch} isFetching={isFetching} />;
   if ((!orders || !orders.length) && (error || orders == null)) return readStatus;
 
+  const { options: icons8 } = useIcons8Experience();
+
   if (!orders || orders.length === 0) {
+    if (icons8.enabled && icons8.illustrations) {
+      return (
+        <div style={{ marginTop: 60 }}>
+          <Icons8Illustration
+            motif="empty-orders"
+            title="You haven't placed any orders today"
+            subtitle="Add an instrument from Marketwatch, or stage multiple orders in the basket."
+            action={<button style={S.primaryBtn} onClick={onOpenBasket}>Open basket</button>}
+          />
+        </div>
+      );
+    }
     return (
       <div style={S.emptyContainer}>
         <div style={{ marginBottom: 24, color: 'var(--k-border-strong)' }}>

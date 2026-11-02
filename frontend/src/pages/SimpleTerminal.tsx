@@ -24,11 +24,14 @@ import { useMobileExperience } from '../store/useMobileExperience';
 import { useMobileBackLayer } from '../hooks/useMobileBackLayer';
 import { useMediaBackBoundary } from '../hooks/useRadioBackBoundary';
 import { useSimStatus, isOwnerDenied } from '../hooks/useSim';
+import { useIcons8Experience } from '../store/useIcons8Experience';
+import { Icons8Icon } from '../components/icons8/Icons8Icon';
 
 import { notificationDestination } from '../lib/notificationDestination';
 
 export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}) {
   const enhanced=useInterfaceGuidelines();
+  const { options: icons8 } = useIcons8Experience();
   const mobileStyle = useMobileExperience(s => s.style);
   useEffect(() => { document.body.dataset.mobileStyle = mobileStyle; return () => { delete document.body.dataset.mobileStyle; }; }, [mobileStyle]);
   useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get('view')==='live'&&notificationDestination(params.get('notification')))useViewStore.getState().setView('live');},[]);
@@ -362,9 +365,11 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                     borderBottom: kiteNav === item.id ? '2px solid var(--k-brand)' : '2px solid transparent',
                     padding: '0 9px', height: '100%',
                     transition: 'color .15s ease',
+                    display: 'inline-flex', alignItems: 'center', gap: 5,
                   }}
                 >
-                  {item.label}
+                  {icons8.enabled && icons8.icons && <Icons8Icon name={item.id as any} size={14} color={kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-dim)'} />}
+                  <span>{item.label}</span>
                 </button>
               ))}
             </div>
