@@ -1,4 +1,4 @@
-# Dimensional drawings in Themes & Appearance
+# Dimensional drawings in the profile overlay
 
 The repository [enesozturk/dimensional-drawing](https://github.com/enesozturk/dimensional-drawing)
 provides agent workflows for component architecture sheets and an animated
@@ -10,9 +10,11 @@ Enhanced interface setting.
 
 ## Drawing workflow
 
-Click the user profile picture and select **Open dimensional drawings** in the
-profile/account overlay (in KITE desktop the account avatar appears beside the appearance selector;
-**Profile & security** offers a second launcher).
+In TV, Radio and mobile KITE, click the account avatar and select **Open dimensional drawings**
+in its overlay. For desktop KITE, use the **existing More options (⋮)** control,
+select **Profile & security**, then **Open dimensional drawings** in the profile window.
+No additional avatar is inserted into the KITE desktop header, and the account
+menu does not duplicate the profile photo inside its dropdown.
 Then choose a workspace card, the shared settings control, a theme preview card,
 or a rendered component by CSS selector. Reference specimens are measured in an
 inert area. If the appearance page is open, the theme-card mode inspects its live
@@ -81,7 +83,7 @@ than claiming to encode MP4 in the browser.
 
 Unit tests verify zoom normalization, measured values and formulas, explicit
 unknowns, content exclusion, escaping and deterministic backward seeking.
-Browser tests navigate through the actual settings UI, compare exported numbers
+Browser tests navigate through the existing account/profile UI, compare exported numbers
 with live computed styles, switch subjects, validate selectors, exercise offline
 HTML motion, audit the dialog with axe, check focus recovery/reduced motion and
 confirm unchanged theme preferences. They cover desktop/mobile in Light, Dark, Europe, Magic, Magic Dark and
