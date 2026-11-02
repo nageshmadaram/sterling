@@ -713,6 +713,9 @@ test('TV Surprise reaches globally available channels outside the active News fi
 
 test('Radio Surprise escapes Akashvani and respects a globally loaded directory',async({page})=>{
   const frame=await openPlayer(page,'radio');
+  // Freeze the asynchronous catalog before computing a deterministic random index.
+  // Otherwise the candidate set can change between the expectation and the click.
+  await frame.locator('body').evaluate(()=>(window as any).eval('radioCatalog?.pause()'));
   await frame.locator('#sp-mchip-air').click();
   const expected=await frame.locator('body').evaluate(()=>(window as any).eval(`(() => {
     const current=MASTER_POOL.find(s=>s.kind==='radio'&&s.category==='akashvani'&&s.streamUrl);

@@ -9,7 +9,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
 
-import { EgressAddressRow, type EgressStatus } from '../EgressAddressRow';
+import { EgressAddressRow, readEgressStatus, EGRESS_PATH, type EgressStatus } from '../EgressAddressRow';
 
 const get = vi.fn();
 // Failures bypass the vi.fn: Vitest 5 tracks a mock's returned promise and
@@ -36,13 +36,23 @@ function status(overrides: Partial<EgressStatus> = {}): EgressStatus {
   };
 }
 
-function renderRow() {
+function renderRow(initialError?: Error) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, retryOnMount: false } },
     // The offline case deliberately rejects. Without a sink the rejection is
     // reported as unhandled and fails the run for the wrong reason.
     queryCache: new QueryCache({ onError: () => undefined }),
   });
+  // Inject a settled error state without starting an intentionally rejected
+  // fetch. This tests the unavailable UI deterministically, including in
+  // Vitest versions that report React Query rejections as unhandled.
+  if (initialError) {
+    const query = client.getQueryCache().build(client, {
+      queryKey: ['operations-egress'],
+      queryFn: async () => status(),
+    });
+    query.setState({ status: 'error', fetchStatus: 'idle', error: initialError, errorUpdatedAt: Date.now() });
+  }
   return render(
     <QueryClientProvider client={client}>
       <EgressAddressRow />
@@ -208,4 +218,14 @@ describe('EgressAddressRow', () => {
     expect(screen.getByText(/Sign in to Sterling and retry/)).toBeTruthy();
   });
 
+  it('rejects unavailable and unauthenticated API status without probing a second scope', async () => {
+    for (const code of [503, 401]) {
+      get.mockReset();
+      const failure = Object.assign(new Error('IP status unavailable'), { status: code });
+      get.mockRejectedValueOnce(failure);
+      await expect(readEgressStatus()).rejects.toBe(failure);
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(get).toHaveBeenCalledWith(EGRESS_PATH);
+    }
+  });
 });
