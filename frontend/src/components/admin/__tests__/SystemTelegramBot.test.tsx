@@ -19,12 +19,42 @@ describe('system Telegram bot', () => {
     get.mockResolvedValue(bot);
     put.mockResolvedValue({ ...bot, token_hint: 'newABC' });
     wrap(<SystemTelegramBot />);
-    expect(await screen.findByText(/Token •••oldXYZ · chat 4242 · verified/)).toBeInTheDocument();
+    expect(await screen.findByText(/Token •••oldXYZ · chat 4242 · last test accepted/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('New bot token'), { target: { value: '123456789:secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Test and save' }));
     await waitFor(() => expect(put).toHaveBeenCalledWith('/api/v1/kite/telegram/system', { bot_token: '123456789:secret', chat_id: undefined }));
     expect(await screen.findByText(/Token •••newABC/)).toBeInTheDocument();
     expect((screen.getByLabelText('New bot token') as HTMLInputElement).value).toBe('');
+  });
+
+  it('reports poll conflicts without claiming delivery success', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ok:false,error_code:'POLL_CONFLICT',message:'Another process is polling this bot token.'});
+    wrap(<SystemTelegramBot />);
+    fireEvent.click(await screen.findByRole('button',{name:'Check bot connection'}));
+    await waitFor(()=>expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/control/check',{}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('POLL_CONFLICT');
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes current poll health from a previous send test', async () => {
+    get.mockResolvedValue({...bot,verified:false});
+    post.mockResolvedValue({ok:true,error_code:'',message:'Bot credentials and polling verified.'});
+    wrap(<SystemTelegramBot />);
+    fireEvent.click(await screen.findByRole('button',{name:'Check bot connection'}));
+    expect(await screen.findByRole('status')).toHaveTextContent('Bot connected and polling');
+    expect(screen.queryByText(/last test accepted/)).toBeNull();
+  });
+
+  it('tests outbound send without claiming /menu polling works', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ok:true,error_code:'',message:'Telegram accepted the test message. Confirm it arrived on your phone.'});
+    wrap(<SystemTelegramBot />);
+    fireEvent.click(await screen.findByRole('button',{name:'Send test to system chat'}));
+    await waitFor(()=>expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/system/test',{}));
+    expect(await screen.findByText(/Test accepted/)).toBeInTheDocument();
+    expect(screen.queryByText('Bot connected and polling')).toBeNull();
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('explains instead of offering a form when backend/.env owns the token', async () => {
