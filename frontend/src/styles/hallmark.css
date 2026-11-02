@@ -126,6 +126,12 @@
   margin-block: 8px;
 }
 .account-menu .hallmark-level > .hallmark-submenu { position: static; padding-left: 12px; }
+.account-menu .hallmark-theme-list {
+  max-height: min(32dvh, 260px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
 @media (max-width: 1179px) {
   .sterling-theme-menu:has(.hallmark-tree) {
     width: min(340px, calc(100vw - 24px));

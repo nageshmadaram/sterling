@@ -18,8 +18,14 @@ for (const workspace of ['/','/kite','/administration','/tv','/radio']) for (con
       if (!(await tree.evaluate(node => (node as HTMLDetailsElement).open))) await root.click();
       const mode = tree.locator(':scope > .hallmark-submenu > details').filter({has:page.locator(':scope > summary', {hasText:theme.dark?'Dark':'Light'})});
       if (!(await mode.evaluate(node => (node as HTMLDetailsElement).open))) await mode.locator(':scope > summary').click();
-      const category = mode.locator(':scope > .hallmark-submenu > details').filter({has:page.locator(':scope > summary', {hasText:theme.category})});
-      if (!(await category.evaluate(node => (node as HTMLDetailsElement).open))) await category.locator(':scope > summary').click();
+      await expect(tree.locator(':scope > .hallmark-submenu > details')).toHaveCount(2);
+      await expect(mode.locator('details')).toHaveCount(0);
+      if(!kite) {
+        const list=mode.locator(':scope > .hallmark-theme-list');
+        const size=await list.evaluate(node=>({height:node.getBoundingClientRect().height,content:node.scrollHeight}));
+        expect(size.height).toBeLessThan((page.viewportSize()?.height||900)/2);
+        expect(size.content).toBeGreaterThan(size.height);
+      }
       if(kite&&width===1440) {
         const bounds=await tree.locator('details[open] > .hallmark-submenu').evaluateAll(nodes=>nodes.filter(node=>{
           for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent instanceof HTMLDetailsElement&&!parent.open)return false;
@@ -34,7 +40,7 @@ for (const workspace of ['/','/kite','/administration','/tv','/radio']) for (con
           expect(boundsOfPanel.bottom).toBeLessThanOrEqual(900);
         }
       }
-      await category.getByRole('menuitemradio',{name:theme.name,exact:true}).click();
+      await mode.getByRole('menuitemradio',{name:theme.name,exact:true}).click();
       await expect(page.locator('html')).toHaveAttribute('data-appearance',theme.id);
       expect(await page.locator('html').evaluate(node=>node.style.getPropertyValue('--st-ui-surface'))).toBe(theme.surface);
       expect(await page.locator('html').evaluate(node=>node.style.getPropertyValue('--k-red'))).toBe('');

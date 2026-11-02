@@ -10,7 +10,7 @@ Upstream: [Nutlope/hallmark](https://github.com/Nutlope/hallmark), MIT license
 - Inputs: individual `site/themes/<slug>/tokens.css` files. Background, surface, foreground, accent, rule/border, and card radius were taken from the upstream source; OKLCH values were converted to sRGB hex. Typeface selection maps to existing installed/fallback fonts, rather than downloading arbitrary third-party fonts.
 - Hallmark is a build-time design skill, **not an application-ready React theme package**. These are adapted runtime visual presets, not copies of the upstream showcase pages.
 - The existing appearance store persists selection in `sterling_appearance_v1` and synchronizes it with existing account preferences. The catalog keeps stock Light/Dark/Grey, Europe, and all earlier presets.
-- Hallmark is shown in KITE's theme dropdown and the global Account menu. Native disclosure hierarchy: Hallmark → Light/Dark → Category → Theme. Desktop flyouts and narrower touch accordions use the same DOM.
+- Hallmark is shown in KITE's theme dropdown and the global Account menu. Native disclosure hierarchy: Hallmark → Light/Dark → Theme. Desktop flyouts and narrower touch accordions use the same DOM.
 - Shared presentation tokens cover KITE, TV, Radio, home and administration. Broker/signal semantics, order/risk behavior and media playback are untouched.
 
 ## Theme index
@@ -97,7 +97,7 @@ Upstream: [Nutlope/hallmark](https://github.com/Nutlope/hallmark), MIT license
 ## Acceptance gate
 
 1. Restore working GitHub Actions if job scheduling remains blocked. On the **exact PR head**, run `npm ci`, `npm run build`, targeted Vitest suites, and full frontend tests.
-2. Browser-test Hallmark > Light/Dark > Category > Theme in touch, mouse and keyboard: expand/collapse, Escape/back, Tab, arrow navigation, scroll and off-screen overflow at 320, 390, 768, 1024, 1280 and 1920 px.
+2. Browser-test Hallmark > Light/Dark > Theme in touch, mouse and keyboard: expand/collapse, Escape/back, Tab, arrow navigation, scroll and off-screen overflow at 320, 390, 768, 1024, 1280 and 1920 px.
 3. Render all 50 across shared screens, then inspect KITE dashboard, options, orders, watchlists, charts, Signals, Settings, Console, Radio/Echo, TV/Space, Administration and modals; capture before/after screenshots.
 4. Check AA contrast, visible focus, reduced-motion preferences, large/long text, touch target sizing, legacy theme migration, account sync, device reload, and theme rollback.
 5. Prove media playback/startup/refresh/navigation and trading UI functionality have not regressed. Broker live activation remains out of scope.
@@ -223,3 +223,37 @@ added to the environment draft's custom network requirements. Saving those
 requirements neither activates them nor publishes a snapshot. Actual production
 publication must be verified by comparing the gateway's served release SHA with
 the eventual main merge commit; this record does not claim it has happened.
+
+
+## Hallmark menu simplification
+
+The shared account/KITE menu now exposes only Light and Dark beneath Hallmark.
+Each mode opens its theme choices directly, without category disclosures.
+The account menu bounds the scrollable theme list so the other mode remains
+reachable without traversing every palette.
+The 50 palettes and their saved IDs remain available (34 Light, 16 Dark).
+Keyboard navigation enters the first theme directly from the mode and Escape
+returns focus to that mode.
+
+The navigation regression tests failed against the category-based menu before
+the change and pass against the flattened menu. The dedicated browser runner
+uses intercepted APIs and the real compiled frontend and media documents:
+
+```sh
+cd frontend
+npm run build
+HALLMARK_PREVIEW=1 npx playwright test -c playwright.hallmark.config.ts
+```
+
+Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium` when using a system
+Chromium. The matrix selects all 50 themes across five workspaces at desktop
+and mobile widths and checks that category disclosures are absent, selected
+material tokens reach each workspace, preferences survive reload, and classic
+Light can be restored. Local validation does not establish publication; compare
+the served release SHA after an approved deployment.
+
+Simplified-menu local verification: all **2,847 frontend tests across 326 suites**
+passed; the focused Hallmark/theme selector run passed **13 tests**; the compiled
+browser matrix passed **10 journeys / 500 selections** with no skips; production
+build/TypeScript and the incremental interface audit passed. A mobile visual
+check confirmed Dark remained visible while the Light list was open.

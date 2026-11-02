@@ -41,10 +41,18 @@ describe('Hallmark 50-theme integration', () => {
     }
   });
 
-  it('navigates Hallmark -> mode -> category -> theme and selects the exact material', () => {
+  it('offers only Light and Dark theme lists and selects the exact material', () => {
     const choose = vi.fn();
     const { container } = render(<HallmarkThemeMenu selectedId="hallmark-dusk" onChoose={choose} />);
     expect(container.querySelectorAll('.hallmark-theme-option')).toHaveLength(50);
+    const modes = container.querySelectorAll('.hallmark-tree > .hallmark-submenu > details');
+    expect(modes).toHaveLength(2);
+    expect(modes[0].querySelector(':scope > summary')).toHaveTextContent('Light');
+    expect(modes[1].querySelector(':scope > summary')).toHaveTextContent('Dark');
+    expect(modes[0].querySelectorAll(':scope > .hallmark-theme-list > button')).toHaveLength(34);
+    expect(modes[1].querySelectorAll(':scope > .hallmark-theme-list > button')).toHaveLength(16);
+    expect(modes[0].querySelectorAll('details')).toHaveLength(0);
+    expect(modes[1].querySelectorAll('details')).toHaveLength(0);
     const active = screen.getByRole('menuitemradio', {name:'Dusk'});
     expect(active.getAttribute('aria-checked')).toBe('true');
     fireEvent.click(active);
@@ -62,11 +70,11 @@ describe('Hallmark 50-theme integration', () => {
     fireEvent.keyDown(light, {key:'ArrowDown'});
     expect(document.activeElement?.textContent).toContain('Dark');
     fireEvent.keyDown(document.activeElement!, {key:'ArrowRight'});
-    await waitFor(() => expect(document.activeElement?.textContent).toContain('Atmospheric'));
-    fireEvent.keyDown(document.activeElement!, {key:'ArrowRight'});
-    await waitFor(() => expect(document.activeElement?.textContent).toBe('Darkroom'));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Arcade'));
+    fireEvent.keyDown(document.activeElement!, {key:'ArrowDown'});
+    expect(document.activeElement?.textContent).toBe('Blueprint');
     fireEvent.keyDown(document.activeElement!, {key:'Escape'});
-    expect(document.activeElement?.textContent).toContain('Atmospheric');
+    expect(document.activeElement?.textContent).toContain('Dark');
   });
 
   it('persists appearance and applies materials in KITE, media and administration without changing trading semantic colors', () => {
