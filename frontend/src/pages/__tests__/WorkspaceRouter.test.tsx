@@ -118,10 +118,10 @@ it('preserves a selected photo and mounted workspace through a transient policy 
 
 it('shows a passive Space label after switching from Kite or Echo, never a Space button', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Kite' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Space' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Open Space' }));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();
@@ -129,12 +129,12 @@ it('shows a passive Space label after switching from Kite or Echo, never a Space
 
   // Switch back to Echo through the explicit chooser, then enter Space again.
   fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Echo' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Open Echo' }));
   await screen.findByText('radio runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Echo');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Echo' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Space' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Open Space' }));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();

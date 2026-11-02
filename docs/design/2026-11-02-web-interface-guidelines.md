@@ -93,18 +93,19 @@ Empty-account KITE fixtures do not certify real order execution. Safari,
 physical devices, assistive-technology traversal, all populated trading tables,
 and 200/400% zoom remain outside this Chromium evidence.
 
-The repository-wide frontend run has unrelated failures in
-`EgressAddressRow.test.tsx`, `tvIntegrationSecurity.test.ts` and
-`mediaExports.test.ts`. The same six failed cases reproduce on the unchanged
-review baseline with its normal generated media assets. They are not suppressed
-by this workflow. Full-suite and focused outcomes must be reported separately.
+The first checkpoint had six unrelated frontend failures. Integrating current
+main (`f026b6e3a4cc`) brings in the corrected IP-status promise assertions and
+regenerated standalone media exports. The integration also adjusts the new
+workspace regression to query destination links in enabled mode, and waits for
+Radio's hydration observer before snapshotting Delist availability. All original
+visibility and Queue identity assertions remain enabled.
 
-GitHub PR/API access is denied from this environment. Git read access works;
-that does not establish Actions billing status. Do not describe the earlier
-workflow failures as a confirmed billing issue. This branch is for review;
-merge, publication, deployment and live-trading certification are separate.
+GitHub PR/API and the configured production gateway are denied by this cloud
+environment's egress policy. Git transport works. This does not establish Actions
+billing status. Merge/push evidence and the gateway's served release SHA must be
+reported separately; a successful local build does not prove production rollout.
 
-## Recorded local results
+## Earlier local checkpoint
 
 - Combined Chromium browser matrix: **67 passed, 1 intentionally skipped** (desktop
   instance of the mobile-only tab navigation test). Axe checks report no
@@ -114,11 +115,30 @@ merge, publication, deployment and live-trading certification are separate.
 - Production build / TypeScript check: passed.
 - Source audit-rule tests: 5 passed. Incremental source audit: passed; raw legacy
   findings remain listed for contextual review in the JSON report.
-- Guidelines repository-wide frontend run: **2,769 passed, 6 failed** across 319 suites;
-  failures match the unchanged baseline. The new state-preservation regression
-  was additionally verified in its 30-test component suite.
-- Matching baseline comparison: the same six failures reproduced in the three
-  unrelated suites listed above. No claim of a green repository-wide suite.
 
-These are local results, not a claim that GitHub Actions ran, that the PR was
-merged, or that a production instance received the change.
+The original checkpoint reported **2,769 passed, 6 failed** on the feature branch
+and reproduced the same failures on its baseline. The release integration checks
+below supersede that checkpoint; no failing cases have been disabled.
+
+## Release integration checks
+
+Integrated main `f026b6e3a4cc`, retaining Enhanced interface alongside Magic,
+Magic Dark and Hallmark in the account menu, and retaining all theme styles.
+The full frontend regression run passes **2,847 tests across 326 suites**;
+the targeted workspace/media-runtime run passes **67 tests**. Production build
+and TypeScript checks pass. All five audit-rule tests and the incremental source
+audit pass with zero new regressions.
+
+The new Magic Dark browser coverage exposed a native select inheriting pale text
+inside the white drawing document. The viewer now explicitly owns its input,
+select and option colors, independently of host theme rules. The regression
+matrix exercises Magic Dark with Enhanced interface both enabled and disabled.
+The expanded production Chromium matrix passes **75 tests with one intentional
+skip**, covering desktop/mobile routes, toggling, exports, animation and theme
+preference preservation. There are no disabled failures.
+
+Production publication uses the existing main-following presentation supervisor
+in [DEPLOYMENT.md](../../DEPLOYMENT.md). Its health response must identify the
+final main commit before rollout can be called verified. The environment draft
+contains the GitHub API and configured Cloudflare hosts needed for that check;
+saving the draft alone does not activate network access.

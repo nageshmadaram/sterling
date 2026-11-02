@@ -3,8 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 import {readFileSync} from 'node:fs';
 import {mockGuidelinesApp,type GuidelineTheme} from './fixtures/guidelinesApp';
 
-async function openDrawings(page:Page,theme:GuidelineTheme='light'){
-  await mockGuidelinesApp(page,theme,false,false,false);
+async function openDrawings(page:Page,theme:GuidelineTheme='light',enhanced=false){
+  await mockGuidelinesApp(page,theme,false,false,enhanced);
   page.on('dialog',dialog=>dialog.accept());
   await page.goto('/kite');
   await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
@@ -27,9 +27,13 @@ async function openDrawings(page:Page,theme:GuidelineTheme='light'){
   await expect(dialog.getByRole('img',{name:'Workspace card dimensional drawing'})).toBeVisible();
   return {dialog,trigger};
 }
-for(const theme of ['light','dark','europe'] as GuidelineTheme[]){
- test(`${theme}: measured sheet, export and deterministic animation without changing theme`,async({page,context},info)=>{
-  const {dialog,trigger}=await openDrawings(page,theme);
+const drawingCases: {theme:GuidelineTheme;enhanced:boolean}[] = [
+ ...(['light','dark','europe','magic','magic-dark','hallmark-almanac'] as GuidelineTheme[]).map(theme=>({theme,enhanced:false})),
+ {theme:'magic-dark',enhanced:true},
+];
+for(const {theme,enhanced} of drawingCases){
+ test(`${theme}${enhanced?' (enhanced interface)':''}: measured sheet, export and deterministic animation without changing theme`,async({page,context},info)=>{
+  const {dialog,trigger}=await openDrawings(page,theme,enhanced);
   const before=await page.evaluate(()=>localStorage.getItem('sterling_appearance_v1'));
   const download=page.waitForEvent('download');await dialog.getByRole('button',{name:'Export measurements',exact:true}).click();
   const file=await download;const values=JSON.parse(readFileSync((await file.path())!,'utf8'));

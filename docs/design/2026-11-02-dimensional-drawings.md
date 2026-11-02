@@ -80,8 +80,8 @@ unknowns, content exclusion, escaping and deterministic backward seeking.
 Browser tests navigate through the actual settings UI, compare exported numbers
 with live computed styles, switch subjects, validate selectors, exercise offline
 HTML motion, audit the dialog with axe, check focus recovery/reduced motion and
-confirm unchanged theme preferences. They cover desktop/mobile in Light, Dark
-and Europe with intercepted APIs.
+confirm unchanged theme preferences. They cover desktop/mobile in Light, Dark, Europe, Magic, Magic Dark and
+Hallmark Almanac with intercepted APIs.
 
 The headless path was exercised with a real exported sheet: H.264, 1920×1080,
 132 frames at 12 fps, **11.000 seconds**, verified with ffprobe. This is a local
@@ -91,10 +91,30 @@ Visual conventions and motion choreography are inspired by Enes Ozturk's MIT
 project. Its license is retained in
 [dimensional-drawing-LICENSE.txt](../third-party/dimensional-drawing-LICENSE.txt).
 
-Recorded final checks: production build and TypeScript passed; **237 focused
+The earlier implementation checkpoint recorded: production build and TypeScript passed; **237 focused
 component tests passed**; the combined browser matrix reported **67 passed,
 1 intentional skip**. All **8 drawing journeys also passed against the compiled
 production build**, including executing the exported HTML frame renderer.
 Use `GUIDELINES_PREVIEW=1` with the drawing Playwright tests after `npm run build`
 to reproduce the production check. The CI workflow includes that check and
 retains its output separately from the complete browser matrix.
+
+
+## Integration with current main
+
+Retained Magic, Magic Dark and Hallmark while merging main `f026b6e3a4cc`.
+The drawing matrix now includes the new Magic variants and Hallmark Almanac,
+including unchanged appearance preferences, measured geometry, subject changes,
+offline animation exports, dialog accessibility and keyboard focus recovery.
+
+The new theme coverage found and fixed pale native-select text inherited from
+Magic Dark. Drawing controls and native options now explicitly retain the
+monochrome document's foreground and background, with the host theme untouched.
+Magic Dark is tested with Enhanced interface both off and on. Full frontend
+regressions pass **2,847 tests across 326 suites**, and the production build and
+TypeScript check pass after the contrast fix.
+
+The expanded compiled-app browser matrix passes **75 checks and one intentional
+skip**. Six themes are covered for drawing generation, with additional enabled
+Enhanced interface coverage in Magic Dark. These are local browser results;
+production publication still requires the served release identity check.
