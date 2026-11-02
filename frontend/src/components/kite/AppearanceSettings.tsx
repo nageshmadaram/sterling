@@ -39,7 +39,7 @@ export function AppearanceSettings() {
         <span className="appearance-mini" style={{ background:p.surface }}><span style={{ background:p.accent }} /><span /><span /><i style={{ color:p.accent }}>Aa 123</i></span>
         <strong>{p.name}</strong><small>{p.family} · {p.dark ? 'Dark' : 'Light'}</small>
       </button>
-      <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)} style={{ color:p.accent }}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button><button aria-label={`Favourite ${p.name}`} aria-pressed={settings.favorites.includes(p.id)} onClick={() => update({ favorites: settings.favorites.includes(p.id) ? settings.favorites.filter(id => id !== p.id) : [...settings.favorites,p.id] })}>{settings.favorites.includes(p.id) ? '★' : '☆'}</button></div>
+      <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)} style={{ color:p.id.startsWith('hallmark-') ? p.text : p.accent }}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button><button aria-label={`Favourite ${p.name}`} aria-pressed={settings.favorites.includes(p.id)} onClick={() => update({ favorites: settings.favorites.includes(p.id) ? settings.favorites.filter(id => id !== p.id) : [...settings.favorites,p.id] })}>{settings.favorites.includes(p.id) ? '★' : '☆'}</button></div>
     </article>)}</div>
     {!shown.length && <p role="status">No themes match. Try another family or search.</p>}
     <div className="appearance-options">

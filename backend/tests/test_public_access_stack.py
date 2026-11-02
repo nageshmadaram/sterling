@@ -341,7 +341,8 @@ def test_cloudflare_menu_has_single_launch_link(monkeypatch):
     'urls':{'cloudflare':'https://cf.example.test'}})
  monkeypatch.setattr(desk,'_get_tma_url',lambda:'https://cf.example.test/tma')
  buttons=desk.kite_menu_kb()['inline_keyboard']
- assert buttons[0]==[{'text':'☁️ Sterling · Cloudflare','url':'https://cf.example.test'}]
+ links=[entry for row in buttons for entry in row if 'url' in entry]
+ assert links==[{'text':'↗ Open Sterling','url':'https://cf.example.test'}]
  assert sum('web_app' in entry for row in buttons for entry in row)==1
 
 

@@ -75,7 +75,9 @@ describe('Sterling Spectrum navigation and Home', () => {
   it('starts with one KITE toggle and a clickable Sterling Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByRole('button',{name:'Sterling Home'})).toBeInTheDocument();
-    expect(screen.getByTestId('spectrum-cycle-switch')).toHaveTextContent('KITE');
+    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('KITE');
+    expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
+    expect(screen.getByRole('button',{name:'Switch workspace from KITE'})).toBeInTheDocument();
     expect(screen.queryByTestId('spectrum-tv-tab')).toBeNull();
     expect(screen.getByRole('button',{name:'Choose theme'})).toBeInTheDocument();
     expect(document.querySelector('.kite-desktop-theme-picker')).toBeInTheDocument();
@@ -95,18 +97,33 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(useViewStore.getState().view).toBe('live');
   });
 
-  it('displays selected destination buttons side by side', () => {
+  it('renders every active workspace as a label, not a button, in separate layout', () => {
     useExperienceOptions.getState().update({
       spectrumLayout:'separate',spectrumOrder:['tv','kite','simulation','radio'],
     });
     render(<SimpleTerminal />);
-    const buttons=Array.from(document.querySelectorAll('.sterling-header-row > .mobile-view-toggle'))
-      .map(button=>button.textContent);
-    expect(buttons).toEqual(['TV','KITE','Simulation','Radio']);
+    const controls=Array.from(document.querySelectorAll('.sterling-header-row > .mobile-view-toggle'))
+      .map(node=>node.textContent);
+    expect(controls).toEqual(['TV','KITE','Simulation','Radio']);
+    const current = (id: string) => {
+      const node=screen.getByTestId(`spectrum-${id}-tab`);
+      expect(node.tagName).toBe('SPAN');
+      expect(node).toHaveAttribute('aria-current','page');
+      expect(screen.queryByRole('button',{name:node.textContent||''})).toBeNull();
+    };
+    current('kite');
     fireEvent.click(screen.getByTestId('spectrum-simulation-tab'));
     expect(useViewStore.getState().view).toBe('simulation');
+    current('simulation');
     fireEvent.click(screen.getByTestId('spectrum-tv-tab'));
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
+    current('tv');
+    fireEvent.click(screen.getByTestId('spectrum-radio-tab'));
+    expect(screen.getByTestId('fake-radio-content')).toBeInTheDocument();
+    current('radio');
+    fireEvent.click(screen.getByTestId('spectrum-kite-tab'));
+    expect(screen.getByTestId('kite-trading-docks')).toBeVisible();
+    current('kite');
   });
 
   it('opens configured KITE Home from TV and dismisses overlays', () => {
@@ -146,7 +163,9 @@ describe('Sterling Spectrum navigation and Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
     expect(screen.queryByTestId('spectrum-kite-tab')).toBeNull();
-    expect(screen.getByTestId('spectrum-cycle-switch')).toHaveTextContent('TV');
+    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('TV');
+    expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
+    expect(screen.queryByRole('button',{name:'TV'})).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Sterling Home'}));
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
   });

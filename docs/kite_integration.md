@@ -150,6 +150,16 @@ account) and broadcasts decoded ticks to the `kite_ticks:{user_id}` channel on t
 
 ### Assisted login with a human TOTP
 
+**From Telegram:** the 08:30 IST "Kite is not logged in" reminder carries a
+**🔑 Log in to Kite** button (also `/login` and Controls → Log in to Kite). It
+starts this same assisted login with the saved user ID and password; when Kite
+accepts the password the bot asks for the 6-digit code, and the reply (`123456`
+or `123 456`) is submitted to Kite and deleted from the chat. A rejected code
+asks again; success, failure or cancel is shown in the same message. Only the
+operator's control chat can do this. No TOTP seed is stored or generated: the
+code always comes from the account holder's authenticator. Without saved
+credentials, `/login` shows the browser login link instead.
+
 In **Users & Broker Logins**, save a linked account’s Kite user ID and password,
 select that account in **Login with saved Kite credentials**, and start login.
 The same chooser is available in the footer’s Kite status card. Single-account

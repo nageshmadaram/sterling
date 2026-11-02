@@ -385,3 +385,20 @@ def test_lifecycle_queue_read_reports_unknown_if_database_file_disappears(
     assert summary["readable"] is False
     assert summary["pending"] is None
     assert not missing.exists()
+
+
+def test_linking_a_first_chat_retires_the_stale_backlog_but_keeps_recent_alerts(lifecycle_db):
+    hour = 60 * 60 * 1000
+    now = 100 * hour
+    old = outbox.enqueue("u1", dedupe_key="old", strategy="SuperTrend", event_type="EXIT",
+                         title="T", detail="D", created_at_ms=now - 5 * 24 * hour)
+    fresh = outbox.enqueue("u1", dedupe_key="fresh", strategy="SuperTrend", event_type="EXIT",
+                           title="T", detail="D", created_at_ms=now - 10 * 60 * 1000)
+    other = outbox.enqueue("u2", dedupe_key="old", strategy="SuperTrend", event_type="EXIT",
+                           title="T", detail="D", created_at_ms=now - 5 * 24 * hour)
+
+    assert outbox.expire_backlog("u1", now_ms=now) == 1
+
+    assert [e.event_id for e in outbox.due("u1", now_ms=now)] == [fresh]
+    assert [e.event_id for e in outbox.due("u2", now_ms=now)] == [other]
+    assert old not in [e.event_id for e in outbox.due("u1", now_ms=now)]

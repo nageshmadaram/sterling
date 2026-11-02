@@ -928,7 +928,7 @@
   const dialog=el('dialog','mx-dialog');dialog.setAttribute('aria-label',`${a.kind==='tv'?'TV':'Radio'} extras`);
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras">✕</button></header>
   <section><button type="button" data-mx-health class="mx-secondary">${a.kind==='tv'?'Delisted channels':'Delisted stations'}</button></section>
-  <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div><label class="mx-preference-toggle"><span><strong>Show Delist beside Queue</strong><small>Off (default): in About this ${noun}. On: also show beside Queue.</small></span><input type="checkbox" data-mx-delist-queue role="switch" aria-label="Show Delist beside Queue"></label></section>
+  <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div></section>
   <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random available ${noun} from the entire catalog</small></span></button></section>
   <section data-mx-part="sleep" hidden><h3>Sleep timer</h3><p class="mx-note">${a.kind==='tv'?'Video':'Sound'} fades out over the last 30 seconds, then stops.</p><div class="mx-chips" data-mx-sleep></div><p class="mx-status" data-mx-sleep-status role="status"></p></section>
   <section data-mx-part="alarm" hidden><h3>Wake-up alarm</h3><p class="mx-note">Plays a ${noun} at a set time and fades in. This page must stay open.</p>
@@ -936,22 +936,33 @@
    <p class="mx-status" data-mx-alarm-status role="status"></p><button type="button" data-mx="alarm-use" class="mx-secondary">Use the ${noun} playing now</button></section>
   <section data-mx-part="stats" hidden><h3>Your ${a.kind==='tv'?'watching':'listening'}</h3><div class="mx-stats" data-mx-stats></div><ol class="mx-top" data-mx-top></ol></section>
   <section><h3>Backup</h3><p class="mx-note">Save your liked ${noun}s, sources and settings to a file, or restore them.</p><div class="mx-row"><button type="button" data-mx="export" class="mx-secondary">Export backup</button><button type="button" data-mx="import" class="mx-secondary">Restore from file</button><input type="file" accept="application/json,.json" data-mx-file hidden></div><p class="mx-status" data-mx-backup-status role="status"></p></section>
-  <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>`;
+  <section data-mx-part="keys"><h3>Keyboard shortcuts</h3><dl class="mx-keys" data-mx-keys></dl></section>
+  <section class="media-delist-setting" data-mx-part="delist"><label for="mx-delist-placement-${a.kind}"><strong>Delist icon location</strong><small>Choose where the current ${noun}'s Delist / Restore control appears.</small></label><select id="mx-delist-placement-${a.kind}" data-mx-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this ${noun}</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
+  const validDelistPlacements=new Set(['off','about','queue','both']);
+  const getDelistPlacement=()=>validDelistPlacements.has(saved.delistPlacement)
+    ?saved.delistPlacement:(saved.showDelistBesideQueue===true?'both':'about');
   const publishDelistSetting=()=>{
-    const enabled=saved.showDelistBesideQueue===true;
-    window.SterlingStreamHealth?.setQueueDelistVisibility?.(a.kind,enabled);
-    window.dispatchEvent(new CustomEvent('sterling.media.delist-placement',{detail:{kind:a.kind,enabled}}));
+    const placement=getDelistPlacement();
+    window.SterlingStreamHealth?.setDelistPlacement?.(a.kind,placement);
+    window.dispatchEvent(new CustomEvent('sterling.media.delist-placement',{
+      detail:{kind:a.kind,placement,enabled:placement==='queue'||placement==='both'}
+    }));
+    const selector=$('[data-mx-delist-placement]');if(selector)selector.value=placement;
   };
-  // One owner-scoped preference, shared by the primary Settings menu and the
-  // detailed Extras panel. Both update the same allowlisted persisted key.
-  const setShowDelistBesideQueue=enabled=>{
-    saved.showDelistBesideQueue=enabled===true;
-    $('[data-mx-delist-queue]').checked=saved.showDelistBesideQueue;
+  // One owner-scoped placement, with migration from the legacy Queue switch.
+  const setDelistPlacement=value=>{
+    if(!validDelistPlacements.has(value))return;
+    saved.delistPlacement=value;
+    saved.showDelistBesideQueue=value==='queue'||value==='both';
     publishDelistSetting();persist();
   };
-  $('[data-mx-delist-queue]').addEventListener('change',e=>setShowDelistBesideQueue(e.target.checked));
+  // Compatibility with older hosts that still dispatch the boolean Queue action.
+  const setShowDelistBesideQueue=enabled=>setDelistPlacement(
+    enabled?(getDelistPlacement()==='off'||getDelistPlacement()==='queue'?'queue':'both')
+      :(getDelistPlacement()==='queue'?'off':'about'));
+  $('[data-mx-delist-placement]').addEventListener('change',e=>setDelistPlacement(e.target.value));
   // Host preferences are delivered asynchronously to this isolated iframe.
   // Read them after hydration, preserving the user's setting.
   window.addEventListener('message',event=>{
@@ -960,7 +971,7 @@
       try{
         const restored=JSON.parse(a.storage?.get(a.storageKey)||'{}');
         if(restored&&typeof restored==='object'&&!Array.isArray(restored)){
-          saved={...restored,...(saved.showDelistBesideQueue!==undefined?{showDelistBesideQueue:saved.showDelistBesideQueue}:{})};
+          saved={...restored,...(saved.delistPlacement!==undefined?{delistPlacement:saved.delistPlacement}:{})};
           saved.stats=saved.stats&&typeof saved.stats==='object'?saved.stats:{};
           saved.alarm=saved.alarm&&typeof saved.alarm==='object'?saved.alarm:{on:false,time:'07:00',id:'',title:''};
         }
@@ -1085,7 +1096,7 @@
 
   // ── Render ──────────────────────────────────────────────────────────────
   function render(){
-   $('[data-mx-delist-queue]').checked=saved.showDelistBesideQueue===true;
+   $('[data-mx-delist-placement]').value=getDelistPlacement();
    const chips=$('[data-mx-sleep]');chips.replaceChildren();
    for(const min of [0,15,30,45,60,90]){const b=el('button','',min?`${min} min`:'Off');b.type='button';b.setAttribute('aria-pressed',String(min===sleepMin));b.addEventListener('click',()=>setSleep(min));chips.append(b);}
    $('[data-mx-sleep-status]').textContent=sleepEnd?`Stops in ${clock(sleepEnd-Date.now())}`:'Off';
@@ -1101,7 +1112,8 @@
   dialog.addEventListener('click',e=>{const action=e.target.closest('[data-mx]')?.dataset.mx;
    if(action==='close')close();else if(action==='surprise'){surprise();close();}else if(action==='export')exportBackup();else if(action==='import')$('[data-mx-file]').click();
    else if(action==='alarm-use'){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;saved.alarm.on=true;persist();render();}}});
-  const api=Object.freeze({open,close,surprise,setSleep,getShowDelistBesideQueue:()=>saved.showDelistBesideQueue===true,setShowDelistBesideQueue});
+  const api=Object.freeze({open,close,surprise,setSleep,getDelistPlacement,setDelistPlacement,
+    getShowDelistBesideQueue:()=>['queue','both'].includes(getDelistPlacement()),setShowDelistBesideQueue});
   if(['tv','radio'].includes(a.kind))mounts.set(a.kind,api);
   return api;
  }
@@ -1178,6 +1190,41 @@
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const key=station=>String(config.key(station));
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
+ // Programme guide: one cache shared by the inline guide, the EPG rail and the
+ // guide sheet. Requests are de-duplicated and at most three run at once.
+ const guides=new Map(),guideWaiters=new Map(),guideQueue=[];let guideActive=0;
+ function pumpGuides(){
+  while(guideActive<3&&guideQueue.length){
+   const job=guideQueue.shift();guideActive++;
+   request('epg',job.body).then(job.ok,job.fail).finally(()=>{guideActive--;pumpGuides();});
+  }
+ }
+ function guideState(station){
+  if(!config||config.kind!=='tv'||!station)return null;
+  const k=key(station),hit=guides.get(k);
+  if(hit&&hit.expires>Date.now())return hit.data;
+  return guideWaiters.has(k)?{pending:true,items:[]}:null;
+ }
+ function loadGuide(station,force=false){
+  if(!config||config.kind!=='tv'||!station)return Promise.resolve(null);
+  const k=key(station),hit=guides.get(k);
+  if(!force&&hit&&hit.expires>Date.now())return Promise.resolve(hit.data);
+  if(guideWaiters.has(k))return guideWaiters.get(k);
+  const body={channel_id:String(station.channelId||'').slice(0,160),name:String(config.name(station)||'').slice(0,160)};
+  const waiter=new Promise((ok,fail)=>{guideQueue.push({body,ok,fail});pumpGuides();})
+   .then(data=>data&&Array.isArray(data.items)?data:{items:[],message:'Programme service returned an invalid response.'},
+     error=>({items:[],message:error?.message||'Programme guide unavailable.'}))
+   .then(data=>{
+    // A missing or failed schedule should never be cached as long as valid listings.
+    guides.set(k,{data,expires:Date.now()+(data.items.length?300000:30000)});
+    if(guides.size>400)guides.delete(guides.keys().next().value);
+    guideWaiters.delete(k);
+    dispatchEvent(new CustomEvent('sterling-programme-guide',{detail:{key:k}}));
+    return data;
+   });
+  guideWaiters.set(k,waiter);
+  return waiter;
+ }
  async function catalogue(){
   const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
   const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
@@ -1353,9 +1400,11 @@
     const candidate=title?indexedNames.get(title):null;
     return candidate&&candidate!==false?candidate:null;
   }
-  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
-  // This preference adds a shortcut. About remains the always-available
-  // default placement, including when the Queue shortcut is turned off.
+  let delistPlacement='about',radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
+  const placeAbout=()=>delistPlacement==='about'||delistPlacement==='both';
+  const placeQueue=()=>delistPlacement==='queue'||delistPlacement==='both';
+  // One placement controls both shortcuts. The underlying delist action
+  // remains available even when its About button is visually hidden.
   function refreshQueueShortcut(){
     const kind=config?.kind;
     const queue=kind==='tv'
@@ -1376,7 +1425,7 @@
     const about=document.querySelector(kind==='tv'
       ?'#tv-now-playing [data-about-delist]'
       :'#mobile-player-sheet [data-about-delist]');
-    shortcut.hidden=!showDelistBesideQueue||!about||about.hidden;
+    shortcut.hidden=!placeQueue()||!about||about.dataset.delistAvailable!=='true';
     shortcut.disabled=Boolean(about?.disabled);
     shortcut.textContent=about?.textContent||'⊖';
     shortcut.title=about?.title||'Delist';
@@ -1444,7 +1493,8 @@
     radioRefresh=()=>{
       const station=selectedRadioStation(),k=station?key(station):'';
       const delisted=Boolean(k&&review.has(k));
-      toggle.hidden=!k;toggle.disabled=Boolean(radioBusy);
+      toggle.dataset.delistAvailable=String(Boolean(k));
+      toggle.hidden=!k||!placeAbout();toggle.disabled=Boolean(radioBusy);
       toggle.setAttribute('aria-pressed',String(delisted));
       toggle.textContent=delisted?'↺':'⊖';
       toggle.title=delisted?'Restore station':'Delist station';
@@ -1497,16 +1547,18 @@
         (kind==='tv'?window.tvExtras:null);
       const heading=menu.querySelector(kind==='tv'?'.tm-sheet-title':'header');
       if(!heading||!extras)return;
-      let input=menu.querySelector('[data-media-queue-toggle]');
+      // Replace old separate switches with one compact placement control,
+      // always placed after the rest of the TV/Radio options.
+      menu.querySelectorAll('.media-queue-setting:has([data-media-queue-toggle])').forEach(node=>node.remove());
+      let input=menu.querySelector('[data-media-delist-placement]');
       if(!input){
-        // Even on a backend HTML version that predates the primary Settings
-        // switch, the frontend-only publisher can add it to the real menu.
-        const label=el('label',null,'mx-preference-toggle media-queue-setting');
-        label.innerHTML='<span><strong>Show Delist beside Queue</strong><small>Off: Delist stays in About this '+(kind==='tv'?'channel':'station')+'</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue">';
-        heading.after(label);input=label.querySelector('input');
-        input.addEventListener('change',()=>extras.setShowDelistBesideQueue?.(input.checked));
+        const group=el('div',null,'media-delist-setting');
+        group.innerHTML='<label><strong>Delist icon location</strong><small>Choose where Delist / Restore appears.</small></label><select data-media-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this '+(kind==='tv'?'channel':'station')+'</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select>';
+        const host=menu.querySelector(kind==='tv'?'.tm-sheet-content':'.radio-features-content')||menu.querySelector('.tm-sheet-content')||menu;
+        host.append(group);input=group.querySelector('select');
+        input.addEventListener('change',()=>extras.setDelistPlacement?.(input.value));
       }
-      input.checked=extras.getShowDelistBesideQueue?.()===true;
+      input.value=extras.getDelistPlacement?.()||'about';
     };
     if(kind==='tv'){
       const menu=document.getElementById('tv-mobile-sheet');
@@ -1522,9 +1574,9 @@
     window.addEventListener('sterling.media.delist-placement',event=>{
       if(event.detail?.kind!==kind)return;
       const input=document.querySelector(kind==='tv'
-        ?'#tv-mobile-sheet [data-media-queue-toggle]'
-        :'#radio-features-sheet [data-media-queue-toggle]');
-      if(input)input.checked=event.detail.enabled===true;
+        ?'#tv-mobile-sheet [data-media-delist-placement]'
+        :'#radio-features-sheet [data-media-delist-placement]');
+      if(input)input.value=event.detail.placement||'about';
     });
     paint();
   }
@@ -1645,13 +1697,14 @@
       about.append(feedback);
     }
     const line=section.querySelector('[data-guide-status]'),list=section.querySelector('[data-guide-items]'),
-      retry=section.querySelector('[data-guide-retry]'),more=section.querySelector('[data-guide-more]'),cache=new Map();
+      retry=section.querySelector('[data-guide-retry]'),more=section.querySelector('[data-guide-more]');
     let guideKey='',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
     function updateToggle(){
       const ch=selectedChannel(),k=ch?key(ch):'';
       if(!toggle)return;
       const delisted=Boolean(k&&review.has(k));
-      toggle.hidden=!k;toggle.disabled=Boolean(busyKey);
+      toggle.dataset.delistAvailable=String(Boolean(k));
+      toggle.hidden=!k||!placeAbout();toggle.disabled=Boolean(busyKey);
       toggle.setAttribute('aria-pressed',String(delisted));
       const verb=delisted?'Restore':'Delist';
       toggle.setAttribute('aria-label',verb+' '+(ch?String(config.name(ch)).slice(0,90):'current channel'));
@@ -1707,7 +1760,7 @@
       }
       more.hidden=shown>=items.length;
       retry.hidden=items.length>0;retry.disabled=false;
-      line.textContent=items.length?items.length+' upcoming programmes':
+      line.textContent=items.length?items.length+' upcoming programmes'+(typeof data?.source==='string'&&data.source?' · '+data.source.slice(0,80):''):
         (typeof data?.message==='string'&&data.message?data.message:'No verified programme schedule available.');
     }
     more.onclick=()=>{shown=Math.min(40,shown+8);paint(guideData);};
@@ -1726,26 +1779,15 @@
       if(!force&&k===guideKey&&Date.now()<guideExpires)return;
       guideKey=k;guideData=null;shown=8;guideExpires=Date.now()+300000;
       // Invalidate any previous in-flight response, including a different channel.
-      const ticket=++guideTicket,previous=force?null:cache.get(k);
-      if(previous&&previous.expires>Date.now()){guideData=previous.data;guideExpires=previous.expires;paint(guideData);return;}
+      const ticket=++guideTicket,previous=force?null:guideState(ch);
+      if(previous&&!previous.pending){guideData=previous;guideExpires=Date.now()+30000;paint(guideData);return;}
       line.textContent='Loading programme schedule…';
       list.replaceChildren();more.hidden=true;retry.hidden=true;retry.disabled=true;
-      void request('epg',{channel_id:String(ch.channelId||'').slice(0,160),name:String(config.name(ch)||'').slice(0,160)})
-        .then(data=>{
-          if(ticket!==guideTicket||guideKey!==k)return;
-          guideData=data&&Array.isArray(data.items)?data:{items:[],message:'Programme service returned an invalid response.'};
-          // A missing or failed schedule should never be cached as long as valid listings.
-          guideExpires=Date.now()+(guideData.items.length?300000:30000);
-          cache.set(k,{data:guideData,expires:guideExpires});
-          if(cache.size>12)cache.delete(cache.keys().next().value);
-          paint(guideData);
-        }).catch(error=>{
-          if(ticket!==guideTicket||guideKey!==k)return;
-          guideData={items:[],message:error?.message||'Programme guide unavailable.'};
-          guideExpires=Date.now()+30000;
-          cache.set(k,{data:guideData,expires:guideExpires});
-          paint(guideData);
-        });
+      void loadGuide(ch,force).then(data=>{
+        if(ticket!==guideTicket||guideKey!==k||!data)return;
+        guideData=data;guideExpires=Date.now()+(data.items.length?300000:30000);
+        paint(guideData);
+      });
     };
     const oldRail=window.openRightRailEpg;
     if(typeof oldRail==='function'&&!oldRail.sterlingGuideWrapped){
@@ -1882,14 +1924,20 @@
     // catalogue on every poll. Hidden/inactive media pages remain idle.
     setInterval(()=>{if(!document.hidden&&!busy)void request('list').then(accept).catch(()=>{});},60000);
     setInterval(()=>{if(panel?.open&&!busy){const version=manualRevision;void request('list').then(result=>acceptIfCurrent(result,version)).catch(error=>note(error.message));}},10000);
-  },open,report,setQueueDelistVisibility(kind,enabled){
+  },open,report,setDelistPlacement(kind,placement){
+    if(kind!==config?.kind||!['off','about','queue','both'].includes(placement))return;
+    delistPlacement=placement;
+    aboutRefresh();radioRefresh();refreshQueueShortcut();
+  },setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
-    showDelistBesideQueue=enabled;refreshQueueShortcut();
+    this.setDelistPlacement(kind,enabled?'both':'about');
   },radioStationChanged(station){
     if(config?.kind!=='radio')return;
     // Exact identity is preferred over a catalogue-wide title lookup.
     activeRadioStation=station||null;radioRefresh();
-  },refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
+  },refreshProgrammeGuide(force=false){guideRefresh?.(force);},
+  programmeGuide(station,force=false){return loadGuide(station,force);},
+  cachedProgrammeGuide(station){return guideState(station);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);
     if(current===lastChannelKey)return;
@@ -3739,6 +3787,32 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
   }
 }
 
+/* One location preference for both media players, after the last settings item.
+   Native SELECT provides a compact, keyboard-friendly four-way choice. */
+.media-delist-setting{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,190px);
+  align-items:center;gap:12px;margin:16px 0 6px;padding:14px;
+  border:1px solid var(--k-border,#ffffff28);border-radius:14px;
+  background:var(--k-surface-2,#ffffff0c);color:inherit;
+}
+.media-delist-setting label{display:flex;flex-direction:column;gap:5px;min-width:0;}
+.media-delist-setting strong{font-size:13px;line-height:1.4;font-weight:700;color:inherit;}
+.media-delist-setting small{font-size:11px;line-height:1.5;opacity:.75;color:inherit;}
+.media-delist-setting select{
+  box-sizing:border-box;min-width:0;width:100%;min-height:42px;
+  padding:8px 30px 8px 11px;border-radius:10px;
+  border:1px solid var(--k-border,#ffffff3d);background:var(--k-bg,#24282a);
+  color:var(--k-text,inherit);font:inherit;font-size:12px;font-weight:650;
+  cursor:pointer;touch-action:manipulation;
+}
+.media-delist-setting select:focus-visible{
+  outline:2px solid var(--k-brand,#1ed760);outline-offset:3px;
+}
+.mx-dialog .media-delist-setting{margin-top:18px;}
+@media(max-width:450px){
+  .media-delist-setting{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px;}
+}
+
 </style>
   <script>
 /* Shared, session-only listening comfort. Never changes saved sound settings. */
@@ -4091,6 +4165,26 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
+/* Hallmark overrides the material of the real sandboxed player, retaining
+   media imagery, native video, playback state and the user's player skin. */
+html[data-material^="hallmark-"] {
+  --media-canvas:var(--hallmark-bg);--media-muted:var(--text-muted);
+  --text-primary:var(--hallmark-text);--border:var(--hallmark-border);
+  --sp-surface:var(--hallmark-surface);
+}
+html[data-material^="hallmark-"] body,
+html[data-material^="hallmark-"] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,#ytmusic-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg) {
+  background:var(--hallmark-bg)!important;color:var(--hallmark-text)!important;
+}
+html[data-material^="hallmark-"] body :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player,.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav,#mobile-player-sheet,#tv-now-playing,#tv-mobile-mini,.solid-sp-miniplayer) {
+  background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important;
+}
+html[data-material^="hallmark-"] body :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100,.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#sheet-title,#sheet-sub) {color:var(--hallmark-text)!important}
+html[data-material^="hallmark-"] body :is(.text-gray-400,.text-gray-500,.text-zinc-400,.text-neutral-400,.tm-album small,.sps-root small) {color:var(--text-muted)!important}
+html[data-material^="hallmark-"] body :is(input,select,textarea) {background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important}
+html[data-material^="hallmark-"] body {font-family:var(--hallmark-font,system-ui)!important}
+html[data-material^="hallmark-"] :is(.tm-quick button,.sps-card,.sp-card,.tm-album) {border-radius:var(--hallmark-radius,8px)}
+
 </style>
 <script>
 /* Display-only bridge; only the embedding window can select a supported scheme. */
@@ -4101,9 +4195,25 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
     document.documentElement.style.colorScheme=value==='light'?'light':'dark';
     document.documentElement.classList.toggle('dark',value!=='light');
   };
+  const material = data => {
+    const root = document.documentElement;
+    const names = ['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted'];
+    if (typeof data.preset !== 'string' || !/^hallmark-[a-z0-9-]+$/.test(data.preset)) {
+      delete root.dataset.material;
+      names.concat(['hallmark-font','hallmark-radius']).forEach(name=>root.style.removeProperty('--'+name));
+      return;
+    }
+    if (!data.tokens || !names.every(name=>/^#[0-9a-f]{6}$/i.test(data.tokens[name]))) return;
+    names.forEach(name=>root.style.setProperty('--'+name,data.tokens[name]));
+    root.style.removeProperty('--hallmark-font');root.style.removeProperty('--hallmark-radius');
+    if(typeof data.font==='string' && data.font.length<=240 && /^[a-z0-9 "',_-]+$/i.test(data.font))root.style.setProperty('--hallmark-font',data.font);
+    if(Number.isFinite(data.radius)&&data.radius>=0&&data.radius<=48)root.style.setProperty('--hallmark-radius',data.radius+'px');
+    root.dataset.material=data.preset;
+  };
   addEventListener('message',event=>{
     if(event.source!==parent||!event.data||typeof event.data!=='object')return;
     const d=event.data;
+    if(d.type==='sterling.media.material')material(d);
     if(['sterling.radio.hydrate','sterling.tv.hydrate'].includes(d.type))apply(d.appearance);
     if(['sterling.radio.command','sterling.tv.command'].includes(d.type)&&d.action==='appearance')apply(d.value);
   });
@@ -6501,6 +6611,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
         else if(radioWasPlaying)startPlayback(activeStream);
         pumpStationArtworkQueue();scheduleStationArtworkPaint();
         syncPlayerUI(getStationIdentityThumbnail(activeStream));
+        expandStartupRadioPlayer();
         requestAnimationFrame(()=>requestAnimationFrame(()=>window.parent.postMessage({type:'sterling.radio.painted'},'*')));
       }
     }
@@ -6563,6 +6674,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
       if (radioHostActive && appConfig.bootBehavior !== 'quiet') {
         attemptBootAutoplay(bootStation);
       }
+      if (radioHostActive) expandStartupRadioPlayer();
       window.setTimeout(() => {
         if (radioBooted && radioHostActive) initRadioDirectory();
       }, 0);
@@ -8168,6 +8280,18 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
     let radioSheetReturnFocus=null;
     // Back minimizes the player: opening it records one step on the Back stack.
     let radioPlayerNav=null;
+    // Only the first active mobile entry expands automatically. A user collapse
+    // remains authoritative until the workspace or iframe is opened afresh.
+    let startupRadioPlayerOpened=false;
+    function expandStartupRadioPlayer(){
+      if(startupRadioPlayerOpened||!radioHostActive||!activeStream||
+          !window.matchMedia('(max-width: 1023px)').matches)return;
+      const sheet=document.getElementById('mobile-player-sheet');
+      if(!sheet||window.getComputedStyle(sheet).display==='none')return;
+      startupRadioPlayerOpened=true;
+      if(activeStream.freqKhz)openMobileTuner();
+      else openMobileSheet();
+    }
     function rememberPlayerOpen(){if(!radioPlayerNav)radioPlayerNav=radioNav?.push(()=>{radioPlayerNav=null;closeMobileSheet();})||null;}
     function forgetPlayerOpen(){if(radioPlayerNav&&!radioNav?.isRestoring())radioNav?.drop(radioPlayerNav);radioPlayerNav=null;}
     function openMobileSheet() {

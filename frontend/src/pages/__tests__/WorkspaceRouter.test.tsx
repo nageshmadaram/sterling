@@ -116,15 +116,40 @@ it('preserves a selected photo and mounted workspace through a transient policy 
   expect(screen.getByRole('dialog', { name: 'Crop profile picture' })).toBeInTheDocument();
 });
 
+it('shows a passive Space label after switching from Kite or Echo, never a Space button', async () => {
+  show({ ...base, features: { kite: true, tv: true, radio: true } });
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Kite' }));
+  await screen.findByText('Kite runtime mounted');
+  act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Space' }));
+  await screen.findByText('tv runtime mounted');
+  expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
+  expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();
+  expect(document.querySelector('.workspace-cycle')).toBeNull();
+
+  // Switch back to Echo through the explicit chooser, then enter Space again.
+  fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Echo' }));
+  await screen.findByText('radio runtime mounted');
+  expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Echo');
+  expect(screen.queryByRole('button', { name: 'Switch workspace from Echo' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Space' }));
+  await screen.findByText('tv runtime mounted');
+  expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
+  expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();
+  expect(window.location.pathname).toBe('/tv');
+});
+
 it('cycles Echo and Space only through permitted destinations while retaining the header', async () => {
   show({ ...base, features: { kite: false, tv: true, radio: true } });
   fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
   await screen.findByText('radio runtime mounted');
-  fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Echo'}));
+  act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('tv runtime mounted');
   expect(window.location.pathname).toBe('/tv');
   expect(screen.queryByRole('button',{name:'Minimize media header'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Space'}));
+  act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('radio runtime mounted');
   expect(window.location.pathname).toBe('/radio');
 });
@@ -134,7 +159,7 @@ it('Android Back from Echo stays in Radio rather than reopening previously visit
   show({...base,features:{kite:false,tv:true,radio:true}});
   fireEvent.click(await screen.findByRole('link',{name:'Open Space'}));
   await screen.findByText('tv runtime mounted');
-  fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Space'}));
+  act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('radio runtime mounted');
   expect(window.location.pathname).toBe('/radio');
   act(()=>{
@@ -153,7 +178,7 @@ it('phone Back from Space after visiting Echo stays in TV',async()=>{
   show({...base,features:{kite:false,tv:true,radio:true}});
   fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
   await screen.findByText('radio runtime mounted');
-  fireEvent.click(screen.getByRole('button',{name:'Switch workspace from Echo'}));
+  act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('tv runtime mounted');
   expect(window.location.pathname).toBe('/tv');
   const back=vi.fn();

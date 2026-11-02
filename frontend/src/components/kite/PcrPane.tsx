@@ -649,7 +649,7 @@ export function PcrPane() {
                       </button>
                     </div>
                   </div>
-                  <div className="kp-tape-viewport" role="region" aria-label="Flow Tape entries" tabIndex={0}>
+                  <div className="kp-tape-viewport" role="region" aria-label="Flow Tape entries">
                   <table className="kp-tape-table" style={{ minWidth: `${84 + cols.length * 210}px` }}>
                     <colgroup>
                       <col className="c-time" />
@@ -732,11 +732,6 @@ export function PcrPane() {
                     </tbody>
                   </table>
                   </div>
-                  {displayTapeSlots.length > 5 ? (
-                    <p className="kp-tape-scroll-hint">
-                      Showing 5 of {displayTapeSlots.length} rows · Scroll inside the table for {tapeSortOrder === "desc" ? "older" : "newer"} observations
-                    </p>
-                  ) : null}
                 </div>
               ) : null}
             </div>

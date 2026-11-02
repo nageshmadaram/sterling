@@ -165,8 +165,17 @@ describe('Sterling TV static integration safety', () => {
     expect(tvPage).not.toContain('api.allorigins.win');
     expect(tvPage).not.toContain('PROXY_RELAYS');
     expect(tvPage).not.toContain('98% Match');
-    expect(tvPage).toContain('Programme schedule not supplied by this broadcaster');
     expect(tvPage).not.toContain('programme times are illustrative');
+  });
+
+  it('shows only backend XMLTV listings in the EPG rail and guide sheet, never invented schedules', () => {
+    // Rows come from the shared stream-health guide cache; without listings the
+    // channel is labelled as a live broadcast with an honest status.
+    expect(tvPage).toContain('window.SterlingStreamHealth?.cachedProgrammeGuide?.(ch)');
+    expect(tvPage).toContain("'No programme schedule published'");
+    expect(tvPage).toContain("window.addEventListener('sterling-programme-guide'");
+    expect(tvPage).not.toContain('Programme listings appear only when supplied by the broadcaster');
+    expect(tvPage).not.toMatch(/EPG_TEMPLATES\[/);
   });
 
   it('retires unguarded static player documents at the actual gateway', () => {

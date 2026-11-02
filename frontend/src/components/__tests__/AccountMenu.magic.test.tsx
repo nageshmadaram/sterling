@@ -1,0 +1,49 @@
+import {beforeEach,afterEach,it,expect,vi} from 'vitest';
+import {render,screen,fireEvent,cleanup} from '@testing-library/react';
+import {AccountMenu} from '../AccountMenu';
+import {useAppearance,DEFAULT_APPEARANCE} from '../../appearance/store';
+import {useStore} from '../../store/useStore';
+const profileFixture=vi.hoisted(()=>({photo:''}));
+vi.mock('../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:profileFixture.photo}})}));
+beforeEach(()=>{profileFixture.photo='';HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
+afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
+
+// Home, Administration, TV and Radio render AccountMenu without showEurope.
+it.each([undefined,'tv','radio'] as const)('offers Magic outside KITE (mediaKind=%s) while Europe stays KITE-only',mediaKind=>{
+  render(<AccountMenu mediaKind={mediaKind}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.queryByRole('button',{name:/Europe/})).toBeNull();
+  const magic=screen.getByRole('button',{name:'Magic'});
+  expect(magic).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(magic);
+  expect(useAppearance.getState().settings).toMatchObject({preset:'magic',base:'light',accent:''});
+  expect(useStore.getState().theme).toBe('light');
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('button',{name:'Magic'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'☀ Light'})).toHaveAttribute('aria-pressed','false');
+});
+
+it('returns from Magic Dark to classic Dark without leaving the preset selected',()=>{
+  render(<AccountMenu/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByRole('button',{name:'Magic Dark'}));
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByRole('button',{name:'☾ Dark'}));
+  expect(useAppearance.getState().settings.preset).toBe('');
+  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'Magic Dark'})).toHaveAttribute('aria-pressed','false');
+});
+
+it.each([undefined,'tv','radio'] as const)('applies circular picture styling to header and account menu (mediaKind=%s)',mediaKind=>{
+  profileFixture.photo='data:image/png;base64,cGxhY2Vob2xkZXI=';
+  render(<AccountMenu mediaKind={mediaKind}/>);
+  const trigger=screen.getByRole('button',{name:'Menu'});
+  const triggerPhoto=trigger.querySelector('img');
+  expect(triggerPhoto).not.toBeNull();
+  expect(triggerPhoto).toHaveClass('account-profile-photo');
+  fireEvent.click(trigger);
+  const identity=screen.getByRole('button',{name:/Member/});
+  const menuPhoto=identity.querySelector('img');
+  expect(menuPhoto).not.toBeNull();
+  expect(menuPhoto).toHaveClass('account-profile-photo');
+});

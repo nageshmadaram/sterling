@@ -174,6 +174,7 @@
   let sheetNav=null;
   window.SterlingSheetSwipe?.register('#tv-mobile-sheet.tm-sheet-open .tm-sheet-content',()=>closeSheet());
   function closeSheet() { const open=sheet.classList.contains('tm-sheet-open');sheet.classList.remove('tm-sheet-open');sheetReturnFocus?.focus();if(open&&sheetNav&&!tvNav?.isRestoring())tvNav?.drop(sheetNav);sheetNav=null; }
+  window.addEventListener('sterling-programme-guide',event=>{if(sheet.classList.contains('tm-sheet-open')&&sheet.dataset.tmGuide&&sheet.dataset.tmGuide===event.detail?.key)showSheet('epg');});
   // Back minimizes Now Playing: opening it records one step on the Back stack.
   let nowNav=null;
   function setExpanded(value) {
@@ -185,6 +186,9 @@
     else mini.querySelector('button').focus();
   }
   function showSheet(kind='more') {
+    // The guide sheet re-renders when its channel's listings arrive.
+    sheet.dataset.tmGuide=kind==='epg'&&activeChannel?activeChannel.url:'';
+    if(kind==='epg'&&activeChannel)void window.SterlingStreamHealth?.programmeGuide?.(activeChannel);
     if(!sheet.classList.contains('tm-sheet-open'))sheetNav=tvNav?.push(()=>closeSheet())||null;
     if(!sheet.classList.contains('tm-sheet-open'))sheetReturnFocus=document.activeElement;
     let title='Your TV, your way';
@@ -195,7 +199,7 @@
       if(kind==='filters') content=`<label class="tm-filter-label">Language<select data-tm-filter="language">${document.getElementById('catalog-lang-select').innerHTML}</select></label><label class="tm-filter-label">Category<select data-tm-filter="category">${document.getElementById('catalog-genre-select').innerHTML}</select></label>`;
       if(kind==='equalizer') content=Object.entries(EQ_PRESETS).map(([key,preset])=>`<button data-tm-eq="${key}">${icon('settings')}<span>${escapeHtml(preset.label)}</span></button>`).join('');
       if(kind==='quality') content=`${action('fit','Change video fit','screen','tm-feature').replace('</button>','<span>Fit / Fill / Zoom</span></button>')}<button data-tm-quality="-1">${icon('check')}<span>Automatic quality</span></button>${(hls?.levels||[]).map((level,i)=>`<button data-tm-quality="${i}">${icon('screen')}<span>${level.height||'Auto'}p · ${Math.round((level.bitrate||0)/1000)} kbps</span></button>`).join('')}<p class="tm-feature-note">${hasNativeHls(document.getElementById('video-player'))&&!hls?'Your browser manages stream quality automatically.':'Quality options depend on the current broadcast.'}</p>`;
-      if(kind==='epg') content=activeChannel?`<div class="tm-queue-current"><strong>${escapeHtml(activeChannel.name)}</strong><small>${escapeHtml(activeChannel.group||'Television')} · ${escapeHtml(activeChannel.lang||'Global')}</small></div><p class="tm-feature-note">Live channel information. Programme listings appear only when supplied by the broadcaster.</p>${getChannelEpgSchedule(activeChannel).map(item=>`<div class="tm-guide-row"><strong>${escapeHtml(item.title||'Live broadcast')}</strong><small>${escapeHtml(item.time||item.start||'Channel')}</small></div>`).join('')}`:'<p>Select a channel to view its guide.</p>';
+      if(kind==='epg') content=activeChannel?`<div class="tm-queue-current"><strong>${escapeHtml(activeChannel.name)}</strong><small>${escapeHtml(activeChannel.group||'Television')} · ${escapeHtml(activeChannel.lang||'Global')}</small></div><p class="tm-feature-note">Programme listings in your local time.</p>${getChannelEpgSchedule(activeChannel,8).map(item=>`<div class="tm-guide-row"><strong>${escapeHtml(item.title||'Live broadcast')}</strong><small>${escapeHtml((item.unavailable?'':item.slot+' · ')+(item.time||'Channel'))}</small></div>`).join('')}`:'<p>Select a channel to view its guide.</p>';
       sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${content}</div>`;
     } else if(kind==='queue') {
       title='Queue';
@@ -209,11 +213,11 @@
       };
       sheet.querySelector('[data-tm-action="queue-more"]').addEventListener('click',appendQueue);appendQueue();
     } else {
-      // The primary TV options sheet is the actual mobile Settings entry point.
-      // Keep this switch visible here, not buried under the Extras sub-menu.
-      const shortcutEnabled=window.tvExtras?.getShowDelistBesideQueue?.()===true;
-      const shortcutSetting=`<label class="mx-preference-toggle media-queue-setting"><span><strong>Show Delist beside Queue</strong><small>Off: Delist remains in About this channel</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue" ${shortcutEnabled?'checked':''}></label>`;
-      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${shortcutSetting}${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
+      // One Delist placement control at the END of the options list.
+      const placement=window.tvExtras?.getDelistPlacement?.()||'about';
+      const shortcutSetting=`<div class="media-delist-setting"><label for="tv-delist-placement"><strong>Delist icon location</strong><small>Choose where Delist / Restore appears.</small></label><select id="tv-delist-placement" data-media-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this channel</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select></div>`;
+      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}${shortcutSetting}</div>`;
+      sheet.querySelector('[data-media-delist-placement]').value=placement;
     }
     if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
@@ -404,16 +408,16 @@
     run(button.dataset.tmAction);
   });
   sheet.addEventListener('change',async e=>{
-    if(e.target.matches?.('[data-media-queue-toggle]')){
-      window.tvExtras?.setShowDelistBesideQueue?.(e.target.checked);
+    if(e.target.matches?.('[data-media-delist-placement]')){
+      window.tvExtras?.setDelistPlacement?.(e.target.value);
       return;
     }
     if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
   sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
   window.addEventListener('sterling.media.delist-placement',event=>{
     if(event.detail?.kind!=='tv')return;
-    const switcher=sheet.querySelector('[data-media-queue-toggle]');
-    if(switcher)switcher.checked=event.detail.enabled===true;
+    const selector=sheet.querySelector('[data-media-delist-placement]');
+    if(selector)selector.value=event.detail.placement||'about';
   });
 
   document.getElementById('tm-search-input').addEventListener('focus',()=>publishSuggestions(searchInputEl.value));
