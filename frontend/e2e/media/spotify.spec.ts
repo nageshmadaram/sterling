@@ -827,6 +827,27 @@ for(const kind of ['tv','radio'] as const)test(`${kind} Wind down icon retains i
  expect(after.verticalOffset).toBeLessThanOrEqual(1);
 });
 
+for(const kind of ['tv','radio'] as const)test(`${kind} options enable and disable isolated page zoom without restarting playback`,async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const frame=await openPlayer(page,kind,{},true);
+ await frame.locator('body').evaluate(mediaKind=>{
+   (window as any).SterlingMediaExtras?.forKind(mediaKind)?.open();
+ },kind);
+ const dialog=frame.getByRole('dialog',{name:kind==='tv'?'TV extras':'Radio extras'});
+ await expect(dialog).toBeVisible();
+ const toggle=dialog.getByRole('checkbox',{name:'Allow zoom'});
+ await expect(toggle).not.toBeChecked();
+ const viewport=frame.locator('meta[name="viewport"]');
+ await expect(viewport).toHaveAttribute('content',/user-scalable=no/);
+ await toggle.check();
+ await expect(toggle).toBeChecked();
+ expect(await viewport.getAttribute('content')).not.toContain('user-scalable=no');
+ expect(await frame.locator('html').getAttribute('data-media-zoom')).toBe('on');
+ await toggle.uncheck();
+ await expect(viewport).toHaveAttribute('content',/user-scalable=no/);
+ await dialog.getByRole('button',{name:'Close extras'}).click();
+});
+
 test('Wind down uses the matching expandable mobile sheet and resets its size on reopen',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
