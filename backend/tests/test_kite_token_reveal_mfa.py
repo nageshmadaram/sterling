@@ -123,7 +123,7 @@ async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
     from fastapi import Response
     monkeypatch.setattr(kite, 'require_configuration', lambda *args, **kwargs: None)
     own = SimpleNamespace(id='mine', user_id='owner', is_active=True,
-                          is_sim=False, access_token_enc='encrypted',
+                          is_sim=False, kite_user_id='AA0595', access_token_enc='encrypted',
                           token_is_live=True, access_token='test-access-token',
                           token_expires_at=9999999999999)
     monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, account: own if uid == 'owner' and account == 'mine' else None)
@@ -135,9 +135,11 @@ async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
     pair = mfa.enroll('owner')
     mfa.verify('owner', code(pair['secret'], store[0]), confirm=True)
     store[0] += 30
-    async def invalid(*args, **kwargs):
-        return SimpleNamespace(connected=True, validated=False, transient=False)
-    monkeypatch.setattr(kite.kite_auth, 'ensure_session', invalid)
+    async def invalid():
+        return {'user_id': 'OTHER'}
+    async def acquire_invalid(*args, **kwargs):
+        return SimpleNamespace(get_profile=invalid)
+    monkeypatch.setattr(kite.kite_accounts, 'acquire_client', acquire_invalid)
     fingerprint = hashlib.sha256(b'encrypted').hexdigest()
     challenge = mfa.create_challenge('owner', 'mine', fingerprint)['challenge_id']
     with pytest.raises(HTTPException) as rejected:
@@ -146,9 +148,11 @@ async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
             SimpleNamespace(), Response(), UserContext(user_id='owner'))
     assert rejected.value.status_code == 409
     # A failed broker check consumes both the specific challenge and the TOTP.
-    async def valid(*args, **kwargs):
-        return SimpleNamespace(connected=True, validated=True, transient=False)
-    monkeypatch.setattr(kite.kite_auth, 'ensure_session', valid)
+    async def valid():
+        return {'user_id': 'AA0595'}
+    async def acquire_valid(*args, **kwargs):
+        return SimpleNamespace(get_profile=valid)
+    monkeypatch.setattr(kite.kite_accounts, 'acquire_client', acquire_valid)
     with pytest.raises(HTTPException) as reused:
         await kite.kite_access_token_reveal('mine', kite.KiteTokenRevealRequest(
             code=code(pair['secret'], store[0]), challenge_id=challenge),
@@ -194,3 +198,36 @@ def test_challenge_is_bound_to_owner_account_version_and_expiry(store):
     with pytest.raises(HTTPException) as replay:
         mfa.consume_challenge('owner','mine',challenge,version)
     assert replay.value.status_code==403
+
+
+@pytest.mark.asyncio
+async def test_reveal_never_renews_or_clears_the_broker_session(monkeypatch,store):
+    from fastapi import Response
+    from app.core import rate_limit
+    monkeypatch.setattr(rate_limit,'check_login',lambda *args,**kwargs:None)
+    monkeypatch.setattr(kite,'require_configuration',lambda *args,**kwargs:None)
+    acct=SimpleNamespace(id='id',user_id='owner',is_sim=False,
+        access_token_enc='enc-test',token_is_live=True,kite_user_id='AA0595',
+        access_token='secret-only-in-reveal',token_expires_at=9999999999999)
+    monkeypatch.setattr(kite.kite_accounts,'get',lambda uid,account:acct if (uid,account)==('owner','id') else None)
+    monkeypatch.setattr(kite.kite_accounts,'get_active',lambda uid:acct if uid=='owner' else None)
+    monkeypatch.setattr(kite.kite_accounts,'is_sim_account',lambda a:False)
+    renew=__import__('unittest.mock',fromlist=['AsyncMock']).AsyncMock()
+    clear=__import__('unittest.mock',fromlist=['Mock']).Mock()
+    monkeypatch.setattr(kite.kite_auth,'renew',renew)
+    monkeypatch.setattr(kite.kite_accounts,'clear_session',clear)
+    async def read_profile():
+        return {'user_id':'AA0595'}
+    async def acquire(_):
+        return SimpleNamespace(get_profile=read_profile)
+    monkeypatch.setattr(kite.kite_accounts,'acquire_client',acquire)
+    pair=mfa.enroll('owner')
+    mfa.verify('owner',code(pair['secret'],store[0]),confirm=True)
+    store[0]+=30
+    challenge=mfa.create_challenge('owner','id',hashlib.sha256(b'enc-test').hexdigest())['challenge_id']
+    result=await kite.kite_access_token_reveal('id',kite.KiteTokenRevealRequest(
+        code=code(pair['secret'],store[0]),challenge_id=challenge),
+        SimpleNamespace(),Response(),UserContext(user_id='owner'))
+    assert result['access_token']=='secret-only-in-reveal'
+    renew.assert_not_awaited()
+    clear.assert_not_called()
