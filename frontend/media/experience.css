@@ -1205,3 +1205,24 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
 @media(max-width:450px){
   .media-delist-setting{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px;}
 }
+
+/* Space/Echo share the live visual-viewport dimensions rather than assuming
+   100vh, which differs when iOS bars or Android keyboard resize the iframe. */
+@media (max-width:1023px) {
+  #tv-now-playing {max-height:var(--media-viewport-height,100dvh)!important;}
+  #tv-now-playing .tm-now-main {
+    min-height:max(0px,calc(var(--media-viewport-height,100dvh) - 10px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))!important;
+  }
+  #tv-now-playing :is(.tm-now-copy,.tm-now-controls,.tm-now-footer) {min-width:0;}
+  #tv-now-playing .tm-now-controls {flex-wrap:wrap;column-gap:clamp(6px,2vw,12px);}
+  dialog.media-comfort {max-height:var(--media-viewport-height,100dvh)!important;}
+}
+.media-zoom-setting {
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  min-height:56px;padding:12px 4px;color:inherit;
+}
+.media-zoom-setting span {display:flex;flex-direction:column;min-width:0;gap:4px;}
+.media-zoom-setting strong {font-size:13px;line-height:1.4;}
+.media-zoom-setting small {font-size:11px;line-height:1.45;opacity:.76;}
+.media-zoom-setting input {flex:0 0 auto;width:20px;height:20px;accent-color:var(--accent,#1ed760);}
+.media-zoom-setting input:focus-visible {outline:2px solid var(--media-focus,#8bc4ff);outline-offset:3px;}
