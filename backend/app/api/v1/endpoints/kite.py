@@ -376,6 +376,10 @@ class KiteAuthenticatorCode(BaseModel):
     code: str
 
 
+class KiteTokenRevealRequest(KiteAuthenticatorCode):
+    challenge_id: str
+
+
 def _owner_token_account(user: UserContext, account_id: str):
     from app.services.simulation import identity as simulation_identity
     if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
@@ -441,24 +445,44 @@ async def kite_token_mfa_confirm(
     return {'configured': True}
 
 
-@router.post('/accounts/{account_id}/session-token/reveal')
-async def kite_access_token_reveal(
-    account_id: str, body: KiteAuthenticatorCode, request: Request, response: Response,
+@router.post('/accounts/{account_id}/session-token/challenge')
+async def kite_access_token_challenge(
+    account_id: str, request: Request, response: Response,
     user: UserContext = Depends(get_current_user),
 ) -> dict:
     acct = _owner_token_account(user, account_id)
     from app.core.rate_limit import check_login
     from app.services.exchanges.kite import token_reveal_mfa
     check_login(request)
-    # One-time step is consumed before touching the broker. Failed broker
-    # validation never leaves a usable MFA grant behind.
+    if not acct.access_token_enc or not acct.token_is_live:
+        raise HTTPException(409, 'No current Kite access token')
+    _private_token_response(response)
+    return token_reveal_mfa.create_challenge(
+        user.user_id, account_id, hashlib.sha256(acct.access_token_enc.encode()).hexdigest()
+    )
+
+
+@router.post('/accounts/{account_id}/session-token/reveal')
+async def kite_access_token_reveal(
+    account_id: str, body: KiteTokenRevealRequest, request: Request, response: Response,
+    user: UserContext = Depends(get_current_user),
+) -> dict:
+    acct = _owner_token_account(user, account_id)
+    from app.core.rate_limit import check_login
+    from app.services.exchanges.kite import token_reveal_mfa
+    check_login(request)
+    # The challenge is scoped to THIS authenticated account and THIS encrypted
+    # token version; it is spent even on failed codes or failed broker validation.
+    version = hashlib.sha256(acct.access_token_enc.encode()).hexdigest()
+    token_reveal_mfa.consume_challenge(user.user_id, account_id, body.challenge_id, version)
     token_reveal_mfa.verify(user.user_id, body.code)
     health = await kite_auth.ensure_session(user.user_id, acct, force_validate=True)
     if not health.connected or not health.validated or health.transient:
         raise HTTPException(409, 'Kite access token could not be freshly verified')
     fresh = _owner_token_account(user, account_id)  # account/token may have rotated
-    if not fresh.access_token_enc or not fresh.token_is_live:
-        raise HTTPException(409, 'No current Kite access token')
+    if (not fresh.access_token_enc or not fresh.token_is_live or
+            hashlib.sha256(fresh.access_token_enc.encode()).hexdigest() != version):
+        raise HTTPException(409, 'Kite session changed; request a new token reveal challenge')
     _private_token_response(response)
     log.info('Kite access token disclosed after MFA user=%s account=%s', user.user_id, account_id)
     return {'access_token': fresh.access_token, 'expires_at_ms': fresh.token_expires_at}
