@@ -250,3 +250,43 @@ def test_corrupt_mfa_encryption_is_unavailable_not_a_security_bypass(monkeypatch
     assert failure.value.status_code == 503
     assert 'internal key' not in str(failure.value.detail)
     assert mfa.status('owner') is True  # secret was not overwritten or reset
+
+
+@pytest.mark.asyncio
+async def test_status_and_challenge_never_return_token_material(monkeypatch,store):
+    from fastapi import Response
+    from app.core import rate_limit
+    monkeypatch.setattr(rate_limit,'check_login',lambda *args,**kwargs:None)
+    monkeypatch.setattr(kite,'require_configuration',lambda *args,**kwargs:None)
+    acct=SimpleNamespace(id='id',user_id='owner',is_paper=False,is_sim=False,
+        access_token_enc='encrypted-token-opaque',token_is_live=True,
+        access_token='must-not-return-through-status',kite_user_id='AA0595')
+    monkeypatch.setattr(kite.kite_accounts,'get',lambda uid,account:
+                        acct if (uid,account)==('owner','id') else None)
+    monkeypatch.setattr(kite.kite_accounts,'get_active',lambda uid:
+                        acct if uid=='owner' else None)
+    monkeypatch.setattr(kite.kite_accounts,'is_sim_account',lambda acc:False)
+    status_response=Response()
+    status=await kite.kite_token_mfa_status('id',status_response,UserContext(user_id='owner'))
+    assert status == {'configured': False}
+    assert status_response.headers['cache-control'].startswith('no-store')
+    pair=mfa.enroll('owner')
+    mfa.verify('owner',code(pair['secret'],store[0]),confirm=True)
+    challenge_response=Response()
+    challenge=await kite.kite_access_token_challenge(
+        'id',SimpleNamespace(),challenge_response,UserContext(user_id='owner'))
+    assert 'challenge_id' in challenge and 'access_token' not in challenge
+    assert 'must-not-return-through-status' not in str(status)+str(challenge)
+    assert challenge_response.headers['cache-control'].startswith('no-store')
+
+
+def test_reveal_http_method_is_explicitly_post_only():
+    paths={
+        route.path:route.methods
+        for route in kite.router.routes
+        if getattr(route,'path','').endswith(('/session-token/reveal',
+            '/session-token/challenge','/session-token-mfa'))
+    }
+    assert paths['/kite/accounts/{account_id}/session-token/reveal'] == {'POST'}
+    assert paths['/kite/accounts/{account_id}/session-token/challenge'] == {'POST'}
+    assert paths['/kite/accounts/{account_id}/session-token-mfa'] == {'GET'}
