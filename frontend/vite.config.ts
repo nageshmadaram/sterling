@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import { defineConfig } from 'vite';
 import { resolveBuildSha } from './buildIdentity';
 import {createReleaseHistory} from './buildChangelog';
+import {committedBackendSourceFingerprint} from './buildBackendFingerprint';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 
@@ -23,6 +24,17 @@ const buildSha=resolveBuildSha(() => {
       if (path.resolve(root, 'frontend') !== path.resolve(import.meta.dirname)) throw new Error('Archived frontend build');
       return execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' });
     }, process.env.STERLING_BUILD_SHA);
+
+// Bind frontend preference compatibility to the exact committed backend
+// Python source tree. A missing Git tree produces '' and cannot prove safety.
+const backendSourceFingerprint=(()=>{
+ try{
+  const root=execFileSync('git',['rev-parse','--show-toplevel'],{
+   cwd:import.meta.dirname,encoding:'utf8',timeout:5000,
+  }).trim();
+  return committedBackendSourceFingerprint(buildSha,root);
+ }catch{return '';}
+})();
 
 // Only Vite's Node build process can run Git; the parser shared with the UI
 // remains pure, so the frontend tsconfig does not require @types/node.
@@ -78,7 +90,8 @@ export default defineConfig({
   // Every browser request uses the same origin; API_TARGET selects the local upstream.
   define: { 'import.meta.env.VITE_API_BASE_URL': JSON.stringify(''),
     'import.meta.env.VITE_BUILD_SHA': JSON.stringify(buildSha),
-    'import.meta.env.VITE_API_CONTRACT': JSON.stringify('sterling-api-v1') },
+    'import.meta.env.VITE_API_CONTRACT': JSON.stringify('sterling-api-v1'),
+    'import.meta.env.VITE_BACKEND_SOURCE_SHA256': JSON.stringify(backendSourceFingerprint) },
   resolve: {
     // React's hook dispatcher lives on the React module instance. A lazy
     // MediaWorkspace resolved against another instance than react-dom/client
