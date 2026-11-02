@@ -1,6 +1,6 @@
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ProfileMenu} from '../ProfileMenu';
 
@@ -8,6 +8,7 @@ vi.mock('../../../utils/api',()=>({api:{get:vi.fn(async()=>({username:'operator'
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../ProfilePhotoCropper',()=>({ProfilePhotoCropper:()=>null}));
 vi.mock('../PushSettings',()=>({disconnectPushDevice:vi.fn()}));
+vi.mock('../../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
 
 afterEach(()=>{cleanup();document.body.style.overflow='';document.body.removeAttribute('inert');vi.restoreAllMocks();});
 
@@ -26,6 +27,15 @@ describe('profile modal interaction shield',()=>{
     fireEvent.click(modal);
     expect(screen.queryByRole('dialog',{name:'Sterling profile'})).not.toBeInTheDocument();
     expect(document.querySelector('.term-root')).not.toHaveAttribute('inert');
+  });
+  it('launches dimensional drawings from profile without keeping nested modal layers',async()=>{
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    fireEvent.click(screen.getByRole('button',{name:'Open dimensional drawings'}));
+    expect(screen.queryByRole('dialog',{name:'Sterling profile'})).not.toBeInTheDocument();
+    await waitFor(()=>expect(screen.getByRole('dialog',{name:'Dimensional drawings'})).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button',{name:'Close dimensional drawings'}));
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).not.toBeInTheDocument());
   });
   it('keeps the backdrop from capturing panel taps and has working close button',()=>{
     mount();
