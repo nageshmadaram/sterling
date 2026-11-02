@@ -9,6 +9,7 @@ import { useTheme, useSetTheme } from '../../store/useStore';
 import {createPortal} from 'react-dom';
 import {useAppearance} from '../../appearance/store';
 import {THEME_PRESETS} from '../../appearance/catalog';
+import {HallmarkThemeMenu} from '../HallmarkThemeMenu';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {toLayoutPx} from '../../styles/applyViewportScale';
 
@@ -41,13 +42,17 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
   React.useEffect(()=>{
     if(!open)return;
     const close=(e:MouseEvent)=>{if(!anchor.current?.contains(e.target as Node)&&!panel.current?.contains(e.target as Node))setOpen(false);};
-    const options=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')??[]);
+    const options=()=>Array.from(panel.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"], summary')??[]).filter(el=>{
+      for(let parent=el.parentElement; parent&&parent!==panel.current;parent=parent.parentElement){
+        if(parent instanceof HTMLDetailsElement&&!parent.open&&!(el.tagName==='SUMMARY'&&el.parentElement===parent))return false;
+      }
+      return true;
+    });
     options().find(el=>el.getAttribute('aria-checked')==='true')?.focus();
     const key=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){setOpen(false);anchor.current?.focus();}
-      if(e.key==='Tab')setOpen(false);
       if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
-        e.preventDefault();const items=options(),index=items.indexOf(document.activeElement as HTMLButtonElement);
+        e.preventDefault();const items=options(),index=items.indexOf(document.activeElement as HTMLElement);
         const next=e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;
         items[next]?.focus();
       }
@@ -66,6 +71,7 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='europe'&&theme==='light'} onClick={()=>choose('europe','light')}>◈ Europe <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='europe'&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic'&&theme==='light'} onClick={()=>choose('magic','light')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic'&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic-dark'&&theme!=='light'} onClick={()=>choose('magic-dark','dark')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic-dark'&&theme!=='light'?'✓':''}</span></button>
+      <HallmarkThemeMenu selectedId={settings.preset} onChoose={p=>choose(p.id,p.dark?'dark':'light')} />
       <small>Favourites</small>
       {THEME_PRESETS.filter(p=>settings.favorites.includes(p.id)).map(p=><button key={p.id} role="menuitemradio" aria-checked={settings.preset===p.id} onClick={()=>choose(p.id,p.dark?'dark':'light')}><span style={{color:p.accent}}>●</span> {p.name}</button>)}
       {!settings.favorites.length&&<p>Save favourite themes in Config → Experience.</p>}

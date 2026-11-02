@@ -1,3 +1,7 @@
+import { HALLMARK_A } from './hallmarkCatalogA';
+import { HALLMARK_B } from './hallmarkCatalogB';
+import { HALLMARK_C } from './hallmarkCatalogC';
+
 export const FONTS = {
   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   inter: 'Inter, system-ui, sans-serif',
@@ -7,7 +11,7 @@ export const FONTS = {
   editorial: 'Georgia, "Times New Roman", serif',
 } as const;
 export type FontId = keyof typeof FONTS;
-export type ThemePreset = { id: string; name: string; family: string; dark: boolean; bg: string; surface: string; text: string; accent: string; font: FontId; radius: number };
+export type ThemePreset = { id: string; name: string; family: string; dark: boolean; bg: string; surface: string; text: string; accent: string; font: FontId; radius: number; category?: string; border?: string };
 // Locally rendered inspiration palettes; no external fonts or assets are required.
 const palettes: Array<[string, string, boolean, string, string, string, string, FontId, number]> = [
   // KITE-only Europe token system; gallery values are for its preview tile.
@@ -90,3 +94,8 @@ const signatures: Record<string, Partial<ThemePreset>> = {
   obsidian:{bg:'#050505',surface:'#181818',accent:'#ff7575'}, forest:{bg:'#eff5ef',surface:'#ffffff',accent:'#256940'},
 };
 for (const p of THEME_PRESETS) Object.assign(p, signatures[p.id] ?? {});
+
+/** Source-derived Hallmark v2 catalog; IDs are namespaced to prevent collisions
+ * with the existing Sterling themes (Cobalt, Ink, Midnight, Studio, etc.). */
+export const HALLMARK_THEMES: ThemePreset[] = [...HALLMARK_A, ...HALLMARK_B, ...HALLMARK_C].map(theme => ({ ...theme }));
+THEME_PRESETS.push(...HALLMARK_THEMES);

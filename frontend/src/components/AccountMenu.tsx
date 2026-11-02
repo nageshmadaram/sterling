@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSterlingProfile } from './kite/ProfileMenu';
 import { useTheme, useSetTheme } from '../store/useStore';
 import { useAppearance } from '../appearance/store';
+import { HallmarkThemeMenu } from './HallmarkThemeMenu';
 import {useAppInstall} from '../store/useAppInstall';
 import { api } from '../utils/api';
 import { clearAuthTokens } from '../utils/auth';
@@ -36,6 +37,12 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         {([['magic','light','Magic'],['magic-dark','dark','Magic Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&appearance.settings.preset===preset} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> {label}</button>)}
         {showEurope && <button type="button" aria-pressed={theme==='light'&&appearance.settings.preset==='europe'} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>◈ Europe</button>}
       </div>
+      <HallmarkThemeMenu selectedId={appearance.settings.preset} onChoose={p=>{
+        const base = p.dark ? 'dark' : 'light';
+        appearance.update({preset:p.id,base,accent:''});
+        setTheme(base);
+        close();
+      }} />
       {children && <div onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>{children}</div>}
       {!install.installed&&<button type="button" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}>Install app</button>}
       {installNote&&<p role="status">{installNote}</p>}

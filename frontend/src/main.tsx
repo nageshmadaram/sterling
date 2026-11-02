@@ -8,6 +8,7 @@ import './styles/globals.css';
 import './styles/performanceOverrides.css';
 import './styles/europe.css';
 import './styles/magic.css';
+import './styles/hallmark.css';
 import { App } from './App';
 import { installKiteDefaultPreferences } from './utils/kiteDefaultPreferences';
 import { installScrollAutohide } from './utils/scrollAutohide';

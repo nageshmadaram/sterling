@@ -5082,11 +5082,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       };
       sheet.querySelector('[data-tm-action="queue-more"]').addEventListener('click',appendQueue);appendQueue();
     } else {
-      // The primary TV options sheet is the actual mobile Settings entry point.
-      // Keep this switch visible here, not buried under the Extras sub-menu.
-      const shortcutEnabled=window.tvExtras?.getShowDelistBesideQueue?.()===true;
-      const shortcutSetting=`<label class="mx-preference-toggle media-queue-setting"><span><strong>Show Delist beside Queue</strong><small>Off: Delist remains in About this channel</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue" ${shortcutEnabled?'checked':''}></label>`;
-      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${shortcutSetting}${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}</div>`;
+      // One Delist placement control at the END of the options list.
+      const placement=window.tvExtras?.getDelistPlacement?.()||'about';
+      const shortcutSetting=`<div class="media-delist-setting"><label for="tv-delist-placement"><strong>Delist icon location</strong><small>Choose where Delist / Restore appears.</small></label><select id="tv-delist-placement" data-media-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this channel</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select></div>`;
+      sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}${shortcutSetting}</div>`;
+      sheet.querySelector('[data-media-delist-placement]').value=placement;
     }
     if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
@@ -5277,16 +5277,16 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     run(button.dataset.tmAction);
   });
   sheet.addEventListener('change',async e=>{
-    if(e.target.matches?.('[data-media-queue-toggle]')){
-      window.tvExtras?.setShowDelistBesideQueue?.(e.target.checked);
+    if(e.target.matches?.('[data-media-delist-placement]')){
+      window.tvExtras?.setDelistPlacement?.(e.target.value);
       return;
     }
     if(e.target.dataset.tmFilter==='language'){view='live';await handleCatalogLanguageChange(e.target.value);closeSheet();schedule();}else if(e.target.dataset.tmFilter==='category'){view='live';handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
   sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet();});
   window.addEventListener('sterling.media.delist-placement',event=>{
     if(event.detail?.kind!=='tv')return;
-    const switcher=sheet.querySelector('[data-media-queue-toggle]');
-    if(switcher)switcher.checked=event.detail.enabled===true;
+    const selector=sheet.querySelector('[data-media-delist-placement]');
+    if(selector)selector.value=event.detail.placement||'about';
   });
 
   document.getElementById('tm-search-input').addEventListener('focus',()=>publishSuggestions(searchInputEl.value));
