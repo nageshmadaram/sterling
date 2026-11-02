@@ -61,6 +61,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
   const pendingCommands=useRef(new Map<string,Record<string,unknown>>());
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const failedRef=useRef(failed);failedRef.current=failed;
   const [reloadKey, setReloadKey] = useState(0);
 
   const appearance = useTheme();
@@ -131,7 +132,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
     // Same-owner preference reconciliation must not interrupt an active stream.
     const refreshPreferences=(event:Event)=>{
       const ownerChanged=(event as CustomEvent<{ownerChanged?:boolean}>).detail?.ownerChanged===true;
-      if(!ownerChanged&&!failed)return;
+      if(!ownerChanged&&!failedRef.current)return;
       readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setReloadKey(n=>n+1);
     };
     window.addEventListener('sterling-preferences-hydrated',refreshPreferences);
