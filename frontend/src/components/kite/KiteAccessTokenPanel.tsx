@@ -70,7 +70,8 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
   if(busy||!/^[0-9]{6}$/.test(code))return;
   clearSecrets();setBusy(true);setMessage('');
   try{
-   const response=await api.post<Disclosed>(url(accountId)+'/session-token/reveal',{code});
+   const challenge=await api.post<{challenge_id:string}>(url(accountId)+'/session-token/challenge',{});
+   const response=await api.post<Disclosed>(url(accountId)+'/session-token/reveal',{code,challenge_id:challenge.challenge_id});
    if(!response.access_token)throw Error('missing');
    setAccessToken(response.access_token);
    setExpiresAt(response.expires_at_ms);
