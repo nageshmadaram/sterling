@@ -1,33 +1,57 @@
-# Travis CI bootstrap for Sterling.
-# One read-only frontend verification job fits the Student 1-concurrent plan.
-# No deployment, broker connection, secrets, or live trading.
+# Travis CI checks for Sterling; Student plan runs one job at a time.
+# Verification only: never deploy, connect to a broker, or enable live trading.
 version: ~> 1.0
 
 os: linux
 dist: noble
 language: node_js
 
-node_js:
-  - "22"
-
 branches:
   only:
     - main
     - dev
 
-cache:
-  directories:
-    - "$HOME/.npm"
-
 env:
   global:
     - VITE_API_BASE_URL=http://localhost:8000
+    - ENVIRONMENT=test
+    - PAPER_TRADING=true
+    - REAL_PUBLIC_DATA=false
+    - DEFAULT_UNDERLYING=NIFTY
+    - LOG_LEVEL=WARNING
 
-install:
-  - npm --prefix frontend ci
+# With a single default matrix value, jobs.include replaces the implicit
+# matrix job. Explicitly declare BOTH jobs to prevent silent frontend omission.
+jobs:
+  include:
+    - name: "Frontend - security, build and Vitest"
+      language: node_js
+      node_js: "22"
+      cache:
+        directories:
+          - "$HOME/.npm"
+      install:
+        - npm --prefix frontend ci
+      script:
+        - node --test scripts/tests/public_static_asset.test.mjs
+        - npm --prefix frontend run media:styles
+        - npm --prefix frontend run build
+        - cd frontend && npx vitest run --coverage=false
 
-script:
-  - node --test scripts/tests/public_static_asset.test.mjs
-  - npm --prefix frontend run media:styles
-  - npm --prefix frontend run build
-  - cd frontend && npx vitest run --coverage=false
+    - name: "Python 3.12 - Trading and Snapback safety"
+      language: python
+      python: "3.12"
+      install:
+        - python -m pip install -r backend/requirements.lock.txt
+      script:
+        - python -m compileall -q backend/app
+        - bash scripts/snapback_secret_scan.sh
+        - >-
+          cd backend && python -m pytest
+          tests/test_live_safety.py
+          tests/unit/test_snapback_release_identity.py
+          tests/unit/test_snapback_preflight.py
+          tests/unit/test_snapback_fault_injection.py
+          tests/unit/test_snapback_recovery_drills.py
+          tests/unit/test_snapback_promotion_single_authority.py
+          -q -p no:randomly --tb=short
