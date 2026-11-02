@@ -52,7 +52,10 @@ it.each([undefined,'tv','radio'] as const)('opens the dimensional drawing overla
   render(<AccountMenu mediaKind={mediaKind}/>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   fireEvent.click(screen.getByRole('button',{name:'Open dimensional drawings'}));
-  expect(screen.getByRole('dialog',{name:'Account and navigation',hidden:true})).not.toHaveAttribute('open');
+  const menu=document.querySelector<HTMLDialogElement>('dialog.account-menu');
+  expect(menu).not.toBeNull();
+  expect(menu).toHaveAttribute('aria-label','Account and navigation');
+  expect(menu).not.toHaveAttribute('open');
   await waitFor(()=>expect(screen.getByRole('dialog',{name:'Dimensional drawings'})).toBeInTheDocument());
   fireEvent.click(screen.getByRole('button',{name:'Close dimensional drawings'}));
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull());
