@@ -1,0 +1,60 @@
+name: Web Interface Guidelines
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/web-interface-guidelines.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  incremental-ui-contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install exact frontend dependencies
+        working-directory: frontend
+        run: npm ci --silent
+      - name: Audit guidelines invariants and legacy debt inventory
+        working-directory: frontend
+        run: npm run ui:guidelines:test && npm run ui:guidelines
+      - name: Generate media assets for component tests
+        working-directory: frontend
+        run: npm run media:styles
+      - name: Run focused app-level UI regression tests
+        working-directory: frontend
+        run: npx vitest run --maxWorkers=2 src/utils/__tests__/dimensionalDrawing.test.ts src/pages/__tests__/SimpleTerminal.tv.test.tsx src/appearance/appearance.test.tsx src/appearance/preferences.test.ts src/components/kite/ticker/__tests__/TickerTile.test.tsx src/components/kite/__tests__/KiteFooterStatus.test.tsx src/components/__tests__/StartupCurtain.test.tsx src/components/auth/__tests__/ src/pages/__tests__/WorkspaceRouter.test.tsx src/components/__tests__/WebGuidelinesApp.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/KiteChromeRegression.test.ts src/components/kite/__tests__/MobilePullToRefresh.test.tsx src/components/kite/__tests__/KiteCommandPalette.test.tsx
+      - name: Compile production frontend
+        working-directory: frontend
+        run: npm run build
+      - name: Install Chromium for application audits
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Audit actual routes on desktop and mobile
+        working-directory: frontend
+        run: npx playwright test -c playwright.guidelines.config.ts
+      - name: Verify compiled drawing tool and offline exports
+        working-directory: frontend
+        env:
+          GUIDELINES_PREVIEW: '1'
+        run: npx playwright test -c playwright.guidelines.config.ts --grep 'measured sheet|selector validation' --reporter=list --output=test-results/drawings-production
+      - name: Preserve guideline audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-interface-guidelines-audit
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/guidelines/
+          if-no-files-found: warn

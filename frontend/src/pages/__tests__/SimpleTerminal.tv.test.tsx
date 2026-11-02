@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../appearance/store';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -60,6 +61,7 @@ import { resetDraftGuard, setDraftDirty } from '../../components/kite/config/uns
 beforeEach(() => {
   mobileTitleFixture.initial = '';
   localStorage.clear();
+  useAppearance.getState().replace(DEFAULT_APPEARANCE);
   sessionStorage.clear();
   resetDraftGuard();
   useViewStore.setState({ view: 'live' });
@@ -335,4 +337,16 @@ describe('phone header matches the restored page and visible pane', () => {
     render(<SimpleTerminal />);
     expect(title()).toHaveTextContent('Positions');
   });
+});
+
+it('changes interface mode without remounting the trading workspace',()=>{
+  render(<SimpleTerminal kiteOnly/>);
+  const docks=screen.getByTestId('kite-trading-docks');
+  expect(screen.getByRole('tabpanel',{name:'KITE workspace'})).toBeVisible();
+  act(()=>useAppearance.getState().update({interfaceGuidelines:true}));
+  expect(screen.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  expect(screen.getByTestId('kite-trading-docks')).toBe(docks);
+  act(()=>useAppearance.getState().update({interfaceGuidelines:false}));
+  expect(screen.getByRole('tabpanel',{name:'KITE workspace'})).toBeVisible();
+  expect(screen.getByTestId('kite-trading-docks')).toBe(docks);
 });

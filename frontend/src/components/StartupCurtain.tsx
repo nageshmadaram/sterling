@@ -1,3 +1,4 @@
+import {useAppearance} from '../appearance/store';
 import {useLayoutEffect,useRef} from 'react';
 // One persistent, pre-paint curtain owns every startup stage. Components mount
 // and lay out underneath it; transitions between stages never reveal half a UI.
@@ -12,7 +13,7 @@ function reconcile(){
   completed=true;
   document.documentElement.dataset.startup='ready';
   document.getElementById('root')?.removeAttribute('inert');
-  if(document.activeElement===document.body)document.getElementById('sterling-username')?.focus({preventScroll:true});
+  if(!useAppearance.getState().settings.interfaceGuidelines && document.activeElement===document.body)document.getElementById('sterling-username')?.focus({preventScroll:true});
   performance.mark('sterling-ui-ready');
   window.dispatchEvent(new Event('sterling-startup-ready'));
  });});

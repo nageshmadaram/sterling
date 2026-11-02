@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import './styles/globals.css';
 import './styles/performanceOverrides.css';
 import './styles/europe.css';
+import './styles/webInterfaceGuidelines.css';
 import './styles/magic.css';
 import './styles/hallmark.css';
 import { App } from './App';

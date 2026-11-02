@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../appearance/store';
 import { cleanup, fireEvent, render, screen, act, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ vi.mock('../../components/kite/ThemeToggle', () => ({ ThemeToggle: () => <button
 vi.mock('../../components/kite/ProfilePhotoCropper', () => ({ ProfilePhotoCropper: () => <div>Selected photo crop preserved</div> }));
 const base: SessionPolicy = { user_id: 'member', username: 'Member', role: 'user', administrator: false, policy_revision: 0, features: { kite: false, tv: false, radio: false } };
 beforeEach(() => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true});
   vi.resetAllMocks(); window.history.replaceState({}, '', '/'); vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -28,13 +30,13 @@ for (let mask = 0; mask < 8; mask++) it(`offers granted workspaces and access re
   const policy = { ...base, features: { kite: !!(mask & 1), tv: !!(mask & 2), radio: !!(mask & 4) } }; show(policy);
   await screen.findByRole('heading', { name: 'Choose your workspace' });
   for (const [feature, name] of [['kite', 'Kite'], ['tv', 'Space'], ['radio', 'Echo']] as const) {
-    expect(screen.getByRole('button', { name: `${policy.features[feature] ? 'Open' : 'Request access to'} ${name}` })).toBeInTheDocument();
+    expect(screen.getByRole(policy.features[feature] ? 'link' : 'button', { name: `${policy.features[feature] ? 'Open' : 'Request access to'} ${name}` })).toBeInTheDocument();
   }
   expect(screen.queryByText(/runtime mounted/)).toBeNull();
 });
 it('revokes a mounted feature without sending a request until explicitly clicked', async () => {
   const policy = { ...base, features: { kite: false, tv: true, radio: false } }; const client = show(policy);
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Space' })); await screen.findByText('tv runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: 'Open Space' })); await screen.findByText('tv runtime mounted');
   act(() => client.setQueryData(['sterling-session-policy'], { ...policy, features: base.features }));
   await screen.findByRole('heading', { name: 'Space is not enabled for your account' });
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
@@ -61,8 +63,8 @@ it('does not expose hidden Kite in the chooser, including direct URL requests', 
   show(policy);
   await screen.findByRole('heading',{name:'Choose your workspace'});
   expect(screen.queryByRole('button',{name:/Kite/})).toBeNull();
-  expect(screen.getByRole('button',{name:'Open Echo'})).toBeInTheDocument();
-  expect(screen.getByRole('button',{name:'Open Space'})).toBeInTheDocument();
+  expect(screen.getByRole('link',{name:'Open Echo'})).toBeInTheDocument();
+  expect(screen.getByRole('link',{name:'Open Space'})).toBeInTheDocument();
   act(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
   await screen.findByRole('heading',{name:'Workspace unavailable'});
   expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
@@ -75,28 +77,28 @@ it('opens admin management directly, with no empty-feature message', async () =>
 });
 it('uses an overlay to switch and removes the duplicate header in Kite', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Kite' })); await screen.findByText('Kite runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' })); await screen.findByText('Kite runtime mounted');
   expect(document.querySelector('.workspace-header')).toBeNull();
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
   expect(screen.getByRole('dialog', { name: 'Choose your workspace' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Open Echo' })); await screen.findByText('radio runtime mounted');
+  fireEvent.click(screen.getByRole('link', { name: 'Open Echo' })); await screen.findByText('radio runtime mounted');
   expect(screen.queryByText('Kite runtime mounted')).toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('navigation', { name: 'Workspace navigation' })).toBeNull();
 });
 it('preserves a settings draft when selecting another UI is cancelled', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Kite' })); await screen.findByText('Kite runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' })); await screen.findByText('Kite runtime mounted');
   setDraftDirty('workspace-test', true); vi.spyOn(window, 'confirm').mockReturnValue(false);
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Echo' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Open Echo' }));
   expect(screen.getByText('Kite runtime mounted')).toBeInTheDocument(); expect(window.location.pathname).toBe('/kite');
 });
 
 it('preserves a selected photo and mounted workspace through a transient policy poll failure', async () => {
   const policy = { ...base, features: { kite: true, tv: true, radio: true } };
   const client = show(policy);
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Kite' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-open-profile')));
   fireEvent.change(await screen.findByLabelText('Choose profile picture'), {
@@ -116,10 +118,10 @@ it('preserves a selected photo and mounted workspace through a transient policy 
 
 it('shows a passive Space label after switching from Kite or Echo, never a Space button', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('button', { name: 'Open Kite' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Space' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Open Space' }));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();
@@ -127,12 +129,12 @@ it('shows a passive Space label after switching from Kite or Echo, never a Space
 
   // Switch back to Echo through the explicit chooser, then enter Space again.
   fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Echo' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Open Echo' }));
   await screen.findByText('radio runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Echo');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Echo' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Open Space' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Open Space' }));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();
@@ -141,7 +143,7 @@ it('shows a passive Space label after switching from Kite or Echo, never a Space
 
 it('cycles Echo and Space only through permitted destinations while retaining the header', async () => {
   show({ ...base, features: { kite: false, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));
+  fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
   await screen.findByText('radio runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('tv runtime mounted');
@@ -155,7 +157,7 @@ it('cycles Echo and Space only through permitted destinations while retaining th
 it('Android Back from Echo stays in Radio rather than reopening previously visited Space',async()=>{
   vi.stubGlobal('innerWidth',390);
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('button',{name:'Open Space'}));
+  fireEvent.click(await screen.findByRole('link',{name:'Open Space'}));
   await screen.findByText('tv runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('radio runtime mounted');
@@ -174,7 +176,7 @@ it('phone Back from Space after visiting Echo stays in TV',async()=>{
   vi.stubGlobal('innerWidth',390);
   vi.stubGlobal('matchMedia',vi.fn(()=>({matches:true,addEventListener(){},removeEventListener(){}})));
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));
+  fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
   await screen.findByText('radio runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('tv runtime mounted');
@@ -197,7 +199,7 @@ it('phone Back from Space after visiting Echo stays in TV',async()=>{
 it('TV inner navigation closes one layer without routing back to Echo',async()=>{
   vi.stubGlobal('innerWidth',390);
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('button',{name:'Open Space'}));
+  fireEvent.click(await screen.findByRole('link',{name:'Open Space'}));
   await screen.findByText('tv runtime mounted');
   const command=vi.fn();window.addEventListener('sterling-tv-command',command);
   act(()=>window.dispatchEvent(new CustomEvent('sterling-tv-nav',{detail:1})));
@@ -221,7 +223,7 @@ it('TV inner navigation closes one layer without routing back to Echo',async()=>
 it('lets an Echo inner view consume Back before crossing the workspace boundary',async()=>{
   vi.stubGlobal('innerWidth',390);
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));
+  fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
   await screen.findByText('radio runtime mounted');
   const back=vi.fn();
   window.addEventListener('sterling-radio-command',back);
@@ -242,8 +244,17 @@ it('lets an Echo inner view consume Back before crossing the workspace boundary'
 
 it.each([401,403])('closes the workspace immediately on authoritative denial %s',async status=>{
  const client=show({...base,features:{kite:true,tv:true,radio:true}});
- fireEvent.click(await screen.findByRole('button',{name:'Open Echo'}));await screen.findByText('radio runtime mounted');
+ fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));await screen.findByText('radio runtime mounted');
  api.get.mockRejectedValue(Object.assign(new Error('Access denied'),{status}));
  await act(async()=>{await client.refetchQueries({queryKey:['sterling-session-policy']});});
  await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
+});
+
+it('keeps native workspace links for modified clicks without routing the current page', async () => {
+  show({...base,features:{kite:true,tv:true,radio:true}});
+  const link=await screen.findByRole('link',{name:'Open Kite'});
+  expect(link).toHaveAttribute('href','/kite');
+  fireEvent.click(link,{ctrlKey:true});
+  expect(window.location.pathname).toBe('/');
+  expect(screen.queryByText('Kite runtime mounted')).toBeNull();
 });

@@ -409,8 +409,11 @@ it('Music Mixes chips open categorized stations and safe YouTube links across al
 
 describe('one Delist icon location preference in both TV and Radio',()=>{
   for(const kind of ['tv','radio'] as const){
-    it(`${kind}: switches Off / About / Queue / Both without altering Queue`,()=>{
+    it(`${kind}: switches Off / About / Queue / Both without altering Queue`,async()=>{
       const {w,errors}=boot(kind);
+      // Hydration updates the selected title; its MutationObserver publishes
+      // Delist availability before we snapshot the selected station.
+      await Promise.resolve();
       const about=w.document.querySelector(kind==='tv'
         ?'#tv-now-playing .media-about [data-about-delist]'
         :'#mobile-player-sheet .media-about [data-about-delist]') as HTMLButtonElement|null;

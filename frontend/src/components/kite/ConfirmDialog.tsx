@@ -1,3 +1,4 @@
+import {useInterfaceGuidelines} from '../../appearance/store';
 import {useModalLayer} from '../../hooks/useModalLayer';
 /**
  * ConfirmDialog — a beautiful custom confirm overlay that replaces window.confirm().
@@ -40,6 +41,7 @@ export function ConfirmDialog({
   open, title, body, confirmLabel = 'Confirm', cancelLabel = 'Cancel',
   danger = false, onConfirm, onCancel,
 }: ConfirmDialogProps) {
+  const enhanced=useInterfaceGuidelines();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
@@ -51,8 +53,8 @@ export function ConfirmDialog({
     <div
       className="cdlg-overlay"
       role="presentation"
+      aria-modal={enhanced ? undefined : true}
       onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
-      aria-modal="true"
     >
       <div
         ref={panelRef}
@@ -60,6 +62,7 @@ export function ConfirmDialog({
         className={`cdlg-panel${danger ? ' cdlg-panel--danger' : ''}`}
         style={{ maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto' }}
         role="alertdialog"
+        aria-modal={enhanced ? true : undefined}
         aria-labelledby="cdlg-title"
         aria-describedby={body ? 'cdlg-body' : undefined}
       >

@@ -1,13 +1,17 @@
+import {InterfaceGuidelinesToggle} from '../InterfaceGuidelinesToggle';
 import { createPortal } from 'react-dom';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { THEME_PRESETS, FONTS, type ThemePreset } from '../../appearance/catalog';
 import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
+
+const DimensionalDrawingViewer=lazy(()=>import('../dimensional/DimensionalDrawingViewer'));
 
 export function AppearanceSettings() {
   const { settings, update, replace } = useAppearance();
   const base = useStore(s => s.theme);
   const setTheme = useStore(s => s.setTheme);
+  const [drawingOpen,setDrawingOpen]=useState(false);
   const [search, setSearch] = useState('');
   const [family, setFamily] = useState('All');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -21,6 +25,9 @@ export function AppearanceSettings() {
   const shown = THEME_PRESETS.filter(p => (family === 'All' || p.family === family) && (!favoritesOnly || settings.favorites.includes(p.id)) && `${p.name} ${p.family}`.toLowerCase().includes(search.toLowerCase()));
   return <section className="appearance-settings" aria-label="Themes and appearance">
     <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>{THEME_PRESETS.length} themes. Local fonts. A look that stays yours across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    <div className="appearance-drawing-tool" style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:16,flexWrap:'wrap',padding:'16px 0',borderBottom:'1px solid var(--k-border)'}}><div><h3 style={{margin:'0 0 6px'}}>Dimensional drawings</h3><p style={{margin:0,fontSize:13,color:'var(--k-dim)'}}>Inspect component architecture, spacing and layers. Export a sheet or animate it.</p></div><button type="button" onClick={()=>setDrawingOpen(true)}>Open dimensional drawings</button></div>
+    {drawingOpen&&<Suspense fallback={<p role="status">Loading dimensional drawings…</p>}><DimensionalDrawingViewer onClose={()=>setDrawingOpen(false)}/></Suspense>}
+    <InterfaceGuidelinesToggle/>
     <div className="appearance-toolbar">
       <input aria-label="Search themes" placeholder="Find Apple, Ubuntu, Terminal…" value={search} onChange={e => setSearch(e.target.value)} />
       <select aria-label="Theme family" value={family} onChange={e => setFamily(e.target.value)}>{['All', ...new Set(THEME_PRESETS.map(p => p.family))].map(f => <option key={f}>{f}</option>)}</select>

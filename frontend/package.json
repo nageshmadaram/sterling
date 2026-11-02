@@ -20,7 +20,10 @@
     "predev": "npm run media:styles",
     "pretest": "npm run media:styles",
     "ui:inventory": "node scripts/audit-ui.mjs",
-    "ui:verify:read-only": "node ../scripts/ui/verify-product.mjs"
+    "ui:guidelines": "node scripts/audit-web-guidelines.mjs",
+    "ui:verify:read-only": "node ../scripts/ui/verify-product.mjs",
+    "ui:guidelines:test": "node --test scripts/web-guidelines-rules.node-test.mjs",
+    "drawings:render": "node scripts/render-dimensional-drawing.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.2.8",
@@ -34,6 +37,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@fontsource/inter": "^5.2.8",
     "@fontsource/roboto": "^5.2.8",
     "@fortawesome/fontawesome-free": "^6.5.1",

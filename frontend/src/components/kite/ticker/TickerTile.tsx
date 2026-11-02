@@ -1,3 +1,4 @@
+import {useInterfaceGuidelines} from '../../../appearance/store';
 /**
  * One pinned instrument, drawn twelve different ways.
  *
@@ -88,7 +89,7 @@ function UnpinButton({ symbol, onUnpin, scale }: { symbol: string; onUnpin?: (s:
       className="tk-unpin"
       onClick={(e) => { e.stopPropagation(); onUnpin(symbol); }}
       style={{
-        position: 'absolute', top: px(scale, 3, 2), right: px(scale, 3, 2),
+        zIndex: 1, position: 'absolute', top: px(scale, 3, 2), right: px(scale, 3, 2),
         width: size, height: size, padding: 0, lineHeight: 1,
         border: 'none', borderRadius: 3, background: 'transparent', color: k.dim,
         fontSize: px(scale, 11, 9), cursor: 'pointer',
@@ -365,19 +366,23 @@ function MobileCard({ data, scale }: TileProps) {
 }
 
 export function TickerTile({ style, compact = false, ...props }: TileProps & { style: TickerTileStyle; compact?: boolean }) {
+  const enhanced=useInterfaceGuidelines();
   const Renderer = compact ? MobileCard : RENDERERS[style] ?? Card;
   const { data, onOpenChart } = props;
+  if(!enhanced) return <div role="button" tabIndex={0}
+    aria-label={`${data.primary}, ${fmt(data.last)}, ${signed(data.changePct)} percent`}
+    onClick={()=>onOpenChart?.(data.symbol)}
+    onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onOpenChart?.(data.symbol);}}}
+    className="tk-tile" style={{display:style==='tape'?'inline-flex':'inline-block'}}><Renderer {...props}/></div>;
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label={`${data.primary}, ${fmt(data.last)}, ${signed(data.changePct)} percent`}
-      onClick={() => onOpenChart?.(data.symbol)}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpenChart?.(data.symbol); } }}
-      className="tk-tile"
-      style={{ display: style === 'tape' ? 'inline-flex' : 'inline-block' }}
-    >
-      <Renderer {...props} />
+    <div className="tk-tile" style={{ position: 'relative', display: style === 'tape' ? 'inline-flex' : 'inline-block' }}>
+      <Renderer {...props} onUnpin={undefined} />
+      <button type="button" className="tk-open-chart"
+        aria-label={`${data.primary}, ${fmt(data.last)}, ${signed(data.changePct)} percent`}
+        onClick={() => onOpenChart?.(data.symbol)}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', padding: 0,
+          border: 0, borderRadius: 4, background: 'transparent', cursor: 'pointer' }} />
+      {!compact && <UnpinButton symbol={data.symbol} onUnpin={props.onUnpin} scale={props.scale} />}
     </div>
   );
 }

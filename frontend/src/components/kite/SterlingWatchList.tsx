@@ -914,7 +914,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                   <p style={{ marginBottom: 16 }}>Nothing here.</p>
                   <p>Use the search bar to add instruments.</p>
                   <button
-                    type="button"
+                    type="button" className="watchlist-sync-positions"
                     style={{
                       marginTop: 24, padding: '8px 16px', background: t.surface,
                       border: `1px solid ${t.border}`, borderRadius: 4, color: t.blue,

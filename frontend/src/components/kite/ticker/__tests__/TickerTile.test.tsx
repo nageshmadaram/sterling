@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../../appearance/store';
 /**
  * The instrument strip's presets.
  *
@@ -7,10 +8,12 @@
  * than one by one, so a thirteenth is covered the moment it is registered.
  */
 import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { TickerTile, type TileData } from '../TickerTile';
 import { TILE_STYLES, isTileStyle, tileStyleMeta, DEFAULT_TILE_STYLE, type TickerTileStyle } from '../../../../utils/tickerTileStyles';
+
+beforeEach(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true}));
 
 const DATA: TileData = {
   symbol: 'NSE:NIFTY 50',
@@ -53,8 +56,9 @@ describe('every preset', () => {
     render(<TickerTile style={style} data={DATA} scale={1} onOpenChart={onOpenChart} />);
     const tile = screen.getByRole('button', { name: /NIFTY 50, 24,231/ });
     fireEvent.click(tile);
-    fireEvent.keyDown(tile, { key: 'Enter' });
-    expect(onOpenChart).toHaveBeenCalledTimes(2);
+    // Native buttons supply Enter/Space activation in the browser.
+    expect(tile.tagName).toBe('BUTTON');
+    expect(onOpenChart).toHaveBeenCalledTimes(1);
     expect(onOpenChart).toHaveBeenCalledWith('NSE:NIFTY 50');
   });
 
@@ -147,4 +151,16 @@ describe('the preset registry', () => {
     expect(isTileStyle('nonsense')).toBe(false);
     expect(tileStyleMeta('nonsense' as TickerTileStyle).id).toBe(DEFAULT_TILE_STYLE);
   });
+});
+
+it('keeps the chart and Unpin as sibling native actions', () => {
+  const open=vi.fn(),unpin=vi.fn();
+  render(<TickerTile style="card" data={DATA} scale={1} onOpenChart={open} onUnpin={unpin}/>);
+  const chart=screen.getByRole('button',{name:/NIFTY 50, 24,231/});
+  const remove=screen.getByRole('button',{name:/Unpin/});
+  expect(chart.contains(remove)).toBe(false);
+  expect(remove.closest('[role="button"]')).toBeNull();
+  fireEvent.click(remove);
+  expect(unpin).toHaveBeenCalledTimes(1);
+  expect(open).not.toHaveBeenCalled();
 });
