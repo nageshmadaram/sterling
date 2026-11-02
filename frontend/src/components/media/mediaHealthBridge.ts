@@ -62,13 +62,34 @@ function safeHealthError(error:unknown):string{
   return message.length>240||message.includes('https://')||message.includes('http://')?
     'Stream request failed. Please retry.':message;
 }
+const guideInflight=new WeakMap<Window,number>();
+/** Only TV may request EPG. Never proxy a frame-supplied URL or unauthenticated payload. */
+function handleGuide(kind:MediaKind,data:Record<string,unknown>,frame:Window):boolean {
+  const reply=(payload:Record<string,unknown>)=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,...payload},'*');
+  const body=data.body;
+  if(kind!=='tv'||!body||typeof body!=='object'||Array.isArray(body))return true;
+  const params=body as Record<string,unknown>;
+  const channelId=typeof params.channel_id==='string'?params.channel_id:'';
+  const name=typeof params.name==='string'?params.name:'';
+  if(channelId.length>160||name.length>160||!(channelId.trim()||name.trim()))return true;
+  if((guideInflight.get(frame)||0)>=6){reply({error:'Programme guide is busy. Retry shortly.'});return true;}
+  guideInflight.set(frame,(guideInflight.get(frame)||0)+1);
+  void api.get('/api/v1/media/tv/epg?channel_id='+encodeURIComponent(channelId)+'&name='+encodeURIComponent(name))
+    .then(result=>reply({result}))
+    .catch(error=>reply({error:(error?.status===404?'Programme guide API is not installed on this Sterling host. Backend update required.':error?.message||'Programme guide unavailable.')}))
+    .finally(()=>guideInflight.set(frame,Math.max(0,(guideInflight.get(frame)||1)-1)));
+  return true;
+}
 /** Caller must first verify event.source is its frame and origin is opaque. */
 export function handleMediaHealth(kind:MediaKind,message:unknown,frame:Window):boolean {
   if(!message||typeof message!=='object')return false;
   const data=message as Record<string,unknown>;
   if(data.type!=='sterling.media.health')return false;
   if(data.kind!==kind||typeof data.requestId!=='string'||!/^health-[0-9]+$/.test(data.requestId)||!['list','sync','action','epg'].includes(String(data.op)))return true;
-  // Background status/catalogue/EPG calls must not silently starve a Delist tap.
+  // Programme guides have their own lane (the player sends at most 3 at once), so
+  // health polling and catalogue sync can no longer bounce them as "busy".
+  if(data.op==='epg')return handleGuide(kind,data,frame);
+  // Background status/catalogue calls must not silently starve a Delist tap.
   const active=inflight.get(frame)||0;
   if(active>=(data.op==='action'?6:4)){
     frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,
@@ -79,25 +100,6 @@ export function handleMediaHealth(kind:MediaKind,message:unknown,frame:Window):b
   if(size>512000)return true;
   inflight.set(frame,(inflight.get(frame)||0)+1);
   const path=`/api/v1/media/${kind}/health`;
-  // Only TV may request EPG. Never proxy a frame-supplied URL or unauthenticated payload.
-  if(data.op==='epg'){
-    const body=data.body;
-    if(kind!=='tv'||!body||typeof body!=='object'||Array.isArray(body)){
-      inflight.set(frame,Math.max(0,(inflight.get(frame)||1)-1));return true;
-    }
-    const params=body as Record<string,unknown>;
-    const channelId=typeof params.channel_id==='string'?params.channel_id:'';
-    const name=typeof params.name==='string'?params.name:'';
-    if(channelId.length>160||name.length>160||!(channelId.trim()||name.trim())){
-      inflight.set(frame,Math.max(0,(inflight.get(frame)||1)-1));return true;
-    }
-    void api.get('/api/v1/media/tv/epg?channel_id='+encodeURIComponent(channelId)+'&name='+encodeURIComponent(name))
-      .then(result=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,result},'*'))
-      .catch(error=>frame.postMessage({type:'sterling.media.health.result',requestId:data.requestId,
-        error:(error?.status===404?'Programme guide API is not installed on this Sterling host. Backend update required.':error?.message||'Programme guide unavailable.')},'*'))
-      .finally(()=>inflight.set(frame,Math.max(0,(inflight.get(frame)||1)-1)));
-    return true;
-  }
   const job=data.op==='list'?api.get(path):api.post(path+(data.op==='sync'?'/catalogue':''),data.body);
   const compatibleJob=data.op==='action'&&data.body&&typeof data.body==='object'&&!Array.isArray(data.body)
     ?job.catch(async error=>{
