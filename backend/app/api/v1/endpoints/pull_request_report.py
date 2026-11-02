@@ -1,0 +1,164 @@
+"""Read-only GitHub pull-request report. Never a release gate or broker control.
+
+All upstream URLs are fixed to the public Sterling repository; callers cannot
+choose a host, path, repo, token or GitHub operation.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from app.core.auth import UserContext, get_current_user
+
+router = APIRouter(prefix="/ops", tags=["pr-report"])
+log = logging.getLogger(__name__)
+_REPO = "nageshmadaram/sterling"
+_GITHUB = "https://api.github.com/repos/" + _REPO
+_TTL_SECONDS = 900  # 5 GitHub requests for 4 PRs = 20/hour at most
+_MAX_PAGES = 5
+_MAX_CHECKED = 40
+_LOCK = threading.Lock()
+_CACHE: dict = {"at": 0.0, "report": None}
+
+
+class GitHubReportUnavailable(RuntimeError):
+    pass
+
+
+def _get_json(path: str) -> dict | list:
+    # No user-controlled URL. Reject anything except a local absolute path.
+    if not path.startswith("/") or "://" in path or ".." in path or "\\" in path:
+        raise GitHubReportUnavailable("Invalid upstream path")
+    request = urllib.request.Request(
+        _GITHUB + path,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "Sterling-ReadOnly-PR-Report",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            if response.status != 200:
+                raise GitHubReportUnavailable("GitHub returned a non-success response")
+            body = response.read(2_000_001)
+        if len(body) > 2_000_000:
+            raise GitHubReportUnavailable("GitHub response exceeded the size cap")
+        value = json.loads(body)
+        if not isinstance(value, (dict, list)):
+            raise GitHubReportUnavailable("Unexpected GitHub payload")
+        return value
+    except (OSError, ValueError, urllib.error.HTTPError, TimeoutError) as exc:
+        # Do not echo upstream bodies or URLs. They can contain credentials in
+        # a misconfigured proxy/environment; only a short status is exposed.
+        raise GitHubReportUnavailable("GitHub report is temporarily unavailable") from exc
+
+
+def _runs(sha: str) -> dict:
+    if len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha.lower()):
+        return {"status": "unknown", "failed": None, "in_progress": None, "total": None}
+    payload = _get_json("/actions/runs?" + urllib.parse.urlencode(
+        {"head_sha": sha, "per_page": 100}
+    ))
+    if not isinstance(payload, dict) or not isinstance(payload.get("workflow_runs"), list):
+        raise GitHubReportUnavailable("Malformed workflow summary")
+    runs = payload["workflow_runs"]
+    total = payload.get("total_count")
+    if not isinstance(total, int) or total > len(runs):
+        return {"status": "incomplete", "failed": None, "in_progress": None, "total": total if isinstance(total, int) else None}
+    # GitHub has multiple attempts of a run. Each run ID represents one workflow;
+    # do not conflate completed failure with a failed *test assertion*.
+    failed = sum(1 for w in runs if isinstance(w, dict) and w.get("status") == "completed" and w.get("conclusion") in {"failure", "timed_out", "action_required", "startup_failure"})
+    ongoing = sum(1 for w in runs if isinstance(w, dict) and w.get("status") in {"queued", "in_progress", "requested", "waiting", "pending"})
+    unknown = any(not isinstance(w, dict) or w.get("status") not in {"completed","queued","in_progress","requested","waiting","pending"} for w in runs)
+    return {"status": "incomplete" if unknown else ("in_progress" if ongoing else "failed" if failed else "completed" if runs else "no_runs"),
+            "failed": failed, "in_progress": ongoing, "total": len(runs)}
+
+
+def _collect() -> dict:
+    pulls = []
+    truncated = False
+    for page in range(1, _MAX_PAGES + 1):
+        values = _get_json(f"/pulls?state=open&per_page=100&page={page}")
+        if not isinstance(values, list):
+            raise GitHubReportUnavailable("Malformed pull-request listing")
+        pulls.extend(values)
+        if len(values) < 100:
+            break
+        if page == _MAX_PAGES:
+            truncated = True
+    # If GitHub cannot enumerate *all* open PRs, avoid misleading totals.
+    if truncated:
+        raise GitHubReportUnavailable("Open PR list exceeds supported size")
+    if not all(isinstance(p, dict) for p in pulls):
+        raise GitHubReportUnavailable("Malformed pull-request item")
+    head = _get_json("/branches/main")
+    main_sha = ((head.get("commit") or {}).get("sha") if isinstance(head, dict) else None)
+    if not isinstance(main_sha, str) or len(main_sha) != 40:
+        raise GitHubReportUnavailable("Main branch metadata unavailable")
+    checked = 0
+    items = []
+    for p in pulls:
+        number = p.get("number")
+        sha = (p.get("head") or {}).get("sha") if isinstance(p.get("head"), dict) else None
+        if type(number) is not int or number < 1 or not isinstance(sha, str):
+            raise GitHubReportUnavailable("Invalid pull-request identifier")
+        ci = {"status": "not_checked", "failed": None, "in_progress": None, "total": None}
+        if checked < _MAX_CHECKED:
+            try:
+                ci = _runs(sha)
+            except GitHubReportUnavailable:
+                ci = {"status": "unavailable", "failed": None, "in_progress": None, "total": None}
+            checked += 1
+        items.append({
+            "number": number,
+            "title": str(p.get("title") or "")[:300],
+            "draft": p.get("draft") is True,
+            "head_sha": sha,
+            "updated_at": p.get("updated_at"),
+            "url": f"https://github.com/{_REPO}/pull/{number}",
+            # The LIST endpoint does not prove mergeability; do not invent it.
+            "mergeable": None,
+            "ci": ci,
+        })
+    complete_ci = all(p["ci"]["failed"] is not None and p["ci"]["in_progress"] is not None for p in items)
+    return {
+        "repository": _REPO,
+        "main_sha": main_sha,
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "stale": False,
+        "open_count": len(items),
+        "draft_count": sum(1 for p in items if p["draft"]),
+        "ci_complete": complete_ci,
+        "failed_workflows": sum(p["ci"]["failed"] or 0 for p in items) if complete_ci else None,
+        "in_progress_workflows": sum(p["ci"]["in_progress"] or 0 for p in items) if complete_ci else None,
+        "pull_requests": items,
+    }
+
+
+@router.get("/pull-request-report")
+def pull_request_report(response: Response, _user: UserContext = Depends(get_current_user)) -> dict:
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    now = time.monotonic()
+    # The lock guards both the cache and upstream request budget across threads.
+    with _LOCK:
+        cached = _CACHE["report"]
+        if cached is not None and now - _CACHE["at"] < _TTL_SECONDS:
+            return dict(cached)
+        try:
+            fresh = _collect()
+        except GitHubReportUnavailable:
+            if cached is not None:
+                return {**cached, "stale": True}
+            raise HTTPException(503, "GitHub PR report unavailable; no verified snapshot") from None
+        _CACHE.update({"at": now, "report": fresh})
+        return dict(fresh)
