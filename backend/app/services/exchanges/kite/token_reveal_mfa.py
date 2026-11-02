@@ -35,6 +35,58 @@ def _table(c):
         locked_until_ms INTEGER NOT NULL DEFAULT 0
     )""")
 
+    c.execute("""CREATE TABLE IF NOT EXISTS kite_token_reveal_challenges (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        account_id TEXT NOT NULL,
+        token_fingerprint TEXT NOT NULL,
+        expires_ms INTEGER NOT NULL
+    )""")
+
+
+def create_challenge(user_id: str, account_id: str, token_fingerprint: str) -> dict:
+    """A 60-second, one-use grant bound to the token's current encrypted version."""
+    _ready()
+    if len(token_fingerprint) != 64 or any(ch not in '0123456789abcdef' for ch in token_fingerprint):
+        raise HTTPException(409, 'Token version cannot be verified')
+    if not status(user_id):
+        raise HTTPException(409, 'Configure an authenticator first')
+    challenge_id = secrets.token_urlsafe(32)
+    now_ms = int(time.time() * 1000)
+    try:
+        with db._conn() as c:
+            _table(c)
+            c.execute('BEGIN IMMEDIATE')
+            c.execute('DELETE FROM kite_token_reveal_challenges WHERE expires_ms<?', (now_ms,))
+            c.execute('INSERT INTO kite_token_reveal_challenges VALUES(?,?,?,?,?)',
+                      (challenge_id, user_id, account_id, token_fingerprint, now_ms + 60_000))
+    except sqlite3.Error as exc:
+        raise HTTPException(503, 'MFA challenge storage unavailable') from exc
+    return {'challenge_id': challenge_id, 'expires_in_s': 60}
+
+
+def consume_challenge(user_id: str, account_id: str, challenge_id: str,
+                      token_fingerprint: str) -> None:
+    """Consume before checking MFA: even a failed or stale attempt cannot replay."""
+    _ready()
+    now_ms = int(time.time() * 1000)
+    matched = False
+    try:
+        with db._conn() as c:
+            _table(c)
+            c.execute('BEGIN IMMEDIATE')
+            row = c.execute('SELECT * FROM kite_token_reveal_challenges WHERE id=? AND user_id=?',
+                            (challenge_id, user_id)).fetchone()
+            if row:
+                c.execute('DELETE FROM kite_token_reveal_challenges WHERE id=?', (challenge_id,))
+                matched = (row['account_id'] == account_id and
+                           row['token_fingerprint'] == token_fingerprint and
+                           row['expires_ms'] >= now_ms)
+    except sqlite3.Error as exc:
+        raise HTTPException(503, 'MFA challenge storage unavailable') from exc
+    if not matched:
+        raise HTTPException(403, 'Token reveal challenge expired or not valid for this session')
+
 
 def _ready():
     if not db.is_available():
