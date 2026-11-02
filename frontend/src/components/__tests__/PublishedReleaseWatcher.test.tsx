@@ -60,7 +60,8 @@ it('waits for verified media idleness instead of interrupting active audio',asyn
  act(()=>window.dispatchEvent(new CustomEvent('sterling-media-activity',{detail:{kind:'radio',playing:true,blocked:false,interacted:false}})));
  await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});expect(reload).not.toHaveBeenCalled();
  act(()=>window.dispatchEvent(new CustomEvent('sterling-media-activity',{detail:{kind:'radio',playing:false,blocked:false,interacted:false}})));
- await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});expect(reload).toHaveBeenCalledTimes(1);
+ await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});expect(reload).not.toHaveBeenCalled();
+ expect(screen.getByRole('button',{name:/^Update$/})).toBeVisible();
 });
 it('retries a suspended release probe instead of waiting forever',async()=>{
  let first:AbortSignal|undefined;
@@ -72,8 +73,8 @@ it('does not repeatedly reload the same target if the device keeps stale assets'
  sessionStorage.setItem('sterling.release.reload.v1',JSON.stringify({sha:next,at:Date.now()}));const reload=vi.fn();render(<PublishedReleaseWatcher reload={reload}/>);
  await act(async()=>{await vi.advanceTimersByTimeAsync(40000);});expect(reload).not.toHaveBeenCalled();expect(screen.getByRole('button',{name:/^Update$/})).toBeVisible();
 });
-it('allows paused media with no edits and still blocks an open player sheet',()=>{
- expect(canAutoRefreshPublishedRelease('/radio',false,false,false)).toBe(true);
- expect(canAutoRefreshPublishedRelease('/tv',false,false,false)).toBe(true);
+it('never automatically reloads paused or playing media, including after a release',()=>{
+ expect(canAutoRefreshPublishedRelease('/radio',false,false,false)).toBe(false);
+ expect(canAutoRefreshPublishedRelease('/tv',false,false,false)).toBe(false);
  expect(canAutoRefreshPublishedRelease('/tv',false,true,false)).toBe(false);
 });

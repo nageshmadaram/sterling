@@ -22,7 +22,8 @@
   const dialog=el('dialog','mx-dialog');dialog.setAttribute('aria-label',`${a.kind==='tv'?'TV':'Radio'} extras`);
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras">✕</button></header>
   <section><button type="button" data-mx-health class="mx-secondary">${a.kind==='tv'?'Delisted channels':'Delisted stations'}</button></section>
-  <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div></section>
+  <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div>
+   <label class="media-zoom-setting"><span><strong>Allow zoom</strong><small>Pinch or double-tap to zoom this ${a.kind==='tv'?'TV':'Radio'} player on supported devices.</small></span><input type="checkbox" data-mx-allow-zoom aria-label="Allow zoom"></label></section>
   <section class="mx-quick"><button type="button" data-mx="surprise"><b>🎲</b><span>Surprise me<small>Play a random available ${noun} from the entire catalog</small></span></button></section>
   <section data-mx-part="sleep" hidden><h3>Sleep timer</h3><p class="mx-note">${a.kind==='tv'?'Video':'Sound'} fades out over the last 30 seconds, then stops.</p><div class="mx-chips" data-mx-sleep></div><p class="mx-status" data-mx-sleep-status role="status"></p></section>
   <section data-mx-part="alarm" hidden><h3>Wake-up alarm</h3><p class="mx-note">Plays a ${noun} at a set time and fades in. This page must stay open.</p>
@@ -34,6 +35,13 @@
   <section class="media-delist-setting" data-mx-part="delist"><label for="mx-delist-placement-${a.kind}"><strong>Delist icon location</strong><small>Choose where the current ${noun}'s Delist / Restore control appears.</small></label><select id="mx-delist-placement-${a.kind}" data-mx-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this ${noun}</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
+  const getZoomAllowed=()=>saved.allowZoom===true;
+  const publishZoom=()=>{
+    window.SterlingMediaZoom?.setAllowed(getZoomAllowed());
+    const checkbox=$('[data-mx-allow-zoom]');if(checkbox)checkbox.checked=getZoomAllowed();
+  };
+  const setZoomAllowed=value=>{saved.allowZoom=value===true;publishZoom();persist();};
+  $('[data-mx-allow-zoom]').addEventListener('change',event=>setZoomAllowed(event.target.checked));
   const validDelistPlacements=new Set(['off','about','queue','both']);
   const getDelistPlacement=()=>validDelistPlacements.has(saved.delistPlacement)
     ?saved.delistPlacement:(saved.showDelistBesideQueue===true?'both':'about');
@@ -70,10 +78,10 @@
           saved.alarm=saved.alarm&&typeof saved.alarm==='object'?saved.alarm:{on:false,time:'07:00',id:'',title:''};
         }
       }catch(_){}
-      publishDelistSetting();if(dialog.open)render();
+      publishZoom();publishDelistSetting();if(dialog.open)render();
     });
   });
-  queueMicrotask(publishDelistSetting);
+  queueMicrotask(()=>{publishZoom();publishDelistSetting();});
   $('[data-mx-health]').onclick=()=>{dialog.close();window.SterlingStreamHealth?.open();};
   for(const part of ['sleep','alarm','stats'])$(`[data-mx-part="${part}"]`).hidden=!f[part];
   // App settings that used to sit on every page (sources, equalizer, startup) live here.
@@ -190,6 +198,7 @@
 
   // ── Render ──────────────────────────────────────────────────────────────
   function render(){
+   $('[data-mx-allow-zoom]').checked=getZoomAllowed();
    $('[data-mx-delist-placement]').value=getDelistPlacement();
    const chips=$('[data-mx-sleep]');chips.replaceChildren();
    for(const min of [0,15,30,45,60,90]){const b=el('button','',min?`${min} min`:'Off');b.type='button';b.setAttribute('aria-pressed',String(min===sleepMin));b.addEventListener('click',()=>setSleep(min));chips.append(b);}
@@ -206,7 +215,7 @@
   dialog.addEventListener('click',e=>{const action=e.target.closest('[data-mx]')?.dataset.mx;
    if(action==='close')close();else if(action==='surprise'){surprise();close();}else if(action==='export')exportBackup();else if(action==='import')$('[data-mx-file]').click();
    else if(action==='alarm-use'){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;saved.alarm.on=true;persist();render();}}});
-  const api=Object.freeze({open,close,surprise,setSleep,getDelistPlacement,setDelistPlacement,
+  const api=Object.freeze({open,close,surprise,setSleep,getZoomAllowed,setZoomAllowed,getDelistPlacement,setDelistPlacement,
     getShowDelistBesideQueue:()=>['queue','both'].includes(getDelistPlacement()),setShowDelistBesideQueue});
   if(['tv','radio'].includes(a.kind))mounts.set(a.kind,api);
   return api;
