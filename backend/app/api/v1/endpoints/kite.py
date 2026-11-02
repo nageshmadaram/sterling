@@ -389,8 +389,9 @@ def _owner_token_account(user: UserContext, account_id: str):
     require_configuration(user, 'brokers')
     acct = kite_accounts.get(user.user_id, account_id)
     active = kite_accounts.get_active(user.user_id)
-    if not acct or not active or active.id != acct.id or kite_accounts.is_sim_account(acct):
-        raise HTTPException(404, 'Active owned Kite account not found')
+    if (not acct or not active or active.id != acct.id or
+            kite_accounts.is_sim_account(acct) or getattr(acct, 'is_paper', True)):
+        raise HTTPException(404, 'Active owned live Kite account not found')
     return acct
 
 
