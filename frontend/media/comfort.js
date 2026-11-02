@@ -77,7 +77,10 @@
       if(deadline)timer=setTimeout(refresh,Math.max(1,(deadline-Date.now())-(minutes-1)*60000));
       for (const button of triggers) {
         if(!button.isConnected){triggers.delete(button);continue;}
-        const label=minutes ? `◷ ${minutes}m` : '◷';if(button.textContent!==label)button.textContent=label;
+        const count=button.querySelector('.media-timer-count');
+        const label=minutes ? `${minutes}m` : '';
+        if(count.textContent!==label)count.textContent=label;
+        count.hidden=!minutes;
         button.setAttribute('aria-label',minutes?`Sleep timer: ${minutes} minutes remaining`:'Set sleep timer');
         button.classList.toggle('media-timer-active',Boolean(deadline));
       }
@@ -107,6 +110,7 @@
     function attach(container) {
       if(!container || container.querySelector('.media-timer-trigger'))return;
       const button=document.createElement('button');button.type='button';button.className='media-timer-trigger';button.title='Sleep timer';
+      button.innerHTML='<svg class="media-timer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="media-timer-count" hidden></span>';
       triggers.add(button);button.addEventListener('click',()=>{returnFocus=button;refresh();resetSize();dialog.showModal();});
       container.append(button);refresh();
     }
