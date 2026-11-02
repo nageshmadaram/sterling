@@ -2912,7 +2912,7 @@ async def handle_kite_command(chat_id: str) -> None:
     except Exception as exc:  # avoid logging secret-bearing exception messages
         log.warning("Telegram /menu status unavailable (%s)", type(exc).__name__)
         await _show(
-            "⚠️ <b>STERLING DESK</b>\\n\\n"
+            "⚠️ <b>STERLING DESK</b>\n\n"
             "The bot received /menu, but backend status is temporarily unavailable. "
             "Check Sterling health in the app. Trading controls remain unchanged.",
             chat_id,
