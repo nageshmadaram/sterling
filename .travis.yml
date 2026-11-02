@@ -21,7 +21,7 @@ env:
     - LOG_LEVEL=WARNING
 
 # With a single default matrix value, jobs.include replaces the implicit
-# matrix job. Explicitly declare BOTH jobs to prevent silent frontend omission.
+# matrix job. Explicitly declare ALL jobs to prevent silent frontend omission.
 jobs:
   include:
     - name: "Frontend - security, build and Vitest"
@@ -47,11 +47,23 @@ jobs:
         - python -m compileall -q backend/app
         - bash scripts/snapback_secret_scan.sh
         - >-
-          cd backend && python -m pytest
+          (cd backend && python -m pytest
           tests/test_live_safety.py
           tests/unit/test_snapback_release_identity.py
           tests/unit/test_snapback_preflight.py
           tests/unit/test_snapback_fault_injection.py
           tests/unit/test_snapback_recovery_drills.py
           tests/unit/test_snapback_promotion_single_authority.py
-          -q -p no:randomly --tb=short
+          -q -p no:randomly --tb=short)
+        # Full Snapback selection, matching the independent release gate.
+        - (cd backend && python -m pytest tests/ -q -p no:randomly -k snapback --tb=short)
+
+    - name: "Python 3.12 - Backend and data-lake regression"
+      language: python
+      python: "3.12"
+      install:
+        - python -m pip install -r backend/requirements.lock.txt
+      script:
+        - python -m compileall -q backend/app
+        - (cd backend && python -m pytest tests/ -q --tb=short)
+        - PYTHONPATH=.:backend python -m pytest kitelake/tests -q --tb=short
