@@ -203,6 +203,40 @@ async def test_all_menu_buttons_and_old_buttons_respond(monkeypatch, callback):
 
 
 @pytest.mark.asyncio
+async def test_menu_returns_safe_fallback_when_backend_status_unavailable(monkeypatch):
+    send = AsyncMock(return_value={'ok': True})
+    monkeypatch.setattr(desk, '_send', send)
+
+    def unavailable():
+        raise RuntimeError('secret URL and credentials must not be logged')
+
+    monkeypatch.setattr(desk, 'build_kite_status_text', unavailable)
+    await desk.handle_text_command('123', '/menu')
+    send.assert_awaited_once()
+    args = send.await_args.args
+    assert args[1] == '123'
+    assert 'temporarily unavailable' in args[0]
+    assert 'secret URL' not in args[0]
+    assert len(args) == 3 and args[2] is None
+
+
+@pytest.mark.asyncio
+async def test_menu_returns_safe_fallback_when_keyboard_urls_fail(monkeypatch):
+    send = AsyncMock(return_value={'ok': True})
+    monkeypatch.setattr(desk, '_send', send)
+    monkeypatch.setattr(desk, 'build_kite_status_text', lambda: 'Status available')
+
+    def broken_public_url():
+        raise RuntimeError('public tunnel lookup failed')
+
+    monkeypatch.setattr(desk, 'kite_menu_kb', broken_public_url)
+    await desk.handle_text_command('123', '/menu')
+    send.assert_awaited_once()
+    assert 'temporarily unavailable' in send.await_args.args[0]
+    assert send.await_args.args[2] is None
+
+
+@pytest.mark.asyncio
 async def test_poll_registers_menu_and_requests_callbacks(monkeypatch):
     monkeypatch.setattr(bot._tg, 'TELEGRAM_TOKEN', 'synthetic-token')
     monkeypatch.setattr(bot._tg, 'TELEGRAM_CHAT_ID', '123')

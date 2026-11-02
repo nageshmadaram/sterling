@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 export type Target = { id: string; label: string; chat_id: string; enabled: boolean; bot_token_set: boolean; bot_token_hint?: string; reachable?: boolean; system_bot?: boolean; credential_error?: string };
+type SystemBotCheck = {ok:boolean;error_code:string;message:string};
 type SystemBot = { configured: boolean; token_hint: string; chat_id: string; source: 'environment' | 'database' | 'none'; env_overrides: { bot_token: boolean; chat_id: boolean }; verified: boolean; bot_username?: string; bot_link?: string };
 export type Recipient = { id: string; username: string; active: boolean; telegram: Target[] };
 
@@ -61,14 +62,33 @@ export function SystemTelegramBot() {
   const path = '/api/v1/kite/telegram/system';
   const query = useQuery({ queryKey: ['system-telegram'], queryFn: () => api.get<SystemBot>(path) });
   const [token, setToken] = useState(''), [chat, setChat] = useState('');
+  const check = useMutation({mutationFn:()=>api.post<SystemBotCheck>('/api/v1/kite/telegram/control/check',{})});
+  const delivery = useMutation({mutationFn:()=>api.post<SystemBotCheck>('/api/v1/kite/telegram/system/test',{})});
   const save = useMutation({ mutationFn: () => api.put<SystemBot>(path, { bot_token: token || undefined, chat_id: chat || undefined }),
-    onSuccess: data => { setToken(''); setChat(''); qc.setQueryData(['system-telegram'], data); }, onError: () => setToken('') });
+    onSuccess: data => { setToken(''); setChat(''); qc.setQueryData(['system-telegram'], data);check.reset();delivery.reset(); }, onError: () => setToken('') });
   const bot = query.data;
   const locked = bot?.env_overrides.bot_token;
   return <article className="admin-connection" aria-label="System Telegram bot"><h3>System bot</h3>
     <p>Sends every user's alerts, and answers /menu for you only. Replace its token here after revoking it in @BotFather.</p>
     {query.isLoading && <p role="status">Loading…</p>}{query.isError && <p role="alert">{query.error.message}</p>}
-    {bot && <p>{bot.configured ? `Token •••${bot.token_hint} · chat ${bot.chat_id}${bot.verified ? ' · verified' : ''}` : 'Not configured'}{bot.bot_username ? ` · @${bot.bot_username}` : ''}{bot.source === 'environment' ? ' · set in backend/.env' : ''}</p>}
+    {bot && <p>{bot.configured ? `Token •••${bot.token_hint} · chat ${bot.chat_id}${bot.verified ? ' · last test accepted' : ''}` : 'Not configured'}{bot.bot_username ? ` · @${bot.bot_username}` : ''}{bot.source === 'environment' ? ' · set in backend/.env' : ''}</p>}
+    <p>Previous delivery verification does not prove /menu polling works now. Check the live bot connection independently from sending a test message.</p>
+    <button className="bac-btn" type="button" disabled={check.isPending||!bot?.configured} onClick={()=>check.mutate()}>
+      {check.isPending?'Checking bot…':'Check bot connection'}
+    </button>
+    {check.isError&&<p role="alert">Telegram connection check failed: {check.error.message}</p>}
+    {check.data&&<p role={check.data.ok?'status':'alert'}>
+      {check.data.ok?'Bot connected and polling. ': `Telegram not responding (${check.data.error_code||'UNKNOWN'}). `}
+      {check.data.message}
+    </p>}
+    <button className="bac-btn" type="button" disabled={delivery.isPending||!bot?.configured} onClick={()=>delivery.mutate()}>
+      {delivery.isPending?'Sending test…':'Send test to system chat'}
+    </button>
+    {delivery.isError&&<p role="alert">Telegram delivery test failed: {delivery.error.message}</p>}
+    {delivery.data&&<p role={delivery.data.ok?'status':'alert'}>
+      {delivery.data.ok?'Test accepted. ': `Test failed (${delivery.data.error_code||'SEND_FAILED'}). `}
+      {delivery.data.message}
+    </p>}
     {locked ? <p>The token is set in the server environment (backend/.env), which overrides this page. Remove TELEGRAM_BOT_TOKEN/TELEGRAM_TOKEN there and restart to manage it here.</p> :
     <form className="admin-secret-form" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <label>New bot token<input className="bac-input" type="password" autoComplete="new-password" maxLength={512} placeholder="From @BotFather · 123456789:ABC-DEF…" value={token} onChange={e => setToken(e.target.value)} /></label>
