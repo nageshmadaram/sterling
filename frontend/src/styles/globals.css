@@ -1379,7 +1379,7 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .account-users{padding-bottom:18px!important;border-bottom:1px solid var(--k-border)}
 .account-user-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .account-user-row{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--k-border);border-radius:9px;background:var(--k-bg)}
-.account-avatar{display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;border-radius:8px;background:var(--k-surface-2);color:var(--k-dim);font-size:11px;font-weight:650}
+.account-avatar{display:grid;place-items:center;flex-shrink:0;width:32px;height:32px;border-radius:50%;background:var(--k-surface-2);color:var(--k-dim);font-size:11px;font-weight:650}
 .account-user-identity{flex:1;min-width:0;display:grid;gap:3px;font-size:12px}
 .account-user-identity strong{overflow-wrap:anywhere}.account-user-identity>span{font-size:10px;color:var(--k-dim)}
 .account-state{font-size:10px;color:var(--k-dim);white-space:nowrap}.account-state.is-on{color:var(--k-green-deep)}

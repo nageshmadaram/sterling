@@ -81,7 +81,7 @@ it('spreads the PCR table across the dock and separates fixed ratio/action lanes
   expect(PCR_CSS).not.toContain('.kp-heat-row:nth-child(even) td');
   expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.ce{color:inherit;background:transparent}');
   expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-flow-tag.wait{color:inherit;background:transparent}');
-  expect(PCR_CSS).toContain('max-height:min(65vh,560px)');
+  expect(PCR_CSS).not.toContain('max-height:min(65vh,560px)');   // no nested vertical scroll box
 });
 
 
@@ -152,12 +152,12 @@ it('renders compact five-row Flow Tape viewport, keeps older rows scrollable and
   });
   render(<PcrPane />);
   const viewport = await screen.findByRole('region', { name: 'Flow Tape entries' });
-  expect(viewport).toHaveAttribute('tabindex', '0');
+  expect(viewport).not.toHaveAttribute('tabindex');   // the page scrolls, not the table
   const rows = viewport.querySelectorAll('tbody tr');
   expect(rows).toHaveLength(times.length); // older data is never truncated or discarded
   expect(rows[0]).toHaveTextContent('10:45');
   expect(rows[rows.length - 1]).toHaveTextContent('09:15');
-  expect(screen.getByText(/Showing 5 of 7 rows/)).toBeInTheDocument();
+  expect(screen.queryByText(/Showing 5 of/)).toBeNull();   // every row is on the page
   expect(viewport.querySelectorAll('.kp-tape-reason summary').length).toBeGreaterThan(0);
   expect(viewport.querySelectorAll('td.kp-flow-ce, td.kp-flow-pe').length).toBeGreaterThan(0);
   expect(viewport.querySelector('.kp-tape-table thead th:nth-child(2)')).toHaveTextContent(/nifty/i);
@@ -165,11 +165,12 @@ it('renders compact five-row Flow Tape viewport, keeps older rows scrollable and
   fireEvent.click(screen.getByRole('button', { name: 'Newest first ↓' }));
   const reversed = viewport.querySelectorAll('tbody tr');
   expect(reversed[0]).toHaveTextContent('09:15');
-  expect(screen.getByText(/Scroll inside the table for newer observations/)).toBeInTheDocument();
+  expect(screen.queryByText(/Scroll inside the table/)).toBeNull();
 });
 
-it('uses the same minimal, aligned design in Flow Tape with a five-row scroll limit', () => {
-  expect(PCR_CSS).toContain('.kp-tape-viewport{width:100%;max-width:100%;max-height:246px;overflow:auto;');
+it('uses the same minimal, aligned design in Flow Tape, with every row on the page', () => {
+  // Only sideways scrolling: a vertical box here trapped the wheel and showed 5 of ~26 rows.
+  expect(PCR_CSS).toContain('.kp-tape-viewport{width:100%;max-width:100%;max-height:none;overflow-x:auto;overflow-y:hidden;');
   expect(PCR_CSS).toContain('grid-template-columns:4.6ch minmax(0,1fr) auto');
   expect(PCR_CSS).toContain('.kp-tape-reason summary{list-style:none;cursor:pointer');
   expect(PCR_CSS).not.toContain('.kp-tape-row:nth-child(even) td{background:color-mix(');
@@ -182,9 +183,9 @@ it('uses the same minimal, aligned design in Flow Tape with a five-row scroll li
 });
 
 it('fills the workspace width while preserving the mobile horizontal scroll viewport', () => {
-  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%;overflow:auto!important');
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%;overflow-x:auto!important;overflow-y:hidden!important}');
   expect(PCR_CSS).toContain('.kp-sheet-heat .kp-heat-table{width:100%;table-layout:fixed}');
-  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-height:min(65vh,560px)');
+  expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-height:none}');
   expect(PCR_CSS).toContain('.kp-body{flex:1;min-height:0;');
   expect(PCR_CSS).toContain('.kp-desk{display:flex;flex-direction:column;height:100%;min-height:0}');
 });
@@ -249,7 +250,7 @@ it.each([
     expect(viewport.querySelectorAll('.kp-combined-reason summary').length).toBeGreaterThan(0);
     expect(screen.queryByRole('region', { name: 'PCR time grid' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Flow Tape entries' })).toBeNull();
-    expect(screen.getByText(/Showing 5 of 7 time rows/)).toBeInTheDocument();
+    expect(screen.queryByText(/Showing 5 of/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Newest first ↓' }));
     expect(viewport.querySelector('tbody tr')?.textContent).toContain('09:15');
   } else {
@@ -310,12 +311,12 @@ it('allows changing table mode and threshold in the page settings without discar
   expect(loadPrefs().sections.tape).toBe(true);
 });
 
-it('enforces 100%-wide containers in all layouts and preserves a scrollable five-row combined viewport', () => {
+it('enforces 100%-wide containers in all layouts; the combined table scrolls only sideways', () => {
   expect(PCR_CSS).toContain('.kp-sheet-heat{width:100%;max-width:100%');
   expect(PCR_CSS).toContain('.kp-sheet-tape{width:100%;min-width:0}');
   expect(PCR_CSS).toContain('.kp-sheet-combined{width:100%;max-width:100%');
   expect(PCR_CSS).toContain('.kp-combined-viewport{width:100%;max-width:100%');
-  expect(PCR_CSS).toContain('.kp-combined-viewport{width:100%;max-width:100%;max-height:296px;overflow:auto;');
+  expect(PCR_CSS).toContain('.kp-combined-viewport{width:100%;max-width:100%;max-height:none;overflow-x:auto;overflow-y:hidden;');
   expect(PCR_CSS).toContain('.kp-combined-table{width:100%;table-layout:fixed;');
   expect(PCR_CSS).toContain('.kp-combined-cell{display:grid;grid-template-columns:5ch 4.6ch 6ch auto;');
 });

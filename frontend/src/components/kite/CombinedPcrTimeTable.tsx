@@ -57,7 +57,7 @@ export function CombinedPcrTimeTable({
           {sortOrder === "desc" ? "Newest first ↓" : "Oldest first ↑"}
         </button>
       </div>
-      <div className="kp-combined-viewport" role="region" aria-label="Combined PCR time entries" tabIndex={0}>
+      <div className="kp-combined-viewport" role="region" aria-label="Combined PCR time entries">
         <table className="kp-combined-table" aria-label="Combined 15-minute PCR and Flow Tape"
           style={{ minWidth: `${96 + cols.length * 250}px` }}>
           <colgroup>
@@ -134,11 +134,6 @@ export function CombinedPcrTimeTable({
           </tbody>
         </table>
       </div>
-      {ordered.length > 5 && (
-        <p className="kp-tape-scroll-hint">
-          Showing 5 of {ordered.length} time rows · Scroll for {sortOrder === "desc" ? "older" : "newer"} observations
-        </p>
-      )}
     </section>
   );
 }

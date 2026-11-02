@@ -34,7 +34,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-sheet:not(.kp-sheet-heat):not(.kp-sheet-tape){overflow:visible}
 .kite-pcr .kp-sheet-tape{max-height:none;overflow:visible !important;border-radius:0;background:var(--k-surface)}
 /* Heat table is an independently scrollable evidence surface with a sticky time/header axis. */
-.kite-pcr .kp-sheet-heat{width:100%;max-width:100%;min-height:0;max-height:min(72vh,660px);overflow:auto!important;border-radius:0;background:var(--k-surface);scrollbar-gutter:stable;overscroll-behavior:contain}
+.kite-pcr .kp-sheet-heat{width:100%;max-width:100%;min-height:0;max-height:none;overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-x:contain;border-radius:0;background:var(--k-surface)}
 .kite-pcr table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed}
 .kite-pcr thead th{position:sticky;top:0;z-index:2;background:var(--k-surface);color:var(--k-dim);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px;text-align:center;border-bottom:1px solid var(--k-border);white-space:nowrap}
 .kite-pcr thead th:first-child{text-align:left;cursor:default;position:sticky;left:0;z-index:3}
@@ -95,11 +95,11 @@ export const PCR_CSS = `
 .kite-pcr .kp-tape-th{display:flex;align-items:center;gap:6px;font-weight:700}
 /* Five recent 15-minute observations are visible by default. All older
    rows remain in the DOM and can be scrolled with wheel, touch or keyboard. */
-.kite-pcr .kp-tape-viewport{width:100%;max-width:100%;max-height:246px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.kite-pcr .kp-tape-viewport{width:100%;max-width:100%;max-height:none;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}
 /* Combined PCR/Flow Tape: exactly one time axis, shared per-index cells,
    full panel width at all sizes, and a five-row viewport with accessible scroll. */
 .kite-pcr .kp-sheet-combined{width:100%;max-width:100%;min-width:0;overflow:hidden;background:var(--k-surface);border:0}
-.kite-pcr .kp-combined-viewport{width:100%;max-width:100%;max-height:296px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.kite-pcr .kp-combined-viewport{width:100%;max-width:100%;max-height:none;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain}
 .kite-pcr .kp-combined-viewport:focus-visible{outline:2px solid var(--k-brand);outline-offset:-2px}
 .kite-pcr .kp-combined-table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
 .kite-pcr .kp-combined-table col.c-time{width:96px}
@@ -121,7 +121,7 @@ export const PCR_CSS = `
 .kite-pcr .kp-merge-help{margin:6px 0 2px;font-size:10px;line-height:1.4}
 @media(max-width:700px){
  .kite-pcr .kp-sheet-combined,.kite-pcr .kp-combined-viewport{width:100%;max-width:100%}
- .kite-pcr .kp-combined-viewport{max-height:296px;scrollbar-gutter:auto}
+ .kite-pcr .kp-combined-viewport{max-height:none}
  .kite-pcr .kp-combined-cell{column-gap:9px}
  .kite-pcr .kp-combined-row td{padding:8px 6px}
 }
@@ -178,7 +178,7 @@ export const PCR_CSS = `
 
 /* Responsive width and keyboard-focus semantics from the latest main
    remain intact while visual emphasis is reduced. */
-.kite-pcr .kp-sheet-heat{width:100%;max-width:100%;overflow:auto!important;scrollbar-gutter:stable}
+.kite-pcr .kp-sheet-heat{width:100%;max-width:100%;overflow-x:auto!important;overflow-y:hidden!important}
 .kite-pcr .kp-sheet-heat .kp-heat-table{width:100%;table-layout:fixed}
 .kite-pcr .kp-sheet-heat:focus-visible{outline:2px solid var(--k-brand);outline-offset:2px}
 /* Columns come from the user's chosen index subset (1–5), never a fixed pair. */
@@ -301,12 +301,14 @@ export const PCR_CSS = `
  .kite-pcr .kp-tape-row td{padding:7px 8px;font-size:11px;vertical-align:middle}
  .kite-pcr .kp-tape-cell-head{display:grid;grid-template-columns:4.6ch minmax(0,1fr) auto;align-items:center;column-gap:8px}
  .kite-pcr .kp-tape-cell-quiet{flex-wrap:wrap;gap:3px}
- .kite-pcr .kp-sheet-heat{width:100%;max-height:min(65vh,560px);scrollbar-gutter:auto}
+ .kite-pcr .kp-sheet-heat{width:100%;max-height:none}
  .kite-pcr .kp-sheet-heat .kp-heat{column-gap:10px;grid-template-columns:4.8ch minmax(4.6ch,max-content);min-width:0;font-size:11px;min-height:32px;padding:4px 0}
  .kite-pcr .kp-sheet-heat .kp-heat-flow-tag{font-size:9px;padding:0;white-space:nowrap}
  .kite-pcr .kp-sheet-heat .kp-heat-table thead th:first-child{width:96px}
 }
 
+/* One vertical scroll: the desk body. Time tables show every row and scroll only
+   sideways when wider than the dock; nested vertical scroll boxes trapped the wheel. */
 /* PCR desk responsive layout: width follows the resizable dock, not the browser viewport.
    The paired index cards share section baselines when subgrid is supported. */
 .kite-pcr .kp-desk { container-type:inline-size; min-width:0; }
