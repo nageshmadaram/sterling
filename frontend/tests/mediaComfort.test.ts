@@ -5,8 +5,9 @@ import {afterEach,expect,it,vi} from 'vitest';
 
 const opened:JSDOM[]=[];
 afterEach(()=>{opened.splice(0).forEach(dom=>{dom.window.dispatchEvent(new dom.window.PageTransitionEvent('pagehide'));dom.window.close();});vi.useRealTimers();});
-function mount(){
- const dom=new JSDOM('<div class="tm-now-footer"><div></div></div><audio></audio>',{runScripts:'outside-only',pretendToBeVisual:true});opened.push(dom);
+function mount(kind:'tv'|'radio'='tv'){
+ const player=kind==='tv' ? '<div class="tm-now-footer"><div></div></div>' : '<div id="mobile-player-sheet"><div class="radio-np-actions"><div></div></div></div>';
+ const dom=new JSDOM(player+'<audio></audio>',{runScripts:'outside-only',pretendToBeVisual:true});opened.push(dom);
  const w=dom.window;
  w.matchMedia=(()=>({matches:true})) as any;
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
@@ -17,6 +18,25 @@ function mount(){
  w.document.dispatchEvent(new w.Event('DOMContentLoaded'));
  return {w,doc:w.document};
 }
+it('uses the same fixed-size Wind down icon for TV and Radio, including active countdowns',()=>{
+ for(const kind of ['tv','radio'] as const){
+  const {doc}=mount(kind);
+  const button=doc.querySelector('.media-timer-trigger') as HTMLButtonElement;
+  const icon=button.querySelector('.media-timer-icon') as SVGElement;
+  const count=button.querySelector('.media-timer-count') as HTMLElement;
+  expect(icon.getAttribute('viewBox')).toBe('0 0 24 24');
+  expect(icon.getAttribute('width')).toBe('20');
+  expect(icon.getAttribute('height')).toBe('20');
+  expect(icon.getAttribute('aria-hidden')).toBe('true');
+  expect(count.hidden).toBe(true);
+  button.click();
+  (doc.querySelector('[data-minutes="15"]') as HTMLButtonElement).click();
+  expect(button.querySelector('.media-timer-icon')).toBe(icon);
+  expect(count.textContent).toBe('15m');
+  expect(count.hidden).toBe(false);
+  expect(button.getAttribute('aria-label')).toBe('Sleep timer: 15 minutes remaining');
+ }
+});
 it('updates the countdown at minute boundaries and pauses once at the deadline',()=>{
  vi.useFakeTimers();const {w,doc}=mount();const sleep=vi.fn();w.addEventListener('sterling-media-sleep',sleep);
  (doc.querySelector('.media-timer-trigger') as HTMLElement).click();
