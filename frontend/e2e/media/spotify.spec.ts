@@ -798,6 +798,35 @@ test('TV Queue retains expandable sheet while Guide is an inline section ahead o
  await expect(frame.getByRole('dialog',{name:'Programme guide'})).toHaveCount(0);
 });
 
+for(const kind of ['tv','radio'] as const)test(`${kind} Wind down icon retains identical size and vertical centering before and after timer activation`,async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await openPlayer(page,kind,{},true);
+ const trigger=frame.locator('.media-timer-trigger:visible').first();
+ await expect(trigger).toBeVisible();
+ const inspect=()=>trigger.evaluate(button=>{
+   const icon=button.querySelector('.media-timer-icon')!;
+   const b=button.getBoundingClientRect(),i=icon.getBoundingClientRect();
+   return {buttonWidth:b.width,buttonHeight:b.height,iconWidth:i.width,iconHeight:i.height,
+     horizontalOffset:Math.abs((b.left+b.right-i.left-i.right)/2),
+     verticalOffset:Math.abs((b.top+b.bottom-i.top-i.bottom)/2)};
+ });
+ const before=await inspect();
+ expect(before.buttonWidth).toBeGreaterThanOrEqual(44);
+ expect(before.buttonHeight).toBe(44);
+ expect(before.iconWidth).toBe(20);
+ expect(before.iconHeight).toBe(20);
+ expect(before.verticalOffset).toBeLessThanOrEqual(1);
+ expect(before.horizontalOffset).toBeLessThanOrEqual(1);
+ await trigger.click();
+ await frame.getByRole('dialog',{name:'Wind down'}).getByRole('button',{name:'15 minutes',exact:true}).click();
+ await expect(trigger).toHaveAttribute('aria-label','Sleep timer: 15 minutes remaining');
+ const after=await inspect();
+ expect(after.buttonHeight).toBe(before.buttonHeight);
+ expect(after.iconWidth).toBe(before.iconWidth);
+ expect(after.iconHeight).toBe(before.iconHeight);
+ expect(after.verticalOffset).toBeLessThanOrEqual(1);
+});
+
 test('Wind down uses the matching expandable mobile sheet and resets its size on reopen',async({page})=>{
  const frame=await seededTv(page);
  await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
