@@ -379,7 +379,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
             {/* Desktop KITE appearance selector. Mobile uses the Account menu. */}
             <div className="kite-desktop-theme-picker"><ThemeToggle size={32} /></div>
             {/* More options (three dots) */}
-            <button onClick={() => setShowSettings(true)} title="More options" style={{
+            <button type="button" aria-label="More options" onClick={() => setShowSettings(true)} title="More options" style={{
               background: 'none', border: '1px solid var(--t-border)', cursor: 'pointer',
               width: 32, height: 32, borderRadius: 8,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
