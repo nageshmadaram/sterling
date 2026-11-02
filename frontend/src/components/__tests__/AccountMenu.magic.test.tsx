@@ -1,10 +1,11 @@
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
-import {render,screen,fireEvent,cleanup} from '@testing-library/react';
+import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import {AccountMenu} from '../AccountMenu';
 import {useAppearance,DEFAULT_APPEARANCE} from '../../appearance/store';
 import {useStore} from '../../store/useStore';
 const profileFixture=vi.hoisted(()=>({photo:''}));
 vi.mock('../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:profileFixture.photo}})}));
+vi.mock('../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
 beforeEach(()=>{profileFixture.photo='';HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
 afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
 
@@ -46,4 +47,14 @@ it.each([undefined,'tv','radio'] as const)('applies circular picture styling to 
   const menuPhoto=identity.querySelector('img');
   expect(menuPhoto).not.toBeNull();
   expect(menuPhoto).toHaveClass('account-profile-photo');
+});
+
+it.each([undefined,'tv','radio'] as const)('opens the dimensional drawing overlay from the profile menu in %s',async mediaKind=>{
+  render(<AccountMenu mediaKind={mediaKind}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByRole('button',{name:'Open dimensional drawings'}));
+  expect(screen.getByRole('dialog',{name:'Account and navigation',hidden:true})).not.toHaveAttribute('open');
+  await waitFor(()=>expect(screen.getByRole('dialog',{name:'Dimensional drawings'})).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button',{name:'Close dimensional drawings'}));
+  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull());
 });

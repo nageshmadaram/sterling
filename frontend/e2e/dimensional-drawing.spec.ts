@@ -8,19 +8,13 @@ async function openDrawings(page:Page,theme:GuidelineTheme='light',enhanced=fals
   page.on('dialog',dialog=>dialog.accept());
   await page.goto('/kite');
   await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
-  if((page.viewportSize()?.width||1440)<900){
-    await page.getByRole('button',{name:'Menu',exact:true}).click();
-    await page.getByRole('navigation',{name:'Workspace pages'}).getByRole('button',{name:'Settings',exact:true}).click();
-  }else{
-    await page.getByRole('button',{name:'Tools ▾',exact:true}).click();
-    await page.getByRole('menuitem',{name:'Settings',exact:true}).click();
-  }
-  const section=page.getByRole('combobox',{name:'Settings section',exact:true});
-  await section.waitFor({state:'attached'});
-  if(await section.isVisible())await section.selectOption('experience');
-  else await page.getByRole('button',{name:'Experience',exact:true}).click();
-  const trigger=page.getByRole('button',{name:'Open dimensional drawings',exact:true});
-  await expect(trigger).toBeVisible({timeout:15000});await trigger.click();
+  const trigger=(page.viewportSize()?.width||1440)<900
+    ?page.locator('.sterling-mobile-controls .account-menu-trigger')
+    :page.locator('.kite-desktop-account-menu .account-menu-trigger');
+  await expect(trigger).toBeVisible({timeout:15000});
+  await trigger.click();
+  const launch=page.getByRole('button',{name:'Open dimensional drawings',exact:true});
+  await expect(launch).toBeVisible({timeout:15000});await launch.click();
   const dialog=page.getByRole('dialog',{name:'Dimensional drawings',exact:true});
   await expect(dialog).toBeVisible();
   await expect(page.locator('.workspace-shell')).toHaveAttribute('inert','');
@@ -34,6 +28,7 @@ const drawingCases: {theme:GuidelineTheme;enhanced:boolean}[] = [
 for(const {theme,enhanced} of drawingCases){
  test(`${theme}${enhanced?' (enhanced interface)':''}: measured sheet, export and deterministic animation without changing theme`,async({page,context},info)=>{
   const {dialog,trigger}=await openDrawings(page,theme,enhanced);
+  await expect(page.getByRole('button',{name:'Open dimensional drawings',exact:true})).toHaveCount(0);
   const before=await page.evaluate(()=>localStorage.getItem('sterling_appearance_v1'));
   const download=page.waitForEvent('download');await dialog.getByRole('button',{name:'Export measurements',exact:true}).click();
   const file=await download;const values=JSON.parse(readFileSync((await file.path())!,'utf8'));
@@ -71,7 +66,7 @@ test('selector validation, manual frame seeking and reduced-motion behavior',asy
   await dialog.getByRole('combobox',{name:'Component',exact:true}).selectOption('selector');
   await dialog.getByLabel('CSS selector',{exact:true}).fill('button[');
   await dialog.getByRole('button',{name:'Measure selector'}).click();await expect(dialog.getByRole('alert')).toBeVisible();
-  await dialog.getByLabel('CSS selector',{exact:true}).fill('.appearance-heading');
+  await dialog.getByLabel('CSS selector',{exact:true}).fill('.account-menu-trigger');
   await dialog.getByRole('button',{name:'Measure selector'}).click();
   await expect(dialog.getByRole('img',{name:'Selected component dimensional drawing'})).toBeVisible();
   await dialog.getByLabel('Animation time',{exact:true}).fill('4.5');

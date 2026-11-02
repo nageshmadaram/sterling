@@ -82,6 +82,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByRole('button',{name:'Choose theme'})).toBeInTheDocument();
     expect(document.querySelector('.kite-desktop-theme-picker')).toBeInTheDocument();
     expect(document.querySelector('.kite-desktop-theme-picker .sk-theme-toggle')).toBeInTheDocument();
+    expect(document.querySelector('.kite-desktop-account-menu .account-menu-trigger')).toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'Europe theme'})).toBeNull();
   });
 
