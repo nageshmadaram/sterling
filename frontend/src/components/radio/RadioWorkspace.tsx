@@ -109,7 +109,12 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
       }
     };
     window.addEventListener('message',onMessage);
-    const refreshPreferences=()=>{hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);};
+    // Same-owner preference reconciliation must not interrupt an active stream.
+    const refreshPreferences=(event:Event)=>{
+      const ownerChanged=(event as CustomEvent<{ownerChanged?:boolean}>).detail?.ownerChanged===true;
+      if(!ownerChanged&&!failed)return;
+      hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setVersion(n=>n+1);
+    };
     window.addEventListener('sterling-preferences-hydrated',refreshPreferences);
 
     return () => {window.removeEventListener('message',onMessage);window.removeEventListener('sterling-preferences-hydrated',refreshPreferences);};
