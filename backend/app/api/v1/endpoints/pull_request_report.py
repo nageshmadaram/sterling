@@ -25,7 +25,7 @@ _TTL_SECONDS = 1800  # bounded public API usage, 30-minute documented freshness
 _MAX_PAGES = 5
 _MAX_CHECKED = 10  # 2 calls/PR + listing/main <=44 unauthenticated calls/hour
 _LOCK = threading.Lock()
-_CACHE: dict = {"at": 0.0, "report": None}
+_CACHE: dict = {"at": 0.0, "report": None, "failed_until": 0.0}
 
 
 class GitHubReportUnavailable(RuntimeError):
@@ -169,11 +169,16 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
         cached = _CACHE["report"]
         if cached is not None and now - _CACHE["at"] < _TTL_SECONDS:
             return dict(cached)
+        if now < _CACHE.get("failed_until", 0):
+            if cached is not None:
+                return {**cached, "stale": True}
+            raise HTTPException(503, "GitHub PR report unavailable; no verified snapshot")
         try:
             fresh = _collect()
         except GitHubReportUnavailable:
+            _CACHE["failed_until"] = now + 60  # Bound repeated failed probes
             if cached is not None:
                 return {**cached, "stale": True}
             raise HTTPException(503, "GitHub PR report unavailable; no verified snapshot") from None
-        _CACHE.update({"at": now, "report": fresh})
+        _CACHE.update({"at": now, "report": fresh, "failed_until": 0.0})
         return dict(fresh)
