@@ -126,7 +126,6 @@ async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
     monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, account: own if uid == 'owner' and account == 'mine' else None)
     monkeypatch.setattr(kite.kite_accounts, 'get_active', lambda uid: own if uid == 'owner' else None)
     monkeypatch.setattr(kite.kite_accounts, 'is_sim_account', lambda acc: False)
-    monkeypatch.setattr(kite, 'check_login' if hasattr(kite,'check_login') else '_run', lambda *args, **kwargs: None)
     # Use endpoint with controlled health and rate-limit dependencies.
     from app.core import rate_limit
     monkeypatch.setattr(rate_limit, 'check_login', lambda *args, **kwargs: None)
