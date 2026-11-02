@@ -28,7 +28,6 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
     }}>{profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span aria-hidden="true">{(profile.data?.display_name||profile.data?.username||'S').slice(0,1).toUpperCase()}</span>}</button>
     <dialog ref={dialog} className="account-menu" aria-label="Account and navigation" onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <div className="account-menu-content"><header><button className="account-identity" onClick={()=>action('sterling-open-profile')}>
-        {profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span className="account-avatar">{(profile.data?.display_name||profile.data?.username||'S').slice(0,2).toUpperCase()}</span>}
         <strong>{profile.data?.display_name||profile.data?.username||'Account'}</strong></button><button aria-label="Close menu" onClick={close}>×</button></header>
       {mediaKind && <section className="account-media-settings" aria-label={mediaKind==='tv'?'Space player settings':'Echo player settings'}
         onClick={event=>{if((event.target as HTMLElement).closest('button'))close();}}>
