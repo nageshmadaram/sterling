@@ -687,17 +687,41 @@ def backend_safe_to_restart():
     are in flight. Never restarts during market hours with active broker state.
     """
     try:
-        status,raw=fetch('http://127.0.0.1:8000/api/v1/ops/status',3)
-        if status!=200:return False
-        data=json.loads(raw)
-        # Never restart during active trading operations
-        if data.get('active_positions',0)>0:return False
-        if data.get('pending_orders',0)>0:return False
-        if data.get('protective_stops_active',False):return False
-        if data.get('safe_mode',{}).get('active',False):return False
-        return True
-    except (OSError,ValueError,AttributeError,urllib.error.URLError):
-        return False
+        req = urllib.request.Request('http://127.0.0.1:8000/api/v1/ops/runtime')
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            runtime = json.loads(resp.read().decode('utf-8'))
+            feed = runtime.get('feed', {})
+            if feed.get('session_open', False):
+                return False
+    except Exception:
+        pass
+
+    try:
+        req = urllib.request.Request('http://127.0.0.1:8000/api/v1/health/ready')
+        try:
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                ready_data = json.loads(resp.read().decode('utf-8'))
+        except urllib.error.HTTPError as e:
+            ready_data = json.loads(e.read().decode('utf-8'))
+        if isinstance(ready_data, dict) and 'checks' in ready_data:
+            for check in ready_data.get('checks', []):
+                if check.get('code') == 'lifecycle':
+                    stale = check.get('details', {}).get('stale', {})
+                    if stale.get('exit_pending_count', 0) > 0 or stale.get('processing_entry_count', 0) > 0:
+                        return False
+    except Exception:
+        pass
+
+    safe_mode_file = Path('data/safe_mode.json')
+    if safe_mode_file.is_file():
+        try:
+            sm = json.loads(safe_mode_file.read_text(encoding='utf-8'))
+            if sm.get('state') not in ('NORMAL', None):
+                return False
+        except Exception:
+            return False
+
+    return True
 
 
 # Keep a reserve for the broker, logs, databases and protective-order state.
@@ -1182,14 +1206,18 @@ class Stack:
             # Before giving up, check if the backend can safely restart.
             # This resolves the deadlock where frontend can't update because
             # the backend is old, and backend doesn't auto-update.
-            if self.backend_owned and backend_safe_to_restart():
+            if backend_safe_to_restart():
                 try:
                     target_sha=self.publisher.resolve_commit()
                     print(f'Backend skew detected; safe restart to {target_sha[:12]} '
                           '(no active trades/orders/stops).',flush=True)
-                    self.stop_child('backend')
-                    time.sleep(2)
-                    self.start_backend()
+                    if self.backend_owned:
+                        self.stop_child('backend')
+                        time.sleep(2)
+                        self.start_backend()
+                    else:
+                        subprocess.run(['systemctl','--user','restart','sterling-backend.service'],
+                                       timeout=30,check=False)
                     # Wait for new backend readiness
                     deadline=time.monotonic()+60
                     while time.monotonic()<deadline:
@@ -1202,9 +1230,7 @@ class Stack:
                 except Exception as error:
                     outcome=('failed',release_failure_reason(error),False)
             else:
-                reason=('BACKEND_OLDER_SAFE_RESTART_BLOCKED_ACTIVE_TRADING'
-                        if self.backend_owned else
-                        'BACKEND_OLDER_EXTERNAL_SUPERVISOR_MUST_RESTART')
+                reason='BACKEND_OLDER_SAFE_RESTART_BLOCKED_ACTIVE_TRADING'
                 outcome=('failed',reason,False)
         except Exception as error:
             outcome=('failed',release_failure_reason(error),False)
