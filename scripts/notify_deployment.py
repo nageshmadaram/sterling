@@ -41,17 +41,18 @@ def get_git_info(sha: str) -> dict:
 
 
 def get_stack_urls() -> dict:
-    state_file = STATE / 'state.json'
-    if state_file.is_file():
-        try:
-            data = json.loads(state_file.read_text())
-            urls = data.get('urls', {})
-            cf_url = urls.get('cloudflare') or data.get('cloudflare_url') or data.get('app_url', '')
-            local_url = data.get('local_url') or 'http://127.0.0.1:5180'
-            tma_url = data.get('mini_app_url') or (f"{cf_url}/tma" if cf_url else '')
-            return {'cloudflare': cf_url, 'local': local_url, 'tma': tma_url}
-        except Exception:
-            pass
+    for filename in ('status.json', 'state.json'):
+        state_file = STATE / filename
+        if state_file.is_file():
+            try:
+                data = json.loads(state_file.read_text())
+                urls = data.get('urls', {})
+                cf_url = urls.get('cloudflare') or data.get('cloudflare_url') or data.get('app_url', '')
+                local_url = data.get('local_url') or 'http://127.0.0.1:5180'
+                tma_url = data.get('mini_app_url') or (f"{cf_url}/tma" if cf_url else '')
+                return {'cloudflare': cf_url, 'local': local_url, 'tma': tma_url}
+            except Exception:
+                pass
     return {'cloudflare': '', 'local': 'http://127.0.0.1:5180', 'tma': ''}
 
 
