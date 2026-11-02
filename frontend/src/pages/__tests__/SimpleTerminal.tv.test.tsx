@@ -106,6 +106,18 @@ describe('Sterling Spectrum navigation and Home', () => {
     }
   });
 
+  it('does not throw when closing the account menu without native dialog methods', () => {
+    // JSDOM lacks HTMLDialogElement.showModal/close by default.
+    // This previously produced an unhandled exception during Home navigation,
+    // causing Vitest to fail even though every assertion passed.
+    render(<SimpleTerminal />);
+    const menu=screen.getByRole('dialog',{name:'Account and navigation',hidden:true});
+    fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+    expect(menu).toHaveAttribute('open');
+    expect(() => fireEvent(window,new Event('sterling-home'))).not.toThrow();
+    expect(menu).not.toHaveAttribute('open');
+  });
+
   it('cycles in the chosen order and only through selected workspaces', () => {
     useExperienceOptions.getState().update({
       spectrumOrder:['tv','kite','simulation','radio'],spectrumVisible:{kite:true,simulation:false,tv:true,radio:false},
