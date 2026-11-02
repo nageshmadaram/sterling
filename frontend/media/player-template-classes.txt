@@ -490,6 +490,7 @@ ${isDef
 ${isPlaying
 ${isPreviewUnmuted
 ${isSelected
+${items.map(([name,label,glyph])=
 ${i}
 ${kbps}
 ${key}
@@ -559,8 +560,6 @@ ${sample?
 ${selCount}
 ${shelf(
 ${shelf(recentHistory.length?
-${shortcutEnabled?
-${shortcutSetting}${items.map(([name,label,glyph])=
 ${sleepTimerMinutes}m
 ${src.count
 ${src.name}
@@ -1325,6 +1324,7 @@ ${v}
 ).value.trim()
 ).value.trim();
 ).value=
+).value=placement;
 ).value=query;
 ).value=saved.query;}
 ):(pool.length===1?
@@ -1554,6 +1554,7 @@ ${v}
 )}${action(
 )}${shelf(
 )}${shelf(seed?
+)}${shortcutSetting}
 )});
 )},
 *
@@ -3484,6 +3485,7 @@ Beats
 Before
 Below
 Bengali
+Beside
 Bhajans
 Bharati
 Bhojpuri
@@ -3502,6 +3504,7 @@ Boolean(document.fullscreenElement);
 Boolean(v&&!v.paused&&!v.classList.contains(
 Boost
 Boot
+Both
 Bottom
 Box
 Brand
@@ -4268,7 +4271,6 @@ Object.values(playCounts)
 Ocean
 Odia
 Off
-Off:
 Oldies
 OmniCast
 Once
@@ -4460,6 +4462,7 @@ Reserve
 Reset
 Resizable
 Resolution
+Restore
 Restored
 Restrict
 Results
@@ -4937,7 +4940,7 @@ Zoom
 [data-band-title]
 [data-epg-head-rows]
 [data-epg-key]
-[data-media-queue-toggle]
+[data-media-delist-placement]
 [data-radio-arg]
 [data-radio-avatar],#sp-avatar
 [data-radio-category]
@@ -5608,7 +5611,6 @@ belong
 below
 below.
 bengali
-beside
 bespoke
 best
 better
@@ -5870,7 +5872,6 @@ builtin://verified
 bulk
 bull
 bump=(key,s)=
-buried
 burst
 business
 but
@@ -6531,7 +6532,7 @@ data-epg-head-rows
 data-epg-key=
 data-eq
 data-eq=
-data-media-queue-toggle
+data-media-delist-placement
 data-radio-
 data-radio-arg
 data-radio-arg=
@@ -7304,6 +7305,7 @@ footprint,
 for
 for(const
 for(let
+for=
 force
 forceState
 forcedLang
@@ -7645,7 +7647,6 @@ height=
 height=Number(handle.getAttribute(
 help,
 here
-here,
 here.
 hidden
 hidden,
@@ -8203,6 +8204,7 @@ if(savedStation){activeStream=savedStation;syncPlayerUI(getStationIdentityThumbn
 if(score
 if(scored.length
 if(searchInputEl.value.trim())clearSelectionSearch();
+if(selector)selector.value=event.detail.placement||
 if(sheet.classList.contains(
 if(sheet.scrollTop+sheet.clientHeight
 if(sheetArt)window.SterlingSpotifyShell.bindTint(sheetArt,[[document.getElementById(
@@ -8226,7 +8228,6 @@ if(stationArtworkChecked.size
 if(stationArtworkQueue.length)setTimeout(pumpStationArtworkQueue,120);
 if(strip)strip.dataset.visible=
 if(surface){
-if(switcher)switcher.checked=event.detail.enabled===true;
 if(target
 if(te&&!document.getElementById(prefix+
 if(telugu.length&&catalogLanguage!==
@@ -8793,7 +8794,9 @@ localMatches
 localMatches;
 localStorage.
 locally
+location
 location.protocol
+locations
 lock,
 lock-screen
 lofi
@@ -8980,7 +8983,7 @@ meanwhile.
 media
 media-about
 media-browse-grid
-media-queue-setting
+media-delist-setting
 media-scroll-copy
 media-scroll-strip
 media-settings-dialog
@@ -9134,7 +9137,6 @@ muting:
 mw
 mx-2
 mx-auto
-mx-preference-toggle
 my-4
 n+c.charCodeAt(0)*7,0)%360;
 n+ch.charCodeAt(0)*7,0)%360;
@@ -9675,6 +9677,8 @@ placeholder-[#aaa]
 placeholder-[#b3b3b3]
 placeholder-zinc-500
 placeholder=
+placement
+placement=window.tvExtras?.getDelistPlacement?.()||
 planet
 platform-viewport
 play
@@ -9779,7 +9783,6 @@ podcast_show
 podcasts
 podcasts:
 pogo
-point.
 pointer
 pointer-events-none
 pointer-events:
@@ -9905,7 +9908,6 @@ previewSwDial(val)
 previous
 previously
 previoustrack
-primary
 prime
 prime9
 pro-slider
@@ -10558,7 +10560,6 @@ rnpRow=(ch,attr)=
 rock
 roku
 role
-role=
 root.querySelectorAll?.(
 rotana
 rotate(0deg)
@@ -10879,6 +10880,7 @@ selected=b.dataset.tmAction===view;b.toggleAttribute(
 selecting
 selection
 selections,
+selector=sheet.querySelector(
 separate
 serial
 server-badge
@@ -11035,7 +11037,6 @@ shelves.
 shemaroo
 short
 shortFreq:
-shortcutEnabled=window.tvExtras?.getShowDelistBesideQueue?.()===true;
 shortcutSetting=
 shortcuts
 shortcuts.
@@ -11664,7 +11665,6 @@ style;}
 style=
 stylesheet
 sub
-sub-menu.
 subBtn
 subBtn.className
 subBtn.textContent
@@ -11759,7 +11759,6 @@ switchTheme(theme)
 switchTheme({youtube:
 switchYtmDrawerTab(
 switchYtmDrawerTab(tab)
-switcher=sheet.querySelector(
 switches
 switching/rendering
 sync
@@ -12243,6 +12242,7 @@ tv-about-meta
 tv-about-title
 tv-booting
 tv-booting).
+tv-delist-placement
 tv-head-icon
 tv-head-sources
 tv-header-actions
@@ -12745,7 +12745,7 @@ window.setTimeout(()
 window.setTimeout(bootRadioApplication,
 window.tvExtras=window.SterlingMediaExtras?.mount({kind:
 window.tvExtras?.open(),
-window.tvExtras?.setShowDelistBesideQueue?.(e.target.checked);
+window.tvExtras?.setDelistPlacement?.(e.target.value);
 window.tvExtras?.surprise();schedule();break;
 window.webkitAudioContext;
 with
