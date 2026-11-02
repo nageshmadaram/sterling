@@ -104,6 +104,7 @@ def test_enrollment_setup_expires_and_cannot_be_confirmed(store):
 
 
 def test_cannot_open_token_for_other_owner_or_simulation(monkeypatch):
+    monkeypatch.setattr(kite, 'require_configuration', lambda *args, **kwargs: None)
     own = SimpleNamespace(id='mine', user_id='own', is_active=True, is_sim=False)
     monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, account: own if uid == 'own' and account == 'mine' else None)
     monkeypatch.setattr(kite.kite_accounts, 'get_active', lambda uid: own if uid == 'own' else None)
@@ -120,6 +121,7 @@ def test_cannot_open_token_for_other_owner_or_simulation(monkeypatch):
 @pytest.mark.asyncio
 async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
     from fastapi import Response
+    monkeypatch.setattr(kite, 'require_configuration', lambda *args, **kwargs: None)
     own = SimpleNamespace(id='mine', user_id='owner', is_active=True,
                           is_sim=False, access_token_enc='encrypted',
                           token_is_live=True, access_token='test-access-token',
