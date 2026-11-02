@@ -1,6 +1,16 @@
-"""Bounded read-only XMLTV adapter for iptv-org/epg-compatible guide files.
+"""Bounded read-only XMLTV adapter for the TV player's programme guide.
 
-Accept a server-controlled output produced by iptv-org/epg (guide.xml[.gz]).
+Guides come from a fixed, operator-controlled list of public XMLTV files whose
+channel ids line up with the playlists the player ships with:
+
+* iptv-epg.org (India) uses iptv-org channel ids (``TV9Telugu.in``), so the
+  iptv-org playlists' ``tvg-id="TV9Telugu.in@SD"`` matches once the feed
+  suffix is dropped.
+* i.mjh.nz Pluto / Samsung TV Plus / Plex guides use the same ids as those
+  playlists' ``tvg-id``.
+* m3u-edit (India) uses its own ids and sits behind a bot challenge, so it is
+  only a lower-priority, name-matched supplement.
+
 The project does NOT operate a public EPG API; no crawler runs on the app host.
 """
 from __future__ import annotations
@@ -12,29 +22,65 @@ import io
 import os
 import re
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 import xml.etree.ElementTree as ET
 import zlib
 
 import aiohttp
-from app.services.media_health import PublicResolver
 
 MAX_COMPRESSED = 12 * 1024 * 1024
 MAX_XML = 64 * 1024 * 1024
 MAX_PROGRAMMES = 150_000
+MAX_REDIRECTS = 3
 CACHE_SECONDS = 6 * 3600
 MAX_STALE_SECONDS = 24 * 3600
+RETRY_SECONDS = 300
 MAX_RETURNED = 40
-_GUIDE = {"url": "", "at": 0.0, "channels": {}, "programmes": {}, "error": "", "retry_after": 0.0}
+# Gap fillers some providers emit instead of a schedule (iptv-epg.org: "No Data").
+PLACEHOLDER_TITLES = frozenset(("no data", "no information", "no info", "to be announced", "tba"))
+DEFAULT_SOURCES = (
+    "https://iptv-epg.org/files/epg-in.xml.gz",
+    "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/PlutoTV/us.xml.gz",
+    "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/us.xml.gz",
+    "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Plex/us.xml.gz",
+    "https://m3u-edit.com/epg-source.php?file=IN1.xml.gz",
+)
+# One state record per source URL; see _empty_state().
+_SOURCES: dict = {}
 _LOCK = None
+_REFRESH = None
+
+def configured_sources() -> list:
+    """Only operator-controlled URLs (comma separated), never user input."""
+    value = os.getenv("STERLING_TV_EPG_URL", "").strip()
+    if value.lower() in ("off", "none", "disabled"):
+        return []
+    urls = [part.strip() for part in value.split(",") if part.strip()] if value else list(DEFAULT_SOURCES)
+    return list(dict.fromkeys(urls))[:8]
 
 def configured_source() -> str:
-    # Only an operator-controlled URL, never an arbitrary user-supplied address.
-    value = os.getenv("STERLING_TV_EPG_URL", "https://m3u-edit.com/epg-source.php?file=IN1.xml.gz").strip()
-    return "" if value.lower() in ("off", "none", "disabled") else value
+    sources = configured_sources()
+    return sources[0] if sources else ""
 
 def normalize(value: str) -> str:
     return re.sub(r"[^\w]+", "", (value or "").casefold(), flags=re.UNICODE)
+
+def _strip_hd(value: str) -> str:
+    return value[:-2] if value.endswith("hd") and len(value) > 5 else value
+
+def guide_name(value: str) -> str:
+    """Guide display names carry provider decoration: 'IN - Aaj Tak', 'Aaj Tak HD.in'."""
+    value = re.sub(r"^\s*[A-Z]{2,3}\s*[-:|]\s+", "", value or "")
+    value = re.sub(r"\.[a-z]{2}\s*$", "", value)
+    return normalize(value)
+
+def channel_name(value: str) -> str:
+    """Playlist names carry stream decoration: 'TV9 Telugu (720p) [Geo-blocked]'."""
+    return normalize(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", value or ""))
+
+def base_id(channel_id: str) -> str:
+    """iptv-org playlists suffix the feed: 'TV9Telugu.in@SD' is guide id 'TV9Telugu.in'."""
+    return (channel_id or "").strip().split("@", 1)[0].strip().casefold()
 
 def parse_date(value: str):
     value = (value or "").strip()
@@ -64,7 +110,9 @@ def _text(element, tag):
 
 def parse_xmltv(xml: bytes, now=None):
     """Streaming ET parse, bounded records, no DTD/entity expansion."""
-    if re.search(br"<!\s*(?:DOCTYPE|ENTITY)\b", xml, flags=re.I):
+    # An external DOCTYPE reference ('<!DOCTYPE tv SYSTEM "xmltv.dtd">') is
+    # never fetched by expat; only an internal subset can declare entities.
+    if re.search(br"<!\s*ENTITY\b|<!\s*DOCTYPE[^>\[]*\[", xml, flags=re.I):
         raise ValueError("XMLTV DTDs and entities are disabled")
     if len(xml) > MAX_XML:
         raise ValueError("XMLTV document exceeds size limit")
@@ -95,7 +143,7 @@ def parse_xmltv(xml: bytes, now=None):
             stop = parse_date(element.get("stop") or "")
             if channel_id and start and stop and stop > start and stop > earliest and start < latest:
                 title = _text(element, "title")
-                if title and len(programmes[channel_id]) < 100:
+                if title and title.casefold() not in PLACEHOLDER_TITLES and len(programmes[channel_id]) < 100:
                     programmes[channel_id].append({
                         "title": title, "description": _text(element, "desc")[:240],
                         "start": start.isoformat(), "stop": stop.isoformat()
@@ -105,6 +153,19 @@ def parse_xmltv(xml: bytes, now=None):
     for rows in programmes.values():
         rows.sort(key=lambda row: row["start"])
     return channels, dict(programmes)
+
+def name_index(channels: dict, programmes: dict):
+    """Exact and HD-insensitive display-name indexes over channels that have listings."""
+    exact, loose = defaultdict(set), defaultdict(set)
+    for key, aliases in channels.items():
+        if not programmes.get(key):
+            continue
+        for alias in aliases:
+            name = guide_name(alias)
+            if len(name) >= 3:
+                exact[name].add(key)
+                loose[_strip_hd(name)].add(key)
+    return dict(exact), dict(loose)
 
 def _expand_gzip(compressed: bytes):
     obj = zlib.decompressobj(16 + zlib.MAX_WBITS)
@@ -123,88 +184,172 @@ def _expand_gzip(compressed: bytes):
         raise ValueError("Incomplete or oversized XMLTV gzip archive")
     return b"".join(parts) + tail
 
-async def fetch_guide(url: str):
+def _check_url(url: str):
+    from app.services.media_health import public_url
     parts = urlsplit(url)
     if (parts.scheme != "https" or not parts.hostname or parts.username or parts.password or
         parts.fragment or len(url) > 2048):
         raise ValueError("EPG source must be a public HTTPS URL")
-    # Reject private IP literals and internal networks, including DNS rebinding.
-    from app.services.media_health import public_url
+    # Reject private IP literals; PublicResolver also rejects private DNS answers.
     public_url(url)
-    timeout = aiohttp.ClientTimeout(total=35, connect=8, sock_read=15)
-    connector = aiohttp.TCPConnector(resolver=PublicResolver(), limit=1, use_dns_cache=False)
+
+def _decode(raw: bytes):
+    if raw.startswith(b"\x1f\x8b"):
+        raw = _expand_gzip(raw)
+    return parse_xmltv(raw)
+
+async def fetch_guide(url: str):
+    from app.services.media_health import PublicResolver
+    _check_url(url)
+    timeout = aiohttp.ClientTimeout(total=60, connect=8, sock_read=20)
+    connector = aiohttp.TCPConnector(resolver=PublicResolver(), limit=2, use_dns_cache=False)
     async with aiohttp.ClientSession(connector=connector, timeout=timeout, trust_env=False,
                                      auto_decompress=False) as session:
-        async with session.get(url, allow_redirects=False, headers={"Accept":"application/xml,application/gzip,*/*"}) as response:
-            if response.status != 200:
-                raise ValueError("EPG source unavailable (HTTP " + str(response.status) + ")")
-            if response.content_length and response.content_length > MAX_COMPRESSED:
-                raise ValueError("EPG source is too large")
-            data = bytearray()
-            async for block in response.content.iter_chunked(65536):
-                data.extend(block)
-                if len(data) > MAX_COMPRESSED:
-                    raise ValueError("EPG source exceeds download limit")
+        target = url
+        for _ in range(MAX_REDIRECTS + 1):
+            async with session.get(target, allow_redirects=False,
+                                   headers={"Accept": "application/xml,application/gzip,*/*"}) as response:
+                if response.status in (301, 302, 303, 307, 308):
+                    # Each hop is re-validated, so a redirect cannot reach a private host.
+                    target = urljoin(target, response.headers.get("Location", ""))
+                    _check_url(target)
+                    continue
+                if response.status != 200:
+                    raise ValueError("EPG source unavailable (HTTP " + str(response.status) + ")")
+                if response.content_length and response.content_length > MAX_COMPRESSED:
+                    raise ValueError("EPG source is too large")
+                data = bytearray()
+                async for block in response.content.iter_chunked(65536):
+                    data.extend(block)
+                    if len(data) > MAX_COMPRESSED:
+                        raise ValueError("EPG source exceeds download limit")
+                break
+        else:
+            raise ValueError("EPG source redirected too many times")
     raw = bytes(data)
-    if raw.startswith(b"\x1f\x8b"):
-        raw = await asyncio.to_thread(_expand_gzip, raw)
-    return await asyncio.to_thread(parse_xmltv, raw)
+    if not raw[:64].lstrip(b"\xef\xbb\xbf \t\r\n").startswith((b"<", b"\x1f\x8b")):
+        # e.g. an HTML bot challenge served with HTTP 200.
+        raise ValueError("EPG source did not return XMLTV")
+    return await asyncio.to_thread(_decode, raw)
 
-async def snapshot():
-    global _LOCK
-    url = configured_source()
-    if not url:
-        return None
+def _empty_state():
+    return {"at": 0.0, "channels": {}, "programmes": {}, "exact": {}, "loose": {},
+            "error": "", "retry_after": 0.0}
+
+def _due(state: dict, now: float) -> bool:
+    return now >= state["retry_after"] and (not state["channels"] or now - state["at"] >= CACHE_SECONDS)
+
+async def _refresh_one(url: str):
+    state = _SOURCES.setdefault(url, _empty_state())
     now = time.time()
-    if _GUIDE["url"] == url and (now < _GUIDE["retry_after"] or (_GUIDE["channels"] and now - _GUIDE["at"] < CACHE_SECONDS)):
-        return _GUIDE
+    try:
+        channels, programmes = await fetch_guide(url)
+        if not channels:
+            raise ValueError("EPG source listed no channels")
+        exact, loose = name_index(channels, programmes)
+        state.update(at=time.time(), channels=channels, programmes=programmes, exact=exact,
+                     loose=loose, error="", retry_after=0.0)
+    except (ValueError, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, OSError, zlib.error) as exc:
+        # Bounded stale-while-error avoids an empty guide during short outages.
+        if state["at"] and now - state["at"] < MAX_STALE_SECONDS:
+            state["error"] = "Source temporarily unavailable; showing last successful guide."
+        else:
+            state.update(_empty_state())
+            state["error"] = "EPG feed unavailable: " + str(exc)[:160]
+        state["retry_after"] = now + RETRY_SECONDS
+
+async def _refresh(urls: list):
+    global _LOCK
     if _LOCK is None:
         _LOCK = asyncio.Lock()
     async with _LOCK:
         now = time.time()
-        if _GUIDE["url"] == url and (now < _GUIDE["retry_after"] or (_GUIDE["channels"] and now - _GUIDE["at"] < CACHE_SECONDS)):
-            return _GUIDE
-        try:
-            channels, programmes = await fetch_guide(url)
-            _GUIDE.update(url=url, at=time.time(), channels=channels,
-                          programmes=programmes, error="", retry_after=0.0)
-        except (ValueError, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, OSError, zlib.error) as exc:
-            # Bounded stale-while-error avoids an empty guide during short outages.
-            if _GUIDE["url"] == url and now - _GUIDE["at"] < MAX_STALE_SECONDS and _GUIDE["at"]:
-                _GUIDE["retry_after"] = now + 300
-                _GUIDE["error"] = "Source temporarily unavailable; showing last successful guide."
-            else:
-                _GUIDE.update(url=url, at=now, channels={}, programmes={}, error="EPG feed unavailable.", retry_after=now + 300)
-    return _GUIDE
+        due = [url for url in urls if _due(_SOURCES.setdefault(url, _empty_state()), now)]
+        if due:
+            await asyncio.gather(*(_refresh_one(url) for url in due))
 
-def match_channel(channels: dict, channel_id: str, name: str):
+async def snapshot():
+    """Loaded sources in priority order, or None when the guide is disabled.
+
+    The first load is awaited; later refreshes run in the background while the
+    previous listings keep serving (stale-while-revalidate).
+    """
+    global _REFRESH
+    urls = configured_sources()
+    if not urls:
+        return None
+    now = time.time()
+    states = [_SOURCES.setdefault(url, _empty_state()) for url in urls]
+    if any(_due(state, now) for state in states):
+        if not any(state["channels"] for state in states):
+            await _refresh(urls)
+        elif _REFRESH is None or _REFRESH.done():
+            _REFRESH = asyncio.create_task(_refresh(urls))
+    return [(url, _SOURCES[url]) for url in urls]
+
+def warm():
+    """Start the first download in the background so the first viewer does not wait."""
+    global _REFRESH
+    if configured_sources() and (_REFRESH is None or _REFRESH.done()):
+        _REFRESH = asyncio.get_running_loop().create_task(_refresh(configured_sources()))
+
+def match_channel(channels: dict, channel_id: str, name: str, programmes=None):
+    """Single-source match: tvg-id (feed suffix ignored), then a unique exact name."""
     if channel_id:
-        candidate = channel_id.strip().casefold()
-        if candidate in channels:
-            return candidate, "tvg-id"
-    target = normalize(name)
+        for candidate in dict.fromkeys((channel_id.strip().casefold(), base_id(channel_id))):
+            if candidate and candidate in channels and (programmes is None or programmes.get(candidate)):
+                return candidate, "tvg-id"
+    target = channel_name(name)
     if not target or len(target) < 4:
         return None, None
     matches = [key for key, aliases in channels.items()
-               if any(normalize(alias) == target for alias in aliases)]
+               if (programmes is None or programmes.get(key)) and
+               any(guide_name(alias) == target for alias in aliases)]
     if len(matches) == 1:
         return matches[0], "exact-name"
     return None, None
 
+def match_sources(sources: list, channel_id: str, name: str):
+    """Across sources (priority order): every tvg-id first, then unique names.
+
+    Returns (url, state, guide id, method). Names are only trusted when they
+    identify exactly one listed channel in a source; nothing is guessed.
+    """
+    ids = [key for key in dict.fromkeys((channel_id.strip().casefold(), base_id(channel_id))) if key]
+    for url, state in sources:
+        for key in ids:
+            if state["programmes"].get(key):
+                return url, state, key, "tvg-id"
+    target = channel_name(name)
+    # 'TV9Telugu.in@SD' doubles as a name ('tv9telugu') when the title is decorated.
+    from_id = normalize(re.sub(r"\.[a-z]{2}$", "", base_id(channel_id)))
+    names = [value for value in dict.fromkeys((target, from_id)) if len(value) >= 4]
+    for index, method in (("exact", "exact-name"), ("loose", "name")):
+        for value in names:
+            probe = value if index == "exact" else _strip_hd(value)
+            for url, state in sources:
+                keys = state[index].get(probe, ())
+                if len(keys) == 1:
+                    return url, state, next(iter(keys)), method
+    return None, None, None, None
+
 async def guide_for(channel_id: str, name: str):
-    feed = await snapshot()
-    if feed is None:
+    sources = await snapshot()
+    if sources is None:
         return {"status":"unconfigured","items":[],"message":"Configure a trusted XMLTV EPG source to see schedules."}
-    if feed["error"] and not feed["channels"]:
-        return {"status":"unavailable","items":[],"message":feed["error"]}
-    matched, method = match_channel(feed["channels"], channel_id, name)
+    loaded = [(url, state) for url, state in sources if state["channels"]]
+    if not loaded:
+        if any(state["error"] for _, state in sources):
+            return {"status":"unavailable","items":[],"message":"Programme guide sources are unavailable. Try again shortly."}
+        return {"status":"loading","items":[],"message":"Programme guide is loading. Try again shortly."}
+    url, state, matched, method = match_sources(loaded, channel_id, name)
     if matched is None:
-        return {"status":"unmatched","items":[],"message":"No verified programme match for this channel."}
+        return {"status":"unmatched","items":[],"message":"No programme guide is published for this channel."}
     now = datetime.now(timezone.utc)
-    items = [item for item in feed["programmes"].get(matched, [])
+    items = [item for item in state["programmes"].get(matched, [])
              if datetime.fromisoformat(item["stop"]) > now and
              datetime.fromisoformat(item["start"]) < now + timedelta(hours=48)][:MAX_RETURNED]
     return {"status":"ready" if items else "empty", "matched_id":matched,"match_method":method,
-            "items":items, "message":feed["error"] or
+            "source":urlsplit(url).hostname or "", "items":items, "message":state["error"] or
             ("No upcoming programmes supplied." if not items else ""),
-            "updated_at":datetime.fromtimestamp(feed["at"],timezone.utc).isoformat()}
+            "updated_at":datetime.fromtimestamp(state["at"],timezone.utc).isoformat()}

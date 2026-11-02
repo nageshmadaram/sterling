@@ -2468,9 +2468,56 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       'Entertainment': ['Prime Time Drama Series', 'Superhit Reality Show', 'Celebrity Special', 'Family Entertainer']
     };
 
-    function getChannelEpgSchedule(ch) {
+    // Now / next rows from the shared programme-guide cache (stream-health.js).
+    // Listings come from the backend XMLTV guide; nothing is invented here.
+    const EPG_CLOCK = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+    function getChannelEpgSchedule(ch, limit = 4) {
       if (!ch) return [];
-      return [{slot:'LIVE',title:ch.name+' · Live broadcast',time:'Programme schedule not supplied by this broadcaster',live:true,unavailable:true}];
+      const guide = window.SterlingStreamHealth?.cachedProgrammeGuide?.(ch);
+      const now = Date.now();
+      const upcoming = (guide?.items || []).filter(item => Date.parse(item.stop) > now).slice(0, limit);
+      const firstNext = upcoming.findIndex(item => Date.parse(item.start) > now);
+      const rows = upcoming.map((item, i) => {
+        const from = new Date(item.start), until = new Date(item.stop);
+        const live = from.getTime() <= now;
+        return { slot: live ? 'ON NOW' : i === firstNext ? 'NEXT' : 'LATER',
+          title: item.title, time: `${EPG_CLOCK.format(from)} – ${EPG_CLOCK.format(until)}`, live };
+      });
+      if (rows.length) return rows;
+      const status = !guide ? 'Programme schedule not loaded' : guide.pending ? 'Loading schedule…' : (guide.message || 'No programme schedule published');
+      return [{ slot: 'LIVE', title: `${ch.name} · Live broadcast`, time: status, live: true, unavailable: true }];
+    }
+
+    function renderEpgRows(rows) {
+      return rows.map(s => `
+              <div class="p-2 rounded-lg bg-[#0c0c10] border ${s.live ? 'border-white/15' : 'border-white/5'}">
+                <div class="flex justify-between gap-2 text-[10px] font-mono-code ${s.live ? 'text-emerald-400 font-semibold' : 'text-zinc-500'}">
+                  <span class="shrink-0">${escapeHtml(s.slot)}</span><span class="truncate">${escapeHtml(s.time)}</span>
+                </div>
+                <p class="text-xs text-zinc-200 truncate mt-0.5">${escapeHtml(s.title)}</p>
+              </div>`).join('');
+    }
+
+    // Guides arrive asynchronously: patch the visible EPG rail in place so the
+    // list keeps its scroll position and rendered batches.
+    window.addEventListener('sterling-programme-guide', event => {
+      if (rightRailMode !== 'epg') return;
+      const key = event.detail?.key;
+      if (activeChannel && activeChannel.url === key) {
+        const head = document.querySelector('#up-next-container [data-epg-head-rows]');
+        if (head) head.innerHTML = renderEpgRows(getChannelEpgSchedule(activeChannel));
+      }
+      document.querySelectorAll('#up-next-container [data-epg-key]').forEach(node => {
+        if (node.dataset.epgKey !== key) return;
+        const ch = currentRightRailPool.find(c => c.url === key);
+        if (ch) node.textContent = getChannelEpgSchedule(ch, 1)[0].title;
+      });
+    });
+
+    function loadRailProgrammeGuides(channels) {
+      const health = window.SterlingStreamHealth;
+      if (!health?.programmeGuide) return;
+      channels.forEach(ch => { if (ch && !health.cachedProgrammeGuide(ch)) void health.programmeGuide(ch); });
     }
 
     /*************************************************************************
@@ -2896,24 +2943,24 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         plays: 250
       },
       { name: 'Red Bull TV Global Sports', group: 'Sports', lang: 'English', logo: '', url: 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8', backupUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8', verified: true, viewers: '150K', plays: 162 },
-      { name: 'NDTV 24x7 India Live', group: 'News', lang: 'Indian', isIndian: true, logo: '', url: 'https://ndtv24x7elemarchana.akamaized.net/hls/live/2003678/ndtv24x7/master.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '92.4K', plays: 155 },
-      { name: 'Aaj Tak Hindi Live HD', group: 'News', lang: 'Hindi', isIndian: true, logo: '', url: 'https://aajtaklive-amd.akamaized.net/hls/live/2014416/aajtak/aajtaklive/live_720p/chunks.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '185K', plays: 190 },
-      { name: 'TV9 Telugu Live HD', group: 'News', lang: 'Telugu', isIndian: true, logo: '', url: 'https://dyjmyiv3bp2ez.cloudfront.net/pub-iotv9telcmjhcs/liveabr/playlist.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '88.2K', plays: 145 },
-      { name: 'NTV Telugu Live HD', group: 'News', lang: 'Telugu', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/ntv-telugu/master.m3u8', backupUrl: 'https://dyjmyiv3bp2ez.cloudfront.net/pub-iotv9telcmjhcs/liveabr/playlist.m3u8', verified: true, viewers: '74.1K', plays: 138 },
-      { name: 'B4U Movies India Cinema', group: 'Movies', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/b4u-movies/master.m3u8', backupUrl: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8', verified: true, viewers: '112K', plays: 160 },
-      { name: '9XM Bollywood Music HD', group: 'Music', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/9xm/master.m3u8', backupUrl: 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8', verified: true, viewers: '95.8K', plays: 148 },
+      { name: 'NDTV 24x7 India Live', channelId: 'NDTV24x7.in', group: 'News', lang: 'Indian', isIndian: true, logo: '', url: 'https://ndtv24x7elemarchana.akamaized.net/hls/live/2003678/ndtv24x7/master.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '92.4K', plays: 155 },
+      { name: 'Aaj Tak Hindi Live HD', channelId: 'AajTak.in', group: 'News', lang: 'Hindi', isIndian: true, logo: '', url: 'https://aajtaklive-amd.akamaized.net/hls/live/2014416/aajtak/aajtaklive/live_720p/chunks.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '185K', plays: 190 },
+      { name: 'TV9 Telugu Live HD', channelId: 'TV9Telugu.in', group: 'News', lang: 'Telugu', isIndian: true, logo: '', url: 'https://dyjmyiv3bp2ez.cloudfront.net/pub-iotv9telcmjhcs/liveabr/playlist.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '88.2K', plays: 145 },
+      { name: 'NTV Telugu Live HD', channelId: 'NTVTelugu.in', group: 'News', lang: 'Telugu', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/ntv-telugu/master.m3u8', backupUrl: 'https://dyjmyiv3bp2ez.cloudfront.net/pub-iotv9telcmjhcs/liveabr/playlist.m3u8', verified: true, viewers: '74.1K', plays: 138 },
+      { name: 'B4U Movies India Cinema', channelId: 'B4UMovies.in', group: 'Movies', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/b4u-movies/master.m3u8', backupUrl: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8', verified: true, viewers: '112K', plays: 160 },
+      { name: '9XM Bollywood Music HD', channelId: '9XM.in', group: 'Music', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/9xm/master.m3u8', backupUrl: 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8', verified: true, viewers: '95.8K', plays: 148 },
       { name: 'Mastiii Hindi Music Stage', group: 'Music', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/mastiii/master.m3u8', backupUrl: 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8', verified: true, viewers: '68.4K', plays: 125 },
-      { name: 'Polimer News Tamil Live', group: 'News', lang: 'Tamil', isIndian: true, logo: '', url: 'https://segment.yuppcdn.net/110322/polimernews/playlist.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '67.5K', plays: 132 },
-      { name: 'Asianet News Malayalam', group: 'News', lang: 'Malayalam', isIndian: true, logo: '', url: 'https://vidcdn.vidgyor.com/asianet-origin/liveabr/playlist.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '59.1K', plays: 120 },
+      { name: 'Polimer News Tamil Live', channelId: 'PolimerNews.in', group: 'News', lang: 'Tamil', isIndian: true, logo: '', url: 'https://segment.yuppcdn.net/110322/polimernews/playlist.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '67.5K', plays: 132 },
+      { name: 'Asianet News Malayalam', channelId: 'AsianetNews.in', group: 'News', lang: 'Malayalam', isIndian: true, logo: '', url: 'https://vidcdn.vidgyor.com/asianet-origin/liveabr/playlist.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '59.1K', plays: 120 },
       { name: 'TV9 Kannada Live HD', group: 'News', lang: 'Kannada', isIndian: true, logo: '', url: 'https://dyjmyiv3bp2ez.cloudfront.net/pub-iotv9kanmo698/liveabr/playlist.m3u8', backupUrl: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', verified: true, viewers: '54.0K', plays: 115 },
-      { name: 'Sanskar Devotional Live', group: 'Devotional', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d26idhjf0y1p2g.cloudfront.net/out/v1/cd66dd25b9774cb29943bab54bbf3e2f/index.m3u8', backupUrl: 'https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8', verified: true, viewers: '81.2K', plays: 130 },
+      { name: 'Sanskar Devotional Live', channelId: 'Sanskar.in', group: 'Devotional', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d26idhjf0y1p2g.cloudfront.net/out/v1/cd66dd25b9774cb29943bab54bbf3e2f/index.m3u8', backupUrl: 'https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8', verified: true, viewers: '81.2K', plays: 130 },
       { name: 'Shemaroo Entertainment TV', group: 'Entertainment', lang: 'Hindi', isIndian: true, logo: '', url: 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/shemaroo-umang/master.m3u8', backupUrl: 'https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8', verified: true, viewers: '77.0K', plays: 128 },
       { name: 'DW English 24/7 World News', group: 'News', lang: 'English', logo: '', url: 'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8', ytEmbed: 'https://www.youtube.com/embed/live_stream?channel=UCknLrEdhRCp1aegoMqRaCZg&autoplay=1', verified: true, viewers: '31.9K', plays: 118 },
       { name: 'Al Jazeera English HD', group: 'News', lang: 'English', logo: '', url: 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8', ytEmbed: 'https://www.youtube.com/embed/gCNeDWCI0vo?autoplay=1', verified: true, viewers: '64.5K', plays: 165 },
       { name: 'NHK World Japan Documentary', group: 'Documentary', lang: 'Japanese', logo: '', url: 'https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8', verified: true, viewers: '49.4K', plays: 114 },
       { name: 'NASA TV Public Space HD', group: 'Documentary', lang: 'English', logo: '', url: 'https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8', backupUrl: 'https://nhkwlive-ojp.akamaized.net/hls/live/2003459/nhkwlive-ojp-en/index.m3u8', verified: true, viewers: '128K', plays: 175 },
       { name: 'CBS News 24/7 Network', group: 'News', lang: 'English', logo: '', url: 'https://cbsn-us.cbsnstream.cbsnews.com/out/v1/55a8648e8f134e82a470f83d562deeca/master.m3u8', verified: true, viewers: '27.1K', plays: 88 },
-      { name: 'ABC News Live America', group: 'News', lang: 'English', logo: '', url: 'https://content.uplynk.com/channel/3324f2467c414329b3b0cc5cd987b6be.m3u8', verified: true, viewers: '22.8K', plays: 76 },
+      { name: 'ABC News Live America', channelId: 'ABCNewsLive.us', group: 'News', lang: 'English', logo: '', url: 'https://content.uplynk.com/channel/3324f2467c414329b3b0cc5cd987b6be.m3u8', verified: true, viewers: '22.8K', plays: 76 },
       { name: 'France 24 English HD', group: 'News', lang: 'French', logo: '', url: 'https://f24hls-i.akamaihd.net/hls/live/221193/F24_EN_LO_HLS/master_900.m3u8', ytEmbed: 'https://www.youtube.com/embed/Ap-UM1O9RBU?autoplay=1', verified: true, viewers: '29.0K', plays: 82 },
       { name: 'Tears of Steel 4K Sci-Fi Cinema', group: 'Movies', lang: 'English', logo: '', url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8', verified: true, viewers: '98K', plays: 110 }
     ];
@@ -3909,25 +3956,17 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       }
 
       if (rightRailMode === 'epg' && activeChannel) {
+        loadRailProgrammeGuides([activeChannel]);
         const activeEpg = getChannelEpgSchedule(activeChannel);
         const headerCard = document.createElement('div');
         headerCard.className = 'w-72 xl:w-full shrink-0 p-3 rounded-xl bg-[#16161d] border border-white/10 mb-1.5';
         headerCard.innerHTML = `
           <div class="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[var(--accent)] mb-1">
-            <span>Now Playing Telemetry</span>
-            <span>LIVE EPG</span>
+            <span>Programme guide</span>
+            <span>Local times</span>
           </div>
           <p class="text-xs font-bold text-white truncate mb-2">${escapeHtml(activeChannel.name)}</p>
-          <div class="space-y-1.5">
-            ${activeEpg.map(s => `
-              <div class="p-2 rounded-lg bg-[#0c0c10] border ${s.live ? 'border-white/15' : 'border-white/5'}">
-                <div class="flex justify-between text-[10px] font-mono-code ${s.live ? 'text-emerald-400 font-semibold' : 'text-zinc-500'}">
-                  <span>${s.slot}</span><span>${s.time}</span>
-                </div>
-                <p class="text-xs text-zinc-200 truncate mt-0.5">${escapeHtml(s.title)}</p>
-              </div>
-            `).join('')}
-          </div>
+          <div class="space-y-1.5" data-epg-head-rows>${renderEpgRows(activeEpg)}</div>
         `;
         box.appendChild(headerCard);
       }
@@ -3943,6 +3982,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if (slice.length === 0) return;
 
       const frag = document.createDocumentFragment();
+      if (rightRailMode === 'epg') loadRailProgrammeGuides(slice);
 
       slice.forEach((ch, idx) => {
         const globalIdx = upNextRenderedCount + idx + 1;
@@ -3963,7 +4003,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
               <img src="${poster}" onerror="handleImgFallback(this,${escapeJsAttr(ch.name)},${escapeJsAttr(ch.group)},${escapeJsAttr(ch.lang)})" loading="lazy" class="w-12 h-7 rounded object-cover bg-black shrink-0" />
               <div class="min-w-0 flex-1">
                 <p class="text-xs font-semibold text-white truncate">${escapeHtml(ch.name)}</p>
-                <p class="text-[11px] text-zinc-400 truncate">${escapeHtml(epg[0].title)}</p>
+                <p class="text-[11px] text-zinc-400 truncate" data-epg-key="${escapeHtml(ch.url)}">${escapeHtml(getChannelEpgSchedule(ch, 1)[0].title)}</p>
               </div>
             </div>
           `;
@@ -5003,6 +5043,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   let sheetNav=null;
   window.SterlingSheetSwipe?.register('#tv-mobile-sheet.tm-sheet-open .tm-sheet-content',()=>closeSheet());
   function closeSheet() { const open=sheet.classList.contains('tm-sheet-open');sheet.classList.remove('tm-sheet-open');sheetReturnFocus?.focus();if(open&&sheetNav&&!tvNav?.isRestoring())tvNav?.drop(sheetNav);sheetNav=null; }
+  window.addEventListener('sterling-programme-guide',event=>{if(sheet.classList.contains('tm-sheet-open')&&sheet.dataset.tmGuide&&sheet.dataset.tmGuide===event.detail?.key)showSheet('epg');});
   // Back minimizes Now Playing: opening it records one step on the Back stack.
   let nowNav=null;
   function setExpanded(value) {
@@ -5014,6 +5055,9 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     else mini.querySelector('button').focus();
   }
   function showSheet(kind='more') {
+    // The guide sheet re-renders when its channel's listings arrive.
+    sheet.dataset.tmGuide=kind==='epg'&&activeChannel?activeChannel.url:'';
+    if(kind==='epg'&&activeChannel)void window.SterlingStreamHealth?.programmeGuide?.(activeChannel);
     if(!sheet.classList.contains('tm-sheet-open'))sheetNav=tvNav?.push(()=>closeSheet())||null;
     if(!sheet.classList.contains('tm-sheet-open'))sheetReturnFocus=document.activeElement;
     let title='Your TV, your way';
@@ -5024,7 +5068,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if(kind==='filters') content=`<label class="tm-filter-label">Language<select data-tm-filter="language">${document.getElementById('catalog-lang-select').innerHTML}</select></label><label class="tm-filter-label">Category<select data-tm-filter="category">${document.getElementById('catalog-genre-select').innerHTML}</select></label>`;
       if(kind==='equalizer') content=Object.entries(EQ_PRESETS).map(([key,preset])=>`<button data-tm-eq="${key}">${icon('settings')}<span>${escapeHtml(preset.label)}</span></button>`).join('');
       if(kind==='quality') content=`${action('fit','Change video fit','screen','tm-feature').replace('</button>','<span>Fit / Fill / Zoom</span></button>')}<button data-tm-quality="-1">${icon('check')}<span>Automatic quality</span></button>${(hls?.levels||[]).map((level,i)=>`<button data-tm-quality="${i}">${icon('screen')}<span>${level.height||'Auto'}p · ${Math.round((level.bitrate||0)/1000)} kbps</span></button>`).join('')}<p class="tm-feature-note">${hasNativeHls(document.getElementById('video-player'))&&!hls?'Your browser manages stream quality automatically.':'Quality options depend on the current broadcast.'}</p>`;
-      if(kind==='epg') content=activeChannel?`<div class="tm-queue-current"><strong>${escapeHtml(activeChannel.name)}</strong><small>${escapeHtml(activeChannel.group||'Television')} · ${escapeHtml(activeChannel.lang||'Global')}</small></div><p class="tm-feature-note">Live channel information. Programme listings appear only when supplied by the broadcaster.</p>${getChannelEpgSchedule(activeChannel).map(item=>`<div class="tm-guide-row"><strong>${escapeHtml(item.title||'Live broadcast')}</strong><small>${escapeHtml(item.time||item.start||'Channel')}</small></div>`).join('')}`:'<p>Select a channel to view its guide.</p>';
+      if(kind==='epg') content=activeChannel?`<div class="tm-queue-current"><strong>${escapeHtml(activeChannel.name)}</strong><small>${escapeHtml(activeChannel.group||'Television')} · ${escapeHtml(activeChannel.lang||'Global')}</small></div><p class="tm-feature-note">Programme listings in your local time.</p>${getChannelEpgSchedule(activeChannel,8).map(item=>`<div class="tm-guide-row"><strong>${escapeHtml(item.title||'Live broadcast')}</strong><small>${escapeHtml((item.unavailable?'':item.slot+' · ')+(item.time||'Channel'))}</small></div>`).join('')}`:'<p>Select a channel to view its guide.</p>';
       sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${content}</div>`;
     } else if(kind==='queue') {
       title='Queue';
