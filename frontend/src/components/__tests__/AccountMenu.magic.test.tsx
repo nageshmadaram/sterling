@@ -44,9 +44,8 @@ it.each([undefined,'tv','radio'] as const)('applies circular picture styling to 
   expect(triggerPhoto).toHaveClass('account-profile-photo');
   fireEvent.click(trigger);
   const identity=screen.getByRole('button',{name:/Member/});
-  const menuPhoto=identity.querySelector('img');
-  expect(menuPhoto).not.toBeNull();
-  expect(menuPhoto).toHaveClass('account-profile-photo');
+  // The trigger already shows the photo; do not repeat the avatar inside its dropdown.
+  expect(identity.querySelector('img')).toBeNull();
 });
 
 it.each([undefined,'tv','radio'] as const)('opens the dimensional drawing overlay from the profile menu in %s',async mediaKind=>{
