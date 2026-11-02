@@ -256,7 +256,7 @@ export async function retryPreferenceRestore() {
   }finally{hydrating=false;}
   if(run!==generation||owner!==uid)return;
   needsRestore=false;
-  window.dispatchEvent(new Event('sterling-preferences-hydrated'));
+  window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged:false}}));
   usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});
   // The validated stores may normalize preferences as they hydrate.
   for(const [key,value] of Object.entries(snapshot()))
@@ -319,7 +319,7 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
   }finally{hydrating=false;}
   if(run!==generation)return;
   owner=uid;pending={};needsRestore=false;
-  window.dispatchEvent(new Event('sterling-preferences-hydrated'));
+  window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged:prior!==uid}}));
   usePreferenceSync.setState({state:'saved',error:''});startRetryTimer();
   const after=snapshot();for(const [key,value] of Object.entries(after))if(result!.values[key]!==value)queue(key,value);
  }catch(failure){
@@ -373,7 +373,7 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
    : 'Preferences database could not be reached (HTTP '+(status??'network')+').';
   usePreferenceSync.setState({state:'error',error:
    explanation+' Sterling is using this account\'s local settings; unsaved changes are queued for retry.'});
-  window.dispatchEvent(new Event('sterling-preferences-hydrated'));
+  window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged:prior!==uid}}));
   startRetryTimer();
  }
 }
