@@ -14,7 +14,7 @@ export type ReportCi={
 };
 export type ReportPR={
  number:number;title:string;draft:boolean;head_sha:string;updated_at:string|null;
- url:string;mergeable:boolean|null;ci:ReportCi;
+ url:string;mergeable:boolean|null;mergeable_state:string;ci:ReportCi;
 };
 export type PullRequestReport={
  repository:string;main_sha:string;fetched_at:string;stale:boolean;
@@ -45,6 +45,13 @@ function ciLabel(ci:ReportCi){
  if(parts.length)return parts.join(' · ');
  if(ci.status==='no_runs')return 'No workflows found';
  return ci.total===null?'CI unknown':ci.total+' workflows · no recorded failures';
+}
+function mergeStatus(p:ReportPR){
+ if(p.mergeable===false&&p.mergeable_state==='dirty')return 'Conflicts';
+ if(p.mergeable===false)return 'Merge blocked';
+ if(p.mergeable===true&&p.mergeable_state==='clean')return 'Mergeable';
+ if(p.mergeable===true&&p.mergeable_state==='behind')return 'Behind main';
+ return 'Mergeability unknown';
 }
 export function PullRequestReportPane(){
  const [filter,setFilter]=useState<'all'|'draft'|'failed'|'active'>('all');
@@ -102,7 +109,7 @@ export function PullRequestReportPane(){
      <div className="pr-report-stat"><strong>{data.ci_complete?count(data.failed_workflows):'Unavailable'}</strong><span>Failed workflows</span></div>
      <div className="pr-report-stat"><strong>{data.ci_complete?count(data.in_progress_workflows):'Unavailable'}</strong><span>Running / Queued</span></div>
     </div>
-    <p className="pr-report-explain">{WORKFLOWS_NOTE} {data.ci_complete?'All listed PRs have workflow summaries.':'One or more workflow summaries could not be checked; aggregate CI counts are withheld.'} Mergeability is unknown until GitHub provides a verified result.</p>
+    <p className="pr-report-explain">{WORKFLOWS_NOTE} {data.ci_complete?'All listed PRs have workflow summaries.':'One or more workflow summaries could not be checked; aggregate CI counts are withheld.'} Mergeability reflects GitHub's verified PR detail; unknown values are not guessed.</p>
     <div className="pr-report-tools">
      <label>Filter
       <select aria-label="Filter pull requests" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}>
@@ -120,12 +127,12 @@ export function PullRequestReportPane(){
       <tbody>{prs.map(p=><tr key={p.number}>
        <td data-label="PR"><a href={p.url} target="_blank" rel="noopener noreferrer" aria-label={'Open PR #'+p.number+' on GitHub'}>#{p.number}</a></td>
        <td data-label="Description">{p.title}</td>
-       <td data-label="GitHub status"><span className="pr-report-tag">{p.draft?'Draft':'Open'}</span><span className="pr-report-secondary">Unmerged · Mergeability unknown</span></td>
+       <td data-label="GitHub status"><span className="pr-report-tag">{p.draft?'Draft':'Open'}</span><span className="pr-report-secondary">Unmerged · {mergeStatus(p)}</span></td>
        <td data-label="CI"><span className={p.ci.failed?'pr-report-failed':''}>{ciLabel(p.ci)}</span></td>
       </tr>)}</tbody>
      </table></div>
      :<div className="release-message" role="status">{data.open_count===0?'No open pull requests.':'No pull requests match the selected filters.'}</div>}
-    <p className="release-disclaimer">Read-only report for {PR_REPO}. Updated from GitHub on a server-side cache (up to 15 minutes). Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
+    <p className="release-disclaimer">Read-only report for {PR_REPO}. Updated from GitHub on a server-side cache (up to 30 minutes). Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
    </>}
   </div>
  </section>;
