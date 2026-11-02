@@ -62,7 +62,7 @@ export default defineConfig({
         '<script type="application/json" id="sterling-workspace-preloads">'+JSON.stringify(routes)+'</script>');
     }},
     generateBundle(){
-      this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha})});
+      this.emitFile({type:'asset',fileName:'sterling-build.json',source:JSON.stringify({sha:buildSha,backendSourceSha256:backendSourceFingerprint})});
       const version=JSON.parse(readFileSync(path.resolve(import.meta.dirname,'package.json'),'utf8')).version as string;
       // Snapshot the complete first-parent history of the *actually built*
       // commit, rather than the latest remote branch. Git-less deployments
