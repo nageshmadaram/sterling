@@ -24,6 +24,9 @@ vi.mock('../../../hooks/useKite', () => ({
   useRefreshKiteSession: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
+vi.mock('../KiteAccessTokenPanel', () => ({ KiteAccessTokenPanel: ({accountId}:{accountId:string}) =>
+  <div data-testid="kite-token-step-up">Secure token panel for {accountId}</div> })) ;
+
 vi.mock('../KiteAssistedLogin', () => ({ KiteAssistedLogin: ({onSaved}: {onSaved?: (id: string) => void}) => <div>Assisted broker login<button type="button" onClick={() => onSaved?.('a1')}>Simulate saved session</button></div> }));
 
 import { KiteSessionGuard } from '../KiteSessionGuard';
@@ -92,6 +95,7 @@ describe('KiteSessionGuard floating card popover', () => {
     status = { connected: true, account_id: 'a1', user_name: 'TestUser' };
     renderGuard();
     act(() => useKiteStatusCardStore.getState().openCard());
+    expect(screen.getByTestId('kite-token-step-up')).toHaveTextContent('a1');
     fireEvent.click(screen.getByRole('button', { name: 'Logout of Kite' }));
     expect(logoutKite).toHaveBeenCalledWith(undefined, expect.objectContaining({ onSuccess: expect.any(Function) }));
   });
@@ -99,6 +103,7 @@ describe('KiteSessionGuard floating card popover', () => {
     renderGuard();
     act(() => useKiteStatusCardStore.getState().openCard());
     expect(screen.queryByRole('button', { name: 'Logout of Kite' })).toBeNull();
+    expect(screen.queryByTestId('kite-token-step-up')).toBeNull();
   });
 
   it('distinguishes waiting for broker sign-in from opening the login window', () => {
