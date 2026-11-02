@@ -2902,7 +2902,23 @@ async def handle_clear_chat(chat_id: str, message_id: int | None = None) -> None
 
 
 async def handle_kite_command(chat_id: str) -> None:
-    await _show(build_kite_status_text(), chat_id, kite_menu_kb())
+    """Always answer /menu if nonessential status or keyboard sources fail.
+
+    The fallback has no trading, account switch or execution buttons.
+    """
+    try:
+        message = build_kite_status_text()
+        keyboard = kite_menu_kb()
+    except Exception as exc:  # avoid logging secret-bearing exception messages
+        log.warning("Telegram /menu status unavailable (%s)", type(exc).__name__)
+        await _show(
+            "⚠️ <b>STERLING DESK</b>\\n\\n"
+            "The bot received /menu, but backend status is temporarily unavailable. "
+            "Check Sterling health in the app. Trading controls remain unchanged.",
+            chat_id,
+        )
+        return
+    await _show(message, chat_id, keyboard)
 
 
 async def handle_text_command(chat_id: str, text: str, message_id: int | None = None) -> None:
