@@ -141,47 +141,174 @@ def reconcile_auto_open(uid:str,broker_slots:Set[str])->Set[str]:
 #: state and timestamps are kept for operators.
 _BREAKER_KEY = "kite_engine_drawdown_{uid}"
 
-def _load_breaker(uid:str,portfolio_value:float)->DrawdownCircuitBreaker:
-    peak=portfolio_value
+class BreakerStorageError(RuntimeError):
+    """The drawdown safety state could not be read or durably saved."""
+
+
+def _load_breaker(uid: str, portfolio_value: float, *,
+                  require_existing: bool = False) -> DrawdownCircuitBreaker:
+    # Only an ABSENT record may initialize a new peak. Corrupt or unreadable
+    # records are not equivalent to no record: forgetting the prior HALT/peak
+    # would allow additional live exposure after a restart.
     try:
-        raw=db.get_config(_BREAKER_KEY.format(uid=uid))
-        if raw:
-            saved=float(json.loads(raw).get("peak") or 0.0)
-            if isfinite(saved) and saved>0:peak=max(saved,portfolio_value)
-    except Exception as exc:  # noqa: BLE001
-        _logger.error("SuperTrend %s: drawdown breaker record unreadable (%s); seeding at current equity", uid, exc)
-    return DrawdownCircuitBreaker(CircuitBreakerConfig(),peak)
+        # get_config silently turns I/O failures into empty strings. That is
+        # unsafe for a circuit breaker: a failed read could erase a HALT.
+        # None distinguishes an absent first-ever record from an invalid blank.
+        raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        peak = portfolio_value
+        saved_state = None
+        if raw is None and require_existing:
+            raise ValueError("persisted breaker disappeared during an active session")
+        if raw is not None:
+            record = json.loads(raw)
+            if not isinstance(record, dict):
+                raise ValueError("saved drawdown record is not an object")
+            saved = float(record["peak"])
+            observed = float(record["equity"])
+            saved_state = record["state"]
+            if (not isfinite(saved) or saved <= 0
+                    or not isfinite(observed) or observed <= 0
+                    or saved < observed):
+                raise ValueError("invalid saved drawdown equity or peak")
+            if saved_state not in {"clear", "warning", "halt", "reset"}:
+                raise ValueError("unknown saved drawdown state")
+            # Return the actual saved peak. update() must observe and persist a
+            # new high; pre-promoting it here would hide the change.
+            peak = saved
+        brk = DrawdownCircuitBreaker(CircuitBreakerConfig(), peak)
+        # A HALT/RESET is an operator-relevant event, not an ephemeral
+        # in-process indicator. Recovery of equity alone must not silently
+        # grant a fresh trading budget on restart; the verified admin reset
+        # is the explicit release of this latch.
+        if saved_state in {"halt", "reset"}:
+            brk._manual_halt = True
+        return brk
+    except Exception as exc:  # noqa: BLE001 - refuse exposure if any state is unreadable
+        raise BreakerStorageError("drawdown breaker record unreadable") from exc
 
-def _persist_breaker(uid:str,brk:DrawdownCircuitBreaker,portfolio_value:float)->None:
-    payload=json.dumps({"peak":brk.peak,"state":brk.state.value,"equity":portfolio_value,
-                        "updated_ms":int(time.time()*1000)})
-    try:db.set_config_strict(_BREAKER_KEY.format(uid=uid),payload)
-    except Exception as exc:  # noqa: BLE001 - the in-memory breaker still gates this process
-        _logger.error("SuperTrend %s: drawdown breaker could not be persisted (%s); a restart would forget it", uid, exc)
 
-def drawdown_multiplier(uid:str,portfolio_value:float)->tuple:
-    if portfolio_value<=0:return 1.0,"clear"
-    brk=_breakers.get(uid);fresh=brk is None
-    if fresh:brk=_load_breaker(uid,portfolio_value);_breakers[uid]=brk
-    old_peak,old_state=brk.peak,brk.state
-    st=brk.update(portfolio_value)
-    if fresh or brk.peak!=old_peak or st!=old_state:_persist_breaker(uid,brk,portfolio_value)
-    return brk.size_multiplier(),st.value
-
-def drawdown_status(uid:str)->dict:
-    """The durable breaker record, for operators. Empty when it has never run."""
+def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
+                     portfolio_value: float) -> None:
+    payload = json.dumps({
+        "peak": brk.peak, "state": brk.state.value, "equity": portfolio_value,
+        "updated_ms": int(time.time() * 1000),
+    })
     try:
-        raw=db.get_config(_BREAKER_KEY.format(uid=uid))
-        rec=json.loads(raw) if raw else {}
-    except Exception:rec={}
-    cfg=CircuitBreakerConfig()
-    return {**rec,"warn_dd":cfg.warn_dd,"halt_dd":cfg.halt_dd,"reset_dd":cfg.reset_dd}
+        db.set_config_strict(_BREAKER_KEY.format(uid=uid), payload)
+    except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
+        raise BreakerStorageError("drawdown breaker persistence failed") from exc
+
+
+def _halt_breaker_storage(uid: str, failure: str) -> None:
+    """Persist a tenant-appropriate halt on any critical breaker storage fault.
+
+    SAFE_MODE is stored independently of the trading DB, so a failed breaker
+    write or uncertain admin reset cannot turn into new exposure on restart.
+    """
+    reason = f"drawdown safety storage unavailable: {failure}"
+    try:
+        from app.services.simulation.identity import is_sim_uid
+        if not is_sim_uid(uid):
+            from app.services.safe_mode import SafeModeService, SafeModeTrigger
+            from app.services.safety_supervisor import safe_mode_path
+            SafeModeService(safe_mode_path()).engage(
+                trigger=SafeModeTrigger.STORAGE_UNAVAILABLE, reason=reason,
+            )
+    except Exception as safe_exc:  # noqa: BLE001
+        _logger.critical("SuperTrend %s: file-backed SAFE_MODE failed: %s",
+                         uid, safe_exc)
+    try:
+        from app.services.simulation.halt import engage_kill_switch
+        engage_kill_switch(uid, reason)
+    except Exception as halt_exc:  # noqa: BLE001
+        _logger.critical("SuperTrend %s: durable halt also failed: %s",
+                         uid, halt_exc)
+
+
+def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
+    """Fail closed on invalid equity or loss of the durable safety state.
+
+    Return a zero multiplier (never an apparently clear state) and attempt
+    a durable tenant-aware kill switch. Do not change the protective exit path.
+    """
+    if not isfinite(portfolio_value) or portfolio_value <= 0:
+        return 0.0, "equity_unavailable"
+
+    try:
+        brk = _breakers.get(uid)
+        fresh = brk is None
+        # Read the durable record at EACH new-entry assessment, even if the
+        # in-process multiplier is unchanged. A cache hit must never mask a
+        # subsequently corrupted/deleted peak or an unreadable trading DB.
+        persisted = _load_breaker(uid, portfolio_value, require_existing=not fresh)
+        if fresh:
+            brk = persisted
+        else:
+            # Preserve whichever peak and safety latch are more restrictive.
+            # A concurrent worker must not lower an already observed peak.
+            brk._peak = max(brk.peak, persisted.peak)
+            brk._manual_halt = brk._manual_halt or persisted._manual_halt
+        old_peak, old_state = brk.peak, brk.state
+        old_manual_halt = brk._manual_halt
+        st = brk.update(portfolio_value)
+        # Once the 10% HALT or 15% RESET threshold is crossed, a subsequent
+        # equity recovery is not a fresh authorization to trade. The reset
+        # endpoint is the only supported operation that clears this latch.
+        if st.value in {"halt", "reset"}:
+            brk._manual_halt = True
+        if (fresh or brk.peak != old_peak or st != old_state
+                or brk._manual_halt != old_manual_halt
+                or brk.peak != persisted.peak):
+            _persist_breaker(uid, brk, portfolio_value)
+        # Publish a freshly loaded breaker only after its initial durable write.
+        if fresh:
+            _breakers[uid] = brk
+        return brk.size_multiplier(), st.value
+    except BreakerStorageError as exc:
+        _logger.critical("SuperTrend %s: %s; new entries blocked", uid, exc)
+        _halt_breaker_storage(uid, str(exc))
+        return 0.0, "storage_unavailable"
+
+def drawdown_status(uid: str) -> dict:
+    """Report an unreadable breaker as UNKNOWN, never as an empty/clear record."""
+    cfg = CircuitBreakerConfig()
+    thresholds = {"warn_dd": cfg.warn_dd, "halt_dd": cfg.halt_dd,
+                  "reset_dd": cfg.reset_dd}
+    try:
+        raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        if raw is None:
+            return {**thresholds, "state": "uninitialized", "storage_ok": True}
+        rec = json.loads(raw)
+        if not isinstance(rec, dict) or rec.get("state") not in {
+            "clear", "warning", "halt", "reset"
+        }:
+            raise ValueError("invalid saved breaker state")
+        peak, equity = float(rec["peak"]), float(rec["equity"])
+        if (not isfinite(peak) or not isfinite(equity)
+                or equity <= 0 or peak < equity):
+            raise ValueError("invalid saved breaker values")
+        return {**rec, **thresholds, "storage_ok": True}
+    except Exception as exc:  # noqa: BLE001 - fail honest in operator UI
+        _logger.error("SuperTrend %s: breaker diagnostic unreadable: %s", uid, exc)
+        return {**thresholds, "state": "unknown", "storage_ok": False,
+                "error": "drawdown_storage_unavailable"}
 
 def reset_drawdown_breaker(uid:str,equity:float)->dict:
     """Re-seed the peak at ``equity`` (an administrator decision, e.g. after a payout)."""
     if not (isfinite(equity) and equity>0):raise ValueError("equity must be a positive number")
     brk=DrawdownCircuitBreaker(CircuitBreakerConfig(),equity);brk.update(equity)
-    _breakers[uid]=brk;_persist_breaker(uid,brk,equity)
+    # A reset may already have changed the durable peak before its read-back
+    # fails. Even when the HTTP endpoint returns an error, latch SAFE_MODE so
+    # the unconfirmed reset cannot re-enable entries after restart.
+    try:
+        _persist_breaker(uid,brk,equity)
+        stored = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        if stored is None or float(json.loads(stored)["peak"]) != float(equity):
+            raise ValueError("saved breaker peak differs from requested equity")
+    except Exception as exc:  # noqa: BLE001
+        _halt_breaker_storage(uid, f"admin breaker reset unverified: {exc}")
+        raise BreakerStorageError("drawdown breaker reset could not be verified") from exc
+    _breakers[uid]=brk
     return drawdown_status(uid)
 
 def _ist_today_iso()->str:
@@ -448,7 +575,10 @@ def load_signal_cache(uid:str):
 def reset(uid:str="")->None:
     if uid:
         _config.pop(uid,None);_activity.pop(uid,None);_status.pop(uid,None);_auto_open.pop(uid,None);_breakers.pop(uid,None);_correlation.pop(uid,None);[_correlation_last_ts.pop(k,None) for k in [k for k in _correlation_last_ts if k[0]==uid]];_daily_pnl.pop(uid,None)
-        try:db.set_config(f"kite_engine_daily_pnl_{uid}","");db.set_config(_BREAKER_KEY.format(uid=uid),"")
+        # Cache/test reset must NOT erase the durable peak or an existing HALT.
+        # Only reset_drawdown_breaker (the separately audited admin operation)
+        # can intentionally re-seed the stored peak.
+        try:db.set_config(f"kite_engine_daily_pnl_{uid}","")
         except Exception:pass
     else:
         _config.clear();_activity.clear();_status.clear();_auto_open.clear();_breakers.clear();_correlation.clear();_correlation_last_ts.clear();_daily_pnl.clear()

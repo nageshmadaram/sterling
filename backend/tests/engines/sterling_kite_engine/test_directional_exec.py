@@ -644,6 +644,37 @@ def test_adx_filter_allows_strong_trend():
     assert len(_run(cfg, _bear_row(), client)) == 1   # adx=30 >= 20 → allowed
 
 
+@pytest.mark.kite_features('default', 'test-dir-exec', 'tx')
+def test_breaker_storage_fault_blocks_the_actual_order_callback(monkeypatch):
+    """A broker double must not receive an option order after a safety read fails."""
+    from app.services.safe_mode import SafeModeService
+    from app.services.simulation import halt
+
+    # Isolate durable halts to this test; production must persist them.
+    monkeypatch.setattr(SafeModeService, "engage",
+                        lambda self, *, trigger, reason: None)
+    monkeypatch.setattr(halt, "engage_kill_switch",
+                        lambda uid, reason: None)
+
+    original = state.db.get_config_strict
+    reads = []
+
+    def broken_breaker_read(key, default=""):
+        if key == f"kite_engine_drawdown_{UID}":
+            reads.append(key)
+            raise OSError("breaker storage read failed")
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", broken_breaker_read)
+    client = FakeClient()
+    cfg = EngineConfigModel(directional_mode=True, vehicle="otm_options",
+                            wire_risk_infra=True)
+    assert _run(cfg, _bear_row(), client) == []
+    assert reads, "The callback must reach the portfolio breaker gate"
+    assert client.opt_placed == [], "Never send a new option order without breaker storage"
+    assert client.fut_placed == []
+
+
 # ── drawdown breaker (opt-in, fail-safe) ─────────────────────────────────────
 
 def test_breaker_halts_after_drawdown():

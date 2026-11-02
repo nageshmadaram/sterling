@@ -20,12 +20,20 @@ from app.services import db
 from app.services.kite_engine import state
 
 
+@pytest.fixture(autouse=True)
+def _avoid_real_safe_mode_file_writes(monkeypatch):
+    # Fail-closed tests must not modify the developer's or CI runner's SAFE_MODE.
+    from app.services.safe_mode import SafeModeService
+    monkeypatch.setattr(SafeModeService, "engage", lambda self, *, trigger, reason: None)
+
+
 @pytest.fixture
 def uid():
     u = f"USR-RISK-{uuid.uuid4().hex[:8]}"
     yield u
     state.reset(u)
-    for key in (f"kite_engine_config_{u}", f"kite_engine_risk_infra_migrated_{u}"):
+    for key in (f"kite_engine_config_{u}", f"kite_engine_risk_infra_migrated_{u}",
+                f"kite_engine_drawdown_{u}"):
         db.set_config(key, "")
 
 
@@ -65,7 +73,8 @@ def test_halt_survives_restart(uid):
 
     _restart(uid)
     mult, st = state.drawdown_multiplier(uid, 880_000.0)
-    assert (mult, st) == (0.0, "halt")
+    # A saved HALT is latched as RESET until explicit broker-verified approval.
+    assert (mult, st) == (0.0, "reset")
     assert state.drawdown_status(uid)["peak"] == pytest.approx(1_000_000.0)
 
 
@@ -87,10 +96,11 @@ def test_reset_reseeds_peak(uid):
         state.reset_drawdown_breaker(uid, 0.0)
 
 
-def test_state_reset_clears_persisted_breaker(uid):
+def test_state_reset_preserves_persisted_breaker(uid):
     state.drawdown_multiplier(uid, 1_000_000.0)
+    state.drawdown_multiplier(uid, 880_000.0)
     state.reset(uid)
-    assert state.drawdown_multiplier(uid, 880_000.0) == (1.0, "clear")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "reset")
 
 
 def test_only_admin_may_turn_risk_guards_off(uid):
@@ -108,7 +118,16 @@ def test_only_admin_may_turn_risk_guards_off(uid):
     assert asyncio.run(ep.patch_config({"wire_risk_infra": True}, user=trader)).wire_risk_infra is True
 
 
-def test_breaker_reset_endpoint_requires_admin_and_reason(uid):
+def test_breaker_reset_endpoint_requires_admin_and_reason(uid, monkeypatch):
+    async def bound_client(_user):
+        return object()
+
+    async def bound_equity(_client, _uid, *, strict):
+        assert strict is True
+        return 500_000.0, "broker-equity"
+
+    monkeypatch.setattr(ep, "_client", bound_client)
+    monkeypatch.setattr(ep.service, "account_equity_inr", bound_equity)
     trader = UserContext(user_id=uid, username="trader", role="user")
     admin = UserContext(user_id=uid, username="admin", role="admin")
     body = ep.DrawdownResetRequest(equity_inr=500_000.0, reason="payout on 1 Nov")
@@ -122,3 +141,244 @@ def test_breaker_reset_endpoint_requires_admin_and_reason(uid):
     out = asyncio.run(ep.reset_drawdown_breaker(body, user=admin))
     assert out["peak"] == pytest.approx(500_000.0) and out["state"] == "clear"
     assert asyncio.run(ep.get_drawdown_breaker(user=trader))["halt_dd"] == pytest.approx(0.10)
+
+
+def test_corrupt_breaker_record_refuses_new_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    observed = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: observed.append((user, reason)))
+    db.set_config(f"kite_engine_drawdown_{uid}", '{"peak":"broken","state":"halt"}')
+
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert uid not in state._breakers
+    assert observed and observed[-1][0] == uid
+
+
+def test_unreadable_breaker_record_refuses_new_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    original = db.get_config_strict
+
+    def fail_read(key, default=""):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("database read failed")
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", fail_read)
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
+
+
+def test_initial_breaker_write_failure_refuses_new_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    original = db.set_config_strict
+
+    def fail_write(key, value):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("disk full")
+        return original(key, value)
+
+    monkeypatch.setattr(state.db, "set_config_strict", fail_write)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert uid not in state._breakers
+    assert seen == [uid]
+
+
+def test_halt_write_failure_blocks_and_requests_durable_kill_switch(uid, monkeypatch):
+    from app.services.simulation import halt
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    original = db.set_config_strict
+
+    def fail_write(key, value):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("storage fault while halting")
+        return original(key, value)
+
+    monkeypatch.setattr(state.db, "set_config_strict", fail_write)
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
+    assert state._breakers[uid].size_multiplier() == 0.0
+
+
+def test_admin_reset_failed_persistence_never_reports_success(uid, monkeypatch):
+    state.drawdown_multiplier(uid, 1_000_000.0)
+    state.drawdown_multiplier(uid, 880_000.0)
+    original = db.set_config_strict
+
+    def fail_write(key, value):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("write refused")
+        return original(key, value)
+
+    monkeypatch.setattr(state.db, "set_config_strict", fail_write)
+    with pytest.raises(state.BreakerStorageError, match="reset could not be verified"):
+        state.reset_drawdown_breaker(uid, 880_000.0)
+    assert state._breakers[uid].size_multiplier() == 0.0
+
+
+def test_admin_reset_checks_fresh_bound_broker_equity(uid, monkeypatch):
+    async def bound_client(_user):
+        return object()
+
+    async def bound_equity(_client, _uid, *, strict):
+        return 500_000.0, "broker-equity"
+
+    monkeypatch.setattr(ep, "_client", bound_client)
+    monkeypatch.setattr(ep.service, "account_equity_inr", bound_equity)
+    admin = UserContext(user_id=uid, username="admin", role="admin")
+
+    with pytest.raises(HTTPException) as mismatch:
+        asyncio.run(ep.reset_drawdown_breaker(
+            ep.DrawdownResetRequest(equity_inr=900_000, reason="payout reconciled"),
+            user=admin,
+        ))
+    assert mismatch.value.status_code == 409
+
+    async def cannot_read(_client, _uid, *, strict):
+        raise TimeoutError("broker unreachable")
+
+    monkeypatch.setattr(ep.service, "account_equity_inr", cannot_read)
+    with pytest.raises(HTTPException) as unreadable:
+        asyncio.run(ep.reset_drawdown_breaker(
+            ep.DrawdownResetRequest(equity_inr=500_000, reason="payout reconciled"),
+            user=admin,
+        ))
+    assert unreadable.value.status_code == 503
+
+
+def test_unavailable_equity_never_returns_clear(uid):
+    assert state.drawdown_multiplier(uid, 0.0) == (0.0, "equity_unavailable")
+    assert state.drawdown_multiplier(uid, float("nan")) == (0.0, "equity_unavailable")
+
+
+def test_blank_saved_breaker_is_corrupt_not_fresh(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    db.set_config(f"kite_engine_drawdown_{uid}", "")
+    assert state.drawdown_multiplier(uid, 900_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
+
+
+def test_storage_fault_requests_independent_file_safe_mode(uid, monkeypatch):
+    from app.services.safe_mode import SafeModeService, SafeModeTrigger
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(SafeModeService, "engage", lambda self, *, trigger, reason:
+                        seen.append((trigger, reason)))
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *a, **k: None)
+
+    db.set_config(f"kite_engine_drawdown_{uid}", '{"peak":"corrupt"}')
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
+    assert seen and seen[0][0] == SafeModeTrigger.STORAGE_UNAVAILABLE
+
+
+def test_admin_reset_must_read_back_the_new_peak(uid, monkeypatch):
+    from app.services.safe_mode import SafeModeService, SafeModeTrigger
+    seen = []
+    monkeypatch.setattr(SafeModeService, "engage",
+                        lambda self, *, trigger, reason: seen.append(trigger))
+    state.drawdown_multiplier(uid, 1_000_000.0)
+    state.drawdown_multiplier(uid, 880_000.0)
+    original = db.get_config_strict
+
+    def read_failure_after_write(key, default=""):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("read-after-write unavailable")
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", read_failure_after_write)
+    with pytest.raises(state.BreakerStorageError, match="could not be verified"):
+        state.reset_drawdown_breaker(uid, 880_000.0)
+    assert state._breakers[uid].size_multiplier() == 0.0
+    assert seen == [SafeModeTrigger.STORAGE_UNAVAILABLE]
+
+
+def test_latched_halt_cannot_self_clear_on_equity_recovery(uid):
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "halt")
+    _restart(uid)
+    assert state.drawdown_multiplier(uid, 990_000.0) == (0.0, "reset")
+    # An explicitly approved reset, not merely a newer quote, releases it.
+    state.reset_drawdown_breaker(uid, 990_000.0)
+    _restart(uid)
+    assert state.drawdown_multiplier(uid, 990_000.0) == (1.0, "clear")
+
+
+@pytest.mark.parametrize("broken", [
+    '{"peak":1000000,"equity":900000,"state":"unknown"}',
+    '{"peak":1000000,"equity":1100000,"state":"clear"}',
+    '{"peak":1000000,"state":"clear"}',
+    '{"peak":1000000,"equity":"nan","state":"clear"}',
+])
+def test_malformed_saved_breaker_metadata_is_not_silently_accepted(uid, monkeypatch, broken):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    db.set_config(f"kite_engine_drawdown_{uid}", broken)
+    assert state.drawdown_multiplier(uid, 900_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
+
+
+def test_unreadable_operator_breaker_status_is_unknown(uid, monkeypatch):
+    original = db.get_config_strict
+
+    def unreadable(key, default=""):
+        if key == f"kite_engine_drawdown_{uid}":
+            raise OSError("cannot read breaker state")
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", unreadable)
+    status = state.drawdown_status(uid)
+    assert status["state"] == "unknown"
+    assert status["storage_ok"] is False
+    assert status["error"] == "drawdown_storage_unavailable"
+    assert status["halt_dd"] == pytest.approx(0.10)
+
+
+def test_operator_breaker_status_remains_explicit_after_valid_persistence(uid):
+    state.drawdown_multiplier(uid, 100_000.0)
+    status = state.drawdown_status(uid)
+    assert status["state"] == "clear"
+    assert status["storage_ok"] is True
+    assert status["peak"] == pytest.approx(100_000.0)
+
+
+def test_halt_stays_latched_after_equity_recovery_in_same_process(uid):
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "halt")
+    assert state.drawdown_multiplier(uid, 990_000.0) == (0.0, "reset")
+    assert state.drawdown_status(uid)["state"] == "reset"
+
+
+def test_durable_breaker_disappearing_after_cache_warmup_blocks_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch",
+                        lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    with db.connection() as conn:
+        conn.execute("DELETE FROM system_config WHERE key=?",
+                     (f"kite_engine_drawdown_{uid}",))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (
+        0.0, "storage_unavailable"
+    )
+    assert seen == [uid]
+
+
+def test_corrupt_durable_record_after_cache_warmup_blocks_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch",
+                        lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    db.set_config(f"kite_engine_drawdown_{uid}", '{"peak":"corrupt"}')
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (
+        0.0, "storage_unavailable"
+    )
+    assert seen == [uid]
