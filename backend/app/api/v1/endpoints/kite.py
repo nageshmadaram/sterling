@@ -365,6 +365,105 @@ async def reveal_account_credentials(
     raise HTTPException(403, 'Legacy bulk credential reveal is unavailable.')
 
 
+# Access-token disclosure is *not* the retired bulk-credentials/reveal API.
+# Scope the secret to the current authenticated owner, active account, and
+# one unused TOTP step. No raw token appears in GET /accounts or GET /status.
+class KiteTokenEnrollment(BaseModel):
+    current_password: str
+
+
+class KiteAuthenticatorCode(BaseModel):
+    code: str
+
+
+def _owner_token_account(user: UserContext, account_id: str):
+    from app.services.simulation import identity as simulation_identity
+    if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
+        raise HTTPException(403, 'Broker access tokens are unavailable in simulation')
+    acct = kite_accounts.get(user.user_id, account_id)
+    active = kite_accounts.get_active(user.user_id)
+    if not acct or not active or active.id != acct.id or kite_accounts.is_sim_account(acct):
+        raise HTTPException(404, 'Active owned Kite account not found')
+    return acct
+
+
+def _private_token_response(response: Response):
+    response.headers['Cache-Control'] = 'no-store, private, max-age=0'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Referrer-Policy'] = 'no-referrer'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Vary'] = 'Authorization'
+
+
+@router.get('/accounts/{account_id}/session-token-mfa')
+async def kite_token_mfa_status(
+    account_id: str, response: Response, user: UserContext = Depends(get_current_user),
+) -> dict:
+    _owner_token_account(user, account_id)
+    from app.services.exchanges.kite import token_reveal_mfa
+    _private_token_response(response)
+    return {'configured': token_reveal_mfa.status(user.user_id)}
+
+
+@router.post('/accounts/{account_id}/session-token-mfa/enroll')
+async def kite_token_mfa_enroll(
+    account_id: str, body: KiteTokenEnrollment, request: Request, response: Response,
+    user: UserContext = Depends(get_current_user),
+) -> dict:
+    _owner_token_account(user, account_id)
+    from app.core.rate_limit import check_login
+    from app.core.passwords import verify_password
+    from app.services.auth import user_store
+    from app.services.exchanges.kite import token_reveal_mfa
+    check_login(request)
+    identity = user_store.get_by_id(user.user_id)
+    if not identity or not identity.is_active or not identity.password_hash or not verify_password(body.current_password, identity.password_hash):
+        raise HTTPException(403, 'Current Sterling password could not be verified')
+    _private_token_response(response)
+    enrollment = token_reveal_mfa.enroll(user.user_id)
+    # This is a one-time setup credential, never the broker access token.
+    log.info('Kite token authenticator enrollment started for user=%s', user.user_id)
+    return enrollment
+
+
+@router.post('/accounts/{account_id}/session-token-mfa/confirm')
+async def kite_token_mfa_confirm(
+    account_id: str, body: KiteAuthenticatorCode, request: Request, response: Response,
+    user: UserContext = Depends(get_current_user),
+) -> dict:
+    _owner_token_account(user, account_id)
+    from app.core.rate_limit import check_login
+    from app.services.exchanges.kite import token_reveal_mfa
+    check_login(request)
+    token_reveal_mfa.verify(user.user_id, body.code, confirm=True)
+    _private_token_response(response)
+    log.info('Kite token authenticator activated for user=%s', user.user_id)
+    return {'configured': True}
+
+
+@router.post('/accounts/{account_id}/session-token/reveal')
+async def kite_access_token_reveal(
+    account_id: str, body: KiteAuthenticatorCode, request: Request, response: Response,
+    user: UserContext = Depends(get_current_user),
+) -> dict:
+    acct = _owner_token_account(user, account_id)
+    from app.core.rate_limit import check_login
+    from app.services.exchanges.kite import token_reveal_mfa
+    check_login(request)
+    # One-time step is consumed before touching the broker. Failed broker
+    # validation never leaves a usable MFA grant behind.
+    token_reveal_mfa.verify(user.user_id, body.code)
+    health = await kite_auth.ensure_session(user.user_id, acct, force_validate=True)
+    if not health.connected or not health.validated or health.transient:
+        raise HTTPException(409, 'Kite access token could not be freshly verified')
+    fresh = _owner_token_account(user, account_id)  # account/token may have rotated
+    if not fresh.access_token_enc or not fresh.token_is_live:
+        raise HTTPException(409, 'No current Kite access token')
+    _private_token_response(response)
+    log.info('Kite access token disclosed after MFA user=%s account=%s', user.user_id, account_id)
+    return {'access_token': fresh.access_token, 'expires_at_ms': fresh.token_expires_at}
+
+
 @router.put("/accounts/{account_id}")
 async def update_account(account_id: str, body: KiteAccountUpdate,
                          user: UserContext = Depends(get_current_user)) -> KiteAccountResponse:
