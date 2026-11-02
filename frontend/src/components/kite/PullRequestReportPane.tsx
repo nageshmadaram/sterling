@@ -29,12 +29,19 @@ export function reportIsValid(value:unknown):value is PullRequestReport {
  if(!value||typeof value!=='object')return false;
  const v=value as Partial<PullRequestReport>;
  return v.repository===PR_REPO&&/^[a-f0-9]{40}$/i.test(String(v.main_sha||''))&&
- typeof v.fetched_at==='string'&&typeof v.open_count==='number'&&
- typeof v.draft_count==='number'&&typeof v.ci_complete==='boolean'&&
+ typeof v.fetched_at==='string'&&Number.isFinite(Date.parse(v.fetched_at))&&
+ typeof v.stale==='boolean'&&Number.isSafeInteger(v.open_count)&&v.open_count!>=0&&
+ Number.isSafeInteger(v.draft_count)&&v.draft_count!>=0&&v.draft_count!<=v.open_count!&&
+ typeof v.ci_complete==='boolean'&&
+ (v.failed_workflows===null||Number.isSafeInteger(v.failed_workflows))&&
+ (v.in_progress_workflows===null||Number.isSafeInteger(v.in_progress_workflows))&&
  Array.isArray(v.pull_requests)&&v.pull_requests.length===v.open_count&&
- v.pull_requests.every(p=>Number.isInteger(p.number)&&p.number>0&&
+ v.pull_requests.every(p=>p&&Number.isInteger(p.number)&&p.number>0&&
  typeof p.title==='string'&&typeof p.draft==='boolean'&&
- typeof p.ci?.status==='string');
+ /^https:\/\/github\.com\/nageshmadaram\/sterling\/pull\/[1-9][0-9]*$/.test(p.url)&&
+ typeof p.ci?.status==='string'&&
+ (p.ci.failed===null||Number.isSafeInteger(p.ci.failed))&&
+ (p.ci.in_progress===null||Number.isSafeInteger(p.ci.in_progress)));
 }
 const count=(number:number|null)=>number===null?'Unavailable':number.toLocaleString();
 function ciLabel(ci:ReportCi){
