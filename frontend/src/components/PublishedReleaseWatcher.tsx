@@ -8,7 +8,7 @@ export function isNewPublishedRelease(current:string,offered:unknown):offered is
  return RELEASE_RE.test(current)&&typeof offered==='string'&&RELEASE_RE.test(offered)&&current.toLowerCase()!==offered.toLowerCase();
 }
 export function canAutoRefreshPublishedRelease(path:string,unsaved:boolean,blocked:boolean,mediaActive=true):boolean{
- return !unsaved&&!blocked&&(!['/tv','/radio'].includes(path)||!mediaActive);
+ return !unsaved&&!blocked&&!['/tv','/radio'].includes(path);
 }
 function interactionBlocksReload(){
  const focused=document.activeElement;
