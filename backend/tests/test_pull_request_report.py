@@ -1,0 +1,117 @@
+"""Offline PR report contract: GitHub is mocked, never contacted in tests."""
+from __future__ import annotations
+
+from fastapi import HTTPException, Response
+import pytest
+
+from app.api.v1.endpoints import pull_request_report as report
+from app.core.auth import UserContext
+
+SHA = "a" * 40
+
+
+def _pr(number: int, draft: bool, sha: str = SHA):
+    return {"number": number, "title": f"Safety fix #{number}", "draft": draft,
+            "updated_at": "2026-11-03T08:00:00Z", "head": {"sha": sha}}
+
+
+def _source(path: str):
+    if path.startswith("/pulls?"):
+        return [_pr(437, True), _pr(409, True), _pr(408, True), _pr(407, True)]
+    if path == "/branches/main":
+        return {"commit": {"sha": "b" * 40}}
+    if path.startswith("/actions/runs?"):
+        return {"total_count": 4, "workflow_runs": [
+            {"status": "completed", "conclusion": "failure"},
+            {"status": "completed", "conclusion": "failure"},
+            {"status": "completed", "conclusion": "failure"},
+            {"status": "completed", "conclusion": "failure"},
+        ]}
+    raise AssertionError("Unrecognized GitHub request: " + path)
+
+
+@pytest.fixture(autouse=True)
+def fresh_cache(monkeypatch):
+    monkeypatch.setattr(report, "_CACHE", {"at": 0.0, "report": None})
+    monkeypatch.setattr(report, "_get_json", _source)
+
+
+def test_counts_and_links_are_derived_not_hardcoded():
+    item = report._collect()
+    assert item["repository"] == "nageshmadaram/sterling"
+    assert item["open_count"] == 4 and item["draft_count"] == 4
+    assert item["failed_workflows"] == 16 and item["in_progress_workflows"] == 0
+    assert item["ci_complete"] is True
+    assert [p["number"] for p in item["pull_requests"]] == [437, 409, 408, 407]
+    assert item["pull_requests"][0]["url"] == "https://github.com/nageshmadaram/sterling/pull/437"
+    assert item["pull_requests"][0]["mergeable"] is None
+
+
+def test_missing_ci_never_counts_as_zero(monkeypatch):
+    def unavailable(path):
+        if path.startswith("/actions/runs?"):
+            raise report.GitHubReportUnavailable("unavailable")
+        return _source(path)
+    monkeypatch.setattr(report, "_get_json", unavailable)
+    result = report._collect()
+    assert result["ci_complete"] is False
+    assert result["failed_workflows"] is None
+    assert all(p["ci"]["failed"] is None for p in result["pull_requests"])
+
+
+def test_running_and_failed_are_distinct(monkeypatch):
+    def mixed(path):
+        if path.startswith("/actions/runs?"):
+            return {"total_count": 3, "workflow_runs": [
+                {"status": "queued", "conclusion": None},
+                {"status": "in_progress", "conclusion": None},
+                {"status": "completed", "conclusion": "failure"},
+            ]}
+        return _source(path)
+    monkeypatch.setattr(report, "_get_json", mixed)
+    result = report._collect()
+    assert result["in_progress_workflows"] == 8
+    assert result["failed_workflows"] == 4
+    assert result["pull_requests"][0]["ci"]["status"] == "in_progress"
+
+
+def test_partial_workflow_pagination_is_unavailable(monkeypatch):
+    def partial(path):
+        if path.startswith("/actions/runs?"):
+            return {"total_count": 110, "workflow_runs": [
+                {"status": "completed", "conclusion": "failure"}
+            ]}
+        return _source(path)
+    monkeypatch.setattr(report, "_get_json", partial)
+    data = report._collect()
+    assert data["ci_complete"] is False and data["failed_workflows"] is None
+
+
+def test_cache_no_store_and_upstream_failure_uses_clearly_stale_snapshot(monkeypatch):
+    response = Response()
+    first = report.pull_request_report(response, UserContext(user_id="owner"))
+    assert first["open_count"] == 4 and not first["stale"]
+    assert response.headers["cache-control"] == "no-store, private"
+    calls = []
+    def fail(path):
+        calls.append(path)
+        raise report.GitHubReportUnavailable("offline")
+    monkeypatch.setattr(report, "_get_json", fail)
+    cached = report.pull_request_report(Response(), UserContext(user_id="owner"))
+    assert cached["stale"] is False and not calls
+    report._CACHE["at"] = 0
+    stale = report.pull_request_report(Response(), UserContext(user_id="owner"))
+    assert stale["stale"] is True and stale["open_count"] == 4
+
+
+def test_unavailable_without_a_snapshot_does_not_fabricate_counts(monkeypatch):
+    monkeypatch.setattr(report, "_get_json", lambda path: (_ for _ in ()).throw(report.GitHubReportUnavailable("offline")))
+    with pytest.raises(HTTPException) as error:
+        report.pull_request_report(Response(), UserContext(user_id="owner"))
+    assert error.value.status_code == 503
+
+
+def test_rejects_nonfixed_upstream_paths():
+    for path in ["http://invalid.test", "/../secrets", "/example\\bad"]:
+        with pytest.raises(report.GitHubReportUnavailable):
+            report._get_json(path)
