@@ -21,9 +21,9 @@ router = APIRouter(prefix="/ops", tags=["pr-report"])
 log = logging.getLogger(__name__)
 _REPO = "nageshmadaram/sterling"
 _GITHUB = "https://api.github.com/repos/" + _REPO
-_TTL_SECONDS = 900  # 5 GitHub requests for 4 PRs = 20/hour at most
+_TTL_SECONDS = 1800  # bounded public API usage, 30-minute documented freshness
 _MAX_PAGES = 5
-_MAX_CHECKED = 40
+_MAX_CHECKED = 10  # 2 calls/PR + listing/main <=44 unauthenticated calls/hour
 _LOCK = threading.Lock()
 _CACHE: dict = {"at": 0.0, "report": None}
 
@@ -112,11 +112,25 @@ def _collect() -> dict:
         if type(number) is not int or number < 1 or not isinstance(sha, str):
             raise GitHubReportUnavailable("Invalid pull-request identifier")
         ci = {"status": "not_checked", "failed": None, "in_progress": None, "total": None}
+        mergeable = None
+        merge_state = "unknown"
         if checked < _MAX_CHECKED:
             try:
                 ci = _runs(sha)
             except GitHubReportUnavailable:
                 ci = {"status": "unavailable", "failed": None, "in_progress": None, "total": None}
+            try:
+                details = _get_json(f"/pulls/{number}")
+                if isinstance(details, dict) and details.get("number") == number:
+                    raw = details.get("mergeable")
+                    mergeable = raw if isinstance(raw, bool) else None
+                    label = details.get("mergeable_state")
+                    merge_state = label if isinstance(label, str) and label in {
+                        "clean", "dirty", "blocked", "behind", "unstable", "has_hooks",
+                        "draft", "unknown"
+                    } else "unknown"
+            except GitHubReportUnavailable:
+                pass  # merge conflict status unknown, not falsely 'clean'
             checked += 1
         items.append({
             "number": number,
@@ -125,8 +139,9 @@ def _collect() -> dict:
             "head_sha": sha,
             "updated_at": p.get("updated_at"),
             "url": f"https://github.com/{_REPO}/pull/{number}",
-            # The LIST endpoint does not prove mergeability; do not invent it.
-            "mergeable": None,
+            # Mergeability requires a separately verified detail response.
+            "mergeable": mergeable,
+            "mergeable_state": merge_state,
             "ci": ci,
         })
     complete_ci = all(p["ci"]["failed"] is not None and p["ci"]["in_progress"] is not None for p in items)
