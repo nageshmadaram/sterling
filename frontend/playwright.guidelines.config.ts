@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 // Independent of broker setup: render the real application with intercepted APIs.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'web-interface-guidelines.spec.ts',
+  testMatch: ['web-interface-guidelines.spec.ts','dimensional-drawing.spec.ts'],
   outputDir: 'test-results/guidelines',
   fullyParallel: true,
   workers: 2,
@@ -17,8 +17,10 @@ export default defineConfig({
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {},
   },
   webServer: {
-    command: 'npm exec vite -- --host 127.0.0.1 --port 5190 --strictPort',
-    url: 'http://127.0.0.1:5190', reuseExistingServer: !process.env.CI,
+    command: process.env.GUIDELINES_PREVIEW === '1'
+      ? 'npm exec vite -- preview --host 127.0.0.1 --port 5190 --strictPort'
+      : 'npm exec vite -- --host 127.0.0.1 --port 5190 --strictPort',
+    url: 'http://127.0.0.1:5190', reuseExistingServer: !process.env.CI && process.env.GUIDELINES_PREVIEW !== '1',
   },
   projects: [
     { name: 'desktop-chromium', use: { browserName: 'chromium', viewport: { width: 1440, height: 900 } } },

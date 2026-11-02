@@ -106,15 +106,15 @@ merge, publication, deployment and live-trading certification are separate.
 
 ## Recorded local results
 
-- Chromium browser matrix: **59 passed, 1 intentionally skipped** (desktop
+- Combined Chromium browser matrix: **67 passed, 1 intentionally skipped** (desktop
   instance of the mobile-only tab navigation test). Axe checks report no
   violations on the tested enabled routes and four appearance settings.
 - Toggle/persistence, appearance, login, startup, routing and ticker component
-  checks: **232 passed** across 16 selected suites.
+  checks: **237 passed** across 17 selected suites, including the dimensional drawing tool.
 - Production build / TypeScript check: passed.
 - Source audit-rule tests: 5 passed. Incremental source audit: passed; raw legacy
   findings remain listed for contextual review in the JSON report.
-- Repository-wide frontend run: **2,769 passed, 6 failed** across 319 suites;
+- Guidelines repository-wide frontend run: **2,769 passed, 6 failed** across 319 suites;
   failures match the unchanged baseline. The new state-preservation regression
   was additionally verified in its 30-test component suite.
 - Matching baseline comparison: the same six failures reproduced in the three
