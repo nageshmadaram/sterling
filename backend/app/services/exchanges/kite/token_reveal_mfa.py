@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import os
 import secrets
 import sqlite3
 import struct
@@ -15,7 +16,7 @@ import time
 
 from fastapi import HTTPException
 
-from app.core.security import encrypt, decrypt
+from app.core.security import DEV_FALLBACK_VALUES, encrypt, decrypt
 from app.services import db
 
 _PERIOD = 30
@@ -125,6 +126,9 @@ def enroll(user_id: str) -> dict:
     """Requires fresh Sterling password verification by the route."""
     _ready()
     secret = base64.b32encode(secrets.token_bytes(20)).decode('ascii').rstrip('=')
+    configured_key = os.getenv('STERLING_SECRET_KEY', '')
+    if len(configured_key) < 32 or configured_key in DEV_FALLBACK_VALUES:
+        raise HTTPException(503, 'Strong encrypted credential storage is required')
     ciphertext = encrypt(secret)
     if not ciphertext.startswith('fernet:'):
         raise HTTPException(503, 'MFA requires encrypted credential storage')
