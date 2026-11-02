@@ -8,6 +8,9 @@ async function openDrawings(page:Page,theme:GuidelineTheme='light',enhanced=fals
   page.on('dialog',dialog=>dialog.accept());
   await page.goto('/kite');
   await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
+  // Account menu may be offered by two responsive layouts, but only one may
+  // be mounted. A CSS-only hide leaves a second photo/control in the DOM.
+  await expect(page.locator('.account-menu-trigger')).toHaveCount(1);
   const trigger=(page.viewportSize()?.width||1440)<900
     ?page.locator('.sterling-mobile-controls .account-menu-trigger')
     :page.locator('.kite-desktop-account-menu .account-menu-trigger');
