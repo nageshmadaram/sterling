@@ -7,7 +7,7 @@ const PERIOD_MS=10_000,IDLE_MS=15_000;
 export function isNewPublishedRelease(current:string,offered:unknown):offered is string{
  return RELEASE_RE.test(current)&&typeof offered==='string'&&RELEASE_RE.test(offered)&&current.toLowerCase()!==offered.toLowerCase();
 }
-export function canAutoRefreshPublishedRelease(path:string,unsaved:boolean,blocked:boolean,mediaActive=true):boolean{
+export function canAutoRefreshPublishedRelease(path:string,unsaved:boolean,blocked:boolean,_mediaActive=true):boolean{
  return !unsaved&&!blocked&&!['/tv','/radio'].includes(path);
 }
 function interactionBlocksReload(){
