@@ -105,11 +105,16 @@ def test_enrollment_setup_expires_and_cannot_be_confirmed(store):
 
 def test_cannot_open_token_for_other_owner_or_simulation(monkeypatch):
     monkeypatch.setattr(kite, 'require_configuration', lambda *args, **kwargs: None)
-    own = SimpleNamespace(id='mine', user_id='own', is_active=True, is_sim=False)
+    own = SimpleNamespace(id='mine', user_id='own', is_active=True, is_sim=False, is_paper=False)
     monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, account: own if uid == 'own' and account == 'mine' else None)
     monkeypatch.setattr(kite.kite_accounts, 'get_active', lambda uid: own if uid == 'own' else None)
     monkeypatch.setattr(kite.kite_accounts, 'is_sim_account', lambda acc: acc.is_sim)
     assert kite._owner_token_account(UserContext(user_id='own'), 'mine') is own
+    own.is_paper = True
+    with pytest.raises(HTTPException) as paper:
+        kite._owner_token_account(UserContext(user_id='own'), 'mine')
+    assert paper.value.status_code == 404
+    own.is_paper = False
     for user, account in [(UserContext(user_id='other'), 'mine'),
                           (UserContext(user_id='own'), 'not-mine'),
                           (UserContext(user_id='own', view='simulation'), 'mine')]:
@@ -123,7 +128,7 @@ async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
     from fastapi import Response
     monkeypatch.setattr(kite, 'require_configuration', lambda *args, **kwargs: None)
     own = SimpleNamespace(id='mine', user_id='owner', is_active=True,
-                          is_sim=False, kite_user_id='AA0595', access_token_enc='encrypted',
+                          is_sim=False, is_paper=False, kite_user_id='AA0595', access_token_enc='encrypted',
                           token_is_live=True, access_token='test-access-token',
                           token_expires_at=9999999999999)
     monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, account: own if uid == 'owner' and account == 'mine' else None)
@@ -207,7 +212,7 @@ async def test_reveal_never_renews_or_clears_the_broker_session(monkeypatch,stor
     monkeypatch.setattr(rate_limit,'check_login',lambda *args,**kwargs:None)
     monkeypatch.setattr(kite,'require_configuration',lambda *args,**kwargs:None)
     acct=SimpleNamespace(id='id',user_id='owner',is_sim=False,
-        access_token_enc='enc-test',token_is_live=True,kite_user_id='AA0595',
+        access_token_enc='enc-test',token_is_live=True,kite_user_id='AA0595',is_paper=False,
         access_token='secret-only-in-reveal',token_expires_at=9999999999999)
     monkeypatch.setattr(kite.kite_accounts,'get',lambda uid,account:acct if (uid,account)==('owner','id') else None)
     monkeypatch.setattr(kite.kite_accounts,'get_active',lambda uid:acct if uid=='owner' else None)
