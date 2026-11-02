@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import sqlite3
 from contextlib import contextmanager
 from types import SimpleNamespace
@@ -135,22 +136,59 @@ async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
     async def invalid(*args, **kwargs):
         return SimpleNamespace(connected=True, validated=False, transient=False)
     monkeypatch.setattr(kite.kite_auth, 'ensure_session', invalid)
+    fingerprint = hashlib.sha256(b'encrypted').hexdigest()
+    challenge = mfa.create_challenge('owner', 'mine', fingerprint)['challenge_id']
     with pytest.raises(HTTPException) as rejected:
-        await kite.kite_access_token_reveal('mine', kite.KiteAuthenticatorCode(code=code(pair['secret'], store[0])),
-             SimpleNamespace(), Response(), UserContext(user_id='owner'))
+        await kite.kite_access_token_reveal('mine', kite.KiteTokenRevealRequest(
+            code=code(pair['secret'], store[0]), challenge_id=challenge),
+            SimpleNamespace(), Response(), UserContext(user_id='owner'))
     assert rejected.value.status_code == 409
-    # The same TOTP cannot reveal a token even after broker state improves.
+    # A failed broker check consumes both the specific challenge and the TOTP.
     async def valid(*args, **kwargs):
         return SimpleNamespace(connected=True, validated=True, transient=False)
     monkeypatch.setattr(kite.kite_auth, 'ensure_session', valid)
     with pytest.raises(HTTPException) as reused:
-        await kite.kite_access_token_reveal('mine', kite.KiteAuthenticatorCode(code=code(pair['secret'], store[0])),
-             SimpleNamespace(), Response(), UserContext(user_id='owner'))
+        await kite.kite_access_token_reveal('mine', kite.KiteTokenRevealRequest(
+            code=code(pair['secret'], store[0]), challenge_id=challenge),
+            SimpleNamespace(), Response(), UserContext(user_id='owner'))
     assert reused.value.status_code == 403
     store[0] += 30
     response = Response()
-    payload = await kite.kite_access_token_reveal('mine', kite.KiteAuthenticatorCode(code=code(pair['secret'], store[0])),
+    fresh_challenge = mfa.create_challenge('owner', 'mine', fingerprint)['challenge_id']
+    payload = await kite.kite_access_token_reveal('mine', kite.KiteTokenRevealRequest(
+         code=code(pair['secret'], store[0]),challenge_id=fresh_challenge),
          SimpleNamespace(), response, UserContext(user_id='owner'))
     assert payload['access_token'] == 'test-access-token'
     assert response.headers['cache-control'].startswith('no-store')
     assert 'test-access-token' not in str(response.headers)
+
+
+def test_challenge_is_bound_to_owner_account_version_and_expiry(store):
+    pair=mfa.enroll('owner')
+    mfa.verify('owner',code(pair['secret'],store[0]),confirm=True)
+    version=hashlib.sha256(b'opaque-token-version').hexdigest()
+    new=lambda: mfa.create_challenge('owner','mine',version)['challenge_id']
+    challenge=new()
+    with pytest.raises(HTTPException) as wrong_owner:
+        mfa.consume_challenge('other','mine',challenge,version)
+    assert wrong_owner.value.status_code==403
+    with pytest.raises(HTTPException) as wrong_account:
+        mfa.consume_challenge('owner','other',challenge,version)
+    assert wrong_account.value.status_code==403
+    with pytest.raises(HTTPException) as reused:
+        mfa.consume_challenge('owner','mine',challenge,version)
+    assert reused.value.status_code==403
+    challenge=new()
+    with pytest.raises(HTTPException) as rotated:
+        mfa.consume_challenge('owner','mine',challenge,'0'*64)
+    assert rotated.value.status_code==403
+    challenge=new()
+    store[0]+=61
+    with pytest.raises(HTTPException) as expired:
+        mfa.consume_challenge('owner','mine',challenge,version)
+    assert expired.value.status_code==403
+    challenge=new()
+    mfa.consume_challenge('owner','mine',challenge,version)
+    with pytest.raises(HTTPException) as replay:
+        mfa.consume_challenge('owner','mine',challenge,version)
+    assert replay.value.status_code==403
