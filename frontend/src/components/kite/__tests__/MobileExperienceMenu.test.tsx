@@ -60,3 +60,17 @@ it('marks the selected Light, Dark or Europe appearance in the existing mobile m
   expect(screen.getByRole('button',{name:'☀ Light'})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','false');
 });
+
+it('offers Magic and Magic Dark beside Europe in the KITE mobile menu',()=>{
+  render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByRole('button',{name:'Magic Dark'}));
+  expect(useAppearance.getState().settings).toMatchObject({preset:'magic-dark',base:'dark'});
+  expect(useStore.getState().theme).toBe('dark');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('button',{name:'Magic Dark'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'Magic'})).toHaveAttribute('aria-pressed','false');
+  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','false');
+  expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','false');
+});

@@ -63,6 +63,22 @@ as `admin`:
   and the page says so: remove it there and restart to manage it in the UI.
 - **A user's destination:** same page, select the user, **Replace token or
   chat** → **Save changes**, then **Send test**.
+  Replacing the token of one copy of a bot updates every stored copy of the
+  same bot (system bot and all destinations), and users linked to the Sterling
+  bot follow the system token automatically.
+
+**Giving a Sterling user Telegram alerts** (admin only; users cannot change it):
+
+1. `/administration` → **Telegram** → copy the bot link and send it to the user.
+2. The user opens it and taps **Start** once (Telegram will not let a bot
+   message anyone who has not). The bot replies with their chat ID.
+3. In the recipients table, **Link** on that user → paste the chat ID →
+   **Link chat**. Sterling sends a confirmation; the status shows
+   *Reachable*, or *Not reachable yet* until the user taps Start (then **Test**).
+4. **Pause** / **Resume** / **Remove** in the same row. Only linked, unpaused
+   chats receive alerts, and each user only gets their own alerts. Alerts queued
+   while a user had no active chat and older than one hour are dropped on link
+   or resume instead of arriving as a burst.
 
 ## Web push on your phone
 

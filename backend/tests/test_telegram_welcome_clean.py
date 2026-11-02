@@ -21,39 +21,33 @@ def test_welcome_card_contains_login_broker_and_only_enabled_strategies(monkeypa
         return strat in {"snapback", "gamma_move"}
     monkeypatch.setattr(tk, "_strategy_enabled", _is_strat_enabled)
 
+    monkeypatch.setattr(tk, "_active_rows", lambda uid=tk.UID: [1, 2, 3])
+    monkeypatch.setattr(tk, "_ready_rows", lambda uid=tk.UID: [1])
+
     card = tk.build_welcome_text()
 
-    # 1. Header & Mode
-    assert "🏠 <b>STERLING DESK</b>" in card
-    assert "<code>PAPER</code>" in card
+    # Calm home card: mode, broker, toggles, signals, enabled strategies only.
+    assert "<b>STERLING</b>  ·  <code>PAPER</code>" in card
+    assert "🟢 Kite connected" in card and "Nagesh Madaram <code>NM1234</code>" in card
+    assert "🔴" not in card
+    assert "🔔 Alerts on" in card and ("ALGO on" in card or "ALGO off" in card)
+    assert "📡 3 SuperTrend signals  ·  1 fresh" in card
+    assert "🎯 SuperTrend  ·  Snapback  ·  Gamma Unwind" in card
+    for disabled in ("Adaptive Edge", "Intraday Pack", "Opening Vol Leaders", "Value-Flow Navigator"):
+        assert disabled not in card
+    # No noise: the old banner, URL dump and operator id are gone.
+    assert "STERLING DESK" not in card and "trycloudflare" not in card and "(admin)" not in card
+    assert len(card.splitlines()) <= 10
 
-    # 2. Sterling Login & Access
-    assert "🌐  <b>Sterling Access</b>" in card
-    assert "https://test.trycloudflare.com/tma" in card
-    assert "👤  <b>Sterling User</b>: <code>default (admin)</code>" in card
 
-    # 3. Broker (Kite) Connection & Account - MUST be 🟢 Connected, NOT 🔴
-    assert "🟢  <b>Broker (Kite)</b>: <b>Connected · Active</b>" in card
-    assert "🔴  Broker Connection" not in card
-    assert "👤  <b>Broker Account</b>: <b>Nagesh Madaram</b> <code>(NM1234)</code>" in card
-
-    # 4. Only ENABLED strategies listed
-    assert "🎯 <b>Active Strategies</b>" in card
-    assert "• 🟢 <b>SuperTrend</b> — Active" in card
-    assert "• 🟢 <b>Snapback</b> — Active" in card
-    assert "• 🟢 <b>Gamma Unwind</b> — Active" in card
-
-    # 5. Inactive strategies MUST NOT appear with Disabled
-    assert "Adaptive Edge — Disabled" not in card
-    assert "Intraday Pack — Disabled" not in card
-    assert "Opening Vol Leaders — Disabled" not in card
-    assert "Value-Flow Navigator — Disabled" not in card
-    assert "• ⚪" not in card  # No disabled white dots in strategy list
-
-    # 6. Informative controls
-    assert "⚡ <b>System Controls</b>" in card
-    assert "• Status:" in card
-    assert "• Telegram Alerts: 🟢 <b>Active</b>" in card
+def test_offline_broker_points_to_controls(monkeypatch):
+    monkeypatch.setattr(tk, "connection_state", lambda uid=tk.UID: "OFFLINE")
+    monkeypatch.setattr(tk, "_active_account", lambda uid=tk.UID: None)
+    monkeypatch.setattr(tk, "_active_rows", lambda uid=tk.UID: [])
+    monkeypatch.setattr(tk, "_ready_rows", lambda uid=tk.UID: [])
+    card = tk.build_welcome_text()
+    assert "🔴 Kite offline" in card and "Log in to Kite" in card
+    assert "No active SuperTrend signals" in card
 
 
 def test_live_health_and_kite_status_use_welcome_card(monkeypatch):
@@ -97,10 +91,8 @@ async def test_lifecycle_delivery_attaches_menu_for_welcome_events(monkeypatch):
     keyboard = sent_messages[0]["reply_markup"]["inline_keyboard"]
     all_btn_texts = [btn["text"] for row in keyboard for btn in row]
     assert "📡 Signals" in all_btn_texts
-    assert "📈 PCR" in all_btn_texts
-    assert "📊 Positions" in all_btn_texts
-    assert "⚙️ Strategies" in all_btn_texts
-    assert "🔑 Broker Login" in all_btn_texts
+    for label in ("📡 Signals", "📊 Positions", "💰 P&L", "📜 Orders", "📈 Markets", "⚙️ Controls"):
+        assert label in all_btn_texts
 
     # Second drain immediately afterwards must be debounced (no second send to chat)
     mock_event2 = MagicMock()

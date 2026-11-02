@@ -59,6 +59,8 @@ class TargetOut(BaseModel):
     enabled: bool
     reachable: bool
     credential_error: str = ""
+    #: Delivered by the shared Sterling bot (only a chat ID is stored).
+    system_bot: bool = False
 
 
 class TargetListResponse(BaseModel):
@@ -209,7 +211,7 @@ def _system_view() -> dict:
 async def get_system_bot(user: UserContext = Depends(get_current_user)) -> dict:
     """The primary bot's token (hint only) and chat, and where they come from."""
     _require_operator(user)
-    return _system_view()
+    return {**_system_view(), **(await bot_link())}
 
 
 @router.put("/system")
@@ -268,7 +270,59 @@ def _to_out(t: "store.Target") -> TargetOut:
         enabled=t.enabled,
         reachable=t.reachable and not getattr(t, "credential_error", ""),
         credential_error=getattr(t, "credential_error", ""),
+        system_bot=bool(getattr(t, "system_bot", False)),
     )
+
+
+# ─── Sterling-bot recipients: the admin links each user's chat ID ─────────────
+_CHAT_SHAPE = re.compile(r"^-?\d{4,20}$")
+_bot_username_cache: dict = {}
+
+
+async def _bot_username(token: str) -> str:
+    """@username of the system bot, for the link users open to press Start."""
+    if not token:
+        return ""
+    if token not in _bot_username_cache:
+        from app.services.notifications import telegram_bot
+
+        result = (await telegram_bot._api("getMe", {}, timeout=8)).get("result") or {}
+        if not result.get("username"):
+            return ""
+        _bot_username_cache.clear()
+        _bot_username_cache[token] = str(result["username"])
+    return _bot_username_cache[token]
+
+
+async def bot_link() -> dict:
+    from app.services.notifications import telegram as transport
+
+    username = await _bot_username(str(transport.TELEGRAM_TOKEN or ""))
+    return {"bot_username": username, "bot_link": f"https://t.me/{username}" if username else ""}
+
+
+def mask_chat(chat_id: str) -> str:
+    chat = str(chat_id or "")
+    return "••••" + chat[-4:] if len(chat) > 4 else chat
+
+
+@router.get("/me")
+async def get_own_chat(user: UserContext = Depends(get_current_user)) -> dict:
+    """Read-only: whether the administrator linked the caller's Telegram chat.
+
+    Users cannot add or change it; only the administrator manages recipients.
+    """
+    if getattr(user, "view", "") or getattr(user, "owner_uid", ""):
+        raise HTTPException(403, "Telegram alerts are set from the live view.")
+    t = store.own_chat(user.user_id)
+    return {
+        "linked": t is not None,
+        "chat_id_masked": mask_chat(t.chat_id) if t else "",
+        "reachable": bool(t and t.reachable),
+        #: Paused by the administrator; alerts are not sent until resumed.
+        "paused": bool(t and not t.enabled),
+        **(await bot_link()),
+    }
 
 
 # ─── Routes ───────────────────────────────────────────────────────────────────

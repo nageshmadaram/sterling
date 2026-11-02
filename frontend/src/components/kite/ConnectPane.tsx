@@ -23,6 +23,7 @@ import { hasUnsavedDraft, resetDraftGuard } from './config/unsavedDraftGuard';
 import { EngineConfigDraftBar } from './config/engineConfigDraft';
 import type { KiteAccount } from '../../types/kite';
 import { DelegatedTelegramPanel } from './DelegatedTelegramPanel';
+import { MyTelegramCard } from './MyTelegramCard';
 import { KiteTelegramPanel, BrandIconPicker } from './KiteTelegramPanel';
 import { ButtonLoader } from './KiteLoader';
 import { useConfirm } from './ConfirmDialog';
@@ -1130,8 +1131,8 @@ export function ConnectPane() {
   const brokerSettings = configurationAllowed(configuration, 'brokers');
   const telegramSettings = configurationAllowed(configuration, 'telegram');
   const integrationSettings = configurationAllowed(configuration, 'integrations');
+  // Notifications is open to every user: they see which chat the administrator linked.
   const visibleSections = SECTION_DEFS.filter(item =>
-    (item.id !== 'notifications' || telegramSettings) &&
     (item.id !== 'truedata' || integrationSettings));
   const accountsQuery = useKiteAccounts();
   const { data, isLoading } = accountsQuery;
@@ -1147,8 +1148,8 @@ export function ConnectPane() {
   const liveTools = connected;
   const [section, setSection] = useState<ConnectSection>(readInitialSection);
   useEffect(() => {
-    if ((section === 'notifications' && !telegramSettings) || (section === 'truedata' && !integrationSettings)) setSection('account');
-  }, [section, telegramSettings, integrationSettings]);
+    if (section === 'truedata' && !integrationSettings) setSection('account');
+  }, [section, integrationSettings]);
   const page = SECTION_DEFS.find((s) => s.id === section) ?? SECTION_DEFS[0];
   const mainRef = React.useRef<HTMLDivElement>(null);
 
@@ -1364,9 +1365,11 @@ export function ConnectPane() {
               </>
             )}
 
-            {section === 'notifications' && telegramSettings && (
+            {section === 'notifications' && (
               <>
-                {sim ? <SimDeniedNote what="Telegram alerts" why="They go to the owner's own chat and are set from the LIVE view. Simulation alerts are marked SIMULATION." /> : configuration?.administrator ? <KiteTelegramPanel /> : <DelegatedTelegramPanel capabilities={configuration!} />}
+                {sim ? <SimDeniedNote what="Telegram alerts" why="They go to the owner's own chat and are set from the LIVE view. Simulation alerts are marked SIMULATION." />
+                  : configuration?.administrator ? <KiteTelegramPanel />
+                  : <><MyTelegramCard />{telegramSettings && <DelegatedTelegramPanel capabilities={configuration!} />}</>}
               </>
             )}
 

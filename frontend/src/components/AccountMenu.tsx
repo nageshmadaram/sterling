@@ -20,10 +20,10 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" onClick={()=>{
       dialog.current?.showModal();
       if (mediaKind) window.dispatchEvent(new Event('sterling-media-menu-open'));
-    }}>{profile.data?.photo?<img alt="" src={profile.data.photo}/>:<span aria-hidden="true">{(profile.data?.display_name||profile.data?.username||'S').slice(0,1).toUpperCase()}</span>}</button>
+    }}>{profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span aria-hidden="true">{(profile.data?.display_name||profile.data?.username||'S').slice(0,1).toUpperCase()}</span>}</button>
     <dialog ref={dialog} className="account-menu" aria-label="Account and navigation" onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <div className="account-menu-content"><header><button className="account-identity" onClick={()=>action('sterling-open-profile')}>
-        {profile.data?.photo?<img alt="" src={profile.data.photo}/>:<span className="account-avatar">{(profile.data?.display_name||profile.data?.username||'S').slice(0,2).toUpperCase()}</span>}
+        {profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span className="account-avatar">{(profile.data?.display_name||profile.data?.username||'S').slice(0,2).toUpperCase()}</span>}
         <strong>{profile.data?.display_name||profile.data?.username||'Account'}</strong></button><button aria-label="Close menu" onClick={close}>×</button></header>
       {mediaKind && <section className="account-media-settings" aria-label={mediaKind==='tv'?'Space player settings':'Echo player settings'}
         onClick={event=>{if((event.target as HTMLElement).closest('button'))close();}}>
@@ -33,6 +33,8 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       <button onClick={()=>action('sterling-select-workspace')}>Switch workspace</button>
       <div className="account-theme" role="group" aria-label="Appearance">
         {(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&!appearance.settings.preset} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}
+        {/* Magic is app-wide, so it is offered in every workspace's menu. */}
+        {([['magic','light','Magic'],['magic-dark','dark','Magic Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&appearance.settings.preset===preset} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> {label}</button>)}
         {showEurope && <button type="button" aria-pressed={theme==='light'&&appearance.settings.preset==='europe'} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>◈ Europe</button>}
       </div>
       <HallmarkThemeMenu selectedId={appearance.settings.preset} onChoose={p=>{

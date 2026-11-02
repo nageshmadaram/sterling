@@ -198,3 +198,28 @@ assertions measure only visible disclosure branches; retained open descendants o
 closed branches are not rendered menu panels. Explicit CSS hiding also prevents
 closed branches from retaining fixed-position flyouts. The final desktop journey
 includes all 50 materials, viewport bounds, reload and classic reset.
+
+## Release integration with current main
+
+Integrated `a615a79da9da1b1ab326132b116f376dbdc83da6` (main at preparation time).
+Resolved theme-selector conflicts by retaining Magic, Magic Dark and Hallmark;
+preserved main's IP-status test fixture. Regenerated the TV mobile adapter and
+standalone exports from the combined canonical sources.
+
+- Production frontend build/type check passed.
+- Frontend suite: 2,832 passed and one Radio Delist failure. The same case fails
+  on unchanged main (`tests/mediaRuntime.test.ts`, Radio placement control).
+- Browser matrix: all ten workspace/viewport journeys passed, 500 selections.
+- Required backend failure-set comparison used isolated candidate and main runs:
+  each completed 13,096 cases, with 13,064 passed, 30 skipped, two failed and zero
+  setup errors. Failure IDs match exactly; there are no new failures. Both are
+  the existing Chromium redirect-chain assisted-login cases (`routing`, `cdp`).
+
+The operator supplied the Cloudflare target
+`https://technician-typical-orchestra-ruby.trycloudflare.com`, reporting release
+`29a4d44cf355` at that time. A fresh release-health request was denied by this
+cloud instance's egress policy. GitHub API and this exact gateway hostname were
+added to the environment draft's custom network requirements. Saving those
+requirements neither activates them nor publishes a snapshot. Actual production
+publication must be verified by comparing the gateway's served release SHA with
+the eventual main merge commit; this record does not claim it has happened.

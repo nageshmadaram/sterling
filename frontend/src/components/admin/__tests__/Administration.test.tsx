@@ -34,7 +34,11 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
   return base(url);
  });
  show();await screen.findByRole('heading',{name:'admin'});
- fireEvent.click(screen.getByRole('button',{name:/^Telegram/}));
+ fireEvent.click(screen.getByRole('button',{name:/^Telegram ·/}));
  expect(await screen.findByRole('heading',{name:'System bot'})).toBeVisible();
  expect(screen.getByRole('button',{name:'Test and save'})).toBeVisible();
+ // The Telegram section lists who receives alerts, with the system bot underneath.
+ fireEvent.click(screen.getByRole('button',{name:'Telegram'}));
+ expect(await screen.findByRole('heading',{name:'Telegram recipients'})).toBeVisible();
+ expect(screen.getByRole('row',{name:/admin — Not linked/})).toBeVisible();
 });

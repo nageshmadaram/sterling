@@ -6,7 +6,24 @@ Open Live → Settings → Notifications. The page separates the server's intera
 
 The control bot reads `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from server configuration, with encrypted legacy database values as fallback. It accepts controls only when both the Telegram chat ID and sender ID match the configured operator's private chat. Groups can receive notifications but cannot control trading. The historical control bot belongs to the `default` operator; other users manage their own notification destinations.
 
-Send `/menu` to get current controls. The worker installs `/start`, `/menu`, `/help`, `/status`, `/signals`, `/positions`, `/pnl`, `/scan`, `/alerts` and `/algo`. `/kite` remains an alias. Old unsupported commands show help; unsupported old buttons show the current menu. Buy and Square-off buttons require a fresh confirmation, expire, and use random handles that cannot be reused across restarts. Orders still go through the canonical execution service. SuperTrend supplies the interactive signal and scan views; other strategies retain their own entry authorities.
+### Alerts for other Sterling users (administrator-managed)
+
+Users do not need a bot. The administrator links each user's Telegram chat ID to
+the Sterling (system) bot in `/administration` → **Telegram**; only linked,
+unpaused chats receive alerts, each with that user's own trade lifecycle, signal
+cards (per their preference), router notifications and Snapback alerts. The user
+must have opened the bot and tapped Start once; the bot answers anyone who is not
+the operator with their own chat ID and never reveals the operator's. Users see a
+read-only card in Settings → Notifications (masked chat, paused or not). Control
+buttons are not sent to linked users and `/menu` stays operator-only. These
+destinations store only the chat ID (`system_bot: true`) and always use the
+current system token. Spec: [implementation/2026-11-02-telegram-user-alerts.md](implementation/2026-11-02-telegram-user-alerts.md).
+
+Send `/menu` to open the **desk**: one message that navigation edits in place, so the chat never fills with menus. Trade, protection and signal alerts still arrive as their own messages, and buttons under an alert open a fresh desk instead of overwriting the alert.
+
+- **Home** shows Kite connection, ALGO and alert state, active SuperTrend signals and the enabled strategies, then six doors: Signals, Positions, P&L, Orders, **Markets** (PCR, flow tapes, market pulse, funds, live feed, scan) and **Controls** (ALGO, signal-alert mute, strategies, quick order, broker and Sterling login, health, help, emergency halt), plus ↻ Refresh, ↗ Open Sterling and the Mini App when configured.
+- Every screen ends with ← Home, the drawer it came from and ↻ Refresh. Toggles redraw the same screen and say what changed.
+- Advertised commands: `/menu /signals /positions /pnl /orders /markets /controls /scan /algo /alerts /login /health /panic /app /help`. Older commands (`/pcr`, `/pcr_nifty`, `/funds`, `/ticker`, `/search`, `/order`, `/strategies`, `/url`, `/clear`…) and buttons on old messages keep working.
 
 Scans run as one background task per control chat, leaving the menu responsive. A repeated scan request reports that the existing scan is running. Shutdown cancels and awaits scan tasks. ALGO requires confirmation and the same admission preflight as the app. The Alerts toggle affects signal cards only; trade lifecycle and protection alerts continue.
 
@@ -29,6 +46,9 @@ Credential setup inspects Telegram tokens nested in per-user JSON as well as ded
 | `PUT /api/v1/kite/telegram/{id}` | Edit or enable/disable a caller-owned destination |
 | `DELETE /api/v1/kite/telegram/{id}` | Remove a caller-owned destination |
 | `POST /api/v1/kite/telegram/{id}/test` | Send an explicitly requested test message |
+| `GET /api/v1/kite/telegram/me` | Read-only: whether the administrator linked the caller's chat (masked), paused, bot link |
+| `POST /api/v1/admin/users/{id}/telegram` | Admin: blank `bot_token` links `chat_id` on the Sterling bot (one per user; re-link re-points) |
+| `PATCH /api/v1/admin/users/{id}/telegram/{tid}` | Admin: `enabled` pauses/resumes, `chat_id` re-points |
 | `GET /api/v1/kite/telegram/status` | Worker status for its operator; caller-owned destination/queue/preference summary |
 | `POST /api/v1/kite/telegram/control/check` | Read-only remote checks, restricted to the control operator |
 | `PUT /api/v1/kite/telegram/preferences` | Persist the caller's signal-alert preference as a strict boolean |

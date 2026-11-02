@@ -1176,3 +1176,29 @@ html[data-color-scheme=light] body:is(.theme-spotify,.theme-youtube,.theme-netfl
     max-width: calc(100vw - 16px);
   }
 }
+
+/* One location preference for both media players, after the last settings item.
+   Native SELECT provides a compact, keyboard-friendly four-way choice. */
+.media-delist-setting{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,190px);
+  align-items:center;gap:12px;margin:16px 0 6px;padding:14px;
+  border:1px solid var(--k-border,#ffffff28);border-radius:14px;
+  background:var(--k-surface-2,#ffffff0c);color:inherit;
+}
+.media-delist-setting label{display:flex;flex-direction:column;gap:5px;min-width:0;}
+.media-delist-setting strong{font-size:13px;line-height:1.4;font-weight:700;color:inherit;}
+.media-delist-setting small{font-size:11px;line-height:1.5;opacity:.75;color:inherit;}
+.media-delist-setting select{
+  box-sizing:border-box;min-width:0;width:100%;min-height:42px;
+  padding:8px 30px 8px 11px;border-radius:10px;
+  border:1px solid var(--k-border,#ffffff3d);background:var(--k-bg,#24282a);
+  color:var(--k-text,inherit);font:inherit;font-size:12px;font-weight:650;
+  cursor:pointer;touch-action:manipulation;
+}
+.media-delist-setting select:focus-visible{
+  outline:2px solid var(--k-brand,#1ed760);outline-offset:3px;
+}
+.mx-dialog .media-delist-setting{margin-top:18px;}
+@media(max-width:450px){
+  .media-delist-setting{grid-template-columns:minmax(0,1fr);gap:10px;padding:12px;}
+}

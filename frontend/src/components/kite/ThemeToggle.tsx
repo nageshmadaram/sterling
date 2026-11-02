@@ -1,7 +1,7 @@
 /**
- * One KITE appearance selector with Light, Dark and Europe choices.
- * Selected state is explicitly marked in the same popover for all three,
- * without a redundant standalone Europe control or a second theme menu.
+ * One KITE appearance selector with Light, Dark, Europe, Magic and Magic Dark
+ * choices. Selected state is explicitly marked in the same popover for all of
+ * them, without a redundant standalone control or a second theme menu.
  * The icon stays compact to preserve the existing terminal header layout.
  */
 import React from 'react';
@@ -69,6 +69,8 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
       <button type="button" role="menuitemradio" aria-checked={!settings.preset&&theme==='light'} onClick={()=>choose('','light')}>☀ Light <span className="sterling-theme-selected-mark" aria-hidden="true">{!settings.preset&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={!settings.preset&&theme==='dark'} onClick={()=>choose('','dark')}>☾ Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{!settings.preset&&theme==='dark'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='europe'&&theme==='light'} onClick={()=>choose('europe','light')}>◈ Europe <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='europe'&&theme==='light'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic'&&theme==='light'} onClick={()=>choose('magic','light')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic'&&theme==='light'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic-dark'&&theme!=='light'} onClick={()=>choose('magic-dark','dark')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic-dark'&&theme!=='light'?'✓':''}</span></button>
       <HallmarkThemeMenu selectedId={settings.preset} onChoose={p=>choose(p.id,p.dark?'dark':'light')} />
       <small>Favourites</small>
       {THEME_PRESETS.filter(p=>settings.favorites.includes(p.id)).map(p=><button key={p.id} role="menuitemradio" aria-checked={settings.preset===p.id} onClick={()=>choose(p.id,p.dark?'dark':'light')}><span style={{color:p.accent}}>●</span> {p.name}</button>)}

@@ -24,6 +24,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic as _rate_monotonic, time as _rate_wall_time
+from collections import deque
 from typing import Dict, List, Optional
 from zoneinfo import ZoneInfo
 
@@ -37,7 +38,36 @@ from app.services.notifications.telegram_bot import _answer_cb, _btn, _delete, _
 
 log = get_logger(__name__)
 
+#: The operator: owns the system bot and the control chat (the admin user).
 UID = DEFAULT_USER_ID
+
+
+def desk_uid() -> str:
+    """The Sterling user whose live Kite account the Telegram desk shows and controls.
+
+    The operator when they have a live Kite account. Otherwise the one user who
+    does (the operator trades through another Sterling login), so Positions, P&L,
+    ALGO and the home card are not stuck on "no account". ``telegram_desk_uid``
+    in system_config pins it when several users have live accounts.
+    """
+    from app.services import db
+    from app.services.exchanges.kite import accounts
+
+    try:
+        owners = {a.user_id for a in accounts.live_accounts() if not a.is_paper}
+    except Exception:  # noqa: BLE001 — never break the desk over account discovery
+        owners = set()
+    pinned = str(db.get_config("telegram_desk_uid", "") or "").strip()
+    if pinned and pinned in owners | {UID}:
+        return pinned
+    if UID in owners or len(owners) != 1:
+        return UID
+    return next(iter(owners))
+
+
+def _control_chat_uids() -> set[str]:
+    """Users whose alerts may use the control chat when they have no chat of their own."""
+    return {UID, desk_uid()}
 IST = ZoneInfo("Asia/Kolkata")
 
 # Successful per-endpoint deliveries.
@@ -189,8 +219,9 @@ def _prune_alerted(uid: str, *, now_ms: int | None = None) -> bool:
     return True
 
 
-def alerts_enabled(uid: str = UID) -> bool:
+def alerts_enabled(uid: Optional[str] = None) -> bool:
     """Persisted per-user signal-alert preference; unset defaults to enabled."""
+    uid = uid or desk_uid()
     try:
         from app.services import db
         return db.get_config(f"kite_tg_alerts_enabled:{uid}", "1") != "0"
@@ -761,12 +792,14 @@ def _strategy_alerts(uid: str) -> list[StrategyAlert]:
 
 
 # ── account / context ─────────────────────────────────────────────────────────
-def _active_account(uid: str = UID):
+def _active_account(uid: Optional[str] = None):
+    uid = uid or desk_uid()
     from app.services.exchanges.kite import accounts as kite_accounts
     return kite_accounts.get_active(uid)
 
 
-def _mode_label(uid: str = UID) -> str:
+def _mode_label(uid: Optional[str] = None) -> str:
+    uid = uid or desk_uid()
     acct = _active_account(uid)
     if acct is None:
         return "no account"
@@ -802,26 +835,139 @@ def set_tma_url(url: str) -> str:
 
 
 def kite_menu_kb() -> dict:
-    """Primary navigation keyboard — institutional layout with Telegram Mini App & Quick Trade."""
+    """Home: four everyday views, two drawers (Markets, Controls), refresh and the app."""
     tma_url = _get_tma_url()
     from app.services import public_access
     access = public_access.status()
-    urls = access.get("urls") or {}
-    app_url = access.get("app_url", "")
-    return {"inline_keyboard": [
-        *([[{"text":"☁️ Sterling · Cloudflare", "url":urls["cloudflare"]}]] if urls.get("cloudflare") else []),
-        *([[{"text":"Open full app", "url":app_url}]] if app_url and not urls else []),
-        *([[{"text": "📱 Open primary Sterling Mini App", "web_app": {"url": tma_url}}]] if tma_url else []),
-        [_btn("📡 Signals",    "ksig"),     _btn("📈 PCR",       "kpcr")],
-        [_btn("📊 Positions",  "kpos"),     _btn("📜 Orders",    "korders")],
-        [_btn("💰 P&L",        "kpnl"),     _btn("💵 Funds",     "kfunds")],
-        [_btn("⚡ Quick Order","kquick_order"), _btn("📡 Ticker", "kticker")],
-        [_btn("🔍 Search",     "ksearch"),  _btn("🔄 Scan",      "kscan")],
-        [_btn("⚙️ Strategies","kstrat"),   _btn("SuperTrend ALGO", "kauto")],
-        [_btn("🔔 Alerts",     "kalert"),   _btn("🩺 Health",    "khealth")],
-        [_btn("👤 Sterling Login", "koperator")],
-        [_btn("🔑 Broker Login", "klogin"),   _btn("Reset desk","kclear_chat")],
-    ]}
+    app_url = (access.get("urls") or {}).get("cloudflare") or access.get("app_url", "")
+    rows = []
+    try:   # Kite offline: logging in is the first thing to do, so it leads the desk
+        offline = connection_state() == "OFFLINE"
+    except Exception:  # noqa: BLE001 — the keyboard must render without a broker
+        offline = False
+    if offline:
+        rows.append([_btn("🔑 Log in to Kite", "kal")])
+    rows += [
+        [_btn("📡 Signals", "ksig"),  _btn("📊 Positions", "kpos")],
+        [_btn("💰 P&L", "kpnl"),      _btn("📜 Orders", "korders")],
+        [_btn("📈 Markets", "kmk"),   _btn("⚙️ Controls", "kctl")],
+        [_btn("↻ Refresh", "kmenu"), *([{"text": "↗ Open Sterling", "url": app_url}] if app_url else [])],
+    ]
+    if tma_url:
+        rows.append([{"text": "📱 Open Mini App", "web_app": {"url": tma_url}}])
+    return {"inline_keyboard": rows}
+
+
+_UP_MARKETS = ("📈 Markets", "kmk")
+_UP_CONTROLS = ("⚙️ Controls", "kctl")
+
+
+def _nav_kb(refresh: str = "", *extra_rows: list, up: Optional[tuple] = None) -> dict:
+    """Every screen ends the same way: ← Home, the drawer it came from, ↻ Refresh."""
+    last = [_btn("← Home", "kmenu")]
+    if up:
+        last.append(_btn(*up))
+    if refresh:
+        last.append(_btn("↻ Refresh", refresh))
+    return {"inline_keyboard": [*extra_rows, last]}
+
+
+def markets_text() -> str:
+    return (
+        f"📈 <b>MARKETS</b>  ·  <code>{_mode_label()}</code>\n"
+        "\n"
+        "PCR and 15-minute flow tapes, the fresh-signal pulse, your funds and the live feed."
+    )
+
+
+def markets_kb() -> dict:
+    return _nav_kb(
+        "",
+        [_btn("PCR · Sensex", "kpcr_sym|SENSEX"), _btn("PCR · Nifty", "kpcr_sym|NIFTY")],
+        [_btn("Flow · Nifty", "kpcr_flow|NIFTY"), _btn("Flow · Sensex", "kpcr_flow|SENSEX")],
+        [_btn("Market pulse", "kmarket"),         _btn("Funds", "kfunds")],
+        [_btn("Live feed", "kticker"),            _btn("🔄 Scan now", "kscan")],
+    )
+
+
+def controls_text(note: str = "") -> str:
+    from app.services.kite_engine import state
+
+    auto = bool(getattr(state.get_config(desk_uid()), "auto_execute", False))
+    alerted = alerts_enabled(desk_uid())
+    conn = connection_state(desk_uid())
+    kite = "🟢 Connected" if conn == "CONNECTED" else ("🔴 Offline" if conn == "OFFLINE" else f"🟡 {_html.escape(conn.title())}")
+    lines = [
+        f"⚙️ <b>CONTROLS</b>  ·  <code>{_mode_label()}</code>",
+        "",
+        f"ALGO     {'🟢 <b>On</b>' if auto else '⚪ <b>Off</b>'}  <i>SuperTrend places orders unattended</i>",
+        f"Alerts   {'🔔 <b>On</b>' if alerted else '🔕 <b>Muted</b>'}  <i>signal cards; trade alerts always arrive</i>",
+        f"Kite     <b>{kite}</b>",
+    ]
+    if note:
+        lines += ["", note]
+    return "\n".join(lines)
+
+
+def controls_kb() -> dict:
+    from app.services.kite_engine import state
+
+    auto = bool(getattr(state.get_config(desk_uid()), "auto_execute", False))
+    alerted = alerts_enabled(desk_uid())
+    return _nav_kb(
+        "kctl",
+        [_btn("🟢 Turn ALGO off" if auto else "⚪ Turn ALGO on", "kauto")],
+        [_btn("🔕 Mute signal alerts" if alerted else "🔔 Unmute signal alerts", "kalert")],
+        [_btn("🎯 Strategies", "kstrat"),     _btn("⚡ Quick order", "kquick_order")],
+        [_btn("🔑 Log in to Kite", "kal"),    _btn("🌐 Browser login", "klogin")],
+        [_btn("👤 Sterling login", "koperator")],
+        [_btn("🩺 Health", "khealth"),        _btn("❓ Help", "khelp")],
+        [_btn("🚨 Emergency halt", "kpanic")],
+    )
+
+
+HELP_TEXT = (
+    "❓ <b>STERLING ON TELEGRAM</b>\n"
+    "\n"
+    "/menu opens the desk. Every screen updates in place: tap ← Home to go back.\n"
+    "\n"
+    "<b>Shortcuts</b>\n"
+    "/signals  /positions  /pnl  /orders\n"
+    "/markets  /controls  /scan\n"
+    "/algo  /alerts  /login  /health\n"
+    "/panic  emergency halt\n"
+    "\n"
+    "<i>Orders, ALGO and the emergency halt always ask you to confirm.\n"
+    "Trade and protection alerts arrive as their own messages.</i>"
+)
+
+
+# ── the desk: one message per chat that navigation edits in place ─────────────
+_DESK_KEEP = 20
+_desk_messages: Dict[str, "deque[int]"] = {}
+
+
+def _remember_desk(chat_id: str, response: dict) -> None:
+    result = response.get("result") if isinstance(response, dict) else None
+    mid = result.get("message_id") if isinstance(result, dict) else None
+    if isinstance(mid, int):
+        _desk_messages.setdefault(str(chat_id), deque(maxlen=_DESK_KEEP)).append(mid)
+
+
+async def _show(text: str, chat_id: str, kb: Optional[dict] = None, *, message_id: Optional[int] = None) -> dict:
+    """Render a desk screen: edit the tapped desk message, else post a new one.
+
+    Only messages the desk itself posted are edited, so tapping a button under a
+    trade alert never overwrites the alert.
+    """
+    if message_id is not None and message_id in _desk_messages.get(str(chat_id), ()):
+        response = await _edit(chat_id, message_id, text, kb)
+        response = response if isinstance(response, dict) else {}
+        if response.get("ok") or "not modified" in str(response.get("description") or "").lower():
+            return response
+    response = await _send(text, chat_id, kb)
+    _remember_desk(chat_id, response)
+    return response
 
 
 async def operator_login_card(chat_id: str) -> None:
@@ -838,13 +984,13 @@ async def operator_login_card(chat_id: str) -> None:
         chat_id, {'inline_keyboard': [
             [{'text': 'Sign in to Sterling', 'url': origin + '/?sterling_login=1&broker_login=1'}],
             [{'text': 'Manage Sterling users', 'web_app': {'url': origin + '/tma/operator'}}],
-            [_btn('← Menu', 'kmenu')],
+            [_btn('← Home', 'kmenu')],
         ]},
     )
 
 
 def _back_kb() -> dict:
-    return {"inline_keyboard": [[_btn("← Menu", "kmenu")]]}
+    return _nav_kb()
 
 
 def _confirm_kb(ptok: str) -> dict:
@@ -882,8 +1028,9 @@ _ST_SUBLABEL = {
 }
 
 
-def _navigator_on(uid: str = UID) -> bool:
+def _navigator_on(uid: Optional[str] = None) -> bool:
     """True when the user has explicitly enabled the Value-Flow Navigator."""
+    uid = uid or desk_uid()
     try:
         from app.services import archived_strategies
         return archived_strategies.enabled(uid, "navigator")
@@ -892,13 +1039,15 @@ def _navigator_on(uid: str = UID) -> bool:
 
 
 # ── data access ───────────────────────────────────────────────────────────────
-def _snapshot(uid: str = UID):
+def _snapshot(uid: Optional[str] = None):
+    uid = uid or desk_uid()
     from app.services.kite_engine.scanner import scanner
     return scanner.snapshot(uid)
 
 
-def _ready_rows(uid: str = UID) -> list:
+def _ready_rows(uid: Optional[str] = None) -> list:
     """Fresh-today rows: `is_active AND is_fresh AND today`. Used for BUY order buttons only."""
+    uid = uid or desk_uid()
     rows = getattr(_snapshot(uid), "rows", []) or []
     today = datetime.now(IST).date()
     ready = []
@@ -920,8 +1069,9 @@ def _ready_rows(uid: str = UID) -> list:
     return ready
 
 
-def _active_rows(uid: str = UID) -> list:
+def _active_rows(uid: Optional[str] = None) -> list:
     """ALL currently-active SuperTrend & Navigator rows."""
+    uid = uid or desk_uid()
     nav_on = _navigator_on(uid)
     rows   = getattr(_snapshot(uid), "rows", []) or []
     result = []
@@ -952,8 +1102,9 @@ class BoardSignal:
     row_ref: object = None
 
 
-async def _all_strategy_signals(uid: str = UID) -> list[BoardSignal]:
+async def _all_strategy_signals(uid: Optional[str] = None) -> list[BoardSignal]:
     """Gather all active signals across ALL strategies for the Telegram signal board."""
+    uid = uid or desk_uid()
     signals: list[BoardSignal] = []
 
     # 1. SuperTrend & Navigator rows
@@ -1361,7 +1512,7 @@ async def signals_kb(strategy_filter: str = "all") -> dict:
             label   = f"{color} Buy {r.underlying} {arrow} {sym_short}"
             kb.append([_btn(label, f"kbuy|{sid}")])
 
-    kb.append([_btn("🔄 Refresh", f"ksig_src|{strategy_filter}"), _btn("← Menu", "kmenu")])
+    kb.append([_btn("← Home", "kmenu"), _btn("↻ Refresh", f"ksig_src|{strategy_filter}")])
     return {"inline_keyboard": kb}
 
 
@@ -1425,7 +1576,7 @@ async def positions_kb() -> dict:
             pnl = getattr(p, "unrealized_pnl", 0.0) or 0.0
             pnl_icon = "🟢" if pnl >= 0 else "🔴"
             kb.append([_btn(f"✕ Close  {pnl_icon}  {sym_short}", f"ksq|{pid}")])
-    kb.append([_btn("🔄 Refresh", "kpos"), _btn("← Menu", "kmenu")])
+    kb.append([_btn("← Home", "kmenu"), _btn("↻ Refresh", "kpos")])
     return {"inline_keyboard": kb}
 
 
@@ -1499,7 +1650,7 @@ async def build_kite_orders_text() -> str:
 
 
 def orders_kb() -> dict:
-    return {"inline_keyboard": [[_btn("🔄 Refresh", "korders"), _btn("← Menu", "kmenu")]]}
+    return {"inline_keyboard": [[_btn("← Home", "kmenu"), _btn("↻ Refresh", "korders")]]}
 
 
 def build_kite_market_text() -> str:
@@ -1701,7 +1852,7 @@ async def pcr_kb(active_sym: str = "SENSEX") -> dict:
         _btn(f"{nifty_flow_marker}🌊 Nifty Flow", "kpcr_flow|NIFTY"),
         _btn(f"{sensex_flow_marker}🌊 Sensex Flow", "kpcr_flow|SENSEX"),
     ]
-    row5 = [_btn("🔄 Refresh", f"kpcr_sym|{active_sym}"), _btn("← Menu", "kmenu")]
+    row5 = [_btn("← Home", "kmenu"), _btn(*_UP_MARKETS), _btn("↻ Refresh", f"kpcr_sym|{active_sym}")]
 
     return {"inline_keyboard": [row1, row2, row3, row4, row5]}
 
@@ -1887,8 +2038,9 @@ async def build_kite_pcr_flow_tape_text(symbol: str = "NIFTY") -> str:
     return "\n".join(lines)
 
 
-async def build_kite_funds_text(uid: str = UID) -> str:
+async def build_kite_funds_text(uid: Optional[str] = None) -> str:
     """Live broker margins & available funds card."""
+    uid = uid or desk_uid()
     acct = _active_account(uid)
     if acct is None:
         return "💵 <b>BROKER FUNDS</b>\n\n⚠️ No active Kite account connected."
@@ -1970,8 +2122,9 @@ def build_kite_ticker_text() -> str:
     return "\n".join(lines)
 
 
-async def build_kite_search_text(query: str, uid: str = UID) -> str:
+async def build_kite_search_text(query: str, uid: Optional[str] = None) -> str:
     """Search live market quote for a stock or option symbol."""
+    uid = uid or desk_uid()
     raw = (query or "").strip()
     if not raw:
         return (
@@ -2216,23 +2369,22 @@ def panic_confirm_card() -> tuple[str, dict]:
     action = {"kind": "panic"}
     ptok = _stage(action)
     text = (
-        f"🚨 <b>EMERGENCY PANIC EXIT</b>  ·  <code>{mode}</code>\n"
-        f"\n"
-        f"⚠️  <b>CRITICAL ACTION REQUIRED</b>\n"
-        f"This action will:\n"
-        f"  1. Halt new entries through the execution controls.\n"
-        f"  2. Attempt reducing exits; report fills, pending orders and failures.\n"
-        f"\n"
-        f"<i>Are you sure you want to trigger emergency square-off?</i>"
+        f"🚨 <b>EMERGENCY HALT</b>  ·  <code>{mode}</code>\n"
+        "\n"
+        "Stops new entries, then tries to exit every open position. "
+        "You will see confirmed exits, orders awaiting fills and any failures.\n"
+        "\n"
+        "<i>This cannot be undone from here.</i>"
     )
     kb = {"inline_keyboard": [
-        [_btn("🚨 YES — SQUARE OFF ALL", f"kok|{ptok}")],
-        [_btn("✕ CANCEL", f"kno|{ptok}")]
+        [_btn("🚨 Halt and exit all", f"kok|{ptok}")],
+        [_btn("✕ Cancel", f"kno|{ptok}")],
     ]}
     return text, kb
 
 
-def connection_state(uid: str = UID) -> str:
+def connection_state(uid: Optional[str] = None) -> str:
+    uid = uid or desk_uid()
     from app.services.exchanges.kite import session
     acct = _active_account(uid)
     if acct is None:
@@ -2248,85 +2400,40 @@ def connection_state(uid: str = UID) -> str:
     return "SESSION STORED · broker validation in app"
 
 
-def build_welcome_text(uid: str = UID) -> str:
-    """Canonical single welcome/health card: clean, informative, with login info and enabled strategies only."""
-    from app.services import live_runtime, public_access
+def build_welcome_text(uid: Optional[str] = None) -> str:
+    """The desk's home card: what is connected, what is armed, what is happening."""
+    uid = uid or desk_uid()
+    from app.services import live_runtime
     from app.services.kite_engine import state
 
-    cfg = state.get_config(uid)
-    auto = bool(getattr(cfg, "auto_execute", False))
+    auto = bool(getattr(state.get_config(uid), "auto_execute", False))
     alerted = alerts_enabled(uid)
-    mode = _mode_label(uid)
     conn = connection_state(uid)
+    safe = (live_runtime.live_status().get("safe_mode") or {})
 
-    status = live_runtime.live_status()
-    safe = status.get("safe_mode") or {}
-    is_safe = bool(safe.get("active"))
-    health_icon = "⚠️" if is_safe else "🟢"
-    health_label = "Safe Mode" if is_safe else "Normal (Execution Active)"
-
-    # Broker connection formatting with exact fix for "CONNECTED"
     if conn == "CONNECTED":
-        kite_icon, kite_label = "🟢", "Connected · Active"
-    elif "SESSION" in conn or "STORED" in conn:
-        kite_icon, kite_label = "🟡", "Session Stored (Validation in App)"
+        kite = "🟢 Kite connected"
     elif conn == "OFFLINE":
-        kite_icon, kite_label = "🔴", "Offline (Use /login)"
+        kite = "🔴 Kite offline  ·  <i>/login, or Controls → Log in to Kite</i>"
     elif conn == "NO ACCOUNT":
-        kite_icon, kite_label = "⚪", "Not Configured"
+        kite = "⚪ Kite not set up  ·  <i>add it in Sterling → Connect</i>"
+    elif "SESSION" in conn:
+        kite = "🟡 Kite session stored  ·  <i>validated in the app</i>"
     else:
-        kite_icon, kite_label = "🟡", conn.title()
-
-    # Active broker account details
+        kite = f"🟡 Kite {_html.escape(conn.lower())}"
     acct = _active_account(uid)
-    acct_details = ""
-    if acct and (acct.user_name or acct.kite_user_id):
-        user_display = _html.escape(acct.user_name or "")
-        id_display = f"<code>({acct.kite_user_id})</code>" if acct.kite_user_id else ""
-        acct_details = f"👤  <b>Broker Account</b>: <b>{user_display}</b> {id_display}".strip()
+    if acct and conn != "NO ACCOUNT" and (acct.user_name or acct.kite_user_id):
+        who = _html.escape(acct.user_name or "")
+        kite += f"\n      {who} <code>{_html.escape(acct.kite_user_id or '')}</code>".rstrip()
 
-    # Web & Mini App URL
-    tma_url = _get_tma_url()
-    pub_url = public_access.status().get("app_url", "")
-    access_url = tma_url or pub_url
+    try:
+        active, fresh = len(_active_rows(uid)), len(_ready_rows(uid))
+    except Exception:  # noqa: BLE001 — the home card must render without a scanner
+        active = fresh = 0
+    signals = (f"📡 {active} SuperTrend signal{'s' if active != 1 else ''}" + (f"  ·  {fresh} fresh" if fresh else "")
+               if active else "📡 No active SuperTrend signals")
 
-    algo_icon = "🟢" if auto else "⚪"
-    alert_icon = "🟢" if alerted else "⚪"
-    now = datetime.now(IST).strftime("%d %b %I:%M %p IST")
-
-    lines = [
-        f"🏠 <b>STERLING DESK</b>  ·  <code>{mode}</code>",
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-    ]
-
-    # Sterling Login & Access
-    if access_url:
-        lines.append(f"🌐  <b>Sterling Access</b>: <a href=\"{access_url}\">Open Terminal / Mini App</a>")
-    else:
-        lines.append("🌐  <b>Sterling Access</b>: <code>Active</code>")
-    lines.append(f"👤  <b>Sterling User</b>: <code>{_html.escape(uid)} (admin)</code>")
-    lines.append("")
-
-    # Broker (Kite) Info
-    lines.append(f"{kite_icon}  <b>Broker (Kite)</b>: <b>{kite_label}</b>")
-    if acct_details:
-        lines.append(acct_details)
-    if conn == "OFFLINE":
-        lines.append("<i>ℹ️ Tap 🔑 Broker Login below or send /login to authenticate Kite.</i>")
-    lines.append("")
-
-    # System Status & Controls
-    lines.extend([
-        "⚡ <b>System Controls</b>",
-        f"• Status: {health_icon} <b>{health_label}</b>",
-        f"• ALGO Execution: {algo_icon} <b>{'Active' if auto else 'Off'}</b>",
-        f"• Telegram Alerts: {alert_icon} <b>{'Active' if alerted else 'Muted'}</b>",
-        "",
-        "🎯 <b>Active Strategies</b>",
-    ])
-
-    # Only ENABLED strategies!
-    strats = [
+    strategies = [name for name, on in (
         ("SuperTrend", True),
         ("Snapback", _strategy_enabled(uid, "snapback")),
         ("Gamma Unwind", _strategy_enabled(uid, "gamma_move")),
@@ -2334,28 +2441,24 @@ def build_welcome_text(uid: str = UID) -> str:
         ("Intraday Pack", _strategy_enabled(uid, "intraday")),
         ("Opening Vol Leaders", _strategy_enabled(uid, "opening_volume_leaders")),
         ("Value-Flow Navigator", _strategy_enabled(uid, "navigator")),
+    ) if on]
+
+    lines = [
+        f"<b>STERLING</b>  ·  <code>{_mode_label(uid)}</code>",
+        "",
+        kite,
+        f"{'🟢 ALGO on' if auto else '⚪ ALGO off'}     {'🔔 Alerts on' if alerted else '🔕 Alerts muted'}",
+        signals,
+        "🎯 " + "  ·  ".join(_html.escape(name) for name in strategies),
     ]
-    enabled_strats = [(name, on) for name, on in strats if on]
-    if enabled_strats:
-        for s_name, _ in enabled_strats:
-            lines.append(f"• 🟢 <b>{_html.escape(s_name)}</b> — Active")
-    else:
-        lines.append("• <i>None currently active</i>")
-
-    lines.extend([
-        "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
-        f"<i>Updated at {now}</i>"
-    ])
-
-    if is_safe:
-        reason = _html.escape(str(safe.get("reason") or "Unknown")[:200])
-        lines.append(f"\n⚠️ <b>Safe Mode Active</b>: {reason}")
-
+    if safe.get("active"):
+        lines += ["", f"⚠️ <b>Safe mode</b>  {_html.escape(str(safe.get('reason') or 'Unknown')[:200])}"]
+    lines += ["", f"<i>{datetime.now(IST).strftime('%d %b  %I:%M %p IST')}</i>"]
     return "\n".join(lines)
 
 
 def build_kite_status_text() -> str:
-    return build_welcome_text(UID)
+    return build_welcome_text(desk_uid())
 
 
 def broker_login_card() -> tuple[str, dict]:
@@ -2371,7 +2474,7 @@ def broker_login_card() -> tuple[str, dict]:
     rows = [[{'text': 'Broker Login / Re-login', 'url': url}]]
     if len(url) <= 256:
         rows.append([{'text': 'Copy login URL', 'copy_text': {'text': url}}])
-    rows.append([_btn('Check login status', 'kloginstatus'), _btn('← Menu', 'kmenu')])
+    rows.append([_btn('Check login status', 'kloginstatus'), _btn('← Home', 'kmenu')])
     text = '<b>Broker Login</b>\n\nSign in to Sterling first. Choose a saved broker account, then enter your Kite verification code.'
     if len(url) > 256:
         text += '\n\nCopy login URL:\n<code>' + _html.escape(url) + '</code>'
@@ -2380,8 +2483,8 @@ def broker_login_card() -> tuple[str, dict]:
 
 def _login_status_kb() -> dict:
     return {"inline_keyboard": [
-        [_btn("✅ Check login status", "kloginstatus")],
-        [_btn("🔑 Broker Login", "klogin"), _btn("← Menu", "kmenu")],
+        [_btn("🔑 Log in to Kite", "kal"), _btn("✅ Check login status", "kloginstatus")],
+        [_btn("🌐 Browser login", "klogin"), _btn("← Home", "kmenu")],
     ]}
 
 
@@ -2397,7 +2500,7 @@ async def broker_login_status_text() -> str:
         )
     was_expired = bool(acct.access_token) and session.is_expired(acct.token_expires_at)
     try:
-        health = await auth.ensure_session(UID, acct, force_validate=True)
+        health = await auth.ensure_session(desk_uid(), acct, force_validate=True)
     except Exception:  # noqa: BLE001 — exceptions may contain credentials
         log.warning("Telegram broker login check unavailable for account %s", acct.id)
         health = None
@@ -2452,7 +2555,7 @@ async def _recover_broker_login(chat_id: str, callback_url: str) -> None:
         return
     try:
         request_token, login_state = login_recovery.parse_callback_handoff(
-            callback_url, expected_user_id=UID, expected_account_id=acct.id,
+            callback_url, expected_user_id=desk_uid(), expected_account_id=acct.id,
         )
     except ValueError:
         await _send(
@@ -2463,7 +2566,7 @@ async def _recover_broker_login(chat_id: str, callback_url: str) -> None:
         )
         return
     try:
-        data = await login_recovery.complete_login(UID, acct, request_token, login_state=login_state)
+        data = await login_recovery.complete_login(desk_uid(), acct, request_token, login_state=login_state)
     except Exception:  # noqa: BLE001 — broker failures may contain credentials
         await _send(
             "⚠️ <b>Could not finish Kite login</b>\n\n"
@@ -2476,7 +2579,7 @@ async def _recover_broker_login(chat_id: str, callback_url: str) -> None:
         # Every successful delivery, including this chat, goes through the same
         # durable acknowledgement. The callback scheduler may already be sending.
         try:
-            await asyncio.wait_for(_deliver_broker_login_confirmation(UID, event_id), timeout=12.0)
+            await asyncio.wait_for(_deliver_broker_login_confirmation(desk_uid(), event_id), timeout=12.0)
         except Exception as exc:  # noqa: BLE001 — the saved login and queued retry remain valid
             log.warning("Telegram recovery confirmation queued for retry: %s", type(exc).__name__)
         return
@@ -2495,17 +2598,18 @@ async def checked_broker_login_card() -> tuple[str, dict]:
 
 
 def live_health_text() -> str:
-    return build_welcome_text(UID)
+    return build_welcome_text(desk_uid())
 
 
 _connection_seen: dict[str, str] = {}
 
 
-def check_connection_alert(uid: str = UID) -> None:
+def check_connection_alert(uid: Optional[str] = None) -> None:
     """Transition alerts run outside market hours and independently of signal preferences.
     Only enqueues notifications for warning/critical states (OFFLINE, EXPIRED, etc.).
     Normal healthy connection transitions are logged silently to avoid message spam.
     """
+    uid = uid or desk_uid()
     current = connection_state(uid)
     if _connection_seen.get(uid) == current:
         return
@@ -2520,8 +2624,9 @@ def check_connection_alert(uid: str = UID) -> None:
         )
 
 
-def _lifecycle_html(event, uid: str = UID) -> str:
+def _lifecycle_html(event, uid: Optional[str] = None) -> str:
     """Lifecycle card: canonical wording, IST time, HTML-safe, <= 4096 chars."""
+    uid = uid or desk_uid()
     evt_type = str(getattr(event, "event_type", "")).upper()
     sev = str(getattr(event, "severity", "INFO")).upper()
     if evt_type == "BROKER CONNECTED":
@@ -2531,7 +2636,7 @@ def _lifecycle_html(event, uid: str = UID) -> str:
             "You can close the browser and return to Telegram.",
             _lf.footer(_mode_label(uid), getattr(event, "created_at_ms", 0)),
         ])
-    if evt_type in {"LIVE STATUS", "TRADING READY", "LIVE READY", "LIVE BOOT", "BROKER CONNECTION"} and uid == UID and sev not in {"WARNING", "CRITICAL", "ERROR"}:
+    if evt_type in {"LIVE STATUS", "TRADING READY", "LIVE READY", "LIVE BOOT", "BROKER CONNECTION"} and uid in _control_chat_uids() and sev not in {"WARNING", "CRITICAL", "ERROR"}:
         return live_health_text()
     return _lf.render_lifecycle(
         strategy=getattr(event, "strategy", ""),
@@ -2553,8 +2658,8 @@ def strategies_text() -> str:
         "",
         "<b>Built-in Engines</b>",
         "<b>SuperTrend</b>  ·  Signals · Scan · ALGO execution",
-        f"<b>Gamma Unwind</b>  ·  {'Enabled' if _strategy_enabled(UID, 'gamma_move') else 'Disabled'}",
-        f"<b>Snapback</b>  ·  {'Enabled' if _strategy_enabled(UID, 'snapback') else 'Disabled'}",
+        f"<b>Gamma Unwind</b>  ·  {'Enabled' if _strategy_enabled(desk_uid(), 'gamma_move') else 'Disabled'}",
+        f"<b>Snapback</b>  ·  {'Enabled' if _strategy_enabled(desk_uid(), 'snapback') else 'Disabled'}",
         "<b>Price Rules</b>  ·  Configured in app settings",
     ]
     archived = list(archived_strategies.CATALOG.items())
@@ -2562,7 +2667,7 @@ def strategies_text() -> str:
         lines.append("")
         lines.append("<b>Archived Engines</b>  <i>(tap to toggle)</i>")
         for key, (name, desc) in archived:
-            on   = archived_strategies.enabled(UID, key)
+            on   = archived_strategies.enabled(desk_uid(), key)
             icon = "🟢" if on else "⚫"
             state_label = "On" if on else "Off"
             lines.append(f"{icon}  <b>{_html.escape(name)}</b>  ·  {state_label}")
@@ -2578,11 +2683,11 @@ def strategies_kb() -> dict:
     kb: list = []
     archived = list(archived_strategies.CATALOG.items())
     for key, (name, _) in archived:
-        on    = archived_strategies.enabled(UID, key)
+        on    = archived_strategies.enabled(desk_uid(), key)
         icon  = "🟢" if on else "⚫"
         label = f"{icon} {'Disable' if on else 'Enable'}  {name}"
         kb.append([_btn(label, f"kstrat_toggle|{key}")])
-    kb.append([_btn("🔄 Refresh", "kstrat"), _btn("← Menu", "kmenu")])
+    kb.append([_btn("← Home", "kmenu"), _btn(*_UP_CONTROLS), _btn("↻ Refresh", "kstrat")])
     return {"inline_keyboard": kb}
 
 
@@ -2671,8 +2776,9 @@ def _confirm_text(action: dict) -> str:
             f"\n"
             f"<i>Tap ✓ Confirm to proceed.</i>"
         )
-def _signal_action_current(action: dict, uid: str = UID) -> bool:
+def _signal_action_current(action: dict, uid: Optional[str] = None) -> bool:
     """Verify that a staged signal action matches a currently active signal."""
+    uid = uid or desk_uid()
     opt_sym = action.get("option_symbol")
     sig_ts  = action.get("signal_timestamp_ms")
     if not opt_sym:
@@ -2686,7 +2792,8 @@ def _signal_action_current(action: dict, uid: str = UID) -> bool:
     return False
 
 
-async def _run_action(action: dict, uid: str = UID) -> str:
+async def _run_action(action: dict, uid: Optional[str] = None) -> str:
+    uid = uid or desk_uid()
     from app.services.kite_engine import service, state
     kind = action["kind"]
     if kind == "order":
@@ -2729,6 +2836,21 @@ async def _run_action(action: dict, uid: str = UID) -> str:
     return "Done."
 
 
+def quick_order_card() -> tuple[str, dict]:
+    text = (
+        f"⚡ <b>QUICK ORDER</b>  ·  <code>{_mode_label()}</code>\n"
+        "\n"
+        "Buys the freshest broker-listed SuperTrend contract for the side you pick. "
+        "You confirm before anything is sent."
+    )
+    return text, _nav_kb(
+        "",
+        [_btn("🟢 NIFTY CE", "kqorder|NIFTY|CE"),   _btn("🔴 NIFTY PE", "kqorder|NIFTY|PE")],
+        [_btn("🟢 SENSEX CE", "kqorder|SENSEX|CE"), _btn("🔴 SENSEX PE", "kqorder|SENSEX|PE")],
+        up=_UP_CONTROLS,
+    )
+
+
 # ── command + callback handlers (called by telegram_bot dispatcher) ───────────
 _scan_tasks: dict[str, asyncio.Task] = {}
 
@@ -2751,17 +2873,14 @@ async def _request_scan(chat_id: str, message_id: int | None = None) -> None:
         if busy else
         "🔄 <b>Scanning…</b>\n\n<i>Menu stays active — results incoming.</i>"
     )
-    if message_id is None:
-        await _send(text, chat_id, kite_menu_kb())
-    else:
-        await _edit(chat_id, message_id, text, kite_menu_kb())
+    await _show(text, chat_id, _nav_kb(), message_id=message_id)
     if busy:
         return
 
     async def finish():
         try:
             result = await _run_scan()
-            await _send(result, chat_id, kite_menu_kb())
+            await _send(result, chat_id, _nav_kb("", [_btn("📡 Signals", "ksig"), _btn("🔄 Scan again", "kscan")]))
         except asyncio.CancelledError:
             raise
         except Exception as exc:
@@ -2779,14 +2898,18 @@ async def _request_scan(chat_id: str, message_id: int | None = None) -> None:
 async def handle_clear_chat(chat_id: str, message_id: int | None = None) -> None:
     """Reset navigation without deleting trade alerts or user history."""
     clean_text = "<b>Desk reset</b>\nCurrent navigation is below. Your chat history and trade alerts are preserved."
-    await _send(clean_text, chat_id, kite_menu_kb())
+    await _show(clean_text, chat_id, kite_menu_kb())
 
 
 async def handle_kite_command(chat_id: str) -> None:
-    await _send(build_kite_status_text(), chat_id, kite_menu_kb())
+    await _show(build_kite_status_text(), chat_id, kite_menu_kb())
 
 
 async def handle_text_command(chat_id: str, text: str, message_id: int | None = None) -> None:
+    from app.services.notifications import telegram_kite_login
+    # A 6-digit reply while a Kite login waits is the authenticator code.
+    if await telegram_kite_login.take_code(chat_id, text, message_id):
+        return
     # Phone browsers cannot reach a callback registered as localhost. The full
     # signed redirect can instead be handed to this already-authorized chat.
     if text.lower().startswith(("http://", "https://")) and (
@@ -2796,7 +2919,7 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
         return
     command = text.split()[0].split("@", 1)[0].lower()
     if command in {"/app", "/miniapp", "/tma", "/url", "/set_url", "/set_tma_url"} and len(text.split()) == 1 and not _get_tma_url():
-        await _send("<b>Mini App setup</b>\nConfigure your reachable HTTPS address with /url https://your-domain/tma. The chat desk below works without a Mini App URL.", chat_id, kite_menu_kb())
+        await _show("<b>Mini App setup</b>\nConfigure your reachable HTTPS address with /url https://your-domain/tma. The chat desk below works without a Mini App URL.", chat_id, kite_menu_kb())
         return
     if command in {"/start", "/menu", "/kite", "/status"}:
         await handle_kite_command(chat_id)
@@ -2820,9 +2943,9 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
                 log.warning("Failed to refresh setChatMenuButton: %s", _e)
             kb = {"inline_keyboard": [
                 [{"text": "📱 Open Sterling Mini App", "web_app": {"url": clean_url}}],
-                [_btn("← Menu", "kmenu")]
+                [_btn("← Home", "kmenu")]
             ]}
-            await _send(
+            await _show(
                 f"✅ <b>MINI APP URL UPDATED</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"Active WebApp URL:\n"
@@ -2848,14 +2971,14 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
                 lines.append("No verified HTTPS tunnel has been published yet.")
             lines.append("Use /menu for the Cloudflare launch button.")
             lines.append("Kite callback uses only the primary configured address.")
-            await _send("\n".join(lines), chat_id, kite_menu_kb())
+            await _show("\n".join(lines), chat_id, kite_menu_kb())
     elif command in {"/app", "/miniapp", "/tma"}:
         tma_url = _get_tma_url()
         kb = {"inline_keyboard": [
             [{"text": "📱 Open Sterling Mini App", "web_app": {"url": tma_url}}],
-            [_btn("← Menu", "kmenu")]
+            [_btn("← Home", "kmenu")]
         ]}
-        await _send(
+        await _show(
             f"<b>📱 STERLING TELEGRAM MINI APP</b>\n"
             f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
             f"Copyable WebApp URL:\n"
@@ -2870,124 +2993,71 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
             kb,
         )
     elif command in {"/order", "/quickorder", "/buy", "/sell"}:
-        await _send(
-            "⚡ <b>QUICK ORDER TERMINAL</b>\n"
-            "\n"
-            "Select contract side to prepare market order:\n"
-            "• <b>NIFTY CE</b>: Buy Nifty Call Option\n"
-            "• <b>NIFTY PE</b>: Buy Nifty Put Option\n"
-            "• <b>SENSEX CE</b>: Buy Sensex Call Option\n"
-            "• <b>SENSEX PE</b>: Buy Sensex Put Option",
-            chat_id,
-            {"inline_keyboard": [
-                [_btn("🟢 BUY NIFTY CE", "kqorder|NIFTY|CE"), _btn("🔴 BUY NIFTY PE", "kqorder|NIFTY|PE")],
-                [_btn("🟢 BUY SENSEX CE", "kqorder|SENSEX|CE"), _btn("🔴 BUY SENSEX PE", "kqorder|SENSEX|PE")],
-                [_btn("← Menu", "kmenu")]
-            ]}
-        )
+        text_out, kb = quick_order_card()
+        await _show(text_out, chat_id, kb)
     elif command in {"/clear", "/reset"}:
         await handle_clear_chat(chat_id, message_id)
     elif command == "/login":
         parts = text.split(maxsplit=1)
         if len(parts) > 1:
             await _recover_broker_login(chat_id, parts[1].strip())
-        else:
+        elif telegram_kite_login.loginable_accounts():
+            await telegram_kite_login.start(chat_id, None)
+        else:   # nothing saved to log in with here: the browser login card
             text_out, keyboard = await checked_broker_login_card()
-            await _send(text_out, chat_id, keyboard)
+            await _show(text_out, chat_id, keyboard)
     elif command == "/health":
-        await _send(live_health_text(), chat_id, _back_kb())
+        await _show(live_health_text(), chat_id, _nav_kb("khealth", up=_UP_CONTROLS))
     elif command == "/strategies":
-        await _send(strategies_text(), chat_id, strategies_kb())
+        await _show(strategies_text(), chat_id, strategies_kb())
     elif command == "/signals":
-        await _send(await build_kite_signals_text("all"), chat_id, await signals_kb("all"))
+        await _show(await build_kite_signals_text("all"), chat_id, await signals_kb("all"))
     elif command == "/positions":
-        await _send(await build_kite_positions_text(), chat_id, await positions_kb())
+        await _show(await build_kite_positions_text(), chat_id, await positions_kb())
     elif command == "/pnl":
-        await _send(await build_kite_pnl_text(), chat_id, _back_kb())
+        await _show(await build_kite_pnl_text(), chat_id, _nav_kb("kpnl"))
     elif command == "/orders":
-        await _send(await build_kite_orders_text(), chat_id, orders_kb())
+        await _show(await build_kite_orders_text(), chat_id, orders_kb())
     elif command == "/pcr_nifty":
-        await _send(await build_kite_pcr_flow_tape_text("NIFTY"), chat_id, await pcr_kb("FLOW_NIFTY"))
+        await _show(await build_kite_pcr_flow_tape_text("NIFTY"), chat_id, await pcr_kb("FLOW_NIFTY"))
     elif command == "/pcr_sensex":
-        await _send(await build_kite_pcr_flow_tape_text("SENSEX"), chat_id, await pcr_kb("FLOW_SENSEX"))
+        await _show(await build_kite_pcr_flow_tape_text("SENSEX"), chat_id, await pcr_kb("FLOW_SENSEX"))
     elif command in {"/pcr"}:
-        await _send(await build_kite_pcr_text("SENSEX"), chat_id, await pcr_kb("SENSEX"))
+        await _show(await build_kite_pcr_text("SENSEX"), chat_id, await pcr_kb("SENSEX"))
     elif command == "/funds":
-        await _send(await build_kite_funds_text(), chat_id, _back_kb())
+        await _show(await build_kite_funds_text(), chat_id, _nav_kb("kfunds", up=_UP_MARKETS))
     elif command == "/ticker":
-        await _send(build_kite_ticker_text(), chat_id, _back_kb())
+        await _show(build_kite_ticker_text(), chat_id, _nav_kb("kticker", up=_UP_MARKETS))
     elif command == "/search":
         parts = text.split(maxsplit=1)
         q = parts[1] if len(parts) > 1 else ""
-        await _send(await build_kite_search_text(q), chat_id, _back_kb())
+        await _show(await build_kite_search_text(q), chat_id, _back_kb())
     elif command == "/market":
-        await _send(build_kite_market_text(), chat_id, _back_kb())
+        await _show(build_kite_market_text(), chat_id, _nav_kb("kmarket", up=_UP_MARKETS))
     elif command == "/panic":
         text_out, kb = panic_confirm_card()
-        await _send(text_out, chat_id, kb)
+        await _show(text_out, chat_id, kb)
     elif command == "/scan":
         await _request_scan(chat_id)
     elif command == "/alerts":
-        on = not alerts_enabled(UID)
-        set_alerts_enabled(UID, on)
-        icon = "🟢" if on else "⚪"
-        await _send(
-            f"{icon} <b>Alerts {'On' if on else 'Off'}</b>\n"
-            f"\n"
-            f"Signal alert cards are now <b>{'enabled' if on else 'disabled'}</b>.\n"
-            f"<i>Protection and exit alerts are always sent.</i>",
-            chat_id, kite_menu_kb(),
-        )
+        on = not alerts_enabled(desk_uid())
+        set_alerts_enabled(desk_uid(), on)
+        await _show(controls_text(f"{'🔔 Signal alerts on.' if on else '🔕 Signal alerts muted.'} Trade alerts always arrive."),
+                    chat_id, controls_kb())
+    elif command in {"/markets", "/market_menu"}:
+        await _show(markets_text(), chat_id, markets_kb())
+    elif command in {"/controls", "/settings"}:
+        await _show(controls_text(), chat_id, controls_kb())
     elif command == "/algo":
         from app.services.kite_engine import state
-        current = bool(state.get_config(UID).auto_execute)
+        current = bool(state.get_config(desk_uid()).auto_execute)
         action = {"kind": "auto", "to": "OFF" if current else "ON"}
         token = _stage(action)
-        await _send(_confirm_text(action), chat_id, _confirm_kb(token))
+        await _show(_confirm_text(action), chat_id, _confirm_kb(token))
     elif command == "/help":
-        await _send(
-            "📋 <b>STERLING — ALL COMMANDS</b>\n"
-            "\n"
-            "<b>Home & Mini App</b>\n"
-            "/menu      ·  Home — status & navigation\n"
-            "/app       ·  📱 Launch Sterling Mini App\n"
-            "/clear     ·  🧹 Clear & reset chat screen\n"
-            "\n"
-            "<b>Market & Analytics</b>\n"
-            "/signals   ·  Active signal board (all strategies)\n"
-            "/positions ·  Open positions & square off\n"
-            "/orders    ·  Today's executed & pending orders\n"
-            "/pnl       ·  P&L summary (realized + unrealized)\n"
-            "/funds     ·  Broker margins & available trading power\n"
-            "/pcr       ·  PCR analytics table & Sensex card\n"
-            "/pcr_nifty ·  📈 Nifty 15m PCR flow tape\n"
-            "/pcr_sensex·  📈 Sensex 15m PCR flow tape\n"
-            "/market    ·  Live index prices & sentiment\n"
-            "/ticker    ·  WebSocket live stream status\n"
-            "/search    ·  Live stock & option quote lookup\n"
-            "/scan      ·  Run SuperTrend scan now\n"
-            "\n"
-            "<b>Controls & Safety</b>\n"
-            "/order     ·  ⚡ Quick Order Terminal\n"
-            "/algo      ·  Toggle ALGO auto-execution\n"
-            "/alerts    ·  Toggle real-time signal alerts\n"
-            "/panic     ·  🚨 Emergency square off all positions\n"
-            "\n"
-            "<b>System</b>\n"
-            "/health    ·  System & broker health\n"
-            "/login     ·  Kite login — account details\n"
-            "/strategies·  Strategies with enable/disable toggles\n"
-            "\n"
-            "<i>All order actions require 2-step confirmation.</i>",
-            chat_id, kite_menu_kb(),
-        )
+        await _show(HELP_TEXT, chat_id, _nav_kb())
     else:
-        await _send(
-            "🏠 <b>STERLING</b>\n"
-            "\n"
-            "Unknown command. Try /menu or /help.",
-            chat_id, kite_menu_kb(),
-        )
+        await _show("I don't know that one. /menu opens the desk; /help lists shortcuts.", chat_id, kite_menu_kb())
 
 
 async def handle_kite_callback(chat_id: str, message_id: int, cb_id: str, data: str) -> None:
@@ -2996,25 +3066,24 @@ async def handle_kite_callback(chat_id: str, message_id: int, cb_id: str, data: 
     arg   = parts[1] if len(parts) > 1 else ""
     await _answer_cb(cb_id)
 
+    async def show(text: str, _chat: str, kb: Optional[dict] = None) -> dict:
+        return await _show(text, chat_id, kb, message_id=message_id)
+
     if kind == "kmenu":
-        await _send(build_kite_status_text(), chat_id, kite_menu_kb())
+        await show(build_kite_status_text(), chat_id, kite_menu_kb())
+
+    elif kind == "kmk":
+        await show(markets_text(), chat_id, markets_kb())
+
+    elif kind == "kctl":
+        await show(controls_text(), chat_id, controls_kb())
+
+    elif kind == "khelp":
+        await show(HELP_TEXT, chat_id, _nav_kb())
 
     elif kind == "kquick_order":
-        await _send(
-            "⚡ <b>QUICK ORDER TERMINAL</b>\n"
-            "\n"
-            "Select contract side to prepare market order:\n"
-            "• <b>NIFTY CE</b>: Buy Nifty Call Option\n"
-            "• <b>NIFTY PE</b>: Buy Nifty Put Option\n"
-            "• <b>SENSEX CE</b>: Buy Sensex Call Option\n"
-            "• <b>SENSEX PE</b>: Buy Sensex Put Option",
-            chat_id,
-            {"inline_keyboard": [
-                [_btn("🟢 BUY NIFTY CE", "kqorder|NIFTY|CE"), _btn("🔴 BUY NIFTY PE", "kqorder|NIFTY|PE")],
-                [_btn("🟢 BUY SENSEX CE", "kqorder|SENSEX|CE"), _btn("🔴 BUY SENSEX PE", "kqorder|SENSEX|PE")],
-                [_btn("← Menu", "kmenu")]
-            ]}
-        )
+        text_out, kb = quick_order_card()
+        await show(text_out, chat_id, kb)
 
     elif kind == "kqorder":
         idx = parts[1] if len(parts) > 1 else "NIFTY"
@@ -3022,124 +3091,126 @@ async def handle_kite_callback(chat_id: str, message_id: int, cb_id: str, data: 
         await signals_kb("supertrend")
         selected = next((a for a in _sig_actions.values() if a["option_symbol"].startswith(idx) and a["option_symbol"].endswith(otype)), None)
         if selected is None:
-            await _send("No fresh broker-listed contract for that selection. Refresh Signals or search an exact contract in the Mini App.", chat_id, _back_kb())
+            await show("No fresh broker-listed contract for that selection. Refresh Signals or search an exact contract in the Mini App.", chat_id, _back_kb())
             return
         action = {**selected, "kind": "order", "origin": "signal", "side": "BUY"}
         ptok = _stage(action)
-        await _send(_confirm_text(action), chat_id, _confirm_kb(ptok))
+        await show(_confirm_text(action), chat_id, _confirm_kb(ptok))
 
     elif kind in {"kclear", "kclear_chat"}:
         await handle_clear_chat(chat_id, message_id)
 
+    elif kind == "kal":
+        from app.services.notifications import telegram_kite_login
+        await telegram_kite_login.start(chat_id, message_id, arg)
+
+    elif kind == "kalx":
+        from app.services.notifications import telegram_kite_login
+        await telegram_kite_login.cancel(chat_id, message_id, arg)
+
     elif kind in {"klogin", "klogincopy"}:
         text_out, keyboard = await checked_broker_login_card()
-        await _send(text_out, chat_id, keyboard)
+        await show(text_out, chat_id, keyboard)
 
     elif kind == "kloginstatus":
-        await _send(await broker_login_status_text(), chat_id, _login_status_kb())
+        await show(await broker_login_status_text(), chat_id, _login_status_kb())
 
     elif kind == "kloginrecover":
-        await _send(_broker_login_recovery_prompt(), chat_id, _login_status_kb())
+        await show(_broker_login_recovery_prompt(), chat_id, _login_status_kb())
 
     elif kind == "koperator":
         await operator_login_card(chat_id)
 
     elif kind == "khealth":
-        await _send(live_health_text(), chat_id, _back_kb())
+        await show(live_health_text(), chat_id, _nav_kb("khealth", up=_UP_CONTROLS))
 
     elif kind in {"kstrategies", "kstrat"}:
-        await _send(strategies_text(), chat_id, strategies_kb())
+        await show(strategies_text(), chat_id, strategies_kb())
 
     elif kind == "kstrat_toggle":
         from app.services import archived_strategies
         try:
-            currently_on = archived_strategies.enabled(UID, arg)
-            archived_strategies.set_enabled(UID, arg, not currently_on)
+            currently_on = archived_strategies.enabled(desk_uid(), arg)
+            archived_strategies.set_enabled(desk_uid(), arg, not currently_on)
             new_state = "enabled" if not currently_on else "disabled"
             name = archived_strategies.CATALOG.get(arg, (arg, ""))[0]
             icon = "🟢" if not currently_on else "⚫"
-            await _send(
+            await show(
                 f"{icon} <b>{_html.escape(name)}</b> {new_state}.\n\n"
                 + strategies_text(),
                 chat_id,
                 strategies_kb(),
             )
         except Exception as exc:  # noqa: BLE001
-            await _send(
+            await show(
                 f"⚠️ <b>Toggle failed</b>\n\n{_html.escape(str(exc)[:200])}",
                 chat_id,
                 strategies_kb(),
             )
 
     elif kind == "ksig":
-        await _send(await build_kite_signals_text("all"), chat_id, await signals_kb("all"))
+        await show(await build_kite_signals_text("all"), chat_id, await signals_kb("all"))
 
     elif kind == "ksig_src":
         source = arg if arg in _STRATEGY_LABELS else "all"
-        await _send(await build_kite_signals_text(source), chat_id, await signals_kb(source))
+        await show(await build_kite_signals_text(source), chat_id, await signals_kb(source))
 
     elif kind == "kpos":
-        await _send(await build_kite_positions_text(), chat_id, await positions_kb())
+        await show(await build_kite_positions_text(), chat_id, await positions_kb())
 
     elif kind == "kpnl":
-        await _send(await build_kite_pnl_text(), chat_id, _back_kb())
+        await show(await build_kite_pnl_text(), chat_id, _nav_kb("kpnl"))
 
     elif kind == "kfunds":
-        await _send(await build_kite_funds_text(), chat_id, _back_kb())
+        await show(await build_kite_funds_text(), chat_id, _nav_kb("kfunds", up=_UP_MARKETS))
 
     elif kind == "kticker":
-        await _send(build_kite_ticker_text(), chat_id, _back_kb())
+        await show(build_kite_ticker_text(), chat_id, _nav_kb("kticker", up=_UP_MARKETS))
 
     elif kind == "ksearch":
-        await _send(await build_kite_search_text(""), chat_id, _back_kb())
+        await show(await build_kite_search_text(""), chat_id, _back_kb())
 
     elif kind == "korders":
-        await _send(await build_kite_orders_text(), chat_id, orders_kb())
+        await show(await build_kite_orders_text(), chat_id, orders_kb())
 
     elif kind in {"kpcr", "kpcr_sym"}:
         sym = arg if arg else "SENSEX"
-        await _send(await build_kite_pcr_text(sym), chat_id, await pcr_kb(sym))
+        await show(await build_kite_pcr_text(sym), chat_id, await pcr_kb(sym))
 
     elif kind == "kpcr_table":
         sym = arg.upper() if arg else "NIFTY"
-        await _send(await build_kite_pcr_table_text(sym), chat_id, await pcr_kb(f"TABLE_{sym}"))
+        await show(await build_kite_pcr_table_text(sym), chat_id, await pcr_kb(f"TABLE_{sym}"))
 
     elif kind == "kpcr_flow":
         sym = arg.upper() if arg else "NIFTY"
-        await _send(await build_kite_pcr_flow_tape_text(sym), chat_id, await pcr_kb(f"FLOW_{sym}"))
+        await show(await build_kite_pcr_flow_tape_text(sym), chat_id, await pcr_kb(f"FLOW_{sym}"))
 
     elif kind == "kpcr_full":
         sym = arg.upper() if arg else "NIFTY"
-        await _send(await build_kite_pcr_table_text(sym), chat_id, await pcr_kb(f"TABLE_{sym}"))
+        await show(await build_kite_pcr_table_text(sym), chat_id, await pcr_kb(f"TABLE_{sym}"))
 
     elif kind == "kmarket":
-        await _send(build_kite_market_text(), chat_id, _back_kb())
+        await show(build_kite_market_text(), chat_id, _nav_kb("kmarket", up=_UP_MARKETS))
 
     elif kind == "kpanic":
         text_out, kb = panic_confirm_card()
-        await _send(text_out, chat_id, kb)
+        await show(text_out, chat_id, kb)
 
     elif kind == "kscan":
         await _request_scan(chat_id, message_id)
 
     elif kind == "kalert":
-        on = not alerts_enabled(UID)
-        set_alerts_enabled(UID, on)
-        icon = "🟢" if on else "⚪"
-        await _send(
-            f"{icon} <b>Alerts {'On' if on else 'Off'}</b>\n"
-            f"\n"
-            f"Signal alert cards are now <b>{'enabled' if on else 'disabled'}</b>.\n"
-            f"<i>Protection and exit alerts are always sent.</i>",
-            chat_id, kite_menu_kb(),
-        )
+        on = not alerts_enabled(desk_uid())
+        set_alerts_enabled(desk_uid(), on)
+        await show(controls_text(f"{'🔔 Signal alerts on.' if on else '🔕 Signal alerts muted.'} Trade alerts always arrive."),
+                   chat_id, controls_kb())
 
     elif kind == "kauto":
         from app.services.kite_engine import state
-        cur    = getattr(state.get_config(UID), "auto_execute", False)
+        cur    = getattr(state.get_config(desk_uid()), "auto_execute", False)
         action = {"kind": "auto", "to": "OFF" if cur else "ON"}
         ptok   = _stage(action)
-        await _send(_confirm_text(action), chat_id, _confirm_kb(ptok))
+        await show(_confirm_text(action), chat_id, _confirm_kb(ptok))
 
     elif kind == "kbuy":
         a = _fresh_action("sig", arg)
@@ -3182,16 +3253,16 @@ async def handle_kite_callback(chat_id: str, message_id: int, cb_id: str, data: 
             )
             return
         result = await _run_action(action)
-        await _edit(chat_id, message_id, result, kite_menu_kb())
+        await _edit(chat_id, message_id, result, _nav_kb("", [_btn("⚙️ Controls", "kctl"), _btn("📊 Positions", "kpos")]))
 
     elif kind == "kno":
         _cancel_pending(arg)
-        await _edit(chat_id, message_id, "✕  <b>Cancelled</b>", kite_menu_kb())
+        await _edit(chat_id, message_id, "✕  <b>Cancelled.</b> Nothing was sent.", _nav_kb())
 
     else:
         await _edit(
             chat_id, message_id,
-            "⚠️ <b>Menu outdated</b>\n\nThis button is no longer valid. Use /menu for current controls.",
+            "⚠️ <b>That button has expired.</b> Here is the current desk.",
             kite_menu_kb(),
         )
 
@@ -3204,7 +3275,7 @@ async def _run_scan() -> str:
         return "⚠️ <b>Scan failed</b>\n\nNo active Kite account."
     try:
         client = await kite_accounts.acquire_client(acct)
-        await service.scan_user(client, UID)
+        await service.scan_user(client, desk_uid())
         active = len(_active_rows())
         fresh  = len(_ready_rows())
         icon   = "📡" if active else "ℹ️"
@@ -3221,8 +3292,9 @@ async def _run_scan() -> str:
 
 
 # ── alert push ────────────────────────────────────────────────────────────────
-def _alert_html(alert: StrategyAlert, uid: str = UID) -> str:
+def _alert_html(alert: StrategyAlert, uid: Optional[str] = None) -> str:
     """Signal alert card — concise, scannable, consistent with lifecycle cards."""
+    uid = uid or desk_uid()
     if alert.strategy == "pcr_flow" or alert.strategy.startswith("gamma_move_"):
         return alert.detail
 
@@ -3356,7 +3428,7 @@ async def _deliver_broker_login_confirmation(uid: str, event_id: str) -> None:
     from app.services.notifications import kite_telegram_store as kts
 
     targets = await asyncio.to_thread(kts.enabled_targets, uid)
-    use_legacy = uid == UID and not targets and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
+    use_legacy = uid in _control_chat_uids() and not targets and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
     if targets or use_legacy:
         await _drain_lifecycle(uid, targets, use_legacy, event_id=event_id)
 
@@ -3390,7 +3462,7 @@ def _lifecycle_destinations(uid: str, targets: list, use_legacy: bool, *, login:
         return destinations
     # Login is an answer to the controller, even when trade-alert destinations
     # were configured separately. Deduplicate aliases for the same bot and chat.
-    primary = uid == UID and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
+    primary = uid in _control_chat_uids() and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
     if primary and not use_legacy:
         destinations.insert(0, ("legacy", None))
     result, endpoints = [], set()
@@ -3466,7 +3538,10 @@ async def _drain_lifecycle_locked(
                     response = await _send(html, str(_tg.TELEGRAM_CHAT_ID), keyboard)
                     ok = bool((response or {}).get("ok"))
                 else:
-                    if is_welcome_evt or is_login_evt:
+                    # Control buttons on the shared bot only work in the operator's chat.
+                    shared_bot_guest = getattr(target, "system_bot", False) and (
+                        str(target.chat_id) != str(_tg.TELEGRAM_CHAT_ID or "").strip())
+                    if (is_welcome_evt or is_login_evt) and not shared_bot_guest:
                         keyboard = welcome_kb
                         ok = bool(await kts.send_via(target.bot_token, target.chat_id, html, reply_markup=keyboard))
                     else:
@@ -3531,6 +3606,32 @@ def _warn_undeliverable(uid: str) -> None:
         )
 
 
+_DESK_OWNER_SEEN = "telegram_desk_owner_seen"
+
+
+def _sync_desk_owner() -> None:
+    """When the desk starts acting for a new user, retire their stale queue once.
+
+    That user's alerts may have queued for days with nowhere to go; routing
+    them to the control chat must not replay that history as a burst.
+    """
+    from app.services import db
+
+    try:
+        owner = desk_uid()
+        if owner == (db.get_config(_DESK_OWNER_SEEN, "") or UID):
+            return
+        if owner != UID:
+            from app.services.notifications import telegram_lifecycle
+
+            for uid in (owner, _sim_identity.sim_uid(owner)):
+                telegram_lifecycle.expire_backlog(uid)
+        db.set_config_strict(_DESK_OWNER_SEEN, owner)
+        log.info("Telegram desk now acts for %s", owner)
+    except Exception as exc:  # noqa: BLE001 — retried next cycle
+        log.warning("Telegram desk owner sync skipped: %s", type(exc).__name__)
+
+
 async def push_kite_alerts(*, include_signals: bool = True) -> None:
     """Drain durable lifecycle alerts, then push current signals.
 
@@ -3543,13 +3644,15 @@ async def push_kite_alerts(*, include_signals: bool = True) -> None:
     cannot create a new signal notification after the session.
 
     Delivery is acknowledged per destination. A failed send remains eligible for
-    retry on the next cycle. The legacy single bot is fallback-only for the
-    historical default user; it is never used to leak another tenant's signals.
-    One tenant's failure never prevents delivery to the others.
+    retry on the next cycle. The legacy single bot (the control chat) is
+    fallback-only for the operator and the desk's account owner; it is never
+    used to leak another tenant's signals. One tenant's failure never prevents
+    delivery to the others.
     """
     from app.services.notifications import kite_telegram_store as kts
 
     legacy_ok = bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
+    _sync_desk_owner()
     try:
         # A condition no strategy raises on its own: a missing broker session.
         # (The single boot message belongs to live_runtime.)
@@ -3581,7 +3684,7 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
         log.warning("Kite Telegram targets unavailable for %s: %s", uid, exc)
         return
 
-    use_legacy = route_uid == UID and not targets and legacy_ok
+    use_legacy = route_uid in _control_chat_uids() and not targets and legacy_ok
     if not targets and not use_legacy:
         _warn_undeliverable(uid)
         return

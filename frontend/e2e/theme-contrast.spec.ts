@@ -1,30 +1,32 @@
 import { expect, test } from '@playwright/test';
 import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 
+// Appearance presets: Europe is KITE-only, Magic/Magic Dark are app-wide.
+const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark' };
+
 // TV/Radio iframe content here is a fixture; the real player is separately
 // covered by e2e/media/spotify.spec.ts and requires actual-media review.
 for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const) {
-  for (const mode of ['light', 'dark', 'europe'] as const) {
+  for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark'] as const) {
     for (const width of [390, 1440] as const) {
       test('theme '+mode+' '+width+'px route '+route, async ({page}, info) => {
         const admin = route === '/administration';
         await page.setViewportSize({width,height:900});
-        await page.addInitScript((theme) => {
-          localStorage.setItem('sterling_theme', theme === 'europe' ? 'light' : theme);
-          if (theme === 'europe') localStorage.setItem('sterling_appearance_v1', JSON.stringify({
-            base: 'light', preset: 'europe', font: 'preset', motion: 'system',
-            background: 'plain', corners: 'preset', accent: '', favorites: []
-          }));
+        const base = PRESET_BASE[mode] ?? mode;
+        const appearance = PRESET_BASE[mode] ? JSON.stringify({
+          base, preset: mode, font: 'preset', motion: 'system',
+          background: 'plain', corners: 'preset', accent: '', favorites: []
+        }) : null;
+        await page.addInitScript(([theme, saved]) => {
+          localStorage.setItem('sterling_theme', theme);
+          if (saved) localStorage.setItem('sterling_appearance_v1', saved);
           localStorage.setItem('sterling_theme_default_migrated_v1', 'true');
           sessionStorage.setItem('sterling.auth.access', 'theme-audit-fixture');
-        }, mode);
+        }, [base, appearance] as const);
         let preferences: Record<string,string> = {
-          sterling_theme: mode === 'europe' ? 'light' : mode,
+          sterling_theme: base,
           sterling_theme_default_migrated_v1: 'true',
-          ...(mode === 'europe' ? { sterling_appearance_v1: JSON.stringify({
-            base: 'light', preset: 'europe', font: 'preset', motion: 'system',
-            background: 'plain', corners: 'preset', accent: '', favorites: []
-          }) } : {}),
+          ...(appearance ? { sterling_appearance_v1: appearance } : {}),
         };
         await page.route('**/api/v1/**', async request => {
           const pathname = new URL(request.request().url()).pathname;
@@ -57,8 +59,9 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const pageErrors: string[] = [];
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(route);
-        await expect(page.locator('html')).toHaveAttribute('data-theme',mode === 'europe' ? 'light' : mode,{timeout:30000});
-        await expect(page.locator('html')).toHaveAttribute('data-appearance',mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
+        const magic = mode === 'magic' || mode === 'magic-dark';
+        await expect(page.locator('html')).toHaveAttribute('data-theme',base,{timeout:30000});
+        await expect(page.locator('html')).toHaveAttribute('data-appearance',magic ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
         await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
         // Computed style, not merely a saved preference: Europe must be active
         // only on the actual KITE page and absent on media/admin/home routes.
@@ -70,7 +73,20 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             ordersStatus: style.getPropertyValue('--kite-europe-danger-bg').trim(),
           };
         });
-        if (mode === 'europe' && route === '/kite') {
+        if (magic) {
+          // Magic supplies the same KITE presentation hooks, on every route.
+          expect(euroPresentation.optionSelected).toBeTruthy();
+          expect(euroPresentation.shadow).toBeTruthy();
+          expect(euroPresentation.ordersStatus).toBeTruthy();
+          const magicChrome = await page.evaluate(() => {
+            const style = getComputedStyle(document.documentElement);
+            return { glow: style.getPropertyValue('--accent-glow').trim(), brand: style.getPropertyValue('--k-brand').trim(), kiteOrange: style.getPropertyValue('--k-kite-orange').trim() };
+          });
+          expect(magicChrome.glow).toBeTruthy();
+          // KITE keeps its orange identity; other workspaces adopt the Magic accent.
+          if (route === '/kite') expect(magicChrome.brand).toBe(magicChrome.kiteOrange);
+          else expect(magicChrome.brand).not.toBe(magicChrome.kiteOrange);
+        } else if (mode === 'europe' && route === '/kite') {
           expect(euroPresentation.optionSelected).toBeTruthy();
           expect(euroPresentation.shadow).toBeTruthy();
           expect(euroPresentation.ordersStatus).toBeTruthy();
@@ -126,6 +142,14 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           }
           await expect(page.locator('html')).toHaveAttribute('data-appearance','europe');
           await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--kite-europe-option-selected').trim())).not.toBe('');
+          expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
+        }
+        // Regression: Magic must be reachable from every workspace's account menu.
+        if (route === '/' && mode === 'light') {
+          await page.getByRole('button',{name:'Menu'}).click();
+          await page.getByRole('button',{name:'Magic Dark',exact:true}).click();
+          await expect(page.locator('html')).toHaveAttribute('data-appearance','magic-dark');
+          await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
         }
       });

@@ -15,35 +15,21 @@ _API = "https://api.telegram.org"
 COMMANDS = [
     {"command": command, "description": description}
     for command, description in (
-        # Home & Mini App
-        ("menu",       "Home — status & navigation"),
-        ("app",        "📱 Launch Sterling Mini App"),
-        ("operator",   "Manage Sterling username/password or add a user"),
-        ("url",        "Current app and Telegram desk address"),
-        ("clear",      "Reset desk navigation"),
-        # Market & Analytics
-        ("signals",    "Active signals & signal board"),
-        ("positions",  "Open positions & square off"),
-        ("orders",     "Today's executed & pending orders"),
-        ("pnl",        "P&L summary (realized + unrealized)"),
-        ("pcr",        "PCR analytics & Put-Call Ratio"),
-        ("pcr_nifty",  "📈 Nifty 15m PCR flow tape"),
-        ("pcr_sensex", "📈 Sensex 15m PCR flow tape"),
-        ("market",     "Current market signals and data availability"),
-        ("scan",       "Run SuperTrend scan now"),
-        ("funds",      "Broker account funds & margins"),
-        ("ticker",     "Live quote feed & ticker health"),
-        ("search",     "Search live stock & option quotes"),
-        # Controls & Quick Order
-        ("order",      "⚡ Quick Order Terminal"),
-        ("algo",       "SuperTrend ALGO execution control"),
-        ("alerts",     "Toggle real-time signal alerts"),
-        ("panic",      "Emergency halt and attempt position exits"),
-        # System
-        ("health",     "System & broker health"),
-        ("login",      "Broker Login — connection and fresh login link"),
-        ("strategies", "Strategy toggles & archived engines"),
-        ("help",       "All commands & quick guide"),
+        ("menu",      "Open the desk"),
+        ("signals",   "Signal board"),
+        ("positions", "Open positions · close one"),
+        ("pnl",       "Today's P&L"),
+        ("orders",    "Today's orders"),
+        ("markets",   "PCR, flow tapes, funds, live feed"),
+        ("controls",  "ALGO, alerts, strategies, login"),
+        ("scan",      "Run a SuperTrend scan now"),
+        ("algo",      "Turn ALGO on or off"),
+        ("alerts",    "Mute or unmute signal alerts"),
+        ("login",     "Log in to Kite: one tap, then your code"),
+        ("health",    "Desk status"),
+        ("panic",     "Emergency halt: stop entries, exit positions"),
+        ("app",       "Open the Sterling Mini App"),
+        ("help",      "How the desk works"),
     )
 ]
 _poll_status = {"state": "starting", "error_code": "", "last_poll_at_ms": None,
@@ -207,11 +193,13 @@ async def _handle_update(update: dict) -> None:
         sender_id = str(message.get("from", {}).get("id", ""))
         if not _authorized_controller(chat_id, sender_id):
             if chat_id and sender_id and chat_id == sender_id:
+                # A Sterling user presses Start once so the bot may message them, and
+                # learns the ID the administrator links. Never reveal the operator's chat.
                 await _send(
-                    f"🔒 <b>STERLING SECURITY CONTROL</b>\n\n"
-                    f"This bot is currently configured for operator chat ID: <code>{configured_chat}</code>.\n"
-                    f"Your Telegram Chat ID is: <code>{chat_id}</code>\n\n"
-                    f"<i>To authorize this chat ID, update TELEGRAM_CHAT_ID={chat_id} in your Sterling settings.</i>",
+                    f"👋 <b>Sterling alerts</b>\n\n"
+                    f"Your Telegram chat ID is: <code>{chat_id}</code>\n\n"
+                    f"Send it to your Sterling administrator. Once they link it, your "
+                    f"trade alerts arrive in this chat. This bot only sends alerts.",
                     chat_id
                 )
             return
@@ -257,7 +245,47 @@ async def _poll_failure_code(response: dict) -> str:
     return code
 
 
+#: A rejected token stays rejected until someone replaces it; retrying every
+#: few seconds only floods the log (2026-11-01: 7 hours of 401s, nobody told).
+_INVALID_TOKEN_RETRY_S = 60.0
+_invalid_token_alerted: set[str] = set()
+
+
+def _alert_invalid_token(token: str) -> None:
+    """Tell the operator once per token that Telegram rejected it (HTTP 401)."""
+    import hashlib
+
+    fingerprint = hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()[:12]
+    if fingerprint in _invalid_token_alerted:
+        return
+    _invalid_token_alerted.add(fingerprint)
+    log.error("Telegram rejected the system bot token (401): alerts and /menu are down until it is "
+              "replaced in Administration → Telegram → System bot")
+    try:
+        from app.core.auth import DEFAULT_USER_ID
+        from app.services.notifications.notification_router import notification_router
+
+        notification_router.emit(
+            DEFAULT_USER_ID,
+            severity="CRITICAL",
+            category="system",
+            title="Telegram bot token rejected",
+            what_happened=("Telegram returned 401 Unauthorized for the Sterling bot token, usually because it "
+                           "was revoked or regenerated in @BotFather. Telegram alerts and the /menu desk "
+                           "are not working."),
+            next_action=("Open Administration → Telegram → System bot, paste the current token from "
+                         "@BotFather and press Test and save."),
+            affected=("Telegram alerts", "Telegram desk"),
+            dedupe_key=f"telegram:invalid_token:{fingerprint}",
+            source="telegram",
+        )
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Telegram invalid-token alert not routed: %s", type(exc).__name__)
+
+
 def _backoff_delay(response: dict) -> float:
+    if response.get("status") == 401:
+        return _INVALID_TOKEN_RETRY_S
     retry_after = (response.get("parameters") or {}).get("retry_after")
     try:
         delay = float(retry_after or 5.0)
@@ -324,6 +352,8 @@ async def poll_loop() -> None:
                 offset, backlog = await _skip_backlog()
                 if offset is None:
                     _poll_status.update(state="error", error_code=await _poll_failure_code(backlog))
+                    if backlog.get("status") == 401:
+                        _alert_invalid_token(configuration[0])
                     await asyncio.sleep(30 if backlog.get("status") == 409 else _backoff_delay(backlog))
                     continue
             response = await _api(
@@ -333,6 +363,8 @@ async def poll_loop() -> None:
             )
             if not response.get("ok"):
                 _poll_status.update(state="error", error_code=await _poll_failure_code(response))
+                if response.get("status") == 401:
+                    _alert_invalid_token(configuration[0])
                 await asyncio.sleep(30 if response.get("status") == 409 else _backoff_delay(response))
                 continue
             _poll_status.update(state="polling", error_code="", last_poll_at_ms=int(time.time() * 1000))

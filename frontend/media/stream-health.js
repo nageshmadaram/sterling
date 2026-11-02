@@ -13,6 +13,41 @@
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const key=station=>String(config.key(station));
  const norm=s=>String(s||'').toLowerCase().replace(/\b(?:\d{3,4}p|hd|live)\b/g,'').replace(/[^\p{L}\p{N}]/gu,'');
+ // Programme guide: one cache shared by the inline guide, the EPG rail and the
+ // guide sheet. Requests are de-duplicated and at most three run at once.
+ const guides=new Map(),guideWaiters=new Map(),guideQueue=[];let guideActive=0;
+ function pumpGuides(){
+  while(guideActive<3&&guideQueue.length){
+   const job=guideQueue.shift();guideActive++;
+   request('epg',job.body).then(job.ok,job.fail).finally(()=>{guideActive--;pumpGuides();});
+  }
+ }
+ function guideState(station){
+  if(!config||config.kind!=='tv'||!station)return null;
+  const k=key(station),hit=guides.get(k);
+  if(hit&&hit.expires>Date.now())return hit.data;
+  return guideWaiters.has(k)?{pending:true,items:[]}:null;
+ }
+ function loadGuide(station,force=false){
+  if(!config||config.kind!=='tv'||!station)return Promise.resolve(null);
+  const k=key(station),hit=guides.get(k);
+  if(!force&&hit&&hit.expires>Date.now())return Promise.resolve(hit.data);
+  if(guideWaiters.has(k))return guideWaiters.get(k);
+  const body={channel_id:String(station.channelId||'').slice(0,160),name:String(config.name(station)||'').slice(0,160)};
+  const waiter=new Promise((ok,fail)=>{guideQueue.push({body,ok,fail});pumpGuides();})
+   .then(data=>data&&Array.isArray(data.items)?data:{items:[],message:'Programme service returned an invalid response.'},
+     error=>({items:[],message:error?.message||'Programme guide unavailable.'}))
+   .then(data=>{
+    // A missing or failed schedule should never be cached as long as valid listings.
+    guides.set(k,{data,expires:Date.now()+(data.items.length?300000:30000)});
+    if(guides.size>400)guides.delete(guides.keys().next().value);
+    guideWaiters.delete(k);
+    dispatchEvent(new CustomEvent('sterling-programme-guide',{detail:{key:k}}));
+    return data;
+   });
+  guideWaiters.set(k,waiter);
+  return waiter;
+ }
  async function catalogue(){
   const yieldUI=()=>new Promise(resolve=>setTimeout(resolve,0));
   const items=config.catalogue()||[],groups=new Map(),nextEntries=new Map();let processed=0;indexedNames.clear();
@@ -188,9 +223,11 @@
     const candidate=title?indexedNames.get(title):null;
     return candidate&&candidate!==false?candidate:null;
   }
-  let showDelistBesideQueue=false,radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
-  // This preference adds a shortcut. About remains the always-available
-  // default placement, including when the Queue shortcut is turned off.
+  let delistPlacement='about',radioBusy='',radioRefresh=()=>{},queueRefresh=()=>{},activeRadioStation=null;
+  const placeAbout=()=>delistPlacement==='about'||delistPlacement==='both';
+  const placeQueue=()=>delistPlacement==='queue'||delistPlacement==='both';
+  // One placement controls both shortcuts. The underlying delist action
+  // remains available even when its About button is visually hidden.
   function refreshQueueShortcut(){
     const kind=config?.kind;
     const queue=kind==='tv'
@@ -211,7 +248,7 @@
     const about=document.querySelector(kind==='tv'
       ?'#tv-now-playing [data-about-delist]'
       :'#mobile-player-sheet [data-about-delist]');
-    shortcut.hidden=!showDelistBesideQueue||!about||about.hidden;
+    shortcut.hidden=!placeQueue()||!about||about.dataset.delistAvailable!=='true';
     shortcut.disabled=Boolean(about?.disabled);
     shortcut.textContent=about?.textContent||'⊖';
     shortcut.title=about?.title||'Delist';
@@ -279,7 +316,8 @@
     radioRefresh=()=>{
       const station=selectedRadioStation(),k=station?key(station):'';
       const delisted=Boolean(k&&review.has(k));
-      toggle.hidden=!k;toggle.disabled=Boolean(radioBusy);
+      toggle.dataset.delistAvailable=String(Boolean(k));
+      toggle.hidden=!k||!placeAbout();toggle.disabled=Boolean(radioBusy);
       toggle.setAttribute('aria-pressed',String(delisted));
       toggle.textContent=delisted?'↺':'⊖';
       toggle.title=delisted?'Restore station':'Delist station';
@@ -332,16 +370,18 @@
         (kind==='tv'?window.tvExtras:null);
       const heading=menu.querySelector(kind==='tv'?'.tm-sheet-title':'header');
       if(!heading||!extras)return;
-      let input=menu.querySelector('[data-media-queue-toggle]');
+      // Replace old separate switches with one compact placement control,
+      // always placed after the rest of the TV/Radio options.
+      menu.querySelectorAll('.media-queue-setting:has([data-media-queue-toggle])').forEach(node=>node.remove());
+      let input=menu.querySelector('[data-media-delist-placement]');
       if(!input){
-        // Even on a backend HTML version that predates the primary Settings
-        // switch, the frontend-only publisher can add it to the real menu.
-        const label=el('label',null,'mx-preference-toggle media-queue-setting');
-        label.innerHTML='<span><strong>Show Delist beside Queue</strong><small>Off: Delist stays in About this '+(kind==='tv'?'channel':'station')+'</small></span><input type="checkbox" role="switch" data-media-queue-toggle aria-label="Show Delist beside Queue">';
-        heading.after(label);input=label.querySelector('input');
-        input.addEventListener('change',()=>extras.setShowDelistBesideQueue?.(input.checked));
+        const group=el('div',null,'media-delist-setting');
+        group.innerHTML='<label><strong>Delist icon location</strong><small>Choose where Delist / Restore appears.</small></label><select data-media-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this '+(kind==='tv'?'channel':'station')+'</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select>';
+        const host=menu.querySelector(kind==='tv'?'.tm-sheet-content':'.radio-features-content')||menu.querySelector('.tm-sheet-content')||menu;
+        host.append(group);input=group.querySelector('select');
+        input.addEventListener('change',()=>extras.setDelistPlacement?.(input.value));
       }
-      input.checked=extras.getShowDelistBesideQueue?.()===true;
+      input.value=extras.getDelistPlacement?.()||'about';
     };
     if(kind==='tv'){
       const menu=document.getElementById('tv-mobile-sheet');
@@ -357,9 +397,9 @@
     window.addEventListener('sterling.media.delist-placement',event=>{
       if(event.detail?.kind!==kind)return;
       const input=document.querySelector(kind==='tv'
-        ?'#tv-mobile-sheet [data-media-queue-toggle]'
-        :'#radio-features-sheet [data-media-queue-toggle]');
-      if(input)input.checked=event.detail.enabled===true;
+        ?'#tv-mobile-sheet [data-media-delist-placement]'
+        :'#radio-features-sheet [data-media-delist-placement]');
+      if(input)input.value=event.detail.placement||'about';
     });
     paint();
   }
@@ -480,13 +520,14 @@
       about.append(feedback);
     }
     const line=section.querySelector('[data-guide-status]'),list=section.querySelector('[data-guide-items]'),
-      retry=section.querySelector('[data-guide-retry]'),more=section.querySelector('[data-guide-more]'),cache=new Map();
+      retry=section.querySelector('[data-guide-retry]'),more=section.querySelector('[data-guide-more]');
     let guideKey='',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
     function updateToggle(){
       const ch=selectedChannel(),k=ch?key(ch):'';
       if(!toggle)return;
       const delisted=Boolean(k&&review.has(k));
-      toggle.hidden=!k;toggle.disabled=Boolean(busyKey);
+      toggle.dataset.delistAvailable=String(Boolean(k));
+      toggle.hidden=!k||!placeAbout();toggle.disabled=Boolean(busyKey);
       toggle.setAttribute('aria-pressed',String(delisted));
       const verb=delisted?'Restore':'Delist';
       toggle.setAttribute('aria-label',verb+' '+(ch?String(config.name(ch)).slice(0,90):'current channel'));
@@ -542,7 +583,7 @@
       }
       more.hidden=shown>=items.length;
       retry.hidden=items.length>0;retry.disabled=false;
-      line.textContent=items.length?items.length+' upcoming programmes':
+      line.textContent=items.length?items.length+' upcoming programmes'+(typeof data?.source==='string'&&data.source?' · '+data.source.slice(0,80):''):
         (typeof data?.message==='string'&&data.message?data.message:'No verified programme schedule available.');
     }
     more.onclick=()=>{shown=Math.min(40,shown+8);paint(guideData);};
@@ -561,26 +602,15 @@
       if(!force&&k===guideKey&&Date.now()<guideExpires)return;
       guideKey=k;guideData=null;shown=8;guideExpires=Date.now()+300000;
       // Invalidate any previous in-flight response, including a different channel.
-      const ticket=++guideTicket,previous=force?null:cache.get(k);
-      if(previous&&previous.expires>Date.now()){guideData=previous.data;guideExpires=previous.expires;paint(guideData);return;}
+      const ticket=++guideTicket,previous=force?null:guideState(ch);
+      if(previous&&!previous.pending){guideData=previous;guideExpires=Date.now()+30000;paint(guideData);return;}
       line.textContent='Loading programme schedule…';
       list.replaceChildren();more.hidden=true;retry.hidden=true;retry.disabled=true;
-      void request('epg',{channel_id:String(ch.channelId||'').slice(0,160),name:String(config.name(ch)||'').slice(0,160)})
-        .then(data=>{
-          if(ticket!==guideTicket||guideKey!==k)return;
-          guideData=data&&Array.isArray(data.items)?data:{items:[],message:'Programme service returned an invalid response.'};
-          // A missing or failed schedule should never be cached as long as valid listings.
-          guideExpires=Date.now()+(guideData.items.length?300000:30000);
-          cache.set(k,{data:guideData,expires:guideExpires});
-          if(cache.size>12)cache.delete(cache.keys().next().value);
-          paint(guideData);
-        }).catch(error=>{
-          if(ticket!==guideTicket||guideKey!==k)return;
-          guideData={items:[],message:error?.message||'Programme guide unavailable.'};
-          guideExpires=Date.now()+30000;
-          cache.set(k,{data:guideData,expires:guideExpires});
-          paint(guideData);
-        });
+      void loadGuide(ch,force).then(data=>{
+        if(ticket!==guideTicket||guideKey!==k||!data)return;
+        guideData=data;guideExpires=Date.now()+(data.items.length?300000:30000);
+        paint(guideData);
+      });
     };
     const oldRail=window.openRightRailEpg;
     if(typeof oldRail==='function'&&!oldRail.sterlingGuideWrapped){
@@ -717,14 +747,20 @@
     // catalogue on every poll. Hidden/inactive media pages remain idle.
     setInterval(()=>{if(!document.hidden&&!busy)void request('list').then(accept).catch(()=>{});},60000);
     setInterval(()=>{if(panel?.open&&!busy){const version=manualRevision;void request('list').then(result=>acceptIfCurrent(result,version)).catch(error=>note(error.message));}},10000);
-  },open,report,setQueueDelistVisibility(kind,enabled){
+  },open,report,setDelistPlacement(kind,placement){
+    if(kind!==config?.kind||!['off','about','queue','both'].includes(placement))return;
+    delistPlacement=placement;
+    aboutRefresh();radioRefresh();refreshQueueShortcut();
+  },setQueueDelistVisibility(kind,enabled){
     if(kind!==config?.kind||typeof enabled!=='boolean')return;
-    showDelistBesideQueue=enabled;refreshQueueShortcut();
+    this.setDelistPlacement(kind,enabled?'both':'about');
   },radioStationChanged(station){
     if(config?.kind!=='radio')return;
     // Exact identity is preferred over a catalogue-wide title lookup.
     activeRadioStation=station||null;radioRefresh();
-  },refreshProgrammeGuide(force=false){guideRefresh?.(force);},channelChanged(station){
+  },refreshProgrammeGuide(force=false){guideRefresh?.(force);},
+  programmeGuide(station,force=false){return loadGuide(station,force);},
+  cachedProgrammeGuide(station){return guideState(station);},channelChanged(station){
     if(!config||config.kind!=='tv'||!station)return;
     const current=key(station);
     if(current===lastChannelKey)return;

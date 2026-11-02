@@ -129,3 +129,13 @@ it('reconciles uncertain delisted saves for the panel, TV and Radio controls',as
  expect(source).toContain("if(await reconcileManual(k,!wasDelisted,error))");
  expect(source.match(/if\(await reconcileManual\(k,!wasDelisted,error\)\)/g)).toHaveLength(2);
 });
+
+it('serves programme guides in their own lane, not bounced by busy health calls', async () => {
+  const frame = { postMessage: vi.fn() } as unknown as Window;
+  vi.mocked(api.get).mockImplementation(() => new Promise(() => {}));   // health calls stay busy
+  vi.mocked(api.post).mockImplementation(() => new Promise(() => {}));
+  for (let i = 0; i < 4; i++) handleMediaHealth('tv', { type: 'sterling.media.health', kind: 'tv', requestId: 'health-' + (100 + i), op: 'list' }, frame);
+  handleMediaHealth('tv', { type: 'sterling.media.health', kind: 'tv', requestId: 'health-200', op: 'epg', body: { channel_id: 'A.in', name: 'A' } }, frame);
+  expect(api.get).toHaveBeenLastCalledWith('/api/v1/media/tv/epg?channel_id=A.in&name=A');
+  expect(vi.mocked(frame.postMessage).mock.calls.some(([m]) => (m as { error?: string }).error?.includes('busy'))).toBe(false);
+});

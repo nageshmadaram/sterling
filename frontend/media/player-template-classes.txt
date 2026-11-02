@@ -26,8 +26,10 @@
 !eqPop.classList.contains(
 !eqPop.contains(e.target))
 !fetchedLanguageUrls.has(langObj.m3uUrl))
+!guide
 !have.has(station.streamUrl))];}
 !hay.replace(/\s+/g,
+!health.cachedProgrammeGuide(ch))
 !hls))
 !hostAcknowledged)
 !important;
@@ -311,6 +313,7 @@
 #tv-tools-reveal
 #tv-tools-reveal,
 #tv-tools-reveal,.tm-host-header
+#up-next-container
 #video-player
 #video-player,
 #video-player.fit-contain
@@ -340,6 +343,8 @@ ${!isBuiltin
 ${((s.freqKhz-band.min)/(band.max-band.min)*100).toFixed(2)}%
 ${(hls.bandwidthEstimate
 ${(hls?.levels||[]).map((level,i)=
+${EPG_CLOCK.format(from)}
+${EPG_CLOCK.format(until)}
 ${FIT_LABELS[currentFitMode]}
 ${Math.min(radioQueueCount,list.length-start)}
 ${Math.round((level.bitrate||0)/1000)}
@@ -356,7 +361,6 @@ ${activeChannel.group||
 ${activeChannel.lang||
 ${activeChannel.name}:
 ${activeChannel?
-${activeEpg.map(s
 ${activeGroup}
 ${activeLang}
 ${activeStream.freqKhz}
@@ -423,6 +427,7 @@ ${escapeAttr(ch.name)}
 ${escapeAttr(ch.url)}
 ${escapeAttr(l.id)}
 ${escapeHtml((ch.group||
+${escapeHtml((item.unavailable?
 ${escapeHtml(activeChannel.group||
 ${escapeHtml(activeChannel.lang||
 ${escapeHtml(activeChannel.name)}
@@ -435,15 +440,17 @@ ${escapeHtml(ch.lang
 ${escapeHtml(ch.lang||
 ${escapeHtml(ch.name)}
 ${escapeHtml(ch.name.slice(0,24))}
+${escapeHtml(ch.url)}
 ${escapeHtml(epg
-${escapeHtml(epg[0].title)}
+${escapeHtml(getChannelEpgSchedule(ch,
 ${escapeHtml(initials)}
-${escapeHtml(item.time||item.start||
 ${escapeHtml(item.title||
 ${escapeHtml(l.label)}
 ${escapeHtml(lObj.label)}
 ${escapeHtml(p)}
 ${escapeHtml(preset.label)}
+${escapeHtml(s.slot)}
+${escapeHtml(s.time)}
 ${escapeHtml(s.title)}
 ${escapeHtml(src.name)}
 ${escapeHtml(src.url)}
@@ -462,7 +469,7 @@ ${filteredChannels.length.toLocaleString()}
 ${filter}
 ${freqMatch[1]}
 ${from}–${to}
-${getChannelEpgSchedule(activeChannel).map(item=
+${getChannelEpgSchedule(activeChannel,8).map(item=
 ${getStationIdentityThumbnail(ch)}
 ${globalIdx}
 ${groupL}
@@ -537,15 +544,14 @@ ${rawGroup}
 ${relatedPool.length.toLocaleString()}
 ${relatedPool.length===1?
 ${renderCarouselCards(pool.slice(0,8))}
+${renderEpgRows(activeEpg)}
 ${renderedItems.toLocaleString()}
 ${rightRailIndianSubFilter}
 ${rnpPool.length.toLocaleString()}
 ${rnpPool.length===1?
 ${s.bitrate
 ${s.live
-${s.slot}
 ${s.state
-${s.time}
 ${safeCat}
 ${safeLang}
 ${safeTitle}
@@ -585,6 +591,8 @@ ${v}
 &&/^[a-zA-Z0-9-]{1,64}$/.test(requestId)?{requestId}:{}),items:items.map(ch=
 &&/^https?:\/\//i.test(e.streamUrl));
 &&[
+&&activeChannel)void
+&&activeChannel?activeChannel.url:
 &&appConfig.stationArtworkCache?.[cacheKey];
 &&data.value.length
 &&e.clientY-drag.y
@@ -642,6 +650,7 @@ ${v}
 (!file)
 (!grid)
 (!hay.includes(terms[t]))
+(!health?.programmeGuide)
 (!hoverPreviewEnabled
 (!hud.classList.contains(
 (!icon)
@@ -818,6 +827,8 @@ ${v}
 (catalogItems.find(ch=
 (catalogLanguage
 (catalogScope
+(ch
+(ch)
 (ch.lang
 (channel.ytEmbed)
 (chev)
@@ -885,12 +896,15 @@ ${v}
 (grid
 (group
 (groupL
+(guide.message
+(guide?.items
 (h
 (hasHlsJs()
 (hasHlsJs())
 (hasNativeHls(video))
 (hashString(ch.name)
 (hay.includes(
+(head)
 (headerIndBtn)
 (hls
 (hls)
@@ -966,6 +980,7 @@ ${v}
 (nearBottom)
 (nextUrl)
 (no
+(node.dataset.epgKey
 (now
 (one
 (oneEdit(term,token)
@@ -1026,6 +1041,7 @@ ${v}
 (rightRailIndianSubFilter
 (rightRailMode
 (rightSub)
+(rows.length)
 (s.groups||[]).includes(group)).sort((a,b)=
 (s.groups||[]).includes(id));
 (s.id
@@ -1063,6 +1079,7 @@ ${v}
 (startupChannelConfig
 (station.groups||[]).some(group=
 (stationBadgeCache[cacheKey])
+(stream-health.js).
 (streamObj.kind
 (streamObj.somaId)
 (swDeck)
@@ -1124,6 +1141,7 @@ ${v}
 )!==source)img.src=source;
 )!==source)miniArt.src=source;
 )&&activeChannel.ytEmbed){playStream(activeChannel,1);return;}
+)&&sheet.dataset.tmGuide&&sheet.dataset.tmGuide===event.detail?.key)showSheet(
 ))
 ))%360/360,s=.42,l=.28;
 ))&&!hls?
@@ -1162,7 +1180,9 @@ ${v}
 )){if(currentTheme===
 )){if(tvUserPaused)resumeTvPlayback();else
 )){sheet.scrollTo({top:0,behavior:
+))}
 )+
+)+(item.time||
 )+action(
 ),
 ),()=
@@ -1215,6 +1235,7 @@ ${v}
 ).forEach(input=
 ).forEach(main=
 ).forEach(mini=
+).forEach(node
 ).forEach(tile=
 ).getBoundingClientRect().height};handle.setPointerCapture(e.pointerId);});
 ).hidden)return;
@@ -1414,6 +1435,7 @@ ${v}
 );ytmApp.classList.remove(
 );}
 );}));
+);});
 );});markShellNav();
 );});}
 );},
@@ -1693,7 +1715,6 @@ ${v}
 ,limit:12});
 ,list,()=
 ,list:[]};
-,live:true,unavailable:true}];
 ,logo:
 ,netflix:
 ,next);}catch{}
@@ -1750,10 +1771,8 @@ ${v}
 ,tag(
 ,tamil:
 ,theme:appConfig.appMode
-,time:
 ,title:
 ,title:catalogCategory===
-,title:ch.name+
 ,true);
 ,true);appConfig.catalogFilters=filters;saveAppConfig();refreshRadioDirectory();document.getElementById(
 ,true);}
@@ -2265,6 +2284,8 @@ ${v}
 1),
 1).trim()
 1);
+1)[0].title)}
+1)[0].title;
 1)radioRowQueue=list;}playStationById(id);},
 1)radioRowQueue=list;}playStationById(id);},toast:message=
 1)return
@@ -2583,6 +2604,7 @@ ${v}
 2-2V8c0-1.1-.9-2-2-2zm0
 2-2z
 2-COLUMN
+2-digit
 2.
 2.143L13
 2.4-2.2
@@ -3110,6 +3132,7 @@ ${v}
 9H3v6h4l5
 9H3zm13.5
 9XM
+9XM.in
 9c-2.5-2.6-3.8-5.6-3.8-9S9.5
 9c4-2
 9h16.8M3.6
@@ -3140,6 +3163,7 @@ ${v}
 :is(.theme-youtube,.theme-netflix)
 :is(.theme-youtube,.theme-netflix).tm-catalog-view
 :is(button,input)
+:item.slot+
 :mode===
 :next===
 :not([hidden])~:not([hidden])
@@ -3325,6 +3349,7 @@ ${v}
 @media(prefers-reduced-motion:reduce){#video-surface-card,#custom-video-hud{transition:none!important;}}
 A
 ABC
+ABCNewsLive.us
 ACTIVE
 AI
 AIR
@@ -3345,6 +3370,7 @@ ASPECT
 AUDIO
 AUTHENTIC
 Aaj
+AajTak.in
 Aarti
 AbortController(),timeout=setTimeout(()=
 AbortController();
@@ -3407,6 +3433,7 @@ ArrowUp
 Artist
 Artwork
 Asianet
+AsianetNews.in
 Aspect
 Assamese
 Async
@@ -3422,6 +3449,7 @@ Automatic
 Automatically
 Autoplay
 B4U
+B4UMovies.in
 BAND
 BAND_CATEGORIES.includes(cat);
 BAND_CATEGORIES=RADIO_BANDS?Object.keys(RADIO_BANDS.BY_CATEGORY):[
@@ -3631,8 +3659,12 @@ Daft
 Dance
 Darshan
 Data
+Date(item.start),
+Date(item.stop);
 Date.now(),
 Date.now();
+Date.parse(item.start)
+Date.parse(item.stop)
 Debate
 Decoupled
 Deep
@@ -3684,6 +3716,7 @@ ENGINE
 ENTERPRISE
 ENTERTAINMENT
 EPG
+EPG_CLOCK
 EPG_TEMPLATES
 EQ
 EQ:
@@ -3820,6 +3853,7 @@ Gradient
 Green
 Groove
 Guide
+Guides
 Guitar
 Gujarati
 Gv
@@ -3911,6 +3945,7 @@ Internet
 IntersectionObserver
 IntersectionObserver(entries=
 IntersectionObserver===
+Intl.DateTimeFormat(undefined,
 Invalidate
 Isai
 Isolated
@@ -3969,6 +4004,7 @@ LANGUAGE_CATALOGS.find(x
 LANGUAGE_CATALOGS.length;
 LANGUAGE_CATALOGS.map(l
 LANGUAGE_CATALOGS[i];
+LATER
 LEFT
 LEFT:
 LIBRARY
@@ -3995,6 +4031,7 @@ Lifestyle
 Liked
 List
 Listen
+Listings
 Lists
 Live
 Lo-Fi
@@ -4003,6 +4040,7 @@ Load
 Loader
 Loading
 Loads
+Local
 London
 Longwave
 Loudness
@@ -4173,6 +4211,7 @@ NASA
 NATIVE
 NAVIGATION
 NDTV
+NDTV24x7.in
 NETFLIX
 NEWS
 NEXT
@@ -4182,6 +4221,7 @@ NORMALIZATION
 NOT
 NOW
 NTV
+NTVTelugu.in
 Nadu
 Name
 Nation
@@ -4302,6 +4342,7 @@ Pluto
 Podcast
 Podcasts
 Polimer
+PolimerNews.in
 Pop
 Popover
 Popular
@@ -4512,6 +4553,7 @@ Same-Category)
 Samsung
 Sanjay
 Sanskar
+Sanskar.in
 Sarod
 Satsang
 Save
@@ -4700,6 +4742,7 @@ TV+
 TV,
 TV.
 TV9
+TV9Telugu.in
 TV:
 TV_CATEGORIES){const
 TV_CATEGORIES=[
@@ -4832,6 +4875,7 @@ Widescreen
 Window
 Word
 World
+XMLTV
 YOUTUBE
 YT
 YTM
@@ -4870,6 +4914,7 @@ Zoom
 [0,
 [[
 []
+[]).filter(item
 []).filter(p
 []);
 [],
@@ -4890,6 +4935,8 @@ Zoom
 [country,list]
 [data-band-label]
 [data-band-title]
+[data-epg-head-rows]
+[data-epg-key]
 [data-media-queue-toggle]
 [data-radio-arg]
 [data-radio-avatar],#sp-avatar
@@ -4923,7 +4970,6 @@ Zoom
 [zone,list]
 [zoneOf(s)],1))rows.push({id:
 [{
-[{slot:
 \
 \n
 \x00-\x20\x7f]/.test(ch.artwork))
@@ -5254,7 +5300,6 @@ appConfig.volume
 appConfig.volume;
 appMode:
 apparently
-appear
 appearance
 appearance:
 appears
@@ -5324,6 +5369,7 @@ armStartupDeadline
 armStartupDeadline();
 armStartupDeadline);
 arrive
+arrive.
 arrives
 art
 artQuery:
@@ -5369,6 +5415,7 @@ assam
 assamese
 async
 asynchronous
+asynchronously:
 at
 attach
 attempt
@@ -5545,6 +5592,7 @@ batch
 batch=pool.slice(offset,offset+50);offset+=batch.length;
 batch=relatedPool.slice(relatedShown,relatedShown+30);relatedShown+=batch.length;
 batch=rnpPool.slice(rnpShown,rnpShown+30);rnpShown+=batch.length;
+batches.
 bbc
 beats
 because
@@ -5785,7 +5833,6 @@ broadcast.
 broadcastTrack=j.songs[0];query=
 broadcastTrack=null;
 broadcaster
-broadcaster.
 broken
 browse
 browse.classList.add(
@@ -5923,6 +5970,7 @@ c.url===url);if(i
 c.url===url)||favorites.find(c=
 c.url===url)||recentHistory.find(c=
 c.verified);
+cache
 cache=appConfig.stationArtworkCache||{};if(cover.length
 cacheKey
 cached;
@@ -6141,6 +6189,7 @@ channel;
 channelButton(ch)).join(
 channelButton(ch,true)).join(
 channelButton=(ch,quick=false)=
+channelId:
 channelId:channelIdMatch?channelIdMatch[1]:
 channelIdMatch=line.match(/tvg-id=
 channelMatchesLanguage(c,
@@ -6150,6 +6199,7 @@ channels!
 channels)
 channels,
 channels.
+channels.forEach(ch
 char=
 chardikla
 charset=
@@ -6323,6 +6373,7 @@ cols.classList.toggle(
 combined
 combined.push(ch);
 combined;
+come
 comedy
 comes
 comma
@@ -6435,6 +6486,7 @@ currentFitMode
 currentFitMode===
 currentRequest=radioSuggestionRequest?.query===query?radioSuggestionRequest.requestId:undefined;
 currentRightRailPool
+currentRightRailPool.find(c
 currentRightRailPool.length)
 currentRightRailPool.slice(upNextRenderedCount,
 currentSearchMatches
@@ -6475,6 +6527,8 @@ data
 data)
 data-band-label
 data-band-title
+data-epg-head-rows
+data-epg-key=
 data-eq
 data-eq=
 data-media-queue-toggle
@@ -6951,6 +7005,7 @@ event.data.active===
 event.data.hostHeader
 event.data;
 event.data?.type!==
+event.detail?.key;
 event.preventDefault();
 event.stopPropagation()
 event.stopPropagation();
@@ -7159,6 +7214,7 @@ first.
 first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}else
 first=items[0],last=items[items.length-1];
 firstNew=renderedItems;
+firstNext
 fit
 fit-contain
 fit-cover
@@ -7291,6 +7347,7 @@ from,
 from-black/80
 from-black/90
 from-black/95
+from.getTime()
 frontend-only
 frozen.
 fuji
@@ -7351,9 +7408,9 @@ getCatalogScopePool()
 getCatalogScopePool();
 getChannelEpgSchedule(activeChannel);
 getChannelEpgSchedule(activeChannel)[0];
-getChannelEpgSchedule(ch)
 getChannelEpgSchedule(ch);
 getChannelEpgSchedule(ch)[0];
+getChannelEpgSchedule(ch,
 getChannelEpgSchedule(channel);
 getChannelInitials(name
 getChannelInitials(name);
@@ -7457,6 +7514,8 @@ guaranteedCategories
 guaranteedCategories.forEach(gc
 guide
 guide.
+guide.pending
+guide;
 gujarat
 gujarati
 gurbani
@@ -7554,6 +7613,7 @@ hay.includes(kw)))
 hay=normalizeRadioSearch(source.join(
 hdUrl=pick.artworkUrl100?.replace(
 head
+head.innerHTML
 header
 header)
 header,
@@ -7568,6 +7628,7 @@ headerIndBtn.classList.add(
 headerIndBtn.classList.remove(
 heading=document.createElement(
 health
+health.programmeGuide(ch);
 heart
 heart:
 height
@@ -7650,6 +7711,7 @@ host
 hostAcknowledged
 hosted=data.hostHeader===true;hydrated=true;document.documentElement.classList.toggle(
 hosted});
+hour:
 hover)
 hover-preview-checkbox
 hover:bg-[#181818]
@@ -8250,7 +8312,6 @@ indie
 inert
 infinite
 information
-information.
 initRadioDirectory();
 initRadioDirectory(){
 initRadioExtras();
@@ -8307,6 +8368,7 @@ interrupted
 into
 introduce
 invalidates
+invented
 iptv-sources-list
 iptvSources
 iptvSources.filter(s
@@ -8390,6 +8452,7 @@ item.onclick
 item.onmouseenter
 item.onmouseleave
 item.score);
+item.title,
 item=ch=
 items){const
 items-center
@@ -8454,6 +8517,7 @@ kexpLive:
 kexp_seattle
 key
 key)
+key);
 key,
 key;
 key=JSON.stringify([activeChannel?.url,recentHistory.slice(0,8).map(ch=
@@ -8637,6 +8701,8 @@ likedStations.splice(idx,
 likedStations.unshift(activeStream);
 likedStations.unshift(st);
 likedStations;
+limit
+limit);
 limit)matches.push(station);
 limit)scored.pop();}
 limit){scored.splice(position,0,{ch:c,score});if(scored.length
@@ -8692,6 +8758,7 @@ listening
 listings
 lists
 live
+live:
 liveCategory
 liveMaxLatencyDurationCount:
 liveSyncDurationCount:
@@ -8709,12 +8776,16 @@ loadCategory(cat));browse.querySelector(
 loadCategory(cat,
 loadPodcastsViaJsonp(
 loadPodcastsViaJsonp(term)
+loadRailProgrammeGuides([activeChannel]);
+loadRailProgrammeGuides(channels)
+loadRailProgrammeGuides(slice);
 loaded
 loaded,
 loadedmetadata
 loading
 loading.
 loading=
+local
 local://
 local://${file.name}
 localIndex)
@@ -8971,6 +9042,7 @@ miniplayer
 minmax(0,1fr)
 minmax(0,1fr);grid-template-rows:1fr
 mins
+minute:
 minutes;
 mirchi_983
 mirror
@@ -9161,6 +9233,7 @@ nk
 no
 no-referrer
 no-scrollbar
+node.textContent
 non-HTTPS
 none
 none)
@@ -9182,8 +9255,11 @@ normalizedGroup,
 normally
 not
 not.
+nothing
 nothing.
 now
+now).slice(0,
+now);
 now-playing
 now.addEventListener(
 now.has(station.streamUrl)),have=new
@@ -9206,6 +9282,7 @@ null);
 null,
 null;
 number
+numeric
 object
 object-cover
 object-fit:
@@ -9483,6 +9560,7 @@ parts.length?
 parts=[f.tag&&cap(f.tag),f.language&&cap(f.language),f.country].filter(Boolean);
 parts[1][0]).toUpperCase();
 passive:
+patch
 path
 path.
 path;
@@ -9832,6 +9910,8 @@ prime
 prime9
 pro-slider
 profile;
+programme
+programme-guide
 programming
 progress
 progress();
@@ -10135,6 +10215,7 @@ rchip-indian
 rchip-recently_played
 rchip-same_lang
 rchip-suggestions
+re-renders
 reach
 readRadioJson(
 readRadioJson(key,
@@ -10276,6 +10357,8 @@ renderCategoryGrids();
 renderCategoryGrids();if(radioSearchQuery.trim())publishRadioSuggestions(radioSearchQuery);
 renderDrawerSubscriptions()
 renderDrawerSubscriptions();
+renderEpgRows(getChannelEpgSchedule(activeChannel));
+renderEpgRows(rows)
 renderHome()
 renderHome();expandStartupPlayer();schedule();
 renderHome();sync();
@@ -10511,6 +10594,7 @@ row=items.find(item=
 rows
 rows,
 rows.
+rows.map(s
 rows.push({id:
 rows;
 rows=[{id:
@@ -10653,6 +10737,7 @@ schedule();return;
 scheduleStationArtworkPaint();
 scheduleStationArtworkPaint(){
 scheduled=false;
+schedule…
 science
 scope=sheet.classList.contains(
 scopeId;
@@ -10903,6 +10988,7 @@ sheet-up-next
 sheet.
 sheet.addEventListener(
 sheet.classList.add(
+sheet.dataset.tmGuide=kind===
 sheet.innerHTML=
 sheet.querySelector(
 sheet.scrollHeight-240&&rnpShown
@@ -11039,6 +11125,7 @@ slider=panel.querySelector(
 slim
 slot
 slot.appendChild(video);
+slot:
 slow
 sm:block
 sm:col-span-2
@@ -11469,6 +11556,7 @@ station…
 stats,
 stats-for-nerds
 status
+status,
 statusEl
 statusEl.textContent
 stay
@@ -11488,6 +11576,7 @@ stepping,
 sterling-artwork-update
 sterling-media-activated
 sterling-media-sleep
+sterling-programme-guide
 sterling-radio-mobile-recovery
 sterling-tv-dynamic-background
 sterling-tv-health
@@ -11594,7 +11683,6 @@ suggestedTerms
 suggestion
 suggestions
 sun
-supplied
 supported
 supports
 surface
@@ -11900,6 +11988,7 @@ tiles
 tiles,
 time
 time.
+time:
 timed
 timeline,
 timeout=setTimeout(()=
@@ -12223,6 +12312,7 @@ ui-monospace,
 uiStorage=()=
 unavailable
 unavailable.
+unavailable:
 unbounded;
 unchanged
 unchanged=lastCatalogRenderTheme===currentTheme
@@ -12257,6 +12347,9 @@ upNextContainerEl.scrollLeft
 upNextContainerEl.scrollTop
 upNextContainerEl.scrollWidth
 upNextRenderedCount
+upcoming
+upcoming.findIndex(item
+upcoming.map((item,
 upcoming=getUpcomingPlaybackQueue().slice(0,5),key=activeChannel.url+
 updateActivePlayerSongArtwork(activeStream);
 updateActivePlayerSongArtwork(streamObj)
@@ -12624,6 +12717,8 @@ window.SterlingSheetSwipe?.register(
 window.SterlingSpotifyShell.pullToRefresh?.(document.querySelector(
 window.SterlingSpotifyShell?.pullToRefresh?.(document.getElementById(
 window.SterlingStreamHealth.attach({kind:
+window.SterlingStreamHealth;
+window.SterlingStreamHealth?.cachedProgrammeGuide?.(ch);
 window.SterlingStreamHealth?.channelChanged(activeChannel);
 window.SterlingStreamHealth?.isAvailable(channel)!==false;
 window.SterlingStreamHealth?.isAvailable(station)!==false),byPop=(a,b)=
@@ -12631,6 +12726,7 @@ window.SterlingStreamHealth?.isAvailable(station)!==false);return
 window.SterlingStreamHealth?.open());
 window.SterlingStreamHealth?.open(),
 window.SterlingStreamHealth?.open();break;
+window.SterlingStreamHealth?.programmeGuide?.(activeChannel);
 window.SterlingStreamHealth?.report(activeStream,false);
 window.__toastTimer
 window.addEventListener(
@@ -12904,6 +13000,7 @@ zoom.
 {if(ids?.length
 {if(node.nodeType===1){enhanceRadioControls(node);observeArtwork(node);}}))).observe(document.body,{childList:true,subtree:true});
 {if(seen.has(station.streamUrl))return
+{if(sheet.classList.contains(
 {if(shellActive()&&spotifyShell)spotifyShell.show(
 {if(shellCats.size===allChannels.length)return
 {if(tvHostActive)syncAllActivePlaylists(false);},1200);
@@ -13097,6 +13194,7 @@ zoom.
 }});
 ·
 সংসদ
+–
 —
 •
 …)
