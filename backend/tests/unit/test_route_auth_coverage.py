@@ -34,6 +34,7 @@ PUBLIC = {
     ("GET", "/backtest/unified/presets"): "static catalogue",
     ("GET", "/kite/engine/stock-registry"): "static catalogue",
     ("GET", "/opening-volume-leaders/contract"): "static contract description",
+    ("POST", "/deployment/webhook"): "GitHub push webhook verified via HMAC X-Hub-Signature-256",
 }
 
 

@@ -6,7 +6,7 @@
  * and queued on the device. This banner informs the user and provides
  * a manual retry button to check if the backend has been updated.
  */
-import { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import {
   checkBackendCompat,
@@ -14,8 +14,14 @@ import {
   pendingCount,
   type ReleaseCompat,
 } from '../services/preferences';
+import { useTheme } from '../store/useStore';
+import { themeFor, type NativeThemePalette } from '../styles/theme';
 
 export function BackendSkewNotice() {
+  const currentTheme = useTheme();
+  const palette = useMemo(() => themeFor(currentTheme), [currentTheme]);
+  const styles = useMemo(() => makeStyles(palette), [palette]);
+
   const [compat, setCompat] = useState<ReleaseCompat | null>(null);
   const [checking, setChecking] = useState(false);
   const [dismissed, setDismissed] = useState('');
@@ -85,50 +91,54 @@ export function BackendSkewNotice() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: '#FFF3E0',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#FFB74D',
-  },
-  content: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  text: {
-    flex: 1,
-    fontSize: 13,
-    color: '#E65100',
-    lineHeight: 18,
-  },
-  actions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginLeft: 8,
-  },
-  button: {
-    backgroundColor: '#FF9800',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 4,
-  },
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-  buttonText: {
-    color: '#FFF',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  dismissButton: {
-    marginLeft: 8,
-    padding: 4,
-  },
-  dismissText: {
-    color: '#BF360C',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-});
+function makeStyles(palette: NativeThemePalette) {
+  return StyleSheet.create({
+    container: {
+      backgroundColor: palette.colors.bgHeader,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: palette.colors.amber,
+    },
+    content: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 16,
+      paddingVertical: 10,
+    },
+    text: {
+      flex: 1,
+      fontSize: 13,
+      color: palette.colors.amber,
+      fontFamily: palette.fonts.sans,
+      lineHeight: 18,
+    },
+    actions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginLeft: 8,
+    },
+    button: {
+      backgroundColor: palette.colors.amber,
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      borderRadius: 4,
+    },
+    buttonDisabled: {
+      opacity: 0.6,
+    },
+    buttonText: {
+      color: palette.colors.onAccent,
+      fontSize: 12,
+      fontWeight: '600',
+      fontFamily: palette.fonts.sans,
+    },
+    dismissButton: {
+      marginLeft: 8,
+      padding: 4,
+    },
+    dismissText: {
+      color: palette.colors.amber,
+      fontSize: 18,
+      fontWeight: '700',
+    },
+  });
+}

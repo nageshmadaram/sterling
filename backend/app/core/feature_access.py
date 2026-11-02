@@ -33,7 +33,7 @@ def route_policy(path: str, method: str) -> str:
         return 'identity'
     if path.startswith('/api/v1/media/'):
         return 'media'  # bearer issuance or media-only cookie validation in its router
-    if (path, method) in (('/api/v1/kite/callback', 'GET'), ('/api/v1/kite/postback', 'POST')):
+    if (path, method) in (('/api/v1/kite/callback', 'GET'), ('/api/v1/kite/postback', 'POST'), ('/api/v1/deployment/webhook', 'POST')):
         return 'provider'  # signed callbacks recheck grants; signed postbacks preserve reconciliation
     # Configuration routes have independent scoped action checks in their adapters.
     if method in ('POST', 'PUT', 'DELETE') and re.fullmatch(r'/api/v1/kite/accounts(?:/[^/]+(?:/(?:credentials/reveal|login-credentials))?)?', path):

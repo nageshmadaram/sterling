@@ -166,10 +166,11 @@ def _route_uses_current_user(router, path: str, method: str) -> bool:
     from fastapi.routing import APIRoute
 
     def contains_auth(dependant) -> bool:
+        from app.services.notifications.telegram_webapp_auth import tma_user
         pending = list(getattr(dependant, "dependencies", ()) or ())
         while pending:
             dep = pending.pop()
-            if getattr(dep, "call", None) is get_current_user:
+            if getattr(dep, "call", None) in (get_current_user, tma_user):
                 return True
             pending.extend(list(getattr(dep, "dependencies", ()) or ()))
         return False
@@ -245,13 +246,15 @@ def test_all_mutating_api_routes_are_authenticated_or_explicitly_public():
         ("POST", "/api/v1/auth/refresh"),    # signed refresh JWT is the credential
         ("POST", "/api/v1/kite/postback"),   # broker checksum signature is verified
         ("POST", "/api/v1/opening-volume-leaders/evaluate"),  # pure deterministic evaluation
+        ("POST", "/api/v1/deployment/webhook"),  # GitHub push HMAC sha256 signature is verified
     }
 
     def contains_auth(dependant) -> bool:
+        from app.services.notifications.telegram_webapp_auth import tma_user
         pending = list(getattr(dependant, "dependencies", ()) or ())
         while pending:
             dep = pending.pop()
-            if getattr(dep, "call", None) is get_current_user:
+            if getattr(dep, "call", None) in (get_current_user, tma_user):
                 return True
             pending.extend(list(getattr(dep, "dependencies", ()) or ()))
         return False

@@ -1192,7 +1192,18 @@ class Stack:
         self.last_public_signature=(origin,'')
         self.published=True;self.last_publish=time.monotonic()
         print(f"App (local): {self.status['local_url']}\nCloudflare: {origin}\nTelegram desk: {origin}/tma",flush=True)
+        self.notify_deployment(self.publisher.current())
         return True
+
+    def notify_deployment(self, sha, force=False):
+        if not sha:return
+        try:
+            cmd = [str(self.python), str(ROOT/'scripts/notify_deployment.py'), sha]
+            if force:cmd.append('--force')
+            subprocess.Popen(cmd, cwd=ROOT/'backend', env=clean_env(),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as exc:
+            print(f'Deployment notification error: {exc}', flush=True)
 
     def refresh_committed_release(self, fetch_remote: bool):
         """Background build: do not block protection and tunnel checks."""
@@ -1340,6 +1351,7 @@ class Stack:
                     self.status['release_stale']=False
                     if promoted:
                         print(f'Committed frontend updated: {revision[:12]} on all public URLs',flush=True)
+                        self.notify_deployment(revision)
                 else:
                     # Failure reasons are sanitized and useful even when a new
                     # release cannot replace the last working frontend.
@@ -1353,7 +1365,11 @@ class Stack:
                 except (OSError,subprocess.SubprocessError):pass
                 target=self.status.get('release_target_commit','')
                 self.status['release_update_pending']=bool(target and target!=self.status['release_commit'])
-            if now>=self.last_release_check and not self.release_running:
+            trigger_fetch=(STATE/'trigger-fetch').is_file()
+            if trigger_fetch:
+                try:(STATE/'trigger-fetch').unlink(missing_ok=True)
+                except OSError:pass
+            if (trigger_fetch or now>=self.last_release_check) and not self.release_running:
                 self.last_release_check=now+5
                 # Adaptive fetch interval: fast when an update is pending,
                 # slower when idle or stuck to reduce network I/O on the
@@ -1361,7 +1377,7 @@ class Stack:
                 adaptive_interval=(10 if self.status.get('release_update_pending')
                                    else 60 if self.status.get('release_stale')
                                    else self.release_poll_seconds)
-                should_fetch=(self.auto_fetch and now-self.last_fetch>=adaptive_interval)
+                should_fetch=trigger_fetch or (self.auto_fetch and now-self.last_fetch>=adaptive_interval)
                 if should_fetch:self.last_fetch=now
                 self.release_running=True
                 threading.Thread(target=self.refresh_committed_release,

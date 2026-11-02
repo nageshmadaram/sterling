@@ -642,6 +642,8 @@ def create_app() -> FastAPI:
     app.include_router(capabilities_router, prefix="/api/v1")
     from app.api.v1.endpoints.pull_request_report import router as pull_request_report_router
     app.include_router(pull_request_report_router, prefix="/api/v1")
+    from app.api.v1.endpoints.deploy_webhook import router as deployment_router
+    app.include_router(deployment_router, prefix="/api/v1")
     # Product-surface migration inventory only: no new execution routes or workers.
     from app.api.v1.endpoints.platform_catalog import router as platform_catalog_router
     app.include_router(platform_catalog_router, prefix="/api/v1")

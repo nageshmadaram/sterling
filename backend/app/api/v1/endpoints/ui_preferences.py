@@ -15,21 +15,26 @@ EXACT = set('sterling.experience.options.v1 kite-settings sterling_theme sterlin
 EXACT.update(['sterling.tv.streamos_sources_v14', 'sterling.tv.streamos_source_mode_v14', 'sterling.tv.streamos_favs_v14', 'sterling.tv.streamos_stats_v14', 'sterling.tv.streamos_history_v14', 'sterling.tv.streamos_startup_channel_v14', 'sterling.tv.streamos_theme_v14', 'sterling.tv.streamos_ui_v14', 'sterling.radio.omnicast_v11_config', 'sterling.radio.omnicast_v11_recents', 'sterling.radio.omnicast_v11_counts', 'sterling.radio.omnicast_v11_liked', 'sterling.tv.streamos_extras_v14', 'sterling.tv.streamos_sub_style_v14', 'sterling.radio.omnicast_v11_extras'])
 PREFIXES = ('sterling.board.hidden.v2.', 'sterling.board.filters.v1.')
 
+DISALLOWED_SUBSTRINGS = ('.auth', '.token', '.secret', '.credential', 'pending-protection', '.password')
+
 def limit(key: str) -> int:
     return 500_000 if key.startswith('sterling.tv.') else 200_000
 
 def permitted(key: str) -> bool:
     if len(key) > 160:
         return False
+    # Never allow sensitive credentials, tokens or broker protection state in preferences.
+    if any(disallowed in key for disallowed in DISALLOWED_SUBSTRINGS):
+        return False
     if key in EXACT:
         return True
-    # Forward compatibility: accept any well-formed sterling.* namespaced key.
-    # These are durable UI preferences, not broker, trading, or risk controls.
-    # This prevents newer frontends from getting 422 rejections on older backends
-    # that haven't been restarted to pick up new EXACT entries.
+    if any(key.startswith(p) and re.fullmatch(r'[a-zA-Z0-9_.:-]+', key) for p in PREFIXES):
+        return True
+    # Forward compatibility: accept well-formed sterling.* namespaced UI keys
+    # while strictly rejecting credentials or malformed keys.
     if re.fullmatch(r'sterling\.[a-zA-Z0-9_.:-]+', key):
         return True
-    return any(key.startswith(p) and re.fullmatch(r'[a-zA-Z0-9_.:-]+', key) for p in PREFIXES)
+    return False
 
 class PreferencePatch(BaseModel):
     values: dict[str, str | None] = Field(default_factory=dict)
