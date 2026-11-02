@@ -12,6 +12,7 @@ import { ensureMacLoadingStyles } from './MacLoadingSurface';
 import { KiteLoader, ButtonLoader } from './KiteLoader';
 import { k } from '../../styles/kiteUI';
 import { EgressAddressRow } from './EgressAddressRow';
+import { KiteAccessTokenPanel } from './KiteAccessTokenPanel';
 import { KiteAssistedLogin } from './KiteAssistedLogin';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
 
@@ -268,6 +269,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             } })}>{logout.isPending ? <><ButtonLoader /> Logging out…</> : 'Logout of Kite'}</button>
           </div>}
           {connected && logout.error && <p role="alert">{logout.error.message}</p>}
+          {isOpen && connected && status?.account_id && <KiteAccessTokenPanel key={status.account_id} accountId={status.account_id} />}
           <EgressAddressRow />
           {isLoginVisible && <details className="kite-session-disclosure">
             <summary>Manual login & recovery</summary>
