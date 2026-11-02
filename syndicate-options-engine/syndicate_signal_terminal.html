@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Syndicate Options Buying Terminal — Live Zerodha Kite</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #070b12; color: #e2e8f0; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .card-glow-bull { box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.16); }
+    .card-glow-bear { box-shadow: 0 0 25px -5px rgba(244, 63, 94, 0.16); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+  </style>
+</head>
+<body class="min-h-screen pb-20">
+
+  <!-- ================= HEADER ================= -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-[#070b12]/95 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div id="connDot" class="h-3 w-3 rounded-full bg-rose-500"></div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">SYNDICATE SIGNAL DESK</h1>
+            <span id="connBadge" class="text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30 mono">
+              DISCONNECTED
+            </span>
+          </div>
+          <p id="connSubtext" class="text-xs text-slate-400">Configure Kite API credentials & test connection below</p>
+        </div>
+      </div>
+
+      <!-- Capital & Setup Controls -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-xl px-3 py-1.5">
+          <div>
+            <label class="block text-[10px] uppercase tracking-wider text-slate-400">Capital (₹)</label>
+            <input id="capitalInput" type="number" value="500000" step="50000"
+              class="w-24 bg-transparent text-xs sm:text-sm font-bold text-white mono focus:outline-none border-b border-slate-700 focus:border-emerald-400"
+              oninput="renderSignals()" />
+          </div>
+          <div class="pl-3 border-l border-slate-800">
+            <label class="block text-[10px] uppercase tracking-wider text-slate-400">Risk (%)</label>
+            <input id="riskInput" type="number" value="0.5" step="0.1" min="0.1" max="5"
+              class="w-12 bg-transparent text-xs sm:text-sm font-bold text-emerald-400 mono focus:outline-none border-b border-slate-700 focus:border-emerald-400"
+              oninput="renderSignals()" />
+          </div>
+        </div>
+
+        <button onclick="toggleSetupPanel()"
+          class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+          ⚙️ Kite API Setup & Tester
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 mt-5 space-y-6">
+
+    <!-- ================= KITE API CONFIG & LIVE SYMBOL TESTER PANEL ================= -->
+    <section id="setupPanel" class="bg-slate-900/95 border border-slate-800 rounded-2xl p-5 shadow-2xl space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <h2 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+            🔑 Zerodha Kite Connect Configuration & Live Symbol Tester
+          </h2>
+          <p class="text-xs text-slate-400">
+            Save your Kite API credentials to your FastAPI bridge and search any NSE / NFO / BFO instrument to verify live data.
+          </p>
+        </div>
+        <button onclick="toggleSetupPanel()" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded bg-slate-800">
+          Minimize ▲
+        </button>
+      </div>
+
+      <!-- Credentials Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1 font-medium">FastAPI Backend URL</label>
+          <input id="cfgBackendUrl" type="text" value="http://127.0.0.1:8000" placeholder="http://192.168.1.x:8000"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1 font-medium">Kite API Key</label>
+          <input id="cfgApiKey" type="text" placeholder="e.g. xxxxxxxx1234"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1 font-medium">Kite API Secret</label>
+          <input id="cfgApiSecret" type="password" placeholder="••••••••••••••••"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1 font-medium">Access Token (or Request Token)</label>
+          <input id="cfgAccessToken" type="password" placeholder="Paste Access or Request Token"
+            class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
+        </div>
+      </div>
+
+      <!-- Action Buttons & Connection Verification -->
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="saveAndTestKiteConfig(false)"
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition shadow-lg shadow-emerald-600/20">
+            💾 Save & Test Connection
+          </button>
+          <button onclick="saveAndTestKiteConfig(true)"
+            class="px-3.5 py-2 rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-xs font-semibold text-sky-300 transition">
+            🔄 Exchange Request Token → Access Token
+          </button>
+          <button onclick="openKiteLoginPopup()"
+            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-300 transition">
+            🌐 Open Kite Login URL
+          </button>
+        </div>
+
+        <div id="testResultBox" class="text-xs mono px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-slate-400">
+          Status: Waiting for verification...
+        </div>
+      </div>
+
+      <!-- LIVE SYMBOL SEARCH & QUOTE VERIFIER -->
+      <div class="border-t border-slate-800 pt-4">
+        <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+          🔍 Live Symbol Search & Quote Tester (Verify NSE / NFO / BFO Feed)
+        </label>
+        <div class="flex flex-wrap sm:flex-nowrap gap-2">
+          <select id="searchExchange" class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white mono focus:outline-none">
+            <option value="ALL">All Exchanges</option>
+            <option value="NFO" selected>NFO (Nifty & Stock Options/Fut)</option>
+            <option value="BFO">BFO (Sensex Options/Fut)</option>
+            <option value="NSE">NSE (Cash Equity / Spot)</option>
+          </select>
+          <input id="symbolSearchInput" type="text" placeholder="Type symbol & strike e.g. RELIANCE 1260 CE, NIFTY 24400 CE, TATASTEEL..."
+            class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white mono focus:border-emerald-500 focus:outline-none"
+            onkeydown="if(event.key==='Enter') searchLiveSymbols()" />
+          <button onclick="searchLiveSymbols()"
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
+            Search Kite
+          </button>
+        </div>
+
+        <!-- Search Results Table -->
+        <div id="searchResultsContainer" class="mt-3 hidden">
+          <div class="max-h-64 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-slate-900/90 text-[11px] uppercase text-slate-400 sticky top-0">
+                <tr>
+                  <th class="py-2.5 px-3">Exchange:Symbol</th>
+                  <th class="py-2.5 px-3">Token</th>
+                  <th class="py-2.5 px-3">Type / Strike</th>
+                  <th class="py-2.5 px-3">Lot Size</th>
+                  <th class="py-2.5 px-3">Live LTP (₹)</th>
+                  <th class="py-2.5 px-3">Bid / Ask</th>
+                  <th class="py-2.5 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="searchResultsBody" class="divide-y divide-slate-800/70 mono"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= MODE TABS & SEGMENT FILTER ================= -->
+    <section class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex flex-wrap gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+        <button onclick="setMode('ALL')" data-mode="ALL" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">All Modes</button>
+        <button onclick="setMode('Scalping')" data-mode="Scalping" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">⚡ Scalping (5–30m)</button>
+        <button onclick="setMode('Intraday')" data-mode="Intraday" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">📈 Intraday (Session)</button>
+        <button onclick="setMode('BTST')" data-mode="BTST" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🌙 BTST (Overnight)</button>
+        <button onclick="setMode('Swing')" data-mode="Swing" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🚀 Swing (2–10 Days)</button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <select id="segmentFilter" onchange="renderSignals()" class="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-xl px-3 py-2 focus:outline-none">
+          <option value="ALL">All Segments (Index + Stocks)</option>
+          <option value="INDEX">Indices Only (Nifty / Sensex)</option>
+          <option value="STOCK">F&O Stocks Only</option>
+        </select>
+        <button onclick="fetchLiveSignalsFromEngine()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-300 border border-slate-800 mono">
+          ↻ Sync Now
+        </button>
+      </div>
+    </section>
+
+    <!-- ================= LIVE SIGNALS GRID (NO DUMMY DATA) ================= -->
+    <section id="signalsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-5"></section>
+
+  </main>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-5 right-5 bg-emerald-600 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl hidden z-50"></div>
+
+  <!-- ================= SINGLE-FILE JAVASCRIPT ENGINE ================= -->
+  <script>
+    let currentMode = 'ALL';
+    let isKiteConnected = false;
+    let signals = []; // Strictly empty on startup — NO static dummy trades
+
+    // 1. Load saved configuration from localStorage on startup
+    window.addEventListener('DOMContentLoaded', () => {
+      const savedUrl = localStorage.getItem('syndicate_backend_url') || window.location.origin;
+      const savedKey = localStorage.getItem('syndicate_api_key') || '';
+      const savedSecret = localStorage.getItem('syndicate_api_secret') || '';
+      const savedToken = localStorage.getItem('syndicate_access_token') || '';
+
+      document.getElementById('cfgBackendUrl').value = savedUrl.startsWith('http') ? savedUrl : 'http://127.0.0.1:8000';
+      document.getElementById('cfgApiKey').value = savedKey;
+      document.getElementById('cfgApiSecret').value = savedSecret;
+      document.getElementById('cfgAccessToken').value = savedToken;
+
+      renderSignals();
+      checkBackendHealth();
+
+      // Poll live signals from FastAPI every 1.5 seconds
+      setInterval(fetchLiveSignalsFromEngine, 1500);
+    });
+
+    function getBaseUrl() {
+      return (document.getElementById('cfgBackendUrl').value || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+    }
+
+    function toggleSetupPanel() {
+      const panel = document.getElementById('setupPanel');
+      panel.classList.toggle('hidden');
+    }
+
+    function openKiteLoginPopup() {
+      const apiKey = document.getElementById('cfgApiKey').value.trim();
+      if (!apiKey) {
+        showToast('Enter your Kite API Key first!', true);
+        return;
+      }
+      window.open(`https://kite.zerodha.com/connect/login?v=3&api_key=${encodeURIComponent(apiKey)}`, '_blank');
+    }
+
+    // 2. Save Credentials & Verify Connection with Zerodha Kite API
+    async function saveAndTestKiteConfig(exchangeRequestToken = false) {
+      const baseUrl = getBaseUrl();
+      const apiKey = document.getElementById('cfgApiKey').value.trim();
+      const apiSecret = document.getElementById('cfgApiSecret').value.trim();
+      const tokenVal = document.getElementById('cfgAccessToken').value.trim();
+      const resBox = document.getElementById('testResultBox');
+
+      localStorage.setItem('syndicate_backend_url', baseUrl);
+      localStorage.setItem('syndicate_api_key', apiKey);
+      localStorage.setItem('syndicate_api_secret', apiSecret);
+      localStorage.setItem('syndicate_access_token', tokenVal);
+
+      resBox.textContent = '⏳ Testing Kite API connection...';
+      resBox.className = 'text-xs mono px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300';
+
+      try {
+        const resp = await fetch(`${baseUrl}/api/kite/configure`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            api_key: apiKey,
+            api_secret: apiSecret,
+            access_token: exchangeRequestToken ? '' : tokenVal,
+            request_token: exchangeRequestToken ? tokenVal : ''
+          })
+        });
+
+        const data = await resp.json();
+        if (!resp.ok || data.status !== 'CONNECTED') {
+          throw new Error(data.detail || data.message || 'Authentication failed');
+        }
+
+        if (data.access_token) {
+          document.getElementById('cfgAccessToken').value = data.access_token;
+          localStorage.setItem('syndicate_access_token', data.access_token);
+        }
+
+        updateHeaderStatus(true, `${data.user_name} (${data.user_id}) • Margin: ₹${Number(data.available_margin || 0).toLocaleString('en-IN')}`);
+        resBox.textContent = `✓ Connected: ${data.user_name} (${data.user_id}) | Free Cash: ₹${Number(data.available_margin || 0).toLocaleString('en-IN')}`;
+        resBox.className = 'text-xs mono px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400';
+        showToast('Zerodha Kite API Connected & Verified!');
+        fetchLiveSignalsFromEngine();
+      } catch (err) {
+        updateHeaderStatus(false, `Connection Error: ${err.message}`);
+        resBox.textContent = `✕ Failed: ${err.message}`;
+        resBox.className = 'text-xs mono px-3 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-400';
+        showToast(`Kite Error: ${err.message}`, true);
+      }
+    }
+
+    async function checkBackendHealth() {
+      try {
+        const resp = await fetch(`${getBaseUrl()}/health`);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.kite_authenticated) {
+            updateHeaderStatus(true, `${data.user_id || 'Kite Active'} • WS: ${data.websocket_connected ? 'ONLINE' : 'STANDBY'}`);
+          }
+        }
+      } catch (_) {
+        // Silent until user configures backend
+      }
+    }
+
+    function updateHeaderStatus(connected, subtitleText) {
+      isKiteConnected = connected;
+      const dot = document.getElementById('connDot');
+      const badge = document.getElementById('connBadge');
+      const sub = document.getElementById('connSubtext');
+
+      if (connected) {
+        dot.className = 'h-3 w-3 rounded-full bg-emerald-500 animate-pulse';
+        badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 mono';
+        badge.textContent = 'KITE LIVE';
+      } else {
+        dot.className = 'h-3 w-3 rounded-full bg-rose-500';
+        badge.className = 'text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-500/15 text-rose-400 border border-rose-500/30 mono';
+        badge.textContent = 'DISCONNECTED';
+      }
+      sub.textContent = subtitleText;
+    }
+
+    // 3. Live Symbol Search & Quote Tester
+    async function searchLiveSymbols() {
+      const q = document.getElementById('symbolSearchInput').value.trim();
+      const exch = document.getElementById('searchExchange').value;
+      const container = document.getElementById('searchResultsContainer');
+      const tbody = document.getElementById('searchResultsBody');
+
+      if (!q) {
+        showToast('Enter a symbol or strike to search (e.g. RELIANCE or NIFTY)', true);
+        return;
+      }
+
+      container.classList.remove('hidden');
+      tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">Querying Zerodha Kite Instruments & Live Quotes for "${q}"...</td></tr>`;
+
+      try {
+        const resp = await fetch(`${getBaseUrl()}/api/kite/search?q=${encodeURIComponent(q)}&exchange=${encodeURIComponent(exch)}`);
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Search failed');
+
+        if (!data.results || data.results.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">No matching instruments found for "${q}".</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = data.results.map(item => {
+          const isOpt = item.instrument_type === 'CE' || item.instrument_type === 'PE';
+          return `
+            <tr class="hover:bg-slate-900/60 transition">
+              <td class="py-2.5 px-3 font-bold text-white">${item.exchange}:${item.tradingsymbol}</td>
+              <td class="py-2.5 px-3 text-slate-400">${item.instrument_token}</td>
+              <td class="py-2.5 px-3">
+                <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.instrument_type === 'CE' ? 'bg-emerald-500/15 text-emerald-400' : item.instrument_type === 'PE' ? 'bg-rose-500/15 text-rose-400' : 'bg-sky-500/15 text-sky-400'}">
+                  ${item.instrument_type} ${item.strike > 0 ? item.strike : ''}
+                </span>
+                <span class="text-[10px] text-slate-500 ml-1">${item.expiry || ''}</span>
+              </td>
+              <td class="py-2.5 px-3 text-slate-300">${item.lot_size}</td>
+              <td class="py-2.5 px-3 font-bold text-emerald-400">₹${Number(item.last_price || 0).toFixed(2)}</td>
+              <td class="py-2.5 px-3 text-slate-300">${item.bid || '—'} / ${item.ask || '—'}</td>
+              <td class="py-2.5 px-3 text-right">
+                ${isOpt ? `
+                  <button onclick='createSignalFromLiveQuote(${JSON.stringify(item)})'
+                    class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold">
+                    + Build Signal
+                  </button>
+                ` : `<span class="text-[10px] text-slate-500">Underlying</span>`}
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-rose-400">Error: ${err.message}. Check your FastAPI URL & Kite token above.</td></tr>`;
+      }
+    }
+
+    // 4. Build Live Signal Directly from Verified Kite Quote
+    async function createSignalFromLiveQuote(item) {
+      const ltp = parseFloat(item.last_price) || 20;
+      const modeChoice = prompt('Enter Mode (Scalping, Intraday, BTST, Swing):', 'Intraday') || 'Intraday';
+
+      const entryLow = Number((ltp * 0.97).toFixed(1));
+      const entryHigh = Number((ltp * 1.02).toFixed(1));
+      const defaultSL = Number((ltp * 0.60).toFixed(1));
+      const defaultT1 = Number((ltp * 1.85).toFixed(1));
+      const defaultT2 = Number((ltp * 2.15).toFixed(1));
+
+      const payload = {
+        mode: modeChoice,
+        segment: ['NIFTY', 'SENSEX', 'BANKNIFTY'].includes((item.name || '').toUpperCase()) ? 'INDEX' : 'STOCK',
+        symbol: item.name || item.tradingsymbol,
+        tradingsymbol: item.tradingsymbol,
+        exchange: item.exchange,
+        instrument_token: item.instrument_token,
+        strike: item.strike,
+        optType: item.instrument_type,
+        entryLow,
+        entryHigh,
+        ltp,
+        sl: defaultSL,
+        targetLow: defaultT1,
+        targetHigh: defaultT2,
+        lotSize: item.lot_size || 1,
+        spotLevel: `Verified Live via ${item.exchange} Token #${item.instrument_token}`,
+        er: 0.55,
+        spreadPct: item.spread_pct || 0.20,
+        note: `Created from live Kite quote (${item.exchange}:${item.tradingsymbol} @ ₹${ltp}).`
+      };
+
+      try {
+        const resp = await fetch(`${getBaseUrl()}/api/signals/publish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (resp.ok) {
+          await fetchLiveSignalsFromEngine();
+          showToast(`Published live signal for ${item.tradingsymbol}`);
+          return;
+        }
+      } catch (_) {}
+
+      // Local fallback if backend publish endpoint not used
+      signals.unshift({ ...payload, id: 'LIVE-' + Date.now(), probationLeftSec: 900 });
+      renderSignals();
+      showToast(`Added ${item.tradingsymbol} @ ₹${ltp} to Signal Desk`);
+    }
+
+    // 5. Fetch Live Signals from FastAPI Engine
+    async function fetchLiveSignalsFromEngine() {
+      try {
+        const resp = await fetch(`${getBaseUrl()}/api/live-signals`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (Array.isArray(data.signals)) {
+          signals = data.signals;
+          renderSignals();
+        }
+      } catch (_) {
+        // Keep current state if backend is unreachable
+      }
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.className = (btn.dataset.mode === mode)
+          ? 'mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white'
+          : 'mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white';
+      });
+      renderSignals();
+    }
+
+    function formatTime(sec) {
+      if (!sec || sec <= 0) return 'ACTIVE';
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${m}m ${s < 10 ? '0' : ''}${s}s`;
+    }
+
+    function renderSignals() {
+      const grid = document.getElementById('signalsGrid');
+      const segFilter = document.getElementById('segmentFilter').value;
+      const capital = parseFloat(document.getElementById('capitalInput').value) || 500000;
+      const riskPct = parseFloat(document.getElementById('riskInput').value) || 0.5;
+      const maxRiskRupees = capital * (riskPct / 100);
+
+      const filtered = signals.filter(s => {
+        const modeMatch = (currentMode === 'ALL' || s.mode.toLowerCase() === currentMode.toLowerCase());
+        const segMatch = (segFilter === 'ALL' || s.segment === segFilter);
+        return modeMatch && segMatch;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-1 md:col-span-2 bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-10 text-center space-y-3">
+            <div class="text-2xl">📡</div>
+            <h3 class="text-sm sm:text-base font-bold text-white">No Active Signals in Queue</h3>
+            <p class="text-xs text-slate-400 max-w-lg mx-auto">
+              All static dummy data has been removed. Connect your Zerodha Kite API above — live signals will appear automatically when the scanner triggers, or you can search any live contract in the tester above and click <span class="text-emerald-400 font-semibold">"+ Build Signal"</span>.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(sig => {
+        const entryMid = (sig.entryLow + sig.entryHigh) / 2;
+        const slPoints = Math.max(0.5, entryMid - sig.sl);
+        const targetMid = (sig.targetLow + sig.targetHigh) / 2;
+        const rewardPoints = Math.max(0.5, targetMid - entryMid);
+        const rrRatio = (rewardPoints / slPoints).toFixed(1);
+
+        const riskPerLot = slPoints * sig.lotSize;
+        const recommendedLots = Math.max(1, Math.floor(maxRiskRupees / riskPerLot));
+        const totalQty = recommendedLots * sig.lotSize;
+        const actualRupeeRisk = Math.round(slPoints * totalQty);
+        const potentialProfit = Math.round(rewardPoints * totalQty);
+
+        const isCE = sig.optType === 'CE';
+        const badgeColor = isCE
+          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+          : 'bg-rose-500/15 text-rose-400 border-rose-500/30';
+        const glowClass = isCE ? 'card-glow-bull' : 'card-glow-bear';
+
+        const plainHeadline = `Buy ${sig.symbol} ${sig.strike} ${sig.optType} @ ${sig.entryLow}-${sig.entryHigh} zone stop loss ${sig.sl} target ${sig.targetLow}-${sig.targetHigh}`;
+
+        return `
+          <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between transition hover:border-slate-700 ${glowClass}">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slate-800 text-amber-400 border border-slate-700">
+                    ${sig.mode}
+                  </span>
+                  <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${badgeColor} mono">
+                    ${isCE ? '▲ CALL (CE)' : '▼ PUT (PE)'}
+                  </span>
+                  <span class="text-[11px] text-slate-400 mono">Lot: ${sig.lotSize}</span>
+                </div>
+                <div class="text-[11px] mono px-2.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
+                  ⏱ ${formatTime(sig.probationLeftSec)}
+                </div>
+              </div>
+
+              <!-- CLEAN SIGNAL CALL BANNER -->
+              <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3.5 mb-4">
+                <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-1">${sig.mode}</div>
+                <div class="text-base sm:text-lg font-bold text-white leading-snug">
+                  Buy <span class="text-emerald-400">${sig.symbol} ${sig.strike} ${sig.optType}</span>
+                  @ <span class="mono text-amber-300">${sig.entryLow}-${sig.entryHigh}</span> zone
+                </div>
+                <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs sm:text-sm font-semibold mono">
+                  <span class="text-rose-400">🛑 Stop Loss: ${sig.sl}</span>
+                  <span class="text-emerald-400">🎯 Target: ${sig.targetLow}-${sig.targetHigh}</span>
+                  <span class="text-slate-400 text-xs">(R:R 1:${rrRatio})</span>
+                </div>
+              </div>
+
+              <!-- Live Metrics Row -->
+              <div class="grid grid-cols-3 gap-2 mb-4 text-center">
+                <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
+                  <div class="text-[10px] text-slate-400 uppercase">Live Kite LTP</div>
+                  <div class="text-sm font-bold text-white mono">₹${Number(sig.ltp).toFixed(2)}</div>
+                </div>
+                <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
+                  <div class="text-[10px] text-slate-400 uppercase">Size (${riskPct}% Risk)</div>
+                  <div class="text-sm font-bold text-emerald-400 mono">${recommendedLots} Lot (${totalQty})</div>
+                </div>
+                <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
+                  <div class="text-[10px] text-slate-400 uppercase">Risk / Reward</div>
+                  <div class="text-xs font-bold mono">
+                    <span class="text-rose-400">-₹${actualRupeeRisk.toLocaleString('en-IN')}</span> /
+                    <span class="text-emerald-400">+₹${potentialProfit.toLocaleString('en-IN')}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="text-xs text-slate-300 space-y-1 mb-4 bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
+                <div class="flex items-center justify-between">
+                  <span class="text-slate-400">Spot Truth:</span>
+                  <span class="font-semibold text-sky-400 mono">${sig.spotLevel || 'Live Spot Feed'}</span>
+                </div>
+                <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/70">${sig.note || ''}</p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+              <button onclick="copySignal('${plainHeadline.replace(/'/g, "\\'")}', '${sig.mode}')"
+                class="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
+                📋 Copy Signal
+              </button>
+              <button onclick="executeLiveOrder('${sig.exchange || 'NFO'}', '${sig.tradingsymbol || ''}', ${ sig.instrument_token || 0 }, ${totalQty})"
+                class="flex-1 py-2 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-xs font-semibold text-emerald-300 transition">
+                ⚡ Place Order (${recommendedLots} Lot)
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function copySignal(text, mode) {
+      navigator.clipboard.writeText(`${mode}\n${text}`);
+      showToast(`Copied: ${mode} — ${text}`);
+    }
+
+    async function executeLiveOrder(exchange, tradingsymbol, token, quantity) {
+      if (!tradingsymbol) {
+        showToast('Missing contract tradingsymbol for execution', true);
+        return;
+      }
+      try {
+        const resp = await fetch(`${getBaseUrl()}/api/kite/order`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ exchange, tradingsymbol, instrument_token: token, quantity, transaction_type: 'BUY' })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.detail || 'Order rejected');
+        showToast(`Order Executed: ${quantity} Qty ${tradingsymbol} @ ₹${data.avg_price}`);
+      } catch (err) {
+        showToast(`Order Error: ${err.message}`, true);
+      }
+    }
+
+    function showToast(msg, isError = false) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.className = `fixed bottom-5 right-5 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xl z-50 ${isError ? 'bg-rose-600' : 'bg-emerald-600'}`;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 3500);
+    }
+  </script>
+</body>
+</html>

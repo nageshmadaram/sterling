@@ -1,0 +1,6 @@
+cloudflared.deb
+logs/
+venv/
+__pycache__/
+*.pid
+*.db
