@@ -176,9 +176,18 @@ def verify(user_id: str, code: str, *, confirm: bool = False) -> None:
                     if not secret_enc.startswith('fernet:'):
                         error = (503, 'Encrypted authenticator unavailable')
                     else:
-                        secret = decrypt(secret_enc)
-                        step = _matching_step(secret, code, int(row['last_step']), now_ms)
-                        if step is None:
+                        try:
+                            secret = decrypt(secret_enc)
+                        except Exception:
+                            # A lost/rotated encryption key, damaged ciphertext,
+                            # or missing crypto package must never return raw
+                            # exception details or weaken the MFA gate.
+                            error = (503, 'Encrypted authenticator unavailable')
+                            secret = None
+                        step = _matching_step(secret, code, int(row['last_step']), now_ms) if secret else None
+                        if error:
+                            pass
+                        elif step is None:
                             failures = int(row['failures']) + 1
                             locked = now_ms + _LOCK_MS if failures >= _MAX_FAILURES else 0
                             c.execute('UPDATE kite_token_reveal_mfa SET failures=?,locked_until_ms=? WHERE user_id=?',
