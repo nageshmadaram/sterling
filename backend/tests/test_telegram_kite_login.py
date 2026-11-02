@@ -187,3 +187,38 @@ async def test_morning_reminder_carries_the_login_button(monkeypatch):
     await auth._remind_daily_login(acct)
     assert sent["kb"] == {"inline_keyboard": [[{"text": "🔑 Log in to Kite", "callback_data": "kal|KITE-1"}]]}
     assert "reply with your 6-digit code" in sent["text"] and "Family &lt;Kite&gt;" in sent["text"]
+
+
+@pytest.mark.asyncio
+async def test_a_second_nudge_comes_at_nine_and_never_more(monkeypatch):
+    from datetime import datetime as real_datetime, timedelta, timezone
+    from app.services.exchanges.kite import auth
+    from app.services.notifications import telegram
+    sent = []
+    async def send(text, parse_mode="HTML", reply_markup=None):
+        sent.append(text)
+        return True
+    monkeypatch.setattr(telegram, "send", send)
+    monkeypatch.setattr(kl, "loginable_accounts", lambda: [ACCT])
+    clock = {"t": (8, 35)}
+    class Clock(real_datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return real_datetime(2026, 11, 2, *clock["t"], tzinfo=timezone(timedelta(hours=5, minutes=30)))
+    monkeypatch.setattr("datetime.datetime", Clock)
+    auth._login_reminded.clear()
+    acct = SimpleNamespace(id="KITE-1", label="Kite", is_paper=False, access_token_enc="", token_expires_at=None)
+    for t in [(8, 35), (8, 45), (9, 2), (9, 20), (11, 0)]:
+        clock["t"] = t
+        await auth._remind_daily_login(acct)
+    assert len(sent) == 2
+    assert "before 09:15" in sent[0] and "before 09:15" in sent[1]
+
+
+def test_offline_desk_leads_with_the_login_button(monkeypatch):
+    monkeypatch.setattr(desk, "connection_state", lambda uid=None: "OFFLINE")
+    monkeypatch.setattr(desk, "_get_tma_url", lambda: "")
+    monkeypatch.setattr("app.services.public_access.status", lambda: {})
+    assert desk.kite_menu_kb()["inline_keyboard"][0] == [{"text": "🔑 Log in to Kite", "callback_data": "kal"}]
+    monkeypatch.setattr(desk, "connection_state", lambda uid=None: "CONNECTED")
+    assert "kal" not in str(desk.kite_menu_kb())
