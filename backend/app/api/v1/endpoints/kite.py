@@ -384,6 +384,9 @@ def _owner_token_account(user: UserContext, account_id: str):
     from app.services.simulation import identity as simulation_identity
     if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
         raise HTTPException(403, 'Broker access tokens are unavailable in simulation')
+    # The section itself must be visible to the owner. The old bulk 'reveal'
+    # action stays forbidden; this dedicated flow additionally demands MFA.
+    require_configuration(user, 'brokers')
     acct = kite_accounts.get(user.user_id, account_id)
     active = kite_accounts.get_active(user.user_id)
     if not acct or not active or active.id != acct.id or kite_accounts.is_sim_account(acct):
