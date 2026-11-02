@@ -33,6 +33,16 @@
 - Verify `/__sterling_web_health`, `/sterling-build.json` and `/sterling-changelog.json` **at localhost and the current Cloudflare hostname**. All must report the exact reviewed frontend SHA. A git merge alone does not publish.
 - Verify on fresh desktop and mobile sessions without deleting browser data / queued UI preferences.
 
+The read-only release receipt is run from the exact deployed checkout, after the broker-safe deployment has already been authorized and completed:
+
+```bash
+python3 scripts/verify_kite_token_runtime.py \\
+  --backend-sha <exact-running-backend-SHA> \\
+  --frontend-sha <exact-published-frontend-SHA>
+```
+
+It checks the local backend identity, protected route definitions in OpenAPI, and localhost/Cloudflare build identities. It never requests a broker token, MFA challenge, or order. A successful receipt still **does not** certify end-user token reveal, flat broker positions, or live trading authorization.
+
 ## 5. End-to-end acceptance (real account, no orders)
 
 - On a verified owned, active, **live** Kite account, open the `Zerodha Kite Active` overlay. The Access Token section must be visible and masked; it must not request/disclose the token on passive card render.
