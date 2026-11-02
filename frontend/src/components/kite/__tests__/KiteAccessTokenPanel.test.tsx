@@ -8,7 +8,7 @@ vi.mock('../../../utils/api',()=>({api:requests}));
 
 beforeEach(()=>{
  cleanup();requests.get.mockReset();requests.post.mockReset();
- vi.stubGlobal('navigator',{clipboard:{writeText:vi.fn(async()=>{})}});
+ Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:vi.fn(async()=>{})}});
 });
  
 it('never requests a raw token when the connected account card is merely displayed',async()=>{
@@ -23,7 +23,10 @@ it('never requests a raw token when the connected account card is merely display
 
 it('requires a fresh code, masks token by default and clears it on window blur',async()=>{
  requests.get.mockResolvedValue({configured:true});
- requests.post.mockResolvedValue({access_token:'opaque-active-kite-secret',expires_at_ms:1890000000000});
+ requests.post.mockImplementation(async(path:string)=>{
+  if(path.endsWith('/challenge'))return {challenge_id:'challenge-opaque-0123456789012345678901234567'};
+  return {access_token:'opaque-active-kite-secret',expires_at_ms:1890000000000};
+ });
  render(<KiteAccessTokenPanel accountId="owner-1"/>);
  await screen.findByRole('button',{name:'Reveal token'});
  expect(screen.getByRole('button',{name:'Reveal token'})).toBeDisabled();
@@ -32,7 +35,8 @@ it('requires a fresh code, masks token by default and clears it on window blur',
  await waitFor(()=>expect(screen.getByLabelText('Kite access token value')).toHaveValue('opaque-active-kite-secret'));
  const input=screen.getByLabelText('Kite access token value');
  expect(input).toHaveAttribute('type','password');
- expect(requests.post).toHaveBeenCalledWith('/api/v1/kite/accounts/owner-1/session-token/reveal',{code:'123456'});
+ expect(requests.post).toHaveBeenNthCalledWith(1,'/api/v1/kite/accounts/owner-1/session-token/challenge',{});
+ expect(requests.post).toHaveBeenNthCalledWith(2,'/api/v1/kite/accounts/owner-1/session-token/reveal',{code:'123456',challenge_id:'challenge-opaque-0123456789012345678901234567'});
  expect(screen.getByRole('button',{name:'Copy'})).toBeEnabled();
  fireEvent.click(screen.getByRole('button',{name:'Show'}));
  expect(input).toHaveAttribute('type','text');
