@@ -33,6 +33,25 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   useEffect(() => { document.body.dataset.mobileStyle = mobileStyle; return () => { delete document.body.dataset.mobileStyle; }; }, [mobileStyle]);
   useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get('view')==='live'&&notificationDestination(params.get('notification')))useViewStore.getState().setView('live');},[]);
   const [showSettings, setShowSettings] = useState(false);
+  // Do not instantiate separate desktop and mobile profile menus and rely on
+  // competing theme CSS to hide one. Exactly one account trigger exists.
+  const [compactAccountMenu, setCompactAccountMenu] = useState(() =>
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 900px)').matches
+      : window.innerWidth <= 900,
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.('(max-width: 900px)');
+    const update = () => setCompactAccountMenu(query ? query.matches : window.innerWidth <= 900);
+    if (query?.addEventListener) {
+      query.addEventListener('change', update);
+      update();
+      return () => query.removeEventListener('change', update);
+    }
+    window.addEventListener('resize', update);
+    update();
+    return () => window.removeEventListener('resize', update);
+  }, []);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [spectrum, setSpectrum] = useState<'kite' | 'tv' | 'radio'>(() => {
     if (kiteOnly) return 'kite';
@@ -380,10 +399,10 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
 
             {/* Desktop KITE appearance selector. Mobile uses the Account menu. */}
             <div className="kite-desktop-theme-picker"><ThemeToggle size={32} /></div>
-            {/* Profile avatar opens the same account overlay as mobile and other workspaces. */}
-            <div className="kite-desktop-account-menu" style={{display:'inline-flex',alignItems:'center',flexShrink:0}}>
+            {/* Mount one profile trigger per viewport, never both variants. */}
+            {!compactAccountMenu && <div className="kite-desktop-account-menu" style={{display:'inline-flex',alignItems:'center',flexShrink:0}}>
               <AccountMenu showEurope />
-            </div>
+            </div>}
             {/* More options (three dots) */}
             <button onClick={() => setShowSettings(true)} title="More options" style={{
               background: 'none', border: '1px solid var(--t-border)', cursor: 'pointer',
@@ -435,7 +454,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
       </div>
 
       {/* The Simulation banner (virtual money, no real orders), or the chip that points to it. */}
-      {spectrum === 'kite' && <MobileExperienceMenu userName={sterlingProfile?.display_name || sterlingProfile?.username || undefined}
+      {spectrum === 'kite' && compactAccountMenu && <MobileExperienceMenu userName={sterlingProfile?.display_name || sterlingProfile?.username || undefined}
         activeNav={kiteNav} onNavClick={handleKiteNav} tools={overflow}
         onSearch={() => {
           if (chooseSpectrum('kite','live')) {
