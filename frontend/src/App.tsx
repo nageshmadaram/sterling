@@ -3,7 +3,6 @@ import { useLayoutEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublishedReleaseWatcher } from './components/PublishedReleaseWatcher';
-import { BackendSkewNotice } from './components/BackendSkewNotice';
 import { useTheme } from './store/useStore';
 import { useViewportScale } from './hooks/useViewportScale';
 import { LoginGate } from './components/auth/LoginGate';
@@ -34,7 +33,7 @@ function ThemedApp() {
     return () => window.cancelAnimationFrame(frame);
   }, [theme, enhanced]);
 
-  return <>{enhanced && <SkipToContent />}<LoginGate><WorkspaceRouter /><BackendSkewNotice /></LoginGate></>;
+  return <>{enhanced && <SkipToContent />}<LoginGate><WorkspaceRouter /></LoginGate></>;
 }
 
 export function App() {
