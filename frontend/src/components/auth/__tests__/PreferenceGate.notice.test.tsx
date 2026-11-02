@@ -50,9 +50,11 @@ it('retains a real HTTP 422 and retries only the owner preference outbox',async(
 it('never claims a failed remote restore is saved',async()=>{
  mocked.status='error';
  mocked.error='Preferences not saved to the database (HTTP 503). Local changes are preserved and retry automatically.';
- mocked.restore.mockRejectedValueOnce(new Error('offline'));
  show();
  await screen.findByText('Owner preferences restored');
+ expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
+ fireEvent.click(screen.getByRole('button',{name:'Retry saving UI settings'}));
+ await waitFor(()=>expect(mocked.flush).toHaveBeenCalledTimes(1));
  expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
  expect(screen.queryByText('Settings saved')).toBeNull();
 });
