@@ -1,0 +1,157 @@
+"""Credential disclosure regression: no broker connection or real tokens."""
+from __future__ import annotations
+
+import base64
+import sqlite3
+from contextlib import contextmanager
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from app.core.auth import UserContext
+from app.api.v1.endpoints import kite
+from app.services.exchanges.kite import token_reveal_mfa as mfa
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    filename = str(tmp_path / 'mfa.sqlite3')
+
+    @contextmanager
+    def connect():
+        c = sqlite3.connect(filename)
+        c.row_factory = sqlite3.Row
+        try:
+            yield c
+            c.commit()
+        except Exception:
+            c.rollback()
+            raise
+        finally:
+            c.close()
+
+    monkeypatch.setattr(mfa.db, '_conn', connect)
+    monkeypatch.setattr(mfa.db, 'is_available', lambda: True)
+    monkeypatch.setenv('STERLING_SECRET_KEY', 'regression-test-only-secret-that-is-long-enough')
+    clock = [1_800_000_000.0]
+    monkeypatch.setattr(mfa.time, 'time', lambda: clock[0])
+    return clock
+
+
+def code(secret, now):
+    return mfa._otp(secret, int(now // 30))
+
+
+def test_rfc6238_sha1_time_59_seconds():
+    secret = base64.b32encode(b'12345678901234567890').decode()
+    assert mfa._otp(secret, 1) == '287082'
+
+
+def test_enrollment_then_one_use_per_totp_step(store):
+    clock = store
+    assert mfa.status('owner') is False
+    pair = mfa.enroll('owner')
+    assert pair['secret'] and pair['expires_in_s'] == 600
+    assert not mfa.status('owner')
+    mfa.verify('owner', code(pair['secret'], clock[0]), confirm=True)
+    assert mfa.status('owner')
+    with pytest.raises(HTTPException) as same:
+        mfa.verify('owner', code(pair['secret'], clock[0]))
+    assert same.value.status_code == 403
+    clock[0] += 30
+    one = code(pair['secret'], clock[0])
+    mfa.verify('owner', one)
+    with pytest.raises(HTTPException) as replay:
+        mfa.verify('owner', one)
+    assert replay.value.status_code == 403
+    with pytest.raises(HTTPException) as reenroll:
+        mfa.enroll('owner')
+    assert reenroll.value.status_code == 409
+
+
+def test_wrong_owner_does_not_consume_others_codes(store):
+    pair = mfa.enroll('owner')
+    with pytest.raises(HTTPException) as bad:
+        mfa.verify('attacker', code(pair['secret'], store[0]), confirm=True)
+    assert bad.value.status_code == 409
+    mfa.verify('owner', code(pair['secret'], store[0]), confirm=True)
+
+
+def test_mfa_lock_survives_db_reopen_and_expiration(store):
+    pair = mfa.enroll('owner')
+    mfa.verify('owner', code(pair['secret'], store[0]), confirm=True)
+    store[0] += 30
+    for index in range(5):
+        with pytest.raises(HTTPException) as failure:
+            mfa.verify('owner', '999999' if code(pair['secret'], store[0]) != '999999' else '000000')
+        assert failure.value.status_code == (429 if index == 4 else 403)
+    with pytest.raises(HTTPException) as locked:
+        mfa.verify('owner', code(pair['secret'], store[0]))
+    assert locked.value.status_code == 429
+    store[0] += 16 * 60
+    mfa.verify('owner', code(pair['secret'], store[0]))
+
+
+def test_enrollment_setup_expires_and_cannot_be_confirmed(store):
+    pair = mfa.enroll('owner')
+    store[0] += 601
+    with pytest.raises(HTTPException) as expired:
+        mfa.verify('owner', code(pair['secret'], store[0]), confirm=True)
+    assert expired.value.status_code == 409
+    assert not mfa.status('owner')
+
+
+def test_cannot_open_token_for_other_owner_or_simulation(monkeypatch):
+    own = SimpleNamespace(id='mine', user_id='own', is_active=True, is_sim=False)
+    monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, account: own if uid == 'own' and account == 'mine' else None)
+    monkeypatch.setattr(kite.kite_accounts, 'get_active', lambda uid: own if uid == 'own' else None)
+    monkeypatch.setattr(kite.kite_accounts, 'is_sim_account', lambda acc: acc.is_sim)
+    assert kite._owner_token_account(UserContext(user_id='own'), 'mine') is own
+    for user, account in [(UserContext(user_id='other'), 'mine'),
+                          (UserContext(user_id='own'), 'not-mine'),
+                          (UserContext(user_id='own', view='simulation'), 'mine')]:
+        with pytest.raises(HTTPException) as refused:
+            kite._owner_token_account(user, account)
+        assert refused.value.status_code in (403, 404)
+
+
+@pytest.mark.asyncio
+async def test_token_reveal_needs_fresh_broker_validation(monkeypatch, store):
+    from fastapi import Response
+    own = SimpleNamespace(id='mine', user_id='owner', is_active=True,
+                          is_sim=False, access_token_enc='encrypted',
+                          token_is_live=True, access_token='test-access-token',
+                          token_expires_at=9999999999999)
+    monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, account: own if uid == 'owner' and account == 'mine' else None)
+    monkeypatch.setattr(kite.kite_accounts, 'get_active', lambda uid: own if uid == 'owner' else None)
+    monkeypatch.setattr(kite.kite_accounts, 'is_sim_account', lambda acc: False)
+    monkeypatch.setattr(kite, 'check_login' if hasattr(kite,'check_login') else '_run', lambda *args, **kwargs: None)
+    # Use endpoint with controlled health and rate-limit dependencies.
+    from app.core import rate_limit
+    monkeypatch.setattr(rate_limit, 'check_login', lambda *args, **kwargs: None)
+    pair = mfa.enroll('owner')
+    mfa.verify('owner', code(pair['secret'], store[0]), confirm=True)
+    store[0] += 30
+    async def invalid(*args, **kwargs):
+        return SimpleNamespace(connected=True, validated=False, transient=False)
+    monkeypatch.setattr(kite.kite_auth, 'ensure_session', invalid)
+    with pytest.raises(HTTPException) as rejected:
+        await kite.kite_access_token_reveal('mine', kite.KiteAuthenticatorCode(code=code(pair['secret'], store[0])),
+             SimpleNamespace(), Response(), UserContext(user_id='owner'))
+    assert rejected.value.status_code == 409
+    # The same TOTP cannot reveal a token even after broker state improves.
+    async def valid(*args, **kwargs):
+        return SimpleNamespace(connected=True, validated=True, transient=False)
+    monkeypatch.setattr(kite.kite_auth, 'ensure_session', valid)
+    with pytest.raises(HTTPException) as reused:
+        await kite.kite_access_token_reveal('mine', kite.KiteAuthenticatorCode(code=code(pair['secret'], store[0])),
+             SimpleNamespace(), Response(), UserContext(user_id='owner'))
+    assert reused.value.status_code == 403
+    store[0] += 30
+    response = Response()
+    payload = await kite.kite_access_token_reveal('mine', kite.KiteAuthenticatorCode(code=code(pair['secret'], store[0])),
+         SimpleNamespace(), response, UserContext(user_id='owner'))
+    assert payload['access_token'] == 'test-access-token'
+    assert response.headers['cache-control'].startswith('no-store')
+    assert 'test-access-token' not in str(response.headers)
