@@ -75,3 +75,37 @@ it('never reveals or copies token when server refuses MFA',async()=>{
  expect(screen.queryByLabelText('Kite access token value')).toBeNull();
  expect(screen.getByRole('button',{name:'Copy'})).toBeDisabled();
 });
+
+it('does not display a late token response after the overlay loses focus',async()=>{
+ requests.get.mockResolvedValue({configured:true});
+ let completeReveal:(value:{access_token:string;expires_at_ms:number|null})=>void=()=>{};
+ requests.post.mockImplementation(async(path:string)=>{
+  if(path.endsWith('/challenge'))return {challenge_id:'opaque-reveal-challenge-01234567890123456789012345'};
+  return await new Promise(resolve=>{completeReveal=resolve;});
+ });
+ render(<KiteAccessTokenPanel accountId="owner-1"/>);
+ await screen.findByRole('button',{name:'Reveal token'});
+ fireEvent.change(screen.getByLabelText('Authenticator code for token access'),{target:{value:'123456'}});
+ fireEvent.click(screen.getByRole('button',{name:'Reveal token'}));
+ await waitFor(()=>expect(requests.post).toHaveBeenCalledTimes(2));
+ fireEvent(window,new Event('blur'));
+ completeReveal({access_token:'must-not-reappear',expires_at_ms:null});
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Reveal token'})).toBeEnabled());
+ expect(screen.queryByLabelText('Kite access token value')).toBeNull();
+ expect(screen.getByRole('button',{name:'Copy'})).toBeDisabled();
+});
+
+it('does not send a reveal request if the card loses focus after challenge creation',async()=>{
+ requests.get.mockResolvedValue({configured:true});
+ let finishChallenge:(value:{challenge_id:string})=>void=()=>{};
+ requests.post.mockImplementation(async()=>await new Promise(resolve=>{finishChallenge=resolve;}));
+ render(<KiteAccessTokenPanel accountId="owner-1"/>);
+ await screen.findByRole('button',{name:'Reveal token'});
+ fireEvent.change(screen.getByLabelText('Authenticator code for token access'),{target:{value:'123456'}});
+ fireEvent.click(screen.getByRole('button',{name:'Reveal token'}));
+ await waitFor(()=>expect(requests.post).toHaveBeenCalledTimes(1));
+ fireEvent(window,new Event('blur'));
+ finishChallenge({challenge_id:'opaque-challenge-01234567890123456789012345'});
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Reveal token'})).toBeEnabled());
+ expect(requests.post).toHaveBeenCalledTimes(1);
+});
