@@ -1,0 +1,146 @@
+/** Live, read-only PR inventory for Sterling only.
+ * Never infer test results from a workflow conclusion or treat a draft as
+ * approved for merging/deployment. All data is server-fetched and timestamped.
+ */
+import {useMemo,useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {api} from '../../utils/api';
+import './ChangelogPane.css';
+import './PullRequestReportPane.css';
+
+export type ReportCi={
+ status:'completed'|'failed'|'in_progress'|'no_runs'|'unavailable'|'incomplete'|'not_checked';
+ failed:number|null;in_progress:number|null;total:number|null;
+};
+export type ReportPR={
+ number:number;title:string;draft:boolean;head_sha:string;updated_at:string|null;
+ url:string;mergeable:boolean|null;mergeable_state:string;ci:ReportCi;
+};
+export type PullRequestReport={
+ repository:string;main_sha:string;fetched_at:string;stale:boolean;
+ open_count:number;draft_count:number;ci_complete:boolean;
+ failed_workflows:number|null;in_progress_workflows:number|null;
+ pull_requests:ReportPR[];
+};
+export const PR_REPO='nageshmadaram/sterling';
+export const WORKFLOWS_NOTE='Failed workflow conclusions do not establish that test cases executed or failed.';
+
+export function reportIsValid(value:unknown):value is PullRequestReport {
+ if(!value||typeof value!=='object')return false;
+ const v=value as Partial<PullRequestReport>;
+ return v.repository===PR_REPO&&/^[a-f0-9]{40}$/i.test(String(v.main_sha||''))&&
+ typeof v.fetched_at==='string'&&Number.isFinite(Date.parse(v.fetched_at))&&
+ typeof v.stale==='boolean'&&Number.isSafeInteger(v.open_count)&&Number(v.open_count)>=0&&
+ Number.isSafeInteger(v.draft_count)&&Number(v.draft_count)>=0&&Number(v.draft_count)<=Number(v.open_count)&&
+ typeof v.ci_complete==='boolean'&&
+ (v.failed_workflows===null||Number.isSafeInteger(v.failed_workflows))&&
+ (v.in_progress_workflows===null||Number.isSafeInteger(v.in_progress_workflows))&&
+ Array.isArray(v.pull_requests)&&v.pull_requests.length===v.open_count&&
+ v.pull_requests.every(p=>p&&Number.isInteger(p.number)&&p.number>0&&
+ typeof p.title==='string'&&typeof p.draft==='boolean'&&
+ /^https:\/\/github\.com\/nageshmadaram\/sterling\/pull\/[1-9][0-9]*$/.test(p.url)&&
+ typeof p.ci?.status==='string'&&
+ (p.ci.failed===null||Number.isSafeInteger(p.ci.failed))&&
+ (p.ci.in_progress===null||Number.isSafeInteger(p.ci.in_progress)));
+}
+const count=(number:number|null)=>number===null?'Unavailable':number.toLocaleString();
+function ciLabel(ci:ReportCi){
+ if(ci.status==='unavailable'||ci.status==='incomplete'||ci.status==='not_checked')return 'CI unavailable';
+ const parts:string[]=[];
+ if(ci.failed)parts.push(ci.failed+' failed');
+ if(ci.in_progress)parts.push(ci.in_progress+' running/queued');
+ if(parts.length)return parts.join(' · ');
+ if(ci.status==='no_runs')return 'No workflows found';
+ return ci.total===null?'CI unknown':ci.total+' workflows · no recorded failures';
+}
+function mergeStatus(p:ReportPR){
+ if(p.mergeable===false&&p.mergeable_state==='dirty')return 'Conflicts';
+ if(p.mergeable===false)return 'Merge blocked';
+ if(p.mergeable===true&&p.mergeable_state==='clean')return 'Mergeable';
+ if(p.mergeable===true&&p.mergeable_state==='behind')return 'Behind main';
+ return 'Mergeability unknown';
+}
+export function PullRequestReportPane(){
+ const [filter,setFilter]=useState<'all'|'draft'|'failed'|'active'>('all');
+ const [search,setSearch]=useState('');
+ const query=useQuery({
+  queryKey:['sterling-pr-report'],
+  queryFn:async()=>{
+   const response=await api.get<unknown>('/api/v1/ops/pull-request-report');
+   if(!reportIsValid(response))throw new Error('Invalid PR report response');
+   return response;
+  },
+  staleTime:90_000,
+  refetchOnWindowFocus:true,
+  retry:1,
+ });
+ const data=query.data;
+ const prs=useMemo(()=>data?.pull_requests.filter(p=>{
+  if(filter==='draft'&&!p.draft)return false;
+  if(filter==='failed'&&!(p.ci.failed!==null&&p.ci.failed>0))return false;
+  if(filter==='active'&&!(p.ci.in_progress!==null&&p.ci.in_progress>0))return false;
+  return (p.title+' #'+p.number).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+ })??[],[data,filter,search]);
+ const fetchedAt=data?.fetched_at&&Number.isFinite(Date.parse(data.fetched_at))
+  ?new Date(data.fetched_at).toLocaleString():null;
+ return <section className="sterling-release-center sterling-pr-report kite-settings-hub" aria-label="Sterling Pull Request Report">
+  <div className="release-container">
+   <header className="release-hero">
+    <div className="release-eyebrow"><span className="release-live-dot" /> STERLING RELEASE CENTER</div>
+    <div className="release-hero-title">
+     <div>
+      <h2>Pull Request Report</h2>
+      <p>Track pending, draft, failed and in-progress pull requests in Sterling. GitHub is the source of truth; this report never merges or deploys code.</p>
+     </div>
+     <div className="release-version"><small>REPOSITORY</small><strong>sterling</strong>
+      <span><a href="https://github.com/nageshmadaram/sterling/pulls" target="_blank" rel="noopener noreferrer">View GitHub pull requests</a></span>
+     </div>
+    </div>
+    <div className="release-hero-footer">
+     <span><strong>Repository</strong> {PR_REPO}</span>
+     {data&&<span><strong>main</strong> <code title={data.main_sha}>{data.main_sha.slice(0,12)}</code></span>}
+     <span><strong>Checked</strong> {fetchedAt||'Not yet available'}{data?.stale?' · stale snapshot':''}</span>
+    </div>
+   </header>
+   {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
+   {query.isError&&!data&&<div role="alert" className="release-message">
+    Live PR report unavailable. No zero counts are inferred.
+    <button type="button" onClick={()=>void query.refetch()}>Retry</button>
+   </div>}
+   {data&&<>
+    {data.stale&&<div role="alert" className="release-history-notice">GitHub is unavailable. Showing the last verified snapshot from {fetchedAt||'an earlier fetch'}; statuses may have changed.</div>}
+    {query.isError&&<div role="alert" className="release-history-notice">Refresh failed. Last successfully retrieved report remains visible.</div>}
+    <div className="pr-report-stats" aria-label="Pull request totals">
+     <div className="pr-report-stat"><strong>{count(data.open_count)}</strong><span>Open PRs</span></div>
+     <div className="pr-report-stat"><strong>{count(data.draft_count)}</strong><span>Draft / Pending</span></div>
+     <div className="pr-report-stat"><strong>{data.ci_complete?count(data.failed_workflows):'Unavailable'}</strong><span>Failed workflows</span></div>
+     <div className="pr-report-stat"><strong>{data.ci_complete?count(data.in_progress_workflows):'Unavailable'}</strong><span>Running / Queued</span></div>
+    </div>
+    <p className="pr-report-explain">{WORKFLOWS_NOTE} {data.ci_complete?'All listed PRs have workflow summaries.':'One or more workflow summaries could not be checked; aggregate CI counts are withheld.'} Mergeability reflects GitHub's verified PR detail; unknown values are not guessed.</p>
+    <div className="pr-report-tools">
+     <label>Filter
+      <select aria-label="Filter pull requests" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}>
+       <option value="all">All open</option><option value="draft">Draft</option><option value="failed">Failed workflows</option><option value="active">In progress / queued</option>
+      </select>
+     </label>
+     <label className="pr-report-search">Search
+      <input type="search" aria-label="Search pull requests" value={search} onChange={e=>setSearch(e.target.value)} placeholder="PR number or description" />
+     </label>
+     <button type="button" disabled={query.isFetching} onClick={()=>void query.refetch()}>{query.isFetching?'Checking…':'Refresh report'}</button>
+    </div>
+    {prs.length?
+     <div className="pr-report-table-wrap"><table className="pr-report-table">
+      <thead><tr><th scope="col">PR</th><th scope="col">Description</th><th scope="col">GitHub status</th><th scope="col">CI</th></tr></thead>
+      <tbody>{prs.map(p=><tr key={p.number}>
+       <td data-label="PR"><a href={p.url} target="_blank" rel="noopener noreferrer" aria-label={'Open PR #'+p.number+' on GitHub'}>#{p.number}</a></td>
+       <td data-label="Description">{p.title}</td>
+       <td data-label="GitHub status"><span className="pr-report-tag">{p.draft?'Draft':'Open'}</span><span className="pr-report-secondary">Unmerged · {mergeStatus(p)}</span></td>
+       <td data-label="CI"><span className={p.ci.failed?'pr-report-failed':''}>{ciLabel(p.ci)}</span></td>
+      </tr>)}</tbody>
+     </table></div>
+     :<div className="release-message" role="status">{data.open_count===0?'No open pull requests.':'No pull requests match the selected filters.'}</div>}
+    <p className="release-disclaimer">Read-only report for {PR_REPO}. Updated from GitHub on a server-side cache (up to 30 minutes). Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
+   </>}
+  </div>
+ </section>;
+}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { NavigationSettings } from '../NavigationSettings';
-import { DEFAULT_EXPERIENCE_OPTIONS, NAV_OPTIONS, useExperienceOptions } from '../../../store/useExperienceOptions';
+import { DEFAULT_EXPERIENCE_OPTIONS, NAV_OPTIONS, orderedNavigation, normalizeExperienceOptions, useExperienceOptions } from '../../../store/useExperienceOptions';
 
 beforeEach(() => {
   localStorage.clear();
@@ -27,11 +27,27 @@ describe('NavigationSettings accessible redesign', () => {
     render(<NavigationSettings />);
     const list = screen.getByRole('list', { name: 'Navigation destinations' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(NAV_OPTIONS.length);
-    for (const label of ['Settings', 'Help', 'Changelog']) {
+    for (const label of ['Settings', 'Help', 'Changelog', 'Pull Requests']) {
       expect(screen.getByRole('checkbox', { name: new RegExp(label) })).toBeDisabled();
     }
     expect(screen.getByRole('button', { name: 'Move changelog up' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Move changelog down' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move pr-report up' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move pr-report down' })).toBeDisabled();
+  });
+
+  it('migrates old saved navigation so Pull Requests always follows Changelog', () => {
+    const legacy=normalizeExperienceOptions({
+      navOrder:['pr-report','dashboard','changelog','help','connect'],
+      navHidden:['pr-report','changelog','astro'],
+    });
+    const help=legacy.navOrder.indexOf('help');
+    expect(legacy.navOrder.slice(help,help+3)).toEqual(['help','changelog','pr-report']);
+    expect(legacy.navHidden).toEqual(['astro']);
+    const ordered=orderedNavigation(
+      NAV_OPTIONS.map(([id])=>({id})),legacy
+    ).map(item=>item.id);
+    expect(ordered.slice(ordered.indexOf('help'),ordered.indexOf('help')+3)).toEqual(['help','changelog','pr-report']);
   });
 
   it('keeps toggle/reorder/restore behavior despite changing its UI markup', () => {

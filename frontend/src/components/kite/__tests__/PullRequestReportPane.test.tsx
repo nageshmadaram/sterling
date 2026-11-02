@@ -1,0 +1,79 @@
+import React from 'react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {PullRequestReportPane,reportIsValid,WORKFLOWS_NOTE} from '../PullRequestReportPane';
+
+const mock=vi.hoisted(()=>({get:vi.fn()}));
+vi.mock('../../../utils/api',()=>({api:{get:mock.get}}));
+const SHA='a'.repeat(40);
+const sample={
+ repository:'nageshmadaram/sterling',main_sha:SHA,
+ fetched_at:'2026-11-03T08:00:00Z',stale:false,
+ open_count:2,draft_count:1,ci_complete:true,
+ failed_workflows:4,in_progress_workflows:1,
+ pull_requests:[
+  {number:437,title:'Secure KITE token reveal',draft:true,head_sha:SHA,updated_at:'2026-11-03T08:00:00Z',mergeable:true,mergeable_state:'clean',
+   url:'https://github.com/nageshmadaram/sterling/pull/437',
+   ci:{status:'failed',failed:4,in_progress:0,total:4}},
+  {number:408,title:'Radio and TV media QA',draft:false,head_sha:SHA,updated_at:'2026-11-03T07:00:00Z',mergeable:false,mergeable_state:'dirty',
+   url:'https://github.com/nageshmadaram/sterling/pull/408',
+   ci:{status:'in_progress',failed:0,in_progress:1,total:1}},
+ ]};
+let client:QueryClient;
+const view=()=>render(<QueryClientProvider client={client}><PullRequestReportPane /></QueryClientProvider>);
+beforeEach(()=>{
+ client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ mock.get.mockReset();mock.get.mockResolvedValue(sample);
+});
+afterEach(()=>{cleanup();client.clear();});
+it('loads dynamic GitHub data and clearly distinguishes CI workflow conclusions',async()=>{
+ view();
+ expect(await screen.findByRole('heading',{name:'Pull Request Report'})).toBeInTheDocument();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/pull-request-report');
+ expect(screen.getByLabelText('Pull request totals')).toHaveTextContent('4Failed workflows');
+ expect(screen.getByText(WORKFLOWS_NOTE,{exact:false})).toBeInTheDocument();
+ const link=screen.getByRole('link',{name:'Open PR #437 on GitHub'});
+ expect(link).toHaveAttribute('href','https://github.com/nageshmadaram/sterling/pull/437');
+ expect(link).toHaveAttribute('rel','noopener noreferrer');
+ const rows=screen.getAllByRole('row');
+ expect(rows).toHaveLength(3);
+ expect(within(rows[1]).getByText('Draft')).toBeInTheDocument();
+ expect(within(rows[2]).getByText('1 running/queued')).toBeInTheDocument();
+ expect(within(rows[2]).getByText(/Unmerged · Conflicts/)).toBeVisible();
+});
+it('filters drafts, failed runs and active workflow checks',async()=>{
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ fireEvent.change(screen.getByRole('combobox',{name:'Filter pull requests'}),{target:{value:'draft'}});
+ expect(screen.getByRole('link',{name:'Open PR #437 on GitHub'})).toBeInTheDocument();
+ expect(screen.queryByRole('link',{name:'Open PR #408 on GitHub'})).toBeNull();
+ fireEvent.change(screen.getByRole('combobox',{name:'Filter pull requests'}),{target:{value:'active'}});
+ expect(screen.queryByRole('link',{name:'Open PR #437 on GitHub'})).toBeNull();
+ expect(screen.getByRole('link',{name:'Open PR #408 on GitHub'})).toBeInTheDocument();
+ fireEvent.change(screen.getByRole('searchbox',{name:'Search pull requests'}),{target:{value:'does-not-exist'}});
+ expect(screen.getByText('No pull requests match the selected filters.')).toBeVisible();
+});
+it('never reports zero failures when CI evidence is incomplete',async()=>{
+ mock.get.mockResolvedValue({...sample,ci_complete:false,failed_workflows:null,
+  in_progress_workflows:null,pull_requests:sample.pull_requests.map(x=>({...x,ci:{status:'unavailable',failed:null,in_progress:null,total:null}}))});
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ expect(screen.getByLabelText('Pull request totals')).toHaveTextContent('UnavailableFailed workflows');
+ expect(screen.getByText(/aggregate CI counts are withheld/)).toBeVisible();
+});
+it('shows stale report warning rather than claiming live results',async()=>{
+ mock.get.mockResolvedValue({...sample,stale:true});
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ expect(screen.getByRole('alert')).toHaveTextContent('last verified snapshot');
+});
+it('shows a bounded failure state without inventing PR counts',async()=>{
+ mock.get.mockRejectedValue(new Error('offline'));
+ view();
+ expect(await screen.findByRole('alert')).toHaveTextContent('No zero counts are inferred');
+ expect(screen.queryByLabelText('Pull request totals')).toBeNull();
+});
+it('rejects repo confusion or malformed payloads',()=>{
+ expect(reportIsValid({...sample,repository:'nageshmadaram/sterling-v2'})).toBe(false);
+ expect(reportIsValid({...sample,open_count:20})).toBe(false);
+ expect(reportIsValid(sample)).toBe(true);
+});
