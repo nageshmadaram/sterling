@@ -53,7 +53,7 @@ def test_bounded_decompression_roundtrip_and_bomb_limit(monkeypatch):
         tv_epg._expand_gzip(gzip.compress(b'x'*10000))
 
 def _state(channels, programmes):
-    exact, loose = tv_epg.name_index(channels, programmes)
+    exact, loose, _fuzzy = tv_epg.name_index(channels, programmes)
     return {'at': datetime.now(timezone.utc).timestamp(), 'channels': channels, 'programmes': programmes,
             'exact': exact, 'loose': loose, 'error': '', 'retry_after': 0.0}
 
@@ -151,3 +151,27 @@ async def test_unconfigured_guide_is_explicit(monkeypatch):
     monkeypatch.setattr(tv_epg,'snapshot',empty)
     result=await tv_epg.guide_for('','Not in guide')
     assert result['status']=='unconfigured' and not result['items']
+
+
+def _source(channels):
+    programmes = {key: [{"title": "Show", "description": "", "start": "2026-11-02T00:00:00+00:00",
+                         "stop": "2026-11-02T01:00:00+00:00"}] for key in channels}
+    exact, loose, fuzzy = tv_epg.name_index(channels, programmes)
+    return ("https://epg.example/x.xml", {"channels": channels, "programmes": programmes,
+                                          "exact": exact, "loose": loose, "fuzzy": fuzzy})
+
+
+def test_transliteration_and_language_suffix_variants_match_one_channel():
+    source = _source({"abn.andhra.jyothi.in": ["ABN Andhra Jyothi"], "6.tv.in": ["6 TV"],
+                      "4.tv.in": ["4 TV"], "aastha.telugu.in": ["Aastha Telugu"], "aastha.in": ["Aastha"]})
+    match = lambda cid, name: tv_epg.match_sources([source], cid, name)[2:]
+    assert match("ABNAndhraJyoti.in@SD", "ABN Andhra Jyoti (720p)") == ("abn.andhra.jyothi.in", "fuzzy-name")
+    assert match("6TVTelugu.in@SD", "6 TV Telugu (576p)") == ("6.tv.in", "fuzzy-name")
+    assert match("4TVNews.in@SD", "4TV News (576p)") == ("4.tv.in", "fuzzy-name")
+    # An exact name always wins over the stripped one.
+    assert match("", "Aastha Telugu") == ("aastha.telugu.in", "exact-name")
+
+
+def test_fuzzy_names_never_guess_between_two_channels():
+    source = _source({"star.maa.in": ["Star Maa"], "star.mi.in": ["Star Mi"]})
+    assert tv_epg.match_sources([source], "", "Star Mee")[2] is None

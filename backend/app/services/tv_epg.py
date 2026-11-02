@@ -8,8 +8,10 @@ channel ids line up with the playlists the player ships with:
   suffix is dropped.
 * i.mjh.nz Pluto / Samsung TV Plus / Plex guides use the same ids as those
   playlists' ``tvg-id``.
-* m3u-edit (India) uses its own ids and sits behind a bot challenge, so it is
-  only a lower-priority, name-matched supplement.
+* epgshare01 (India, UK, UAE) uses its own ids ('abn.andhra.jyothi.in'), so it
+  is matched by name: exact, HD-insensitive, then spelling-tolerant
+  ('Jyoti'/'Jyothi') with trailing language/format words dropped ('6 TV Telugu'
+  -> '6 TV'). A name is only trusted when it identifies exactly one channel.
 
 The project does NOT operate a public EPG API; no crawler runs on the app host.
 """
@@ -40,10 +42,14 @@ MAX_RETURNED = 40
 PLACEHOLDER_TITLES = frozenset(("no data", "no information", "no info", "to be announced", "tba"))
 DEFAULT_SOURCES = (
     "https://iptv-epg.org/files/epg-in.xml.gz",
+    # Same India listings m3u-edit republishes, without its bot challenge.
+    "https://epgshare01.online/epgshare01/epg_ripper_IN1.xml.gz",
     "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/PlutoTV/us.xml.gz",
     "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/us.xml.gz",
     "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Plex/us.xml.gz",
-    "https://m3u-edit.com/epg-source.php?file=IN1.xml.gz",
+    # Global news / Free-TV coverage (UK) and Middle East, which carries many Indian feeds.
+    "https://epgshare01.online/epgshare01/epg_ripper_UK1.xml.gz",
+    "https://epgshare01.online/epgshare01/epg_ripper_AE1.xml.gz",
 )
 # One state record per source URL; see _empty_state().
 _SOURCES: dict = {}
@@ -77,6 +83,29 @@ def guide_name(value: str) -> str:
 def channel_name(value: str) -> str:
     """Playlist names carry stream decoration: 'TV9 Telugu (720p) [Geo-blocked]'."""
     return normalize(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", value or ""))
+
+def skeleton(value: str) -> str:
+    """Spelling-tolerant key: 'abnandhrajyothi' and 'abnandhrajyoti' agree.
+
+    Drops 'h' and vowels (keeping a leading vowel and every digit) and collapses
+    repeats, so transliteration variants of Indian channel names line up.
+    """
+    if not value:
+        return ""
+    head, rest = value[0], value[1:].replace("h", "")
+    rest = re.sub(r"[aeiouy]", "", rest)
+    return re.sub(r"(.)\1+", r"\1", head + rest)
+
+def strip_generic(value: str) -> str:
+    """'6tvtelugu' -> '6tv', '4tvnews' -> '4tv': trailing language/format words only."""
+    stripped = value
+    while True:
+        shorter = re.sub(r"(telugu|tamil|hindi|kannada|malayalam|marathi|bengali|bangla|gujarati|"
+                         r"punjabi|odia|india|news|live|channel|hd|sd)$", "", stripped)
+        if shorter == stripped or len(shorter) < 3:
+            break
+        stripped = shorter
+    return stripped if stripped != value and (len(stripped) >= 4 or re.search(r"\d", stripped)) else ""
 
 def base_id(channel_id: str) -> str:
     """iptv-org playlists suffix the feed: 'TV9Telugu.in@SD' is guide id 'TV9Telugu.in'."""
@@ -155,8 +184,8 @@ def parse_xmltv(xml: bytes, now=None):
     return channels, dict(programmes)
 
 def name_index(channels: dict, programmes: dict):
-    """Exact and HD-insensitive display-name indexes over channels that have listings."""
-    exact, loose = defaultdict(set), defaultdict(set)
+    """Exact, HD-insensitive and spelling-tolerant name indexes over listed channels."""
+    exact, loose, fuzzy = defaultdict(set), defaultdict(set), defaultdict(set)
     for key, aliases in channels.items():
         if not programmes.get(key):
             continue
@@ -165,7 +194,8 @@ def name_index(channels: dict, programmes: dict):
             if len(name) >= 3:
                 exact[name].add(key)
                 loose[_strip_hd(name)].add(key)
-    return dict(exact), dict(loose)
+                fuzzy[skeleton(_strip_hd(name))].add(key)
+    return dict(exact), dict(loose), dict(fuzzy)
 
 def _expand_gzip(compressed: bytes):
     obj = zlib.decompressobj(16 + zlib.MAX_WBITS)
@@ -233,7 +263,7 @@ async def fetch_guide(url: str):
     return await asyncio.to_thread(_decode, raw)
 
 def _empty_state():
-    return {"at": 0.0, "channels": {}, "programmes": {}, "exact": {}, "loose": {},
+    return {"at": 0.0, "channels": {}, "programmes": {}, "exact": {}, "loose": {}, "fuzzy": {},
             "error": "", "retry_after": 0.0}
 
 def _due(state: dict, now: float) -> bool:
@@ -246,9 +276,9 @@ async def _refresh_one(url: str):
         channels, programmes = await fetch_guide(url)
         if not channels:
             raise ValueError("EPG source listed no channels")
-        exact, loose = name_index(channels, programmes)
+        exact, loose, fuzzy = name_index(channels, programmes)
         state.update(at=time.time(), channels=channels, programmes=programmes, exact=exact,
-                     loose=loose, error="", retry_after=0.0)
+                     loose=loose, fuzzy=fuzzy, error="", retry_after=0.0)
     except (ValueError, aiohttp.ClientError, asyncio.TimeoutError, ET.ParseError, OSError, zlib.error) as exc:
         # Bounded stale-while-error avoids an empty guide during short outages.
         if state["at"] and now - state["at"] < MAX_STALE_SECONDS:
@@ -324,13 +354,21 @@ def match_sources(sources: list, channel_id: str, name: str):
     # 'TV9Telugu.in@SD' doubles as a name ('tv9telugu') when the title is decorated.
     from_id = normalize(re.sub(r"\.[a-z]{2}$", "", base_id(channel_id)))
     names = [value for value in dict.fromkeys((target, from_id)) if len(value) >= 4]
-    for index, method in (("exact", "exact-name"), ("loose", "name")):
+    def probes(index, value):
+        if index == "exact":
+            return [value]
+        if index == "loose":
+            return [_strip_hd(value)]
+        # Spelling-tolerant, then without trailing language/format words.
+        bare = strip_generic(_strip_hd(value))
+        return [key for key in dict.fromkeys((skeleton(_strip_hd(value)), skeleton(bare) if bare else "")) if len(key) >= 3]
+    for index, method in (("exact", "exact-name"), ("loose", "name"), ("fuzzy", "fuzzy-name")):
         for value in names:
-            probe = value if index == "exact" else _strip_hd(value)
-            for url, state in sources:
-                keys = state[index].get(probe, ())
-                if len(keys) == 1:
-                    return url, state, next(iter(keys)), method
+            for probe in probes(index, value):
+                for url, state in sources:
+                    keys = state.get(index, {}).get(probe, ())
+                    if len(keys) == 1:
+                        return url, state, next(iter(keys)), method
     return None, None, None, None
 
 async def guide_for(channel_id: str, name: str):
