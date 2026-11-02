@@ -51,7 +51,8 @@ export function BackendSkewNotice({
  const [dismissed,setDismissed]=useState('');
  const [checking,setChecking]=useState(false);
  const retried=useRef('');
- const sync=usePreferenceSync(state=>({status:state.state,error:state.error}));
+ const syncStatus=usePreferenceSync(state=>state.state);
+ const syncError=usePreferenceSync(state=>state.error);
  const enabled=RELEASE_RE.test(built);
  const {data,refetch}=useQuery({
   queryKey:['release-compat',built],
@@ -69,7 +70,7 @@ export function BackendSkewNotice({
   data,proof.data,built,sourceFingerprint,
  );
  useEffect(()=>{
-  if(!preferenceCompatible||sync.status==='saved')return;
+  if(!preferenceCompatible||syncStatus==='saved')return;
   const key=built+':'+data?.backend_sha;
   if(retried.current===key)return;
   retried.current=key;
@@ -79,14 +80,14 @@ export function BackendSkewNotice({
    try{await retryPreferenceRestore();await flushPreferences();}
    catch{/* UI preference sync retains rejected values and reports errors. */}
   })();
- },[preferenceCompatible,built,data?.backend_sha,sync.status]);
+ },[preferenceCompatible,built,data?.backend_sha,syncStatus]);
  const mismatch=built+':'+(data?.backend_sha||'unknown');
  // A backend commit older than the UI is NOT evidence of a rejected UI
  // preference. The authenticated preferences API validates each write and
  // reports the accepted, owner-scoped snapshot. Only that acknowledgement can
  // call the settings saved; retain errors and pending writes independently
  // of unrelated backend changes or any broad source-fingerprint proof.
- if(!enabled||!data||data.status==='ok'||sync.status==='saved'||dismissed===mismatch)return null;
+ if(!enabled||!data||data.status==='ok'||syncStatus==='saved'||dismissed===mismatch)return null;
  const unverified=data.status==='unknown';
  const backend=(data.backend_sha||'unknown').slice(0,8);
  const checkAgain=async()=>{
@@ -112,8 +113,8 @@ export function BackendSkewNotice({
    : `Backend release ${data.backend_sha||'unknown'} is behind UI ${built}. UI preferences are verified by the authenticated save response, not Git ancestry. Trading and broker version gates remain unchanged.`}>
   <span>{unverified
    ? `Backend compatibility unverified (${backend}) · unsaved settings remain queued until compatibility is confirmed`
-   : sync.status==='error'
-    ? `Settings not saved · ${sync.error||'Backend rejected the preference write; changes remain queued on this device.'}`
+   : syncStatus==='error'
+    ? `Settings not saved · ${syncError||'Backend rejected the preference write; changes remain queued on this device.'}`
     : `Backend (${backend}) is older than this UI · checking owner-scoped settings; pending changes remain queued until accepted`}</span>
   <button type="button" aria-label="Check backend compatibility and retry settings" disabled={checking} onClick={()=>void checkAgain()}>
    {checking?'Checking…':'Check again'}
