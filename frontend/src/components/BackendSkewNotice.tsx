@@ -1,21 +1,86 @@
-/** Non-blocking notice when the backend is older or compatibility is unverified. */
-import {useState} from 'react';
+/** Warn on backend release drift, but do not misclassify a proven UI-only
+ * upgrade as incompatible with durable UI preference storage.
+ *
+ * This proof applies ONLY to the /auth/preferences outbox. It grants no
+ * trading, strategy, risk, broker, or release-deployment permission.
+ */
+import {useEffect,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../utils/api';
 import {flushPreferences,retryPreferenceRestore} from '../appearance/preferences';
 const RELEASE_RE=/^[a-f0-9]{40}$/i;
+const FINGERPRINT_RE=/^[a-f0-9]{64}$/i;
+const API_CONTRACT=String(import.meta.env.VITE_API_CONTRACT||'sterling-api-v1');
 export type ReleaseCompat={backend_sha:string|null;frontend_sha:string|null;status:'ok'|'backend_older'|'unknown'};
-export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||'')}:{built?:string}={}){
+export type RuntimeIdentity={
+ checkout_sha_at_start?:string;
+ source_sha256_at_start?:string;
+ source_dirty_at_start?:boolean|null;
+ api_contract?:string;
+ declared_runtime_sha?:string|null;
+ blockers?:string[];
+};
+const ALLOWED_IDENTITY_DRIFT=new Set([
+ 'frontend_backend_release_mismatch','backend_checkout_changed_since_start',
+]);
+/** Prove the backend currently serving UI preferences loaded exactly the
+ * Python source included in this immutable frontend build. Fail closed on
+ * dirty/unknown/changed startup state or an unexpected diagnostic blocker.
+ */
+export function provesPreferenceApiCompatibility(
+ release:ReleaseCompat|undefined,identity:RuntimeIdentity|undefined,
+ frontendSha:string,expectedFingerprint:string,
+):boolean{
+ if(release?.status!=='backend_older'||!identity)return false;
+ if(!RELEASE_RE.test(frontendSha)||release.frontend_sha!==frontendSha)return false;
+ if(!RELEASE_RE.test(release.backend_sha||''))return false;
+ if(!FINGERPRINT_RE.test(expectedFingerprint))return false;
+ if(identity.checkout_sha_at_start!==release.backend_sha)return false;
+ if(identity.source_sha256_at_start!==expectedFingerprint)return false;
+ if(identity.source_dirty_at_start!==false||identity.api_contract!==API_CONTRACT)return false;
+ if(identity.declared_runtime_sha&&identity.declared_runtime_sha!==release.backend_sha)return false;
+ return Array.isArray(identity.blockers)&&
+  identity.blockers.includes('frontend_backend_release_mismatch')&&
+  identity.blockers.every(reason=>ALLOWED_IDENTITY_DRIFT.has(reason));
+}
+
+export function BackendSkewNotice({
+ built=String(import.meta.env.VITE_BUILD_SHA||''),
+ sourceFingerprint=String(import.meta.env.VITE_BACKEND_SOURCE_SHA256||''),
+}:{built?:string;sourceFingerprint?:string}={}){
  const [dismissed,setDismissed]=useState('');
  const [checking,setChecking]=useState(false);
+ const retried=useRef('');
  const enabled=RELEASE_RE.test(built);
  const {data,refetch}=useQuery({
   queryKey:['release-compat',built],
   queryFn:()=>api.get<ReleaseCompat>('/api/v1/auth/preferences/release-compat?frontend_sha='+encodeURIComponent(built)),
   enabled,retry:false,staleTime:60_000,refetchInterval:120_000,
  });
+ const proof=useQuery({
+  queryKey:['preference-source-compat',built,data?.backend_sha],
+  queryFn:()=>api.get<RuntimeIdentity>('/api/v1/ops/runtime-identity?frontend_sha='+
+   encodeURIComponent(built)+'&frontend_contract='+encodeURIComponent(API_CONTRACT)),
+  enabled:enabled&&data?.status==='backend_older'&&FINGERPRINT_RE.test(sourceFingerprint),
+  retry:false,staleTime:0,refetchInterval:120_000,
+ });
+ const preferenceCompatible=proof.isSuccess&&provesPreferenceApiCompatibility(
+  data,proof.data,built,sourceFingerprint,
+ );
+ useEffect(()=>{
+  if(!preferenceCompatible)return;
+  const key=built+':'+data?.backend_sha;
+  if(retried.current===key)return;
+  retried.current=key;
+  // Only preference outbox replay; the server remains authoritative and
+  // rejected entries stay queued. Never replay a broker/strategy mutation.
+  void (async()=>{
+   try{await retryPreferenceRestore();await flushPreferences();}
+   catch{/* UI preference sync retains rejected values and reports errors. */}
+  })();
+ },[preferenceCompatible,built,data?.backend_sha]);
  const mismatch=built+':'+(data?.backend_sha||'unknown');
- if(!enabled||!data||data.status==='ok'||dismissed===mismatch)return null;
+ if(!enabled||!data||data.status==='ok'||preferenceCompatible||dismissed===mismatch)return null;
  const unverified=data.status==='unknown';
  const backend=(data.backend_sha||'unknown').slice(0,8);
  const checkAgain=async()=>{
@@ -23,20 +88,25 @@ export function BackendSkewNotice({built=String(import.meta.env.VITE_BUILD_SHA||
   setChecking(true);
   try{
    const fresh=await refetch();
-   // Never re-submit queued writes to an older, unresponsive or unverifiable
-   // backend. A recent successful compatibility proof is required.
-   if(fresh.status!=='success'||fresh.data?.status!=='ok')return;
+   if(fresh.status!=='success')return;
+   if(fresh.data?.status==='backend_older'&&FINGERPRINT_RE.test(sourceFingerprint)){
+    // A successful source proof will trigger the one-shot outbox restore.
+    await proof.refetch();
+    return;
+   }
+   if(fresh.data?.status!=='ok')return;
    await retryPreferenceRestore();
    await flushPreferences();
-  }finally{setChecking(false);}
+  }catch{/* Failed retries stay queued; never claim the settings were saved. */}
+  finally{setChecking(false);}
  };
  return <aside data-testid="sterling-backend-skew" role="status" aria-live="polite" className="sterling-release-update sterling-backend-skew"
   title={unverified
    ? `Compatibility between backend ${data.backend_sha||'unknown'} and UI build ${built} could not be verified. Keep unsaved settings queued until compatibility is confirmed.`
-   : `Backend ${data.backend_sha||'unknown'} does not include UI build ${built}. The backend checkout needs updating and the service restarting.`}>
+   : `Backend release ${data.backend_sha||'unknown'} is behind UI ${built}. UI preference compatibility requires a matching runtime source fingerprint; broker and trading controls remain gated separately.`}>
   <span>{unverified
    ? `Backend compatibility unverified (${backend}) · unsaved settings remain queued until compatibility is confirmed`
-   : `Backend (${backend}) is older than this UI · settings rejected by it stay queued on this device until the backend is updated`}</span>
+   : `Backend (${backend}) is older than this UI · UI preference compatibility is not yet proven; rejected changes stay queued`}</span>
   <button type="button" aria-label="Check backend compatibility and retry settings" disabled={checking} onClick={()=>void checkAgain()}>
    {checking?'Checking…':'Check again'}
   </button>
