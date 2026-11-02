@@ -1,0 +1,33 @@
+# Travis CI bootstrap for Sterling.
+# One read-only frontend verification job fits the Student 1-concurrent plan.
+# No deployment, broker connection, secrets, or live trading.
+version: ~> 1.0
+
+os: linux
+dist: noble
+language: node_js
+
+node_js:
+  - "22"
+
+branches:
+  only:
+    - main
+    - dev
+
+cache:
+  directories:
+    - "$HOME/.npm"
+
+env:
+  global:
+    - VITE_API_BASE_URL=http://localhost:8000
+
+install:
+  - npm --prefix frontend ci
+
+script:
+  - node --test scripts/tests/public_static_asset.test.mjs
+  - npm --prefix frontend run media:styles
+  - npm --prefix frontend run build
+  - cd frontend && npx vitest run --coverage=false
