@@ -217,3 +217,39 @@ button,a{-webkit-tap-highlight-color:transparent}
 .account-menu .account-identity .account-avatar{
   width:36px;height:36px;flex:0 0 36px;object-fit:cover;overflow:hidden;
 }
+
+
+/* Avatar geometry is independent of header button and coarse-pointer sizing.
+   Mobile's .sterling-mobile-controls > button previously forced 36x40 while
+   touch targets grew only vertically, stretching a round photo into an oval.
+   Lock both axes on every media/KITE header before clipping the actual image. */
+.workspace-shell .account-menu-trigger,
+.workspace-shell .sterling-mobile-controls > .account-menu-trigger {
+  box-sizing:border-box!important;
+  width:44px!important;
+  height:44px!important;
+  min-width:44px!important;
+  min-height:44px!important;
+  max-width:44px!important;
+  max-height:44px!important;
+  flex:0 0 44px!important;
+  aspect-ratio:1 / 1;
+  padding:0!important;
+  border-radius:50%!important;
+  overflow:hidden;
+}
+.workspace-shell .account-menu-trigger > :is(img.account-profile-photo,span) {
+  box-sizing:border-box;
+  display:block;
+  width:100%!important;
+  height:100%!important;
+  min-width:100%;
+  min-height:100%;
+  aspect-ratio:1 / 1;
+  border-radius:50%;
+  object-fit:cover;
+}
+.workspace-shell .account-menu-trigger > span {
+  display:grid;
+  place-items:center;
+}
