@@ -101,6 +101,8 @@
   border: 1px solid transparent !important;
   border-radius: var(--st-ui-radius-sm) !important;
 }
+/* Profile pictures are always round. */
+.workspace-shell .account-menu-trigger { border-radius: 50% !important; overflow: hidden; }
 .workspace-shell :is(.workspace-cycle,.account-menu-trigger):hover {
   background: var(--st-ui-surface-hover) !important;
   border-color: var(--st-ui-line) !important;
