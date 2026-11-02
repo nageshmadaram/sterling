@@ -62,6 +62,24 @@ for(const {theme,enhanced} of drawingCases){
   await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();await expect(trigger).toBeFocused();
  });
 }
+
+test('exactly one account avatar survives desktop-to-phone transitions',async({page})=>{
+  await mockGuidelinesApp(page,'light',false,false,false);
+  await page.setViewportSize({width:1280,height:800});
+  await page.goto('/kite');
+  await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
+  await expect(page.locator('.kite-desktop-account-menu .account-menu-trigger')).toHaveCount(1);
+  await expect(page.locator('.account-menu-trigger')).toHaveCount(1);
+  await page.setViewportSize({width:390,height:844});
+  await expect(page.locator('.sterling-mobile-controls .account-menu-trigger')).toHaveCount(1);
+  await expect(page.locator('.kite-desktop-account-menu')).toHaveCount(0);
+  await expect(page.locator('.account-menu-trigger')).toHaveCount(1);
+  await page.setViewportSize({width:1280,height:800});
+  await expect(page.locator('.kite-desktop-account-menu .account-menu-trigger')).toHaveCount(1);
+  await expect(page.locator('.sterling-mobile-controls')).toHaveCount(0);
+  await expect(page.locator('.account-menu-trigger')).toHaveCount(1);
+});
+
 test('selector validation, manual frame seeking and reduced-motion behavior',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   const {dialog}=await openDrawings(page);
