@@ -1,5 +1,5 @@
 import {InterfaceGuidelinesToggle} from './InterfaceGuidelinesToggle';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSterlingProfile } from './kite/ProfileMenu';
 import { useTheme, useSetTheme } from '../store/useStore';
 import { useAppearance } from '../appearance/store';
@@ -7,16 +7,20 @@ import { HallmarkThemeMenu } from './HallmarkThemeMenu';
 import {useAppInstall} from '../store/useAppInstall';
 import { api } from '../utils/api';
 import { clearAuthTokens } from '../utils/auth';
+const DimensionalDrawingViewer=lazy(()=>import('./dimensional/DimensionalDrawingViewer'));
+
 export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
   const install=useAppInstall();
   const [installNote,setInstallNote]=useState('');
+  const [drawingOpen,setDrawingOpen]=useState(false);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   const close=()=>dialog.current?.close();
   useEffect(()=>{const events=['sterling-home','sterling-close-account-menu'];events.forEach(name=>window.addEventListener(name,close));return()=>events.forEach(name=>window.removeEventListener(name,close));},[]);
   const action=(name:string)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event(name)));};
+  const openDrawings=()=>{close();setDrawingOpen(true);};
   async function logout(){setBusy(true);try{await api.post('/api/v1/auth/logout',{});clearAuthTokens();window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" onClick={()=>{
       dialog.current?.showModal();
@@ -31,6 +35,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         <div id="sterling-media-account-settings" />
       </section>}
       <button onClick={()=>action('sterling-open-profile')}>Profile & security</button>
+      <button type="button" onClick={openDrawings}>Open dimensional drawings</button>
       <button onClick={()=>action('sterling-select-workspace')}>Switch workspace</button>
       <div className="account-theme" role="group" aria-label="Appearance">
         {(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&!appearance.settings.preset} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}
@@ -50,5 +55,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       {installNote&&<p role="status">{installNote}</p>}
       <button disabled={busy} onClick={()=>void logout()}>Sign out</button>{error&&<p role="alert">{error}</p>}
       </div>
-    </dialog></>;
+    </dialog>
+    {drawingOpen&&<Suspense fallback={<p role="status">Loading dimensional drawings…</p>}><DimensionalDrawingViewer onClose={()=>setDrawingOpen(false)}/></Suspense>}
+  </>;
 }

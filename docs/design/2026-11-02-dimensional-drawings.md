@@ -2,18 +2,21 @@
 
 The repository [enesozturk/dimensional-drawing](https://github.com/enesozturk/dimensional-drawing)
 provides agent workflows for component architecture sheets and an animated
-exploded-view film. Sterling exposes that workflow as **Dimensional drawings**
-inside **Settings → Experience → Themes & appearance**. It adds a drawing tool;
-it does not add or replace a theme. The tool is independent of the optional
+exploded-view film. Sterling exposes that workflow as **Dimensional drawings** from the **profile
+menu overlay** throughout the application and the **Profile & security** overlay
+in KITE. It is no longer launched from Themes & appearance. It adds a drawing
+tool; it does not add or replace a theme. The tool is independent of the optional
 Enhanced interface setting.
 
 ## Drawing workflow
 
-Select **Open dimensional drawings**, then choose a workspace card, the shared
-settings control, a live theme preview card, or a rendered component by CSS
-selector. Named reference specimens use the real shared React components in an
-inert, unmodified measurement area. The theme card and selector modes inspect
-existing DOM. Opening the viewer never invokes broker operations or changes
+Click the user profile picture and select **Open dimensional drawings** in the
+profile/account overlay (in KITE desktop, it is also inside **Profile & security**).
+Then choose a workspace card, the shared settings control, a theme preview card,
+or a rendered component by CSS selector. Reference specimens are measured in an
+inert area. If the appearance page is open, the theme-card mode inspects its live
+DOM; otherwise it measures an inert theme-card specimen in the viewer, with the
+specimen source path identified explicitly. Selector mode inspects existing DOM. Opening the viewer never invokes broker operations or changes
 appearance preferences.
 
 The viewer reads computed CSS sizes, padding, gaps, borders, radii and shadow

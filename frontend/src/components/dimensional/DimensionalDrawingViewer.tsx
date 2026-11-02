@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import {useAppearance} from '../../appearance/store';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {WorkspaceChooser} from '../WorkspaceChooser';
+import {THEME_PRESETS,FONTS} from '../../appearance/catalog';
 import {InterfaceGuidelinesToggle} from '../InterfaceGuidelinesToggle';
 import {DRAWING_DURATION,applyDrawingFrame,drawingHtml,drawingValue,measureDrawing,renderDrawing,type DrawingSpec} from '../../utils/dimensionalDrawing';
 import '../../styles/dimensionalDrawing.css';
@@ -19,6 +20,7 @@ export default function DimensionalDrawingViewer({onClose}:{onClose:()=>void}) {
   const selectorInput=useRef<HTMLInputElement>(null);
   useModalLayer(true,panel,onClose);
   const appearance=useAppearance(s=>s.settings);
+  const referenceTheme=THEME_PRESETS.find(p=>p.id===appearance.preset)??THEME_PRESETS.find(p=>p.dark===(appearance.base==='dark'))??THEME_PRESETS[0];
   const [subject,setSubject]=useState<Subject>('card'),[selector,setSelector]=useState(''),[appliedSelector,setAppliedSelector]=useState('');
   const [spec,setSpec]=useState<DrawingSpec|null>(null),[error,setError]=useState(''),[zoom,setZoom]=useState(1);
   const [time,setTime]=useState(DRAWING_DURATION),[playing,setPlaying]=useState(false);
@@ -32,10 +34,11 @@ export default function DimensionalDrawingViewer({onClose}:{onClose:()=>void}) {
         if(!appliedSelector.trim())throw new Error('Enter a CSS selector for a rendered component.');
         element=document.querySelector<HTMLElement>(appliedSelector);
         if(element?.closest('.dd-overlay'))throw new Error('Choose an application component outside this viewer.');
-      } else if(subject==='theme') element=document.querySelector<HTMLElement>('.appearance-grid .appearance-tile');
+      } else if(subject==='theme') element=[...document.querySelectorAll<HTMLElement>('.appearance-grid .appearance-tile')].find(node=>!node.closest('.dd-specimen'))??specimen.current?.querySelector<HTMLElement>('.appearance-tile')??null;
       else element=specimen.current?.querySelector<HTMLElement>(subject==='card'?'.chooser-option':'.interface-guidelines-setting')??null;
-      if(!element)throw new Error(subject==='theme'?'No theme card is available. Clear the theme search and try again.':'No component matches. Check the selector and measure again.');
-      setSpec(measureDrawing(element,{...subjects[subject],theme:appearance.preset||appearance.base}));
+      if(!element)throw new Error('No component matches. Check the selector and measure again.');
+      const source=subject==='theme'&&element.closest('.dd-specimen')?'frontend/src/components/dimensional/DimensionalDrawingViewer.tsx':subjects[subject].source;
+      setSpec(measureDrawing(element,{...subjects[subject],source,theme:appearance.preset||appearance.base}));
       setError('');focusSelector.current=false;setTime(DRAWING_DURATION);setPlaying(false);
     } catch(reason){setSpec(null);setPlaying(false);setError(reason instanceof DOMException&&reason.name==='SyntaxError'?'Invalid CSS selector. Check its syntax and measure again.':reason instanceof Error?reason.message:'Measurements unavailable. Choose another component.');if(focusSelector.current)selectorInput.current?.focus();focusSelector.current=false;}
   },[subject,appliedSelector,appearance]);
@@ -104,6 +107,18 @@ export default function DimensionalDrawingViewer({onClose}:{onClose:()=>void}) {
       <div ref={specimen} className="dd-specimen" aria-hidden="true" inert>
         <WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={false} onSelect={()=>{}} onAdmin={()=>{}}/>
         <InterfaceGuidelinesToggle/>
+        {/* Keep an inert theme reference when the profile overlay opens without settings mounted. */}
+        <div className="appearance-settings" style={{width:190}}>
+          <div className="appearance-grid" style={{gridTemplateColumns:'minmax(0, 1fr)',maxHeight:'none',overflow:'visible'}}>
+            <article className="appearance-tile" style={{background:referenceTheme.bg,color:referenceTheme.text,borderColor:'transparent',borderRadius:referenceTheme.radius||3}}>
+              <button type="button" className="appearance-preview" style={{color:referenceTheme.text,fontFamily:FONTS[referenceTheme.font]}}>
+                <span className="appearance-mini" style={{background:referenceTheme.surface}}><span style={{background:referenceTheme.accent}}/><span/><span/><i style={{color:referenceTheme.accent}}>Aa 123</i></span>
+                <strong>{referenceTheme.name}</strong><small>{referenceTheme.family} · {referenceTheme.dark?'Dark':'Light'}</small>
+              </button>
+              <div className="appearance-tile-actions"><button type="button">Apply</button><button type="button">☆</button></div>
+            </article>
+          </div>
+        </div>
       </div>
   </>,document.body);
 }
