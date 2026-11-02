@@ -15,6 +15,9 @@ export function ProfileMenu({hiddenTrigger=false,mediaKind}:{hiddenTrigger?:bool
  const panelRef=useRef<HTMLDivElement>(null);
  const [drawingOpen,setDrawingOpen]=useState(false);
  const [cropFile,setCropFile]=useState<File|null>(null);
+ // Switching from KITE into Echo/Space must also dismiss an existing drawing,
+ // so returning to KITE cannot unexpectedly reopen a previous overlay.
+ useEffect(()=>{if(mediaKind)setDrawingOpen(false);},[mediaKind]);
  useEffect(()=>{if(!open){initialized.current=false;setCropFile(null);return;}if(open&&q.data&&!initialized.current){initialized.current=true;setName(q.data.display_name);setPhoto(q.data.photo);setUsername(q.data.username);setCurrent('');setPassword('');setConfirm('');setMessage('');}},[open,q.data]);
  useEffect(()=>{const show=()=>setOpen(true);window.addEventListener('sterling-open-profile',show);return()=>window.removeEventListener('sterling-open-profile',show);},[]);
  const close=()=>{setCropFile(null);setOpen(false);setCurrent('');setPassword('');setConfirm('');if(trigger.current?.getBoundingClientRect().width)trigger.current.focus();else document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();};
