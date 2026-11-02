@@ -2,7 +2,7 @@
  * No token is requested by the ordinary Kite status polling path.
  * Neither the token nor the authenticator setup key enters browser storage.
  */
-import React,{useCallback,useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 
 type MFAStatus={configured:boolean};
@@ -25,7 +25,10 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
  const [visible,setVisible]=useState(false);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
+ // Closing, changing accounts or losing focus revokes every in-flight secret response.
+ const generation=useRef(0);
  const clearSecrets=useCallback(()=>{
+  generation.current+=1;
   setAccessToken('');setVisible(false);setExpiresAt(null);setSetupKey('');setPassword('');setCode('');
  },[]);
  useEffect(()=>{
@@ -51,33 +54,40 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
  const enroll=async()=>{
   if(busy||!password)return;
   setBusy(true);setMessage('');
+  const requestGeneration=generation.current;
   try{
    const result=await api.post<Enrollment>(url(accountId)+'/session-token-mfa/enroll',{current_password:password});
+   if(generation.current!==requestGeneration)return;
    setSetupPending(true);setSetupKey(result.secret);
    setMessage('Enter this setup key into your authenticator app, then verify a new 6-digit code.');
-  }catch{setMessage('Could not begin authenticator setup. Verify your Sterling password.');}
+  }catch{if(generation.current===requestGeneration)setMessage('Could not begin authenticator setup. Verify your Sterling password.');}
   finally{setPassword('');setBusy(false);}
  };
  const confirm=async()=>{
   if(busy||!/^[0-9]{6}$/.test(code))return;
   setBusy(true);setMessage('');
+  const requestGeneration=generation.current;
   try{
    await api.post<MFAStatus>(url(accountId)+'/session-token-mfa/confirm',{code});
+   if(generation.current!==requestGeneration)return;
    setConfigured(true);setSetupPending(false);setSetupKey('');setMessage('Authenticator enabled. Wait for a fresh code to reveal the token.');
-  }catch{setMessage('Authenticator confirmation failed or expired.');}
+  }catch{if(generation.current===requestGeneration)setMessage('Authenticator confirmation failed or expired.');}
   finally{setCode('');setBusy(false);}
  };
  const reveal=async()=>{
   if(busy||!/^[0-9]{6}$/.test(code))return;
   clearSecrets();setBusy(true);setMessage('');
+  const requestGeneration=generation.current;
   try{
    const challenge=await api.post<{challenge_id:string}>(url(accountId)+'/session-token/challenge',{});
+   if(generation.current!==requestGeneration)return;
    const response=await api.post<Disclosed>(url(accountId)+'/session-token/reveal',{code,challenge_id:challenge.challenge_id});
+   if(generation.current!==requestGeneration)return;
    if(!response.access_token)throw Error('missing');
    setAccessToken(response.access_token);
    setExpiresAt(response.expires_at_ms);
    setVisible(false);setMessage('Access token fetched after live broker validation. Hidden by default.');
-  }catch{setMessage('Token reveal denied. Check the authenticator code and active Kite session.');}
+  }catch{if(generation.current===requestGeneration)setMessage('Token reveal denied. Check the authenticator code and active Kite session.');}
   finally{setCode('');setBusy(false);}
  };
  const copy=async()=>{
