@@ -93,3 +93,36 @@ test('selector validation, manual frame seeking and reduced-motion behavior',asy
   await dialog.getByLabel('Animation time',{exact:true}).fill('4.5');
   await expect(dialog.getByLabel('Current animation time')).toContainText('4.5');
 });
+
+
+test('profile avatar remains an actual circle at desktop and mobile widths in KITE, Echo and Space',async({page})=>{
+  await mockGuidelinesApp(page,'light',false,false,false);
+  // Real account-photo markup, not only the initials fallback.
+  await page.route('**/api/v1/auth/profile',route=>route.fulfill({json:{
+    username:'operator',display_name:'Operator',role:'user',user_id:'operator',
+    photo:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL7nAAAAABJRU5ErkJggg==',
+  }}));
+  for(const pathname of ['/kite','/radio','/tv']){
+    for(const width of [1280,390]){
+      await page.setViewportSize({width,height:844});
+      await page.goto(pathname);
+      await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
+      const avatar=page.locator('.account-menu-trigger');
+      await expect(avatar).toHaveCount(1);
+      await expect(avatar).toBeVisible();
+      const dimensions=await avatar.evaluate(element=>{
+        const outer=element.getBoundingClientRect();
+        const image=element.querySelector('img.account-profile-photo');
+        const inner=image?.getBoundingClientRect();
+        return {outerWidth:outer.width,outerHeight:outer.height,
+          innerWidth:inner?.width,innerHeight:inner?.height,
+          radius:getComputedStyle(element).borderRadius};
+      });
+      expect(dimensions.outerWidth,pathname+' at '+width).toBe(44);
+      expect(dimensions.outerHeight,pathname+' at '+width).toBe(44);
+      expect(dimensions.innerWidth,pathname+' image at '+width).toBe(44);
+      expect(dimensions.innerHeight,pathname+' image at '+width).toBe(44);
+      expect(dimensions.radius).toBe('50%');
+    }
+  }
+});
