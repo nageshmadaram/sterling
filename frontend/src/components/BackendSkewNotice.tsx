@@ -39,7 +39,9 @@ export function provesPreferenceApiCompatibility(
  if(identity.source_sha256_at_start!==expectedFingerprint)return false;
  if(identity.source_dirty_at_start!==false||identity.api_contract!==API_CONTRACT)return false;
  if(identity.declared_runtime_sha&&identity.declared_runtime_sha!==release.backend_sha)return false;
- return Array.isArray(identity.blockers)&&identity.blockers.every(reason=>ALLOWED_IDENTITY_DRIFT.has(reason));
+ return Array.isArray(identity.blockers)&&
+  identity.blockers.includes('frontend_backend_release_mismatch')&&
+  identity.blockers.every(reason=>ALLOWED_IDENTITY_DRIFT.has(reason));
 }
 
 export function BackendSkewNotice({
