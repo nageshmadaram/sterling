@@ -8,16 +8,11 @@ async function openDrawings(page:Page,theme:GuidelineTheme='light',enhanced=fals
   page.on('dialog',dialog=>dialog.accept());
   await page.goto('/kite');
   await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
-  const mobile=(page.viewportSize()?.width||1440)<900;
-  const trigger=mobile
+  const trigger=(page.viewportSize()?.width||1440)<900
     ?page.locator('.sterling-mobile-controls .account-menu-trigger')
-    :page.getByRole('button',{name:'More options'});
+    :page.locator('.kite-desktop-account-menu .account-menu-trigger');
   await expect(trigger).toBeVisible({timeout:15000});
   await trigger.click();
-  if(!mobile){
-    await page.getByRole('button',{name:'Profile & security',exact:true}).click();
-    await expect(page.getByRole('dialog',{name:'Sterling profile'})).toBeVisible();
-  }
   const launch=page.getByRole('button',{name:'Open dimensional drawings',exact:true});
   await expect(launch).toBeVisible({timeout:15000});await launch.click();
   const dialog=page.getByRole('dialog',{name:'Dimensional drawings',exact:true});
@@ -61,8 +56,7 @@ for(const {theme,enhanced} of drawingCases){
   expect(audit.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
   await page.screenshot({path:info.outputPath('drawing-viewer.png'),fullPage:true});
   expect(await page.evaluate(()=>localStorage.getItem('sterling_appearance_v1'))).toBe(before);
-  await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();
-  await expect(page.getByRole('dialog',{name:'Sterling profile'})).toHaveCount(0);
+  await page.keyboard.press('Escape');await expect(dialog).not.toBeVisible();await expect(trigger).toBeFocused();
  });
 }
 test('selector validation, manual frame seeking and reduced-motion behavior',async({page})=>{
