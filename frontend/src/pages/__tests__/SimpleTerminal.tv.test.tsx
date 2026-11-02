@@ -83,7 +83,27 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(document.querySelector('.kite-desktop-theme-picker')).toBeInTheDocument();
     expect(document.querySelector('.kite-desktop-theme-picker .sk-theme-toggle')).toBeInTheDocument();
     expect(document.querySelector('.kite-desktop-account-menu .account-menu-trigger')).toBeInTheDocument();
+    expect(document.querySelectorAll('.account-menu-trigger')).toHaveLength(1);
+    expect(screen.queryByText('Trading mobile navigation')).not.toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'Europe theme'})).toBeNull();
+  });
+
+  it('mounts the mobile account control instead of a second desktop avatar', () => {
+    const original = window.matchMedia;
+    const matches = vi.fn((query:string) => ({
+      matches: query === '(max-width: 900px)',
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    Object.defineProperty(window, 'matchMedia', {configurable:true,writable:true,value:matches});
+    try {
+      render(<SimpleTerminal />);
+      expect(document.querySelector('.kite-desktop-account-menu')).toBeNull();
+      expect(screen.getByText('Trading mobile navigation')).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'matchMedia', {configurable:true,writable:true,value:original});
+    }
   });
 
   it('cycles in the chosen order and only through selected workspaces', () => {
