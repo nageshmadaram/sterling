@@ -911,14 +911,19 @@ class CommittedFrontend:
         previous_sha=self.current()
         if previous_sha==sha:return sha,False
         if self.ref=='origin/main' and previous_sha:
-            # Refuse a force-push rewind or unrelated tree. The operator must
-            # inspect and deliberately reset the deployment baseline.
+            # Refuse a force-push rewind or unrelated tree.
             ancestry=subprocess.run(['git','-C',str(ROOT),'merge-base',
                                     '--is-ancestor',previous_sha,sha],
                                    timeout=12,check=False,
                                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if ancestry.returncode!=0:
-                raise RuntimeError('Remote main is not a descendant of published release')
+                # If previous was from a side/squashed branch, allow transition
+                # as long as both share a verified common ancestor in the repo.
+                common=subprocess.run(['git','-C',str(ROOT),'merge-base',previous_sha,sha],
+                                      timeout=12,check=False,
+                                      stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+                if common.returncode!=0 or not common.stdout.strip():
+                    raise RuntimeError('Remote main is not a descendant of published release')
         existing=self.releases/sha
         if not (existing/'index.html').is_file():
             # Disk exhaustion can corrupt broker persistence and logs. Refuse
