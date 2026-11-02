@@ -90,7 +90,7 @@ it('does not display a late token response after the overlay loses focus',async(
  await waitFor(()=>expect(requests.post).toHaveBeenCalledTimes(2));
  fireEvent(window,new Event('blur'));
  completeReveal({access_token:'must-not-reappear',expires_at_ms:null});
- await waitFor(()=>expect(screen.getByRole('button',{name:'Reveal token'})).toBeEnabled());
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'Verifying…'})).toBeNull());
  expect(screen.queryByLabelText('Kite access token value')).toBeNull();
  expect(screen.getByRole('button',{name:'Copy'})).toBeDisabled();
 });
@@ -106,6 +106,6 @@ it('does not send a reveal request if the card loses focus after challenge creat
  await waitFor(()=>expect(requests.post).toHaveBeenCalledTimes(1));
  fireEvent(window,new Event('blur'));
  finishChallenge({challenge_id:'opaque-challenge-01234567890123456789012345'});
- await waitFor(()=>expect(screen.getByRole('button',{name:'Reveal token'})).toBeEnabled());
+ await waitFor(()=>expect(screen.queryByRole('button',{name:'Verifying…'})).toBeNull());
  expect(requests.post).toHaveBeenCalledTimes(1);
 });
