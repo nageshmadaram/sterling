@@ -128,7 +128,12 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
     // or mobile WebKit failure visible, with a TV-only retry path.
 
     window.addEventListener('message', onMessage);
-    const refreshPreferences=()=>{readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setReloadKey(n=>n+1);};
+    // Same-owner preference reconciliation must not interrupt an active stream.
+    const refreshPreferences=(event:Event)=>{
+      const ownerChanged=(event as CustomEvent<{ownerChanged?:boolean}>).detail?.ownerChanged===true;
+      if(!ownerChanged&&!failed)return;
+      readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setReloadKey(n=>n+1);
+    };
     window.addEventListener('sterling-preferences-hydrated',refreshPreferences);
     const command=(event:Event)=>{
       const data=readMediaCommand('tv',(event as CustomEvent).detail);
