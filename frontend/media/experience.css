@@ -187,8 +187,13 @@ html[data-radio-view=library] #sp-cards-grid button.btn-circle {display:none!imp
 .media-timer-options button:hover,.media-timer-options button:focus-visible {background:#1ed76020;border-color:#1ed760;}
 .media-timer-cancel {width:100%;min-height:48px;border:1px solid #ffffff24;border-radius:24px;font-size:14px;font-weight:600;margin-bottom:16px;}
 .media-comfort-note {display:block;color:#93a398;font-size:11px;text-align:center;}
-.media-timer-trigger {font:500 11px Inter,system-ui,sans-serif;color:#c3d2ca!important;white-space:nowrap;min-height:44px;padding:6px 8px;border-radius:22px;background:transparent;border:0;}
+/* A single icon box and baseline for TV, Radio and the lazily mounted SW/AM timer. */
+.media-timer-trigger {display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:0 0 auto;box-sizing:border-box;min-width:44px;height:44px;min-height:44px;padding:0 8px;border:0;border-radius:22px;background:transparent;color:#c3d2ca!important;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;vertical-align:middle;touch-action:manipulation;}
+.media-timer-trigger .media-timer-icon {display:block;flex:0 0 20px;width:20px;height:20px;stroke:currentColor;}
+.media-timer-trigger .media-timer-count {font:inherit;line-height:1;font-variant-numeric:tabular-nums;}
+.media-timer-trigger .media-timer-count[hidden] {display:none;}
 .media-timer-trigger.media-timer-active {color:#1ed760!important;background:#1ed76012;}
+.media-timer-trigger:focus-visible {outline:2px solid var(--media-focus,#8bc4ff);outline-offset:2px;}
 .media-announcement,.media-connection {position:fixed;left:50%;transform:translateX(-50%);z-index:20000;width:max-content;max-width:calc(100vw - 32px);background:#e8f3ec;color:#14251b;border-radius:16px;padding:12px 18px;font:500 12px/1.5 Inter,system-ui,sans-serif;box-shadow:0 8px 28px #0004;text-align:center;pointer-events:none;}
 .media-announcement {bottom:calc(140px + env(safe-area-inset-bottom,0px));opacity:0;transition:opacity .2s;}
 .media-announcement-visible {opacity:1;}
@@ -209,8 +214,6 @@ html[data-radio-view=library] #sp-cards-grid button.btn-circle {display:none!imp
 
 .media-comfort header,.media-comfort-handle {touch-action:none;}
 
-.media-timer-trigger {min-width:44px;font-size:20px;}
-.media-timer-trigger.media-timer-active {font-size:11px;}
 .tm-now-footer {flex-wrap:wrap;gap:8px;}
 
 /* Connectivity notices stay dismissible without blocking the player. */
