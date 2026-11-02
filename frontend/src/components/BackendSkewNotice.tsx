@@ -18,7 +18,7 @@ export type RuntimeIdentity={
  source_dirty_at_start?:boolean|null;
  api_contract?:string;
  declared_runtime_sha?:string|null;
- blockers?:string[];
+ blockers?:readonly string[];
 };
 const ALLOWED_IDENTITY_DRIFT=new Set([
  'frontend_backend_release_mismatch','backend_checkout_changed_since_start',
