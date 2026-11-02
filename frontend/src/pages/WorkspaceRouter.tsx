@@ -119,7 +119,7 @@ export function WorkspaceRouter() {
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above
         still fail closed until the current policy can be verified. */}
-    {policy.data && <ProfileMenu hiddenTrigger />}
+    {policy.data && <ProfileMenu hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
     <WorkspaceDialog open={chooserOpen} onClose={() => setChooserOpen(false)}>{chooser}</WorkspaceDialog>
   </div>;
 }
