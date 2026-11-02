@@ -89,6 +89,7 @@ export function KiteCommandPalette({
     { id: 'nav-data', category: 'Navigation', title: 'Data Lake & TrueData', subtitle: 'Data feeds, historical ticks & market storage', icon: '💾', onSelect: () => onNavClick('data') },
     { id: 'nav-help', category: 'Navigation', title: 'Help', subtitle: 'Operator help and guidance', icon: '❔', onSelect: () => onNavClick('help') },
     { id: 'nav-changelog', category: 'Navigation', title: 'Changelog', subtitle: 'Current build, new features and release history', icon: '📰', onSelect: () => onNavClick('changelog') },
+    { id: 'nav-pr-report', category: 'Navigation', title: 'Pull Requests', subtitle: 'Pending PRs, CI workflows and release blockers', icon: '📋', onSelect: () => onNavClick('pr-report') },
 
     // Docks Management
     { id: 'dock-watchlist', category: 'Docks', title: 'Toggle Watchlist Dock (Left)', subtitle: 'Show or hide the left watchlist dock', icon: '🗂', onSelect: () => onToggleDock?.('watchlist') },
