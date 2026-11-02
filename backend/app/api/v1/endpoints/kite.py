@@ -479,11 +479,22 @@ async def kite_access_token_reveal(
     version = hashlib.sha256(acct.access_token_enc.encode()).hexdigest()
     token_reveal_mfa.consume_challenge(user.user_id, account_id, body.challenge_id, version)
     token_reveal_mfa.verify(user.user_id, body.code)
-    health = await kite_auth.ensure_session(user.user_id, acct, force_validate=True)
-    if not health.connected or not health.validated or health.transient:
-        raise HTTPException(409, 'Kite access token could not be freshly verified')
+    # Reveal is strictly read-only: ensure_session() can silently renew or
+    # clear a broker token. A copy operation must NEVER alter that session.
+    if not acct.access_token_enc or not acct.token_is_live or not acct.kite_user_id:
+        raise HTTPException(409, 'No verifiable existing Kite access token')
+    try:
+        client = await kite_accounts.acquire_client(acct)
+        profile = await client.get_profile()
+    except KiteTokenError as exc:
+        raise HTTPException(409, 'Existing Kite access token was rejected') from None
+    except Exception as exc:
+        raise HTTPException(503, 'Cannot verify existing Kite access token') from None
+    if not isinstance(profile, dict) or str(profile.get('user_id') or '') != acct.kite_user_id:
+        raise HTTPException(409, 'Kite account identity does not match active session')
     fresh = _owner_token_account(user, account_id)  # account/token may have rotated
     if (not fresh.access_token_enc or not fresh.token_is_live or
+            fresh.kite_user_id != acct.kite_user_id or
             hashlib.sha256(fresh.access_token_enc.encode()).hexdigest() != version):
         raise HTTPException(409, 'Kite session changed; request a new token reveal challenge')
     _private_token_response(response)
