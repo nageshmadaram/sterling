@@ -111,7 +111,9 @@ describe('Sterling Spectrum navigation and Home', () => {
     // This previously produced an unhandled exception during Home navigation,
     // causing Vitest to fail even though every assertion passed.
     render(<SimpleTerminal />);
-    const menu=screen.getByRole('dialog',{name:'Account and navigation',hidden:true});
+    const menu=document.querySelector<HTMLDialogElement>('dialog.account-menu');
+    expect(menu).not.toBeNull();
+    expect(menu).toHaveAttribute('aria-label','Account and navigation');
     fireEvent.click(screen.getByRole('button',{name:'Menu'}));
     expect(menu).toHaveAttribute('open');
     expect(() => fireEvent(window,new Event('sterling-home'))).not.toThrow();
