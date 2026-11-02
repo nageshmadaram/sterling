@@ -20,6 +20,10 @@ def _source(path: str):
         return [_pr(437, True), _pr(409, True), _pr(408, True), _pr(407, True)]
     if path == "/branches/main":
         return {"commit": {"sha": "b" * 40}}
+    if path.startswith("/pulls/"):
+        n = int(path.split("/")[-1])
+        return {"number": n, "mergeable": n != 409,
+                "mergeable_state": "dirty" if n == 409 else "clean"}
     if path.startswith("/actions/runs?"):
         return {"total_count": 4, "workflow_runs": [
             {"status": "completed", "conclusion": "failure"},
@@ -44,7 +48,9 @@ def test_counts_and_links_are_derived_not_hardcoded():
     assert item["ci_complete"] is True
     assert [p["number"] for p in item["pull_requests"]] == [437, 409, 408, 407]
     assert item["pull_requests"][0]["url"] == "https://github.com/nageshmadaram/sterling/pull/437"
-    assert item["pull_requests"][0]["mergeable"] is None
+    assert item["pull_requests"][0]["mergeable"] is True
+    assert item["pull_requests"][1]["mergeable"] is False
+    assert item["pull_requests"][1]["mergeable_state"] == "dirty"
 
 
 def test_missing_ci_never_counts_as_zero(monkeypatch):
@@ -115,3 +121,29 @@ def test_rejects_nonfixed_upstream_paths():
     for path in ["http://invalid.test", "/../secrets", "/example\\bad"]:
         with pytest.raises(report.GitHubReportUnavailable):
             report._get_json(path)
+
+
+def test_mergeability_request_failure_does_not_claim_clean(monkeypatch):
+    def partial(path):
+        if path == "/pulls/409":
+            raise report.GitHubReportUnavailable("GitHub throttled")
+        return _source(path)
+    monkeypatch.setattr(report, "_get_json", partial)
+    data=report._collect()
+    problematic=data["pull_requests"][1]
+    assert problematic["mergeable"] is None
+    assert problematic["mergeable_state"] == "unknown"
+    assert data["ci_complete"] is True  # check status independent of mergeability
+
+
+def test_negative_cache_limits_failed_unauthenticated_requests(monkeypatch):
+    calls=[]
+    def fail(path):
+        calls.append(path)
+        raise report.GitHubReportUnavailable("offline")
+    monkeypatch.setattr(report, "_get_json", fail)
+    with pytest.raises(HTTPException):
+        report.pull_request_report(Response(), UserContext(user_id="owner"))
+    with pytest.raises(HTTPException):
+        report.pull_request_report(Response(), UserContext(user_id="owner"))
+    assert len(calls) == 1
