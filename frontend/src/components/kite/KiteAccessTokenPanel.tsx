@@ -18,6 +18,7 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
  const [configured,setConfigured]=useState<boolean|null>(null);
  const [password,setPassword]=useState('');
  const [setupKey,setSetupKey]=useState('');
+ const [setupPending,setSetupPending]=useState(false);
  const [code,setCode]=useState('');
  const [accessToken,setAccessToken]=useState('');
  const [expiresAt,setExpiresAt]=useState<number|null>(null);
@@ -29,7 +30,7 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
  },[]);
  useEffect(()=>{
   let active=true;
-  setConfigured(null);setMessage('');clearSecrets();
+  setConfigured(null);setSetupPending(false);setMessage('');clearSecrets();
   void api.get<MFAStatus>(url(accountId)+'/session-token-mfa')
    .then(x=>{if(active)setConfigured(x.configured);})
    .catch(()=>{if(active){setConfigured(null);setMessage('Token access authorization unavailable.');}});
@@ -52,7 +53,7 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
   setBusy(true);setMessage('');
   try{
    const result=await api.post<Enrollment>(url(accountId)+'/session-token-mfa/enroll',{current_password:password});
-   setSetupKey(result.secret);
+   setSetupPending(true);setSetupKey(result.secret);
    setMessage('Enter this setup key into your authenticator app, then verify a new 6-digit code.');
   }catch{setMessage('Could not begin authenticator setup. Verify your Sterling password.');}
   finally{setPassword('');setBusy(false);}
@@ -62,7 +63,7 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
   setBusy(true);setMessage('');
   try{
    await api.post<MFAStatus>(url(accountId)+'/session-token-mfa/confirm',{code});
-   setConfigured(true);setSetupKey('');setMessage('Authenticator enabled. Wait for a fresh code to reveal the token.');
+   setConfigured(true);setSetupPending(false);setSetupKey('');setMessage('Authenticator enabled. Wait for a fresh code to reveal the token.');
   }catch{setMessage('Authenticator confirmation failed or expired.');}
   finally{setCode('');setBusy(false);}
  };
@@ -90,15 +91,16 @@ export function KiteAccessTokenPanel({accountId}:{accountId:string}){
   {configured===null && <p role="status">{message||'Checking authenticator availability…'}</p>}
   {configured===false && <>
    <p style={{fontSize:12}}>Set up a separate authenticator for secure token copying. Confirm your Sterling password first.</p>
-   {!setupKey ? <div style={row}>
+   {!setupPending ? <div style={row}>
     <input aria-label="Current Sterling password for token setup" type="password" value={password} onChange={e=>setPassword(e.target.value)} autoComplete="current-password" style={field}/>
     <button type="button" disabled={!password||busy} onClick={()=>void enroll()}>Set up authenticator</button>
    </div> : <div>
     <p style={{fontSize:12}}>Add a time-based, 6-digit account in your authenticator using this setup key (manual entry):</p>
-    <code data-testid="kite-mfa-setup-key" style={{wordBreak:'break-all',userSelect:'text'}}>{setupKey}</code>
+    {setupKey ? <code data-testid="kite-mfa-setup-key" style={{wordBreak:'break-all',userSelect:'text'}}>{setupKey}</code>
+       : <small>Setup key hidden when the app lost focus. You can still confirm with a code from the authenticator.</small>}
    </div>}
   </>}
-  {(configured||Boolean(setupKey)) && <div style={row}>
+  {(configured||setupPending) && <div style={row}>
    <input aria-label="Authenticator code for token access" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,''))} placeholder="6-digit code" style={field}/>
    <button type="button" disabled={busy||!/^[0-9]{6}$/.test(code)} onClick={()=>void (configured?reveal():confirm())}>{busy?'Verifying…':configured?'Reveal token':'Confirm authenticator'}</button>
   </div>}
