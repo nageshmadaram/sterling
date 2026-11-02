@@ -43,7 +43,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         <div id="sterling-media-account-settings" />
       </section>}
       <button onClick={()=>action('sterling-open-profile')}>Profile & security</button>
-      <button type="button" onClick={openDrawings}>Open dimensional drawings</button>
+      {!mediaKind && <button type="button" onClick={openDrawings}>Open dimensional drawings</button>}
       <button onClick={()=>action('sterling-select-workspace')}>Switch workspace</button>
       <div className="account-theme" role="group" aria-label="Appearance">
         {(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&!appearance.settings.preset} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}
