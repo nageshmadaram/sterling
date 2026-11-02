@@ -416,6 +416,9 @@ async def _application_lifespan(app: FastAPI):
         'telegram_alerts': tg_kite_alert_task,
     }
     app.state.critical_workers.update({f'live_safety_{i}': task for i, task in enumerate(live_runtime_handles.tasks)})
+    # TV programme guide: first download in the background, off the startup path.
+    from app.services import tv_epg
+    asyncio.get_running_loop().call_later(90, tv_epg.warm)
     yield
 
     web_push_task.cancel()
