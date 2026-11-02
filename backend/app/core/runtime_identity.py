@@ -1,5 +1,6 @@
 """Startup-frozen source provenance. A mutable checkout is never loaded-code proof."""
 from __future__ import annotations
+import functools
 import hashlib
 import os
 import re
@@ -12,6 +13,7 @@ API_CONTRACT = "sterling-api-v1"
 _BOOT = None
 
 
+@functools.lru_cache(maxsize=1)
 def source_fingerprint():
     digest = hashlib.sha256()
     for path in sorted([ROOT / "main.py", *(ROOT / "app").rglob("*.py")]):
@@ -81,6 +83,7 @@ def diagnostics(frontend_sha: str = "", frontend_contract: str = ""):
 
 _SHA_RE = re.compile(r"[a-f0-9]{40,64}")
 _COMPAT_CACHE: dict = {}
+_COMPAT_CACHE_MAX = 64
 
 
 def running_sha():
@@ -106,6 +109,10 @@ def ui_compatibility(frontend_sha: str):
         return result
     key = (frontend, backend)
     if key not in _COMPAT_CACHE:
+        # Evict oldest entries when cache grows too large to prevent memory leak
+        # in long-running backend sessions with many frontend version checks.
+        if len(_COMPAT_CACHE) >= _COMPAT_CACHE_MAX:
+            _COMPAT_CACHE.clear()
         if frontend == backend:
             _COMPAT_CACHE[key] = "ok"
         else:

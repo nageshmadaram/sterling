@@ -162,7 +162,10 @@ const server = http.createServer((req,res) => {
       /^\/(?:sterling-build|sterling-changelog)\.json$/.test(decoded)
       ? 'no-store'
       : (decoded.startsWith('/media/') || /^\/(tv|radio)\/.*\.css$/.test(decoded))
-        ? 'no-cache' : 'public, max-age=3600',
+        ? 'no-cache'
+        : decoded.startsWith('/assets/')
+          ? 'public, max-age=31536000, immutable'
+          : 'public, max-age=3600, must-revalidate',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
     'Content-Security-Policy':tradingCsp});
   if (req.method==='HEAD') {res.end();return;}

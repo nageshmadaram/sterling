@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Button, KeyboardAvoidingView, Platform, Text, TextInput, View } from 'react-native';
 import { useStore, useTheme } from '../store/useStore';
 import { themeFor } from '../styles/theme';
+import { loadOutbox, startRetryLoop, stopRetryLoop } from '../services/preferences';
 
 export default function LoginGate({ children }: { children: React.ReactNode }) {
   const currentTheme = useTheme();
@@ -46,6 +47,9 @@ export default function LoginGate({ children }: { children: React.ReactNode }) {
       if (typeof session.access_token !== 'string' || !session.access_token) throw new Error('Sign-in returned an invalid session.');
       useStore.getState().setApiHost(origin);
       useStore.getState().setSession(session.access_token, session.refresh_token || '');
+      // Wire up preference sync: restore any queued preferences and start
+      // the background retry loop now that we have an auth token.
+      void loadOutbox().then(() => startRetryLoop());
       setPassword('');
     } catch (e) {
       setError(e instanceof Error && e.name !== 'AbortError' ? e.message : 'Connection timed out. Check the server address.');

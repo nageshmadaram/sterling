@@ -100,8 +100,9 @@ async function bootstrapPatch(uid:string,batch:Values,initializeOnly=false):Prom
 }
 
 /** Legacy backends reject entire PATCH batches on the first unknown key.
- * Split a *small* failed batch so supported keys (including media/delists)
- * can still persist. Never repeat unlimited requests for a huge batch. */
+ * Try individual keys for small batches so supported entries persist.
+ * Bounded single-key fallback replaces recursive binary-split to prevent
+ * O(n log n) HTTP request storms on large rejected batches. */
 async function compatiblePatch(batch:Values):Promise<PatchAttempt>{
  try{
   const result=await api.patch<Response>(URL,{values:batch});
@@ -109,11 +110,20 @@ async function compatiblePatch(batch:Values):Promise<PatchAttempt>{
  }catch(error){
   if((error as {status?:number})?.status!==422)throw error;
   const entries=Object.entries(batch);
-  if(entries.length<=1||entries.length>12)return {result:undefined,rejected:entries.map(([key])=>key)};
-  const mid=Math.floor(entries.length/2);
-  const left=await compatiblePatch(Object.fromEntries(entries.slice(0,mid)));
-  const right=await compatiblePatch(Object.fromEntries(entries.slice(mid)));
-  return {result:right.result??left.result,rejected:[...left.rejected,...right.rejected]};
+  if(entries.length<=1)return {result:undefined,rejected:entries.map(([key])=>key)};
+  // Bounded single-key fallback: try each individually, max 12 per cycle.
+  // Remaining entries beyond the cap stay pending for the next flush.
+  const rejected:string[]=[];
+  let lastResult:Response|undefined;
+  for(const [key,value] of entries.slice(0,12)){
+   try{
+    const r=await api.patch<Response>(URL,{values:{[key]:value}});
+    if(serverRejected(r,{[key]:value}).length)rejected.push(key);
+    else lastResult=r;
+   }catch{rejected.push(key);}
+  }
+  rejected.push(...entries.slice(12).map(([key])=>key));
+  return {result:lastResult,rejected};
  }
 }
 /** Settle only accepted keys. Retain rejected and edited-in-flight keys in the

@@ -71,7 +71,9 @@
       "Bash(echo \"EXIT_CODE=$?\")",
       "Bash(grep -n \"^import\\\\|IconGear\\\\|onParamsChange\\\\|paramEditorKey\\\\|INDICATOR_PARAM_FIELDS\\\\|setParamField\\\\|import { MiniGridPane }\\\\|import {\\\\s*$\" TradingViewKiteChart.tsx)",
       "Bash(echo \"EXIT=$?\")",
-      "Bash(fd -t d -H '^\\(\\\\.venv|venv|env\\)$' /home/nageshmadaram/Sterling -d 3)"
+      "Bash(fd -t d -H '^\\(\\\\.venv|venv|env\\)$' /home/nageshmadaram/Sterling -d 3)",
+      "Bash(systemctl --user restart sterling-backend.service)",
+      "Bash(curl -s http://127.0.0.1:8000/api/v1/health/live)"
     ],
     "defaultMode": "bypassPermissions"
   },

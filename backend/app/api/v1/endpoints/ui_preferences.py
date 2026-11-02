@@ -19,7 +19,17 @@ def limit(key: str) -> int:
     return 500_000 if key.startswith('sterling.tv.') else 200_000
 
 def permitted(key: str) -> bool:
-    return len(key) <= 160 and (key in EXACT or any(key.startswith(p) and re.fullmatch(r'[a-zA-Z0-9_.:-]+', key) for p in PREFIXES))
+    if len(key) > 160:
+        return False
+    if key in EXACT:
+        return True
+    # Forward compatibility: accept any well-formed sterling.* namespaced key.
+    # These are durable UI preferences, not broker, trading, or risk controls.
+    # This prevents newer frontends from getting 422 rejections on older backends
+    # that haven't been restarted to pick up new EXACT entries.
+    if re.fullmatch(r'sterling\.[a-zA-Z0-9_.:-]+', key):
+        return True
+    return any(key.startswith(p) and re.fullmatch(r'[a-zA-Z0-9_.:-]+', key) for p in PREFIXES)
 
 class PreferencePatch(BaseModel):
     values: dict[str, str | None] = Field(default_factory=dict)

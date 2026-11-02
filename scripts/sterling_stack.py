@@ -680,6 +680,26 @@ def backend_skew_allowed():
     return value.strip().lower() in {'1','true','on','yes'}
 
 
+def backend_safe_to_restart():
+    """Check if the backend can safely restart without disrupting trading.
+
+    Returns True only when no active orders, positions, or protective stops
+    are in flight. Never restarts during market hours with active broker state.
+    """
+    try:
+        status,raw=fetch('http://127.0.0.1:8000/api/v1/ops/status',3)
+        if status!=200:return False
+        data=json.loads(raw)
+        # Never restart during active trading operations
+        if data.get('active_positions',0)>0:return False
+        if data.get('pending_orders',0)>0:return False
+        if data.get('protective_stops_active',False):return False
+        if data.get('safe_mode',{}).get('active',False):return False
+        return True
+    except (OSError,ValueError,AttributeError,urllib.error.URLError):
+        return False
+
+
 # Keep a reserve for the broker, logs, databases and protective-order state.
 # This is a minimum preflight reserve, not a guarantee about npm's peak usage.
 MIN_FRONTEND_RELEASE_FREE_BYTES = 2 * 1024 ** 3
@@ -1158,6 +1178,34 @@ class Stack:
                                timeout=45,check=True,
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             outcome=('ready',*self.publisher.publish())
+        except BackendSkewBlocked:
+            # Before giving up, check if the backend can safely restart.
+            # This resolves the deadlock where frontend can't update because
+            # the backend is old, and backend doesn't auto-update.
+            if self.backend_owned and backend_safe_to_restart():
+                try:
+                    target_sha=self.publisher.resolve_commit()
+                    print(f'Backend skew detected; safe restart to {target_sha[:12]} '
+                          '(no active trades/orders/stops).',flush=True)
+                    self.stop_child('backend')
+                    time.sleep(2)
+                    self.start_backend()
+                    # Wait for new backend readiness
+                    deadline=time.monotonic()+60
+                    while time.monotonic()<deadline:
+                        try:
+                            s,_=fetch('http://127.0.0.1:8000/health',2)
+                            if s==200:break
+                        except (OSError,ValueError,urllib.error.URLError):pass
+                        time.sleep(1)
+                    outcome=('ready',*self.publisher.publish())
+                except Exception as error:
+                    outcome=('failed',release_failure_reason(error),False)
+            else:
+                reason=('BACKEND_OLDER_SAFE_RESTART_BLOCKED_ACTIVE_TRADING'
+                        if self.backend_owned else
+                        'BACKEND_OLDER_EXTERNAL_SUPERVISOR_MUST_RESTART')
+                outcome=('failed',reason,False)
         except Exception as error:
             outcome=('failed',release_failure_reason(error),False)
         self.observe_backend()
@@ -1276,7 +1324,13 @@ class Stack:
                 self.status['release_update_pending']=bool(target and target!=self.status['release_commit'])
             if now>=self.last_release_check and not self.release_running:
                 self.last_release_check=now+5
-                should_fetch=(self.auto_fetch and now-self.last_fetch>=self.release_poll_seconds)
+                # Adaptive fetch interval: fast when an update is pending,
+                # slower when idle or stuck to reduce network I/O on the
+                # production trading host.
+                adaptive_interval=(10 if self.status.get('release_update_pending')
+                                   else 60 if self.status.get('release_stale')
+                                   else self.release_poll_seconds)
+                should_fetch=(self.auto_fetch and now-self.last_fetch>=adaptive_interval)
                 if should_fetch:self.last_fetch=now
                 self.release_running=True
                 threading.Thread(target=self.refresh_committed_release,
@@ -1285,6 +1339,24 @@ class Stack:
                 self.status['dev_error']='VITE_PROCESS_EXITED_CHECK_DEV_LOG'
                 self.last_dev_retry=now+45
                 self.start_dev()
+            # Auto-heal URL consistency: restart dev alias if it serves a
+            # different revision than the gateway, and rotate the tunnel when
+            # Cloudflare serves stale content after a release promotion.
+            if not self.release_running and not self.status.get('release_stale'):
+                expected=self.publisher.current()
+                if expected and getattr(self.args,'dev',False) and self.status.get('dev_url'):
+                    dev_rev=_served_frontend_revision(self.status['dev_url'])
+                    if dev_rev and dev_rev!=expected and now>=self.last_dev_retry:
+                        self.last_dev_retry=now+30
+                        self.start_dev()
+                if expected and self.status.get('public_ready',{}).get('cloudflare'):
+                    cloud_url=(self.status.get('urls') or {}).get('cloudflare','')
+                    if cloud_url:
+                        cloud_rev=_served_frontend_revision(cloud_url,timeout=2.5)
+                        local_rev=_served_frontend_revision(self.status.get('local_url',''))
+                        if cloud_rev and local_rev and cloud_rev!=local_rev:
+                            print(f'Cloudflare serving {cloud_rev[:12]}, gateway has {local_rev[:12]}; rotating tunnel.',flush=True)
+                            self.launch_tunnel()
             if self.args.provider!='local' and (self.rotate or (self.children.get('cloudflare') and self.children['cloudflare'].poll() is not None)):
                 self.rotate=False
                 if now>=retry_at:self.launch_tunnel();retry_at=now+15

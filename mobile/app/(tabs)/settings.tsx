@@ -6,6 +6,7 @@ import {
 import Header from '../../src/components/Header';
 import { ThemePicker } from '../../src/components/ThemePicker';
 import { api } from '../../src/services/api';
+import { stopRetryLoop } from '../../src/services/preferences';
 import { themeFor, type NativeThemePalette } from '../../src/styles/theme';
 import { useStore, useTheme } from '../../src/store/useStore';
 
@@ -151,7 +152,7 @@ export default function SettingsDashboard() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>BROKER ACCOUNT</Text>
           <Text style={styles.cardSubtitle}>Orders use your connected Kite account. Check account readiness and entry safeguards before trading.</Text>
-          <TouchableOpacity onPress={() => useStore.getState().setSession('', '')}>
+          <TouchableOpacity onPress={() => { stopRetryLoop(); useStore.getState().setSession('', ''); }}>
             <Text style={{ color: palette.colors.blue, paddingVertical: 12 }}>Sign out</Text>
           </TouchableOpacity>
         </View>
