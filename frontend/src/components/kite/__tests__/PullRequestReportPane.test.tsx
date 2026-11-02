@@ -13,10 +13,10 @@ const sample={
  open_count:2,draft_count:1,ci_complete:true,
  failed_workflows:4,in_progress_workflows:1,
  pull_requests:[
-  {number:437,title:'Secure KITE token reveal',draft:true,head_sha:SHA,updated_at:'2026-11-03T08:00:00Z',mergeable:null,
+  {number:437,title:'Secure KITE token reveal',draft:true,head_sha:SHA,updated_at:'2026-11-03T08:00:00Z',mergeable:true,mergeable_state:'clean',
    url:'https://github.com/nageshmadaram/sterling/pull/437',
    ci:{status:'failed',failed:4,in_progress:0,total:4}},
-  {number:408,title:'Radio and TV media QA',draft:false,head_sha:SHA,updated_at:'2026-11-03T07:00:00Z',mergeable:null,
+  {number:408,title:'Radio and TV media QA',draft:false,head_sha:SHA,updated_at:'2026-11-03T07:00:00Z',mergeable:false,mergeable_state:'dirty',
    url:'https://github.com/nageshmadaram/sterling/pull/408',
    ci:{status:'in_progress',failed:0,in_progress:1,total:1}},
  ]};
@@ -41,6 +41,7 @@ it('loads dynamic GitHub data and clearly distinguishes CI workflow conclusions'
  expect(rows).toHaveLength(3);
  expect(within(rows[1]).getByText('Draft')).toBeInTheDocument();
  expect(within(rows[2]).getByText('1 running/queued')).toBeInTheDocument();
+ expect(within(rows[2]).getByText(/Unmerged · Conflicts/)).toBeVisible();
 });
 it('filters drafts, failed runs and active workflow checks',async()=>{
  view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
