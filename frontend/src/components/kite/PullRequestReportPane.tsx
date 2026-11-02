@@ -30,8 +30,8 @@ export function reportIsValid(value:unknown):value is PullRequestReport {
  const v=value as Partial<PullRequestReport>;
  return v.repository===PR_REPO&&/^[a-f0-9]{40}$/i.test(String(v.main_sha||''))&&
  typeof v.fetched_at==='string'&&Number.isFinite(Date.parse(v.fetched_at))&&
- typeof v.stale==='boolean'&&Number.isSafeInteger(v.open_count)&&v.open_count!>=0&&
- Number.isSafeInteger(v.draft_count)&&v.draft_count!>=0&&v.draft_count!<=v.open_count!&&
+ typeof v.stale==='boolean'&&Number.isSafeInteger(v.open_count)&&Number(v.open_count)>=0&&
+ Number.isSafeInteger(v.draft_count)&&Number(v.draft_count)>=0&&Number(v.draft_count)<=Number(v.open_count)&&
  typeof v.ci_complete==='boolean'&&
  (v.failed_workflows===null||Number.isSafeInteger(v.failed_workflows))&&
  (v.in_progress_workflows===null||Number.isSafeInteger(v.in_progress_workflows))&&
