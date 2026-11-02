@@ -48,8 +48,8 @@ it.each([undefined,'tv','radio'] as const)('applies circular picture styling to 
   expect(identity.querySelector('img')).toBeNull();
 });
 
-it.each([undefined,'tv','radio'] as const)('opens the dimensional drawing overlay from the profile menu in %s',async mediaKind=>{
-  render(<AccountMenu mediaKind={mediaKind}/>);
+it('keeps dimensional drawings available outside Radio and TV',async()=>{
+  render(<AccountMenu/>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   fireEvent.click(screen.getByRole('button',{name:'Open dimensional drawings'}));
   const menu=document.querySelector<HTMLDialogElement>('dialog.account-menu');
@@ -59,4 +59,13 @@ it.each([undefined,'tv','radio'] as const)('opens the dimensional drawing overla
   await waitFor(()=>expect(screen.getByRole('dialog',{name:'Dimensional drawings'})).toBeInTheDocument());
   fireEvent.click(screen.getByRole('button',{name:'Close dimensional drawings'}));
   await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull());
+});
+
+it.each(['tv','radio'] as const)('hides the dimensional drawing action from %s account menu', mediaKind=>{
+  render(<AccountMenu mediaKind={mediaKind}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.queryByRole('button',{name:'Open dimensional drawings'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Profile & security'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Switch workspace'})).toBeInTheDocument();
+  expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
 });
