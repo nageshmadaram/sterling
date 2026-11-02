@@ -42,6 +42,17 @@ it('keeps the TV initialization deadline stable across callback changes and uses
  expect(first).not.toHaveBeenCalled();expect(latest).toHaveBeenCalledWith({theme:'spotify',query:'News'});
 });
 
+it.each(['tv','radio'] as const)('same-owner preference retry retains %s iframe; owner change refreshes it',kind=>{
+ const Workspace=kind==='tv'?TvWorkspace:RadioWorkspace;
+ render(<Workspace/>);
+ const title=kind==='tv'?'Sterling TV player':'Sterling Radio player';
+ const original=screen.getByTitle(title) as HTMLIFrameElement;
+ const emit=(ownerChanged:boolean)=>act(()=>window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged}})));
+ emit(false);
+ expect(screen.getByTitle(title)).toBe(original);
+ emit(true);
+ expect(screen.getByTitle(title)).not.toBe(original);
+});
 it('clears a prior TV failure while reloading hydrated preferences',()=>{
  vi.useFakeTimers();render(<TvWorkspace/>);
  act(()=>vi.advanceTimersByTime(15000));expect(screen.getByRole('alert')).toBeInTheDocument();
