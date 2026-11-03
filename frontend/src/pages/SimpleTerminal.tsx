@@ -331,18 +331,12 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
         {/* Original KITE header and mode switch; TV uses the same button style. */}
         <div className="sterling-header-row" style={{
           display: 'flex', alignItems: 'center', gap: 0,
-          height: 44, padding: '0 20px',
+          height: 56, padding: '0 16px',
         }}>
-          <button type="button" className="sterling-home-button" aria-label="Sterling Home" title="Choose workspace"
-            onClick={openFromLogo} style={{ display: 'inline-flex', alignItems: 'center', gap: 9, marginRight: 16, userSelect: 'none',
-              background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', flexShrink: 0 }}>
+          <button type="button" className="sterling-home-button workspace-wordmark" aria-label="Sterling Home" title="Choose workspace"
+            onClick={openFromLogo}>
             <SterlingLogo size={24} />
-            <span style={{
-              fontSize: 17, fontWeight: 800, letterSpacing: '0.18em',
-              color: 'var(--t-bright)', fontFamily: 'inherit',
-            }}>
-              STERLING
-            </span>
+            <span>STERLING</span>
           </button>
           {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}

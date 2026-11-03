@@ -15,6 +15,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=6" />
     <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg?v=6" />
     <link rel="apple-touch-icon" href="/favicon.svg?v=6" />
+    <link rel="stylesheet" href="/vendor/line-awesome/css/line-awesome.min.css" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="Sterling — algorithmic trading terminal for signals, derivatives and live execution." />
 
@@ -91,7 +92,7 @@
       }
 
       /* One pre-paint icon; fast starts never flash a staged loading card. */
-      #sterling-startup {position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;background:var(--bg);color:var(--text-primary);}
+      #sterling-startup {position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;background:var(--bg);color:var(--text-primary);width:100vw;min-height:100dvh;margin:auto;}
       #sterling-startup-default svg {width:30px;height:30px;animation:startup-spin .8s linear infinite;opacity:0;animation-delay:.15s;animation-fill-mode:forwards;}
       #sterling-startup-default circle {fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:54 22;}
       #sterling-startup-brand {display:none;}
@@ -105,6 +106,7 @@
         gap:16px;
         max-width:380px;
         padding:24px 16px;
+        margin:auto;
       }
       .i8-launch-constellation { transform-origin: 50px 50px; animation: startup-spin 12s linear infinite; }
       .i8-launch-rev { transform-origin: 50px 50px; animation: startup-spin-rev 8s linear infinite; }

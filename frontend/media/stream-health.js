@@ -358,30 +358,37 @@
   }
   function installPrimaryPlayerSetting(){
     const kind=config?.kind;
+    let painting=false;
     const paint=()=>{
-      const menu=kind==='tv'?document.getElementById('tv-mobile-sheet'):
-        document.getElementById('radio-features-sheet');
-      if(!menu)return;
-      if(kind==='tv'){
-        if(!menu.classList.contains('tm-sheet-open'))return;
-        if(menu.querySelector('.tm-sheet-title h2')?.textContent?.trim()!=='Your TV, your way')return;
-      }else if(!menu.open)return;
-      const extras=window.SterlingMediaExtras?.forKind?.(kind)||
-        (kind==='tv'?window.tvExtras:null);
-      const heading=menu.querySelector(kind==='tv'?'.tm-sheet-title':'header');
-      if(!heading||!extras)return;
-      // Replace old separate switches with one compact placement control,
-      // always placed after the rest of the TV/Radio options.
-      menu.querySelectorAll('.media-queue-setting:has([data-media-queue-toggle])').forEach(node=>node.remove());
-      let input=menu.querySelector('[data-media-delist-placement]');
-      if(!input){
-        const group=el('div',null,'media-delist-setting');
-        group.innerHTML='<label><strong>Delist icon location</strong><small>Choose where Delist / Restore appears.</small></label><select data-media-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this '+(kind==='tv'?'channel':'station')+'</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select>';
-        const host=menu.querySelector(kind==='tv'?'.tm-sheet-content':'.radio-features-content')||menu.querySelector('.tm-sheet-content')||menu;
-        host.append(group);input=group.querySelector('select');
-        input.addEventListener('change',()=>extras.setDelistPlacement?.(input.value));
+      if(painting)return;
+      painting=true;
+      try {
+        const menu=kind==='tv'?document.getElementById('tv-mobile-sheet'):
+          document.getElementById('radio-features-sheet');
+        if(!menu)return;
+        if(kind==='tv'){
+          if(!menu.classList.contains('tm-sheet-open'))return;
+          if(menu.querySelector('.tm-sheet-title h2')?.textContent?.trim()!=='Your TV, your way')return;
+        }else if(!menu.open)return;
+        const extras=window.SterlingMediaExtras?.forKind?.(kind)||
+          (kind==='tv'?window.tvExtras:null);
+        const heading=menu.querySelector(kind==='tv'?'.tm-sheet-title':'header');
+        if(!heading||!extras)return;
+        // Replace old separate switches with one compact placement control,
+        // always placed after the rest of the TV/Radio options.
+        menu.querySelectorAll('.media-queue-setting:has([data-media-queue-toggle])').forEach(node=>node.remove());
+        let input=menu.querySelector('[data-media-delist-placement]');
+        if(!input){
+          const group=el('div',null,'media-delist-setting');
+          group.innerHTML='<label><strong>Delist icon location</strong><small>Choose where Delist / Restore appears.</small></label><select data-media-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this '+(kind==='tv'?'channel':'station')+'</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select>';
+          const host=menu.querySelector(kind==='tv'?'.tm-sheet-content':'.radio-features-content')||menu.querySelector('.tm-sheet-content')||menu;
+          host.append(group);input=group.querySelector('select');
+          input.addEventListener('change',()=>extras.setDelistPlacement?.(input.value));
+        }
+        input.value=extras.getDelistPlacement?.()||'about';
+      } finally {
+        painting=false;
       }
-      input.value=extras.getDelistPlacement?.()||'about';
     };
     if(kind==='tv'){
       const menu=document.getElementById('tv-mobile-sheet');

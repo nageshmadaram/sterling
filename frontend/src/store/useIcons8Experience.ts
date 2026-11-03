@@ -2,6 +2,8 @@ import { create } from 'zustand';
 
 export const ICONS8_OPTIONS_KEY = 'sterling.icons8.options.v1';
 
+export type Icons8Style = 'line-awesome' | 'material-rounded' | 'fluent' | 'ios-glyphs';
+
 export interface Icons8Options {
   /** Master toggle binding all Icons8 products into one preference */
   enabled: boolean;
@@ -19,6 +21,8 @@ export interface Icons8Options {
   volume: number;
   /** Active studio avatar id */
   curatedAvatar: string;
+  /** Active icon pack style (Line Awesome, Material Rounded, Fluent, iOS) */
+  iconStyle: Icons8Style;
 }
 
 export const DEFAULT_ICONS8_OPTIONS: Icons8Options = {
@@ -30,6 +34,7 @@ export const DEFAULT_ICONS8_OPTIONS: Icons8Options = {
   audioFeedback: true,
   volume: 35,
   curatedAvatar: 'moose-quant',
+  iconStyle: 'line-awesome',
 };
 
 export function normalizeIcons8Options(input: unknown): Icons8Options {
@@ -50,6 +55,9 @@ export function normalizeIcons8Options(input: unknown): Icons8Options {
     curatedAvatar: typeof raw.curatedAvatar === 'string' && raw.curatedAvatar.trim()
       ? raw.curatedAvatar.trim()
       : DEFAULT_ICONS8_OPTIONS.curatedAvatar,
+    iconStyle: (raw.iconStyle === 'material-rounded' || raw.iconStyle === 'fluent' || raw.iconStyle === 'ios-glyphs' || raw.iconStyle === 'line-awesome')
+      ? raw.iconStyle
+      : DEFAULT_ICONS8_OPTIONS.iconStyle,
   };
 }
 
@@ -66,6 +74,7 @@ export function readIcons8Options(): Icons8Options {
 function syncDomAttribute(options: Icons8Options) {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.setAttribute('data-icons8', String(options.enabled && options.icons));
+    document.documentElement.setAttribute('data-icons8-style', options.iconStyle || 'line-awesome');
   }
 }
 

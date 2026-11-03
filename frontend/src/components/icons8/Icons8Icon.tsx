@@ -1,5 +1,6 @@
 import React from 'react';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
+import { POPULAR_LINE_AWESOME_PATHS, getLineAwesomeSvgUrl } from './lineAwesomeCatalog';
 
 export type Icons8Glyph =
   | 'home'
@@ -564,6 +565,24 @@ export function renderIcons8Path(name: string) {
   }
 }
 
+const LINE_AWESOME_MAPPINGS: Record<string, string> = {
+  dashboard: 'chart-bar',
+  charts: 'chart-line',
+  market: 'chart-line',
+  orders: 'wallet',
+  wallet: 'wallet',
+  settings: 'cog',
+  tools: 'cog',
+  tv: 'tv',
+  radio: 'broadcast-tower',
+  sparkles: 'bolt',
+  search: 'search',
+  bell: 'bell',
+  check: 'check',
+  close: 'times',
+  times: 'times',
+};
+
 export function Icons8Icon({
   name,
   size = 16,
@@ -575,6 +594,30 @@ export function Icons8Icon({
 
   if (!options.enabled || !options.icons) {
     return null;
+  }
+
+  // When Line Awesome style is preferred, render the clean line-awesome vector
+  const cleanName = name.replace(/^la-/, '');
+  const laTarget = LINE_AWESOME_MAPPINGS[name] || cleanName;
+  if (options.iconStyle === 'line-awesome' && POPULAR_LINE_AWESOME_PATHS[laTarget]) {
+    return (
+      <svg
+        viewBox="0 0 32 32"
+        width={size}
+        height={size}
+        fill={color}
+        className={`icons8-icon icons8-la-${laTarget} ${className}`}
+        style={{
+          display: 'inline-block',
+          verticalAlign: 'middle',
+          flexShrink: 0,
+          ...style,
+        }}
+        aria-hidden="true"
+      >
+        <path d={POPULAR_LINE_AWESOME_PATHS[laTarget]} />
+      </svg>
+    );
   }
 
   return (

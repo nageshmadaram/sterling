@@ -103,11 +103,11 @@ export function WorkspaceRouter() {
   const chooser = session && <WorkspaceChooser features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} />;
   const allowed = current === 'home' || (current === 'administration' ? session?.administrator : session?.features[current]);
   return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}`}>
-    {(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span>STERLING</span></button>
-      {/* The active workspace is a location indicator, not a navigation action.
-          Space used to remain rendered as a prominent button after switching
-          from Kite or Echo. The wordmark and account menu still open the
-          workspace chooser; the explicit cycle event remains supported. */}
+    {(current !== 'kite' || !allowed) && <header className="workspace-header">
+      <button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}>
+        <SterlingLogo size={24} />
+        <span>STERLING</span>
+      </button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">
         {FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] :
           current === 'administration' ? 'Administration' : ''}

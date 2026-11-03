@@ -187,11 +187,15 @@ export function Icons8Loader({
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
-          padding: size === 'fullscreen' ? '60px 20px' : size === 'small' ? '12px' : '32px 16px',
+          padding: size === 'small' ? '12px' : '32px 16px',
           width: '100%',
-          height: size === 'fullscreen' ? '100%' : 'auto',
+          height: size === 'small' ? 'auto' : '100%',
+          minHeight: size === 'small' ? 'auto' : '100%',
+          flex: 1,
+          margin: 'auto',
           color: 'var(--k-dim)',
           textAlign: 'center',
+          boxSizing: 'border-box',
         }}
       >
         <svg
@@ -673,9 +677,12 @@ export function Icons8Loader({
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: size === 'fullscreen' ? '60px 24px' : size === 'small' ? '12px 8px' : '32px 16px',
+        padding: size === 'small' ? '12px 8px' : '32px 16px',
         width: '100%',
-        height: size === 'fullscreen' ? '100%' : 'auto',
+        height: size === 'small' ? 'auto' : '100%',
+        minHeight: size === 'small' ? 'auto' : '100%',
+        flex: 1,
+        margin: 'auto',
         textAlign: 'center',
         boxSizing: 'border-box',
       }}
