@@ -345,7 +345,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {/* Presentation preferences are separate from personal identity. */}
                 {activeSection === 'appearance' && (
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-appearance" aria-labelledby="sterling-profile-tab-appearance">
-                    <SectionHeader icon="sparkles" label="Icons &amp; Presentation" />
+                    <SectionHeader icon="sparkles" label="Icons & Presentation" />
                     <p className="profile-section-description">
                       Choose locally available icons, illustrations, profile avatars and optional sounds.
                       This does not change trading permissions or your broker connection.
@@ -448,8 +448,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {/* ── Status message ── */}
                 {message && (
                   <p
-                    role="status"
-                    aria-live="polite"
+                    role={messageKind === 'error' ? 'alert' : 'status'}
+                    aria-live={messageKind === 'error' ? 'assertive' : 'polite'}
                     style={{
                       margin: '12px 0 0',
                       padding: '8px 12px',
