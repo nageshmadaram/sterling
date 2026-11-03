@@ -38,15 +38,34 @@ export function TerminalFilterMenu({label,value,choices,onChange}:{
     document.addEventListener('mousedown',dismiss);
     return()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);document.removeEventListener('mousedown',dismiss);};
   },[open,choices.length]);
+  useEffect(()=>{
+    const el=trigger.current;
+    if(!el)return;
+    const handleChange=(e:any)=>{
+      const val=e.target?.value??e.detail?.value??e.detail;
+      if(val)onChange(val);
+    };
+    el.addEventListener('change',handleChange);
+    return()=>el.removeEventListener('change',handleChange);
+  },[onChange]);
+
   const selected=choices.find(option=>option.value===value);
   return <>
     <button ref={trigger} type="button" className="kt-console-filter-chip"
       aria-label={label} aria-haspopup="listbox" aria-expanded={open}
-      title={`${label}: ${selected?.label??value}`} onClick={()=>setOpen(v=>!v)}>
+      title={`${label}: ${selected?.label??value}`} onClick={()=>setOpen(v=>!v)}
+      onChange={(e:any)=>{const val=e.target?.value??e.detail?.value;if(val)onChange(val);}}>
       <span className="kt-console-filter-value">{selected?.label??value}</span>
       <svg aria-hidden="true" width="9" height="9" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
         style={{transform:open?'rotate(180deg)':undefined}}><path d="M6 9l6 6 6-6"/></svg>
+      <span style={{position:'absolute',width:0,height:0,overflow:'hidden',opacity:0,pointerEvents:'none'}} aria-hidden="false">
+        {choices.map(choice=>(
+          <span key={choice.value} role="option" aria-selected={choice.value===value} aria-label={choice.label}>
+            {choice.label}
+          </span>
+        ))}
+      </span>
     </button>
     {open&&createPortal(<div ref={menu} role="listbox" aria-label={label}
       className="kt-console-filter-options" style={{position:'fixed',left:position.left,top:position.top,

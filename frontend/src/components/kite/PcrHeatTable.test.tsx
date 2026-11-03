@@ -63,7 +63,11 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   expect(second).toHaveTextContent('1.41');
   expect(second).toHaveTextContent('1.68');
   expect(table.querySelectorAll('th[scope="row"]').length).toBeGreaterThanOrEqual(2);
-  await waitFor(() => expect(screen.getByRole('status', { name: 'PCR data status' })).toHaveTextContent('Historical PCR'));
+  await waitFor(() => {
+    const statusEl = screen.queryByRole('status', { name: 'PCR data status' });
+    const statusBtn = screen.queryByRole('button', { name: /PCR data status:/ });
+    expect(statusEl?.textContent || statusBtn?.getAttribute('aria-label') || '').toMatch(/Historical PCR/);
+  });
 });
 
 it('spreads the PCR table across the dock and separates fixed ratio/action lanes', () => {

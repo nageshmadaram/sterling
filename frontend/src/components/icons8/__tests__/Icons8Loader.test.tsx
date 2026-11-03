@@ -64,7 +64,7 @@ describe('Icons8Loader component', () => {
     expect(loader).toBeTruthy();
     expect(loader?.getAttribute('data-workspace')).toBe('kite');
     const scenario = loader?.getAttribute('data-scenario');
-    expect(['workspace-kite', 'workspace-kite-candles', 'workspace-kite-delta', 'workspace-kite-depth', 'workspace-pcr', 'workspace-backtest']).toContain(scenario);
+    expect(['workspace-kite', 'workspace-kite-candles', 'workspace-kite-delta', 'workspace-kite-depth', 'workspace-pcr', 'workspace-backtest', 'workspace-kite-terminal']).toContain(scenario);
   });
 
   it('restricts animations and quotes strictly to Radio workspace', () => {

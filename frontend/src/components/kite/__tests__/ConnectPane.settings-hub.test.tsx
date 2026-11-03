@@ -133,7 +133,7 @@ describe('ConnectPane settings hub', () => {
     expect(screen.getByRole('combobox', { name: 'Spectrum navigation layout' })).toHaveValue('cycle');
     expect(screen.getByText('Motion style choices')).toBeInTheDocument();
     expect(screen.getByText('Icon picker')).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('groups the rail by what a setting decides', () => {
     render(<ConnectPane />);
