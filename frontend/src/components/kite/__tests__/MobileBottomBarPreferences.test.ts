@@ -20,7 +20,7 @@ it('migrates legacy experience records with Home, Signals and Watchlist only',()
 it('normalizes invalid and duplicate ids without eliminating all bottom navigation',()=>{
   const options=normalizeExperienceOptions({
     mobileBarOrder:['orders','orders','__invalid__','signals'],
-    mobileBarHidden:MOBILE_BAR_ITEMS.map(([id])=>id).concat('unknown'),
+    mobileBarHidden: (MOBILE_BAR_ITEMS.map(([id]) => id) as any[]).concat('unknown'),
   });
   expect(options.mobileBarOrder[0]).toBe('orders');
   expect(options.mobileBarOrder[1]).toBe('signals');

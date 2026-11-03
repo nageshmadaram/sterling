@@ -25,7 +25,12 @@ export type Icons8Glyph =
   | 'pr-report'
   | 'pull-requests'
   | 'radio'
+  | 'echo'
+  | 'antenna'
   | 'tv'
+  | 'space'
+  | 'kite'
+  | 'trading'
   | 'play'
   | 'pause'
   | 'forward'
@@ -237,22 +242,42 @@ export function renderIcons8Path(name: string) {
         </>
       );
     case 'radio':
+    case 'echo':
+    case 'antenna':
       return (
         <>
-          <rect x="3" y="7" width="18" height="14" rx="2.5" />
-          <line x1="6" y1="7" x2="16" y2="2" />
-          <circle cx="9" cy="14" r="3.5" />
-          <circle cx="17" cy="11.5" r="1.2" fill="currentColor" stroke="none" />
-          <circle cx="17" cy="16.5" r="1.2" fill="currentColor" stroke="none" />
+          <path d="M7 21l5-14 5 14" />
+          <line x1="8.5" y1="17" x2="15.5" y2="17" />
+          <line x1="10" y1="13" x2="14" y2="13" />
+          <circle cx="12" cy="6" r="2" fill="currentColor" />
+          <path d="M8 8.5a5.5 5.5 0 0 0 0 7" />
+          <path d="M16 8.5a5.5 5.5 0 0 1 0 7" />
+          <path d="M5 5.5a10 10 0 0 0 0 13" />
+          <path d="M19 5.5a10 10 0 0 1 0 13" />
         </>
       );
     case 'tv':
+    case 'space':
       return (
         <>
-          <rect x="2" y="5" width="20" height="14" rx="2.5" />
-          <line x1="8" y1="21" x2="16" y2="21" />
-          <line x1="12" y1="19" x2="12" y2="21" />
-          <polyline points="7 2 12 5 17 2" />
+          <rect x="2" y="6" width="20" height="13" rx="2" />
+          <line x1="8" y1="22" x2="16" y2="22" />
+          <line x1="12" y1="19" x2="12" y2="22" />
+          <polyline points="7 2 12 6 17 2" />
+        </>
+      );
+    case 'kite':
+    case 'trading':
+      return (
+        <>
+          <line x1="6" y1="5" x2="6" y2="19" />
+          <rect x="4.5" y="9" width="3" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
+          <line x1="12" y1="3" x2="12" y2="17" />
+          <rect x="10.5" y="5" width="3" height="7" rx="0.5" fill="currentColor" fillOpacity="0.25" />
+          <line x1="18" y1="7" x2="18" y2="21" />
+          <rect x="16.5" y="11" width="3" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
+          <path d="M3 16l6-6 4 3 8-9" />
+          <polyline points="16 4 21 4 21 9" />
         </>
       );
     case 'play':
@@ -572,12 +597,17 @@ const LINE_AWESOME_MAPPINGS: Record<string, string> = {
   dashboard: 'chart-bar',
   charts: 'chart-line',
   market: 'chart-line',
+  kite: 'chart-line',
+  trading: 'chart-line',
   orders: 'wallet',
   wallet: 'wallet',
   settings: 'cog',
   tools: 'cog',
   tv: 'tv',
+  space: 'tv',
   radio: 'broadcast-tower',
+  echo: 'broadcast-tower',
+  antenna: 'broadcast-tower',
   sparkles: 'bolt',
   search: 'search',
   bell: 'bell',
