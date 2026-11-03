@@ -13,14 +13,19 @@ it.each([
  ['snapshot',data({}),/Historical PCR.*2026-10-23.*not current/],
  ['closed feed',data({source:'live'}),/Market closed.*2026-10-23/],
  ['old live feed',data({source:'live',marketOpen:true}),/Historical PCR.*2026-10-23.*not current/],
-] as const)('keeps %s provenance on a compact control rather than a persistent row',async(_name,payload,expected)=>{
+] as const)('keeps %s provenance in the footer information feed without a Historical button',async(_name,payload,expected)=>{
  vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(new Date('2026-10-24T02:00:00+05:30'));
- vi.mocked(fetchPcrDesk).mockResolvedValue(payload);
- render(<PcrPane/>);
- await waitFor(()=>expect(screen.getByRole('button',{name:/PCR data status:/}).getAttribute('aria-label')).toMatch(expected));
- expect(screen.queryByRole('status',{name:'PCR data status'})).toBeNull();
- expect(screen.queryByRole('dialog',{name:'PCR data information'})).not.toBeInTheDocument();
- expect(screen.getByRole('button',{name:'PCR data information'})).toBeVisible();
+ const statuses:string[]=[];
+ const listener=(event:Event)=>{const status=(event as CustomEvent<{status?:string}|null>).detail?.status;if(status)statuses.push(status);};
+ window.addEventListener('sterling-pcr-information',listener);
+ try{
+   vi.mocked(fetchPcrDesk).mockResolvedValue(payload);
+   render(<PcrPane/>);
+   await waitFor(()=>expect(statuses.some(status=>expected.test(status))).toBe(true));
+   expect(screen.queryByRole('button',{name:/PCR data status:/})).toBeNull();
+   expect(screen.queryByRole('button',{name:'PCR data information'})).toBeNull();
+   expect(screen.queryByText('Historical', {selector:'button'})).toBeNull();
+ }finally{window.removeEventListener('sterling-pcr-information',listener);}
 });
 
 it('keeps historical PCR spot and change tied to their recorded session',async()=>{
@@ -28,7 +33,8 @@ it('keeps historical PCR spot and change tied to their recorded session',async()
  quotes.data={'NSE:NIFTY 50':{last_price:28000,ohlc:{close:27000}}};
  vi.mocked(fetchPcrDesk).mockResolvedValue(data({series:normalizePcrPayload({series:{NIFTY:{id:'NIFTY',expiry:'2026-10-27',livePcr:0.74,spot:{ltp:22600,changePer:-0.39,maxPain:null,vix:null,timestamp:'2026-10-23T15:30:00+05:30'},marks:[{hhmm:'15:30',pcr:0.74,volumePcr:0.74,changeOiPcr:0,indexClose:22600}],latest:null}}})!.series}));
  render(<PcrPane/>);
- await waitFor(()=>expect(screen.getByRole('button',{name:/PCR data status:/}).getAttribute('aria-label')).toContain('Historical PCR'));
+ await waitFor(()=>expect(screen.getByText(/22,600/)).toBeInTheDocument());
+ expect(screen.queryByRole('button',{name:/PCR data status:/})).toBeNull();
  expect(screen.queryByText(/28,000/)).not.toBeInTheDocument();
  expect(screen.getByText(/22,600/)).toBeInTheDocument();
 });
@@ -44,10 +50,16 @@ it('still uses live quotes for the current active PCR session',async()=>{
  expect(screen.queryByText(/22,600/)).not.toBeInTheDocument();
 });
 
-it('keeps feed failure visible when no observation can be loaded',async()=>{
+it('keeps feed failure in the shared footer information feed without a Historical button',async()=>{
  vi.mocked(fetchPcrDesk).mockRejectedValue(new Error('feed unavailable'));
  render(<PcrPane/>);
- await waitFor(()=>expect(screen.getByRole('button',{name:/PCR data status:/}).getAttribute('aria-label')).toContain('PCR unavailable'));
+ const statuses:string[]=[];
+ const listener=(event:Event)=>{const status=(event as CustomEvent<{status?:string}|null>).detail?.status;if(status)statuses.push(status);};
+ window.addEventListener('sterling-pcr-information',listener);
+ try{
+   await waitFor(()=>expect(statuses.some(status=>status.includes('PCR unavailable'))).toBe(true));
+   expect(screen.queryByRole('button',{name:/PCR data status:/})).toBeNull();
+ }finally{window.removeEventListener('sterling-pcr-information',listener);}
 });
 
 it('shows the forming boundary and actual print time in the tile, heat and tape',async()=>{
