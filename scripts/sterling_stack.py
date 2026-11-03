@@ -697,6 +697,7 @@ _FRONTEND_CONTRACT_PATHS = (
 )
 _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/sterling_stack.py',
+    'scripts/promote_prebuilt_ui.sh',
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
 })
