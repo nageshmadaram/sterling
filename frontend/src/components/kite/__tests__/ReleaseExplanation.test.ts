@@ -41,12 +41,12 @@ describe('Readable, evidence-bounded release explanations',()=>{
   });
   it('reads structured, user-written release explanations from the merged commit',()=>{
     const sha='b'.repeat(40);
-    const log=sha+'\x5cx1f2026-11-03T17:00:00+05:30\x5cx1ffix(media): queue updates (#702)\x5cx1f'
-      +'User summary: The queue remembers where you left off.\x5cn'
-      +'User detail: Keep the selected item when switching between TV and Radio.\x5cn'
-      +'User detail: Show the current queue item after returning.\x5cn'
-      +'Why it matters: Easier to resume playback.\x5cx1e';
-    const parsed=parseReleaseLog(log.replace(/\x5cx1f/g,'\x5cx1f').replace(/\x5cx1e/g,'\x5cx1e'));
+    const log=sha+'\x1f2026-11-03T17:00:00+05:30\x1ffix(media): queue updates (#702)\x1f'
+      +'User summary: The queue remembers where you left off.\n'
+      +'User detail: Keep the selected item when switching between TV and Radio.\n'
+      +'User detail: Show the current queue item after returning.\n'
+      +'Why it matters: Easier to resume playback.\x1e';
+    const parsed=parseReleaseLog(log);
     expect(parsed).toHaveLength(1);
     const guide=explainRelease(parsed[0]);
     expect(guide.summary).toBe('The queue remembers where you left off.');
