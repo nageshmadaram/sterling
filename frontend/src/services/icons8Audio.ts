@@ -45,7 +45,7 @@ class Icons8AudioService {
     }
   }
 
-  /** Play subtle, pleasant harmonic chime (e.g. order placed, signal confirmed) */
+  /** Play a local sound preview. Never use the sound as evidence of an order or fill. */
   playChime(type: 'order' | 'alert' | 'success' = 'order'): void {
     const { options } = useIcons8Experience.getState();
     if (!options.enabled || !options.audioFeedback || options.volume <= 0) return;
