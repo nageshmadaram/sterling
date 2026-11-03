@@ -229,7 +229,7 @@ describe('Icons8 Experience Suite', () => {
       const ambientSpy = vi.spyOn(icons8Audio, 'toggleAmbient').mockReturnValue(true);
 
       render(<Icons8ProfileSection />);
-      const testChimeBtn = screen.getByRole('button', { name: /Test Chime/i });
+      const testChimeBtn = screen.getByRole('button', { name: /Test notification chime/i });
       fireEvent.click(testChimeBtn);
       expect(chimeSpy).toHaveBeenCalledWith('order');
 
