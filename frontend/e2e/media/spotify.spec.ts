@@ -325,6 +325,58 @@ test('TV Live and Indian badge counts agree with all loadable channels',async({p
  await expect(frame.locator('#catalog-showing-count')).toContainText('of 28 channels');
 });
 
+test('TV More like this is a vertical list beneath Queue and grows as the player scrolls',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
+ const recommendations=frame.locator('#tm-now-related');
+ const guide=frame.locator('#tv-now-playing .media-programme-section [data-guide-items]');
+ await expect(recommendations.locator('button')).toHaveCount(18);
+ const geometry=await recommendations.evaluate(node=>{
+   const css=getComputedStyle(node),queue=document.querySelector('#tv-now-next')!;
+   return {direction:css.flexDirection,overflow:css.overflowX,
+     queueTop:queue.getBoundingClientRect().top,relatedTop:node.getBoundingClientRect().top};
+ });
+ expect(geometry.direction).toBe('column');
+ expect(geometry.overflow).not.toBe('auto');
+ expect(geometry.relatedTop).toBeGreaterThan(geometry.queueTop);
+ await frame.locator('#tv-now-playing').evaluate(el=>{
+   el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'));
+ });
+ await expect.poll(()=>recommendations.locator('button').count()).toBeGreaterThan(18);
+ // The guide is a sideways timeline, not another vertically scrolling region.
+ expect(await guide.evaluate(el=>({direction:getComputedStyle(el).flexDirection,
+   overflowX:getComputedStyle(el).overflowX}))).toEqual({direction:'row',overflowX:'auto'});
+});
+
+test('Radio recommendations are vertical and broadcaster programme slots scroll sideways',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await openPlayer(page,'radio',{},true);
+ const list=frame.locator('#sheet-similar-list');
+ const guide=frame.locator('#radio-programme-items');
+ await expect(frame.getByRole('region',{name:'Programme guide'})).toBeAttached();
+ expect(await list.evaluate(el=>getComputedStyle(el).flexDirection)).toBe('column');
+ await expect(frame.locator('#radio-programme-status')).toContainText('not provided');
+ const now=Date.now(),start=new Date(now-60000).toISOString();
+ const stop=new Date(now+30*60000).toISOString();
+ const later=new Date(now+90*60000).toISOString();
+ await frame.locator('body').evaluate(({start,stop,later})=>{
+   (window as any).startPlayback({
+     id:'programme-test',title:'Programme Test Radio',subtitle:'Fixture station',
+     kind:'radio',category:'telugu',streamUrl:'https://fixture.invalid/station.mp3',
+     backupUrls:[],programmes:[
+       {title:'Morning programme',start,stop,description:'Scheduled by broadcaster'},
+       {title:'Afternoon programme',start:stop,stop:later}
+     ]
+   });
+ },{start,stop,later});
+ await expect(guide.locator('.radio-programme-item')).toHaveCount(2);
+ await expect(guide.getByText('Morning programme')).toBeVisible();
+ expect(await guide.evaluate(el=>({flow:getComputedStyle(el).flexDirection,
+   x:getComputedStyle(el).overflowX}))).toEqual({flow:'row',x:'auto'});
+ await expect(frame.locator('#radio-programme-status')).toContainText('2 broadcaster programmes');
+});
+
 test('TV renders authenticated programme results inline above About without changing playback',async({page})=>{
  const frame=await seededTv(page);
  await page.evaluate(()=>{
