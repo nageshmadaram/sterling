@@ -125,6 +125,6 @@ export function getLineAwesomeSvgUrl(name: string): string {
   const cleanName = name.replace(/^la-/, '').replace(/^(lar|las|lab)\s+la-/, '');
   const file = Object.prototype.hasOwnProperty.call(LINE_AWESOME_ICON_FILES, cleanName)
     ? LINE_AWESOME_ICON_FILES[cleanName]
-    : 'question-circle-solid.svg';
+    : LINE_AWESOME_ICON_FILES['question-circle'];
   return `/vendor/line-awesome/svg/${file}`;
 }
