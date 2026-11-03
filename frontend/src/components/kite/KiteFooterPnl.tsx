@@ -20,8 +20,8 @@ const fmtSigned = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}₹${Math.a
  * This is informational only: order risk and reconciliation never use it.
  */
 export const KiteFooterPnl = React.memo(function KiteFooterPnl({
-  onOpenPositions,
-}: { onOpenPositions: () => void }) {
+  onOpenPositions, compact = false,
+}: { onOpenPositions: () => void; compact?: boolean }) {
   // The broker's positions remain the inventory authority. Polling the footer
   // every second served no execution purpose; the positions pane remains free
   // to subscribe more frequently for its own needs.
@@ -58,10 +58,27 @@ export const KiteFooterPnl = React.memo(function KiteFooterPnl({
     return total;
   }, [positions]);
   const openCount = (positions ?? []).filter((p: any) => Number(p.quantity ?? 0) !== 0).length;
-  if (!positions?.length || (openCount === 0 && pnl === 0)) return null;
   const text = fmtSigned(pnl);
   const net = charges != null ? pnl - charges : null;
   const netText = net != null ? fmtSigned(net) : null;
+  if (compact) {
+    // An unobserved broker feed is not ₹0. Preserve a visible placeholder in
+    // the reserved two-icon dock until every position has a valid P&L value.
+    const measured = Array.isArray(positions) && positions.length > 0
+      && !positionsQuery.isError
+      && positions.every((p: any) => p.pnl != null || p.m2m != null)
+      && positions.every((p: any) => Number.isFinite(Number(p.pnl ?? p.m2m)));
+    return <button type="button" data-testid="mobile-live-pnl" className="mobile-live-pnl-chip"
+      aria-label={`Live position P&L: ${measured ? text : 'unavailable'}. Open positions`}
+      title={measured
+        ? `Broker-reported gross position P&L (before charges), adjusted for available live quotes: ${text}. ${netText ? `Net after available charges: ${netText}.` : 'Charges are not fully known.'} Tap to open Positions.`
+        : 'Live position P&L unavailable or no position values returned. Tap to open Positions.'}
+      onClick={onOpenPositions} data-pnl-state={measured ? pnl > 0 ? 'gain' : pnl < 0 ? 'loss' : 'flat' : 'unknown'}>
+      <span className="mobile-live-pnl-label">Live P&amp;L</span>
+      <strong className="mobile-live-pnl-value" aria-live="off">{measured ? text : '—'}</strong>
+    </button>;
+  }
+  if (!positions?.length || (openCount === 0 && pnl === 0)) return null;
   return <>
     <span aria-hidden="true" style={{ width: 1, height: 14, background: 'var(--k-border)' }} />
     <button type="button" onClick={onOpenPositions}
