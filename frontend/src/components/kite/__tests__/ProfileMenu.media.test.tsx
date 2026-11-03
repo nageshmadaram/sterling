@@ -15,6 +15,7 @@ vi.mock('../../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{o
 
 beforeEach(()=>{
   useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS}});
+  vi.mocked(api.patch).mockReset();
   vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
     matches:query.includes('min-width: 1024px'),
     addEventListener:vi.fn(),removeEventListener:vi.fn(),
@@ -94,6 +95,7 @@ describe('profile modal interaction shield',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Select avatar: '+avatar.name}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Save profile'})).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
     await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('/api/v1/auth/profile',{
       display_name:'Operator',photo:'data:image/png;base64,QUJD',
