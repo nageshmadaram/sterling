@@ -50,7 +50,7 @@ import { useIcons8Experience } from '../../store/useIcons8Experience';
 import { renderIcons8Path } from '../icons8/Icons8Icon';
 import { NavigationIcon } from './NavigationIcon';
 import { MobileFooterToggle } from './MobileFooterToggle';
-import { MobileBottomBarSettings } from './MobileBottomBarSettings';
+import { MobileBottomBarSettingsButton } from './MobileBottomBarSettings';
 import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
 
 export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'pr-report';
@@ -1030,12 +1030,11 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
 
         <footer id="sterling-mobile-footer" className="sterling-workspace-footer" style={{
           position:'relative',height:mobile?'auto':FOOTER_HEIGHT,
-          display:mobile&&!footerExpanded?'none':'flex',flexWrap:mobile?'wrap':'nowrap',
+          display:mobile&&!footerExpanded?'none':'flex',flexWrap:'nowrap',
           flexShrink:0,alignItems:'center',padding:'0 10px',gap:8,
           borderTop:'1px solid var(--k-border-strong-4)',background:'var(--k-bg)',zIndex:150,minWidth:0,
         }}>
-          {mobile&&<MobileBottomBarSettings/>}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink:0 }}>
             {onBasketClick && (
               <button type="button" className="kw-pane-control" onClick={onBasketClick} title="Basket" aria-label="Open basket" style={{ position: 'relative' }}>
                 <Icons.Basket />
@@ -1072,6 +1071,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
               </>
             ) : null}
             <KiteFooterStatus onOpenSession={() => toggleKiteStatusCard()} />
+            {mobile && <MobileBottomBarSettingsButton />}
             <span style={{ width: 1, height: 14, background: 'var(--k-border)', flexShrink: 0 }} />
             <ReplayFooterChip />
           </div>
