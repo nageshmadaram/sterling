@@ -414,7 +414,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                 }}
               >
                 {MOOSE_STUDIO_AVATARS.map(avatar => {
-                  const isSelected = pendingAvatarId === avatar.id;
+                  const isSelected = (pendingAvatarId ?? options.curatedAvatar) === avatar.id;
                   return (
                     <button
                       key={avatar.id}
