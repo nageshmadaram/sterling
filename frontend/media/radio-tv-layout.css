@@ -143,24 +143,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
  html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {width:min(78vw,max(60vw,calc(100dvh - 430px)),360px)!important;}
 }
 
-/* Use the visible iframe height for Android/iOS browser-bar changes.
-   Artwork shrinks on short phones; transport controls remain reachable. */
-@media(max-width:1023px){
- html.radio-tv-layout #mobile-player-sheet {max-height:var(--media-viewport-height,100dvh);}
- html.radio-tv-layout #mobile-player-sheet .rnp-main {
-   min-height:max(0px,calc(var(--media-viewport-height,100dvh) - 10px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px)))!important;
- }
- html.radio-tv-layout .radio-now-stage {
-   height:clamp(128px,calc(var(--media-viewport-height,100dvh) - 395px),min(78vw,520px))!important;
- }
- html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {
-   width:max(96px,min(calc(100vw - 48px),calc(var(--media-viewport-height,100dvh) - 420px),320px))!important;
-   max-width:100%!important;
- }
-}
-@media(max-width:1023px) and (orientation:landscape) and (max-height:600px){
- html.radio-tv-layout .radio-now-stage {height:auto!important;}
- html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {
-   width:min(100%,calc(var(--media-viewport-height,100dvh) - 40px))!important;
- }
-}
+/* Radio artwork and its stage are sized together by the existing 100dvh
+   responsive rules above. Do not independently cap them using visualViewport:
+   the iframe can report a transient height while mounting or zooming, and
+   mismatched stage/artwork limits cause clipping and overlap. */

@@ -52,6 +52,27 @@ for(const kind of ['radio','tv'] as const)test(`${kind} opens its expanded playe
   }
 });
 
+test('Radio expanded player keeps artwork inside its stage on portrait phones',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await openPlayer(page,'radio',{},true);
+ const sheet=frame.locator('#mobile-player-sheet.drawer-visible');
+ await expect(sheet).toBeVisible();
+ for(const viewport of [{width:393,height:844},{width:375,height:667},{width:390,height:780}]){
+   await page.setViewportSize(viewport);
+   const stage=sheet.locator('.radio-now-stage');
+   const artwork=sheet.locator('.radio-mobile-art');
+   await expect(artwork).toBeVisible();
+   const stageBox=await stage.boundingBox(),artBox=await artwork.boundingBox();
+   expect(stageBox).not.toBeNull();
+   expect(artBox).not.toBeNull();
+   // The previous independent visualViewport clamps produced artwork taller
+   // than its stage on ordinary 393x844 phones.
+   expect(artBox!.y).toBeGreaterThanOrEqual(stageBox!.y-1);
+   expect(artBox!.y+artBox!.height).toBeLessThanOrEqual(stageBox!.y+stageBox!.height+1);
+   expect(stageBox!.height).toBeGreaterThanOrEqual(artBox!.height+20);
+ }
+});
+
 test('Radio categories suppress home shelves and SW/AM is a separate shared player',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   const frame=await openPlayer(page,'radio');
