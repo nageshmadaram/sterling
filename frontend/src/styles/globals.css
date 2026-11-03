@@ -2586,3 +2586,30 @@ body > .sterling-profile-modal > .profile-panel {
 @media(prefers-reduced-motion:reduce){
   .kite-sheet-panel{scroll-behavior:auto!important;transition:none!important;}
 }
+
+
+/* Strategy choices are a grid, not overlapping absolutely positioned chips. */
+.kite-sheet-panel .kite-information-content{min-width:0;max-width:100%;}
+.kite-sheet-panel .kite-information-strategies{
+  display:grid!important;
+  grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));
+  gap:8px!important;
+  margin:0 0 14px!important;
+  min-width:0;width:100%;box-sizing:border-box;align-items:stretch;
+}
+.kite-sheet-panel .kite-information-strategies > button{
+  position:static!important;display:block!important;
+  height:auto!important;min-height:40px!important;max-height:none!important;
+  min-width:0!important;max-width:100%!important;
+  box-sizing:border-box;white-space:normal!important;
+  overflow-wrap:break-word!important;word-break:normal;
+  line-height:1.45!important;text-align:center;
+}
+.kite-sheet-panel .kite-information-content [role="tablist"]{
+  min-width:0;max-width:100%;box-sizing:border-box;
+  overflow-x:auto;-webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+}
+.kite-sheet-panel .kite-information-content :is(p,div,aside){
+  overflow-wrap:break-word;
+}
