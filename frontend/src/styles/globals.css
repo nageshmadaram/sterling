@@ -3163,3 +3163,25 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
   .profile-panel-redesign .profile-tab,
   .profile-panel-redesign .profile-icons8-section button { transition: none !important; }
 }
+
+/* Preserve the pre-2026-10-30 native KITE orange selections. Profile is
+   portalled to <body>; scope by root workspace rather than an ancestor pane.
+   Outside KITE, follow the selected workspace/theme's own accent tokens. */
+.profile-panel-redesign {
+  --profile-selection-accent: var(--k-brand);
+  --profile-selection-fill: var(--k-brand-fill);
+  --profile-selection-ink: var(--k-brand-fill);
+}
+:root[data-workspace="kite"] .profile-panel-redesign {
+  --profile-selection-accent: var(--k-kite-orange);
+  --profile-selection-fill: var(--k-kite-orange-fill);
+  --profile-selection-ink: var(--k-kite-orange-fill);
+}
+.profile-panel-redesign .profile-tab.is-active {
+  color: var(--profile-selection-ink);
+  border-bottom-color: var(--profile-selection-accent);
+}
+.profile-panel-redesign .profile-role-badge {
+  background: color-mix(in srgb, var(--profile-selection-accent) 12%, transparent);
+  color: var(--profile-selection-ink);
+}
