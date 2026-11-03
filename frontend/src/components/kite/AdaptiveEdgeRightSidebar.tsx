@@ -1,4 +1,4 @@
-import { StrategyIntro } from './board/StrategyIntro';
+import {openWorkspaceInformation} from './WorkspaceInformationWindow';
 import {useSavedSelection} from '../../hooks/useSavedSelection';
 const PriceRulesBoard = lazy(() => import('./board/PriceRulesBoard').then(m => ({ default: m.PriceRulesBoard })));
 import { openSettingsSection } from './config/registry';
@@ -284,6 +284,9 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 scanning={scanPending} />
             </ToolbarButton>
           )}
+          <ToolbarButton title="Data and strategy information" onClick={()=>openWorkspaceInformation({section:'strategies',engine})}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7"/><circle cx="12" cy="7" r=".6" fill="currentColor"/></svg>
+          </ToolbarButton>
           <span data-signal-table-settings style={{ display: 'inline-flex' }}>
             <ToolbarButton title="Board settings" active={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
               <Icons.Settings />
@@ -291,7 +294,6 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           </span>
         </PaneHeaderActions>
       </div>
-      <StrategyIntro key={engine} engine={engine} st={stCfg.data} sb={sbSnapshot.data?.config} />
 
       {settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>
