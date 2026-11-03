@@ -94,7 +94,7 @@ export function WorkspaceInformationWindow(){
             {label}
           </button>)}
       </nav>
-      <div style={{overflowY:'auto',overscrollBehavior:'contain',padding:'14px 16px',minHeight:0,fontSize:12,lineHeight:1.55}}>
+      <div className="kite-information-content" style={{minWidth:0,fontSize:12,lineHeight:1.55}}>
         {section==='today'&&<div data-testid="today-information-details">
           <strong>IST {state.day || 'date unavailable'}</strong>
           <p role="status" style={{margin:'5px 0 12px'}}>
@@ -112,7 +112,7 @@ export function WorkspaceInformationWindow(){
           {failed.length>0&&<p role="alert" style={{color:'var(--k-red)'}}>Unavailable: {failed.join(', ')}. Review the scan and API diagnostics.</p>}
         </div>}
         {section==='strategies'&&<>
-          <div style={{display:'flex',gap:5,flexWrap:'wrap',marginBottom:12}} role="group" aria-label="Strategies">
+          <div className="kite-information-strategies" role="group" aria-label="Strategies">
             {ENGINES.map(item=><button key={item.id} type="button" aria-pressed={engine===item.id}
               onClick={()=>setEngine(item.id)} style={{border:'1px solid var(--k-border)',
                 borderRadius:5,padding:'6px 9px',background:engine===item.id?'var(--k-surface-2)':'transparent',
