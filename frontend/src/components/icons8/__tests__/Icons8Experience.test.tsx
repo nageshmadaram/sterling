@@ -113,6 +113,23 @@ describe('Icons8 Experience Suite', () => {
     });
   });
 
+  describe('local synthesized audio safety', () => {
+    it('fails closed when a browser blocks AudioContext construction', () => {
+      vi.stubGlobal('AudioContext', class {
+        constructor() { throw new Error('Audio device unavailable'); }
+      });
+      expect(icons8Audio.toggleAmbient()).toBe(false);
+      expect(icons8Audio.isPlayingAmbient()).toBe(false);
+      expect(() => icons8Audio.playChime('order')).not.toThrow();
+    });
+
+    it('does not start audio when its feature or volume is disabled', () => {
+      useIcons8Experience.getState().update({ enabled: false, music: false, volume: 0 });
+      expect(icons8Audio.toggleAmbient()).toBe(false);
+      expect(icons8Audio.isPlayingAmbient()).toBe(false);
+    });
+  });
+
   describe('Icons8ProfileSection component', () => {
     it('renders the master toggle switch without claiming a paid subscription', () => {
       render(<Icons8ProfileSection />);
