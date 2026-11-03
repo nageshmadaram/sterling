@@ -55,7 +55,7 @@ describe('isolated Kite footer P&L', () => {
     expect(chip).toHaveTextContent('Live P&L');
     expect(chip).toHaveTextContent('—');
     expect(chip).toHaveAttribute('data-pnl-state','unknown');
-    expect(chip).toHaveAttribute('aria-label',expect.stringContaining('unavailable'));
+    expect(chip.getAttribute('aria-label')).toContain('unavailable');
     fireEvent.click(chip);
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
