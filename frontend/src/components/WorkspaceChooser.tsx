@@ -2,14 +2,14 @@ import {useInterfaceGuidelines} from '../appearance/store';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useIcons8Experience } from '../store/useIcons8Experience';
-import { Icons8Icon } from './icons8/Icons8Icon';
+import { Icons8Icon, renderIcons8Path } from './icons8/Icons8Icon';
 
 export type Workspace = 'kite' | 'radio' | 'tv';
 export const WORKSPACE_NAMES = { kite: 'Kite', radio: 'Echo', tv: 'Space' };
-const options: Array<{ id: Workspace; icon: string; detail: string }> = [
-  { id: 'kite', icon: '↗', detail: 'Markets, portfolios and trading' },
-  { id: 'radio', icon: '◉', detail: 'Radio, music and live stations' },
-  { id: 'tv', icon: '▣', detail: 'Live television and your library' },
+const options: Array<{ id: Workspace; detail: string }> = [
+  { id: 'kite', detail: 'Markets, portfolios and trading' },
+  { id: 'radio', detail: 'Radio, music and live stations' },
+  { id: 'tv', detail: 'Live television and your library' },
 ];
 /** Real destinations support new tabs and copy-link; access requests remain actions. */
 function WorkspaceDestination({href,onNavigate,children,className,'aria-label':label}: {
@@ -30,7 +30,6 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
       <div className="chooser-intro">
         <span className="chooser-badge">WORKSPACE HUB</span>
         <h1>Choose your workspace</h1>
-        <p>Select an environment to start trading, streaming, or listening</p>
       </div>
       <div className="chooser-options">
         {options.filter(option => visibility?.[option.id] !== false).map(option => {
@@ -48,47 +47,21 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
                   {icons8.enabled && icons8.icons ? (
                     <Icons8Icon name={option.id} size={26} />
                   ) : (
-                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      {option.id === 'kite' ? (
-                        <>
-                          <line x1="6" y1="5" x2="6" y2="19" />
-                          <rect x="4.5" y="9" width="3" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
-                          <line x1="12" y1="3" x2="12" y2="17" />
-                          <rect x="10.5" y="5" width="3" height="7" rx="0.5" fill="currentColor" fillOpacity="0.25" />
-                          <line x1="18" y1="7" x2="18" y2="21" />
-                          <rect x="16.5" y="11" width="3" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
-                          <path d="M3 16l6-6 4 3 8-9" />
-                          <polyline points="16 4 21 4 21 9" />
-                        </>
-                      ) : option.id === 'radio' ? (
-                        <>
-                          <path d="M7 21l5-14 5 14" />
-                          <line x1="8.5" y1="17" x2="15.5" y2="17" />
-                          <line x1="10" y1="13" x2="14" y2="13" />
-                          <circle cx="12" cy="6" r="2" fill="currentColor" />
-                          <path d="M8 8.5a5.5 5.5 0 0 0 0 7" />
-                          <path d="M16 8.5a5.5 5.5 0 0 1 0 7" />
-                          <path d="M5 5.5a10 10 0 0 0 0 13" />
-                          <path d="M19 5.5a10 10 0 0 1 0 13" />
-                        </>
-                      ) : (
-                        <>
-                          <rect x="2" y="6" width="20" height="13" rx="2" />
-                          <line x1="8" y1="22" x2="16" y2="22" />
-                          <line x1="12" y1="19" x2="12" y2="22" />
-                          <polyline points="7 2 12 6 17 2" />
-                        </>
-                      )}
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      {renderIcons8Path(option.id)}
                     </svg>
                   )}
-                </span>
-                <span className="chooser-arrow" aria-hidden="true">
-                  {icons8.enabled && icons8.icons ? <Icons8Icon name="arrow-up-right" size={15} /> : '↗'}
+                    </svg>
+                  )}
                 </span>
               </div>
               <div className="chooser-copy">
                 <strong>{WORKSPACE_NAMES[option.id]}</strong>
-                <small className="chooser-detail">{option.detail}</small>
+                <small
+                  className={`chooser-detail${option.id === 'kite' && !isAllowed ? ' chooser-detail--blurred' : ''}`}
+                  aria-hidden={option.id === 'kite' && !isAllowed ? true : undefined}
+                >{option.detail}</small>
                 {!isAllowed && (
                   <span className="chooser-status">{administrator ? 'Manage access' : 'Request access'}</span>
                 )}
@@ -115,9 +88,6 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
               <small>System controls, security policies and user permissions</small>
             </div>
           </div>
-          <span className="chooser-arrow" aria-hidden="true">
-            {icons8.enabled && icons8.icons ? <Icons8Icon name="arrow-up-right" size={15} /> : '↗'}
-          </span>
         </WorkspaceDestination>
       )}
     </div>
