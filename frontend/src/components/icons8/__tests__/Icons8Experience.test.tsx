@@ -8,7 +8,7 @@ import {
 } from '../../../store/useIcons8Experience';
 import { Icons8Illustration } from '../Icons8Illustration';
 import { Icons8Icon } from '../Icons8Icon';
-import { Icons8ProfileSection } from '../Icons8ProfileSection';
+import { Icons8ProfileSection, rasterizeCuratedAvatar } from '../Icons8ProfileSection';
 import { MOOSE_STUDIO_AVATARS } from '../icons8Assets';
 import { icons8Audio } from '../../../services/icons8Audio';
 
@@ -171,6 +171,21 @@ describe('Icons8 Experience Suite', () => {
       expect(button).toHaveAttribute('aria-pressed', 'true');
       // The choice is pending until the parent saves the profile successfully.
       expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
+    });
+
+    it('rejects base64 PNGs exceeding the API 200KB decoded-byte cap', async () => {
+      class MockImage {
+        onload: (() => void) | null = null;
+        set src(_value: string) { this.onload?.(); }
+      }
+      vi.stubGlobal('Image', MockImage);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        drawImage: vi.fn(),
+      } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+        .mockReturnValue('data:image/png;base64,' + 'QUJD'.repeat(66668));
+      await expect(rasterizeCuratedAvatar('data:image/svg+xml;utf8,%3Csvg%2F%3E'))
+        .rejects.toThrow(/image limit/);
     });
 
     it('ignores an avatar decode that completes after the picker unmounts', async () => {
