@@ -376,7 +376,51 @@ test('Radio recommendations are vertical and broadcaster programme slots scroll 
  await expect(guide.getByText('Morning programme')).toBeVisible();
  expect(await guide.evaluate(el=>({flow:getComputedStyle(el).flexDirection,
    x:getComputedStyle(el).overflowX}))).toEqual({flow:'row',x:'auto'});
+ const scrollable=await guide.evaluate(el=>{
+   const hasOverflow=el.scrollWidth>el.clientWidth;
+   el.scrollLeft=el.scrollWidth;
+   return {hasOverflow,left:el.scrollLeft};
+ });
+ expect(scrollable.hasOverflow).toBe(true);
+ expect(scrollable.left).toBeGreaterThan(0);
+ const underQueue=await frame.locator('#sheet-similar-block').evaluate(el=>
+   Boolean(document.querySelector('#sheet-up-next')?.closest('section')
+     ?.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING));
+ expect(underQueue).toBe(true);
  await expect(frame.locator('#radio-programme-status')).toContainText('2 broadcaster programmes');
+});
+
+test('TV authenticated programme guide scrolls sideways across multiple time slots',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await seededTv(page);
+ await page.evaluate(()=>{
+   window.addEventListener('message',event=>{
+     if(event.data?.type!=='sterling.media.health'||event.data.op!=='epg')return;
+     const start=Date.now()-60000;
+     const items=Array.from({length:5},(_,i)=>({
+       title:'Verified fixture slot '+(i+1),
+       start:new Date(start+i*3600000).toISOString(),
+       stop:new Date(start+(i+1)*3600000).toISOString()
+     }));
+     (document.querySelector('#player') as HTMLIFrameElement).contentWindow?.postMessage({
+       type:'sterling.media.health.result',requestId:event.data.requestId,
+       result:{status:'ready',items,message:'',match_method:'tvg-id'}
+     },'*');
+   });
+ });
+ await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+ const timeline=frame.locator('#tv-now-playing .media-programme-section [data-guide-items]');
+ await expect(timeline.locator('.media-inline-programme')).toHaveCount(5);
+ const metrics=await timeline.evaluate(el=>{
+   const style=getComputedStyle(el);
+   el.scrollLeft=el.scrollWidth;
+   return {direction:style.flexDirection,overflow:style.overflowX,
+     horizontal:el.scrollWidth>el.clientWidth,left:el.scrollLeft};
+ });
+ expect(metrics).toMatchObject({direction:'row',overflow:'auto',horizontal:true});
+ expect(metrics.left).toBeGreaterThan(0);
+ await expect(timeline).toHaveAttribute('tabindex','0');
+ await expect(frame.locator('#tv-now-playing .media-about')).toBeVisible();
 });
 
 test('TV renders authenticated programme results inline above About without changing playback',async({page})=>{
