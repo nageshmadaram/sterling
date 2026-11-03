@@ -61,48 +61,27 @@ export const WORKSPACE_SCENARIOS: Record<WorkspaceType, LoaderScenario[]> = {
 };
 
 export const WORKSPACE_QUOTES: Record<WorkspaceType, string[]> = {
+  // Loading copy describes UI preparation only. It must not imply verified
+  // broker connectivity, live execution, transponder links or feed quality.
   kite: [
-    'Synthesizing order book depth & market liquidity…',
-    'Calibrating option Greeks and volatility surface…',
-    'Streaming tick-by-tick market depth from live feeds…',
-    'Analyzing gamma exposure and delta-neutral zones…',
-    'Synchronizing quantum backtest simulation engines…',
-    'Filtering noise, extracting institutional alpha…',
-    'Connecting secure broker communication pipeline…',
-    'Aligning multi-leg options execution architecture…',
-    'Validating pre-trade risk boundaries and margin leverage…',
-    'Tracing institutional order flow and volume profile…',
+    'Opening KITE workspace…',
+    'Preparing trading workspace controls…',
+    'Loading market views…',
+    'Preparing watchlists and settings…',
   ],
   radio: [
-    'Tuning high-precision audio and broadcast streams…',
-    'Initializing real-time stream acoustic harmonics…',
-    'Calibrating lossless stereophonic stream buffer…',
-    'Synchronizing live radio stations and sonic spectrum…',
-    'Synthesizing frequency resonance and analog acoustics…',
-    'Filtering ambient interference for crisp broadcast clarity…',
-    'Connecting low-latency audio transmission pipeline…',
-    'Modulating live station feed and track metadata…',
+    'Opening Echo Radio…',
+    'Preparing radio playback controls…',
+    'Loading your station view…',
   ],
   tv: [
-    'Calibrating orbital broadcast transponders…',
-    'Tuning ultra-HD video stream raster and frame buffer…',
-    'Locking satellite downlink carrier frequency…',
-    'Synchronizing multichannel IPTV and live media feeds…',
-    'Decoding high-efficiency video transport packets…',
-    'Aligning orbital communication telemetry and feeds…',
-    'Buffering low-jitter video stream and playback pipeline…',
-    'Scanning space satellite spectrum for active broadcast channels…',
+    'Opening Space TV…',
+    'Preparing TV playback controls…',
+    'Loading channel navigation…',
   ],
-  astro: [
-    'Harmonizing celestial transits and planetary cycles…',
-    'Calculating ephemeris coordinates and lunar node ingress…',
-  ],
-  data: [
-    'Synchronizing persistent market historical storage…',
-    'Indexing tick data partitions and compressed blocks…',
-  ],
+  astro: ['Opening astrology workspace…'],
+  data: ['Preparing data views…', 'Opening workspace tools…'],
 };
-
 const ALL_SCENARIOS: LoaderScenario[] = [
   ...WORKSPACE_SCENARIOS.kite,
   ...WORKSPACE_SCENARIOS.radio,
