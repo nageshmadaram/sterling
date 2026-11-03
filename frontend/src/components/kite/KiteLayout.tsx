@@ -907,12 +907,13 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 tabs[next]?.focus();tabs[next]?.click();
               }}>
               {(['dashboard','signals','watchlist','terminal'] as WorkspacePaneId[]).map(id => <button key={id} id={`mobile-pane-tab-${id}`} type="button" role="tab" tabIndex={enhanced ? (mobilePane === id ? 0 : -1) : undefined} aria-selected={mobilePane === id}
-                aria-controls={`mobile-pane-${id}`} onClick={() => { if(!available.includes(id)){pendingMobilePane.current=id;onNavClick('dashboard');return;} if (id === 'dashboard') { setMobilePane('dashboard'); window.dispatchEvent(new Event('sterling-open-kite')); } else { if(id === 'terminal') window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'})); setMobilePane(id); } }}>
-                <PaneGlyph pane={id} size={20} /><span>{id === 'dashboard' ? 'Home' : panes[id].title}</span>
+                aria-controls={`mobile-pane-${id}`} onClick={() => { if(!available.includes(id)){pendingMobilePane.current=id;onNavClick('dashboard');return;} if (id === 'dashboard') { setMobilePane('dashboard'); window.dispatchEvent(new Event('sterling-open-kite')); } else { if(id === 'terminal') window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'})); setMobilePane(id); } }}
+                style={{ textDecoration: 'none', borderBottom: 'none' }}>
+                <PaneGlyph pane={id} size={20} /><span style={{ textDecoration: 'none', borderBottom: 'none' }}>{id === 'dashboard' ? 'Home' : panes[id].title}</span>
               </button>)}
               </div>
-              <button type="button" aria-label="Open replay" aria-pressed={useReplayOpenValue} onClick={()=>{useReplayStore.getState().setOpen(!useReplayStore.getState().open);}}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg><span>Replay</span>
+              <button type="button" aria-label="Open replay" aria-pressed={useReplayOpenValue} onClick={()=>{useReplayStore.getState().setOpen(!useReplayStore.getState().open);}} style={{ textDecoration: 'none', borderBottom: 'none' }}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg><span style={{ textDecoration: 'none', borderBottom: 'none' }}>Replay</span>
               </button>
             </div>}
             <div className="mobile-pane-host"><MobilePullToRefresh/>

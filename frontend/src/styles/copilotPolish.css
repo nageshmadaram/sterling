@@ -207,10 +207,18 @@
   color: var(--k-brand) !important;
   box-shadow: none !important;
 }
-.workspace-shell.is-kite .mobile-pane-tabs [role="tab"][aria-selected="true"] {
-  color: var(--k-brand);
-  background: transparent;
-  border-bottom: 2px solid var(--k-brand);
+.workspace-shell.is-kite .mobile-pane-tabs [role="tab"][aria-selected="true"],
+.workspace-shell.is-kite .mobile-pane-tabs button[aria-selected="true"] {
+  color: var(--k-brand) !important;
+  background: var(--k-surface-warm) !important;
+  border-bottom: none !important;
+  border: 0 !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+}
+.workspace-shell.is-kite .mobile-pane-tabs :is(button, [role="tab"], span) {
+  text-decoration: none !important;
+  border-bottom: none !important;
 }
 .workspace-shell.is-kite :is(.settings-page-header, .signal-pane-header) {
   border-bottom: 1px solid var(--polish-line);
