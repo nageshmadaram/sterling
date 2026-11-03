@@ -44,3 +44,78 @@ test('mobile footer status toggle controls shortcut visibility, order and overfl
   await status.click();
   await expect(footer).toBeHidden();
 });
+
+
+test('Signals uses the same mobile bottom-bar and expanded footer geometry as Home',async({page})=>{
+  await page.setViewportSize({width:393,height:844});
+  await mockGuidelinesApp(page,'light',false,false,false);
+  await page.addInitScript(()=>localStorage.setItem('sterling_mobile_style','app'));
+  await page.goto('/kite');
+  await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
+  const shell=page.locator('.sterling-workspace-shell');
+  const bar=page.locator('.mobile-pane-tabs');
+  const footer=page.locator('#sterling-mobile-footer');
+  const toggle=page.getByTestId('mobile-footer-toggle');
+  const home=bar.getByRole('tab',{name:'Home'});
+  const signals=bar.getByRole('tab',{name:'Signals'});
+  await expect(shell).toHaveAttribute('data-mobile-pane','dashboard');
+  await expect(bar).toBeVisible();
+
+  const measure=()=>page.evaluate(()=>{
+    const nav=document.querySelector<HTMLElement>('.mobile-pane-tabs')!;
+    const status=document.querySelector<HTMLElement>('[data-testid="mobile-footer-toggle"]')!;
+    const footer=document.querySelector<HTMLElement>('#sterling-mobile-footer')!;
+    const signal=document.querySelector<HTMLElement>('#mobile-pane-tab-signals')!;
+    const svg=signal.querySelector('svg')!;
+    const navCss=getComputedStyle(nav),statusCss=getComputedStyle(status);
+    const footerCss=getComputedStyle(footer),tabCss=getComputedStyle(signal);
+    return {
+      navHeight:nav.getBoundingClientRect().height,
+      navPaddingTop:navCss.paddingTop,
+      navPaddingBottom:navCss.paddingBottom,
+      statusHeight:status.getBoundingClientRect().height,
+      statusMinHeight:statusCss.minHeight,
+      tabHeight:signal.getBoundingClientRect().height,
+      tabFontSize:tabCss.fontSize,
+      svgWidth:svg.getBoundingClientRect().width,
+      footerHeight:footer.getBoundingClientRect().height,
+      footerMinHeight:footerCss.minHeight,
+      footerOverflowX:footerCss.overflowX,
+      footerOverflowY:footerCss.overflowY,
+    };
+  });
+  const expectSame=(a:Awaited<ReturnType<typeof measure>>,b:Awaited<ReturnType<typeof measure>>)=>{
+    for(const key of ['navHeight','statusHeight','tabHeight','svgWidth','footerHeight'] as const)
+      expect(Math.abs(a[key]-b[key]),key).toBeLessThan(1.5);
+    for(const key of ['navPaddingTop','navPaddingBottom','statusMinHeight',
+      'tabFontSize','footerMinHeight','footerOverflowX','footerOverflowY'] as const)
+      expect(b[key],key).toBe(a[key]);
+  };
+
+  const collapsedHome=await measure();
+  await signals.click();
+  await expect(shell).toHaveAttribute('data-mobile-pane','signals');
+  await expect(signals).toHaveAttribute('aria-selected','true');
+  expectSame(collapsedHome,await measure());
+
+  await toggle.click();
+  await expect(footer).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  const expandedSignals=await measure();
+  // A footer full of settings, notifications and status must not be clipped.
+  expect(expandedSignals.footerHeight).toBeGreaterThan(26);
+  expect(expandedSignals.footerOverflowY).not.toBe('hidden');
+
+  await home.click();
+  await expect(shell).toHaveAttribute('data-mobile-pane','dashboard');
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  expectSame(expandedSignals,await measure());
+  await signals.click();
+  await expect(shell).toHaveAttribute('data-mobile-pane','signals');
+  expectSame(expandedSignals,await measure());
+
+  await toggle.click();
+  await expect(footer).toBeHidden();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  expectSame(collapsedHome,await measure());
+});

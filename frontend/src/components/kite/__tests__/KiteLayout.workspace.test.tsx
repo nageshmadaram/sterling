@@ -385,6 +385,32 @@ describe('mobile workspace', () => {
     expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'none'});
   });
 
+  it('keeps the same expanded footer and controls while moving between Home and Signals',()=>{
+    vi.stubGlobal('innerWidth',390);
+    renderLayout(props);
+    const footer=document.getElementById('sterling-mobile-footer')!;
+    const toggle=screen.getByTestId('mobile-footer-toggle');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded','true');
+    expect(footer).toHaveStyle({display:'flex'});
+    const settings=screen.getByRole('group',{name:'Choose and order bottom bar icons'});
+    const home=screen.getByRole('tab',{name:'Home'});
+    const signals=screen.getByRole('tab',{name:'Signals'});
+    fireEvent.click(signals);
+    expect(document.querySelector('.sterling-workspace-shell')).toHaveAttribute('data-mobile-pane','signals');
+    expect(toggle).toHaveAttribute('aria-expanded','true');
+    expect(footer).toHaveStyle({display:'flex'});
+    expect(settings).toBeInTheDocument();
+    fireEvent.click(home);
+    expect(document.querySelector('.sterling-workspace-shell')).toHaveAttribute('data-mobile-pane','dashboard');
+    expect(toggle).toHaveAttribute('aria-expanded','true');
+    expect(footer).toHaveStyle({display:'flex'});
+    fireEvent.click(signals);
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded','false');
+    expect(footer).toHaveStyle({display:'none'});
+  });
+
   it('manages visibility, order, reset and >5 icon horizontal scroll from the footer',()=>{
     vi.stubGlobal('innerWidth',390);
     renderLayout(props);
