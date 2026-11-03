@@ -52,8 +52,6 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
                       {renderIcons8Path(option.id)}
                     </svg>
                   )}
-                    </svg>
-                  )}
                 </span>
               </div>
               <div className="chooser-copy">
