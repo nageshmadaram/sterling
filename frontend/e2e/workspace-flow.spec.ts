@@ -48,7 +48,7 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await expect(page.locator('.chooser-arrow')).toHaveCount(0);
   await expect(page.locator('.chooser-intro > p')).toHaveCount(0);
   await expect(page.locator('.chooser-kite .chooser-detail')).toHaveClass(/chooser-detail--blurred/);
-  await expect(page.locator('.chooser-kite .chooser-detail')).toHaveCSS('filter', /blur\\(3px\\)/);
+  await expect(page.locator('.chooser-kite .chooser-detail')).toHaveCSS('filter', /blur\(3px\)/);
   await expect(page.locator('.chooser-kite .chooser-icon svg')).toHaveAttribute('viewBox','0 0 24 24');
   await expect(page.locator('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 24 24');
   await page.screenshot({ path: testInfo.outputPath('launcher.png'), fullPage: true });
