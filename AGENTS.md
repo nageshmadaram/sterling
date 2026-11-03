@@ -1,39 +1,3 @@
-/bin/bash: _detect_claude_ctx_mode: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `_detect_claude_ctx_mode'
-/bin/bash: _find_skill_entry: line 1: syntax error: unexpected end of file from `for' command on line 0
-/bin/bash: error importing function definition for `_find_skill_entry'
-/bin/bash: _invoke_claude: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `_invoke_claude'
-/bin/bash: _resolve_skill_dir: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `_resolve_skill_dir'
-/bin/bash: build_context: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `build_context'
-/bin/bash: claude_graphify: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `claude_graphify'
-/bin/bash: claude_real: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `claude_real'
-/bin/bash: compact_stream: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `compact_stream'
-/bin/bash: dedup_lines: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `dedup_lines'
-/bin/bash: extract_directives: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `extract_directives'
-/bin/bash: get_dynamic_skills: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `get_dynamic_skills'
-/bin/bash: get_project_context: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `get_project_context'
-/bin/bash: is_new_project: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `is_new_project'
-/bin/bash: json_minify: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `json_minify'
-/bin/bash: load_claude_mem: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `load_claude_mem'
-/bin/bash: read_skill_content: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `read_skill_content'
-/bin/bash: strip_markdown: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `strip_markdown'
-/bin/bash: sync_graph_cached: line 1: syntax error: unexpected end of file from `{' command on line 0
-/bin/bash: error importing function definition for `sync_graph_cached'
 <!-- code-review-graph MCP tools -->
 ## MCP Tools: code-review-graph
 
