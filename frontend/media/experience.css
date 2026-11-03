@@ -1409,3 +1409,95 @@ html[data-icons8="true"] i.fa-circle-plus {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='12' y1='5' x2='12' y2='19'/%3E%3Cline x1='5' y1='12' x2='19' y2='12'/%3E%3C/svg%3E") !important;
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cline x1='12' y1='5' x2='12' y2='19'/%3E%3Cline x1='5' y1='12' x2='19' y2='12'/%3E%3C/svg%3E") !important;
 }
+
+
+/* Media recommendations: one readable vertical list under Queue. Rendering
+   remains incrementally paged by the native Now Playing scroller on both apps.
+   These selectors override the former horizontal album-card carousel. */
+#tv-now-playing #tm-now-related,
+#mobile-player-sheet #sheet-similar-list {
+  display:flex!important;flex-direction:column!important;grid-auto-flow:unset!important;
+  gap:0!important;min-width:0;width:100%;max-width:100%;
+  overflow:visible!important;scroll-snap-type:none!important;padding:0!important;
+}
+#tv-now-playing #tm-now-related > button,
+#mobile-player-sheet #sheet-similar-list > button {
+  display:flex!important;flex-direction:row!important;align-items:center!important;
+  gap:12px!important;width:100%!important;min-width:0!important;min-height:66px;
+  padding:8px 2px!important;text-align:left!important;scroll-snap-align:none!important;
+  border:0;border-bottom:1px solid var(--m-ui-divider-soft,#ffffff19);
+  background:transparent;color:inherit;
+}
+#tv-now-playing #tm-now-related > button > img,
+#mobile-player-sheet #sheet-similar-list > button > img {
+  display:block;flex:0 0 50px!important;width:50px!important;height:50px!important;
+  aspect-ratio:1!important;object-fit:cover;border-radius:7px!important;
+}
+#tv-now-playing #tm-now-related > button > span,
+#mobile-player-sheet #sheet-similar-list > button > span {
+  display:flex;flex:1 1 auto;flex-direction:column;gap:4px;min-width:0;
+}
+#tv-now-playing #tm-now-related > button strong,
+#mobile-player-sheet #sheet-similar-list > button strong {
+  display:block!important;-webkit-line-clamp:unset!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
+  font-size:14px;line-height:1.4;
+}
+#tv-now-playing #tm-now-related > button small,
+#mobile-player-sheet #sheet-similar-list > button small {
+  display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  font-size:12px;opacity:.72;
+}
+#tv-now-playing #tm-now-related > button:focus-visible,
+#mobile-player-sheet #sheet-similar-list > button:focus-visible {
+  outline:2px solid var(--accent,#1ed760);outline-offset:-2px;
+}
+/* The TV inline XMLTV guide scrolls sideways by default. A list entry is
+   a time-slot card; scrolling it never moves or reloads the playing video. */
+#tv-now-playing .media-programme-section [data-guide-items],
+#tv-mobile-sheet [data-tm-guide-items] {
+  display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;
+  gap:10px!important;min-width:0;width:100%;overflow-x:auto!important;
+  overflow-y:hidden!important;overscroll-behavior-x:contain;
+  scroll-snap-type:x proximity;scrollbar-width:thin;
+  -webkit-overflow-scrolling:touch;padding:4px 2px 12px!important;
+}
+#tv-now-playing .media-programme-section .media-inline-programme,
+#tv-mobile-sheet [data-tm-guide-items] > .tm-guide-row {
+  box-sizing:border-box;flex:0 0 clamp(200px,70vw,290px)!important;
+  min-width:0;max-width:290px;min-height:100px;
+  padding:12px!important;border:1px solid var(--m-ui-line,#ffffff25)!important;
+  border-radius:12px!important;background:var(--m-ui-card-fill,#ffffff09);
+  scroll-snap-align:start;
+}
+#tv-now-playing .media-programme-section .media-inline-current {
+  border-left:3px solid var(--accent,#1ed760)!important;
+}
+#tv-now-playing .media-programme-section .media-inline-programme :is(strong,small,p) {
+  white-space:normal;overflow-wrap:anywhere;
+}
+/* Radio uses the same sideways time-slot geometry when its station catalogue
+   contains real dated programmes. Without station listings, show a truthful
+   unavailable status rather than synthetic schedule times. */
+#mobile-player-sheet .radio-programme-section .media-horizontal-guide {
+  display:flex;flex-direction:row;flex-wrap:nowrap;gap:10px;
+  overflow-x:auto;overflow-y:hidden;min-width:0;width:100%;
+  overscroll-behavior-x:contain;scroll-snap-type:x proximity;
+  scrollbar-width:thin;-webkit-overflow-scrolling:touch;padding:4px 2px 12px;
+}
+#mobile-player-sheet .radio-programme-section .media-horizontal-guide > .radio-programme-item {
+  box-sizing:border-box;flex:0 0 clamp(200px,70vw,290px);
+  max-width:290px;min-height:100px;scroll-snap-align:start;
+  padding:12px;border:1px solid var(--m-ui-line,#ffffff25);
+  border-radius:12px;background:var(--m-ui-card-fill,#ffffff09);
+}
+#mobile-player-sheet .radio-programme-item :is(strong,small,p) {
+  display:block;margin:0 0 5px;line-height:1.4;white-space:normal;
+  overflow-wrap:anywhere;font-size:12px;
+}
+#mobile-player-sheet .radio-programme-item strong {font-size:14px;}
+#mobile-player-sheet .radio-programme-item.is-current {border-left:3px solid var(--accent,#1ed760);}
+#mobile-player-sheet .radio-programme-status {
+  font-size:12px;line-height:1.5;opacity:.76;margin:5px 2px 8px;
+}
+#mobile-player-sheet .radio-programme-status:empty {display:none;}
