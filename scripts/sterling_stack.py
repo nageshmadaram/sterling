@@ -705,59 +705,78 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
 
 @functools.lru_cache(maxsize=64)
 def frontend_only_release_compatible(ui_sha, backend_sha):
-    """Prove a new UI can use the exact backend tree already loaded.
+    """Prove frontend-only release compatibility from immutable Git sources.
 
-    A SHA mismatch by itself is not an API incompatibility. Conversely, a
-    shared ancestor by itself does NOT establish compatibility. Only accept
-    exact, immutable Git objects; never inspect a mutable working tree.
+    All failures stay fail-closed, but return an explicit bounded reason to
+    stdout so an operator can diagnose the release gate without restarting the
+    broker or exposing secrets. No working-tree source is trusted.
     """
+    def reject(reason):
+        print(f'Frontend-only compatibility BLOCKED: {reason}',flush=True)
+        return False
+
     if not all(isinstance(sha,str) and re.fullmatch(r'[a-f0-9]{40}',sha)
                for sha in (ui_sha,backend_sha)):
-        return False
-    if backend_ui_skew(ui_sha,backend_sha)!='backend_older':
-        return False
+        return reject('MISSING_OR_INVALID_COMMIT_ID')
+    ancestry=backend_ui_skew(ui_sha,backend_sha)
+    if ancestry!='backend_older':
+        return reject('UNVERIFIED_GIT_ANCESTRY_'+ancestry.upper())
 
     def git(*args):
-        result=subprocess.run(['git','-C',str(ROOT),*args],
-                              capture_output=True,timeout=15,check=False)
-        if result.returncode:
+        try:
+            result=subprocess.run(['git','-C',str(ROOT),*args],
+                                  capture_output=True,timeout=15,check=False)
+        except (OSError,subprocess.SubprocessError):
             return None
-        return result.stdout
+        return result.stdout if result.returncode==0 else None
 
-    # Prove the runtime backend and the canonical client contract are
-    # byte-identical. This catches changed Python modules, database models,
-    # runtime config, API transport and build-time contract declarations.
+    # This compares the complete backend tree, not a hand-picked module list.
+    # The exact frontend API transport and build contracts must also match.
     required=['backend',*_FRONTEND_CONTRACT_PATHS]
     for item in required:
         old=git('rev-parse','--verify',f'{backend_sha}:{item}')
         new=git('rev-parse','--verify',f'{ui_sha}:{item}')
-        if not old or not new or old!=new:
-            return False
+        if not old or not new:
+            return reject('GIT_OBJECT_UNAVAILABLE_'+item)
+        if old!=new:
+            return reject('SOURCE_OR_CONTRACT_CHANGED_'+item)
 
     changed=git('diff','--name-only','--no-renames','-z',
                 backend_sha,ui_sha,'--')
-    if changed is None or not changed:
-        return False
-    paths=changed.decode('utf-8','strict').split('\0')
+    if changed is None:
+        return reject('GIT_DIFF_UNAVAILABLE')
+    if not changed:
+        return reject('NO_CHANGED_FILES')
+    try:
+        paths=changed.decode('utf-8','strict').split('\0')
+    except UnicodeDecodeError:
+        return reject('INVALID_GIT_PATH_ENCODING')
     if not paths or paths[-1]!='':
-        return False
+        return reject('MALFORMED_GIT_DIFF')
     paths.pop()
 
-    # A one-off update to the supervisor itself is accepted only after the
-    # new supervisor was actually loaded from that same committed source.
+    # Only the exact reviewed release-manager code loaded into this process
+    # can authorize the one-shot publication path.
     if 'scripts/sterling_stack.py' in paths:
         manager=git('show',f'{ui_sha}:scripts/sterling_stack.py')
-        if manager is None or hashlib.sha256(manager).hexdigest()!=_LOADED_MANAGER_SHA256:
-            return False
+        if manager is None:
+            return reject('REVIEWED_MANAGER_SOURCE_UNAVAILABLE')
+        if hashlib.sha256(manager).hexdigest()!=_LOADED_MANAGER_SHA256:
+            return reject('LOADED_MANAGER_SOURCE_MISMATCH')
 
     for path in paths:
-        if (not path or
-            not (path.startswith('frontend/') or path.startswith('docs/')
-                 or path.startswith('.github/')
-                 or path in _NONRUNTIME_RELEASE_FILES)):
-            return False
-    return any(path.startswith('frontend/') for path in paths)
-
+        if not path:
+            return reject('EMPTY_CHANGED_PATH')
+        if not (path.startswith('frontend/') or path.startswith('docs/')
+                or path.startswith('.github/')
+                or path in _NONRUNTIME_RELEASE_FILES):
+            # Git-controlled paths are safe to print, but keep output short.
+            return reject('UNAPPROVED_SOURCE_PATH_'+path[:160])
+    if not any(path.startswith('frontend/') for path in paths):
+        return reject('NO_FRONTEND_SOURCE_DELTA')
+    print(f'Frontend-only compatibility VERIFIED: {backend_sha[:12]} -> '
+          f'{ui_sha[:12]} ({len(paths)} changed paths)',flush=True)
+    return True
 
 def backend_skew_allowed():
     """Operator override: promote a UI newer than the backend, warning only."""
@@ -1586,6 +1605,9 @@ def main():
             # This one-shot recovery never honors an operator skew override.
             backend=backend_runtime_sha()
             skew=backend_ui_skew(sha,backend)
+            print(f'Prebuilt UI compatibility: target={sha[:12]} '
+                  f'backend={backend[:12] if backend else "UNKNOWN"} '
+                  f'ancestry={skew}',flush=True)
             if skew!='ok' and not (skew=='backend_older' and frontend_only_release_compatible(sha,backend)):
                 raise BackendSkewBlocked('backend compatibility '+skew)
         revision,promoted=publisher.publish()

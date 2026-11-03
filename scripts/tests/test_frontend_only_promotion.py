@@ -49,12 +49,16 @@ def history(tmp_path,monkeypatch):
     git(repo,"config","user.email","test@example.com")
     write(repo,"backend/main.py","API='sterling-api-v1'\n")
     write(repo,"backend/app/core/config.py","SAFE=True\n")
-    write(repo,"scripts/sterling_stack.py",SOURCE.read_text())
+    # The running backend's Git commit had an OLD publisher while the
+    # one-shot recovery script runs the newly reviewed publisher. Cover the
+    # exact situation that failed on the operator's Zenbook.
+    write(repo,"scripts/sterling_stack.py","# old installed presenter\n")
     write(repo,"scripts/snapback_secret_scan.sh","#!/bin/sh\nexit 0\n")
     write(repo,"frontend/src/styles/workspace.css",".before{}\n")
     for item in CONTRACT_FILES:
         write(repo,item,"original-"+item+"\n")
     old=commit(repo,"baseline backend and UI")
+    write(repo,"scripts/sterling_stack.py",SOURCE.read_text())
     write(repo,"frontend/src/styles/workspace.css",".after{}\n")
     write(repo,"docs/release.md","Frontend-only source update.\n")
     write(repo,"scripts/snapback_secret_scan.sh","#!/bin/sh\nexit 1\n")
@@ -66,10 +70,11 @@ def history(tmp_path,monkeypatch):
     stack.frontend_only_release_compatible.cache_clear()
 
 
-def test_allows_only_proven_unchanged_backend_and_contract(history):
+def test_allows_only_proven_unchanged_backend_and_contract(history,capsys):
     _,old,new=history
     assert stack.backend_ui_skew(new,old)=="backend_older"
     assert stack.frontend_only_release_compatible(new,old) is True
+    assert "VERIFIED" in capsys.readouterr().out
     assert stack.frontend_only_release_compatible(old,new) is False
 
 
@@ -91,11 +96,12 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
     assert stack.frontend_only_release_compatible(target,old) is False
 
 
-def test_refuses_unreviewed_publisher_code_change(history):
+def test_refuses_unreviewed_publisher_code_change(history,capsys):
     repo,old,_=history
     write(repo,"scripts/sterling_stack.py","print('unreviewed supervisor')\n")
     target=commit(repo,"unreviewed manager change")
     assert stack.frontend_only_release_compatible(target,old) is False
+    assert "LOADED_MANAGER_SOURCE_MISMATCH" in capsys.readouterr().out
 
 
 def test_refuses_unknown_commits_and_unrelated_history(history):
