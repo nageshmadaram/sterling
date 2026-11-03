@@ -31,7 +31,7 @@ function meta(subject:string):{area:ReleaseArea;category:ReleaseNote['category']
 }
 function releaseFields(body:string) {
   const raw=body.split(/\r?\n/).map(line=>line.trim());
-  const read=(label:string)=>raw.find(line=>line.toLowerCase().startsWith(label+':'))?.slice(label.length+1).trim()||'';
+  const read=(label:string)=>raw.find(line=>line.toLowerCase().startsWith(label.toLowerCase()+':'))?.slice(label.length+1).trim()||'';
   // Authors may repeat "User detail:" up to four times to give readers
   // concrete changes. This is read only from the committed history, never
   // from unauthenticated network content or guessed platform/device labels.
