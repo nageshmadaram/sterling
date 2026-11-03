@@ -47,6 +47,10 @@ import { useMobileExperience } from '../../store/useMobileExperience';
 import { SimFullscreenTag } from '../sim/SimFullscreenTag';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 import { renderIcons8Path } from '../icons8/Icons8Icon';
+import { NavigationIcon } from './NavigationIcon';
+import { MobileFooterToggle } from './MobileFooterToggle';
+import { MobileBottomBarSettings } from './MobileBottomBarSettings';
+import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
 
 export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'pr-report';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
@@ -321,6 +325,14 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
   const mobile = phone;
+  const [footerExpanded,setFooterExpanded]=useState(false);
+  const mobileNavOptions=useExperienceOptions(state=>state.options);
+  const visibleMobileBar=mobileNavOptions.mobileBarOrder.filter(id=>!mobileNavOptions.mobileBarHidden.includes(id));
+  const terminalIndex=visibleMobileBar.indexOf('terminal');
+  const statusIndex=terminalIndex>=0?terminalIndex+1:visibleMobileBar.length;
+  const mobileBarWithFooter: Array<MobileBarId|'footer'>=[
+    ...visibleMobileBar.slice(0,statusIndex),'footer',...visibleMobileBar.slice(statusIndex),
+  ];
   const [mobilePane, setMobilePane] = useSavedSelection<WorkspacePaneId>('workspace.mobilePane', 'dashboard');
   // Push signals target the signal workspace even if Home was saved last.
   // This only chooses a view; broker admission and order controls are unchanged.
@@ -922,31 +934,67 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         <TodaySignalPriorityStatus />
         <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
           {mobile ? <>
-            {<div className="mobile-pane-tabs" role={enhanced ? undefined : "tablist"} aria-label={enhanced ? undefined : "Workspace panes"}>
-              <div role={enhanced ? "tablist" : undefined} aria-label={enhanced ? "Workspace panes" : undefined} style={{display:'contents'}} onKeyDown={event => {
-                if (!enhanced || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-                const tabs=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-                const index=tabs.indexOf(document.activeElement as HTMLButtonElement);
-                if(index<0)return;
-                event.preventDefault();
-                const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
-                tabs[next]?.focus();tabs[next]?.click();
-              }}>
-              {(['dashboard','signals','watchlist','terminal'] as WorkspacePaneId[]).map(id => <button key={id} id={`mobile-pane-tab-${id}`} type="button" role="tab" tabIndex={enhanced ? (mobilePane === id ? 0 : -1) : undefined} aria-selected={mobilePane === id}
-                aria-controls={`mobile-pane-${id}`} onClick={() => { if(!available.includes(id)){pendingMobilePane.current=id;onNavClick('dashboard');return;} if (id === 'dashboard') { setMobilePane('dashboard'); window.dispatchEvent(new Event('sterling-open-kite')); } else { if(id === 'terminal') window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'})); setMobilePane(id); } }}
-                style={{ textDecoration: 'none', borderBottom: 'none' }}>
-                <PaneGlyph pane={id} size={20} /><span style={{ textDecoration: 'none', borderBottom: 'none' }}>{id === 'dashboard' ? 'Home' : panes[id].title}</span>
-              </button>)}
+            <div className="mobile-pane-tabs" data-scrollable={visibleMobileBar.length>5}
+              role={enhanced ? undefined : "tablist"} aria-label={enhanced ? undefined : "Workspace panes"}>
+              <div role={enhanced ? "tablist" : undefined} aria-label={enhanced ? "Workspace panes" : undefined}
+                style={{display:'contents'}} onKeyDown={event=>{
+                  if(!enhanced||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+                  const tabs=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+                  const index=tabs.indexOf(document.activeElement as HTMLButtonElement);
+                  if(index<0)return;
+                  event.preventDefault();
+                  const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+                  tabs[next]?.focus();tabs[next]?.click();
+                }}>
+                {mobileBarWithFooter.map(id=>{
+                  if(id==='footer')return <MobileFooterToggle key="footer" expanded={footerExpanded}
+                    onToggle={()=>setFooterExpanded(open=>!open)}/>;
+                  const isPane=id==='dashboard'||id==='signals'||id==='watchlist'||id==='terminal';
+                  const active=id==='replay' ? useReplayOpenValue :
+                    isPane ? mobilePane===id : activeNav===id&&mobilePane==='dashboard';
+                  const label=id==='dashboard'?'Home':id.charAt(0).toUpperCase()+id.slice(1);
+                  const displayLabel=id==='pcr'?'PCR':label;
+                  return <button key={id} id={`mobile-pane-tab-${id}`} type="button"
+                    role={id==='replay'?'button':'tab'}
+                    tabIndex={enhanced&&id!=='replay'?(active?0:-1):undefined}
+                    aria-label={id==='replay'?'Open replay':undefined}
+                    aria-pressed={id==='replay'?useReplayOpenValue:undefined}
+                    aria-selected={id==='replay'?undefined:active}
+                    aria-controls={isPane?`mobile-pane-${id}`:id==='replay'?undefined:'mobile-pane-dashboard'}
+                    onClick={()=>{
+                      if(id==='replay'){
+                        useReplayStore.getState().setOpen(!useReplayStore.getState().open);
+                        return;
+                      }
+                      if(isPane){
+                        const pane=id as WorkspacePaneId;
+                        if(!available.includes(pane)){
+                          pendingMobilePane.current=pane;
+                          onNavClick('dashboard');
+                          return;
+                        }
+                        if(pane==='dashboard'){
+                          setMobilePane('dashboard');
+                          window.dispatchEvent(new Event('sterling-open-kite'));
+                        }else{
+                          if(pane==='terminal')window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'}));
+                          setMobilePane(pane);
+                        }
+                      }else{
+                        setMobilePane('dashboard');
+                        onNavClick(id as NavItem);
+                      }
+                    }} style={{textDecoration:'none',borderBottom:'none'}}>
+                    {isPane?<PaneGlyph pane={id as WorkspacePaneId} size={20}/>:
+                      id==='replay'?(icons8.enabled&&icons8.icons?
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{renderIcons8Path('replay')}</svg>:
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg>):
+                        <NavigationIcon id={id} size={20}/>}
+                    <span>{displayLabel}</span>
+                  </button>;
+                })}
               </div>
-              <button type="button" aria-label="Open replay" aria-pressed={useReplayOpenValue} onClick={()=>{useReplayStore.getState().setOpen(!useReplayStore.getState().open);}} style={{ textDecoration: 'none', borderBottom: 'none' }}>
-                {icons8.enabled && icons8.icons ? (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{renderIcons8Path('replay')}</svg>
-                ) : (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg>
-                )}
-                <span style={{ textDecoration: 'none', borderBottom: 'none' }}>Replay</span>
-              </button>
-            </div>}
+            </div>
             <div className="mobile-pane-host"><MobilePullToRefresh/>
               {available.map(id => <div id={`mobile-pane-${id}`} key={id} role="tabpanel"
                 aria-labelledby={enhanced ? `mobile-pane-tab-${id}` : undefined} aria-label={enhanced ? undefined : panes[id].title} hidden={mobilePane !== id} style={{height:'100%', minWidth:0, minHeight:0}}>
@@ -979,7 +1027,13 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
           )}
         </div>
 
-        <footer className="sterling-workspace-footer" style={{ position: 'relative', height: FOOTER_HEIGHT, flexShrink: 0, display: 'flex', alignItems: 'center', padding: '0 10px', gap: 8, borderTop: '1px solid var(--k-border-strong-4)', background: 'var(--k-bg)', zIndex: 150, minWidth: 0 }}>
+        <footer id="sterling-mobile-footer" className="sterling-workspace-footer" style={{
+          position:'relative',height:mobile?'auto':FOOTER_HEIGHT,
+          display:mobile&&!footerExpanded?'none':'flex',flexWrap:mobile?'wrap':'nowrap',
+          flexShrink:0,alignItems:'center',padding:'0 10px',gap:8,
+          borderTop:'1px solid var(--k-border-strong-4)',background:'var(--k-bg)',zIndex:150,minWidth:0,
+        }}>
+          {mobile&&<MobileBottomBarSettings/>}
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             {onBasketClick && (
               <button type="button" className="kw-pane-control" onClick={onBasketClick} title="Basket" aria-label="Open basket" style={{ position: 'relative' }}>
