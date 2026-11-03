@@ -46,7 +46,7 @@ it.each(['tv','radio'] as const)('%s Wind down follows previous icon center with
  const group=timer.parentElement!;
  // Mock viewport geometry: previous icon center is 100px; the footer group
  // begins at 10px, so the timer anchor must be exactly 90px.
- vi.spyOn(previous,'getBoundingClientRect').mockReturnValue({left:90,width:20} as DOMRect);
+ const previousBounds=vi.spyOn(previous,'getBoundingClientRect').mockReturnValue({left:90,width:20} as DOMRect);
  vi.spyOn(group,'getBoundingClientRect').mockReturnValue({left:10,width:44} as DOMRect);
  w.dispatchEvent(new w.Event('resize'));
  await new Promise<void>(resolve=>w.requestAnimationFrame(()=>resolve()));
@@ -57,7 +57,7 @@ it.each(['tv','radio'] as const)('%s Wind down follows previous icon center with
  expect(timer.style.getPropertyValue('--media-timer-anchor-x')).toBe('90px');
  expect(timer.querySelector('.media-timer-count')?.textContent).toBe('15m');
  // A resize recalculates the anchor instead of relying on fixed pixel offsets.
- vi.spyOn(previous,'getBoundingClientRect').mockReturnValue({left:110,width:20} as DOMRect);
+ previousBounds.mockReturnValue({left:110,width:20} as DOMRect);
  w.dispatchEvent(new w.Event('resize'));
  await new Promise<void>(resolve=>w.requestAnimationFrame(()=>resolve()));
  expect(timer.style.getPropertyValue('--media-timer-anchor-x')).toBe('110px');
