@@ -1,5 +1,5 @@
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import {afterEach,describe,expect,it,vi} from 'vitest';
+import {beforeEach,afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ProfileMenu} from '../ProfileMenu';
@@ -10,7 +10,11 @@ vi.mock('../ProfilePhotoCropper',()=>({ProfilePhotoCropper:()=>null}));
 vi.mock('../PushSettings',()=>({disconnectPushDevice:vi.fn()}));
 vi.mock('../../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
 
-afterEach(()=>{cleanup();document.body.style.overflow='';document.body.removeAttribute('inert');vi.restoreAllMocks();});
+beforeEach(()=>vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
+  matches:query.includes('min-width: 1024px'),
+  addEventListener:vi.fn(),removeEventListener:vi.fn(),
+}))));
+afterEach(()=>{cleanup();document.body.style.overflow='';document.body.removeAttribute('inert');vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('profile modal interaction shield',()=>{
   function mount(mediaKind?:'tv'|'radio'){
@@ -46,6 +50,16 @@ describe('profile modal interaction shield',()=>{
     expect(screen.getByRole('button',{name:'Close profile'})).toBeInTheDocument();
   });
 
+  it('hides dimensional drawings in profile security on non-desktop devices',()=>{
+    vi.stubGlobal('matchMedia',vi.fn(()=>({
+      matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn(),
+    })));
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    expect(screen.queryByRole('button',{name:'Open dimensional drawings'})).toBeNull();
+    expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Close profile'})).toBeInTheDocument();
+  });
   it('keeps the backdrop from capturing panel taps and has working close button',()=>{
     mount();
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
