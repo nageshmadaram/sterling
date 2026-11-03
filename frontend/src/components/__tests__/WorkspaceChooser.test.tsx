@@ -64,11 +64,29 @@ describe('Workspace chooser presentation and access cues',()=>{
     const space=container.querySelector('.chooser-tv .chooser-icon svg') as SVGElement;
     expect(kite.getAttribute('viewBox')).toBe('0 0 24 24');
     expect(kite.querySelectorAll('rect')).toHaveLength(3);
-    expect(kite.querySelector('path[d*="21l5.5"]')).not.toBeNull();
+    expect(kite.querySelector('path[d="M3 3.5V21h18"]')).not.toBeNull();
+    expect(kite.querySelector('path[d="M7 9v10M12.5 5.5v11M18 2.5v10"]')).not.toBeNull();
+    expect(kite.querySelector('path[d*="8-6.5"]')).not.toBeNull();
     expect(echo.getAttribute('viewBox')).toBe('0 0 24 24');
     expect(echo.querySelector('circle')).not.toBeNull();
     expect(echo.querySelectorAll('path')).toHaveLength(3);
     expect(space.getAttribute('viewBox')).toBe('0 0 24 24');
+  });
+
+  it('keeps all card icons beside their text using one predictable row structure',()=>{
+    const {container}=render(
+      <WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={false}
+        onSelect={vi.fn()} onAdmin={vi.fn()}/>
+    );
+    for(const id of ['kite','radio','tv']){
+      const card=container.querySelector(`.chooser-${id}`)!;
+      expect(card.firstElementChild).toHaveClass('chooser-card-top');
+      expect(card.children[1]).toHaveClass('chooser-copy');
+      expect(card.querySelector('.chooser-card-top .chooser-icon svg')).not.toBeNull();
+      expect(card.querySelector('.chooser-copy > strong')).not.toBeNull();
+      expect(card.querySelector('.chooser-copy > small.chooser-detail')).not.toBeNull();
+    }
+    expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(0);
   });
 
   it('retains the same branded geometry when enhanced icons are disabled',()=>{
