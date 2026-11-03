@@ -1,8 +1,13 @@
 import React from 'react';
-import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import '@testing-library/jest-dom/vitest';
 
+const pcrFetch=vi.hoisted(()=>vi.fn());
+vi.mock('../../../lib/pcr/fetchPcr',()=>({
+  fetchPcrDesk:(...args:unknown[])=>pcrFetch(...args),
+  sessionIsoOf:(data:{asOf?:string})=>data.asOf?.slice(0,10)||'',
+}));
 vi.mock('../board/TodaySignalPriority',()=>({
   TODAY_STRATEGIES:['SuperTrend','Snapback','Gamma-Unwind','EMA Trend'],
   useTodaySignalPriority:()=>({
@@ -58,4 +63,17 @@ it('places PCR freshness in the same window and never represents historical as l
   expect(within(dialog).getByRole('slider',{name:'Data and strategy information window height'})).toBeVisible();
   fireEvent.click(within(dialog).getByRole('tab',{name:'Today & history'}));
   expect(within(dialog).getByText(/history ready/)).toBeInTheDocument();
+});
+
+it('reads historical PCR provenance from the footer even without a mounted PCR desk',async()=>{
+  pcrFetch.mockResolvedValueOnce({source:'snapshot',marketOpen:false,
+    asOf:'2026-11-02T15:30:00+05:30',sessionPhase:'CLOSED'});
+  render(<WorkspaceInformationWindow/>);
+  act(()=>openWorkspaceInformation({section:'pcr'}));
+  const dialog=screen.getByRole('dialog',{name:'KITE data and strategy information'});
+  await waitFor(()=>expect(within(dialog).getByText(/Historical PCR · 2026-11-02 · not current/)).toBeInTheDocument());
+  expect(within(dialog).getByText(/Market closed/)).toBeInTheDocument();
+  expect(pcrFetch).toHaveBeenCalledWith(null);
+  expect(screen.queryByRole('button',{name:/PCR data status:/})).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button',{name:'Close information window'}));
 });
