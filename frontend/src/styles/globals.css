@@ -2638,3 +2638,44 @@ body > .sterling-profile-modal > .profile-panel {
   .kite-sheet-header-actions button{font-size:10px;padding:4px 6px;}
   .kite-sheet-close{width:34px;min-width:34px;height:34px;}
 }
+
+
+/* Compact mobile footer: Status reveals only this row. The shortcut editor
+   lives in a separate Wind Down-style sheet beside the KITE session chip. */
+@media(max-width:900px){
+  .workspace-shell.is-kite #sterling-mobile-footer{
+    flex-wrap:nowrap!important;
+    min-height:44px;
+    max-width:100%;
+    box-sizing:border-box;
+    overflow:visible;
+  }
+  .workspace-shell.is-kite #sterling-mobile-footer .mobile-bar-settings-trigger{
+    display:inline-flex;
+    flex:0 0 34px;
+    align-items:center;justify-content:center;
+    width:34px;height:34px;min-height:34px;min-width:34px;
+    margin:0;padding:0;
+    border:1px solid var(--k-border);
+    border-radius:8px;
+    color:var(--k-text);
+    background:var(--k-surface-2);
+    cursor:pointer;
+    touch-action:manipulation;
+  }
+  .workspace-shell.is-kite #sterling-mobile-footer .mobile-bar-settings-trigger:focus-visible{
+    outline:2px solid var(--k-brand);outline-offset:2px;
+  }
+  .workspace-shell.is-kite #sterling-mobile-footer .mobile-bar-settings-trigger svg{
+    display:block;flex-shrink:0;
+  }
+  .kite-sheet-panel .mobile-bottom-bar-settings{
+    min-width:0;max-width:100%;box-sizing:border-box;
+  }
+  .kite-sheet-panel .mobile-bottom-bar-settings [role="group"]{
+    width:100%;min-width:0;box-sizing:border-box;
+  }
+  .kite-sheet-panel .mobile-bottom-bar-settings [data-testid^="mobile-nav-setting-"]{
+    min-width:0;max-width:100%;box-sizing:border-box;
+  }
+}
