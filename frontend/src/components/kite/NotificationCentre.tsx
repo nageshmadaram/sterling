@@ -121,7 +121,7 @@ export function NotificationBell() {
   const label = unread ? `Notifications, ${unread} unread${critical ? `, ${critical} critical` : ''}` : 'Notifications';
   return (
     <>
-      <button type="button" className="kw-pane-control" aria-label={label} title={label} aria-expanded={open}
+      <button type="button" className="kw-pane-control" aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open}
         onClick={() => {if(!open)reset();setOpen((value) => !value);}} style={{ position: 'relative' }}>
         <Icons.Bell />
         {unread > 0 && (
