@@ -738,7 +738,7 @@ button,a{-webkit-tap-highlight-color:transparent}
   border-radius: 10px;
   flex: none;
   background: #fafafa;
-  color: #ef6a29;
+  color: var(--k-kite-orange, #f06428);
   transform: none;
 }
 .workspace-dialog .workspace-chooser-reference .chooser-option:hover .chooser-icon {
