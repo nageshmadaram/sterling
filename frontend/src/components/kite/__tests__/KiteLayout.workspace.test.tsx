@@ -1,4 +1,11 @@
-vi.mock('../board/TodaySignalPriority',()=>({TodaySignalPriorityProvider:({children}:any)=>children,TodaySignalPriorityStatus:()=>null}));
+vi.mock('../board/TodaySignalPriority',()=>({
+  TodaySignalPriorityProvider:({children}:any)=>children,
+  TODAY_STRATEGIES:['SuperTrend','Snapback','Gamma-Unwind','EMA Trend'],
+  useTodaySignalPriority:()=>({
+    day:'2026-11-03',olderReady:true,replay:false,
+    stages:{SuperTrend:'ready',Snapback:'ready','Gamma-Unwind':'ready','EMA Trend':'ready'},
+  }),
+}));
 import {recordDiagnostic} from '../../../lib/diagnostics';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
