@@ -49,11 +49,11 @@ export function rasterizeCuratedAvatar(svgUri: string): Promise<string> {
 }
 
 interface Icons8ProfileSectionProps {
-  onSelectPhoto?: (dataUri: string) => void;
+  onSelectPhoto?: (dataUri: string, avatarId: string) => void;
 }
 
 export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProps) {
-  const { options, toggleMaster, update, setCuratedAvatar } = useIcons8Experience();
+  const { options, toggleMaster, update } = useIcons8Experience();
   const [isPlayingAmbient, setIsPlayingAmbient] = useState(icons8Audio.isPlayingAmbient());
   useEffect(() => {
     setIsPlayingAmbient(icons8Audio.isPlayingAmbient());
@@ -63,6 +63,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
   const [iconSearch, setIconSearch] = useState('');
   const [copiedIcon, setCopiedIcon] = useState('');
   const [avatarPending, setAvatarPending] = useState(false);
+  const [pendingAvatarId, setPendingAvatarId] = useState<string | null>(null);
   const searchQuery = iconSearch.trim().toLocaleLowerCase();
   const matchedIcons = searchQuery
     ? LINE_AWESOME_ALL_NAMES.filter(name => name.includes(searchQuery))
@@ -93,8 +94,9 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
     setAvatarPending(true);
     try {
       const png = await rasterizeCuratedAvatar(avatar.svgDataUri);
-      onSelectPhoto?.(png);
-      setCuratedAvatar(avatar.id);
+      onSelectPhoto?.(png, avatar.id);
+      // Preview only. Persist the selected ID after the Profile PATCH succeeds.
+      setPendingAvatarId(avatar.id);
       setAvatarAppliedMessage('Selected ' + avatar.name + '. Save your profile to apply.');
     } catch {
       setAvatarAppliedMessage('Could not prepare this avatar. Please choose a different image.');
@@ -399,7 +401,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                 }}
               >
                 {MOOSE_STUDIO_AVATARS.map(avatar => {
-                  const isSelected = options.curatedAvatar === avatar.id;
+                  const isSelected = pendingAvatarId === avatar.id;
                   return (
                     <button
                       key={avatar.id}
