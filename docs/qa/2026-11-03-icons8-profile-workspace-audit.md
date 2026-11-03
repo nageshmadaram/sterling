@@ -71,3 +71,17 @@ backend, Web Audio playback on Safari/Android, Cloudflare release SHA.
 8. Only after all checks pass and review is accepted: merge, publish frontend-only without restarting trading backend, verify released commit locally and via Cloudflare/mobile.
 
 **Unresolved external blocker:** the CI job runner/service availability. Browser and physical-device validation cannot be inferred from source review.
+
+## Continuation: stricter red-team verification and state invariants
+
+Additional remediation after the initial draft:
+
+1. **Async avatar cancellation:** `Icons8ProfileSection` now ignores image load completion after its picker unmounts and prevents rapid duplicate selection requests using a synchronous ref guard. Regression test exercises delayed `Image.onload` after unmount.
+2. **Tab references:** `ProfileMenu` now keeps hidden panel elements for inactive sections so all four `aria-controls` IDs resolve. The selected panel remains the only mounted expensive subtree. Regression test checks the roles, IDs and selected/hidden state.
+3. **Backend echo check:** The Profile save flow does not commit a curated-avatar preference until the server response's photo equals the submitted PNG. A legacy server silently ignoring that field is treated as a visible error and the submitted preference remains uncommitted. Regression test covers mismatched server response.
+4. **Blocked audio devices:** Unit tests cover unavailable AudioContext and disabled feature/volume behavior. Web Audio still requires live browser testing.
+5. **Copyright/license:** The Line Awesome attribution notice now points to a full locally bundled MIT permission and warranty text (`frontend/public/vendor/line-awesome/LICENSE-MIT.txt`). The asset audit fails if that file is missing. Source: Icons8 Line Awesome official README and Icons8's published license help article.
+6. **Manifest static comparison:** GitHub's vendored SVG tree contains **1,544 SVG files**; the branch manifest enumerates **1,393 unique names** and matches all regular/solid variants with **0 incorrect or missing mappings**. This was checked independently against the GitHub tree; the Python asset-check script and UI build have **not** executed.
+7. **Other pending evidence:** Browser-verified tab order, portrait vs landscape profile image geometry, real backend rejection path, old backend compatibility, audio mute on Android/Safari, screenshot comparison and frontend size/performance all remain unverified.
+
+The above are source fixes and test definitions, **not** a passing executable test run. Do not merge or deploy from a red CI state. Re-evaluate the *current* PR head at every verification attempt.
