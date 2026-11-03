@@ -53,12 +53,11 @@ beforeEach(() => {
   openSettingsSection.mockReset();
 });
 
-describe('visible deployment identity', () => {
-  it('shows the actual frontend build marker, not a guessed GitHub branch', () => {
+describe('footer presentation', () => {
+  it('omits build metadata while retaining the broker and safety chips', () => {
     render(<KiteFooterStatus onOpenSession={vi.fn()} />);
-    const id = screen.getByTestId('sterling-frontend-build');
-    expect(id.textContent).toMatch(/^build (?:[a-f0-9]{8}|unknown)$/i);
-    expect(id.title).toContain('not the GitHub branch');
+    expect(screen.queryByTestId('sterling-frontend-build')).toBeNull();
+    expect(screen.getByText('KITE')).toBeInTheDocument();
   });
 });
 
