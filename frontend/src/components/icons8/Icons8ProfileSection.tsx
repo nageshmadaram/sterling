@@ -120,7 +120,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
         <div style={{ paddingRight: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13, color: 'var(--k-text)' }}>
             <Icons8Icon name="sparkles" size={14} color="var(--k-brand)" />
-            Icons8 Enhanced Experience
+            Icons & presentation
             <span
               style={{
                 fontSize: 10,
@@ -133,18 +133,18 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                 letterSpacing: '0.04em',
               }}
             >
-              {options.enabled ? 'Unlimited' : 'Disabled'}
+              {options.enabled ? 'Enabled' : 'Disabled'}
             </span>
           </div>
           <small style={{ color: 'var(--k-dim)', fontSize: 11, display: 'block', marginTop: 2 }}>
-            Icons, Ouch! illustrations, Moose avatars, Fugue audio
+            Bundled icons, custom illustrations, avatars and synthesized sounds
           </small>
         </div>
         <button
           type="button"
           role="switch"
           aria-checked={options.enabled}
-          aria-label="Toggle Icons8 Enhanced Experience"
+          aria-label="Enable or disable enhanced icons and presentation"
           onClick={handleToggleExperience}
           style={{
             position: 'relative',
@@ -183,8 +183,8 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
             {(([
               { key: 'icons'         as const, label: 'Vector Icons',   icon: 'grid'     },
               { key: 'illustrations' as const, label: 'Illustrations',  icon: 'sparkles' },
-              { key: 'photos'        as const, label: 'Moose Avatars',  icon: 'photo'    },
-              { key: 'music'         as const, label: 'Fugue Audio',    icon: 'music'    },
+              { key: 'photos'        as const, label: 'Illustrated Avatars',  icon: 'photo'    },
+              { key: 'music'         as const, label: 'Ambient Audio',    icon: 'music'    },
               { key: 'audioFeedback' as const, label: 'Trading Chimes', icon: 'bell'     },
             ] as { key: 'icons'|'illustrations'|'photos'|'music'|'audioFeedback'; label: string; icon: string }[]).map(({ key, label, icon }) => {
               const checked = !!options[key];
@@ -220,15 +220,15 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                   Icon Style Family
                 </span>
                 <span style={{ fontSize: 10, color: 'var(--k-brand)', fontWeight: 600 }}>
-                  1,544 Local Vector SVGs
+                  1,544 local SVG files
                 </span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
                 {([
-                  { id: 'line-awesome',    label: 'Line Awesome (Icons8)', count: '1,544 SVGs', icon: 'bars'      },
-                  { id: 'material-rounded',label: 'Material Rounded',       count: 'Standard',  icon: 'dashboard' },
-                  { id: 'fluent',          label: 'Windows 11 / Fluent',   count: 'Modern',    icon: 'grid'      },
-                  { id: 'ios-glyphs',      label: 'iOS 17 / SF Glyphs',    count: 'Minimal',   icon: 'settings'  },
+                  { id: 'line-awesome',    label: 'Line Awesome', count: 'Bundled Icons8 pack', icon: 'bars'      },
+                  { id: 'material-rounded',label: 'Rounded vectors', count: 'Thick local strokes',  icon: 'dashboard' },
+                  { id: 'fluent',          label: 'Square strokes', count: 'Local icon variant',    icon: 'grid'      },
+                  { id: 'ios-glyphs',      label: 'Fine line', count: 'Thin local strokes',   icon: 'settings'  },
                 ] as const).map(style => (
                   <button
                     key={style.id}
@@ -266,7 +266,8 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                   </div>
                   <input
                     type="search"
-                    placeholder="Search 1,500+ icons…"
+                    placeholder="Search 1,393 icon names…"
+                    aria-label="Search bundled icon names"
                     value={iconSearch}
                     onChange={e => setIconSearch(e.target.value)}
                     style={{
@@ -321,19 +322,13 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                     border: '1px solid var(--k-border)',
                   }}
                 >
-                  {(iconSearch
-                    ? LINE_AWESOME_CATEGORIES.flatMap(c => c.icons).filter(ic => ic.toLowerCase().includes(iconSearch.toLowerCase()))
-                    : LINE_AWESOME_CATEGORIES.find(c => c.id === selectedCategory)?.icons || []
-                  ).map(iconName => (
+                  {visibleIcons.map(iconName => (
                     <button
                       key={iconName}
                       type="button"
-                      title={`Click to copy: la-${iconName}`}
-                      onClick={() => {
-                        navigator.clipboard?.writeText?.(`la-${iconName}`);
-                        setCopiedIcon(`la-${iconName}`);
-                        setTimeout(() => setCopiedIcon(''), 2500);
-                      }}
+                      title={`Copy icon name: la-${iconName}`}
+                      aria-label={`Copy icon name la-${iconName}`}
+                      onClick={() => void copyIcon(iconName)}
                       style={{
                         display: 'grid',
                         placeItems: 'center',
@@ -358,21 +353,21 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                     </button>
                   ))}
                 </div>
-                {copiedIcon && (
-                  <div style={{ fontSize: 10.5, color: 'var(--k-brand)', marginTop: 4 }}>
-                    Copied {copiedIcon} to clipboard!
-                  </div>
-                )}
+                <div role="status" aria-live="polite" style={{ fontSize: 11, color: 'var(--k-dim)', marginTop: 6 }}>
+                  {copiedIcon || (searchQuery
+                    ? `Showing ${visibleIcons.length} of ${matchedIcons.length} matching icons. Refine your search for more.`
+                    : `Showing ${visibleIcons.length} icons in this category.`)}
+                </div>
               </div>
             </div>
           )}
 
-          {/* Moose Studio Avatar Gallery */}
+          {/* Bundled illustrated avatars; not third-party studio photography. */}
           {options.photos && (
             <div style={{ marginTop: 6 }}>
               <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: 'var(--k-text)', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Icons8Icon name="photo" size={13} color="var(--k-brand)" />
-                Moose Studio Portraits
+                Illustrated profile avatars
               </div>
               <div
                 style={{
@@ -389,7 +384,10 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                       key={avatar.id}
                       type="button"
                       title={`${avatar.name} — ${avatar.role}`}
-                      onClick={() => handleSelectAvatar(avatar)}
+                      onClick={() => void handleSelectAvatar(avatar)}
+                      disabled={avatarPending}
+                      aria-label={`Select avatar: ${avatar.name}`}
+                      aria-pressed={isSelected}
                       style={{
                         background: 'transparent',
                         border: isSelected ? '2px solid var(--k-brand)' : '1px solid var(--k-border)',
@@ -399,7 +397,6 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                         display: 'grid',
                         placeItems: 'center',
                         aspectRatio: '1 / 1',
-                        outline: 'none',
                         transform: isSelected ? 'scale(1.08)' : 'scale(1)',
                         transition: 'transform .15s ease, border-color .15s ease',
                       }}
@@ -436,7 +433,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
             >
               <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--k-text)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Icons8Icon name="music" size={13} color="var(--k-brand)" />
-                Fugue Ambient &amp; Chimes
+                Local Ambient Audio &amp; Chimes
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -469,7 +466,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                     type="button"
                     onClick={handleTestChime}
                     aria-label="Test trading chime"
-                    title="Play trading fill confirmation chime"
+                    title="Play a locally synthesized notification sound"
                     style={{
                       minHeight: 36,
                       minWidth: 36,
