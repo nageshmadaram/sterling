@@ -1104,6 +1104,11 @@
     </div>
     </div>
     <!-- Below the player, as in TV: the next stations in this list, then stations like this one. -->
+    <section class="rnp-more radio-programme-section" aria-label="Programme guide" aria-labelledby="radio-programme-title">
+      <header><h3 id="radio-programme-title">Programme guide</h3><small>Swipe sideways</small></header>
+      <p class="radio-programme-status" id="radio-programme-status" role="status">Station programme schedule unavailable.</p>
+      <div class="media-horizontal-guide" id="radio-programme-items" role="region" aria-label="Station programme timeline" tabindex="0"></div>
+    </section>
     <section class="rnp-more media-about" aria-label="About this station"><header><h3>About this station</h3></header><strong id="sheet-about-title"></strong><p id="sheet-about-meta"></p><p id="sheet-about-broadcast"></p></section>
     <section class="rnp-more" aria-label="Up next"><header><h3>Up next</h3></header><div id="sheet-up-next"></div></section>
     <section class="rnp-more" id="sheet-similar-block" aria-labelledby="sheet-similar-title"><header><h3 id="sheet-similar-title">More like this</h3></header><div id="sheet-similar-list"></div><div id="sheet-similar-row" hidden></div><button type="button" class="rnp-show-more" hidden>Show more</button></section>
@@ -4081,8 +4086,46 @@
         if(score>=3)out.push([score,ch.pop||0,ch]);}
       return out.sort((a,b)=>b[0]-a[0]||b[1]-a[1]).slice(0,300).map(x=>x[2]);
     }
+    function renderRadioProgrammeGuide(station){
+      const status=document.getElementById('radio-programme-status');
+      const list=document.getElementById('radio-programme-items');
+      if(!status||!list)return;
+      list.replaceChildren();
+      // Radio does not have an authenticated EPG endpoint yet. Only render
+      // dated, valid broadcaster-supplied slots; never use queue/recommendations
+      // as synthetic programmes or manufacture times.
+      const raw=Array.isArray(station?.programmes)?station.programmes:
+        (Array.isArray(station?.schedule)?station.schedule:[]);
+      const now=Date.now();
+      const items=raw.filter(item=>item&&typeof item.title==='string'&&
+        item.title.trim()&&Number.isFinite(Date.parse(item.start))&&
+        Number.isFinite(Date.parse(item.stop))&&Date.parse(item.stop)>Math.max(now,Date.parse(item.start)))
+        .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start)).slice(0,40);
+      if(!items.length){
+        status.textContent='Programme times are not provided for this station.';
+        return;
+      }
+      status.textContent=items.length+' broadcaster programme'+(items.length===1?'':'s')+' · local time';
+      const time=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit'});
+      for(const item of items){
+        const from=new Date(item.start),stop=new Date(item.stop);
+        const current=from.getTime()<=now&&now<stop.getTime();
+        const card=document.createElement('div');card.className='radio-programme-item';
+        if(current)card.classList.add('is-current');
+        const title=document.createElement('strong');title.textContent=item.title.slice(0,160);
+        const slot=document.createElement('small');slot.textContent=(current?'ON NOW · ':'')+
+          time.format(from)+'–'+time.format(stop);
+        card.append(title,slot);
+        if(typeof item.description==='string'&&item.description.trim()){
+          const desc=document.createElement('p');desc.textContent=item.description.slice(0,200);card.append(desc);
+        }
+        list.append(card);
+      }
+      list.scrollLeft=0;
+    }
     function renderSheetMore(){
       if(!activeStream)return;
+      renderRadioProgrammeGuide(activeStream);
       document.getElementById('sheet-about-title').textContent=activeStream.title;
       document.getElementById('sheet-about-meta').textContent=[activeStream.country,...(activeStream.languages||[])].filter(Boolean).join(' · ')||activeStream.subtitle||'Live radio';
       document.getElementById('sheet-about-broadcast').textContent=activeStream.freqKhz?`${activeStream.freqKhz} kHz · Live broadcast`:'Live broadcast · Station programming may change';
@@ -4095,7 +4138,7 @@
       document.getElementById('sheet-similar-list').innerHTML='';appendSheetMore();
     }
     function appendSheetMore(){
-      const batch=rnpPool.slice(rnpShown,rnpShown+30);rnpShown+=batch.length;
+      const batch=rnpPool.slice(rnpShown,rnpShown+18);rnpShown+=batch.length;
       document.getElementById('sheet-similar-list')?.insertAdjacentHTML('beforeend',batch.map(ch=>rnpRow(ch,'data-rnp-play')).join(''));
       const more=document.querySelector('#sheet-similar-block .rnp-show-more');if(more)more.hidden=rnpShown>=rnpPool.length;
     }
