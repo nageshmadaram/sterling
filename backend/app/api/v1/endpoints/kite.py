@@ -71,27 +71,37 @@ async def _run(user: UserContext, fn):
     try:
         client = await kite_accounts.acquire_client(acct)   # warm, cached per account
     except RuntimeError as exc:
-        raise HTTPException(503, str(exc)) from exc
+        log.warning("Kite client acquisition failed (%s)", type(exc).__name__)
+        raise HTTPException(503, "Kite service unavailable") from None
     try:
         return await fn(client)
     except HTTPException:
         raise
-    except KiteTokenError as exc:
-        if await kite_auth.renew(user.user_id, acct):
-            retry_client = await kite_accounts.acquire_client(acct)  # rebuilt: token rotated
+    except KiteTokenError:
+        try:
+            renewed = await kite_auth.renew(user.user_id, acct)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Kite session renewal failed (%s)", type(exc).__name__)
+            raise HTTPException(503, "Kite session renewal unavailable") from None
+        if renewed:
             try:
+                retry_client = await kite_accounts.acquire_client(acct)  # rebuilt: token rotated
                 return await fn(retry_client)
             except HTTPException:
                 raise
-            except KiteError as retry_exc:
-                raise HTTPException(502, str(retry_exc)) from retry_exc
-            except Exception as retry_exc:  # noqa: BLE001
-                raise HTTPException(502, str(retry_exc)) from retry_exc
-        raise HTTPException(401, str(exc)) from exc
+            except KiteError as exc:
+                log.warning("Kite broker request failed after renewal (%s)", type(exc).__name__)
+                raise HTTPException(502, "Kite broker request failed") from None
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Kite request failed after renewal (%s)", type(exc).__name__)
+                raise HTTPException(502, "Kite broker request failed") from None
+        raise HTTPException(401, "Kite session expired; sign in again") from None
     except KiteError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        log.warning("Kite broker request failed (%s)", type(exc).__name__)
+        raise HTTPException(502, "Kite broker request failed") from None
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(502, str(exc)) from exc
+        log.warning("Kite request failed (%s)", type(exc).__name__)
+        raise HTTPException(502, "Kite broker request failed") from None
     # NB: no close() — the client is cached/shared (see kite_accounts.acquire_client)
 
 
@@ -154,7 +164,7 @@ def _local_account_exposure(user_id: str, account_id: str) -> list[str]:
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
             423,
-            detail=f"Cannot verify local exposure before account change: {exc}",
+            detail="Cannot verify local exposure before account change",
         ) from exc
     return findings
 
