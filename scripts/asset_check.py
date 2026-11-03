@@ -63,11 +63,14 @@ def check_line_awesome_assets():
     assets = root / 'svg'
     manifest = FRONTEND_SRC / 'components' / 'icons8' / 'lineAwesomeManifest.ts'
     notice = root / 'NOTICE.md'
+    license_text = root / 'LICENSE-MIT.txt'
     issues = []
     if not manifest.is_file() or not assets.is_dir():
         return ['Missing bundled SVG directory or icon manifest']
     if not notice.is_file():
         issues.append('Missing vendor copyright/license notice')
+    if not license_text.is_file() or 'Permission is hereby granted' not in license_text.read_text(encoding='utf-8'):
+        issues.append('Missing complete MIT license text for bundled Line Awesome')
     declared = {}
     for raw in manifest.read_text(encoding='utf-8').splitlines():
         line = raw.strip().rstrip(',')
