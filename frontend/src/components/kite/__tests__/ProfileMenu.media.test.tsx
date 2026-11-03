@@ -3,6 +3,9 @@ import {beforeEach,afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ProfileMenu} from '../ProfileMenu';
+import {api} from '../../../utils/api';
+import {DEFAULT_ICONS8_OPTIONS,useIcons8Experience} from '../../../store/useIcons8Experience';
+import {MOOSE_STUDIO_AVATARS} from '../../icons8/icons8Assets';
 
 vi.mock('../../../utils/api',()=>({api:{get:vi.fn(async()=>({username:'operator',display_name:'Operator',photo:'',role:'operator',user_id:'1'})),patch:vi.fn()}}));
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
@@ -11,6 +14,7 @@ vi.mock('../PushSettings',()=>({disconnectPushDevice:vi.fn()}));
 vi.mock('../../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
 
 beforeEach(()=>{
+  useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS}});
   vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
     matches:query.includes('min-width: 1024px'),
     addEventListener:vi.fn(),removeEventListener:vi.fn(),
@@ -68,4 +72,55 @@ describe('profile modal interaction shield',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
     expect(screen.queryByRole('dialog',{name:'Sterling profile'})).not.toBeInTheDocument();
   });
+  it('defers illustrated-avatar persistence until the backend confirms profile save',async()=>{
+    class MockImage {
+      onload:(()=>void)|null=null;
+      set src(_value:string){this.onload?.();}
+    }
+    vi.stubGlobal('Image',MockImage);
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
+      drawImage:vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/png;base64,QUJD');
+    const avatar=MOOSE_STUDIO_AVATARS[1];
+    vi.mocked(api.patch).mockResolvedValue({
+      username:'operator',display_name:'Operator',
+      photo:'data:image/png;base64,QUJD',role:'operator',user_id:'1',
+    });
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
+    fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
+    fireEvent.click(screen.getByRole('button',{name:'Select avatar: '+avatar.name}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
+    expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
+    fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
+    await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('/api/v1/auth/profile',{
+      display_name:'Operator',photo:'data:image/png;base64,QUJD',
+    }));
+    await waitFor(()=>expect(useIcons8Experience.getState().options.curatedAvatar).toBe(avatar.id));
+  });
+
+  it('does not record an unsaved avatar when profile is closed',async()=>{
+    class MockImage {
+      onload:(()=>void)|null=null;
+      set src(_value:string){this.onload?.();}
+    }
+    vi.stubGlobal('Image',MockImage);
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
+      drawImage:vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/png;base64,QUJD');
+    const avatar=MOOSE_STUDIO_AVATARS[1];
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
+    fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
+    fireEvent.click(screen.getByRole('button',{name:'Select avatar: '+avatar.name}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
+    fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+    expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
 });
