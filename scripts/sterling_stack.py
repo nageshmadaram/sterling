@@ -1528,7 +1528,7 @@ class Stack:
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['up','start','run','status','urls','rotate','stop'],nargs='?',default='start')
+    parser.add_argument('command',choices=['up','start','run','status','urls','rotate','stop','promote-ui'],nargs='?',default='start')
     parser.add_argument('--all',action='store_true',
         help='One-command local app + Cloudflare + release-identical dev URL')
     parser.add_argument('--port',type=int,default=5180);parser.add_argument('--skip-build',action='store_true')
@@ -1575,6 +1575,33 @@ def main():
     if args.dev and (args.dev_port in {5173,8000,args.port} or not 1024<=args.dev_port<=65535):
         parser.error('Development port conflicts with gateway, backend or legacy Kite callback port')
     state=read_state();running=alive(state.get('manager_pid')) and state.get('phase')!='stopped'
+    if args.command=='promote-ui':
+        # Operator-only, frontend-only recovery. No manager/backend stop/start
+        # and no concurrent use of the manager's npm staging directory.
+        # Refuse if the immutable release is not already fully built.
+        publisher=CommittedFrontend('origin/main')
+        sha=publisher.resolve_commit()
+        previous=publisher.current()
+        candidate=publisher.releases/sha
+        if candidate.is_symlink() or not candidate.is_dir():
+            raise RuntimeError('Target committed UI is not already staged; publication unchanged')
+        publisher.validate_built_release(candidate,sha)
+        if previous and not backend_skew_allowed():
+            backend=backend_runtime_sha()
+            skew=backend_ui_skew(sha,backend)
+            if skew!='ok' and not (skew=='backend_older' and frontend_only_release_compatible(sha,backend)):
+                raise BackendSkewBlocked('backend compatibility '+skew)
+        revision,promoted=publisher.publish()
+        local=_served_frontend_revision(f'http://127.0.0.1:{args.port}',timeout=5)
+        public=(state.get('urls') or {}).get('cloudflare','')
+        remote=_served_frontend_revision(public,timeout=5) if public else ''
+        print(json.dumps({
+            'target_sha':sha,'published_sha':revision,'promoted':promoted,
+            'backend_restarted':False,'frontend_only':True,
+            'local_sha':local,'local_verified':local==sha,
+            'cloudflare_sha':remote or None,'cloudflare_verified':bool(remote==sha),
+        },indent=2))
+        return
     if args.command=='status':
         print(json.dumps(live_presentation_status(state,running),indent=2))
         return
