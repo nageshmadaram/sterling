@@ -29,6 +29,8 @@ jobs:
         run: pip install -r backend/requirements.lock.txt
       - name: Compile backend
         run: python -m compileall -q backend/app
+      - name: Frontend-only release compatibility and no-backend-restart regression
+        run: PYTHONPATH=.:backend python -m pytest scripts/tests/test_frontend_only_promotion.py -q --tb=short
       # Secret scan was previously Travis-only; now runs in GH Actions as the
       # primary gate (Travis sunset: 2026-11-24).
       - name: Snapback secret scan
