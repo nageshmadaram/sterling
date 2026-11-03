@@ -120,6 +120,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     const profile = await api.patch<Profile>('/api/v1/auth/profile', { display_name: name, photo });
     if (avatarToCommit) setCuratedAvatar(avatarToCommit);
     setPendingAvatarId(null);
+    setName(profile.display_name);
     qc.setQueryData(['sterling-profile'], profile);
     qc.setQueryData<List>(['sterling-users'], (old?: List) =>
       old ? { ...old, users: old.users.map((u: User) => u.id === profile.user_id ? { ...u, photo: profile.photo } : u) } : old
@@ -428,11 +429,14 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         type="button"
                         className="profile-session-btn profile-session-btn--danger"
                         disabled={busy}
-                        onClick={() => void run(async () => {
-                          await api.post('/api/v1/auth/profile/revoke-sessions');
-                          clearAuthTokens();
-                          window.location.reload();
-                        })}
+                        onClick={() => {
+                          if (!window.confirm('Sign out every Sterling session on all devices? This action cannot be undone.')) return;
+                          void run(async () => {
+                            await api.post('/api/v1/auth/profile/revoke-sessions');
+                            clearAuthTokens();
+                            window.location.reload();
+                          });
+                        }}
                       >
                         <PI name="alert" size={14} />
                         Sign out all sessions
