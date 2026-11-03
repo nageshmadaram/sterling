@@ -56,7 +56,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const [busy, setBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [drawingOpen, setDrawingOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState<'profile' | 'security' | 'sessions'>('profile');
+  const [activeSection, setActiveSection] = useState<'profile' | 'appearance' | 'security' | 'sessions'>('profile');
 
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -175,14 +175,14 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
           onKeyDown={e => {
             if (e.key === 'Escape') { e.stopPropagation(); cropFile ? setCropFile(null) : close(); }
             if (e.key === 'Tab') {
-              const controls = e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not([type="file"]),select');
+              const controls = e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]');
               const first = controls[0], last = controls[controls.length - 1];
               if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
               else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
             }
           }}
         >
-          <div ref={panelRef} tabIndex={-1} className="profile-panel" style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
+          <div ref={panelRef} tabIndex={-1} className="profile-panel profile-panel-redesign" style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
 
             {/* ── Crop screen ── */}
             {cropFile ? (
@@ -198,7 +198,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 <div className="profile-panel-header">
                   <div className="profile-panel-title">
                     <PI name="user" size={16} />
-                    <span>Profile &amp; Security</span>
+                    <span>Account settings</span>
                   </div>
                   <button
                     autoFocus
@@ -213,6 +213,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     }
                   </button>
                 </div>
+
+                <p className="profile-panel-intro">Manage your identity, appearance, security and active sessions.</p>
 
                 {/* ── Hero: avatar + name + role ── */}
                 <div className="profile-hero">
@@ -249,17 +251,31 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 )}
 
                 {/* ── Section tabs ── */}
-                <div className="profile-tabs" role="tablist">
-                  {(['profile', 'security', 'sessions'] as const).map(s => (
+                <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
+                  onKeyDown={event => {
+                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                    event.preventDefault();
+                    const sections = ['profile', 'appearance', 'security', 'sessions'] as const;
+                    const currentIndex = sections.indexOf(activeSection);
+                    const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
+                      : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + sections.length) % sections.length;
+                    setActiveSection(sections[nextIndex]);
+                    const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                    tabs[nextIndex]?.focus();
+                  }}>
+                  {(['profile', 'appearance', 'security', 'sessions'] as const).map(s => (
                     <button
                       key={s}
                       role="tab"
                       aria-selected={activeSection === s}
+                      id={`sterling-profile-tab-${s}`}
+                      aria-controls={`sterling-profile-panel-${s}`}
+                      tabIndex={activeSection === s ? 0 : -1}
                       type="button"
                       className={`profile-tab${activeSection === s ? ' is-active' : ''}`}
                       onClick={() => setActiveSection(s)}
                     >
-                      <PI name={s === 'profile' ? 'user' : s === 'security' ? 'shield' : 'lock'} size={13} />
+                      <PI name={s === 'profile' ? 'user' : s === 'appearance' ? 'sparkles' : s === 'security' ? 'shield' : 'lock'} size={13} />
                       {s.charAt(0).toUpperCase() + s.slice(1)}
                     </button>
                   ))}
@@ -269,7 +285,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     TAB: Profile
                     ════════════════════════════════ */}
                 {activeSection === 'profile' && (
-                  <div className="profile-section-body">
+                  <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-profile" aria-labelledby="sterling-profile-tab-profile">
                     <SectionHeader icon="photo" label="Profile Picture" />
                     <div className="sterling-profile-photo-editor">
                       <div className="sterling-profile-photo-actions">
@@ -305,10 +321,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       />
                     </label>
 
-                    {/* Icons8 Suite section embedded here */}
-                    <div className="profile-divider" />
-                    <Icons8ProfileSection onSelectPhoto={val => { setPhoto(val); setMessage('Icons8 Moose studio picture selected. Save profile to apply.'); setMessageKind('info'); }} />
-
                     <button
                       type="button"
                       className="profile-primary-action"
@@ -321,11 +333,28 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   </div>
                 )}
 
+                {/* Presentation preferences are separate from personal identity. */}
+                {activeSection === 'appearance' && (
+                  <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-appearance" aria-labelledby="sterling-profile-tab-appearance">
+                    <SectionHeader icon="sparkles" label="Icons &amp; Presentation" />
+                    <p className="profile-section-description">
+                      Choose locally available icons, illustrations, profile avatars and optional sounds.
+                      This does not change trading permissions or your broker connection.
+                    </p>
+                    <Icons8ProfileSection onSelectPhoto={value => {
+                      setPhoto(value);
+                      setMessage('Illustrated avatar ready. Save your profile to apply.');
+                      setMessageKind('info');
+                      setActiveSection('profile');
+                    }} />
+                  </div>
+                )}
+
                 {/* ════════════════════════════════
                     TAB: Security
                     ════════════════════════════════ */}
                 {activeSection === 'security' && (
-                  <div className="profile-section-body">
+                  <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-security" aria-labelledby="sterling-profile-tab-security">
                     <SectionHeader icon="shield" label="Username &amp; Password" />
                     <p style={{ fontSize: 12, color: 'var(--k-dim)', margin: '0 0 14px', lineHeight: 1.5 }}>
                       Current password is required to update. Changes sign out your other sessions.
@@ -367,7 +396,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     TAB: Sessions
                     ════════════════════════════════ */}
                 {activeSection === 'sessions' && (
-                  <div className="profile-section-body">
+                  <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-sessions" aria-labelledby="sterling-profile-tab-sessions">
                     <SectionHeader icon="lock" label="Sessions &amp; Sign Out" />
                     <p style={{ fontSize: 12, color: 'var(--k-dim)', margin: '0 0 16px', lineHeight: 1.5 }}>
                       Sign out from this browser or revoke all active sessions everywhere.
