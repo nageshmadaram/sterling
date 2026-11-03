@@ -70,7 +70,7 @@ async def create_broker(body: BrokerCreate, user: UserContext = Depends(get_curr
         try:
             account = accounts.add(body.user_id, KiteAccountCreate(label=body.label, api_key=body.api_key, api_secret=body.api_secret), audit_actor=user.user_id)
         except RuntimeError as exc:
-            raise HTTPException(503, str(exc)) from None
+            raise HTTPException(503, "Broker account storage unavailable") from None
     return accounts.to_response(account)
 
 
@@ -90,7 +90,7 @@ async def update_broker(account_id: str, body: BrokerEdit, user: UserContext = D
         try:
             changed = accounts.update(account.user_id, account.id, KiteAccountUpdate(**body.model_dump(exclude_none=True, exclude={'expected_updated_at_ms'})), audit_actor=user.user_id)
         except RuntimeError as exc:
-            raise HTTPException(503, str(exc)) from None
+            raise HTTPException(503, "Broker account storage unavailable") from None
         if not changed:
             raise HTTPException(404, 'Broker account no longer exists.')
     return accounts.to_response(changed)
@@ -257,7 +257,7 @@ async def assign_broker(account_id: str, body: BrokerAssignment, user: UserConte
         except PolicyConflict as exc: raise HTTPException(409,str(exc)) from None
         except PermissionError as exc: raise HTTPException(403,str(exc)) from None
         except ValueError as exc: raise HTTPException(422,str(exc)) from None
-        except RuntimeError as exc: raise HTTPException(503,str(exc)) from None
+        except RuntimeError: raise HTTPException(503,"Broker account storage unavailable") from None
         await accounts.release_client(account_id)
         from app.services.exchanges.kite import ticker_manager
         await ticker_manager.stop(body.expected_user_id)
