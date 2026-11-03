@@ -72,13 +72,13 @@ class Icons8AudioService {
       return false;
     } else {
       this.startAmbient();
-      return true;
+      return this.isAmbientPlaying;
     }
   }
 
   startAmbient(): void {
     const { options } = useIcons8Experience.getState();
-    if (!options.enabled || !options.music) return;
+    if (!options.enabled || !options.music || options.volume <= 0) return;
 
     const ctx = this.getContext();
     if (!ctx) return;
@@ -121,17 +121,24 @@ class Icons8AudioService {
     try {
       if (this.ambientGain && this.ctx) {
         const now = this.ctx.currentTime;
-        this.ambientGain.gain.linearRampToValueAtTime(0.001, now + 0.8);
+        const gain = this.ambientGain;
+        const osc1 = this.ambientOsc1;
+        const osc2 = this.ambientOsc2;
+        // Release references now. A new Play action must not reuse or be
+        // stopped by cleanup belonging to the previous audio generation.
+        this.ambientGain = null;
+        this.ambientOsc1 = null;
+        this.ambientOsc2 = null;
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setValueAtTime(gain.gain.value, now);
+        gain.gain.linearRampToValueAtTime(0.001, now + 0.12);
         setTimeout(() => {
-          this.ambientOsc1?.stop();
-          this.ambientOsc2?.stop();
-          this.ambientOsc1?.disconnect();
-          this.ambientOsc2?.disconnect();
-          this.ambientGain?.disconnect();
-          this.ambientOsc1 = null;
-          this.ambientOsc2 = null;
-          this.ambientGain = null;
-        }, 900);
+          try { osc1?.stop(); } catch { /* may already be stopped */ }
+          try { osc2?.stop(); } catch { /* may already be stopped */ }
+          osc1?.disconnect();
+          osc2?.disconnect();
+          gain.disconnect();
+        }, 180);
       }
     } catch {
       // ignore
