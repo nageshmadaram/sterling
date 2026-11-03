@@ -102,7 +102,7 @@ def test_refuses_unknown_commits_and_unrelated_history(history):
     assert stack.frontend_only_release_compatible(new,"f"*40) is False
     assert stack.frontend_only_release_compatible(new,"") is False
     assert stack.frontend_only_release_compatible("missing",old) is False
-    git(repo,"checkout","-qb","unrelated","--orphan")
+    git(repo,"checkout","--orphan","unrelated")
     git(repo,"rm","-rfq",".")
     write(repo,"backend/main.py","API='sterling-api-v1'\n")
     write(repo,"backend/app/core/config.py","SAFE=True\n")
