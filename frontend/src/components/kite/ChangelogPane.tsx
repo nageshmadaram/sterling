@@ -53,7 +53,7 @@ function ReleaseCard({note,explanation,current}:{note:ReleaseNote;explanation:Re
       <a href={commitUrl(note.sha)} target="_blank" rel="noopener noreferrer">
         Source <span aria-hidden="true">↗</span></a>
     </div>
-    {expanded&&<div className="release-detail" id={detailsId}>
+    <div className="release-detail" id={detailsId} hidden={!expanded}>
       {explanation.points.length>0&&<>
         <h4>What was updated</h4>
         <ul className="release-explanation-list">
@@ -90,7 +90,7 @@ function ReleaseCard({note,explanation,current}:{note:ReleaseNote;explanation:Re
           <img src={asset.url} alt={asset.alt} loading="lazy"/><small>{asset.alt} ↗</small>
         </a>)}
       </div>}
-    </div>}
+    </div>
   </article>;
 }
 
