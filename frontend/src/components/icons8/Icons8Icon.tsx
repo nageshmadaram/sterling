@@ -273,19 +273,17 @@ export function renderIcons8Path(name: string) {
       );
     case 'kite':
     case 'trading':
-      // Three clean candlestick columns: wick line + filled body.
-      // Left bearish (red-tinted body), centre bullish, right tall bullish breakout.
-      // No trendline arrow so the icon reads clearly at small sizes.
+      // Distinct market candlestick chart with rising trendline & breakout arrowhead.
       return (
         <>
-          {/* Wicks */}
-          <line x1="5"  y1="5"  x2="5"  y2="19" strokeLinecap="round" />
-          <line x1="12" y1="3"  x2="12" y2="21" strokeLinecap="round" />
-          <line x1="19" y1="6"  x2="19" y2="18" strokeLinecap="round" />
-          {/* Bodies */}
-          <rect x="3"   y="11" width="4" height="5"  rx="0.6" fill="currentColor" fillOpacity="0.35" />
-          <rect x="10"  y="7"  width="4" height="7"  rx="0.6" fill="currentColor" fillOpacity="0.9" />
-          <rect x="17"  y="9"  width="4" height="5"  rx="0.6" fill="currentColor" fillOpacity="0.55" />
+          <path d="M4.5 8v10M10.5 5v11M16.5 3v10" strokeLinecap="round" />
+          <rect x="2.8" y="11" width="3.4" height="4.6" rx="0.5"
+            fill="currentColor" fillOpacity="0.35" stroke="none" />
+          <rect x="8.8" y="7" width="3.4" height="5.4" rx="0.5"
+            fill="currentColor" fillOpacity="0.85" stroke="none" />
+          <rect x="14.8" y="5.5" width="3.4" height="4.4" rx="0.5"
+            fill="currentColor" fillOpacity="0.5" stroke="none" />
+          <path d="M3 21l5.5-3.5L13 19l8-8M17 11h4v4" strokeLinecap="round" strokeLinejoin="round" />
         </>
       );
     case 'play':
