@@ -361,14 +361,16 @@ test('Radio recommendations are vertical and broadcaster programme slots scroll 
  const stop=new Date(now+30*60000).toISOString();
  const later=new Date(now+90*60000).toISOString();
  await frame.locator('body').evaluate(({start,stop,later})=>{
-   (window as any).startPlayback({
+   const fixture={
      id:'programme-test',title:'Programme Test Radio',subtitle:'Fixture station',
      kind:'radio',category:'telugu',streamUrl:'https://fixture.invalid/station.mp3',
      backupUrls:[],programmes:[
        {title:'Morning programme',start,stop,description:'Scheduled by broadcaster'},
        {title:'Afternoon programme',start:stop,stop:later}
      ]
-   });
+   };
+   // Test guide rendering without initiating a network stream or changing audio.
+   (window as any).eval('activeStream='+JSON.stringify(fixture)+';renderSheetMore();');
  },{start,stop,later});
  await expect(guide.locator('.radio-programme-item')).toHaveCount(2);
  await expect(guide.getByText('Morning programme')).toBeVisible();
