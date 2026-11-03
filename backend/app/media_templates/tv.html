@@ -4886,37 +4886,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     youtube:'M22 8c0-3-1-4-4-4H6C3 4 2 5 2 8v8c0 3 1 4 4 4h12c3 0 4-1 4-4zM10 8l6 4-6 4z',
     spotify:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 9c4-2 9-1 12 1M7 12c4-1 7-1 10 1M8 15c3-1 5-1 8 1'
   };
-  const icons8Paths = {
-    home: 'M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5z',
-    search: 'M10.5 3a7.5 7.5 0 1 0 4.7 13.35l4.72 4.72 1.41-1.41-4.72-4.72A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z',
-    library: 'M4 4h4v16H4zm6 0h4v16h-4zm6 2l3.5 14-3.9 1-3.5-14z',
-    play: 'M7 4.5v15l13-7.5-13-7.5z',
-    pause: 'M6 4h4v16H6zm8 0h4v16h-4z',
-    surprise: 'M16 3h5v5M4 20l17-17M21 16v5h-5M15 15l6 6M4 4l5 5',
-    delist: 'M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5',
-    next: 'M13 6v12l8.5-6L13 6zM12.5 12L4 6v12l8.5-6z',
-    prev: 'M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z',
-    plus: 'M12 5v14M5 12h14',
-    check: 'M5 13l4 4L19 7',
-    down: 'M6 9l6 6 6-6',
-    close: 'M18 6L6 18M6 6l12 12',
-    more: 'M6 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm7.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm7.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z',
-    heart: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z',
-    pip: 'M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z',
-    info: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 5a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4zm1 11h-2v-6h2v6z',
-    queue: 'M4 6h16M4 12h16M4 18h10',
-    screen: 'M3 4h18v13H3zM8 21h8M12 17v4',
-    settings: 'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
-    volume: 'M11 5L6 9H2v6h4l5 4V5zm4.5 3.5a5 5 0 0 1 0 7M19 5a9 9 0 0 1 0 14',
-    muted: 'M11 5L6 9H2v6h4l5 4V5zm12 7l-4-4m0 4l4-4',
-    clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 4v6l4 2.5',
-    bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9 M13.73 21a2 2 0 0 1-3.46 0',
-  };
-  const icon = name => {
-    const isI8 = document.documentElement.getAttribute('data-icons8') === 'true';
-    const p = (isI8 && icons8Paths[name]) || icons[name] || icons.screen;
-    return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['play','pause'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
-  };
+  const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['play','pause'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name] || icons.screen}"/></svg>`;
   const action = (name,label,glyph,cls='tm-icon') => `<button type="button" class="${cls}" data-tm-action="${name}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
   const shell = document.createElement('div');
   shell.id='tv-mobile-shell';
@@ -5419,9 +5389,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(event.source!==window.parent)return;
     const data=event.data;
     if(data?.type==='sterling.tv.hydrate'){
-      if (data.icons8) {
-        document.documentElement.setAttribute('data-icons8', String(data.icons8.enabled !== false && data.icons8.icons !== false));
-      }
       hosted=data.hostHeader===true;hydrated=true;document.documentElement.classList.toggle('tv-hosted',hosted);
       // Recover from a host activation message delivered before iframe readiness.
       // Only an active host may start the default channel; repeated hydration
@@ -5432,11 +5399,6 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       schedule();return;
     }
     if(data?.type!=='sterling.tv.command'||!hosted)return;
-    if(data.action==='icons8'){
-      const opt=data.options;
-      document.documentElement.setAttribute('data-icons8', String(opt?.enabled !== false && opt?.icons !== false));
-      return;
-    }
     if(data.action==='theme'&&['youtube','spotify','netflix'].includes(data.value))run(data.value);
     if(data.action==='search'&&typeof data.value==='string'&&data.value.length<=200)applySearch(data.value);
     if(data.action==='suggest'&&typeof data.value==='string')publishSuggestions(data.value.slice(0,200),data.requestId);
