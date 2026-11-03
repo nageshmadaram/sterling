@@ -2613,3 +2613,30 @@ body > .sterling-profile-modal > .profile-panel {
 .kite-sheet-panel .kite-information-content :is(p,div,aside){
   overflow-wrap:break-word;
 }
+
+
+/* Long notification text and broker diagnostics cannot overflow the sheet. */
+.kite-sheet-panel .kite-sheet-body li{
+  box-sizing:border-box;min-width:0;max-width:100%;
+  overflow-wrap:anywhere;
+}
+.kite-sheet-panel .kite-sheet-body li > div:first-child{
+  display:flex;flex-wrap:wrap;align-items:baseline;
+  gap:5px 8px;min-width:0;
+}
+.kite-sheet-panel .kite-sheet-body li > div:first-child strong{
+  min-width:0;overflow-wrap:anywhere;
+}
+.kite-sheet-panel .kite-sheet-body dl{
+  display:grid;grid-template-columns:minmax(50px,auto) minmax(0,1fr);
+  min-width:0;max-width:100%;box-sizing:border-box;
+}
+.kite-sheet-panel .kite-sheet-body dl dd{
+  min-width:0;max-width:100%;overflow-wrap:anywhere;
+}
+.kite-session-panel.kite-sheet-panel .kite-session-body :is(p,code,pre,dd){
+  overflow-wrap:anywhere;min-width:0;
+}
+.kite-session-panel.kite-sheet-panel .kite-session-body :is(input,select,textarea){
+  max-width:100%;box-sizing:border-box;
+}
