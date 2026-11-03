@@ -220,7 +220,7 @@ describe('Icons8 Experience Suite', () => {
       expect(rounded).toHaveAttribute('aria-pressed', 'false');
       fireEvent.click(rounded);
       expect(rounded).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByRole('button', { name: 'Test trading chime' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Test notification chime' })).toBeDisabled();
       expect(screen.getByRole('button', { name: /Play focus ambient music/i })).toBeDisabled();
     });
 
