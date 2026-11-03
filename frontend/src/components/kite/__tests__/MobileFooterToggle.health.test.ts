@@ -32,3 +32,15 @@ it('does not mistake entries disabled, unknown safeguards or stale exposure for 
   expect(footerHealth({connected:true},verified({safe_mode:{state:'NORMAL'},live_execution:{enabled:true}})).tone).toBe('warning');
   expect(footerHealth({connected:true},verified({exposure_observation:{fresh:false,observed:true}})).tone).toBe('warning');
 });
+
+it('reflects critical alerts, order errors, warning alerts and unknown alert feeds',()=>{
+  const kite={connected:true}, live=verified();
+  expect(footerHealth(kite,live,{known:true,critical:1,warnings:0,errors:0}).tone).toBe('error');
+  expect(footerHealth(kite,live,{known:true,critical:0,warnings:0,errors:2}).tone).toBe('error');
+  expect(footerHealth(kite,live,{known:true,critical:0,warnings:1,errors:0}).tone).toBe('warning');
+  expect(footerHealth(kite,live,{known:false,critical:0,warnings:0,errors:0}).tone).toBe('warning');
+  expect(footerHealth(kite,live,{known:true,critical:0,warnings:0,errors:0}).tone).toBe('success');
+});
+it('refuses a green all-clear when recovery state is absent',()=>{
+  expect(footerHealth({connected:true},verified({recovery_state:null})).tone).toBe('warning');
+});
