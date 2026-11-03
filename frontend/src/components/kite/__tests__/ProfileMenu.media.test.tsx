@@ -125,4 +125,15 @@ describe('profile modal interaction shield',()=>{
     expect(api.patch).not.toHaveBeenCalled();
   });
 
+  it('requires confirmation before revoking every device session',async()=>{
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Sessions/})).toBeVisible());
+    fireEvent.click(screen.getByRole('tab',{name:/Sessions/}));
+    fireEvent.click(screen.getByRole('button',{name:'Sign out all sessions'}));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog',{name:'Sterling profile'})).toBeVisible();
+  });
+
 });
