@@ -1,4 +1,8 @@
-import React from 'react';
+import React,{useCallback,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
+import {KiteSheetFrame,useKiteSheetHeight} from './KiteExpandableSheet';
+import {useFocusTrap,useScrollLock} from './replay/primitives/useFocusTrap';
 import {
   DEFAULT_EXPERIENCE_OPTIONS,MOBILE_BAR_ITEMS,useExperienceOptions,
   type MobileBarId,
@@ -31,8 +35,8 @@ export function MobileBottomBarSettings(){
       : [...options.mobileBarHidden,id]});
   };
 
-  return <section className="mobile-bottom-bar-settings" aria-label="Mobile bottom bar settings"
-    style={{width:'100%',minWidth:0,padding:'10px 6px 7px',borderBottom:'1px solid var(--k-border)'}}>
+  return <section className="mobile-bottom-bar-settings" aria-label="Bottom bar preferences"
+    style={{width:'100%',minWidth:0,padding:'0 0 8px',boxSizing:'border-box'}}>
     <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,padding:'0 3px 8px'}}>
       <div>
         <strong style={{fontSize:12,color:'var(--k-text)'}}>Bottom bar</strong>
@@ -45,7 +49,7 @@ export function MobileBottomBarSettings(){
         })} style={{minHeight:36,border:"1px solid var(--k-border)",borderRadius:7,background:"var(--k-bg)",color:"var(--k-text)",padding:"0 11px",fontSize:11,cursor:"pointer"}}>Reset</button>
     </div>
     <div role="group" aria-label="Choose and order bottom bar icons"
-      style={{maxHeight:'min(36dvh,310px)',overflowY:'auto',overscrollBehavior:'contain',display:'grid',gap:3,padding:'1px 3px 4px'}}>
+      style={{display:'grid',gap:5,padding:'1px 3px 4px',minWidth:0}}>
       {options.mobileBarOrder.map((id,index)=>{
         const label=labelById.get(id)??id;
         const checked=!options.mobileBarHidden.includes(id);
@@ -68,4 +72,35 @@ export function MobileBottomBarSettings(){
     </div>
     <p style={{margin:'6px 4px 0',fontSize:10,color:'var(--k-dim)'}}>The Status arrow is always available. More than five shortcuts can scroll sideways.</p>
   </section>;
+}
+
+/** Status only expands the compact footer. This button next to KITE
+ * opens the full shortcut editor in an independently scrolling sheet. */
+export function MobileBottomBarSettingsButton(){
+  const [open,setOpen]=useState(false);
+  const {height,setHeight,reset}=useKiteSheetHeight(72);
+  const panelRef=useRef<HTMLElement>(null);
+  const close=useCallback(()=>setOpen(false),[]);
+  useMobileBackLayer(open,close,'kite-bottom-bar-settings');
+  useFocusTrap(panelRef,open,{onEscape:close});
+  useScrollLock(open);
+  return <>
+    <button type="button" className="mobile-bar-settings-trigger"
+      data-testid="mobile-bar-settings-trigger"
+      aria-label="Bottom bar settings" title="Bottom bar settings"
+      aria-haspopup="dialog" aria-expanded={open}
+      onClick={()=>{reset();setOpen(true);}}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
+        strokeLinejoin="round" aria-hidden="true">
+        {renderIcons8Path('settings')}
+      </svg>
+    </button>
+    {open && createPortal(
+      <KiteSheetFrame ref={panelRef} title="Bottom bar settings"
+        label="Mobile bottom bar settings" closeLabel="Close bottom bar settings"
+        height={height} onHeightChange={setHeight} onClose={close}>
+        <MobileBottomBarSettings/>
+      </KiteSheetFrame>,document.body)}
+  </>;
 }
