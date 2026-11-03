@@ -114,33 +114,36 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
         <div style={{ display: 'grid', gap: 10, padding: '4px 0' }}>
           {/* Feature toggles as styled rows */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 6 }}>
-            {([
-              { key: 'icons',        label: 'Vector Icons',    icon: 'grid'    },
-              { key: 'illustrations',label: 'Illustrations',   icon: 'sparkles'},
-              { key: 'photos',       label: 'Moose Avatars',   icon: 'photo'   },
-              { key: 'music',        label: 'Fugue Audio',     icon: 'music'   },
-              { key: 'audioFeedback',label: 'Trading Chimes',  icon: 'bell'    },
-            ] as const).map(({ key, label, icon }) => (
+            {(([
+              { key: 'icons'         as const, label: 'Vector Icons',   icon: 'grid'     },
+              { key: 'illustrations' as const, label: 'Illustrations',  icon: 'sparkles' },
+              { key: 'photos'        as const, label: 'Moose Avatars',  icon: 'photo'    },
+              { key: 'music'         as const, label: 'Fugue Audio',    icon: 'music'    },
+              { key: 'audioFeedback' as const, label: 'Trading Chimes', icon: 'bell'     },
+            ] as { key: 'icons'|'illustrations'|'photos'|'music'|'audioFeedback'; label: string; icon: string }[]).map(({ key, label, icon }) => {
+              const checked = !!options[key];
+              return (
               <label
                 key={key}
                 style={{
                   display: 'flex', alignItems: 'center', gap: 7, fontSize: 12,
                   cursor: 'pointer', margin: 0, padding: '6px 8px',
                   borderRadius: 6, border: '1px solid var(--k-border)',
-                  background: (options as Record<string, unknown>)[key] ? 'rgba(56,189,248,0.07)' : 'transparent',
+                  background: checked ? 'rgba(56,189,248,0.07)' : 'transparent',
                   transition: 'background .15s',
                 }}
               >
                 <input
                   type="checkbox"
-                  checked={(options as Record<string, unknown>)[key] as boolean}
+                  checked={checked}
                   onChange={e => update({ [key]: e.target.checked })}
                   style={{ accentColor: 'var(--k-brand)', width: 14, height: 14 }}
                 />
-                <Icons8Icon name={icon} size={13} color={(options as Record<string, unknown>)[key] ? 'var(--k-brand)' : 'var(--k-dim)'} />
+                <Icons8Icon name={icon} size={13} color={checked ? 'var(--k-brand)' : 'var(--k-dim)'} />
                 <span>{label}</span>
               </label>
-            ))}
+              );
+            }))}
           </div>
 
           {/* Icon Style Family Selector */}
