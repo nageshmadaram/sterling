@@ -48,9 +48,9 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         onClick={event=>{if((event.target as HTMLElement).closest('button'))close();}}>
         <div id="sterling-media-account-settings" />
       </section>}
-      <button onClick={()=>action('sterling-open-profile')}>Profile & security</button>
-      {!mediaKind&&desktopDrawings&&<button type="button" onClick={openDrawings}>Open dimensional drawings</button>}
-      <button onClick={()=>action('sterling-select-workspace')}>Switch workspace</button>
+      <button onClick={()=>action('sterling-open-profile')}>{icons8.options.enabled&&icons8.options.icons&&<Icons8Icon name="user" size={14}/>}{' '}Profile &amp; security</button>
+      {!mediaKind&&desktopDrawings&&<button type="button" onClick={openDrawings}>{icons8.options.enabled&&icons8.options.icons&&<Icons8Icon name="chart" size={14}/>}{' '}Open dimensional drawings</button>}
+      <button onClick={()=>action('sterling-select-workspace')}>{icons8.options.enabled&&icons8.options.icons&&<Icons8Icon name="grid" size={14}/>}{' '}Switch workspace</button>
       <div className="account-theme" role="group" aria-label="Appearance">
         {(['light','dark'] as const).map(value=><button key={value} aria-pressed={theme===value&&!appearance.settings.preset} onClick={()=>{appearance.update({preset:'',base:value,accent:''});setTheme(value);}}>{value==='light'?'☀ Light':'☾ Dark'}</button>)}
         {/* Magic is app-wide, so it is offered in every workspace's menu. */}
@@ -68,7 +68,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       {!install.installed&&<button type="button" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}>Install app</button>}
       {installNote&&<p role="status">{installNote}</p>}
       <button type="button" aria-pressed={icons8.options.enabled} onClick={icons8.toggleMaster}><span aria-hidden="true">{icons8.options.enabled && icons8.options.icons ? <Icons8Icon name="spark" size={14} /> : '✦'}</span> Icons8 Experience: {icons8.options.enabled ? 'On' : 'Off'}</button>
-      <button disabled={busy} onClick={()=>void logout()}>Sign out</button>{error&&<p role="alert">{error}</p>}
+      <button disabled={busy} onClick={()=>void logout()}>{icons8.options.enabled&&icons8.options.icons&&<Icons8Icon name="lock" size={14}/>}{' '}Sign out</button>{error&&<p role="alert">{error}</p>}
       </div>
     </dialog>
     {!mediaKind&&desktopDrawings&&drawingOpen&&<Suspense fallback={<p role="status">Loading dimensional drawings…</p>}><DimensionalDrawingViewer onClose={()=>setDrawingOpen(false)}/></Suspense>}

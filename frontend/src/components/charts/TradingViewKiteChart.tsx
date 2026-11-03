@@ -15,6 +15,7 @@ import {
   type ChartRangeKey,
 } from './chartParityRuntime';
 import { Icons8Icon } from '../icons8/Icons8Icon';
+import { useIcons8Experience } from '../../store/useIcons8Experience';
 import './tradingViewKiteParity.css';
 
 installChartParityRuntime();
@@ -63,6 +64,31 @@ function formatCompact(value: number | null | undefined) {
 }
 
 function Icon({ name }: { name: 'search' | 'plus' | 'candle' | 'indicator' | 'layout' | 'draw' | 'undo' | 'redo' | 'save' | 'theme' | 'settings' | 'camera' | 'more' | 'calendar' | 'chevron' }) {
+  const { options: icons8 } = useIcons8Experience();
+  // Inline fallback SVG when Icons8 is disabled — keeps chart toolbar always visible
+  const Fallback = ({ d, size = 16 }: { d: string; size?: number }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  );
+  if (!icons8.enabled || !icons8.icons) {
+    // Minimal geometric fallbacks for each toolbar button so chart toolbar is never empty
+    if (name === 'candle')    return <Fallback d="M7 3v18M4 8h6M4 14h6M17 3v18M14 9h6M14 13h6" />;
+    if (name === 'search')    return <Fallback d="M11 11m-7 0a7 7 0 1 0 14 0 7 7 0 0 0-14 0M21 21l-4.35-4.35" />;
+    if (name === 'plus')      return <Fallback d="M12 5v14M5 12h14" />;
+    if (name === 'indicator') return <Fallback d="M3 12c3-6 6-6 9 0s6 6 9 0" />;
+    if (name === 'layout')    return <Fallback d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z" />;
+    if (name === 'draw')      return <Fallback d="M4 21l4-1 11-11-3-3L5 17z" />;
+    if (name === 'undo')      return <Fallback d="M19 12H5M12 5l-7 7 7 7" />;
+    if (name === 'redo')      return <Fallback d="M5 12h14M12 5l7 7-7 7" />;
+    if (name === 'save')      return <Fallback d="M20 6L9 17l-5-5" />;
+    if (name === 'theme')     return <Fallback d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3z" />;
+    if (name === 'settings')  return <Fallback d="M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />;
+    if (name === 'camera')    return <Fallback d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2zM12 17a4 4 0 100-8 4 4 0 000 8z" />;
+    if (name === 'calendar')  return <Fallback d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2z" />;
+    if (name === 'chevron')   return <Fallback d="M6 9l6 6 6-6" size={12} />;
+    return <Fallback d="M12 12m-1 0a1 1 0 102 0 1 1 0 10-2 0M19 12m-1 0a1 1 0 102 0 1 1 0 10-2 0M5 12m-1 0a1 1 0 102 0 1 1 0 10-2 0" />;
+  }
   if (name === 'candle') return <Icons8Icon name="candlestick" size={16} />;
   if (name === 'search') return <Icons8Icon name="search" size={16} />;
   if (name === 'plus') return <Icons8Icon name="plus" size={16} />;

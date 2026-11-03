@@ -27,8 +27,55 @@
 /* One app header; the terminal lives in flow rather than covering its host. */
 .workspace-shell.is-kite{height:100dvh;overflow:hidden}.workspace-shell.is-kite>.term-root{position:relative!important;inset:auto!important;z-index:auto!important;height:100dvh!important;min-height:0;width:100%;flex:1}
 .workspace-header{min-height:64px;padding:12px clamp(16px,3vw,40px);gap:16px;flex-wrap:nowrap}.workspace-header .workspace-wordmark{display:flex;align-items:center;gap:10px;min-height:40px;letter-spacing:.12em}.workspace-wordmark span{display:inline;font-size:14px;color:inherit;letter-spacing:.12em;margin:0}.workspace-current{font-size:12px;color:var(--k-dim);flex:1}.workspace-personal{flex-wrap:nowrap}.workspace-header button{touch-action:manipulation}.workspace-media{height:calc(100dvh - 65px)}
-.workspace-launcher{width:min(100%,1000px);padding:40px clamp(20px,5vw,64px);margin:auto;box-sizing:border-box}.workspace-chooser{color:var(--k-text);font:inherit}.chooser-brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:.18em;font-size:12px}.chooser-badge{display:inline-block;font-size:10px;font-weight:750;letter-spacing:.16em;text-transform:uppercase;color:var(--k-brand,#ed7644);margin-bottom:6px}.chooser-intro{margin:12px 0 24px}.chooser-intro h1{font-size:clamp(24px,3vw,32px);letter-spacing:-.035em;line-height:1.2;margin:0 0 6px;font-weight:700}.chooser-intro>p{font-size:13px;color:var(--k-dim);line-height:1.5;margin:0}.chooser-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.chooser-option{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;position:relative;min-height:180px;padding:22px;border:1px solid var(--k-border);border-radius:16px;background:var(--k-bg);color:inherit;font:inherit;cursor:pointer;text-decoration:none;transition:border-color .18s,transform .18s,box-shadow .18s,background .18s;touch-action:manipulation;box-sizing:border-box}.chooser-option:hover{border-color:var(--k-brand);background:var(--k-surface-2);transform:translateY(-2px);box-shadow:0 12px 32px #00000028}.chooser-card-top{display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:18px}.chooser-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:12px;background:var(--k-surface-2);color:var(--k-brand);font-size:24px;transition:transform .18s,background .18s}.chooser-icon-kite{background:rgba(237,118,68,0.12);color:#ed7644}.chooser-icon-radio{background:rgba(56,189,248,0.12);color:#38bdf8}.chooser-icon-tv{background:rgba(168,85,247,0.12);color:#c084fc}.chooser-option:hover .chooser-icon-kite{background:rgba(237,118,68,0.22);transform:scale(1.05)}.chooser-option:hover .chooser-icon-radio{background:rgba(56,189,248,0.22);transform:scale(1.05)}.chooser-option:hover .chooser-icon-tv{background:rgba(168,85,247,0.22);transform:scale(1.05)}.chooser-copy{display:flex;flex-direction:column;gap:4px;width:100%}.chooser-copy strong{display:block;font-size:20px;font-weight:700;letter-spacing:-.025em;color:var(--k-text)}.chooser-detail{display:block;font-size:12px;line-height:1.55;color:var(--k-dim)}.chooser-detail--blurred{filter:blur(3px);opacity:.66;user-select:none;-webkit-user-select:none;pointer-events:none}.chooser-status{display:inline-block;margin-top:4px;font-size:11px;font-weight:650;color:var(--k-dim)}.chooser-status.is-enabled{color:var(--k-brand)}.chooser-management{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:16px;padding:16px 20px;border-radius:14px;border:1px solid var(--k-border);background:var(--k-surface-2);color:inherit;font:inherit;text-align:left;text-decoration:none;cursor:pointer;transition:border-color .18s,background .18s;box-sizing:border-box}.chooser-management:hover{border-color:var(--k-brand)}.chooser-management-content{display:flex;align-items:center;gap:12px}.chooser-management-icon{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background:var(--k-bg);color:var(--k-dim)}.chooser-management strong{display:block;font-size:14px;font-weight:650;color:var(--k-text)}.chooser-management small{display:block;margin-top:2px;color:var(--k-dim);font-size:11px}.workspace-dialog{width:min(860px,calc(100vw - 32px));padding:32px;border:1px solid var(--k-border);border-radius:20px;background:var(--k-bg);color:var(--k-text);box-shadow:0 32px 100px #0004;box-sizing:border-box;max-height:90dvh;overflow:auto}.workspace-dialog::backdrop{background:#09111db3;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}.chooser-close{position:absolute;right:18px;top:18px;width:36px;height:36px;border-radius:8px;border:none;background:transparent;color:var(--k-dim,#94a3b8);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:color .15s ease,background-color .15s ease,transform .15s ease;z-index:10;padding:0}.chooser-close:hover{color:var(--k-text,#fff);background:var(--k-surface-2,rgba(255,255,255,0.08))}.chooser-close:active{transform:scale(0.92)}.workspace-access-state{max-width:580px;margin:60px auto;padding:32px}.workspace-access-state h1{font-size:28px;line-height:1.25;letter-spacing:-.03em}.workspace-access-state p{color:var(--k-dim);line-height:1.7}.workspace-access-state button{margin-top:18px}
-@media(max-width:760px){.workspace-header{gap:8px;min-height:60px;padding:10px 12px}.workspace-current{display:none}.workspace-personal{gap:2px}.workspace-header button{font-size:11px;padding:6px 8px}.workspace-launcher{padding:32px 20px}.chooser-options{grid-template-columns:1fr;gap:10px}.chooser-option{flex-direction:row;align-items:center;padding:16px;gap:14px;min-height:auto}.chooser-card-top{width:auto;margin-bottom:0}.chooser-icon{width:44px;height:44px;flex-shrink:0;margin:0}.chooser-copy{flex:1 1 auto;min-width:0}.chooser-copy strong{font-size:18px}.chooser-detail{margin:2px 0;font-size:11px}.workspace-dialog{padding:24px 16px}.chooser-intro{margin:18px 0 16px}.workspace-dialog .chooser-brand{padding-right:40px}.workspace-media{height:calc(100dvh - 61px)}}
+.workspace-launcher{width:min(100%,1000px);padding:40px clamp(20px,5vw,64px);margin:auto;box-sizing:border-box}.workspace-chooser{color:var(--k-text);font:inherit}.chooser-brand{display:flex;align-items:center;gap:10px;font-weight:750;letter-spacing:.18em;font-size:12px}.chooser-badge{display:inline-block;font-size:10px;font-weight:750;letter-spacing:.16em;text-transform:uppercase;color:var(--k-brand,#ed7644);margin-bottom:6px}.chooser-intro{margin:12px 0 24px}.chooser-intro h1{font-size:clamp(24px,3vw,32px);letter-spacing:-.035em;line-height:1.2;margin:0 0 6px;font-weight:700}.chooser-intro>p{font-size:13px;color:var(--k-dim);line-height:1.5;margin:0}/* ── Workspace chooser: icon + copy grouped top, no justify-between push ── */
+.chooser-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.chooser-option{
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+  text-align:left;position:relative;min-height:168px;padding:20px;gap:14px;
+  border:1px solid var(--k-border);border-radius:16px;background:var(--k-bg);
+  color:inherit;font:inherit;cursor:pointer;text-decoration:none;box-sizing:border-box;
+  transition:border-color .18s,transform .18s,box-shadow .18s,background .18s;
+  touch-action:manipulation;
+}
+.chooser-option:hover{border-color:var(--k-brand);background:var(--k-surface-2);transform:translateY(-2px);box-shadow:0 12px 32px #00000028}
+/* icon row — no bottom margin needed; gap on parent handles spacing */
+.chooser-card-top{display:flex;align-items:center;width:100%;margin-bottom:0}
+.chooser-icon{
+  display:grid;place-items:center;
+  width:44px;height:44px;border-radius:11px;
+  color:var(--k-brand);font-size:22px;flex-shrink:0;
+  transition:transform .18s,background .18s;
+}
+.chooser-icon-kite{ background:rgba(237,118,68,0.13); color:#ed7644; }
+.chooser-icon-radio{ background:rgba(56,189,248,0.13); color:#38bdf8; }
+.chooser-icon-tv{ background:rgba(168,85,247,0.13); color:#c084fc; }
+.chooser-option:hover .chooser-icon-kite{ background:rgba(237,118,68,0.22); transform:scale(1.06); }
+.chooser-option:hover .chooser-icon-radio{ background:rgba(56,189,248,0.22); transform:scale(1.06); }
+.chooser-option:hover .chooser-icon-tv{ background:rgba(168,85,247,0.22); transform:scale(1.06); }
+/* copy block — sits directly below icon with unified gap */
+.chooser-copy{display:flex;flex-direction:column;gap:3px;width:100%;min-width:0}
+.chooser-copy strong{
+  display:block;font-size:18px;font-weight:700;
+  letter-spacing:-.02em;color:var(--k-text);line-height:1.2;
+}
+.chooser-detail{display:block;font-size:11.5px;line-height:1.55;color:var(--k-dim)}
+.chooser-detail--blurred{filter:blur(3px);opacity:.66;user-select:none;-webkit-user-select:none;pointer-events:none}
+.chooser-status{display:inline-block;margin-top:5px;font-size:11px;font-weight:650;color:var(--k-dim)}
+.chooser-status.is-enabled{color:var(--k-brand)}
+/* admin row */
+.chooser-management{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:14px;padding:14px 18px;border-radius:13px;border:1px solid var(--k-border);background:var(--k-surface-2);color:inherit;font:inherit;text-align:left;text-decoration:none;cursor:pointer;transition:border-color .18s,background .18s;box-sizing:border-box}
+.chooser-management:hover{border-color:var(--k-brand)}
+.chooser-management-content{display:flex;align-items:center;gap:12px}
+.chooser-management-icon{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9px;background:var(--k-bg);color:var(--k-dim)}
+.chooser-management strong{display:block;font-size:13.5px;font-weight:650;color:var(--k-text)}
+.chooser-management small{display:block;margin-top:2px;color:var(--k-dim);font-size:11px}
+/* dialog shell */
+.workspace-dialog{width:min(820px,calc(100vw - 32px));padding:28px 28px 24px;border:1px solid var(--k-border);border-radius:20px;background:var(--k-bg);color:var(--k-text);box-shadow:0 32px 100px #0004;box-sizing:border-box;max-height:90dvh;overflow:auto}
+.workspace-dialog::backdrop{background:#09111db3;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.chooser-close{position:absolute;right:16px;top:16px;width:34px;height:34px;border-radius:8px;border:none;background:transparent;color:var(--k-dim,#94a3b8);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:color .15s ease,background-color .15s ease,transform .15s ease;z-index:10;padding:0}
+.chooser-close:hover{color:var(--k-text,#fff);background:var(--k-surface-2,rgba(255,255,255,0.08))}
+.chooser-close:active{transform:scale(0.92)}.workspace-access-state{max-width:580px;margin:60px auto;padding:32px}.workspace-access-state h1{font-size:28px;line-height:1.25;letter-spacing:-.03em}.workspace-access-state p{color:var(--k-dim);line-height:1.7}.workspace-access-state button{margin-top:18px}
+@media(max-width:760px){.workspace-header{gap:8px;min-height:60px;padding:10px 12px}.workspace-current{display:none}.workspace-personal{gap:2px}.workspace-header button{font-size:11px;padding:6px 8px}.workspace-launcher{padding:32px 20px}.chooser-options{grid-template-columns:1fr;gap:9px}.chooser-option{flex-direction:row;align-items:center;padding:14px 16px;gap:12px;min-height:auto}.chooser-card-top{width:auto;flex-shrink:0;margin-bottom:0}.chooser-icon{width:42px;height:42px;flex-shrink:0;margin:0}.chooser-copy{flex:1 1 auto;min-width:0}.chooser-copy strong{font-size:16px}.chooser-detail{margin:2px 0;font-size:11px}.workspace-dialog{padding:20px 16px}.chooser-intro{margin:18px 0 14px}.workspace-dialog .chooser-brand{padding-right:40px}.workspace-media{height:calc(100dvh - 61px)}}
 @media(max-width:900px){body[data-mobile-style="app"] .workspace-shell .sterling-header-row>.sterling-home-button{display:inline-flex!important;min-height:44px;touch-action:manipulation}.workspace-shell .sterling-header-row .sterling-mobile-header-actions{display:flex!important}.workspace-shell.is-kite .sterling-header-row{flex-wrap:nowrap!important}.workspace-shell.is-kite .sterling-header-row .kite-header-actions{display:none!important}.workspace-shell.is-kite .sterling-home-button span{font-size:13px!important;letter-spacing:.1em!important}.workspace-shell.is-kite .sterling-header-row{min-height:56px!important}}
 .workspace-dialog{position:fixed;inset:0;margin:auto;height:fit-content}
 @media(min-width:901px){.workspace-shell.is-kite .sterling-header-row>.sterling-mobile-header-actions{display:none}}
@@ -99,13 +146,14 @@ button,a{-webkit-tap-highlight-color:transparent}
     padding:clamp(12px,3vw,20px)!important;
     border-radius:16px;
   }
-  .workspace-dialog .chooser-intro {margin:18px 0 14px;}
+  .workspace-dialog .chooser-intro {margin:16px 0 12px;}
   .workspace-dialog .chooser-intro h1 {font-size:clamp(22px,6vw,29px);line-height:1.2;}
   .workspace-dialog .chooser-options {grid-template-columns:minmax(0,1fr);gap:9px;}
-  .workspace-dialog .chooser-option {min-height:68px;padding:11px 38px 11px 12px;gap:12px;}
-  .workspace-dialog .chooser-icon {width:42px;height:42px;flex:0 0 42px;}
+  .workspace-dialog .chooser-option {min-height:auto;padding:12px 14px;gap:11px;flex-direction:row;align-items:center;}
+  .workspace-dialog .chooser-card-top {width:auto;flex-shrink:0;margin-bottom:0;}
+  .workspace-dialog .chooser-icon {width:40px;height:40px;flex:0 0 40px;}
   .workspace-dialog .chooser-copy {flex:1 1 auto;min-width:0;}
-  .workspace-dialog .chooser-copy strong {font-size:clamp(16px,4.8vw,19px);}
+  .workspace-dialog .chooser-copy strong {font-size:clamp(15px,4.5vw,18px);}
   .account-menu {
     margin:8px auto;
     width:calc(100vw - 24px);max-height:calc(100dvh - 16px);
@@ -261,6 +309,70 @@ button,a{-webkit-tap-highlight-color:transparent}
   height:56px;
   min-height:56px;
   box-sizing:border-box;
+}
+
+/* ── STERLING wordmark consistency across all three workspace modes ──
+   Kite uses .sterling-home-button with inline styles; Echo/Space use
+   .workspace-wordmark via CSS. Force both to the same token values.     */
+.workspace-wordmark,
+.sterling-home-button {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  letter-spacing: .12em !important;
+  color: inherit !important;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+/* The "STERLING" text span inside both buttons */
+.workspace-wordmark > span,
+.sterling-home-button > span {
+  display: inline !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  letter-spacing: .12em !important;
+  color: inherit !important;
+  margin: 0 !important;
+}
+
+/* ── Workspace name label (Kite / Echo / Space) alignment ──
+   .workspace-current (used for non-kite label in workspace-header) and
+   .spectrum-active-label (used for all spectrum labels in sterling-header-row)
+   must share the same baseline font so they look identical at a glance.   */
+.workspace-current {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--k-dim);
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+}
+/* In the dialog/launcher header the workspace name sits next to the wordmark */
+.workspace-header .workspace-current {
+  font-size: 12px;
+  letter-spacing: .04em;
+}
+/* Spectrum tabs: unify font-size / weight with workspace-current */
+.sterling-header-row .spectrum-active-label,
+.sterling-header-row .mobile-view-toggle.unified-view-toggle {
+  font-size: 12px !important;
+  font-weight: 650 !important;
+  letter-spacing: .04em !important;
+  min-height: 38px !important;
+  padding: 0 8px !important;
+}
+/* Active tab underline: green for live, amber for simulation — unchanged */
+.sterling-header-row .spectrum-active-label {
+  border-bottom: 2px solid var(--k-green);
+  color: var(--k-text);
 }
 @media (max-width:900px){
   .workspace-shell.is-kite .sterling-header-row .sterling-home-button span {
