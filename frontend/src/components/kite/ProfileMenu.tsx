@@ -290,6 +290,20 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   ))}
                 </div>
 
+                {/* Every tab keeps a live ARIA controls target. Inactive panels
+                    are empty and hidden, so no expensive subtree remains mounted. */}
+                {(['profile', 'appearance', 'security', 'sessions'] as const)
+                  .filter(section => section !== activeSection)
+                  .map(section => (
+                    <div
+                      key={section}
+                      hidden
+                      role="tabpanel"
+                      id={`sterling-profile-panel-${section}`}
+                      aria-labelledby={`sterling-profile-tab-${section}`}
+                    />
+                  ))}
+
                 {/* ════════════════════════════════
                     TAB: Profile
                     ════════════════════════════════ */}
