@@ -2,7 +2,7 @@ import { useModalLayer } from '../../hooks/useModalLayer';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useDesktopDrawingsAvailability } from '../../hooks/useDesktopDrawingsAvailability';
 import { ProfilePhotoCropper } from './ProfilePhotoCropper';
-import { Icons8ProfileSection } from '../icons8/Icons8ProfileSection';
+
 import { Icons8Icon } from '../icons8/Icons8Icon';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 import { createPortal } from 'react-dom';
@@ -12,6 +12,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { setAuthTokens, clearAuthTokens, type SterlingTokens } from '../../utils/auth';
 import type { List, User } from './SterlingUsersPanel';
+// The 1,393-entry SVG catalog is only needed when Appearance is opened.
+const Icons8ProfileSection = lazy(() =>
+  import('../icons8/Icons8ProfileSection').then(module => ({ default: module.Icons8ProfileSection })));
 const DimensionalDrawingViewer = lazy(() => import('../dimensional/DimensionalDrawingViewer'));
 
 type Profile = { username: string; display_name: string; photo: string; role: string; user_id: string };
@@ -346,6 +349,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       Choose locally available icons, illustrations, profile avatars and optional sounds.
                       This does not change trading permissions or your broker connection.
                     </p>
+                    <Suspense fallback={<p role="status">Loading icon preferences…</p>}>
                     <Icons8ProfileSection onSelectPhoto={(value, avatarId) => {
                       setPhoto(value);
                       setPendingAvatarId(avatarId);
@@ -353,6 +357,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       setMessageKind('info');
                       setActiveSection('profile');
                     }} />
+                    </Suspense>
                   </div>
                 )}
 
