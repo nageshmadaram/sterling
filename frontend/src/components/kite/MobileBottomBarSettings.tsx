@@ -46,10 +46,27 @@ export function MobileBottomBarSettings(){
         onClick={()=>update({
           mobileBarOrder:[...DEFAULT_EXPERIENCE_OPTIONS.mobileBarOrder],
           mobileBarHidden:[...DEFAULT_EXPERIENCE_OPTIONS.mobileBarHidden],
+          mobilePnlVisible:DEFAULT_EXPERIENCE_OPTIONS.mobilePnlVisible,
         })} style={{minHeight:36,border:"1px solid var(--k-border)",borderRadius:7,background:"var(--k-bg)",color:"var(--k-text)",padding:"0 11px",fontSize:11,cursor:"pointer"}}>Reset</button>
     </div>
     <div role="group" aria-label="Choose and order bottom bar icons"
       style={{display:'grid',gap:5,padding:'1px 3px 4px',minWidth:0}}>
+      <label data-testid="mobile-nav-setting-live-pnl" style={{
+        display:'flex',alignItems:'center',gap:10,minHeight:48,
+        padding:'5px 9px',background:'var(--k-surface-2)',
+        color:'var(--k-text)',borderRadius:7,cursor:'pointer',minWidth:0,
+      }}>
+        <input type="checkbox" checked={options.mobilePnlVisible}
+          onChange={event=>update({mobilePnlVisible:event.target.checked})}
+          aria-label="Show Live P&L in bottom bar"
+          style={{width:18,height:18,accentColor:'var(--k-brand)',flexShrink:0}}/>
+        <span style={{display:'flex',flexDirection:'column',minWidth:0,gap:2}}>
+          <strong style={{fontSize:12}}>Live P&amp;L</strong>
+          <small style={{fontSize:10,color:'var(--k-dim)',lineHeight:1.35}}>
+            Pinned bottom-right · width of two icon slots · broker positions
+          </small>
+        </span>
+      </label>
       {options.mobileBarOrder.map((id,index)=>{
         const label=labelById.get(id)??id;
         const checked=!options.mobileBarHidden.includes(id);
@@ -70,7 +87,7 @@ export function MobileBottomBarSettings(){
         </div>;
       })}
     </div>
-    <p style={{margin:'6px 4px 0',fontSize:10,color:'var(--k-dim)'}}>The Status arrow is always available. More than five shortcuts can scroll sideways.</p>
+    <p style={{margin:'6px 4px 0',fontSize:10,color:'var(--k-dim)'}}>The Status arrow is always available. Shortcuts scroll independently when needed; Live P&amp;L stays pinned on the right.</p>
   </section>;
 }
 
