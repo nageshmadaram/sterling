@@ -10,10 +10,12 @@ vi.mock('../ProfilePhotoCropper',()=>({ProfilePhotoCropper:()=>null}));
 vi.mock('../PushSettings',()=>({disconnectPushDevice:vi.fn()}));
 vi.mock('../../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
 
-beforeEach(()=>vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
-  matches:query.includes('min-width: 1024px'),
-  addEventListener:vi.fn(),removeEventListener:vi.fn(),
-}))));
+beforeEach(()=>{
+  vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
+    matches:query.includes('min-width: 1024px'),
+    addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
+});
 afterEach(()=>{cleanup();document.body.style.overflow='';document.body.removeAttribute('inert');vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('profile modal interaction shield',()=>{
