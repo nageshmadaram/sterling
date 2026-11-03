@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons } from '../../styles/kiteUI';
 import {
@@ -113,7 +113,7 @@ export function NotificationBell() {
   const unread = data?.unacknowledged ?? 0;
   const critical = data?.critical_unacknowledged ?? 0;
 
-  const close=()=>setOpen(false);
+  const close=useCallback(()=>setOpen(false),[]);
   useMobileBackLayer(open,close,'kite-notifications');
   useFocusTrap(panelRef,open,{onEscape:close});
   useScrollLock(open);
