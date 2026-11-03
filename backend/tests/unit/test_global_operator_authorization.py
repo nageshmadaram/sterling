@@ -83,3 +83,33 @@ def test_route_auth_coverage_still_includes_safe_mode_engagement():
     ]
     assert len(matches) == 1
     assert not _has_admin_guard(matches[0]), "Emergency engagement must remain available to authenticated users"
+
+
+@pytest.mark.parametrize(
+    "path,method,json_payload",
+    [
+        ("/continuity/bindings", "get", None),
+        ("/continuity/shadow", "get", None),
+        ("/continuity/checklist/some-key", "post", {"answer": "x"}),
+        ("/positions", "get", None),
+        ("/operator/doctor", "post", {}),
+        ("/operator/reconcile", "post", {}),
+        ("/operator/backup", "post", {}),
+        ("/operator/safe-mode", "post", {"engage": False, "acknowledge": True, "reason": "x"}),
+    ],
+)
+def test_non_admin_http_cannot_access_global_operator_resources(path, method, json_payload):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import get_current_user
+
+    app = FastAPI()
+    app.include_router(continuity.router)
+    app.include_router(lanes.router)
+    app.dependency_overrides[get_current_user] = lambda: UserContext(
+        user_id="unprivileged-user", role="user"
+    )
+    response = getattr(TestClient(app, raise_server_exceptions=False), method)(
+        path, **({} if json_payload is None else {"json": json_payload})
+    )
+    assert response.status_code == 403, (path, response.status_code, response.text)
