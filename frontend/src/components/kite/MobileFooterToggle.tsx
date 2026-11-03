@@ -74,9 +74,10 @@ export function MobileFooterToggle({expanded,onToggle}:{expanded:boolean;onToggl
   const alerts=useAlertList();
   const orderErrors=useKiteNotifications(state=>state.items.filter(item=>item.kind==='error'||item.kind==='rejected').length);
   const health=footerHealth(kite,live,{
-    known:!!alerts.data&&!alerts.isError,
+    known:!!alerts.data&&!alerts.isError&&Array.isArray(alerts.data.items),
     critical:alerts.data?.critical_unacknowledged??0,
-    warnings:alerts.data?.items.filter(item=>!item.acknowledged&&item.severity==='WARNING').length??0,
+    warnings:Array.isArray(alerts.data?.items)
+      ? alerts.data.items.filter(item=>!item.acknowledged&&item.severity==='WARNING').length : 0,
     errors:orderErrors,
   });
   const color=indicatorColors[health.tone];
