@@ -253,3 +253,18 @@ button,a{-webkit-tap-highlight-color:transparent}
   display:grid;
   place-items:center;
 }
+
+
+/* Header parity: Echo/Space and KITE share the same 56px single-row frame.
+   Keep mobile safe-area and 12px gutters without overriding media actions. */
+.workspace-shell.is-kite .sterling-header-row {
+  height:56px;
+  min-height:56px;
+  box-sizing:border-box;
+}
+@media (max-width:900px){
+  .workspace-shell.is-kite .sterling-header-row .sterling-home-button span {
+    font-size:14px !important;
+    letter-spacing:.12em !important;
+  }
+}
