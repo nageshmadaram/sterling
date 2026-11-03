@@ -150,7 +150,8 @@ awesome-claude-code/
 claude-mem/
 code-review/
 frontend-design/
-skills/
+/skills/
+!/.agents/skills/
 security-review/
 superpowers/
 ui-ux-pro-max-skill/
