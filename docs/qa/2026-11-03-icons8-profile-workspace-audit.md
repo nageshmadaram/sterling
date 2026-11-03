@@ -85,3 +85,18 @@ Additional remediation after the initial draft:
 7. **Other pending evidence:** Browser-verified tab order, portrait vs landscape profile image geometry, real backend rejection path, old backend compatibility, audio mute on Android/Safari, screenshot comparison and frontend size/performance all remain unverified.
 
 The above are source fixes and test definitions, **not** a passing executable test run. Do not merge or deploy from a red CI state. Re-evaluate the *current* PR head at every verification attempt.
+
+## Media notification truth-in-UI correction
+
+A repository usage search found that `icons8Audio.playChime` is called by
+the Appearance preview control, not from a verified broker-order or
+execution-fill event. The setting and accessible button are therefore
+named **chime preview / test notification chime**, and code comments explicitly
+state that synthesized audio is not broker ACK or order-fill evidence.
+Do not add automated trading sounds until an authoritative event source and
+separate acceptance tests are available.
+
+The independent GitHub manifest integrity check remains:
+1,544 SVG files -> 1,393 canonical names -> 0 missing/wrong resolved names.
+All 85 declared `Icons8Glyph` values have render switch cases in the
+inspected source; these source inspections do **not** replace browser tests.
