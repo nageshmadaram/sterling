@@ -336,7 +336,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           <button type="button" className="sterling-home-button workspace-wordmark" aria-label="Sterling Home" title="Choose workspace"
             onClick={openFromLogo}>
             <SterlingLogo size={26} />
-            <span>STERLING</span>
+            <span className="sterling-brand-text">STERLING</span>
           </button>
           {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}
