@@ -68,6 +68,7 @@ export function WorkspaceInformationWindow(){
       previousFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
       if(detail.section)setSection(detail.section);
       if(detail.engine)setEngine(detail.engine);
+      setPcrFallback(null);
       reset();
       setOpen(true);
     };
@@ -116,7 +117,7 @@ export function WorkspaceInformationWindow(){
         style={{display:'flex',gap:5,padding:'8px 12px',overflowX:'auto',borderBottom:'1px solid var(--k-border)',flexShrink:0}}>
         {([['today','Today & history'],['strategies','Strategies'],['pcr','PCR freshness']] as const).map(([id,label])=>
           <button key={id} type="button" role="tab" aria-selected={section===id}
-            onClick={()=>setSection(id)}
+            onClick={()=>{setPcrFallback(null);setSection(id);}}
             style={{border:'1px solid var(--k-border)',borderRadius:5,padding:'7px 10px',
               background:section===id?'var(--k-surface-2)':'transparent',
               color:section===id?'var(--k-brand)':'var(--k-text)',whiteSpace:'nowrap',cursor:'pointer',fontSize:12}}>
