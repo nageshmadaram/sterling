@@ -15,7 +15,7 @@ export function MobileBottomBarSettings(){
   const options=useExperienceOptions(state=>state.options);
   const update=useExperienceOptions(state=>state.update);
   const visible=options.mobileBarOrder.filter(id=>!options.mobileBarHidden.includes(id));
-  const labelById=new Map<MobileBarId,string>(MOBILE_BAR_ITEMS.map(([id,label])=>[id,label]));
+  const labelById=new Map<MobileBarId,string>(MOBILE_BAR_ITEMS.map(([id,label]):[MobileBarId,string]=>[id,label]));
   const reorder=(id:MobileBarId,direction:-1|1)=>{
     const order=[...options.mobileBarOrder];
     const index=order.indexOf(id),next=index+direction;
@@ -38,11 +38,11 @@ export function MobileBottomBarSettings(){
         <strong style={{fontSize:12,color:'var(--k-text)'}}>Bottom bar</strong>
         <p style={{margin:'2px 0 0',fontSize:11,color:'var(--k-dim)'}}>Select, reorder and scroll your shortcuts. {visible.length} enabled.</p>
       </div>
-      <button type="button" className="kw-dock-chip" aria-label="Reset mobile bottom bar"
+      <button type="button" className="mobile-bar-reset" aria-label="Reset mobile bottom bar"
         onClick={()=>update({
           mobileBarOrder:[...DEFAULT_EXPERIENCE_OPTIONS.mobileBarOrder],
           mobileBarHidden:[...DEFAULT_EXPERIENCE_OPTIONS.mobileBarHidden],
-        })}>Reset</button>
+        })} style={{minHeight:36,border:"1px solid var(--k-border)",borderRadius:7,background:"var(--k-bg)",color:"var(--k-text)",padding:"0 11px",fontSize:11,cursor:"pointer"}}>Reset</button>
     </div>
     <div role="group" aria-label="Choose and order bottom bar icons"
       style={{maxHeight:'min(36dvh,310px)',overflowY:'auto',overscrollBehavior:'contain',display:'grid',gap:3,padding:'1px 3px 4px'}}>
@@ -59,10 +59,10 @@ export function MobileBottomBarSettings(){
           </label>
           <button type="button" className="kw-pane-control" aria-label={`Move ${label} up`}
             title={`Move ${label} up`} disabled={index===0} onClick={()=>reorder(id,-1)}
-            style={{minWidth:34,minHeight:34}}><Arrow up/></button>
+            style={{minWidth:40,minHeight:40}}><Arrow up/></button>
           <button type="button" className="kw-pane-control" aria-label={`Move ${label} down`}
             title={`Move ${label} down`} disabled={index===options.mobileBarOrder.length-1} onClick={()=>reorder(id,1)}
-            style={{minWidth:34,minHeight:34}}><Arrow up={false}/></button>
+            style={{minWidth:40,minHeight:40}}><Arrow up={false}/></button>
         </div>;
       })}
     </div>
