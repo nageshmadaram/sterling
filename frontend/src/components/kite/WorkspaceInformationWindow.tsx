@@ -6,6 +6,7 @@ import {useFocusTrap,useScrollLock} from './replay/primitives/useFocusTrap';
 import {useEngineConfig} from '../../hooks/useSterlingKiteEngine';
 import {useSnapbackSnapshot} from '../../hooks/useSnapback';
 import {StrategyModeInfo} from './board/StrategyModeInfo';
+import {fetchPcrDesk,sessionIsoOf} from '../../lib/pcr/fetchPcr';
 import {StrategyGuide} from './board/StrategyGuide';
 import {
   TODAY_STRATEGIES,useTodaySignalPriority,type TodaySignalStage,
@@ -49,6 +50,7 @@ export function WorkspaceInformationWindow(){
   const [section,setSection]=useState<InfoSection>('today');
   const [engine,setEngine]=useState<InfoEngine>('supertrend');
   const [pcr,setPcr]=useState<PcrDetail|null>(null);
+  const [pcrFallback,setPcrFallback]=useState<PcrDetail|null>(null);
   const {height,setHeight,reset}=useKiteSheetHeight();
   const state=useTodaySignalPriority();
   const panel=useRef<HTMLElement>(null);
@@ -77,6 +79,33 @@ export function WorkspaceInformationWindow(){
       window.removeEventListener('sterling-pcr-information',onPcr);
     };
   },[]);
+  // PCR may not be mounted while users navigate KITE. The footer i must still
+  // provide read-only provenance without requiring an extra PCR-header button.
+  useEffect(()=>{
+    if(!open||section!=='pcr'||pcr)return;
+    let active=true;
+    fetchPcrDesk(null).then(data=>{
+      if(!active)return;
+      const day=sessionIsoOf(data);
+      const historical=data.source==='snapshot'||data.marketOpen===false
+        ||!!(day&&state.day&&day!==state.day);
+      const status=historical
+        ? `Historical PCR · ${day||'saved session'} · not current`
+        : `PCR observation · ${day||'session date unavailable'}`;
+      const explanation=data.marketOpen===false
+        ? `Market closed · ${data.sessionPhase?.replaceAll('_',' ')||'outside trading session'}. These prints are historical.`
+        : data.source==='snapshot'
+          ? 'This is a historical snapshot; live PCR is unavailable.'
+          : historical
+            ? 'The PCR observation belongs to an earlier session and is not a current reading.'
+            : 'The PCR source reports a current-session observation. Verify each print timestamp; a response does not guarantee exchange freshness.';
+      setPcrFallback({status,historical,explanation});
+    }).catch(()=>{
+      if(active)setPcrFallback({status:'PCR unavailable',historical:true,
+        explanation:'The PCR feed could not be read. Do not interpret saved prints as live observations.'});
+    });
+    return()=>{active=false};
+  },[open,section,pcr,state.day]);
   if(!open)return null;
   const failed=TODAY_STRATEGIES.filter(name=>state.stages[name]==='error');
   const responses=TODAY_STRATEGIES.filter(name=>['ready','scanning'].includes(state.stages[name])).length;
@@ -124,9 +153,9 @@ export function WorkspaceInformationWindow(){
         </>}
         {section==='pcr'&&<div data-testid="pcr-information-details">
           <strong>PCR data freshness</strong>
-          {pcr?<><p style={{color:pcr.historical?'var(--k-orange)':'var(--k-text)'}}>{pcr.status}</p>
-            <p>{pcr.explanation}</p></>
-            :<p>PCR Desk data status is not loaded in this workspace. Open PCR Desk to retrieve its current observation before interpreting readings as live.</p>}
+          {(pcr??pcrFallback)?<><p style={{color:(pcr??pcrFallback)!.historical?'var(--k-orange)':'var(--k-text)'}}>{(pcr??pcrFallback)!.status}</p>
+            <p>{(pcr??pcrFallback)!.explanation}</p></>
+            :<p>Checking PCR feed and recorded session provenance…</p>}
           <p>Historical snapshots and market-closed observations are not live PCR data. The tables retain their actual timestamps and source indicators.</p>
         </div>}
       </div>
