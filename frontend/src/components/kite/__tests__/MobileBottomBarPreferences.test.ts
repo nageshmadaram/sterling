@@ -15,6 +15,7 @@ it('migrates legacy experience records with Home, Signals and Watchlist only',()
   expect(legacy.mobileBarOrder.filter(id=>!legacy.mobileBarHidden.includes(id))).toEqual(DEFAULT_MOBILE_BAR_VISIBLE);
   expect(legacy.mobileBarHidden).toContain('terminal');
   expect(legacy.mobileBarHidden).toContain('replay');
+  expect(legacy.mobilePnlVisible).toBe(false);
 });
 
 it('normalizes invalid and duplicate ids without eliminating all bottom navigation',()=>{
@@ -39,4 +40,15 @@ it('persists independent bottom-bar choices without changing desktop navigation'
   expect(fromDisk.mobileBarHidden).not.toContain('orders');
   expect(fromDisk.navOrder).toEqual(DEFAULT_EXPERIENCE_OPTIONS.navOrder);
   expect(fromDisk.navHidden).toEqual(DEFAULT_EXPERIENCE_OPTIONS.navHidden);
+});
+
+it('persists the separate Live P&L option and never enables it from a truthy string',()=>{
+  expect(DEFAULT_EXPERIENCE_OPTIONS.mobilePnlVisible).toBe(false);
+  expect(normalizeExperienceOptions({mobilePnlVisible:'true'}).mobilePnlVisible).toBe(false);
+  useExperienceOptions.getState().update({mobilePnlVisible:true});
+  expect(useExperienceOptions.getState().options.mobilePnlVisible).toBe(true);
+  expect(JSON.parse(localStorage.getItem(EXPERIENCE_KEY)!).mobilePnlVisible).toBe(true);
+  expect(readExperienceOptions().mobilePnlVisible).toBe(true);
+  useExperienceOptions.getState().update({mobilePnlVisible:false});
+  expect(readExperienceOptions().mobilePnlVisible).toBe(false);
 });
