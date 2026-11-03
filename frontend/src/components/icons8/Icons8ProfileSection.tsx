@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useIcons8Experience, type Icons8Style } from '../../store/useIcons8Experience';
 import { MOOSE_STUDIO_AVATARS, type MooseAvatar } from './icons8Assets';
 import { Icons8Icon } from './Icons8Icon';
@@ -64,6 +64,12 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
   const [copiedIcon, setCopiedIcon] = useState('');
   const [avatarPending, setAvatarPending] = useState(false);
   const [pendingAvatarId, setPendingAvatarId] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const avatarRequestRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const searchQuery = iconSearch.trim().toLocaleLowerCase();
   const matchedIcons = searchQuery
     ? LINE_AWESOME_ALL_NAMES.filter(name => name.includes(searchQuery))
@@ -90,18 +96,25 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
   };
 
   const handleSelectAvatar = async (avatar: MooseAvatar) => {
-    if (avatarPending) return;
+    // A synchronous guard also prevents rapid repeated taps before React re-renders.
+    if (avatarRequestRef.current) return;
+    avatarRequestRef.current = true;
     setAvatarPending(true);
     try {
       const png = await rasterizeCuratedAvatar(avatar.svgDataUri);
-      onSelectPhoto?.(png, avatar.id);
-      // Preview only. Persist the selected ID after the Profile PATCH succeeds.
+      // Closing the dialog while an image decodes must not reapply old state.
+      if (!mountedRef.current) return;
+      // Preview only; commit metadata after the Profile PATCH succeeds.
       setPendingAvatarId(avatar.id);
       setAvatarAppliedMessage('Selected ' + avatar.name + '. Save your profile to apply.');
+      onSelectPhoto?.(png, avatar.id);
     } catch {
-      setAvatarAppliedMessage('Could not prepare this avatar. Please choose a different image.');
+      if (mountedRef.current) {
+        setAvatarAppliedMessage('Could not prepare this avatar. Please choose a different image.');
+      }
     } finally {
-      setAvatarPending(false);
+      avatarRequestRef.current = false;
+      if (mountedRef.current) setAvatarPending(false);
     }
   };
 
