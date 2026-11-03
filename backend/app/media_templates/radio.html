@@ -2479,7 +2479,7 @@
         isPlaying:()=>isPlaying,toggle:()=>togglePlayPause(),next:()=>playNextChannel(),prev:()=>playPrevChannel(),
         mute:()=>toggleMute(),like:()=>{toggleLikeCurrent();showToast?.(likedStations.some(s=>s.id===activeStream?.id)?'Added to Liked Stations':'Removed from Liked Stations');},
         focusSearch:()=>{if(shellActive()&&spotifyShell)spotifyShell.show('search');else document.getElementById('sp-search-desktop')?.focus();},
-        getVolume:()=>audio.volume,setVolume:value=>{audio.volume=Math.max(0,Math.min(1,value));},
+        getVolume:()=>audio.volume,getMuted:()=>audio.muted,setVolume:value=>setAudioVolume(Math.max(0,Math.min(1,value))),
         current:()=>activeStream?{id:activeStream.id,title:activeStream.title,subtitle:activeStream.subtitle,art:getStationIdentityThumbnail(activeStream)}:null,
         surprisePool:()=>MASTER_POOL.filter(s=>s.kind==='radio'&&s.id&&s.streamUrl&&window.SterlingStreamHealth?.isAvailable(s)!==false).map(s=>({id:s.id,title:s.title})),
         play:(id,ids)=>{if(ids?.length>1){const list=ids.map(findStationById).filter(Boolean);if(list.length>1)radioRowQueue=list;}playStationById(id);},toast:message=>showToast?.(message),
@@ -4138,11 +4138,24 @@
     }
 
     function setAudioVolume(v) {
-      appConfig.volume = parseFloat(v);
+      appConfig.volume = Math.max(0,Math.min(1,Number(v)||0));
       appConfig.muted = (appConfig.volume === 0);
       audio.volume = appConfig.volume;
       audio.muted = appConfig.muted;
       saveAppConfig();
+      // Keep desktop sliders and mute icons consistent with the Extras bar.
+      for(const id of ['sp-vol-slider','ytm-vol-slider']){
+        const slider=document.getElementById(id);
+        if(slider)slider.value=String(appConfig.volume);
+      }
+      const mainIcon=document.getElementById('sp-mute-icon');
+      if(mainIcon)mainIcon.innerHTML=audio.muted
+        ? '<i class="fa-solid fa-volume-xmark text-red-400"></i>'
+        : '<i class="fa-solid fa-volume-high"></i>';
+      const sheetIcon=document.getElementById('sheet-mute');
+      if(sheetIcon)sheetIcon.innerHTML=audio.muted
+        ? '<i class="fa-solid fa-volume-xmark"></i>'
+        : '<i class="fa-solid fa-volume-high"></i>';
     }
 
     function toggleMute() {
