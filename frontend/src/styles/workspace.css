@@ -872,3 +872,14 @@ button,a{-webkit-tap-highlight-color:transparent}
   color: #343434;
   border-color: #e0e0e0;
 }
+
+/* Sign-in focus was unintentionally green while Sterling's existing primary
+   action stayed orange. Restore the original KITE orange identity on login
+   fields; never recolor trading-status greens or other workspaces. */
+.sterling-signin .signin-card input:not([type="checkbox"]):focus,
+.sterling-signin .signin-card input:not([type="checkbox"]):focus-visible {
+  border-color: var(--k-kite-orange, #f06428) !important;
+  outline: 2px solid var(--k-kite-orange, #f06428) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--k-kite-orange, #f06428) 12%, transparent);
+}
