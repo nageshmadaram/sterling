@@ -313,7 +313,7 @@ export function PcrPane() {
               ? 'Waiting for the PCR API to return a validated observation.'
               : 'Observation source: live. Interpret timestamps and trading-session phase on the readings.',
     }}));
-    return()=>window.dispatchEvent(new CustomEvent('sterling-pcr-information',{detail:null}));
+    return () => { window.dispatchEvent(new CustomEvent('sterling-pcr-information', { detail: null })); };
   },[pcrStatus,pcrHistorical,error,payload?.source,payload?.marketOpen,payload?.sessionPhase,sessionIso]);
   const picked = prefs.indices;
   const pathOn = prefs.path;
