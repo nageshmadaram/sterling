@@ -1871,23 +1871,9 @@ body[data-mobile-style="app"] :is(.sterling-tv-mode,.sterling-radio-mode) .sterl
   body[data-mobile-style="app"] .signal-engine-tabs [role="tab"] {
     min-height:38px!important; padding:5px 4px!important;
   }
-  body[data-mobile-style="app"] .sterling-workspace-shell[data-mobile-pane="signals"] .mobile-pane-tabs {
-    min-height:43px!important; padding:2px 5px calc(2px + env(safe-area-inset-bottom,0px))!important;
-  }
-  body[data-mobile-style="app"] .sterling-workspace-shell[data-mobile-pane="signals"] .mobile-pane-tabs button {
-    min-height:40px!important; height:40px!important;
-    gap:2px!important; font-size:10px!important; border-radius:7px!important;
-  }
-  body[data-mobile-style="app"] .sterling-workspace-shell[data-mobile-pane="signals"] .mobile-pane-tabs svg {
-    width:17px!important; height:17px!important;
-  }
-  body[data-mobile-style="app"] .sterling-workspace-shell[data-mobile-pane="signals"] .sterling-workspace-footer {
-    height:26px!important; min-height:26px!important;
-    padding:0 7px!important; overflow:hidden;
-  }
-  body[data-mobile-style="app"] .sterling-workspace-shell[data-mobile-pane="signals"] .sterling-workspace-footer button {
-    min-height:24px!important; height:24px!important;
-  }
+  /* The navigation/expanded footer are shared chrome, not Signals content.
+     Never shrink or clip them based on data-mobile-pane; only the signals
+     viewport below may use Signals-specific density rules. */
   body[data-mobile-style="app"] .sterling-workspace-shell[data-mobile-pane="signals"] .signal-engine-viewport {
     flex:1 1 auto!important; min-height:0!important;
   }
