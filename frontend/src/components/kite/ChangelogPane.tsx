@@ -79,7 +79,7 @@ function ReleaseCard({note,explanation,current}:{note:ReleaseNote;explanation:Re
           <h5>Recorded change notes</h5>
           <ul>{rawChanges.map((change,index)=><li key={index}>{change}</li>)}</ul>
         </>}
-        {note.issues?.length>0&&<div className="release-issue-links">
+        {(note.issues?.length??0)>0&&<div className="release-issue-links">
           {note.issues.map(issue=><a key={issue}
             href={`https://github.com/nageshmadaram/sterling/issues/${issue}`}
             target="_blank" rel="noopener noreferrer">Issue #{issue} ↗</a>)}
