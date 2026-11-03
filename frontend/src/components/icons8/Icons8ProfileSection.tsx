@@ -151,7 +151,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
             width: 44,
             height: 24,
             borderRadius: 12,
-            background: options.enabled ? 'var(--k-brand)' : 'var(--k-border)',
+            background: options.enabled ? 'var(--profile-selection-fill, var(--k-brand-fill))' : 'var(--k-border)',
             border: 0,
             cursor: 'pointer',
             flexShrink: 0,
@@ -237,9 +237,9 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                     style={{
                       padding: '6px 8px',
                       borderRadius: 6,
-                      border: options.iconStyle === style.id ? '2px solid var(--k-brand)' : '1px solid var(--k-border)',
-                      background: options.iconStyle === style.id ? 'rgba(56, 189, 248, 0.1)' : 'transparent',
-                      color: options.iconStyle === style.id ? 'var(--k-brand)' : 'var(--k-text)',
+                      border: options.iconStyle === style.id ? '2px solid var(--profile-selection-accent, var(--k-brand))' : '1px solid var(--k-border)',
+                      background: options.iconStyle === style.id ? 'color-mix(in srgb, var(--profile-selection-accent, var(--k-brand)) 12%, transparent)' : 'transparent',
+                      color: options.iconStyle === style.id ? 'var(--profile-selection-ink, var(--k-brand-fill))' : 'var(--k-text)',
                       cursor: 'pointer',
                       textAlign: 'left',
                       display: 'flex',
@@ -294,8 +294,8 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                           padding: '2px 7px',
                           borderRadius: 4,
                           border: '1px solid var(--k-border)',
-                          background: selectedCategory === cat.id ? 'var(--k-brand)' : 'transparent',
-                          color: selectedCategory === cat.id ? '#ffffff' : 'var(--k-dim)',
+                          background: selectedCategory === cat.id ? 'var(--profile-selection-fill, var(--k-brand-fill))' : 'transparent',
+                          color: selectedCategory === cat.id ? 'var(--k-on-accent, #ffffff)' : 'var(--k-dim)',
                           fontSize: 10.5,
                           fontWeight: 550,
                           cursor: 'pointer',
@@ -390,7 +390,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                       aria-pressed={isSelected}
                       style={{
                         background: 'transparent',
-                        border: isSelected ? '2px solid var(--k-brand)' : '1px solid var(--k-border)',
+                        border: isSelected ? '2px solid var(--profile-selection-accent, var(--k-brand))' : '1px solid var(--k-border)',
                         borderRadius: '50%',
                         padding: 2,
                         cursor: 'pointer',
@@ -453,12 +453,12 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: '1px solid var(--k-border)',
-                      background: isPlayingAmbient ? 'var(--k-brand)' : 'transparent',
-                      color: isPlayingAmbient ? '#ffffff' : 'var(--k-text)',
+                      background: isPlayingAmbient ? 'var(--profile-selection-fill, var(--k-brand-fill))' : 'transparent',
+                      color: isPlayingAmbient ? 'var(--k-on-accent, #ffffff)' : 'var(--k-text)',
                       cursor: 'pointer',
                     }}
                   >
-                    <Icons8Icon name={isPlayingAmbient ? 'pause' : 'play'} size={13} color={isPlayingAmbient ? '#ffffff' : 'currentColor'} />
+                    <Icons8Icon name={isPlayingAmbient ? 'pause' : 'play'} size={13} color="currentColor" />
                     {isPlayingAmbient ? 'Pause' : 'Play Focus'}
                   </button>
 
