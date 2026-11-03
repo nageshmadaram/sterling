@@ -84,7 +84,7 @@ export function MobileFooterToggle({expanded,onToggle}:{expanded:boolean;onToggl
   return (
     <button type="button" className="mobile-footer-toggle" data-testid="mobile-footer-toggle"
       data-health={health.tone} onClick={onToggle}
-      aria-label={`${expanded?'Hide':'Show'} footer · ${health.reason}`}
+      aria-label={`${expanded?'Hide':'Show'} footer`} aria-description={health.reason}
       title={health.reason} aria-controls="sterling-mobile-footer" aria-expanded={expanded}
       style={{position:'relative',flexShrink:0,color:'var(--k-text)'}}>
       <span aria-hidden="true" style={{display:'inline-flex',transform:expanded?'rotate(180deg)':'none',transition:'transform .16s'}}>
