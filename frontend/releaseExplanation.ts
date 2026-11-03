@@ -59,15 +59,20 @@ export function explainRelease(note:ReleaseNote):ReleaseExplanation {
   }).slice(0,5);
   const labeled=(name:RegExp)=>details.find(value=>name.test(value));
   const description=labeled(/^(?:what changed|user impact|summary)\s*:/i);
-  const summary=description
+  const summary=note.userSummary?terminal(note.userSummary):description
     ?terminal(description.replace(/^(?:what changed|user impact|summary)\s*:\s*/i,''))
     :details.length?terminal(details[0]):'The available release record contains a short change title but no detailed explanation.';
-  const points=details.filter(value=>value!==description&&value!==details[0])
-    .filter(value=>!/^(?:before|after|how to check|verify|how to verify)\s*:/i.test(value))
-    .slice(0,4).map(terminal);
+  const points=note.userDetails?.length
+    ?note.userDetails.map(terminal)
+    :details.filter(value=>value!==description&&
+        (description!==undefined||value!==details[0]))
+      .filter(value=>!/^(?:before|after|how to check|verify|how to verify)\s*:/i.test(value))
+      .slice(0,4).map(terminal);
   // Prefer a visible, descriptive headline over literal commit syntax.
   // Scope labels and platform guesses are deliberately not displayed.
   const kind=/^fix\b/i.test(note.title)?'Fix':/^feat\b/i.test(note.title)?'New':null;
   const headline=kind===null?title:kind==='New'?title:`Fixed: ${title}`;
-  return {title:headline,summary,points,provenance:details.length?'commit':'limited'};
+  return {title:headline,summary,points,
+    ...(note.userImpact?{significance:terminal(note.userImpact)}:{}),
+    provenance:note.userSummary||note.userDetails?.length||note.userImpact||details.length?'commit':'limited'};
 }
