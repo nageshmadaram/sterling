@@ -46,3 +46,45 @@ Verify: `cd frontend && npx vitest run src/components/kite/__tests__/MobileFoote
 
 Frontend publication still requires a verified served SHA on localhost and
 Cloudflare; merging alone cannot confirm that publication.
+
+
+## Fluid shortcut spacing and two-slot Live P&L (3 Nov follow-up)
+
+- The mobile shortcut strip is an independent flex region. Home, Signals,
+  Watchlist, the persistent Status arrow and any additional visible shortcuts
+  share the available horizontal width automatically when they fit.
+- At **more than five navigation shortcuts**, the shortcut region scrolls
+  horizontally using touch momentum. It can also overflow on very narrow
+  screens to preserve at least 48 CSS px per control instead of compressing
+  touch targets. The Status arrow remains in the shortcut region.
+- A separate **Live P&L** checkbox in the same Footer → Bottom bar settings
+  controls a right-pinned broker readout, off by default for both new and
+  migrated preferences. This is not a reorderable navigation icon.
+- When enabled, the P&L dock occupies a fixed **two icon slots**:
+  `2 × 76px = 152 CSS px`, including its internal left separation. The
+  remaining width is used by the shortcut strip. When that strip scrolls,
+  the P&L readout remains pinned to the far right.
+- The compact readout reuses `KiteFooterPnl`'s broker position data and
+  available live quote adjustments, not a second accounting implementation.
+  It displays gross position P&L before charges and opens Positions on tap.
+  An unverified/empty position response displays an em dash, **not ₹0**.
+  The desktop footer P&L remains unchanged.
+- Reset removes the optional P&L and restores default Home, Signals,
+  Watchlist. Other workspace/desktop navigation options are unaffected.
+
+### Verification
+
+```bash
+cd frontend
+npx vitest run src/components/kite/__tests__/KiteFooterPnl.test.tsx \
+  src/components/kite/__tests__/MobileBottomBarPreferences.test.ts \
+  src/components/kite/__tests__/KiteLayout.workspace.test.tsx
+npm run build
+npx playwright test -c playwright.guidelines.config.ts mobile-footer-nav.spec.ts
+```
+
+The browser acceptance checks actual equal-width shortcut allocation (without
+P&L), a 152px pinned P&L, at least 48px usable shortcut widths with P&L
+enabled, and a fixed P&L position after shortcut scrolling. Tests and
+Cloudflare publication are not certified until executed and verified against
+the selected release SHA. No broker execution or risk controls are changed.
