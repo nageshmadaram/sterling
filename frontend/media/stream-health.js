@@ -521,7 +521,10 @@
     }
     const line=section.querySelector('[data-guide-status]'),list=section.querySelector('[data-guide-items]'),
       retry=section.querySelector('[data-guide-retry]'),more=section.querySelector('[data-guide-more]');
-    let guideKey='',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
+    // Horizontal time slots must also be scrollable without touch.
+    list.tabIndex=0;list.setAttribute('role','region');
+    list.setAttribute('aria-label','Programme timeline');
+    let guideKey=',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
     function updateToggle(){
       const ch=selectedChannel(),k=ch?key(ch):'';
       if(!toggle)return;
