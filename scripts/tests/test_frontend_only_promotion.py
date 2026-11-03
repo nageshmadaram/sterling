@@ -1,0 +1,172 @@
+"""Fail-closed regression tests for the static frontend-only release gate.
+
+Run: python -m pytest -q scripts/tests/test_frontend_only_promotion.py
+No services, broker API or remote network are used.
+"""
+import importlib.util
+import subprocess
+from pathlib import Path
+
+import pytest
+
+SOURCE=Path(__file__).resolve().parents[1]/"sterling_stack.py"
+spec=importlib.util.spec_from_file_location("ui_only_publisher_test",SOURCE)
+stack=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(stack)
+
+CONTRACT_FILES=[
+ "frontend/vite.config.ts",
+ "frontend/buildBackendFingerprint.ts",
+ "frontend/src/utils/api.ts",
+ "frontend/src/appearance/preferences.ts",
+]
+
+
+def git(repo,*args):
+    p=subprocess.run(["git","-C",str(repo),*args],
+                     check=True,capture_output=True,text=True,timeout=15)
+    return p.stdout.strip()
+
+
+def commit(repo,message):
+    git(repo,"add","-A")
+    git(repo,"commit","-qm",message)
+    return git(repo,"rev-parse","HEAD")
+
+
+def write(repo,path,body):
+    file=repo/path
+    file.parent.mkdir(parents=True,exist_ok=True)
+    file.write_text(body,encoding="utf-8")
+
+
+@pytest.fixture
+def history(tmp_path,monkeypatch):
+    repo=tmp_path/"repo"
+    repo.mkdir()
+    git(repo,"init","-q")
+    git(repo,"config","user.name","Test")
+    git(repo,"config","user.email","test@example.com")
+    write(repo,"backend/main.py","API='sterling-api-v1'\n")
+    write(repo,"backend/app/core/config.py","SAFE=True\n")
+    write(repo,"scripts/sterling_stack.py",SOURCE.read_text())
+    write(repo,"scripts/snapback_secret_scan.sh","#!/bin/sh\nexit 0\n")
+    write(repo,"frontend/src/styles/workspace.css",".before{}\n")
+    for item in CONTRACT_FILES:
+        write(repo,item,"original-"+item+"\n")
+    old=commit(repo,"baseline backend and UI")
+    write(repo,"frontend/src/styles/workspace.css",".after{}\n")
+    write(repo,"docs/release.md","Frontend-only source update.\n")
+    write(repo,"scripts/snapback_secret_scan.sh","#!/bin/sh\nexit 1\n")
+    write(repo,"scripts/promote_prebuilt_ui.sh","#!/bin/bash\nexit 0\n")
+    new=commit(repo,"UI and nonruntime changes")
+    monkeypatch.setattr(stack,"ROOT",repo)
+    stack.frontend_only_release_compatible.cache_clear()
+    yield repo,old,new
+    stack.frontend_only_release_compatible.cache_clear()
+
+
+def test_allows_only_proven_unchanged_backend_and_contract(history):
+    _,old,new=history
+    assert stack.backend_ui_skew(new,old)=="backend_older"
+    assert stack.frontend_only_release_compatible(new,old) is True
+    assert stack.frontend_only_release_compatible(old,new) is False
+
+
+@pytest.mark.parametrize("changed_path",[
+    "backend/main.py",
+    "backend/app/core/config.py",
+    "frontend/vite.config.ts",
+    "frontend/buildBackendFingerprint.ts",
+    "frontend/src/utils/api.ts",
+    "frontend/src/appearance/preferences.ts",
+    "scripts/serve_frontend.mjs",
+    "deploy/systemd/sterling-backend.service",
+    "mobile/src/services/preferences.ts",
+])
+def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path):
+    repo,old,_=history
+    write(repo,changed_path,"changed runtime or contract\n")
+    target=commit(repo,"unsafe change "+changed_path)
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+def test_refuses_unreviewed_publisher_code_change(history):
+    repo,old,_=history
+    write(repo,"scripts/sterling_stack.py","print('unreviewed supervisor')\n")
+    target=commit(repo,"unreviewed manager change")
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+def test_refuses_unknown_commits_and_unrelated_history(history):
+    repo,old,new=history
+    assert stack.frontend_only_release_compatible(new,"f"*40) is False
+    assert stack.frontend_only_release_compatible(new,"") is False
+    assert stack.frontend_only_release_compatible("missing",old) is False
+    git(repo,"checkout","--orphan","unrelated")
+    git(repo,"rm","-rfq",".")
+    write(repo,"backend/main.py","API='sterling-api-v1'\n")
+    write(repo,"backend/app/core/config.py","SAFE=True\n")
+    for item in CONTRACT_FILES:
+        write(repo,item,"original-"+item+"\n")
+    write(repo,"frontend/src/styles/workspace.css",".unrelated{}\n")
+    separate=commit(repo,"unrelated history")
+    assert stack.frontend_only_release_compatible(separate,old) is False
+
+
+def test_publisher_promotes_frontend_only_without_restart(history,monkeypatch,tmp_path):
+    repo,old,new=history
+    monkeypatch.setattr(stack,"STATE",tmp_path/"state")
+    monkeypatch.delenv("STERLING_PUBLISH_ALLOW_BACKEND_SKEW",raising=False)
+    publisher=stack.CommittedFrontend("main")
+    publisher.releases.mkdir(parents=True)
+    for sha in (old,new):
+        (publisher.releases/sha).mkdir()
+        (publisher.releases/sha/"index.html").write_text("<div id='root'></div>")
+    publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
+    monkeypatch.setattr(publisher,"resolve_commit",lambda:new)
+    monkeypatch.setattr(stack,"backend_runtime_sha",lambda:old)
+    called=[]
+    monkeypatch.setattr(stack,"backend_safe_to_restart",lambda:called.append("restart"),raising=False)
+    assert publisher.publish()==(new,True)
+    assert publisher.current()==new
+    assert called==[]
+
+
+def test_publisher_blocks_backend_change_and_keeps_previous_ui(history,monkeypatch,tmp_path):
+    repo,old,_=history
+    write(repo,"backend/app/core/config.py","SAFE=False\n")
+    target=commit(repo,"backend changed")
+    monkeypatch.setattr(stack,"STATE",tmp_path/"state")
+    monkeypatch.delenv("STERLING_PUBLISH_ALLOW_BACKEND_SKEW",raising=False)
+    publisher=stack.CommittedFrontend("main")
+    publisher.releases.mkdir(parents=True)
+    for sha in (old,target):
+        (publisher.releases/sha).mkdir()
+        (publisher.releases/sha/"index.html").write_text("<div id='root'></div>")
+    publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
+    monkeypatch.setattr(publisher,"resolve_commit",lambda:target)
+    monkeypatch.setattr(stack,"backend_runtime_sha",lambda:old)
+    with pytest.raises(stack.BackendSkewBlocked):
+        publisher.publish()
+    assert publisher.current()==old
+
+
+def test_manager_failure_does_not_trigger_backend_restart(history,monkeypatch,tmp_path):
+    from types import SimpleNamespace
+
+    repo,old,new=history
+    monkeypatch.setattr(stack,"STATE",tmp_path/"manager-state")
+    instance=stack.Stack(SimpleNamespace(provider="local",hostname="",
+                                         port=5180,dev=False,dev_port=5174))
+    monkeypatch.setattr(instance.publisher,"publish",
+                        lambda: (_ for _ in ()).throw(stack.BackendSkewBlocked("backend compatibility backend_older")))
+    monkeypatch.setattr(stack,"backend_runtime_sha",lambda:old)
+    called=[]
+    monkeypatch.setattr(instance,"stop_child",lambda _:called.append("stop"))
+    monkeypatch.setattr(instance,"start_backend",lambda:called.append("start"))
+    instance.refresh_committed_release(False)
+    result=instance.release_results.get_nowait()
+    assert result[0]=="failed"
+    assert result[1]=="BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
+    assert called==[]
