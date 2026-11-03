@@ -89,3 +89,67 @@ describe('media startup and rapid tuning',()=>{
   c.watchTvStartup(channel,video,fallback);c.playbackGeneration++;vi.advanceTimersByTime(8000);expect(fallback).not.toHaveBeenCalled();
  });
 });
+
+
+describe('Radio runtime recovery after startup',()=>{
+ function recoveryHarness(){
+  const source=readFileSync(resolve('media','stream-health.js'),'utf8');
+  const start=source.indexOf(' function installRadioPlaybackRecovery(){');
+  const end=source.indexOf(' window.SterlingStreamHealth=Object.freeze(',start);
+  expect(start).toBeGreaterThan(0);expect(end).toBeGreaterThan(start);
+  const listeners=new Map<string,Function[]>(),documentListeners=new Map<string,Function[]>();
+  const on=(map:Map<string,Function[]>,event:string,fn:Function)=>map.set(event,[...(map.get(event)||[]),fn]);
+  const station={id:'r1',streamUrl:'https://radio.test/live',backupUrls:['https://backup.test/live']};
+  const audio:any={dataset:{},isConnected:true,paused:false,readyState:2,
+   addEventListener:(event:string,fn:Function)=>on(listeners,event,fn),pause:vi.fn()};
+  const context:any={Date,setTimeout,clearTimeout,
+   config:{kind:'radio'},document:{getElementById:()=>audio,hidden:false,
+     addEventListener:(event:string,fn:Function)=>on(documentListeners,event,fn)},
+   addEventListener:vi.fn(),radioHostActive:true,userPaused:false,activeStream:station,
+   playbackRevision:1,radioAttemptUrl:station.streamUrl,
+   radioAttemptedStreams:new Set([station.streamUrl]),switchBackupServer:vi.fn(),
+   startPlayback:vi.fn(),showToast:vi.fn()};
+  vm.createContext(context);
+  vm.runInContext(source.slice(start,end)+'\ninstallRadioPlaybackRecovery();',context);
+  const fire=(event:string)=>(listeners.get(event)||[]).forEach(fn=>fn());
+  return {context,station,audio,fire,documentListeners};
+ }
+ it('retunes to an untried backup after a persistent mid-stream stall',()=>{
+  vi.useFakeTimers();const {context:c,fire}=recoveryHarness();
+  fire('stalled');vi.advanceTimersByTime(11999);
+  expect(c.switchBackupServer).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);expect(c.switchBackupServer).toHaveBeenCalledOnce();
+  expect(c.startPlayback).not.toHaveBeenCalled();
+ });
+ it('cancels stall recovery when playback resumes or the user pauses',()=>{
+  vi.useFakeTimers();const {context:c,fire}=recoveryHarness();
+  fire('waiting');vi.advanceTimersByTime(4000);fire('playing');
+  vi.advanceTimersByTime(20000);expect(c.switchBackupServer).not.toHaveBeenCalled();
+  fire('stalled');c.userPaused=true;fire('pause');vi.advanceTimersByTime(12000);
+  expect(c.switchBackupServer).not.toHaveBeenCalled();
+ });
+ it('does not retune a stale station or a deactivated workspace',()=>{
+  vi.useFakeTimers();const {context:c,fire}=recoveryHarness();
+  fire('waiting');c.playbackRevision++;vi.advanceTimersByTime(12000);
+  expect(c.switchBackupServer).not.toHaveBeenCalled();
+  fire('stalled');c.radioHostActive=false;vi.advanceTimersByTime(12000);
+  expect(c.switchBackupServer).not.toHaveBeenCalled();
+ });
+ it('reopens a single-source station but has a bounded retry budget',()=>{
+  vi.useFakeTimers();const {context:c,station,audio,fire}=recoveryHarness();
+  station.backupUrls=[];fire('stalled');vi.advanceTimersByTime(12000);
+  expect(c.startPlayback).toHaveBeenCalledWith(station,station.streamUrl);
+  fire('stalled');vi.advanceTimersByTime(12000);
+  expect(c.startPlayback).toHaveBeenCalledTimes(2);
+  fire('stalled');vi.advanceTimersByTime(12000);
+  expect(c.startPlayback).toHaveBeenCalledTimes(2);
+  expect(audio.pause).toHaveBeenCalledOnce();
+  expect(c.userPaused).toBe(true);
+ });
+ it('does not recover when the browser resumes buffering successfully',()=>{
+  vi.useFakeTimers();const {context:c,audio,fire}=recoveryHarness();
+  fire('waiting');audio.readyState=4;vi.advanceTimersByTime(12000);
+  expect(c.switchBackupServer).not.toHaveBeenCalled();
+  expect(c.startPlayback).not.toHaveBeenCalled();
+ });
+});

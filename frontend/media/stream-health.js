@@ -739,8 +739,61 @@
       if(!frame)frame=requestAnimationFrame(paint);
     },{capture:true,passive:true});
   }
+
+ // A live audio stream can stall after the initial 'playing' event. The radio
+ // startup watchdog is deliberately cleared on 'playing', and the background
+ // resume guard only handles paused media. Recover from mid-stream buffering
+ // without overriding an explicit user pause or an inactive Echo workspace.
+ function installRadioPlaybackRecovery(){
+   if(config?.kind!=='radio')return;
+   const media=document.getElementById('audio-engine');
+   if(!media||media.dataset.sterlingRecoveryInstalled==='1')return;
+   media.dataset.sterlingRecoveryInstalled='1';
+   let pending=0,recoveryWindowStart=0,recoveryCount=0;
+   const cancel=()=>{if(pending){clearTimeout(pending);pending=0;}};
+   const allowed=()=>typeof radioHostActive!=='undefined'&&radioHostActive&&
+     typeof userPaused!=='undefined'&&!userPaused&&
+     typeof activeStream!=='undefined'&&!!activeStream;
+   function schedule(delay){
+     cancel();
+     if(!allowed())return;
+     const generation=playbackRevision,station=activeStream;
+     pending=setTimeout(()=>{
+       pending=0;
+       if(!allowed()||playbackRevision!==generation||activeStream!==station||!media.isConnected)return;
+       // A temporary wait resolved by the browser is not a reason to retune.
+       if(!media.paused&&media.readyState>=3)return;
+       const now=Date.now();
+       if(!recoveryWindowStart||now-recoveryWindowStart>90000){
+         recoveryWindowStart=now;recoveryCount=0;
+       }
+       if(recoveryCount>=2){
+         userPaused=true;media.pause();
+         showToast('Broadcast interrupted. Tap play to reconnect.');
+         return;
+       }
+       recoveryCount++;
+       const urls=[station.streamUrl,...(Array.isArray(station.backupUrls)?station.backupUrls:[])];
+       // Switch to an untried broadcaster URL first. When the broadcaster has
+       // only one URL, reopen its transport once instead of remaining silent.
+       const remaining=urls.some(url=>url&&!radioAttemptedStreams.has(url));
+       if(remaining) switchBackupServer();
+       else startPlayback(station,radioAttemptUrl||station.streamUrl);
+     },delay);
+   }
+   media.addEventListener('playing',cancel);
+   media.addEventListener('pause',cancel);
+   media.addEventListener('waiting',()=>schedule(12000));
+   media.addEventListener('stalled',()=>schedule(12000));
+   media.addEventListener('error',()=>schedule(350));
+   media.addEventListener('ended',()=>schedule(350));
+   document.addEventListener('visibilitychange',()=>{
+     if(!document.hidden&&allowed()&&media.readyState<3)schedule(12000);
+   });
+   addEventListener('pagehide',cancel,{once:true});
+ }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();disableTvSwipeToMinimize();installMobileScrollPriority();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();disableTvSwipeToMinimize();installMobileScrollPriority();installRadioPlaybackRecovery();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
