@@ -195,7 +195,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                   display: 'flex', alignItems: 'center', gap: 7, fontSize: 12,
                   cursor: 'pointer', margin: 0, padding: '6px 8px',
                   borderRadius: 6, border: '1px solid var(--k-border)',
-                  background: checked ? 'rgba(56,189,248,0.07)' : 'transparent',
+                  background: checked ? 'color-mix(in srgb, var(--profile-selection-accent, var(--k-brand)) 9%, transparent)' : 'transparent',
                   transition: 'background .15s',
                 }}
               >
@@ -203,9 +203,9 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                   type="checkbox"
                   checked={checked}
                   onChange={e => updateFeature(key, e.target.checked)}
-                  style={{ accentColor: 'var(--k-brand)', width: 14, height: 14 }}
+                  style={{ accentColor: 'var(--profile-selection-fill, var(--k-brand-fill))', width: 16, height: 16 }}
                 />
-                <Icons8Icon name={icon} size={13} color={checked ? 'var(--k-brand)' : 'var(--k-dim)'} />
+                <Icons8Icon name={icon} size={13} color={checked ? 'var(--profile-selection-accent, var(--k-brand))' : 'var(--k-dim)'} />
                 <span>{label}</span>
               </label>
               );
@@ -234,6 +234,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                     key={style.id}
                     type="button"
                     onClick={() => update({ iconStyle: style.id })}
+                    aria-pressed={options.iconStyle === style.id}
                     style={{
                       padding: '6px 8px',
                       borderRadius: 6,
@@ -290,6 +291,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                         key={cat.id}
                         type="button"
                         onClick={() => setSelectedCategory(cat.id)}
+                        aria-pressed={selectedCategory === cat.id}
                         style={{
                           padding: '2px 7px',
                           borderRadius: 4,
@@ -328,6 +330,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                       type="button"
                       title={`Copy icon name: la-${iconName}`}
                       aria-label={`Copy icon name la-${iconName}`}
+                      className="profile-icons8-icon-button"
                       onClick={() => void copyIcon(iconName)}
                       style={{
                         display: 'grid',
@@ -442,6 +445,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                     type="button"
                     onClick={handleToggleAmbient}
                     aria-label={isPlayingAmbient ? 'Pause ambient music' : 'Play focus ambient music'}
+                    aria-pressed={isPlayingAmbient}
                     style={{
                       minHeight: 36,
                       minWidth: 36,
@@ -501,7 +505,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                       update({ volume: vol });
                       icons8Audio.setVolume(vol);
                     }}
-                    style={{ width: 80, height: 20, cursor: 'pointer', accentColor: 'var(--k-brand)' }}
+                    style={{ width: 100, height: 24, cursor: 'pointer', accentColor: 'var(--profile-selection-fill, var(--k-brand-fill))' }}
                   />
                   <span style={{ minWidth: 28, textAlign: 'right', color: 'var(--k-dim)' }}>{options.volume}%</span>
                 </div>
