@@ -117,7 +117,14 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
   const saveProfile = () => void run(async () => {
     const avatarToCommit = pendingAvatarId;
-    const profile = await api.patch<Profile>('/api/v1/auth/profile', { display_name: name, photo });
+    const submittedPhoto = photo;
+    const profile = await api.patch<Profile>('/api/v1/auth/profile', { display_name: name, photo: submittedPhoto });
+    // A 2xx response alone does not prove an older backend persisted the photo.
+    if (avatarToCommit && profile.photo !== submittedPhoto) {
+      setPendingAvatarId(null);
+      setPhoto(profile.photo);
+      throw new Error('The server did not confirm the selected avatar. Please retry after updating the backend.');
+    }
     if (avatarToCommit) setCuratedAvatar(avatarToCommit);
     setPendingAvatarId(null);
     setName(profile.display_name);
