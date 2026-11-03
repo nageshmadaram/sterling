@@ -123,6 +123,8 @@ export const POPULAR_LINE_AWESOME_PATHS: Record<string, string> = {
 /** Get static URL for any Line Awesome SVG */
 export function getLineAwesomeSvgUrl(name: string): string {
   const cleanName = name.replace(/^la-/, '').replace(/^(lar|las|lab)\s+la-/, '');
-  const file = LINE_AWESOME_ICON_FILES[cleanName] || 'question-circle-solid.svg';
+  const file = Object.prototype.hasOwnProperty.call(LINE_AWESOME_ICON_FILES, cleanName)
+    ? LINE_AWESOME_ICON_FILES[cleanName]
+    : 'question-circle-solid.svg';
   return `/vendor/line-awesome/svg/${file}`;
 }
