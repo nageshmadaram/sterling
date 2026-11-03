@@ -218,7 +218,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
               { key: 'illustrations' as const, label: 'Illustrations',  icon: 'sparkles' },
               { key: 'photos'        as const, label: 'Illustrated Avatars',  icon: 'photo'    },
               { key: 'music'         as const, label: 'Ambient Audio',    icon: 'music'    },
-              { key: 'audioFeedback' as const, label: 'Trading Chimes', icon: 'bell'     },
+              { key: 'audioFeedback' as const, label: 'Chime preview', icon: 'bell'     },
             ] as { key: 'icons'|'illustrations'|'photos'|'music'|'audioFeedback'; label: string; icon: string }[]).map(({ key, label, icon }) => {
               const checked = !!options[key];
               return (
@@ -505,8 +505,8 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                     type="button"
                     onClick={handleTestChime}
                     disabled={!options.audioFeedback || options.volume === 0}
-                    aria-label="Test trading chime"
-                    title={!options.audioFeedback ? 'Enable Trading Chimes to test audio' : options.volume === 0 ? 'Raise audio volume to test sounds' : 'Play a locally synthesized notification sound'}
+                    aria-label="Test notification chime"
+                    title={!options.audioFeedback ? 'Enable chime preview to test audio' : options.volume === 0 ? 'Raise audio volume to test sounds' : 'Play a locally synthesized notification sound'}
                     style={{
                       minHeight: 36,
                       minWidth: 36,
