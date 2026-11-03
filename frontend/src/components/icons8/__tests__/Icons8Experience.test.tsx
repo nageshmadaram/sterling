@@ -154,6 +154,33 @@ describe('Icons8 Experience Suite', () => {
       expect(useIcons8Experience.getState().options.curatedAvatar).toBe(firstAvatar.id);
     });
 
+    it('unlocks every avatar after a local SVG rendering failure', async () => {
+      class BrokenImage {
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(_value: string) { this.onerror?.(); }
+      }
+      vi.stubGlobal('Image', BrokenImage);
+      const onSelect = vi.fn();
+      render(<Icons8ProfileSection onSelectPhoto={onSelect} />);
+      const avatar = screen.getByRole('button', { name: `Select avatar: ${MOOSE_STUDIO_AVATARS[0].name}` });
+      fireEvent.click(avatar);
+      await waitFor(() => expect(screen.getByText(/Could not prepare this avatar/)).toBeVisible());
+      expect(onSelect).not.toHaveBeenCalled();
+      expect(avatar).not.toBeDisabled();
+    });
+
+    it('announces the selected style/category and respects disabled sound settings', () => {
+      useIcons8Experience.getState().update({ audioFeedback: false, volume: 0 });
+      render(<Icons8ProfileSection />);
+      const rounded = screen.getByRole('button', { name: /Rounded vectors/i });
+      expect(rounded).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(rounded);
+      expect(rounded).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Test trading chime' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /Play focus ambient music/i })).toBeDisabled();
+    });
+
     it('provides local synthesized ambient audio and chime testing controls', () => {
       const chimeSpy = vi.spyOn(icons8Audio, 'playChime').mockImplementation(() => {});
       const ambientSpy = vi.spyOn(icons8Audio, 'toggleAmbient').mockReturnValue(true);
