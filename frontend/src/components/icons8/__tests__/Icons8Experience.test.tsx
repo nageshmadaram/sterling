@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import {
   useIcons8Experience,
@@ -16,6 +16,11 @@ describe('Icons8 Experience Suite', () => {
   beforeEach(() => {
     localStorage.clear();
     useIcons8Experience.setState({ options: { ...DEFAULT_ICONS8_OPTIONS } });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   describe('useIcons8Experience store', () => {
@@ -109,37 +114,47 @@ describe('Icons8 Experience Suite', () => {
   });
 
   describe('Icons8ProfileSection component', () => {
-    it('renders the master toggle switch and plan indicator', () => {
+    it('renders the master toggle switch without claiming a paid subscription', () => {
       render(<Icons8ProfileSection />);
-      expect(screen.getByText(/Icons8 Creative Suite & Experience/i)).toBeTruthy();
-      expect(screen.getByText(/Unlimited Plan Active/i)).toBeTruthy();
-      const toggle = screen.getByRole('switch', { name: /Toggle Icons8 Enhanced Experience/i });
+      expect(screen.getByText('Icons & presentation')).toBeTruthy();
+      expect(screen.getByText('Enabled')).toBeTruthy();
+      const toggle = screen.getByRole('switch', { name: /Enable or disable enhanced icons and presentation/i });
       expect(toggle.getAttribute('aria-checked')).toBe('true');
     });
 
     it('clicking master switch toggles the entire suite', () => {
       render(<Icons8ProfileSection />);
-      const toggle = screen.getByRole('switch', { name: /Toggle Icons8 Enhanced Experience/i });
+      const toggle = screen.getByRole('switch', { name: /Enable or disable enhanced icons and presentation/i });
       fireEvent.click(toggle);
       expect(useIcons8Experience.getState().options.enabled).toBe(false);
       expect(screen.getByText('Disabled')).toBeTruthy();
     });
 
-    it('displays Moose studio portraits and lets user select one for their profile photo', () => {
+    it('converts a locally authored SVG avatar to the PNG format required by the profile API', async () => {
+      class MockImage {
+        onload: (() => void) | null = null;
+        set src(_value: string) { this.onload?.(); }
+      }
+      vi.stubGlobal('Image', MockImage);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        drawImage: vi.fn(),
+      } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+        .mockReturnValue('data:image/png;base64,QUJD');
       const onSelect = vi.fn();
       render(<Icons8ProfileSection onSelectPhoto={onSelect} />);
 
-      expect(screen.getAllByText(/Moose Studio Portraits/i)[0]).toBeTruthy();
+      expect(screen.getByText('Illustrated profile avatars')).toBeTruthy();
       const firstAvatar = MOOSE_STUDIO_AVATARS[0];
       const button = screen.getByTitle(new RegExp(firstAvatar.name, 'i'));
       fireEvent.click(button);
 
-      expect(onSelect).toHaveBeenCalledTimes(1);
-      expect(onSelect).toHaveBeenCalledWith(firstAvatar.svgDataUri);
+      await waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
+      expect(onSelect).toHaveBeenCalledWith('data:image/png;base64,QUJD');
       expect(useIcons8Experience.getState().options.curatedAvatar).toBe(firstAvatar.id);
     });
 
-    it('provides Fugue ambient audio and chime testing controls', () => {
+    it('provides local synthesized ambient audio and chime testing controls', () => {
       const chimeSpy = vi.spyOn(icons8Audio, 'playChime').mockImplementation(() => {});
       const ambientSpy = vi.spyOn(icons8Audio, 'toggleAmbient').mockReturnValue(true);
 
