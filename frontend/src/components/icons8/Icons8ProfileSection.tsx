@@ -36,8 +36,15 @@ export function rasterizeCuratedAvatar(svgUri: string): Promise<string> {
         if (!context) throw new Error('Canvas rendering is unavailable.');
         context.drawImage(image, 0, 0, 128, 128);
         const png = canvas.toDataURL('image/png');
-        if (!png.startsWith('data:image/png;base64,') || png.length > 280000) {
-          throw new Error('Avatar could not be saved as a supported PNG.');
+        const prefix = 'data:image/png;base64,';
+        const payload = png.startsWith(prefix) ? png.slice(prefix.length) : '';
+        const padding = payload.endsWith('==') ? 2 : payload.endsWith('=') ? 1 : 0;
+        const decodedBytes = payload.length * 3 / 4 - padding;
+        // Match the actual API contract: ≤200,000 decoded bytes, not merely
+        // the separate 280,000-character Pydantic input limit.
+        if (!payload || png.length > 280000 || decodedBytes > 200000 ||
+            !Number.isInteger(decodedBytes)) {
+          throw new Error('Avatar exceeds the profile API image limit.');
         }
         finish({ png });
       } catch (error) {
