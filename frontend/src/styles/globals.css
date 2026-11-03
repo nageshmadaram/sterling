@@ -2497,8 +2497,8 @@ body > .sterling-profile-modal > .profile-panel {
     min-width:48px !important;
   }
   .workspace-shell.is-kite .mobile-pane-tabs .mobile-pnl-dock {
-    width:calc(2 * var(--sterling-mobile-icon-slot));
-    flex:0 0 calc(2 * var(--sterling-mobile-icon-slot));
+    width:calc(var(--sterling-mobile-icon-slot) + var(--sterling-mobile-icon-slot));
+    flex:0 0 calc(var(--sterling-mobile-icon-slot) + var(--sterling-mobile-icon-slot));
     min-width:0;
     box-sizing:border-box;
     display:flex;
