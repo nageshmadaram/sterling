@@ -737,7 +737,7 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
                 backend_sha,ui_sha,'--')
     if changed is None or not changed:
         return False
-    paths=changed.decode('utf-8','strict').split('\\0')
+    paths=changed.decode('utf-8','strict').split('\0')
     if not paths or paths[-1]!='':
         return False
     paths.pop()
