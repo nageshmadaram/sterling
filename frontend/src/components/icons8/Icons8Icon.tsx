@@ -659,8 +659,16 @@ export function renderIcons8Path(name: string) {
         </>
       );
     case 'check':
-    default:
       return <polyline points="20 6 9 17 4 12" />;
+    default:
+      // An unknown glyph must not silently render a success checkmark.
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M9.5 9a2.6 2.6 0 0 1 5 1c0 1.7-2.5 2.1-2.5 3.8" />
+          <circle cx="12" cy="17.5" r=".75" fill="currentColor" stroke="none" />
+        </>
+      );
   }
 }
 
@@ -744,9 +752,9 @@ export function Icons8Icon({
       width={size}
       height={size}
       stroke={color}
-      strokeWidth="2"
+      strokeWidth={options.iconStyle === 'material-rounded' ? 2.6 : options.iconStyle === 'ios-glyphs' ? 1.7 : 2}
       fill="none"
-      strokeLinecap="round"
+      strokeLinecap={options.iconStyle === 'fluent' ? 'square' : 'round'}
       strokeLinejoin="round"
       className={`icons8-icon icons8-icon-${name} ${className}`}
       style={{
