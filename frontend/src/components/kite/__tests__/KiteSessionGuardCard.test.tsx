@@ -168,6 +168,25 @@ describe('KiteSessionGuard floating card popover', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('resizes its Wind Down-style scrollable broker sheet without changing session state',()=>{
+    status={connected:true,user_name:'TestUser',account_id:'a1'};
+    renderGuard();
+    act(()=>useKiteStatusCardStore.getState().openCard());
+    const dialog=screen.getByRole('dialog',{name:'Zerodha Kite Status'});
+    const grip=screen.getByRole('slider',{name:'Kite status window height'});
+    const panel=dialog.querySelector('.kite-session-panel');
+    expect(panel).toHaveClass('kite-sheet-panel');
+    expect(panel?.querySelector('.kite-session-body')).toBeInTheDocument();
+    expect(grip).toHaveAttribute('aria-valuenow','72');
+    fireEvent.keyDown(grip,{key:'End'});
+    expect(grip).toHaveAttribute('aria-valuenow','95');
+    expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+    expect(screen.getByText('Zerodha Kite Active')).toBeInTheDocument();
+    expect(logoutKite).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Close broker status'}));
+    expect(useKiteStatusCardStore.getState().isOpen).toBe(false);
+  });
+
   it('can be toggled open via useKiteStatusCardStore when connected', () => {
     status = { connected: true, user_name: 'Madaram', account_id: 'a1' };
     renderGuard();
