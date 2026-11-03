@@ -51,7 +51,7 @@ jobs:
         run: npx playwright test -c playwright.guidelines.config.ts --grep 'measured sheet|selector validation' --reporter=list --output=test-results/drawings-production
       - name: Preserve guideline audit evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: web-interface-guidelines-audit
           path: |

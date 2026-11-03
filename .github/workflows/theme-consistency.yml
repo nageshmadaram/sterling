@@ -31,7 +31,7 @@ jobs:
         run: node frontend/scripts/audit-theme-colors.mjs
       - name: Upload exact source-line candidate inventory
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: theme-source-inventory
           path: theme-audit-output/
@@ -67,7 +67,7 @@ jobs:
         run: npx playwright test e2e/theme-contrast.spec.ts --project=chromium
       - name: Upload visual regression evidence, including failures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: theme-browser-evidence
           path: |
@@ -114,7 +114,7 @@ jobs:
         run: npm run e2e:media
       - name: Preserve failing media screenshot and browser traces
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: theme-media-player-evidence
           path: |
