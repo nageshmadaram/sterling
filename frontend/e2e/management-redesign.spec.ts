@@ -21,6 +21,29 @@ test('mobile Kite has one touchable header and the Sterling icon switches UIs', 
   await page.getByRole('button', { name: 'Open Kite', exact: true }).click();
   const logo = page.getByRole('button', { name: 'Sterling Home', exact: true });
   await expect(logo).toBeVisible();
+  const readMobileIdentity = () => page.evaluate(() => {
+    const header=document.querySelector<HTMLElement>('.sterling-header-row,.workspace-header')!;
+    const wordmark=header.querySelector<HTMLElement>('.sterling-home-button.workspace-wordmark,.workspace-wordmark')!;
+    const brand=wordmark.querySelector<HTMLElement>('.sterling-brand-text')!;
+    const logoMark=wordmark.firstElementChild as HTMLElement;
+    const mode=header.querySelector<HTMLElement>('.workspace-active-name')!;
+    const b=brand.getBoundingClientRect(),l=logoMark.getBoundingClientRect();
+    const w=wordmark.getBoundingClientRect(),m=mode.getBoundingClientRect();
+    const css=getComputedStyle(brand),mc=getComputedStyle(mode);
+    return {
+      brand:brand.textContent?.trim(),
+      mode:mode.textContent?.trim(),
+      fontSize:css.fontSize,weight:css.fontWeight,tracking:css.letterSpacing,
+      brandCenter:b.top+b.height/2,logoCenter:l.top+l.height/2,
+      modeCenter:m.top+m.height/2,modeSize:mc.fontSize,modeWeight:mc.fontWeight,
+      modeTracking:mc.letterSpacing,gap:m.left-w.right,
+    };
+  });
+  const kiteIdentity=await readMobileIdentity();
+  expect(kiteIdentity.brand).toBe('STERLING');
+  expect(kiteIdentity.mode).toBe('Kite');
+  expect(Math.abs(kiteIdentity.brandCenter-kiteIdentity.logoCenter)).toBeLessThan(2);
+  expect(Math.abs(kiteIdentity.brandCenter-kiteIdentity.modeCenter)).toBeLessThan(2);
   await expect(page.locator('.workspace-header')).toHaveCount(0);
   await expect(page.locator('.sterling-mobile-command-row')).toHaveCount(0);
   await page.getByRole('button', { name: 'Menu', exact: true }).tap();
@@ -31,12 +54,45 @@ test('mobile Kite has one touchable header and the Sterling icon switches UIs', 
   await logo.tap();
   const selector = page.getByRole('dialog', { name: 'Choose your workspace' });
   await expect(selector).toBeVisible();
+  const cardBoxes=await selector.locator('.chooser-option').evaluateAll(cards=>cards.map(card=>{
+    const icon=card.querySelector('.chooser-icon')!.getBoundingClientRect();
+    const copy=card.querySelector('.chooser-copy')!.getBoundingClientRect();
+    const title=card.querySelector('.chooser-copy strong')!.getBoundingClientRect();
+    const detail=card.querySelector('.chooser-detail')!.getBoundingClientRect();
+    return {iconRight:icon.right,iconTop:icon.top,copyLeft:copy.left,
+      copyTop:copy.top,titleBottom:title.bottom,detailTop:detail.top};
+  }));
+  expect(cardBoxes).toHaveLength(3);
+  for(const card of cardBoxes){
+    expect(card.copyLeft-card.iconRight).toBeGreaterThanOrEqual(10);
+    expect(card.copyLeft-card.iconRight).toBeLessThanOrEqual(16);
+    expect(Math.abs(card.copyTop-card.iconTop)).toBeLessThan(5);
+    expect(card.detailTop-card.titleBottom).toBeGreaterThanOrEqual(3);
+    expect(card.detailTop-card.titleBottom).toBeLessThanOrEqual(9);
+  }
   await page.screenshot({ path: testInfo.outputPath('kite-workspace-overlay.png'), fullPage: true });
   await selector.getByRole('button', { name: 'Open Echo', exact: true }).tap();
   await expect(page.frameLocator('iframe').locator('body')).toContainText('Echo workspace');
   await expect(page.locator('.term-root')).toHaveCount(0);
+  const echoIdentity=await readMobileIdentity();
+  expect(echoIdentity.mode).toBe('Echo');
+  for(const prop of ['fontSize','weight','tracking','modeSize','modeWeight','modeTracking'] as const)
+    expect(echoIdentity[prop]).toBe(kiteIdentity[prop]);
+  expect(Math.abs(echoIdentity.brandCenter-echoIdentity.logoCenter)).toBeLessThan(2);
+  expect(Math.abs(echoIdentity.brandCenter-echoIdentity.modeCenter)).toBeLessThan(2);
+  expect(Math.abs(echoIdentity.gap-kiteIdentity.gap)).toBeLessThan(2);
+
   await page.getByRole('button', { name: 'Choose workspace', exact: true }).tap();
   await expect(page.getByRole('dialog', { name: 'Choose your workspace' })).toBeVisible();
+  await page.getByRole('dialog', { name: 'Choose your workspace' })
+    .getByRole('button', { name: 'Open Space', exact: true }).tap();
+  await expect(page.getByTestId('workspace-active-name')).toHaveText('Space');
+  const spaceIdentity=await readMobileIdentity();
+  expect(spaceIdentity.mode).toBe('Space');
+  for(const prop of ['fontSize','weight','tracking','modeSize','modeWeight','modeTracking'] as const)
+    expect(spaceIdentity[prop]).toBe(kiteIdentity[prop]);
+  expect(Math.abs(spaceIdentity.brandCenter-spaceIdentity.modeCenter)).toBeLessThan(2);
+  expect(Math.abs(spaceIdentity.gap-kiteIdentity.gap)).toBeLessThan(2);
 });
 
 test('a denied workspace creates an admin request, and approval enables it', async ({ page }) => {
