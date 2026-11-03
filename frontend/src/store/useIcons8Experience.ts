@@ -13,9 +13,9 @@ export interface Icons8Options {
   illustrations: boolean;
   /** Icons8 Photos (Moose): studio portraits and avatar picker */
   photos: boolean;
-  /** Icons8 Music & Audio (Fugue): ambient focus streams and trading chimes */
+  /** Locally synthesized ambient and preview audio; no licensed Fugue stream. */
   music: boolean;
-  /** Subtle audio feedback chime on trading interactions */
+  /** Local notification chime preview. This setting is not evidence of a broker fill. */
   audioFeedback: boolean;
   /** Volume level 0 - 100 */
   volume: number;
