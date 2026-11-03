@@ -11,7 +11,22 @@ import { icons8Audio } from '../../services/icons8Audio';
 export function rasterizeCuratedAvatar(svgUri: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    image.onerror = () => reject(new Error('Avatar image could not be rendered.'));
+    let settled = false;
+    const finish = (result: { png: string } | { error: Error }) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      image.onload = null;
+      image.onerror = null;
+      if ('png' in result) resolve(result.png);
+      else reject(result.error);
+    };
+    // Some browsers never dispatch load/error for unsupported SVG data URLs.
+    // Bound the chooser state rather than leaving every avatar disabled.
+    const timeoutId = window.setTimeout(() => finish({
+      error: new Error('Avatar rendering took too long. Please try another image.'),
+    }), 8000);
+    image.onerror = () => finish({ error: new Error('Avatar image could not be rendered.') });
     image.onload = () => {
       try {
         const canvas = document.createElement('canvas');
@@ -24,9 +39,9 @@ export function rasterizeCuratedAvatar(svgUri: string): Promise<string> {
         if (!png.startsWith('data:image/png;base64,') || png.length > 280000) {
           throw new Error('Avatar could not be saved as a supported PNG.');
         }
-        resolve(png);
+        finish({ png });
       } catch (error) {
-        reject(error);
+        finish({ error: error instanceof Error ? error : new Error('Avatar rendering failed.') });
       }
     };
     image.src = svgUri;
