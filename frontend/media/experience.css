@@ -354,6 +354,41 @@ body.theme-spotify #tv-mobile-shell {background:#121212;}
 .mx-dialog header small{font-size:9px;letter-spacing:1.5px;color:#a7bcaf}.mx-dialog h2{font-size:26px;font-weight:750;margin:4px 0;letter-spacing:-.8px}
 .mx-dialog header button{width:44px;height:44px;border-radius:50%;border:1px solid #ffffff30;color:#fff;background:transparent}
 .mx-dialog section{margin-top:20px;padding-top:16px;border-top:1px solid #ffffff12}.mx-dialog section[hidden]{display:none}
+
+/* The Extras swipe target is transparent; draw only a centered short grip.
+   The previously painted handle could look like a wide grey rectangle above
+   "Your Radio, your way", particularly with light-mode color overrides. */
+dialog.mx-dialog > .media-sheet-handle {
+  position:relative!important;display:block!important;box-sizing:border-box!important;
+  width:72px!important;height:24px!important;min-height:24px!important;
+  margin:-4px auto 4px!important;padding:0!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;
+  background:transparent!important;touch-action:none;
+}
+dialog.mx-dialog > .media-sheet-handle::after {
+  content:"";position:absolute;top:10px;left:18px;right:18px;
+  height:4px;border-radius:999px;background:#859197;
+}
+/* One real, keyboard-accessible range input controls the active audio/video
+   in both media workspaces. No duplicate persistence or playback remount. */
+.mx-dialog > section.mx-volume-section {margin-top:12px;padding-top:0;border:0;}
+.media-volume-control {min-width:0;padding:12px 14px;margin:6px 0 14px;border:1px solid #ffffff22;border-radius:14px;background:#ffffff0c;color:inherit;}
+.media-volume-head {display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.media-volume-label {font-size:13px;font-weight:700;line-height:1.4;}
+.media-volume-value {font-size:12px;font-weight:650;line-height:1.4;font-variant-numeric:tabular-nums;opacity:.85;}
+.media-volume-rail {display:flex;align-items:center;gap:12px;min-height:44px;}
+.media-volume-speaker {display:grid;place-items:center;flex:0 0 24px;width:24px;height:24px;opacity:.9;}
+.media-volume-rail input[type="range"] {display:block;box-sizing:border-box;flex:1;min-width:0;width:100%;height:44px;min-height:44px;margin:0;padding:0;border:0;outline-offset:2px;appearance:none;-webkit-appearance:none;background:transparent;accent-color:#1ed760;cursor:pointer;}
+.media-volume-rail input[type="range"]::-webkit-slider-runnable-track {height:5px;border-radius:999px;background:linear-gradient(to right,#1ed760 0 var(--media-volume-fill,0%),#ffffff4d var(--media-volume-fill,0%) 100%);}
+.media-volume-rail input[type="range"]::-webkit-slider-thumb {appearance:none;-webkit-appearance:none;width:18px;height:18px;margin-top:-6.5px;border-radius:50%;border:2px solid #fff;background:#1ed760;box-shadow:0 1px 5px #0006;}
+.media-volume-rail input[type="range"]::-moz-range-track {height:5px;border-radius:999px;background:#ffffff4d;}
+.media-volume-rail input[type="range"]::-moz-range-progress {height:5px;border-radius:999px;background:#1ed760;}
+.media-volume-rail input[type="range"]::-moz-range-thumb {box-sizing:border-box;width:18px;height:18px;border:2px solid #fff;border-radius:50%;background:#1ed760;}
+#tv-mobile-sheet .media-volume-control {margin:8px 0 14px;}
+html[data-color-scheme="light"] body .media-volume-control {background:#f0f4f8;border-color:#d1dbe5;color:#192532;}
+html[data-color-scheme="light"] body .media-volume-rail input[type="range"]::-webkit-slider-runnable-track {background:linear-gradient(to right,#168b56 0 var(--media-volume-fill,0%),#b6c2cf var(--media-volume-fill,0%) 100%);}
+html[data-color-scheme="light"] body .media-volume-rail input[type="range"]::-moz-range-track {background:#b6c2cf;}
+
 .mx-dialog h3{font-size:15px;font-weight:700;margin:0 0 6px}.mx-note{font-size:12px;color:#a9a9a9;margin:0 0 10px;line-height:1.5}
 .mx-status{font-size:12px;color:#1ed760;margin:8px 0 0;min-height:1em}
 .mx-quick button{display:flex;align-items:center;gap:14px;width:100%;padding:14px;border-radius:14px;background:linear-gradient(120deg,#1ed76033,#7c3aed33);border:1px solid #ffffff1a;color:#fff;text-align:left;transition:transform .15s}

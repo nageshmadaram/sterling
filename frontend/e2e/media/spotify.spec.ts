@@ -73,6 +73,42 @@ test('Radio expanded player keeps artwork inside its stage on portrait phones',a
  }
 });
 
+for(const kind of ['tv','radio'] as const)test(kind+' menu puts a working volume slider first',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await openPlayer(page,kind,{},true);
+ if(kind==='tv')await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
+ else await frame.locator('body').evaluate(()=>(window as any).SterlingMediaExtras?.forKind('radio')?.open());
+ const panel=kind==='tv'
+   ?frame.locator('#tv-mobile-sheet.tm-sheet-open .tm-sheet-content')
+   :frame.getByRole('dialog',{name:'Radio extras'});
+ await expect(panel).toBeVisible();
+ const control=panel.locator('.media-volume-control').first();
+ await expect(control).toBeVisible();
+ // It is the first item below the panel title, not a detached player overlay.
+ if(kind==='tv')expect(await control.evaluate(node=>node.previousElementSibling?.classList.contains('tm-sheet-title'))).toBe(true);
+ else expect(await control.evaluate(node=>node.closest('section')?.previousElementSibling?.tagName)).toBe('HEADER');
+ const slider=control.getByRole('slider',{name:kind==='tv'?'TV volume':'Radio volume'});
+ const media=frame.locator(kind==='tv'?'#video-player':'#audio-engine');
+ await slider.evaluate((node:HTMLInputElement)=>{
+   node.value='34';node.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+ await expect.poll(()=>media.evaluate((node:HTMLMediaElement)=>node.volume)).toBeCloseTo(.34,2);
+ await expect(control.locator('output')).toHaveText('34%');
+ await media.evaluate((node:HTMLMediaElement)=>{node.muted=true;});
+ await expect(control.locator('output')).toHaveText('0%');
+ await slider.evaluate((node:HTMLInputElement)=>{
+   node.value='65';node.dispatchEvent(new Event('input',{bubbles:true}));
+ });
+ await expect.poll(()=>media.evaluate((node:HTMLMediaElement)=>!node.muted&&Math.abs(node.volume-.65)<.01)).toBe(true);
+ await expect(control.locator('output')).toHaveText('65%');
+ if(kind==='radio'){
+   const handle=panel.locator(':scope > .media-sheet-handle');
+   await expect(handle).toBeVisible();
+   expect(await handle.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+   expect(await handle.evaluate(el=>getComputedStyle(el,'::after').height)).toBe('4px');
+ }
+});
+
 test('Radio categories suppress home shelves and SW/AM is a separate shared player',async({page})=>{
   const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   const frame=await openPlayer(page,'radio');

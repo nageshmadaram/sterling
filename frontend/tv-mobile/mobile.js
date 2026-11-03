@@ -219,6 +219,11 @@
       sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${items.map(([name,label,glyph])=>action(name,label,glyph,'tm-feature').replace('</button>',`<span>${label}</span></button>`)).join('')}${shortcutSetting}</div>`;
       sheet.querySelector('[data-media-delist-placement]').value=placement;
     }
+    // The first setting in Your TV, your way shares the active video volume.
+    if(kind==='more'){
+      const volume=window.tvExtras?.createVolumeControl?.();
+      if(volume)sheet.querySelector('.tm-sheet-title')?.after(volume);
+    }
     if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
     handle.tabIndex=0;handle.setAttribute('role','slider');handle.setAttribute('aria-label','Menu height');handle.setAttribute('aria-valuemin','40');handle.setAttribute('aria-valuemax','95');
@@ -355,7 +360,7 @@
     features:{wakeLock:true,mediaSession:true},isActive:()=>tvHostActive,
     isPlaying:()=>{const v=tvVideo();return Boolean(v&&!v.paused&&!v.classList.contains('hidden'));},
     toggle:()=>togglePlayPause(),next:()=>playNextChannel(),prev:()=>playPrevChannel(),like:()=>toggleSubscribeAndFavorite(),
-    getVolume:()=>tvVideo()?.volume??1,setVolume:value=>{const v=tvVideo();if(v)v.volume=Math.max(0,Math.min(1,value));},
+    getVolume:()=>tvVideo()?.volume??1,getMuted:()=>Boolean(tvVideo()?.muted),setVolume:value=>setVolumeLevel(Math.max(0,Math.min(1,value))),
     current:()=>activeChannel?{id:activeChannel.url,title:activeChannel.name,subtitle:[activeChannel.group,activeChannel.lang].filter(Boolean).join(' · '),art:artwork(activeChannel)}:null,
     surprisePool:()=>allChannels.filter(c=>c.url&&isChannelVisible(c)).map(c=>({id:c.url,title:c.name})),
     play:url=>{const ch=findChannel(url);if(ch)playStream(ch,0);},toast:message=>showToast(message),video:tvVideo,

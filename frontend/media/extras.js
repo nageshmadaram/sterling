@@ -21,6 +21,7 @@
   // ── Panel ───────────────────────────────────────────────────────────────
   const dialog=el('dialog','mx-dialog');dialog.setAttribute('aria-label',`${a.kind==='tv'?'TV':'Radio'} extras`);
   dialog.innerHTML=`<header><div><small>MORE WAYS TO ${a.kind==='tv'?'WATCH':'LISTEN'}</small><h2>${a.kind==='radio'?'Your Radio, your way':'Extras'}</h2></div><button type="button" data-mx="close" aria-label="Close extras"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></header>
+  <section class="mx-volume-section" data-mx-part="volume"></section>
   <section><button type="button" data-mx-health class="mx-secondary">${a.kind==='tv'?'Delisted channels':'Delisted stations'}</button></section>
   <section data-mx-part="settings"><h3>Settings</h3><div class="mx-settings"></div>
    <label class="media-zoom-setting"><span><strong>Allow zoom</strong><small>Pinch or double-tap to zoom this ${a.kind==='tv'?'TV':'Radio'} player on supported devices.</small></span><input type="checkbox" data-mx-allow-zoom aria-label="Allow zoom"></label></section>
@@ -35,6 +36,56 @@
   <section class="media-delist-setting" data-mx-part="delist"><label for="mx-delist-placement-${a.kind}"><strong>Delist icon location</strong><small>Choose where the current ${noun}'s Delist / Restore control appears.</small></label><select id="mx-delist-placement-${a.kind}" data-mx-delist-placement aria-label="Delist icon location"><option value="off">Off · Hide icon</option><option value="about">About this ${noun}</option><option value="queue">Beside Queue</option><option value="both">Both locations</option></select></section>`;
   document.body.append(dialog);
   const $=s=>dialog.querySelector(s);
+
+  // The same live media adapter drives TV's menu and both Extras dialogs.
+  const volumeControls=new Set();
+  let volumeInstance=0;
+  function displayedVolume(){
+    const raw=Number(a.getVolume?.()??1);
+    const level=Number.isFinite(raw)?Math.round(Math.max(0,Math.min(1,raw))*100):100;
+    return a.getMuted?.()?0:level;
+  }
+  function syncVolumeControls(){
+    const level=displayedVolume();
+    for(const control of volumeControls){
+      if(!control.isConnected){volumeControls.delete(control);continue;}
+      const slider=control.querySelector('input[type="range"]');
+      slider.value=String(level);
+      slider.style.setProperty('--media-volume-fill',level+'%');
+      control.querySelector('output').textContent=level+'%';
+    }
+  }
+  function createVolumeControl(){
+    const control=el('div','media-volume-control');
+    const head=el('div','media-volume-head');
+    const label=el('label','media-volume-label','Volume');
+    const output=el('output','media-volume-value');
+    const rail=el('div','media-volume-rail');
+    const speaker=el('span','media-volume-speaker');
+    speaker.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/></svg>';
+    const slider=el('input','media-volume-slider');
+    slider.type='range';slider.min='0';slider.max='100';slider.step='1';
+    slider.id='media-volume-'+a.kind+'-'+(++volumeInstance);
+    slider.setAttribute('aria-label',(a.kind==='tv'?'TV':'Radio')+' volume');
+    label.htmlFor=slider.id;
+    const level=displayedVolume();
+    slider.value=String(level);
+    slider.style.setProperty('--media-volume-fill',level+'%');
+    output.textContent=level+'%';
+    head.append(label,output);rail.append(speaker,slider);control.append(head,rail);
+    slider.addEventListener('input',()=>{
+      if(typeof a.setVolume!=='function')return;
+      const value=Math.max(0,Math.min(1,Number(slider.value)/100));
+      a.setVolume(value);
+      if(value>0&&a.getMuted?.())a.setMuted?.(false);
+      syncVolumeControls();
+    });
+    volumeControls.add(control);
+    return control;
+  }
+  $('[data-mx-part="volume"]').append(createVolumeControl());
+  // Native volumechange does not bubble; capture changes from all controls.
+  document.addEventListener('volumechange',syncVolumeControls,true);
   const getZoomAllowed=()=>saved.allowZoom===true;
   const publishZoom=()=>{
     window.SterlingMediaZoom?.setAllowed(getZoomAllowed());
@@ -198,6 +249,7 @@
 
   // ── Render ──────────────────────────────────────────────────────────────
   function render(){
+   syncVolumeControls();
    $('[data-mx-allow-zoom]').checked=getZoomAllowed();
    $('[data-mx-delist-placement]').value=getDelistPlacement();
    const chips=$('[data-mx-sleep]');chips.replaceChildren();
@@ -215,7 +267,7 @@
   dialog.addEventListener('click',e=>{const action=e.target.closest('[data-mx]')?.dataset.mx;
    if(action==='close')close();else if(action==='surprise'){surprise();close();}else if(action==='export')exportBackup();else if(action==='import')$('[data-mx-file]').click();
    else if(action==='alarm-use'){const cur=a.current?.();if(cur){saved.alarm.id=cur.id;saved.alarm.title=cur.title;saved.alarm.on=true;persist();render();}}});
-  const api=Object.freeze({open,close,surprise,setSleep,getZoomAllowed,setZoomAllowed,getDelistPlacement,setDelistPlacement,
+  const api=Object.freeze({open,close,surprise,setSleep,createVolumeControl,getZoomAllowed,setZoomAllowed,getDelistPlacement,setDelistPlacement,
     getShowDelistBesideQueue:()=>['queue','both'].includes(getDelistPlacement()),setShowDelistBesideQueue});
   if(['tv','radio'].includes(a.kind))mounts.set(a.kind,api);
   return api;
