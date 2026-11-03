@@ -42,7 +42,8 @@ export function LineAwesomeIcon({
   return (
     <img
       src={getLineAwesomeSvgUrl(cleanName)}
-      alt={title || cleanName}
+      alt={title || ''}
+      aria-hidden={!title}
       width={size}
       height={size}
       className={`line-awesome-icon-img la-${cleanName} ${className}`}
