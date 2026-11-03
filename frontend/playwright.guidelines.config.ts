@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 // Independent of broker setup: render the real application with intercepted APIs.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['web-interface-guidelines.spec.ts','dimensional-drawing.spec.ts'],
+  testMatch: ['web-interface-guidelines.spec.ts','dimensional-drawing.spec.ts','mobile-footer-nav.spec.ts'],
   outputDir: 'test-results/guidelines',
   fullyParallel: true,
   workers: 2,

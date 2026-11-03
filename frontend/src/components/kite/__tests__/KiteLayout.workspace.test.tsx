@@ -8,6 +8,7 @@ import '@testing-library/jest-dom/vitest';
 import { EngineTerminal, TERMINAL_MODE_KEY } from '../EngineTerminal';
 import { KiteLayout } from '../KiteLayout';
 import { WORKSPACE_LAYOUT_KEY } from '../workspaceLayout';
+import {readExperienceOptions,useExperienceOptions,EXPERIENCE_KEY} from '../../../store/useExperienceOptions';
 
 // KiteLayout reads useQueryClient() directly (to invalidate the signals query
 // on scan-state edges), so it needs a real QueryClientProvider ancestor even
@@ -37,6 +38,9 @@ vi.mock('../../../store/useLiveSignalCount', () => ({
 // engine's hook. None of that is under test here, and this file is about the
 // workspace, so the strip is stubbed rather than each of its six hooks mocked.
 vi.mock('../KiteFooterStatus', () => ({ KiteFooterStatus: () => <div data-testid="footer-status" /> }));
+vi.mock('../MobileFooterToggle',()=>({MobileFooterToggle:({expanded,onToggle}:{expanded:boolean;onToggle:()=>void})=>
+  <button type="button" data-testid="mobile-footer-toggle" aria-label={expanded?'Hide footer':'Show footer'}
+    aria-expanded={expanded} onClick={onToggle}>Status</button>}));
 
 const props = {
   activeNav: 'dashboard' as const,
@@ -51,6 +55,7 @@ const props = {
 beforeEach(() => {
   mockTerminalActivity = undefined;
   localStorage.clear();sessionStorage.clear();
+  useExperienceOptions.setState({options:readExperienceOptions()});
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
     callback(0);
     return 1;
@@ -353,7 +358,51 @@ describe('mobile workspace', () => {
     sessionStorage.setItem('sterling.page.workspace.mobilePane','"signals"');
     renderLayout(props);
     expect(screen.getByRole('tab',{name:/^Signals$/})).toHaveAttribute('aria-selected','true');
-    expect(screen.getByRole('button',{name:/^Open replay$/})).toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:/^Open replay$/})).toBeNull();
+    expect(screen.getByRole('button',{name:'Show footer'})).toBeInTheDocument();
+  });
+
+  it('starts with Home, Signals, Watchlist and the collapsed status footer',()=>{
+    vi.stubGlobal('innerWidth',390);
+    renderLayout(props);
+    expect(screen.getByRole('tab',{name:'Home'})).toBeInTheDocument();
+    expect(screen.getByRole('tab',{name:'Signals'})).toBeInTheDocument();
+    expect(screen.getByRole('tab',{name:'Watchlist'})).toBeInTheDocument();
+    expect(screen.queryByRole('tab',{name:'Terminal'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Open replay'})).toBeNull();
+    expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'none'});
+    fireEvent.click(screen.getByRole('button',{name:'Show footer'}));
+    expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'flex'});
+    expect(screen.getByRole('group',{name:'Choose and order bottom bar icons'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Hide footer'}));
+    expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'none'});
+  });
+
+  it('manages visibility, order, reset and >5 icon horizontal scroll from the footer',()=>{
+    vi.stubGlobal('innerWidth',390);
+    renderLayout(props);
+    fireEvent.click(screen.getByRole('button',{name:'Show footer'}));
+    fireEvent.click(screen.getByRole('checkbox',{name:'Show Terminal in bottom bar'}));
+    expect(screen.getByRole('tab',{name:'Terminal'})).toBeInTheDocument();
+    const terminal=screen.getByRole('tab',{name:'Terminal'});
+    const indicator=screen.getByTestId('mobile-footer-toggle');
+    expect(terminal.compareDocumentPosition(indicator)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Move Terminal up'}));
+    const labels=within(screen.getByRole('tablist',{name:'Workspace panes'}))
+      .getAllByRole('tab').map(tab=>tab.textContent);
+    expect(labels.slice(0,4)).toEqual(['Home','Signals','Terminal','Watchlist']);
+    for(const name of ['Orders','Positions','Holdings']){
+      fireEvent.click(screen.getByRole('checkbox',{name:`Show ${name} in bottom bar`}));
+    }
+    expect(document.querySelector('.mobile-pane-tabs')).toHaveAttribute('data-scrollable','true');
+    expect(screen.getByRole('tab',{name:'Orders'})).toBeInTheDocument();
+    const stored=JSON.parse(localStorage.getItem(EXPERIENCE_KEY)!);
+    expect(stored.mobileBarOrder.slice(0,4)).toEqual(['dashboard','signals','terminal','watchlist']);
+    expect(stored.mobileBarHidden).not.toContain('terminal');
+    fireEvent.click(screen.getByRole('button',{name:'Reset mobile bottom bar'}));
+    expect(screen.queryByRole('tab',{name:'Terminal'})).toBeNull();
+    expect(screen.queryByRole('tab',{name:'Orders'})).toBeNull();
+    expect(document.querySelector('.mobile-pane-tabs')).toHaveAttribute('data-scrollable','false');
   });
 
   it('opens search in a dismissible overlay without switching pages', () => {
@@ -365,6 +414,9 @@ describe('mobile workspace', () => {
   });
   it('expands Terminal whenever its mobile tab is selected',()=>{
     vi.stubGlobal('innerWidth',390);
+    useExperienceOptions.getState().update({
+      mobileBarHidden:useExperienceOptions.getState().options.mobileBarHidden.filter(id=>id!=='terminal'),
+    });
     renderLayout(props);
     const listener=vi.fn();window.addEventListener('kite-terminal-mode',listener);
     fireEvent.click(screen.getByRole('tab',{name:/^Terminal$/}));

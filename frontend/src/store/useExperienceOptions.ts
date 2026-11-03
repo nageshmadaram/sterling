@@ -7,6 +7,17 @@ export const NAV_OPTIONS = [
   ['more','Markets'], ['data','Data'],
   ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Changelog'], ['pr-report','Pull Requests'],
 ] as const;
+/** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
+export const MOBILE_BAR_ITEMS = [
+  ['dashboard','Home'],['signals','Signals'],['watchlist','Watchlist'],
+  ['terminal','Terminal'],['replay','Replay'],['orders','Orders'],
+  ['positions','Positions'],['holdings','Holdings'],['pcr','PCR'],
+  ['backtest','Backtest'],['data','Data'],['more','More'],['astro','Astrology'],
+  ['connect','Settings'],['help','Help'],
+] as const;
+export type MobileBarId = typeof MOBILE_BAR_ITEMS[number][0];
+export const DEFAULT_MOBILE_BAR_VISIBLE: readonly MobileBarId[] = ['dashboard','signals','watchlist'];
+
 export type TickerContent = 'graph'|'pcr'|'both'|'badge'|'detail'|'price';
 export type SpectrumProduct = 'kite'|'simulation'|'tv'|'radio';
 export type SpectrumLayout = 'cycle'|'separate';
@@ -16,6 +27,8 @@ export const SPECTRUM_ORDER: readonly SpectrumProduct[] = ['kite','simulation','
 export type ExperienceOptions = {
   navOrder: string[];
   navHidden: string[];
+  mobileBarOrder: MobileBarId[];
+  mobileBarHidden: MobileBarId[];
   tickerLayout: 'classic'|'mobile';
   tickerContent: TickerContent;
   pcrMetric: 'oi'|'volume'|'changeOi';
@@ -33,6 +46,8 @@ export type ExperienceOptions = {
 
 export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   navOrder: NAV_OPTIONS.map(n => n[0]), navHidden: [],
+  mobileBarOrder: MOBILE_BAR_ITEMS.map(([id])=>id),
+  mobileBarHidden: MOBILE_BAR_ITEMS.map(([id])=>id).filter(id=>!DEFAULT_MOBILE_BAR_VISIBLE.includes(id)),
   tickerLayout: 'classic', tickerContent: 'graph',
   pcrMetric: 'oi', pcrTimestamp: true, pcrRatio: true,
   spectrumLayout: 'cycle',
@@ -76,6 +91,20 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     ? [...new Set<string>(raw.navHidden.filter((x: unknown): x is string =>
       has(x, ids) && !['connect','help','changelog','pr-report'].includes(x)))]
     : [];
+  const mobileIds=MOBILE_BAR_ITEMS.map(([id])=>id);
+  const mobileBarOrder = [
+    ...new Set<MobileBarId>([
+      ...(Array.isArray(raw.mobileBarOrder)
+        ? raw.mobileBarOrder.filter((id:unknown):id is MobileBarId=>has(id,mobileIds)):[]),
+      ...mobileIds,
+    ]),
+  ];
+  const mobileBarHidden = Array.isArray(raw.mobileBarHidden)
+    ? [...new Set<MobileBarId>(raw.mobileBarHidden.filter((id:unknown):id is MobileBarId=>has(id,mobileIds)))]
+    : mobileIds.filter(id=>!DEFAULT_MOBILE_BAR_VISIBLE.includes(id));
+  // Never strand a user with an empty bottom bar. The footer toggle stays
+  // reachable independently, but Home remains a safe recovery destination.
+  if(mobileBarHidden.length===mobileIds.length)mobileBarHidden.splice(mobileBarHidden.indexOf('dashboard'),1);
   const selected = raw.spectrumVisible && typeof raw.spectrumVisible === 'object'
     ? raw.spectrumVisible as Record<string, unknown> : {};
   const spectrumVisible: SpectrumVisible = {
@@ -104,7 +133,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     ? requestedHome
     : order.find(product => spectrumVisible[product]) ?? 'kite';
   return {
-    navOrder, navHidden,
+    navOrder, navHidden, mobileBarOrder, mobileBarHidden,
     tickerLayout: raw.tickerLayout === 'mobile' ? 'mobile' : 'classic',
     tickerContent: has(raw.tickerContent, ['graph','pcr','both','badge','detail','price'])
       ? raw.tickerContent as TickerContent : 'graph',

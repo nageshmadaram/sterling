@@ -2420,3 +2420,30 @@ body > .sterling-profile-modal > .profile-panel {
     min-height: 38px;
   }
 }
+
+
+/* Mobile KITE: a compact persistent footer status control and configurable bar.
+   More than five selected destinations scroll instead of shrinking touch targets. */
+@media (max-width:900px) {
+  .mobile-pane-tabs { min-width:0; overscroll-behavior-x:contain; }
+  .mobile-pane-tabs .mobile-footer-toggle {
+    min-width:60px !important;
+    flex:0 0 60px !important;
+    position:relative;
+    isolation:isolate;
+  }
+  .mobile-pane-tabs .mobile-footer-toggle[data-health="success"] { color:var(--k-green) !important; }
+  .mobile-pane-tabs .mobile-footer-toggle[data-health="warning"] { color:var(--interface-warn-ink,var(--k-orange)) !important; }
+  .mobile-pane-tabs .mobile-footer-toggle[data-health="error"] { color:var(--interface-danger-ink,var(--k-red)) !important; }
+  .mobile-pane-tabs[data-scrollable="true"] {
+    overflow-x:auto !important; overflow-y:hidden !important; scrollbar-width:thin;
+    -webkit-overflow-scrolling:touch;
+  }
+  .mobile-pane-tabs[data-scrollable="true"] button:not(.mobile-footer-toggle) {
+    flex:0 0 78px !important; min-width:78px !important;
+  }
+  .mobile-bottom-bar-settings { box-sizing:border-box; }
+  .mobile-bottom-bar-settings button:disabled { opacity:.35; cursor:not-allowed; }
+  .mobile-bottom-bar-settings input[type="checkbox"] { flex-shrink:0; }
+  .sterling-workspace-footer .mobile-bottom-bar-settings .mobile-bar-reset { display:inline-flex !important; align-items:center; }
+}
