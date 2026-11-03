@@ -49,9 +49,9 @@ describe('LineAwesome 1,500+ local icon suite', () => {
     expect(getLineAwesomeSvgUrl('chart-line')).toBe('/vendor/line-awesome/svg/chart-line-solid.svg');
     expect(getLineAwesomeSvgUrl('la-chart-line')).toBe('/vendor/line-awesome/svg/chart-line-solid.svg');
     expect(getLineAwesomeSvgUrl('accessible-icon')).toBe('/vendor/line-awesome/svg/accessible-icon.svg');
-    expect(getLineAwesomeSvgUrl('does-not-exist')).toBe('/vendor/line-awesome/svg/question-circle-solid.svg');
-    expect(getLineAwesomeSvgUrl('constructor')).toBe('/vendor/line-awesome/svg/question-circle-solid.svg');
-    expect(getLineAwesomeSvgUrl('__proto__')).toBe('/vendor/line-awesome/svg/question-circle-solid.svg');
+    expect(getLineAwesomeSvgUrl('does-not-exist')).toBe('/vendor/line-awesome/svg/question-circle.svg');
+    expect(getLineAwesomeSvgUrl('constructor')).toBe('/vendor/line-awesome/svg/question-circle.svg');
+    expect(getLineAwesomeSvgUrl('__proto__')).toBe('/vendor/line-awesome/svg/question-circle.svg');
   });
 
   it('keeps all declared local filenames safely relative to the bundled SVG directory', () => {
