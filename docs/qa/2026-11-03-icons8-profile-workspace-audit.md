@@ -100,3 +100,40 @@ The independent GitHub manifest integrity check remains:
 1,544 SVG files -> 1,393 canonical names -> 0 missing/wrong resolved names.
 All 85 declared `Icons8Glyph` values have render switch cases in the
 inspected source; these source inspections do **not** replace browser tests.
+
+## Release attempt and CI execution status (2026-11-03)
+
+The user requested all gaps fixed, merged and published. The latest
+release attempt was **not promoted** because CI has no execution evidence,
+and this repository's Cloudflare endpoint is hosted by a laptop presentation
+manager that is not controlled through the GitHub connector.
+
+Further source regressions found during the attempted release:
+- `ProfileMenu.media.test.tsx` contained a malformed insertion that split
+  the ARIA test and duplicated the all-session test, making its source invalid.
+  This block was reconstructed as two independent tests.
+- `Icons8Experience.test.tsx` still queried an outdated accessible chime
+  button label, preventing the intended interaction test from passing.
+- The unknown Line Awesome glyph fallback pointed to non-existent
+  `question-circle-solid.svg`. The correct vendored file is
+  `question-circle.svg`, as confirmed by the generated manifest.
+- The inline SVG path table could read inherited object properties instead
+  of genuine icon-path strings. It now checks own keys explicitly.
+- Saved avatar highlighting now follows the persisted selected value on
+  reopen; base64 image size validation respects the server's 200,000
+  **decoded-byte** limit, not just its 280,000-character request limit.
+
+A manual retry was requested for GitHub Actions run `41673296305`.
+Attempt 2 completed as `failure` without an assigned runner or step
+records for Frontend Type Check, Vitest and mobile-checks; Playwright was
+skipped. Therefore neither build nor tests are certified. The exact
+provider-side runner/billing root cause remains **UNKNOWN**.
+
+The secondary `.travis.yml` is explicitly restricted to backend safety
+and data-lake tests and is configured for `main`/`dev` only. It does
+not substitute for the missing PR frontend/Playwright acceptance gates.
+
+**DO NOT** bypass branch checks, auto-merge this draft, restart the trading
+backend or claim a Cloudflare publication from these source edits. Fix
+the runner/billing condition or run an equivalent trusted, immutable-HEAD
+validation against this exact PR commit before promotion.
