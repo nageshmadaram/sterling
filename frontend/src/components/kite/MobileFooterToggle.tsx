@@ -1,5 +1,7 @@
 import React from 'react';
 import {useKiteStatus} from '../../hooks/useKite';
+import {useAlertList} from '../../hooks/useAlertCentre';
+import {useKiteNotifications} from '../../store/useKiteNotifications';
 import {
   recoveryNeedsAttention,safeModeEngaged,useLiveStatus,type LiveStatusResult,
 } from '../../hooks/useLiveStatus';
@@ -7,13 +9,21 @@ import {renderIcons8Path} from '../icons8/Icons8Icon';
 
 export type FooterHealthTone='success'|'warning'|'error';
 export type FooterHealth={tone:FooterHealthTone;reason:string};
+type AlertHealth={known:boolean;critical:number;warnings:number;errors:number};
 
 /** Unknown data must never be represented as a green all-clear. */
 export function footerHealth(
   kite: {connected?:boolean;transient?:boolean}|null|undefined,
   live: LiveStatusResult|undefined,
+  alerts?:AlertHealth,
 ):FooterHealth {
   const status=live?.available ? live.status : null;
+  if(alerts?.critical){
+    return {tone:'error',reason:`${alerts.critical} unacknowledged critical alert(s)`};
+  }
+  if(alerts?.errors){
+    return {tone:'error',reason:`${alerts.errors} unacknowledged order error(s)`};
+  }
   if(kite?.connected===false && kite.transient!==true){
     return {tone:'error',reason:'Kite session disconnected'};
   }
@@ -35,6 +45,12 @@ export function footerHealth(
   if(safeModeEngaged(status)!==false || status.killSwitch!==false){
     return {tone:'warning',reason:'Trading safeguards not fully verified'};
   }
+  if(alerts && (!alerts.known || alerts.warnings>0)){
+    return {tone:'warning',reason:alerts.known ? `${alerts.warnings} unacknowledged warning(s)` : 'Alert status unavailable'};
+  }
+  if(!status.recoveryState){
+    return {tone:'warning',reason:'Recovery status unavailable'};
+  }
   if(status.liveExecution!==true){
     return {tone:'warning',reason:'New entries disabled or unverified'};
   }
@@ -53,8 +69,16 @@ const indicatorColors:Record<FooterHealthTone,string>={
 /** Always visible in the mobile tab bar, even when the status footer is hidden. */
 export function MobileFooterToggle({expanded,onToggle}:{expanded:boolean;onToggle:()=>void}){
   const kite=useKiteStatus().data;
+
   const live=useLiveStatus().data;
-  const health=footerHealth(kite,live);
+  const alerts=useAlertList();
+  const orderErrors=useKiteNotifications(state=>state.items.filter(item=>item.kind==='error'||item.kind==='rejected').length);
+  const health=footerHealth(kite,live,{
+    known:!!alerts.data&&!alerts.isError,
+    critical:alerts.data?.critical_unacknowledged??0,
+    warnings:alerts.data?.items.filter(item=>!item.acknowledged&&item.severity==='WARNING').length??0,
+    errors:orderErrors,
+  });
   const color=indicatorColors[health.tone];
   return (
     <button type="button" className="mobile-footer-toggle" data-testid="mobile-footer-toggle"
