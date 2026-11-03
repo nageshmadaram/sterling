@@ -106,13 +106,57 @@
     });
     dialog.addEventListener('keydown',event=>event.stopPropagation());
     dialog.addEventListener('cancel',event=>{event.preventDefault();close();});
+    // The previous channel/station lives in a separate, spaced controls row.
+    // Measure its *icon*, not the button or an assumed grid column: that keeps
+    // Wind down directly below it for every viewport, theme and timer state.
+    const alignedTimers = [];
+    let alignmentFrame = 0;
+    function alignWindDown() {
+      alignmentFrame = 0;
+      for (const {button,container,previous} of alignedTimers) {
+        if (!button.isConnected || !previous.isConnected) continue;
+        const icon = previous.querySelector('svg,i') || previous;
+        const target = icon.getBoundingClientRect();
+        const origin = container.getBoundingClientRect();
+        if (!target.width || !origin.width) continue; // closed player; remeasure on open
+        button.style.setProperty('--media-timer-anchor-x',
+          (target.left + target.width / 2 - origin.left) + 'px');
+      }
+    }
+    function requestAlignment() {
+      if (!alignmentFrame) alignmentFrame = requestAnimationFrame(alignWindDown);
+    }
+    const alignmentResizeObserver = typeof ResizeObserver === 'function'
+      ? new ResizeObserver(requestAlignment) : null;
+    const alignmentMutationObserver = new MutationObserver(requestAlignment);
+    for (const target of [document.documentElement,document.body,
+      document.querySelector('#mobile-player-sheet'),document.querySelector('#tv-now-playing')]) {
+      if (target) alignmentMutationObserver.observe(target,{attributes:true,attributeFilter:['class']});
+    }
+    window.addEventListener('resize',requestAlignment);
+    window.visualViewport?.addEventListener?.('resize',requestAlignment);
     // One gesture owner: media/sheet-swipe.js handles mobile drag-dismiss.
     function attach(container) {
       if(!container || container.querySelector('.media-timer-trigger'))return;
       const button=document.createElement('button');button.type='button';button.className='media-timer-trigger';button.title='Sleep timer';
       button.innerHTML='<svg class="media-timer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="media-timer-count" hidden></span>';
       triggers.add(button);button.addEventListener('click',()=>{returnFocus=button;refresh();resetSize();dialog.showModal();});
-      container.append(button);refresh();
+      container.append(button);
+      const previous = container.closest('.radio-np-actions')
+        ? document.querySelector('#mobile-player-sheet .radio-np-controls [data-radio-click="55"]')
+        : container.closest('.tm-now-footer')
+          ? document.querySelector('#tv-now-playing .tm-now-controls [data-tm-action="previous"]')
+          : null;
+      if (previous) {
+        button.dataset.mediaAlign = 'previous';
+        container.style.position = 'relative';
+        alignedTimers.push({button,container,previous});
+        for (const element of [container,container.parentElement,previous,previous.parentElement])
+          if (element) alignmentResizeObserver?.observe(element);
+        alignWindDown();
+        requestAlignment();
+      }
+      refresh();
     }
     attach(document.querySelector('#mobile-player-sheet .radio-np-actions>div'));
     attach(document.querySelector('.tm-now-footer>div'));
@@ -122,9 +166,14 @@
     window.addEventListener('pagehide',event=>{
       if(event.persisted)return; // Preserve timers when the browser caches the page.
       receiverObserver.disconnect();clearTimeout(timer);clearTimeout(announcementTimeout);
+      alignmentResizeObserver?.disconnect();
+      alignmentMutationObserver.disconnect();
+      window.removeEventListener('resize',requestAlignment);
+      window.visualViewport?.removeEventListener?.('resize',requestAlignment);
+      if (alignmentFrame) cancelAnimationFrame(alignmentFrame);
     });
-    document.addEventListener('visibilitychange',refresh);
-    window.addEventListener('pageshow',refresh);
+    document.addEventListener('visibilitychange',()=>{refresh();requestAlignment();});
+    window.addEventListener('pageshow',()=>{refresh();requestAlignment();});
     document.addEventListener('pointerdown',event=>{
       if(reduced.matches || event.pointerType==='mouse')return;
       const button=event.target.closest('button');

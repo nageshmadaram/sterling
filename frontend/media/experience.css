@@ -188,9 +188,13 @@ html[data-radio-view=library] #sp-cards-grid button.btn-circle {display:none!imp
 .media-timer-cancel {width:100%;min-height:48px;border:1px solid #ffffff24;border-radius:24px;font-size:14px;font-weight:600;margin-bottom:16px;}
 .media-comfort-note {display:block;color:#93a398;font-size:11px;text-align:center;}
 /* A single icon box and baseline for TV, Radio and the lazily mounted SW/AM timer. */
-.media-timer-trigger {display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:0 0 auto;box-sizing:border-box;min-width:44px;height:44px;min-height:44px;padding:0 8px;border:0;border-radius:22px;background:transparent;color:#c3d2ca!important;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;vertical-align:middle;touch-action:manipulation;}
+.media-timer-trigger {position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;box-sizing:border-box;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:22px;background:transparent;color:#c3d2ca!important;white-space:nowrap;font:600 11px/1 Inter,system-ui,sans-serif;vertical-align:middle;touch-action:manipulation;}
+/* The footers are independent of the playback control rows. JS measures the
+   previous icon's actual center, avoiding misalignment from space-between. */
+.media-timer-trigger[data-media-align="previous"] {position:absolute;left:var(--media-timer-anchor-x,0px);top:50%;transform:translate(-50%,-50%);z-index:1;}
 .media-timer-trigger .media-timer-icon {display:block;flex:0 0 20px;width:20px;height:20px;stroke:currentColor;}
-.media-timer-trigger .media-timer-count {font:inherit;line-height:1;font-variant-numeric:tabular-nums;}
+/* Countdown is a badge, not a flex item; it cannot shift the icon off axis. */
+.media-timer-trigger .media-timer-count {position:absolute;bottom:0;left:50%;transform:translateX(-50%);font:600 9px/1 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;pointer-events:none;}
 .media-timer-trigger .media-timer-count[hidden] {display:none;}
 .media-timer-trigger.media-timer-active {color:#1ed760!important;background:#1ed76012;}
 .media-timer-trigger:focus-visible {outline:2px solid var(--media-focus,#8bc4ff);outline-offset:2px;}

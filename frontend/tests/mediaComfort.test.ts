@@ -6,7 +6,9 @@ import {afterEach,expect,it,vi} from 'vitest';
 const opened:JSDOM[]=[];
 afterEach(()=>{opened.splice(0).forEach(dom=>{dom.window.dispatchEvent(new dom.window.PageTransitionEvent('pagehide'));dom.window.close();});vi.useRealTimers();});
 function mount(kind:'tv'|'radio'='tv'){
- const player=kind==='tv' ? '<div class="tm-now-footer"><div></div></div>' : '<div id="mobile-player-sheet"><div class="radio-np-actions"><div></div></div></div>';
+ const player=kind==='tv'
+  ? '<div id="tv-now-playing"><div class="tm-now-controls"><button data-tm-action="previous"><svg viewBox="0 0 24 24"></svg></button></div><div class="tm-now-footer"><div></div></div></div>'
+  : '<div id="mobile-player-sheet"><div class="radio-np-controls"><button data-radio-click="55"><svg viewBox="0 0 24 24"></svg></button></div><div class="radio-np-actions"><div></div></div></div>';
  const dom=new JSDOM(player+'<audio></audio>',{runScripts:'outside-only',pretendToBeVisual:true});opened.push(dom);
  const w=dom.window;
  w.matchMedia=(()=>({matches:true})) as any;
@@ -36,6 +38,29 @@ it('uses the same fixed-size Wind down icon for TV and Radio, including active c
   expect(count.hidden).toBe(false);
   expect(button.getAttribute('aria-label')).toBe('Sleep timer: 15 minutes remaining');
  }
+});
+it.each(['tv','radio'] as const)('%s Wind down follows previous icon center without countdown drift',async kind=>{
+ const {w,doc}=mount(kind);
+ const timer=doc.querySelector('.media-timer-trigger') as HTMLButtonElement;
+ const previous=doc.querySelector(kind==='tv'?'[data-tm-action="previous"] svg':'[data-radio-click="55"] svg') as SVGElement;
+ const group=timer.parentElement!;
+ // Mock viewport geometry: previous icon center is 100px; the footer group
+ // begins at 10px, so the timer anchor must be exactly 90px.
+ const previousBounds=vi.spyOn(previous,'getBoundingClientRect').mockReturnValue({left:90,width:20} as DOMRect);
+ vi.spyOn(group,'getBoundingClientRect').mockReturnValue({left:10,width:44} as DOMRect);
+ w.dispatchEvent(new w.Event('resize'));
+ await new Promise<void>(resolve=>w.requestAnimationFrame(()=>resolve()));
+ expect(timer.dataset.mediaAlign).toBe('previous');
+ expect(timer.style.getPropertyValue('--media-timer-anchor-x')).toBe('90px');
+ timer.click();
+ (doc.querySelector('[data-minutes="15"]') as HTMLButtonElement).click();
+ expect(timer.style.getPropertyValue('--media-timer-anchor-x')).toBe('90px');
+ expect(timer.querySelector('.media-timer-count')?.textContent).toBe('15m');
+ // A resize recalculates the anchor instead of relying on fixed pixel offsets.
+ previousBounds.mockReturnValue({left:110,width:20} as DOMRect);
+ w.dispatchEvent(new w.Event('resize'));
+ await new Promise<void>(resolve=>w.requestAnimationFrame(()=>resolve()));
+ expect(timer.style.getPropertyValue('--media-timer-anchor-x')).toBe('110px');
 });
 it('updates the countdown at minute boundaries and pauses once at the deadline',()=>{
  vi.useFakeTimers();const {w,doc}=mount();const sleep=vi.fn();w.addEventListener('sterling-media-sleep',sleep);

@@ -824,6 +824,17 @@ for(const kind of ['tv','radio'] as const)test(`${kind} Wind down icon retains i
  const frame=await openPlayer(page,kind,{},true);
  const trigger=frame.locator('.media-timer-trigger:visible').first();
  await expect(trigger).toBeVisible();
+ const previousSelector=kind==='tv'
+   ? '#tv-now-playing .tm-now-controls [data-tm-action="previous"]'
+   : '#mobile-player-sheet .radio-np-controls [data-radio-click="55"]';
+ const centerOffset=()=>trigger.evaluate((button,selector)=>{
+   const previous=document.querySelector(selector)?.querySelector('svg,i');
+   const icon=button.querySelector('.media-timer-icon');
+   if(!previous||!icon)return Infinity;
+   const p=previous.getBoundingClientRect(),t=icon.getBoundingClientRect();
+   return Math.abs(p.left+p.width/2-t.left-t.width/2);
+ },previousSelector);
+ await expect.poll(centerOffset).toBeLessThan(0.75);
  const inspect=()=>trigger.evaluate(button=>{
    const icon=button.querySelector('.media-timer-icon')!;
    const b=button.getBoundingClientRect(),i=icon.getBoundingClientRect();
@@ -846,6 +857,11 @@ for(const kind of ['tv','radio'] as const)test(`${kind} Wind down icon retains i
  expect(after.iconWidth).toBe(before.iconWidth);
  expect(after.iconHeight).toBe(before.iconHeight);
  expect(after.verticalOffset).toBeLessThanOrEqual(1);
+ await expect.poll(centerOffset).toBeLessThan(0.75);
+ for(const viewport of [{width:375,height:667},{width:844,height:393}]){
+   await page.setViewportSize(viewport);
+   await expect.poll(centerOffset).toBeLessThan(0.75);
+ }
 });
 
 for(const kind of ['tv','radio'] as const)test(`${kind} options enable and disable isolated page zoom without restarting playback`,async({page})=>{
