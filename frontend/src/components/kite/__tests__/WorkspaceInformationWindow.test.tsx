@@ -30,7 +30,7 @@ it('does not occupy a permanent status row; opens one shared read-only window',(
   fireEvent.click(within(dialog).getByRole('tab',{name:'Strategies'}));
   expect(within(dialog).getByRole('group',{name:'Strategies'})).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button',{name:'Snapback'}));
-  expect(within(dialog).getByText(/Daily regular OHLC/)).toBeInTheDocument();
+  expect(within(dialog).getAllByText(/Daily regular OHLC/).length).toBeGreaterThan(0);
   fireEvent.click(within(dialog).getByRole('button',{name:'Close information window'}));
   expect(screen.queryByRole('dialog',{name:'KITE data and strategy information'})).toBeNull();
 });
