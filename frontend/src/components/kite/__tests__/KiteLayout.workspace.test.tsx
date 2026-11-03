@@ -48,6 +48,11 @@ vi.mock('../KiteFooterStatus', () => ({ KiteFooterStatus: () => <div data-testid
 vi.mock('../MobileFooterToggle',()=>({MobileFooterToggle:({expanded,onToggle}:{expanded:boolean;onToggle:()=>void})=>
   <button type="button" data-testid="mobile-footer-toggle" aria-label={expanded?'Hide footer':'Show footer'}
     aria-expanded={expanded} onClick={onToggle}>Status</button>}));
+vi.mock('../KiteFooterPnl',()=>({
+  KiteFooterPnl:({compact,onOpenPositions}:{compact?:boolean;onOpenPositions:()=>void})=>
+    compact?<button type="button" data-testid="mobile-live-pnl" onClick={onOpenPositions}>
+      Live P&L —</button>:null,
+}));
 
 const props = {
   activeNav: 'dashboard' as const,
@@ -385,6 +390,37 @@ describe('mobile workspace', () => {
     expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'none'});
   });
 
+  it('reserves a fixed two-icon dock for opt-in Live P&L without affecting shortcut order',()=>{
+    vi.stubGlobal('innerWidth',390);
+    props.onNavClick.mockClear();
+    renderLayout(props);
+    const bar=document.querySelector('.mobile-pane-tabs')!;
+    const shortcuts=bar.querySelector('.mobile-pane-shortcuts');
+    expect(shortcuts).not.toBeNull();
+    expect(bar).toHaveAttribute('data-pnl-enabled','false');
+    expect(screen.queryByTestId('mobile-pnl-dock')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button',{name:'Show footer'}));
+    const toggle=screen.getByRole('checkbox',{name:'Show Live P&L at bottom right'});
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(bar).toHaveAttribute('data-pnl-enabled','true');
+    expect(shortcuts).toHaveAttribute('data-scrollable','false');
+    const dock=screen.getByTestId('mobile-pnl-dock');
+    expect(dock).toContainElement(screen.getByTestId('mobile-live-pnl'));
+    expect(dock.parentElement).toBe(bar);
+    expect(dock.previousElementSibling).toBe(shortcuts);
+    expect(JSON.parse(localStorage.getItem(EXPERIENCE_KEY)!).mobilePnlVisible).toBe(true);
+    fireEvent.click(screen.getByTestId('mobile-live-pnl'));
+    expect(props.onNavClick).toHaveBeenLastCalledWith('positions');
+
+    fireEvent.click(screen.getByRole('button',{name:'Reset mobile bottom bar'}));
+    expect(screen.queryByTestId('mobile-pnl-dock')).toBeNull();
+    expect(screen.getByRole('checkbox',{name:'Show Live P&L at bottom right'})).not.toBeChecked();
+    expect(bar).toHaveAttribute('data-pnl-enabled','false');
+  });
+
   it('manages visibility, order, reset and >5 icon horizontal scroll from the footer',()=>{
     vi.stubGlobal('innerWidth',390);
     renderLayout(props);
@@ -402,6 +438,7 @@ describe('mobile workspace', () => {
       fireEvent.click(screen.getByRole('checkbox',{name:`Show ${name} in bottom bar`}));
     }
     expect(document.querySelector('.mobile-pane-tabs')).toHaveAttribute('data-scrollable','true');
+    expect(document.querySelector('.mobile-pane-shortcuts')).toHaveAttribute('data-scrollable','true');
     expect(screen.getByRole('tab',{name:'Orders'})).toBeInTheDocument();
     const stored=JSON.parse(localStorage.getItem(EXPERIENCE_KEY)!);
     expect(stored.mobileBarOrder.slice(0,4)).toEqual(['dashboard','signals','terminal','watchlist']);
