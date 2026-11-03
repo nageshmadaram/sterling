@@ -58,6 +58,7 @@ def history(tmp_path,monkeypatch):
     write(repo,"frontend/src/styles/workspace.css",".after{}\n")
     write(repo,"docs/release.md","Frontend-only source update.\n")
     write(repo,"scripts/snapback_secret_scan.sh","#!/bin/sh\nexit 1\n")
+    write(repo,"scripts/promote_prebuilt_ui.sh","#!/bin/bash\nexit 0\n")
     new=commit(repo,"UI and nonruntime changes")
     monkeypatch.setattr(stack,"ROOT",repo)
     stack.frontend_only_release_compatible.cache_clear()
@@ -149,3 +150,23 @@ def test_publisher_blocks_backend_change_and_keeps_previous_ui(history,monkeypat
     with pytest.raises(stack.BackendSkewBlocked):
         publisher.publish()
     assert publisher.current()==old
+
+
+def test_manager_failure_does_not_trigger_backend_restart(history,monkeypatch,tmp_path):
+    from types import SimpleNamespace
+
+    repo,old,new=history
+    monkeypatch.setattr(stack,"STATE",tmp_path/"manager-state")
+    instance=stack.Stack(SimpleNamespace(provider="local",hostname="",
+                                         port=5180,dev=False,dev_port=5174))
+    monkeypatch.setattr(instance.publisher,"publish",
+                        lambda: (_ for _ in ()).throw(stack.BackendSkewBlocked("backend compatibility backend_older")))
+    monkeypatch.setattr(stack,"backend_runtime_sha",lambda:old)
+    called=[]
+    monkeypatch.setattr(instance,"stop_child",lambda _:called.append("stop"))
+    monkeypatch.setattr(instance,"start_backend",lambda:called.append("start"))
+    instance.refresh_committed_release(False)
+    result=instance.release_results.get_nowait()
+    assert result[0]=="failed"
+    assert result[1]=="BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
+    assert called==[]
