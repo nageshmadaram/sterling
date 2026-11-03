@@ -331,7 +331,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
         {/* Original KITE header and mode switch; TV uses the same button style. */}
         <div className="sterling-header-row" style={{
           display: 'flex', alignItems: 'center', gap: 0,
-          height: 44, padding: '0 20px',
+          height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
           <button type="button" className="sterling-home-button" aria-label="Sterling Home" title="Choose workspace"
             onClick={openFromLogo} style={{ display: 'inline-flex', alignItems: 'center', gap: 9, marginRight: 16, userSelect: 'none',
