@@ -2447,3 +2447,208 @@ body > .sterling-profile-modal > .profile-panel {
   .mobile-bottom-bar-settings input[type="checkbox"] { flex-shrink:0; }
   .sterling-workspace-footer .mobile-bottom-bar-settings .mobile-bar-reset { display:inline-flex !important; align-items:center; }
 }
+
+
+/* KITE footer dialogs share the Wind Down bottom-sheet behavior.
+   The handle owns height changes; the body owns independent vertical scrolling. */
+.kite-sheet-backdrop{
+  position:fixed;inset:0;z-index:100100;display:grid;place-items:center;
+  padding:12px;background:rgba(0,0,0,.52);overscroll-behavior:contain;
+}
+.kite-sheet-panel{
+  width:min(760px,100%);height:min(var(--kite-sheet-height,72dvh),calc(100dvh - 24px));
+  min-height:0;max-height:calc(100dvh - 24px);min-width:0;
+  box-sizing:border-box;display:flex;flex-direction:column;
+  overflow:hidden;background:var(--k-bg);color:var(--k-text);
+  border:1px solid var(--k-border);border-radius:14px;
+  box-shadow:0 18px 60px rgba(0,0,0,.35);
+}
+.kite-sheet-panel .kite-sheet-grip,
+.kite-session-panel.kite-sheet-panel .kite-sheet-grip{
+  position:relative;display:grid;place-items:center;align-self:center;
+  width:88px;min-width:88px;height:32px;min-height:32px;flex:0 0 32px;
+  padding:0;margin:0;background:transparent!important;border:0!important;
+  border-radius:14px;color:var(--k-dim);cursor:ns-resize;
+  touch-action:none;
+}
+.kite-sheet-grip span{
+  width:40px;height:4px;border-radius:10px;background:var(--k-dim);
+  display:block;pointer-events:none;
+}
+.kite-sheet-grip:focus-visible{outline:2px solid var(--k-brand);outline-offset:-2px;}
+.kite-sheet-header{
+  display:flex;align-items:center;gap:10px;padding:5px 16px 12px;
+  min-height:44px;box-sizing:border-box;flex:0 0 auto;
+  border-bottom:1px solid var(--k-border);
+}
+.kite-sheet-header strong{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.4;}
+.kite-sheet-header-actions{display:flex;gap:6px;align-items:center;flex:0 0 auto;min-width:0;}
+.kite-sheet-header-actions button{
+  min-height:36px;border:1px solid var(--k-border);border-radius:7px;
+  background:var(--k-surface-2);color:var(--k-text);font:inherit;font-size:11px;
+  padding:4px 8px;cursor:pointer;
+}
+.kite-sheet-close{
+  width:38px;height:38px;min-width:38px;border:0;border-radius:50%;
+  background:var(--k-surface-2);color:var(--k-text);cursor:pointer;
+  font:inherit;font-size:21px;
+}
+.kite-sheet-body{
+  min-height:0;min-width:0;flex:1 1 auto;
+  overflow-x:hidden;overflow-y:auto;
+  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));
+  box-sizing:border-box;line-height:1.55;
+}
+.kite-sheet-body > *{min-width:0;max-width:100%;}
+/* Mode information was previously an inline dock summary constrained to 260px.
+   In the sheet, restore natural document flow and never overlay table cells. */
+.kite-sheet-panel .workspace-information-detail,
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info{
+  display:block;position:static!important;width:100%!important;
+  max-width:100%!important;min-width:0!important;
+  height:auto!important;max-height:none!important;
+  overflow:visible!important;box-sizing:border-box;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info{
+  padding:10px 0!important;line-height:1.55!important;font-size:12px!important;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info > div{
+  display:block!important;position:static!important;
+  height:auto!important;white-space:normal!important;
+  overflow-wrap:anywhere;line-height:1.55!important;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info details{
+  display:block;position:static;min-width:0;max-width:100%;
+  line-height:1.5;overflow:visible;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info summary{
+  white-space:normal!important;max-width:100%!important;
+  height:auto!important;overflow:visible!important;
+  text-overflow:clip!important;line-height:1.5!important;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info details > div{
+  display:block!important;max-width:100%;min-width:0;
+  overflow-x:auto!important;overflow-y:hidden!important;
+  -webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info table{
+  display:table!important;width:max-content!important;
+  min-width:680px!important;max-width:none!important;
+  border-collapse:collapse;table-layout:auto;
+  font-size:11px!important;line-height:1.5!important;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info :is(th,td){
+  display:table-cell!important;min-width:95px;max-width:250px;
+  padding:9px 10px!important;vertical-align:top;
+  white-space:normal!important;overflow-wrap:break-word;
+  border-bottom:1px solid var(--k-border);line-height:1.5!important;
+}
+.kite-sheet-panel .workspace-information-detail .strategy-mode-info th:first-child{min-width:110px;}
+.kite-sheet-panel .workspace-information-detail [aria-label="How this strategy works"]{
+  padding:12px 0!important;min-width:0;
+  box-sizing:border-box;line-height:1.55;
+}
+.kite-sheet-panel .workspace-information-detail [aria-label="How this strategy works"] > div{
+  min-width:0;line-height:1.55;overflow-wrap:anywhere;
+}
+@media(max-width:900px){
+  .kite-sheet-backdrop{
+    align-items:end;justify-items:stretch;padding:0;
+    padding-top:env(safe-area-inset-top,0px);
+  }
+  .kite-sheet-panel,
+  .kite-session-overlay .kite-session-panel.kite-sheet-panel{
+    width:100%!important;max-width:100%!important;
+    min-height:40dvh!important;
+    height:var(--kite-sheet-height,72dvh)!important;
+    max-height:calc(95dvh - env(safe-area-inset-top,0px))!important;
+    border-radius:20px 20px 0 0!important;
+    border-bottom:0!important;
+    margin:0!important;
+  }
+  .kite-sheet-body{padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px));}
+  .kite-session-overlay.kite-sheet-backdrop{
+    display:grid!important;place-items:end stretch!important;
+    padding:0!important;padding-top:env(safe-area-inset-top,0px)!important;
+  }
+  .kite-session-overlay .kite-session-panel.kite-sheet-panel{
+    display:flex!important;flex-direction:column!important;
+  }
+  .kite-session-overlay .kite-session-panel.kite-sheet-panel .kite-session-body{
+    flex:1 1 auto;overflow-y:auto!important;min-height:0;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  }
+  .kite-session-overlay .kite-session-panel.kite-sheet-panel .kite-session-header{
+    flex:0 0 auto;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .kite-sheet-panel{scroll-behavior:auto!important;transition:none!important;}
+}
+
+
+/* Strategy choices are a grid, not overlapping absolutely positioned chips. */
+.kite-sheet-panel .kite-information-content{min-width:0;max-width:100%;}
+.kite-sheet-panel .kite-information-strategies{
+  display:grid!important;
+  grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));
+  gap:8px!important;
+  margin:0 0 14px!important;
+  min-width:0;width:100%;box-sizing:border-box;align-items:stretch;
+}
+.kite-sheet-panel .kite-information-strategies > button{
+  position:static!important;display:block!important;
+  height:auto!important;min-height:40px!important;max-height:none!important;
+  min-width:0!important;max-width:100%!important;
+  box-sizing:border-box;white-space:normal!important;
+  overflow-wrap:break-word!important;word-break:normal;
+  line-height:1.45!important;text-align:center;
+}
+.kite-sheet-panel .kite-information-content [role="tablist"]{
+  min-width:0;max-width:100%;box-sizing:border-box;
+  overflow-x:auto;-webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+}
+.kite-sheet-panel .kite-information-content :is(p,div,aside){
+  overflow-wrap:break-word;
+}
+
+
+/* Long notification text and broker diagnostics cannot overflow the sheet. */
+.kite-sheet-panel .kite-sheet-body li{
+  box-sizing:border-box;min-width:0;max-width:100%;
+  overflow-wrap:anywhere;
+}
+.kite-sheet-panel .kite-sheet-body li > div:first-child{
+  display:flex;flex-wrap:wrap;align-items:baseline;
+  gap:5px 8px;min-width:0;
+}
+.kite-sheet-panel .kite-sheet-body li > div:first-child strong{
+  min-width:0;overflow-wrap:anywhere;
+}
+.kite-sheet-panel .kite-sheet-body dl{
+  display:grid;grid-template-columns:minmax(50px,auto) minmax(0,1fr);
+  min-width:0;max-width:100%;box-sizing:border-box;
+}
+.kite-sheet-panel .kite-sheet-body dl dd{
+  min-width:0;max-width:100%;overflow-wrap:anywhere;
+}
+.kite-session-panel.kite-sheet-panel .kite-session-body :is(p,code,pre,dd){
+  overflow-wrap:anywhere;min-width:0;
+}
+.kite-session-panel.kite-sheet-panel .kite-session-body :is(input,select,textarea){
+  max-width:100%;box-sizing:border-box;
+}
+
+
+@media(max-width:420px){
+  .kite-sheet-header{padding-inline:10px;gap:6px;}
+  .kite-sheet-header strong{
+    font-size:12px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .kite-sheet-header-actions{gap:3px;}
+  .kite-sheet-header-actions button{font-size:10px;padding:4px 6px;}
+  .kite-sheet-close{width:34px;min-width:34px;height:34px;}
+}

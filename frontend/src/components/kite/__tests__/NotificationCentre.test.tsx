@@ -56,6 +56,12 @@ describe('notification bell', () => {
     expect(screen.getByTestId('notification-unread')).toHaveTextContent('1');
     fireEvent.click(bell);
     const panel = screen.getByRole('dialog', { name: 'Notification centre' });
+    const grip=screen.getByRole('slider',{name:'Notifications window height'});
+    expect(grip).toHaveAttribute('aria-valuenow','72');
+    fireEvent.keyDown(grip,{key:'End'});
+    expect(grip).toHaveAttribute('aria-valuenow','95');
+    expect(panel.style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+    expect(panel.querySelector('.kite-sheet-body')).toBeInTheDocument();
     expect(panel).toHaveTextContent('Operator pressed the kill switch');
     expect(panel).toHaveTextContent('New trading is blocked');
     expect(panel).toHaveTextContent('all strategies');
@@ -72,6 +78,19 @@ describe('notification bell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith('/api/v1/auth/notifications/ack', { ids: ['NTF-1'] }));
     expect(await screen.findByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+  });
+
+  it('opens the same expandable sheet and closes without acknowledging alerts',async()=>{
+    mocks.get.mockResolvedValue({ items: [alert()], unacknowledged: 1, critical_unacknowledged: 1 });
+    mount(<NotificationBell/>);
+    const bell=await screen.findByRole('button',{name:/Notifications, 1 unread/});
+    fireEvent.click(bell);
+    const dialog=screen.getByRole('dialog',{name:'Notification centre'});
+    expect(dialog).toHaveClass('kite-sheet-panel');
+    expect(screen.getByRole('button',{name:'Acknowledge all'})).toBeEnabled();
+    fireEvent.click(screen.getByRole('button',{name:'Close notifications'}));
+    expect(screen.queryByRole('dialog',{name:'Notification centre'})).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
   });
 
   it('says so when empty', async () => {

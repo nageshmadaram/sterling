@@ -1,4 +1,5 @@
 import {useModalLayer} from '../../hooks/useModalLayer';
+import {KiteSheetGrip,useKiteSheetHeight} from './KiteExpandableSheet';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -60,6 +61,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const notifiedRef = useRef(false);
   const graceTimer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const {height,setHeight}=useKiteSheetHeight();
 
   const hasAccount = !!effectiveAccountId;
   const unknown = !!status?.transient || !!statusError;
@@ -85,6 +87,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
 
   useEffect(() => {
     if (isOpen) {
+      setHeight(72);
       setMounted(true);
       setLeaving(false);
       return;
@@ -216,15 +219,18 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
     || (loginRequested && !savedPending);
 
   return createPortal(
-    <div className="kite-session-overlay" data-leaving={leaving ? 'true' : 'false'}
+    <div className="kite-session-overlay kite-sheet-backdrop" data-leaving={leaving ? 'true' : 'false'}
       role="dialog" aria-modal="true" aria-label="Zerodha Kite Status" onClick={handleDismiss}>
-      <div ref={panelRef} className="kite-session-panel" onClick={e => e.stopPropagation()} onKeyDown={e => {
+      <div ref={panelRef} className="kite-session-panel kite-sheet-panel"
+        style={{'--kite-sheet-height':`${height}dvh`} as React.CSSProperties}
+        onClick={e => e.stopPropagation()} onKeyDown={e => {
         if (e.key !== 'Tab') return;
         const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]') ?? []).filter(el => el.getClientRects().length > 0);
         const first = items[0], last = items[items.length - 1];
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
+        <KiteSheetGrip height={height} onHeightChange={setHeight} label="Kite status window height"/>
         <header className="kite-session-header">
           <div className="kite-session-mark" data-connected={connected}>{checking ? <KiteLoader size={22} /> : connected ? '✓' : 'K'}</div>
           <div><h2>{cardTitle}</h2><p>{status?.kite_user_id || status?.user_name || 'Broker connection'}</p></div>

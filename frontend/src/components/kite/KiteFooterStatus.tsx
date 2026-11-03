@@ -110,6 +110,7 @@ export function KiteFooterStatus({ onOpenSession }: { onOpenSession: () => void 
       <button
         type="button"
         onClick={onOpenSession}
+        aria-haspopup="dialog"
         title={brokerHint}
         className="sb-tool"
         style={{

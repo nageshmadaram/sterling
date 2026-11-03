@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons } from '../../styles/kiteUI';
 import {
@@ -6,7 +6,9 @@ import {
   type AlertItem, type AlertSeverity,
 } from '../../hooks/useAlertCentre';
 import { openSettingsSection } from './config/registry';
-import { FOOTER_HEIGHT } from './layoutConstants';
+import {KiteSheetFrame,useKiteSheetHeight} from './KiteExpandableSheet';
+import {useFocusTrap,useScrollLock} from './replay/primitives/useFocusTrap';
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 
 const SEVERITY_COLOR: Record<AlertSeverity, string> = {
   CRITICAL: 'var(--k-red-strong)',
@@ -106,22 +108,21 @@ export function NotificationBell() {
   const { data, isError } = useAlertList();
   const ack = useAcknowledgeAlerts();
   const [open, setOpen] = useState(false);
-  const panelRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const {height,setHeight,reset}=useKiteSheetHeight();
   const unread = data?.unacknowledged ?? 0;
   const critical = data?.critical_unacknowledged ?? 0;
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open]);
+  const close=useCallback(()=>setOpen(false),[]);
+  useMobileBackLayer(open,close,'kite-notifications');
+  useFocusTrap(panelRef,open,{onEscape:close});
+  useScrollLock(open);
 
   const label = unread ? `Notifications, ${unread} unread${critical ? `, ${critical} critical` : ''}` : 'Notifications';
   return (
     <>
-      <button type="button" className="kw-pane-control" aria-label={label} title={label} aria-expanded={open}
-        onClick={() => setOpen((value) => !value)} style={{ position: 'relative' }}>
+      <button type="button" className="kw-pane-control" aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => {if(!open)reset();setOpen((value) => !value);}} style={{ position: 'relative' }}>
         <Icons.Bell />
         {unread > 0 && (
           <span data-testid="notification-unread" style={{ position: 'absolute', top: -3, right: -4, minWidth: 14, height: 14, padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, background: critical ? 'var(--k-red-strong)' : 'var(--k-brand-fill)', color: 'var(--k-on-accent)', fontSize: 8, fontWeight: 750 }}>
@@ -130,24 +131,22 @@ export function NotificationBell() {
         )}
       </button>
       {open && createPortal(
-        <div ref={panelRef} role="dialog" aria-label="Notification centre"
-          style={{ position: 'fixed', left: 10, bottom: FOOTER_HEIGHT + 8, width: 'min(440px, calc(100vw - 32px))', maxHeight: 'min(70vh, 640px)', display: 'flex', flexDirection: 'column', background: 'var(--k-bg)', color: 'var(--k-text)', border: '1px solid var(--k-border-strong-4)', borderRadius: 10, boxShadow: '0 12px 32px rgba(0,0,0,.35)', zIndex: 10040 }}>
-          <header style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderBottom: '1px solid var(--k-border-3)' }}>
-            <strong style={{ flex: 1 }}>Notifications</strong>
+        <KiteSheetFrame ref={panelRef} label="Notification centre" title="Notifications"
+          closeLabel="Close notifications" height={height} onHeightChange={setHeight}
+          onClose={close} actions={<>
             <button type="button" className="kw-pane-control" style={{ width: 'auto', padding: '2px 8px', fontSize: 12 }}
               onClick={() => { setOpen(false); openSettingsSection('alertChannels'); }}>Channels</button>
             <button type="button" className="kw-pane-control" style={{ width: 'auto', padding: '2px 8px', fontSize: 12 }}
               disabled={!unread || ack.isPending} onClick={() => ack.mutate('all')}>Acknowledge all</button>
-            <button type="button" className="kw-pane-control" aria-label="Close notifications" onClick={() => setOpen(false)}>✕</button>
-          </header>
-          <ul style={{ margin: 0, padding: 0, overflowY: 'auto' }}>
+          </>}>
+          <ul style={{ margin: 0, padding: 0, listStyle: 'none', overflowY:'visible', minWidth:0 }}>
             {isError && <li style={{ listStyle: 'none', padding: 12, color: 'var(--k-red-strong)' }}>Notifications could not be loaded. Retrying.</li>}
             {!isError && !(data?.items.length) && <li style={{ listStyle: 'none', padding: 12, color: 'var(--k-dim)' }}>No notifications yet.</li>}
             {(data?.items ?? []).map((alert) => (
               <AlertRow key={alert.id} alert={alert} busy={ack.isPending} onAck={() => ack.mutate([alert.id])} />
             ))}
           </ul>
-        </div>,
+        </KiteSheetFrame>,
         document.body,
       )}
     </>
