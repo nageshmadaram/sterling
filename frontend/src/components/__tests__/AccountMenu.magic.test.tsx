@@ -6,8 +6,16 @@ import {useStore} from '../../store/useStore';
 const profileFixture=vi.hoisted(()=>({photo:''}));
 vi.mock('../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:profileFixture.photo}})}));
 vi.mock('../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
-beforeEach(()=>{profileFixture.photo='';HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
-afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
+beforeEach(()=>{
+  profileFixture.photo='';
+  HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
+  HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
+  vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
+    matches:query.includes('min-width: 1024px'),
+    addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
+});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
 
 // Home, Administration, TV and Radio render AccountMenu without showEurope.
 it.each([undefined,'tv','radio'] as const)('offers Magic outside KITE (mediaKind=%s) while Europe stays KITE-only',mediaKind=>{
@@ -68,4 +76,15 @@ it.each(['tv','radio'] as const)('hides the dimensional drawing action from %s a
   expect(screen.getByRole('button',{name:'Profile & security'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Switch workspace'})).toBeInTheDocument();
   expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
+});
+
+it('hides the drawing action on non-desktop devices even outside Radio and TV',()=>{
+  vi.stubGlobal('matchMedia',vi.fn(()=>({
+    matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
+  render(<AccountMenu/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.queryByRole('button',{name:'Open dimensional drawings'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Profile & security'})).toBeInTheDocument();
 });
