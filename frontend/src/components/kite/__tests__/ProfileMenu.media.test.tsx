@@ -92,7 +92,7 @@ describe('profile modal interaction shield',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
-    fireEvent.click(screen.getByRole('button',{name:'Select avatar: '+avatar.name}));
+    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
     await waitFor(()=>expect(screen.getByRole('button',{name:'Save profile'})).not.toBeDisabled());
@@ -118,7 +118,7 @@ describe('profile modal interaction shield',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
-    fireEvent.click(screen.getByRole('button',{name:'Select avatar: '+avatar.name}));
+    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
     fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
