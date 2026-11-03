@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useIcons8Experience, type Icons8Style } from '../../store/useIcons8Experience';
 import { MOOSE_STUDIO_AVATARS, type MooseAvatar } from './icons8Assets';
 import { Icons8Icon } from './Icons8Icon';
@@ -40,6 +40,9 @@ interface Icons8ProfileSectionProps {
 export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProps) {
   const { options, toggleMaster, update, setCuratedAvatar } = useIcons8Experience();
   const [isPlayingAmbient, setIsPlayingAmbient] = useState(icons8Audio.isPlayingAmbient());
+  useEffect(() => {
+    setIsPlayingAmbient(icons8Audio.isPlayingAmbient());
+  }, [options.enabled, options.music, options.volume]);
   const [avatarAppliedMessage, setAvatarAppliedMessage] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('popular');
   const [iconSearch, setIconSearch] = useState('');
@@ -444,6 +447,8 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                   <button
                     type="button"
                     onClick={handleToggleAmbient}
+                    disabled={options.volume === 0}
+                    title={options.volume === 0 ? 'Raise audio volume to enable playback' : 'Play or pause local ambient sound'}
                     aria-label={isPlayingAmbient ? 'Pause ambient music' : 'Play focus ambient music'}
                     aria-pressed={isPlayingAmbient}
                     style={{
@@ -469,8 +474,9 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                   <button
                     type="button"
                     onClick={handleTestChime}
+                    disabled={!options.audioFeedback || options.volume === 0}
                     aria-label="Test trading chime"
-                    title="Play a locally synthesized notification sound"
+                    title={!options.audioFeedback ? 'Enable Trading Chimes to test audio' : options.volume === 0 ? 'Raise audio volume to test sounds' : 'Play a locally synthesized notification sound'}
                     style={{
                       minHeight: 36,
                       minWidth: 36,
