@@ -41,6 +41,18 @@ test('mobile footer status toggle controls shortcut visibility, order and overfl
   await expect(dialog.locator('.kite-sheet-body')).toHaveCSS('overflow-y','auto');
   await expect(gear).toHaveAttribute('aria-expanded','true');
   const settings=dialog.getByRole('group',{name:'Choose and order bottom bar icons'});
+  const livePnl=settings.getByRole('checkbox',{name:'Show Live P&L in bottom bar'});
+  await expect(livePnl).not.toBeChecked();
+  await livePnl.check();
+  const dock=bar.getByTestId('mobile-pnl-dock');
+  await expect(dock).toBeVisible();
+  await expect(dock.getByTestId('mobile-live-pnl')).toBeVisible();
+  await expect(bar).toHaveAttribute('data-pnl-enabled','true');
+  const pnlWidth=await dock.evaluate(el=>el.getBoundingClientRect().width);
+  expect(Math.abs(pnlWidth-152)).toBeLessThan(2);
+  const barRight=await bar.evaluate(el=>el.getBoundingClientRect().right);
+  const pnlRight=await dock.evaluate(el=>el.getBoundingClientRect().right);
+  expect(Math.abs(barRight-pnlRight)).toBeLessThan(2);
   await settings.getByRole('checkbox',{name:'Show Terminal in bottom bar'}).check();
   await expect(bar.getByRole('tab',{name:'Terminal'})).toBeVisible();
   await expect(bar.getByRole('tab',{name:'Terminal'})).toHaveAttribute('aria-selected','false');
@@ -53,9 +65,15 @@ test('mobile footer status toggle controls shortcut visibility, order and overfl
     await settings.getByRole('checkbox',{name:`Show ${name} in bottom bar`}).check();
   }
   await expect(bar).toHaveAttribute('data-scrollable','true');
-  expect(await bar.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
-
+  const strip=bar.locator('.mobile-pane-shortcuts');
+  expect(await strip.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+  const before=await dock.evaluate(el=>el.getBoundingClientRect().left);
+  await strip.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+  const after=await dock.evaluate(el=>el.getBoundingClientRect().left);
+  expect(Math.abs(after-before)).toBeLessThan(1);
   await dialog.getByRole('button',{name:'Reset mobile bottom bar'}).click();
+  await expect(dock).toHaveCount(0);
+  await expect(bar).toHaveAttribute('data-pnl-enabled','false');
   await expect(bar).toHaveAttribute('data-scrollable','false');
   await expect(bar.getByRole('tab',{name:'Terminal'})).toHaveCount(0);
   await dialog.getByRole('button',{name:'Close bottom bar settings'}).click();
