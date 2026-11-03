@@ -61,6 +61,14 @@ describe('LineAwesome 1,500+ local icon suite', () => {
     }
   });
 
+  it('does not treat inherited object members as inline SVG path data', () => {
+    const { container } = render(<LineAwesomeIcon name="constructor" />);
+    expect(container.querySelector('svg')).toBeNull();
+    expect(container.querySelector('img')).toHaveAttribute(
+      'src', '/vendor/line-awesome/svg/question-circle.svg'
+    );
+  });
+
   it('keeps decorative icon images hidden from screen readers', () => {
     const { container } = render(<LineAwesomeIcon name="accessible-icon" size={20} />);
     const img = container.querySelector('img');
