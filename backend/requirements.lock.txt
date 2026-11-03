@@ -29,7 +29,7 @@ numba==0.68.0
 numpy==2.5.3
 packaging==26.3
 pandas==3.0.6
-pluggy==1.6.0
+pluggy==1.7.0
 pyarrow==25.0.1
 pycparser==3.0
 pydantic==2.13.5
