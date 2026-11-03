@@ -5,6 +5,8 @@ export type ReleaseNote = {
   sha:string; title:string; date:string; branch:'main'; sourceBranch?:string; pr:number|null; issues?:number[];
   area:ReleaseArea; category:'Feature'|'Fix'|'Improvement'|'Maintenance';
   summary:string; changes:string[]; media:{alt:string;url:string}[];
+  /** Optional, author-written notes carried in the saved Git commit body. */
+  userSummary?:string; userDetails?:string[]; userImpact?:string;
 };
 export type ReleaseHistory = {
   schema:1; buildSha:string; version:string; builtAt:string;
@@ -26,6 +28,23 @@ function meta(subject:string):{area:ReleaseArea;category:ReleaseNote['category']
     :/\b(deploy|release|host|build|ci|infra|tunnel|database|db)\w*/i.test(scope)?'Infrastructure'
     :/\b(mobile|theme|nav|layout|ui|workspace|setting|terminal|design)\w*/i.test(scope)?'Workspace':'General';
   return {area,category:kind==='feat'?'Feature':kind==='fix'?'Fix':kind==='perf'||kind==='refactor'||kind==='style'?'Improvement':'Maintenance'};
+}
+function releaseFields(body:string) {
+  const raw=body.split(/\r?\n/).map(line=>line.trim());
+  const read=(label:string)=>raw.find(line=>line.toLowerCase().startsWith(label+':'))?.slice(label.length+1).trim()||'';
+  // Authors may repeat "User detail:" up to four times to give readers
+  // concrete changes. This is read only from the committed history, never
+  // from unauthenticated network content or guessed platform/device labels.
+  const userDetails=raw.filter(line=>/^User detail\s*:/i.test(line))
+    .map(line=>cleanLine(line.replace(/^User detail\s*:\s*/i,'')))
+    .filter(Boolean).slice(0,4);
+  const userSummary=cleanLine(read('User summary'));
+  const userImpact=cleanLine(read('Why it matters'));
+  return {
+    ...(userSummary?{userSummary}:{}),
+    ...(userDetails.length?{userDetails}:{}),
+    ...(userImpact?{userImpact}:{}),
+  };
 }
 export function parseReleaseLog(raw:string):ReleaseNote[] {
   const seen=new Set<string>();
@@ -62,7 +81,8 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
       }catch{/* Ignore malformed attachments. */}
     }
     entries.push({sha:sha.toLowerCase(),title,summary,date,branch:'main',
-      ...(sourceBranch?{sourceBranch}:{}),pr,issues:[...new Set(issues)].slice(0,8),changes,media,...meta(title)});
+      ...(sourceBranch?{sourceBranch}:{}),pr,issues:[...new Set(issues)].slice(0,8),
+      changes,media,...releaseFields(body),...meta(title)});
   }
   return entries;
 }
