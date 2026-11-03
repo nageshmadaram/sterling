@@ -42,8 +42,24 @@ export function MobileBottomBarSettings(){
         onClick={()=>update({
           mobileBarOrder:[...DEFAULT_EXPERIENCE_OPTIONS.mobileBarOrder],
           mobileBarHidden:[...DEFAULT_EXPERIENCE_OPTIONS.mobileBarHidden],
+          mobilePnlVisible:DEFAULT_EXPERIENCE_OPTIONS.mobilePnlVisible,
         })} style={{minHeight:36,border:"1px solid var(--k-border)",borderRadius:7,background:"var(--k-bg)",color:"var(--k-text)",padding:"0 11px",fontSize:11,cursor:"pointer"}}>Reset</button>
     </div>
+    <label className="mobile-pnl-setting" style={{
+      display:'flex',alignItems:'center',gap:10,minHeight:44,
+      padding:'5px 9px',margin:'1px 3px 9px',
+      border:'1px solid var(--k-border)',borderRadius:7,
+      background:'var(--k-surface-2)',color:'var(--k-text)',cursor:'pointer',
+    }}>
+      <input type="checkbox" checked={options.mobilePnlVisible}
+        onChange={event=>update({mobilePnlVisible:event.target.checked})}
+        aria-label="Show Live P&L at bottom right"
+        style={{width:18,height:18,accentColor:'var(--k-brand)',flexShrink:0}}/>
+      <span style={{display:'flex',flexDirection:'column',gap:2,minWidth:0}}>
+        <strong style={{fontSize:12}}>Live P&amp;L</strong>
+        <small style={{fontSize:10,color:'var(--k-dim)'}}>Optional · pinned at bottom right · width of two icon slots · broker data</small>
+      </span>
+    </label>
     <div role="group" aria-label="Choose and order bottom bar icons"
       style={{maxHeight:'min(36dvh,310px)',overflowY:'auto',overscrollBehavior:'contain',display:'grid',gap:3,padding:'1px 3px 4px'}}>
       {options.mobileBarOrder.map((id,index)=>{
@@ -66,6 +82,6 @@ export function MobileBottomBarSettings(){
         </div>;
       })}
     </div>
-    <p style={{margin:'6px 4px 0',fontSize:10,color:'var(--k-dim)'}}>The Status arrow is always available. More than five shortcuts can scroll sideways.</p>
+    <p style={{margin:'6px 4px 0',fontSize:10,color:'var(--k-dim)'}}>The Status arrow is always available. Shortcuts share the remaining width or scroll sideways when needed. Live P&amp;L remains fixed on the right.</p>
   </section>;
 }
