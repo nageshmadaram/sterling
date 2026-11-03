@@ -380,7 +380,10 @@ describe('mobile workspace', () => {
     expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'none'});
     fireEvent.click(screen.getByRole('button',{name:'Show footer'}));
     expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'flex'});
-    expect(screen.getByRole('group',{name:'Choose and order bottom bar icons'})).toBeInTheDocument();
+    expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({flexWrap:'nowrap'});
+    expect(screen.queryByRole('group',{name:'Choose and order bottom bar icons'})).toBeNull();
+    expect(screen.queryByRole('dialog',{name:'Mobile bottom bar settings'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Bottom bar settings'})).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button',{name:'Hide footer'}));
     expect(document.getElementById('sterling-mobile-footer')).toHaveStyle({display:'none'});
   });
@@ -393,14 +396,18 @@ describe('mobile workspace', () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded','true');
     expect(footer).toHaveStyle({display:'flex'});
-    const settings=screen.getByRole('group',{name:'Choose and order bottom bar icons'});
+    const gear=screen.getByRole('button',{name:'Bottom bar settings'});
+    expect(gear).toHaveAttribute('aria-haspopup','dialog');
+    expect(gear).toHaveAttribute('aria-expanded','false');
+    expect(screen.queryByRole('dialog',{name:'Mobile bottom bar settings'})).toBeNull();
     const home=screen.getByRole('tab',{name:'Home'});
     const signals=screen.getByRole('tab',{name:'Signals'});
     fireEvent.click(signals);
     expect(document.querySelector('.sterling-workspace-shell')).toHaveAttribute('data-mobile-pane','signals');
     expect(toggle).toHaveAttribute('aria-expanded','true');
     expect(footer).toHaveStyle({display:'flex'});
-    expect(settings).toBeInTheDocument();
+    expect(gear).toBeInTheDocument();
+    expect(screen.queryByRole('dialog',{name:'Mobile bottom bar settings'})).toBeNull();
     fireEvent.click(home);
     expect(document.querySelector('.sterling-workspace-shell')).toHaveAttribute('data-mobile-pane','dashboard');
     expect(toggle).toHaveAttribute('aria-expanded','true');
@@ -411,31 +418,64 @@ describe('mobile workspace', () => {
     expect(footer).toHaveStyle({display:'none'});
   });
 
+  it('opens settings only through the gear beside KITE and retains the compact footer',()=>{
+    vi.stubGlobal('innerWidth',390);
+    renderLayout(props);
+    const footer=document.getElementById('sterling-mobile-footer')!;
+    fireEvent.click(screen.getByRole('button',{name:'Show footer'}));
+    expect(footer).toHaveStyle({display:'flex',flexWrap:'nowrap'});
+    expect(screen.queryByText('Select, reorder and scroll your shortcuts. 3 enabled.')).toBeNull();
+    const gear=screen.getByRole('button',{name:'Bottom bar settings'});
+    const status=screen.getByTestId('footer-status');
+    expect(status.nextElementSibling).toBe(gear);
+    fireEvent.click(gear);
+    const dialog=screen.getByRole('dialog',{name:'Mobile bottom bar settings'});
+    expect(dialog).toHaveClass('kite-sheet-panel');
+    expect(within(dialog).getByText('Bottom bar settings')).toBeInTheDocument();
+    expect(within(dialog).getByRole('group',{name:'Choose and order bottom bar icons'})).toBeInTheDocument();
+    expect(within(dialog).getByRole('slider',{name:'Bottom bar settings window height'})).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button',{name:'Close bottom bar settings'}));
+    expect(screen.queryByRole('dialog',{name:'Mobile bottom bar settings'})).toBeNull();
+    expect(footer).toHaveStyle({display:'flex'});
+    fireEvent.click(screen.getByRole('button',{name:'Hide footer'}));
+    expect(footer).toHaveStyle({display:'none'});
+  });
+
   it('manages visibility, order, reset and >5 icon horizontal scroll from the footer',()=>{
     vi.stubGlobal('innerWidth',390);
     renderLayout(props);
     fireEvent.click(screen.getByRole('button',{name:'Show footer'}));
-    fireEvent.click(screen.getByRole('checkbox',{name:'Show Terminal in bottom bar'}));
+    expect(screen.queryByRole('group',{name:'Choose and order bottom bar icons'})).toBeNull();
+    const gear=screen.getByRole('button',{name:'Bottom bar settings'});
+    fireEvent.click(gear);
+    const settingsDialog=screen.getByRole('dialog',{name:'Mobile bottom bar settings'});
+    const settings=within(settingsDialog).getByRole('group',{name:'Choose and order bottom bar icons'});
+    expect(gear).toHaveAttribute('aria-expanded','true');
+    fireEvent.click(within(settings).getByRole('checkbox',{name:'Show Terminal in bottom bar'}));
     expect(screen.getByRole('tab',{name:'Terminal'})).toBeInTheDocument();
     const terminal=screen.getByRole('tab',{name:'Terminal'});
     const indicator=screen.getByTestId('mobile-footer-toggle');
     expect(terminal.compareDocumentPosition(indicator)&Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Move Terminal up'}));
+    fireEvent.click(within(settings).getByRole('button',{name:'Move Terminal up'}));
     const labels=within(screen.getByRole('tablist',{name:'Workspace panes'}))
       .getAllByRole('tab').map(tab=>tab.textContent);
     expect(labels.slice(0,4)).toEqual(['Home','Signals','Terminal','Watchlist']);
     for(const name of ['Orders','Positions','Holdings']){
-      fireEvent.click(screen.getByRole('checkbox',{name:`Show ${name} in bottom bar`}));
+      fireEvent.click(within(settings).getByRole('checkbox',{name:`Show ${name} in bottom bar`}));
     }
     expect(document.querySelector('.mobile-pane-tabs')).toHaveAttribute('data-scrollable','true');
     expect(screen.getByRole('tab',{name:'Orders'})).toBeInTheDocument();
     const stored=JSON.parse(localStorage.getItem(EXPERIENCE_KEY)!);
     expect(stored.mobileBarOrder.slice(0,4)).toEqual(['dashboard','signals','terminal','watchlist']);
     expect(stored.mobileBarHidden).not.toContain('terminal');
-    fireEvent.click(screen.getByRole('button',{name:'Reset mobile bottom bar'}));
+    fireEvent.click(within(settingsDialog).getByRole('button',{name:'Reset mobile bottom bar'}));
     expect(screen.queryByRole('tab',{name:'Terminal'})).toBeNull();
     expect(screen.queryByRole('tab',{name:'Orders'})).toBeNull();
     expect(document.querySelector('.mobile-pane-tabs')).toHaveAttribute('data-scrollable','false');
+    fireEvent.click(within(settingsDialog).getByRole('button',{name:'Close bottom bar settings'}));
+    expect(screen.queryByRole('dialog',{name:'Mobile bottom bar settings'})).toBeNull();
+    expect(gear).toHaveAttribute('aria-expanded','false');
+    expect(screen.getByRole('button',{name:'Hide footer'})).toBeInTheDocument();
   });
 
   it('opens search in a dismissible overlay without switching pages', () => {
