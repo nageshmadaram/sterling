@@ -1,4 +1,4 @@
-import { StrategyIntro } from './board/StrategyIntro';
+import {openWorkspaceInformation} from './WorkspaceInformationWindow';
 import {useSavedSelection} from '../../hooks/useSavedSelection';
 const PriceRulesBoard = lazy(() => import('./board/PriceRulesBoard').then(m => ({ default: m.PriceRulesBoard })));
 import { openSettingsSection } from './config/registry';
@@ -284,6 +284,14 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 scanning={scanPending} />
             </ToolbarButton>
           )}
+          <ToolbarButton title={Object.values(priority.stages).includes('error')?'Data and strategy information · some sources unavailable':'Data and strategy information'}
+            onClick={()=>openWorkspaceInformation({section:'strategies',engine})}>
+            <span style={{display:'inline-flex',position:'relative',color:'var(--k-ink-3)'}}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7"/><circle cx="12" cy="7" r=".6" fill="currentColor"/></svg>
+              {Object.values(priority.stages).includes('error')&&<span aria-hidden="true"
+                style={{position:'absolute',top:-3,right:-3,width:6,height:6,borderRadius:'50%',background:'var(--k-red)'}}/>}
+            </span>
+          </ToolbarButton>
           <span data-signal-table-settings style={{ display: 'inline-flex' }}>
             <ToolbarButton title="Board settings" active={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
               <Icons.Settings />
@@ -291,7 +299,6 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
           </span>
         </PaneHeaderActions>
       </div>
-      <StrategyIntro key={engine} engine={engine} st={stCfg.data} sb={sbSnapshot.data?.config} />
 
       {settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>

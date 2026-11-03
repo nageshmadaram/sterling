@@ -72,6 +72,16 @@ afterEach(() => {
 });
 
 describe('Sterling Spectrum navigation and Home', () => {
+  it('matches the shared 56px Echo and Space header scale and brand typography',()=>{
+    render(<SimpleTerminal/>);
+    const row=document.querySelector<HTMLElement>('.sterling-header-row');
+    expect(row).not.toBeNull();
+    expect(row).toHaveStyle({height:'56px',minHeight:'56px',padding:'0px 16px'});
+    const title=Array.from(screen.getByRole('button',{name:'Sterling Home'}).querySelectorAll('span'))
+      .find(node=>node.textContent?.trim()==='STERLING');
+    expect(title).toHaveStyle({fontSize:'14px',letterSpacing:'0.12em'});
+  });
+
   it('starts with one KITE toggle and a clickable Sterling Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByRole('button',{name:'Sterling Home'})).toBeInTheDocument();

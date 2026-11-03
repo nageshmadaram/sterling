@@ -39,14 +39,18 @@ describe('terminal unified footer', () => {
   it('has one set of source and level selectors, with no duplicate toolbars', () => {
     renderTerminal();
     const footer = screen.getByRole('contentinfo', { name: 'Terminal controls' });
-    expect(within(footer).getByRole('combobox', { name: 'Log source' })).toBeVisible();
-    expect(within(footer).getByRole('combobox', { name: 'Log severity' })).toBeVisible();
+    expect(within(footer).getByRole('button', { name: 'Log source' })).toBeVisible();
+    expect(within(footer).getByRole('button', { name: 'Log severity' })).toBeVisible();
     expect(within(footer).getByRole('button', { name: 'Toggle diagnostics capture' })).toBeVisible();
     expect(within(footer).getByRole('button', { name: 'Download diagnostics capture' })).toBeVisible();
     expect(within(footer).getByRole('button', { name: 'Clear terminal display' })).toBeVisible();
     expect(document.querySelectorAll('[aria-label="Log source"]')).toHaveLength(1);
     expect(document.querySelectorAll('[aria-label="Log severity"]')).toHaveLength(1);
     expect(document.querySelectorAll('.kt-console-toolbar, .kt-console-advanced, .kt-console-filters')).toHaveLength(0);
+    expect(footer).toHaveClass('kt-console-footer');
+    expect(footer).toHaveStyle({overflowX:'auto'});
+    expect(within(footer).getByRole('button',{name:'Log source'})).toHaveAttribute('aria-haspopup','listbox');
+    expect(within(footer).getByRole('button',{name:'Log severity'})).toHaveAttribute('aria-haspopup','listbox');
     expect(screen.queryByText('Dismiss all')).not.toBeInTheDocument();
     expect(screen.queryByText('Views')).not.toBeInTheDocument();
   });
@@ -54,25 +58,28 @@ describe('terminal unified footer', () => {
   it('filters by level in the footer without altering underlying events', () => {
     renderTerminal();
     const footer = screen.getByRole('contentinfo', { name: 'Terminal controls' });
-    fireEvent.change(within(footer).getByRole('combobox', { name: 'Log severity' }), { target: { value: 'ERROR' } });
+    fireEvent.click(within(footer).getByRole('button', { name: 'Log severity' }));
+    fireEvent.click(within(screen.getByRole('listbox', {name:'Log severity'})).getByRole('option',{name:'Errors'}));
     expect(screen.queryByText('Started scan')).not.toBeInTheDocument();
     expect(screen.getByText('Failed order')).toBeVisible();
-    fireEvent.change(within(footer).getByRole('combobox', { name: 'Log severity' }), { target: { value: 'all' } });
+    fireEvent.click(within(footer).getByRole('button', { name: 'Log severity' }));
+    fireEvent.click(within(screen.getByRole('listbox', {name:'Log severity'})).getByRole('option',{name:'All levels'}));
     expect(screen.getByText('Started scan')).toBeVisible();
   });
 
   it('enables opt-in diagnostic capture when selecting a non-system source and resets it when disabled', () => {
     renderTerminal();
     const footer = screen.getByRole('contentinfo', { name: 'Terminal controls' });
-    const source = within(footer).getByRole('combobox', { name: 'Log source' }) as HTMLSelectElement;
+    const source = within(footer).getByRole('button', { name: 'Log source' });
     const capture = within(footer).getByRole('button', { name: 'Toggle diagnostics capture' });
     expect(capture).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.change(source, { target: { value: 'backend' } });
+    fireEvent.click(source);
+    fireEvent.click(within(screen.getByRole('listbox',{name:'Log source'})).getByRole('option',{name:'Backend'}));
     expect(capture).toHaveAttribute('aria-pressed', 'true');
-    expect(source.value).toBe('backend');
+    expect(source).toHaveTextContent('Backend');
     fireEvent.click(capture);
     expect(capture).toHaveAttribute('aria-pressed', 'false');
-    expect(source.value).toBe('engine');
+    expect(source).toHaveTextContent('System');
   });
 
   it('clears the visible log without deleting captured diagnostics', () => {

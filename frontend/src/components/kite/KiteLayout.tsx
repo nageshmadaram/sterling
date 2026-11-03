@@ -12,7 +12,8 @@ import { useLiveSignalCount } from '../../store/useLiveSignalCount';
 import { KiteFooterPnl } from './KiteFooterPnl';
 import { NotificationBell } from './NotificationCentre';
 import { KiteFooterStatus } from './KiteFooterStatus';
-import { TodaySignalPriorityProvider, TodaySignalPriorityStatus } from './board/TodaySignalPriority';
+import { TodaySignalPriorityProvider } from './board/TodaySignalPriority';
+import { WorkspaceInformationWindow, openWorkspaceInformation } from './WorkspaceInformationWindow';
 import { ReplayDock } from './replay/ReplayDock';
 import { ReplayFooterChip } from './replay/ReplayFooterChip';
 import { useReplayHostHidden, useReplayOpen, useReplayStore } from '../../hooks/useReplayStore';
@@ -931,7 +932,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
       )}
 
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
-        <TodaySignalPriorityStatus />
+        <WorkspaceInformationWindow />
         <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
           {mobile ? <>
             <div className="mobile-pane-tabs" data-scrollable={visibleMobileBar.length>5}
@@ -1042,6 +1043,13 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
               </button>
             )}
             <NotificationBell />
+            <button type="button" className="kw-pane-control" title="Data and strategy information"
+              aria-label="Data and strategy information" onClick={()=>openWorkspaceInformation({section:'today'})}
+              style={{minWidth:32,minHeight:32,display:'inline-grid',placeItems:'center',color:'var(--k-ink-3)'}}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/><path d="M12 10v7"/><circle cx="12" cy="7" r=".7" fill="currentColor"/>
+              </svg>
+            </button>
           </div>
 
           <div aria-label="Minimized panes and Kite status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>

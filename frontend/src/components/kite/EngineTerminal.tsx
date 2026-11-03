@@ -2,6 +2,7 @@ import { formatInstrumentText } from '../../lib/instrument';
 import {diagnosticBundle, redactDiagnostic, safeDiagnosticValue, setDiagnosticDetailCapture, useFrontendDiagnostics} from '../../lib/diagnostics';
 import { useQuery } from '@tanstack/react-query';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
+import {TerminalFilterMenu} from './TerminalFilterMenu';
 import { fmtTimeIST } from '../../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
 import { k } from '../../styles/kiteUI';
@@ -102,18 +103,19 @@ const KT_CSS = `
 .kt-console-tag--level[data-level='WARN'] { background:color-mix(in srgb, var(--k-warning,#d09a36) 15%, var(--k-bg)); color:var(--k-ink-1); }
 .kt-console-tag--level[data-level='ERROR'] { background:color-mix(in srgb, var(--k-red,#d84545) 14%, var(--k-bg)); color:var(--k-red,#d84545); }
 .kt-console-message { min-width:0; overflow-wrap:anywhere; white-space:pre-wrap; color:var(--k-ink-1); }
-.kt-console-footer { display:flex; align-items:center; gap:9px; flex-shrink:0; min-width:0; padding:5px 10px; background:var(--k-surface); border-top:1px solid var(--k-border); font:11px/1.3 system-ui,sans-serif; }
-.kt-console-footer-summary { display:flex; align-items:center; flex:1 1 130px; min-width:0; gap:6px; white-space:nowrap; color:var(--k-ink-3); }
+.kt-console-footer { display:flex; align-items:center; flex-wrap:nowrap; gap:7px; flex-shrink:0; min-width:0; width:100%; box-sizing:border-box; padding:5px 8px; background:var(--k-surface); border-top:1px solid var(--k-border); font:11px/1.3 system-ui,sans-serif; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; overscroll-behavior-x:contain; }
+.kt-console-footer-summary { display:flex; align-items:center; flex:1 0 auto; min-width:0; gap:5px; white-space:nowrap; color:var(--k-ink-3); }
 .kt-console-status-label { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .kt-console-count { color:var(--k-ink-5); font-variant-numeric:tabular-nums; flex-shrink:0; }
-.kt-console-footer-actions { display:flex; align-items:center; gap:4px; flex-shrink:0; min-width:0; margin-left:auto; }
-.kt-console-select,.kt-console-button { background:transparent; color:var(--k-ink-2); border:1px solid transparent; border-radius:5px; min-height:28px; font:500 11px/1.2 system-ui,sans-serif; }
-.kt-console-select { max-width:123px; min-width:0; padding:4px 6px; cursor:pointer; }
-.kt-console-button { padding:5px 9px; white-space:nowrap; cursor:pointer; }
-.kt-console-button:hover,.kt-console-select:hover { background:var(--k-surface-2); color:var(--k-ink-1); }
+.kt-console-footer-actions { display:flex; align-items:center; flex-wrap:nowrap; gap:4px; flex:0 0 auto; min-width:max-content; margin-left:auto; }
+.kt-console-button,.kt-console-filter-chip { background:transparent; color:var(--k-ink-2); border:1px solid var(--k-border); border-radius:4px; min-height:26px; font:600 10px/1.2 system-ui,sans-serif; }
+.kt-console-filter-chip { display:inline-flex; align-items:center; justify-content:space-between; gap:5px; padding:0 7px; max-width:125px; white-space:nowrap; cursor:pointer; }
+.kt-console-filter-value { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.kt-console-button { padding:4px 8px; white-space:nowrap; cursor:pointer; }
+.kt-console-button:hover,.kt-console-filter-chip:hover { background:var(--k-surface-2); color:var(--k-ink-1); }
 .kt-console-button[aria-pressed='true'] { background:color-mix(in srgb, var(--k-blue,#4779d3) 9%, var(--k-surface)); border-color:var(--k-blue,#4779d3); color:var(--k-blue,#4779d3); }
 .kt-console-button:disabled { opacity:.45; cursor:default; }
-.kt-console-action:focus-visible,.kt-console-button:focus-visible,.kt-console-select:focus-visible { outline:2px solid var(--k-brand); outline-offset:2px; }
+.kt-console-action:focus-visible,.kt-console-button:focus-visible,.kt-console-filter-chip:focus-visible { outline:2px solid var(--k-brand); outline-offset:2px; }
 
 .kt-console-notice { padding:8px 10px; font:12px/1.5 system-ui,sans-serif; background:var(--k-surface); color:var(--k-ink-3); border-bottom:1px solid var(--k-border); }
 .kt-console-chevron { color:var(--k-ink-5); font-size:12px; }
@@ -125,9 +127,9 @@ const KT_CSS = `
 .kt-console-inspector-panel h4 { margin:0 0 5px; font:600 11px/1.4 system-ui,sans-serif; color:var(--k-ink-3); }
 .kt-console-inspector-panel pre { margin:0; padding:8px; max-height:240px; overflow:auto; background:var(--k-bg); border:1px solid var(--k-border); border-radius:5px; color:var(--k-ink-1); font:11px/1.5 ui-monospace,monospace; overflow-wrap:anywhere; white-space:pre-wrap; }
 .kt-console-inspector-note { margin:8px 0 0; font-size:11px; color:var(--k-ink-4); }
-.kt-console-row:focus-visible,.kt-console-button:focus-visible,.kt-console-select:focus-visible { outline:2px solid var(--k-blue,#4779d3); outline-offset:-2px; }
-@container (max-width:700px) { .kt-console-row { grid-template-columns:90px 62px 52px minmax(0,1fr) 12px; gap:6px; } .kt-console-footer { flex-wrap:wrap; gap:5px; padding:6px 8px; } .kt-console-footer-summary { flex:1 1 100%; } .kt-console-footer-actions { width:100%; margin-left:0; justify-content:space-between; flex-wrap:wrap; } }
-@container (max-width:420px) { .kt-console-row { grid-template-columns:75px 52px minmax(0,1fr) 12px; gap:5px; padding:5px 7px; } .kt-console-time { font-size:9px; } .kt-console-tag--level { display:none; } .kt-console-select { max-width:105px; padding:4px; } .kt-console-button { padding:5px 6px; } }
+.kt-console-row:focus-visible,.kt-console-button:focus-visible,.kt-console-filter-chip:focus-visible { outline:2px solid var(--k-blue,#4779d3); outline-offset:-2px; }
+@container (max-width:700px) { .kt-console-row { grid-template-columns:90px 62px 52px minmax(0,1fr) 12px; gap:6px; } .kt-console-footer { flex-wrap:nowrap; padding:5px 8px; } .kt-console-footer-summary { flex:0 0 auto; } .kt-console-footer-actions { width:auto; margin-left:auto; flex-wrap:nowrap; } }
+@container (max-width:420px) { .kt-console-row { grid-template-columns:75px 52px minmax(0,1fr) 12px; gap:5px; padding:5px 7px; } .kt-console-time { font-size:9px; } .kt-console-tag--level { display:none; } .kt-console-filter-chip { max-width:105px; padding:0 5px; } .kt-console-button { padding:5px 6px; } }
 `;
 
 function hhmmss(ms: number): string {
@@ -370,23 +372,18 @@ export function EngineTerminal() {
               <span className="kt-console-count" aria-label={events.length + ' matching terminal entries'}>{events.length} entries</span>
             </div>
             <div className="kt-console-footer-actions">
-              <select className="kt-console-select" aria-label="Log source" title="Select log source"
-                value={logSource} onChange={e => selectSource(e.target.value)}>
-                <option value="engine">System</option>
-                <option value="frontend">App</option>
-                <option value="backend">Backend</option>
-                <option value="network">Network</option>
-                <option value="all">All sources</option>
-              </select>
-              <select className="kt-console-select" aria-label="Log severity" title="Select log severity"
-                value={logLevel} onChange={e => setLogLevel(e.target.value)}>
-                <option value="all">All levels</option>
-                <option value="DEBUG">Debug</option>
-                <option value="INFO">Log</option>
-                <option value="SUCCESS">Success</option>
-                <option value="WARN">Warnings</option>
-                <option value="ERROR">Errors</option>
-              </select>
+              <TerminalFilterMenu label="Log source" value={logSource} onChange={selectSource}
+                choices={[
+                  {value:'engine',label:'System'},{value:'frontend',label:'App'},
+                  {value:'backend',label:'Backend'},{value:'network',label:'Network'},
+                  {value:'all',label:'All sources'},
+                ]}/>
+              <TerminalFilterMenu label="Log severity" value={logLevel} onChange={setLogLevel}
+                choices={[
+                  {value:'all',label:'All levels'},{value:'DEBUG',label:'Debug'},
+                  {value:'INFO',label:'Log'},{value:'SUCCESS',label:'Success'},
+                  {value:'WARN',label:'Warnings'},{value:'ERROR',label:'Errors'},
+                ]}/>
               <button type="button" className="kt-console-button" aria-label="Toggle diagnostics capture"
                 title={showServerLogs ? 'Disable backend, app and network diagnostics' : 'Enable backend, app and network diagnostics'}
                 aria-pressed={showServerLogs} onClick={() => {

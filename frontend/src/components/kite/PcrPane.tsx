@@ -1,4 +1,5 @@
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import {openWorkspaceInformation} from './WorkspaceInformationWindow';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchPcrDesk, sessionIsoOf } from "../../lib/pcr/fetchPcr";
 import {
@@ -53,9 +54,7 @@ export function PcrPane() {
   const [sessionIso, setSessionIso] = useState("");
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const [prefsOpen, setPrefsOpen] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
-  const infoButtonRef = useRef<HTMLButtonElement>(null);
-  useMobileBackLayer(prefsOpen||infoOpen,()=>{setPrefsOpen(false);setInfoOpen(false);},'pcr-options');
+  useMobileBackLayer(prefsOpen,()=>setPrefsOpen(false),'pcr-options');
   const prefsRef = useRef<HTMLDivElement>(null);
   const writePrefs = (fn: (p: Prefs) => Prefs) => {
     setPrefs((p) => {
@@ -66,18 +65,18 @@ export function PcrPane() {
   };
 
   useEffect(() => {
-    if (!prefsOpen && !infoOpen) return;
+    if (!prefsOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (prefsRef.current && !prefsRef.current.contains(e.target as Node)) { setPrefsOpen(false); setInfoOpen(false); }
+      if (prefsRef.current && !prefsRef.current.contains(e.target as Node)) setPrefsOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { setPrefsOpen(false); setInfoOpen(false); if(infoOpen)infoButtonRef.current?.focus(); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPrefsOpen(false); };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [prefsOpen,infoOpen]);
+  }, [prefsOpen]);
 
   useEffect(() => {
     const tick = () => {
@@ -299,6 +298,23 @@ export function PcrPane() {
     : payload.marketOpen === false ? `Market closed · PCR as of ${observedAt}`
     : sessionIso !== todayIso ? `Historical PCR · ${observedAt} · not current`
     : `PCR observation · ${observedAt}`;
+  const pcrHistorical=!!payload&&(payload.source==='snapshot'||payload.marketOpen===false||sessionIso!==todayIso);
+  useEffect(()=>{
+    window.dispatchEvent(new CustomEvent('sterling-pcr-information',{detail:{
+      status:pcrStatus,
+      historical:pcrHistorical||!!error,
+      explanation:error
+        ? 'The current PCR feed is unavailable. A prior observation, if shown, is not current.'
+        : payload?.marketOpen===false
+          ? `Market closed · ${payload.sessionPhase?.replaceAll('_',' ')||'outside trading session'}. Displayed PCR prints are historical.`
+          : payload?.source==='snapshot'
+            ? `Historical snapshot for ${sessionIso||'saved session'}. Live PCR is unavailable.`
+            : !payload
+              ? 'Waiting for the PCR API to return a validated observation.'
+              : 'Observation source: live. Interpret timestamps and trading-session phase on the readings.',
+    }}));
+    return()=>window.dispatchEvent(new CustomEvent('sterling-pcr-information',{detail:null}));
+  },[pcrStatus,pcrHistorical,error,payload?.source,payload?.marketOpen,payload?.sessionPhase,sessionIso]);
   const picked = prefs.indices;
   const pathOn = prefs.path;
   const showAll = picked.length === PCR_INDICES.length;
@@ -352,16 +368,22 @@ export function PcrPane() {
       <style>{PCR_CSS}</style>
       <div className="kp-desk">
         <header className="kp-head">
-          <p role="status" aria-label="PCR data status" style={{margin: '0 0 6px', fontSize: 12, color: 'var(--k-text)', overflowWrap: 'anywhere'}}>{pcrStatus}</p>
           <div className="kp-head-row">
             <h1 className="kp-title">PCR Desk</h1>
+            {(error || !payload || payload.source==='snapshot' || payload.marketOpen===false || sessionIso!==todayIso) &&
+              <button type="button" className="kp-pcr-freshness" title={pcrStatus}
+                aria-label={`PCR data status: ${pcrStatus}. Open details`}
+                onClick={()=>openWorkspaceInformation({section:'pcr'})}
+                style={{flexShrink:0,whiteSpace:'nowrap',border:'1px solid var(--k-border)',borderRadius:5,
+                  background:'var(--k-surface-2)',color:'var(--k-orange)',fontSize:10,
+                  padding:'4px 7px',cursor:'pointer'}}>{error?'Unavailable':!payload?'Checking':'Historical'}</button>}
             <div className="kp-tabs" role="tablist" aria-label="PCR metric">
               {([["oi", "OI"], ["volume", "Volume"], ["changeOi", "ΔOI"]] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={metric === id} data-on={metric === id} onClick={() => setMetric(id)}>{label}</button>
               ))}
             </div>
             <div className="kp-tools" ref={prefsRef}>
-              <button type="button" className="kp-gear" data-on={prefsOpen} aria-expanded={prefsOpen} aria-label="Settings" onClick={() => {setInfoOpen(false);setPrefsOpen((v) => !v);}}>
+              <button type="button" className="kp-gear" data-on={prefsOpen} aria-expanded={prefsOpen} aria-label="Settings" onClick={() => setPrefsOpen((v) => !v)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
                   <path d="M4 7h10" />
                   <circle cx="16.5" cy="7" r="2.2" />
@@ -371,18 +393,11 @@ export function PcrPane() {
                   <circle cx="16.5" cy="17" r="2.2" />
                 </svg>
               </button>
-              <button ref={infoButtonRef} type="button" className="kp-gear kp-info-button" aria-label="PCR data information" aria-expanded={infoOpen} aria-controls="pcr-data-information" title="PCR data information" onClick={()=>{setPrefsOpen(false);setInfoOpen(v=>!v);}}>
+              <button type="button" className="kp-gear kp-info-button"
+                aria-label="PCR data information" title="PCR data information"
+                onClick={()=>{setPrefsOpen(false);openWorkspaceInformation({section:'pcr'});}}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7"/><circle cx="12" cy="7" r=".6" fill="currentColor"/></svg>
               </button>
-              {infoOpen && <div id="pcr-data-information" className="kp-prefs kp-data-info" role="dialog" aria-label="PCR data information">
-                <div className="kp-prefs-head"><strong>Data status</strong><button autoFocus type="button" className="kp-prefs-x" aria-label="Close data information" onClick={()=>{setInfoOpen(false);infoButtonRef.current?.focus();}}>×</button></div>
-                <div className="kp-data-info-body">
-{payload?.marketOpen === false && <p className="kp-sub">Market closed · {payload.sessionPhase?.replaceAll('_',' ') || 'outside trading session'}. PCR prints shown below are historical; no live PCR scan is running.</p>}
-{payload?.source === 'snapshot' && <p className="kp-sub">Historical snapshot · {sessionIso || 'saved session'}. Live PCR is unavailable; these prints are not current.</p>}
-                  {payload?.source==='live' && payload.marketOpen!==false && <p className="kp-sub">Live PCR observations from the current trading session.</p>}
-                  {!payload && <p className="kp-sub">Waiting for PCR data.</p>}
-                </div>
-              </div>}
               {prefsOpen ? (
                 <div className="kp-prefs" role="dialog" aria-label="Settings">
                   <div className="kp-prefs-head">
