@@ -171,7 +171,7 @@ export function Icons8Loader({
       const choice = candidatePool.length
         ? candidatePool[Math.floor(Math.random() * candidatePool.length)]
         : pool[Math.floor(Math.random() * pool.length)];
-      try { sessionStorage.setItem(key, choice); } catch {}
+      // Recorded in effect after the DOM commit.
       return choice;
     }
     return scenario;
@@ -187,9 +187,22 @@ export function Icons8Loader({
     const choice = candidatePool.length
       ? candidatePool[Math.floor(Math.random() * candidatePool.length)]
       : quotes[Math.floor(Math.random() * quotes.length)];
-    try { sessionStorage.setItem(key, choice); } catch {}
+    // Recorded in effect after the DOM commit.
     return choice;
   }, [text, currentWs]);
+
+  // React render must remain pure: record random choices after commit.
+  useEffect(() => {
+    if (!options.enabled || !options.illustrations || reducedMotion) return;
+    try {
+      if (random || scenario === 'random') {
+        sessionStorage.setItem(`sterling_last_loader_scenario_${currentWs}`, chosenScenario);
+      }
+      if (!text) {
+        sessionStorage.setItem(`sterling_last_loader_quote_${currentWs}`, chosenQuote);
+      }
+    } catch { /* storage may be unavailable */ }
+  }, [options.enabled, options.illustrations, reducedMotion, random, scenario, text, currentWs, chosenScenario, chosenQuote]);
 
   // Dimension scaling
   const dim = size === 'small' ? 56 : size === 'large' ? 140 : size === 'fullscreen' ? 160 : 96;
