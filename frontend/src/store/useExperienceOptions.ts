@@ -29,6 +29,8 @@ export type ExperienceOptions = {
   navHidden: string[];
   mobileBarOrder: MobileBarId[];
   mobileBarHidden: MobileBarId[];
+  /** Optional fixed-width live position P&L at the bottom-right on mobile. */
+  mobilePnlVisible: boolean;
   tickerLayout: 'classic'|'mobile';
   tickerContent: TickerContent;
   pcrMetric: 'oi'|'volume'|'changeOi';
@@ -48,6 +50,7 @@ export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   navOrder: NAV_OPTIONS.map(n => n[0]), navHidden: [],
   mobileBarOrder: MOBILE_BAR_ITEMS.map(([id])=>id),
   mobileBarHidden: MOBILE_BAR_ITEMS.map(([id])=>id).filter(id=>!DEFAULT_MOBILE_BAR_VISIBLE.includes(id)),
+  mobilePnlVisible: false,
   tickerLayout: 'classic', tickerContent: 'graph',
   pcrMetric: 'oi', pcrTimestamp: true, pcrRatio: true,
   spectrumLayout: 'cycle',
@@ -134,6 +137,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     : order.find(product => spectrumVisible[product]) ?? 'kite';
   return {
     navOrder, navHidden, mobileBarOrder, mobileBarHidden,
+    mobilePnlVisible: raw.mobilePnlVisible === true,
     tickerLayout: raw.tickerLayout === 'mobile' ? 'mobile' : 'classic',
     tickerContent: has(raw.tickerContent, ['graph','pcr','both','badge','detail','price'])
       ? raw.tickerContent as TickerContent : 'graph',
