@@ -89,6 +89,47 @@ describe('Workspace chooser presentation and access cues',()=>{
     expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(0);
   });
 
+  it('renders the reference modal design with the exact three screenshot icons and arrows',()=>{
+    const select=vi.fn(),admin=vi.fn();
+    const {container}=render(
+      <WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={false}
+        onSelect={select} onAdmin={admin} dialogMode currentWorkspace="kite"/>
+    );
+    expect(container.querySelector('.workspace-chooser-reference')).not.toBeNull();
+    expect(container.querySelectorAll('.chooser-option')).toHaveLength(3);
+    expect(container.querySelectorAll('.chooser-arrow svg')).toHaveLength(3);
+    expect(container.querySelectorAll('.chooser-reference-svg')).toHaveLength(3);
+    const kite=container.querySelector('.chooser-kite') as HTMLButtonElement;
+    const echo=container.querySelector('.chooser-radio') as HTMLButtonElement;
+    const space=container.querySelector('.chooser-tv') as HTMLButtonElement;
+    expect(kite).toHaveAttribute('aria-current','page');
+    expect(kite.querySelector('.chooser-reference-svg path')).toHaveAttribute('d','M5.5 16.5 12.5 23 26 9');
+    expect(echo.querySelector('.chooser-reference-svg rect')).not.toBeNull();
+    expect(echo.querySelector('.chooser-reference-svg circle')).not.toBeNull();
+    expect(space.querySelector('.chooser-reference-svg rect')).not.toBeNull();
+    expect(space.querySelector('.chooser-reference-svg path')).not.toBeNull();
+    fireEvent.click(echo);
+    expect(select).toHaveBeenCalledWith('radio');
+    fireEvent.click(space);
+    expect(select).toHaveBeenCalledWith('tv');
+  });
+
+  it('retains screenshot icons and access controls when enhanced icons are disabled',()=>{
+    useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS,enabled:false}});
+    const select=vi.fn(),admin=vi.fn();
+    const {container}=render(
+      <WorkspaceChooser features={{kite:false,radio:true,tv:true}} administrator={false}
+        onSelect={select} onAdmin={admin} dialogMode currentWorkspace="radio"/>
+    );
+    expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(3);
+    expect(container.querySelectorAll('.chooser-reference-svg')).toHaveLength(3);
+    const kite=container.querySelector('.chooser-kite') as HTMLButtonElement;
+    expect(within(kite).getByText('Request access')).toBeVisible();
+    fireEvent.click(kite);
+    expect(select).toHaveBeenCalledWith('kite');
+    expect(container.querySelector('.chooser-radio')).toHaveAttribute('aria-current','page');
+  });
+
   it('retains the same branded geometry when enhanced icons are disabled',()=>{
     useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS,enabled:false}});
     const {container}=render(
