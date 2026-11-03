@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import React from 'react';
 import {
   useIcons8Experience,
@@ -154,6 +154,30 @@ describe('Icons8 Experience Suite', () => {
       expect(button).toHaveAttribute('aria-pressed', 'true');
       // The choice is pending until the parent saves the profile successfully.
       expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
+    });
+
+    it('ignores an avatar decode that completes after the picker unmounts', async () => {
+      const pending: Array<{ onload: (() => void) | null }> = [];
+      class DeferredImage {
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        set src(_value: string) { pending.push(this); }
+      }
+      vi.stubGlobal('Image', DeferredImage);
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        drawImage: vi.fn(),
+      } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL')
+        .mockReturnValue('data:image/png;base64,QUJD');
+      const onSelect = vi.fn();
+      const view = render(<Icons8ProfileSection onSelectPhoto={onSelect} />);
+      fireEvent.click(screen.getByRole('button', {
+        name: 'Select avatar: ' + MOOSE_STUDIO_AVATARS[0].name,
+      }));
+      expect(pending).toHaveLength(1);
+      view.unmount();
+      await act(async () => { pending[0].onload?.(); });
+      expect(onSelect).not.toHaveBeenCalled();
     });
 
     it('unlocks every avatar after a local SVG rendering failure', async () => {
