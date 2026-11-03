@@ -244,16 +244,14 @@ export function renderIcons8Path(name: string) {
     case 'radio':
     case 'echo':
     case 'antenna':
+      // An identifiable broadcast tower: transmitter, tripod legs, crossbar
+      // and two concentric wave pairs, all within the 24px viewBox.
       return (
         <>
-          <path d="M7 21l5-14 5 14" />
-          <line x1="8.5" y1="17" x2="15.5" y2="17" />
-          <line x1="10" y1="13" x2="14" y2="13" />
-          <circle cx="12" cy="6" r="2" fill="currentColor" />
-          <path d="M8 8.5a5.5 5.5 0 0 0 0 7" />
-          <path d="M16 8.5a5.5 5.5 0 0 1 0 7" />
-          <path d="M5 5.5a10 10 0 0 0 0 13" />
-          <path d="M19 5.5a10 10 0 0 1 0 13" />
+          <circle cx="12" cy="5.5" r="1.6" fill="currentColor" stroke="none" />
+          <path d="M12 7.2V9M12 9L7 21M12 9l5 12M8.7 17h6.6M7 21h10" />
+          <path d="M9 3.6C7.4 5 7.4 7.5 9 8.8M15 3.6c1.6 1.4 1.6 3.9 0 5.2" />
+          <path d="M6 2C3 4.3 3 8.4 6 11M18 2c3 2.3 3 6.4 0 9" />
         </>
       );
     case 'tv':
@@ -268,16 +266,18 @@ export function renderIcons8Path(name: string) {
       );
     case 'kite':
     case 'trading':
+      // Wicks and bodies communicate market candles. The independent
+      // rising trendline has a clear northeast arrowhead rather than a kite.
       return (
         <>
-          <line x1="6" y1="5" x2="6" y2="19" />
-          <rect x="4.5" y="9" width="3" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
-          <line x1="12" y1="3" x2="12" y2="17" />
-          <rect x="10.5" y="5" width="3" height="7" rx="0.5" fill="currentColor" fillOpacity="0.25" />
-          <line x1="18" y1="7" x2="18" y2="21" />
-          <rect x="16.5" y="11" width="3" height="6" rx="0.5" fill="currentColor" fillOpacity="0.25" />
-          <path d="M3 16l6-6 4 3 8-9" />
-          <polyline points="16 4 21 4 21 9" />
+          <path d="M4.5 8v10M10.5 5v11M16.5 3v10" />
+          <rect x="2.8" y="11" width="3.4" height="4.6" rx="0.5"
+            fill="currentColor" fillOpacity="0.3" />
+          <rect x="8.8" y="7" width="3.4" height="5.4" rx="0.5"
+            fill="currentColor" fillOpacity="0.75" />
+          <rect x="14.8" y="5.5" width="3.4" height="4.4" rx="0.5"
+            fill="currentColor" fillOpacity="0.35" />
+          <path d="M3 21l5.5-3.5L13 19l8-8M17 11h4v4" />
         </>
       );
     case 'play':
@@ -632,10 +632,13 @@ export function Icons8Icon({
     return null;
   }
 
-  // When Line Awesome style is preferred, render the clean line-awesome vector
+  // Workspace brand identities must not become generic Line Awesome glyphs.
+  // Keep the same candlesticks, antenna and TV drawing across the chooser,
+  // media workspace switcher, fallback SVG and all configured icon themes.
   const cleanName = name.replace(/^la-/, '');
   const laTarget = LINE_AWESOME_MAPPINGS[name] || cleanName;
-  if (options.iconStyle === 'line-awesome' && POPULAR_LINE_AWESOME_PATHS[laTarget]) {
+  const workspaceBrandIcon = ['kite', 'trading', 'radio', 'echo', 'antenna', 'tv', 'space'].includes(name);
+  if (!workspaceBrandIcon && options.iconStyle === 'line-awesome' && POPULAR_LINE_AWESOME_PATHS[laTarget]) {
     return (
       <svg
         viewBox="0 0 32 32"
