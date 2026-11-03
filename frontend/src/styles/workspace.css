@@ -853,3 +853,22 @@ button,a{-webkit-tap-highlight-color:transparent}
   .workspace-dialog .workspace-chooser-reference .chooser-option,
   .workspace-dialog .chooser-close { transition: none; }
 }
+
+/* Reference dialog stays white even if a colored app-wide preset is active.
+   The modal is portalled outside .workspace-shell, so its styling is explicit. */
+:root[data-appearance] .workspace-dialog.workspace-dialog-reference {
+  background: #ffffff;
+  color: #353535;
+  border-color: #e1e3e5;
+  box-shadow: 0 22px 70px rgba(0, 0, 0, .24);
+}
+:root[data-appearance] .workspace-dialog.workspace-dialog-reference::backdrop {
+  background: rgba(22, 29, 40, .73);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+}
+:root[data-appearance] .workspace-dialog.workspace-dialog-reference .workspace-chooser-reference .chooser-option {
+  background: #ffffff;
+  color: #343434;
+  border-color: #e0e0e0;
+}
