@@ -42,6 +42,23 @@ git show "$target:scripts/sterling_stack.py" > "$temp"
 
 python_bin="$ROOT/backend/.venv/bin/python"
 [[ -x "$python_bin" ]] || python_bin="$(command -v python3)"
+# Validate the *entire* reviewed manager source before executing it. Parse
+# from bytes without generating .pyc or touching a running service.
+if ! "$python_bin" - "$temp" <<'PY'
+import ast
+import pathlib
+import sys
+
+try:
+    target = pathlib.Path(sys.argv[1])
+    ast.parse(target.read_text(encoding="utf-8"), filename=str(target))
+except (OSError, SyntaxError, UnicodeError) as error:
+    print(f"BLOCKED: reviewed publisher Python syntax invalid: {type(error).__name__}", file=sys.stderr)
+    raise SystemExit(2)
+PY
+then
+  exit 2
+fi
 echo "Reviewed remote target: ${target:0:12}"
 echo "Promotion: immutable, prebuilt UI only; no backend restart or tunnel rotation"
 "$python_bin" "$temp" promote-ui --port 5180
