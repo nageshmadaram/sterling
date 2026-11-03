@@ -23,7 +23,24 @@ test('mobile footer status toggle controls shortcut visibility, order and overfl
   const footer=page.locator('#sterling-mobile-footer');
   await expect(footer).toBeVisible();
   await expect(footer.getByTestId('sterling-frontend-build')).toHaveCount(0);
-  const settings=footer.getByRole('group',{name:'Choose and order bottom bar icons'});
+  await expect(footer.getByRole('group',{name:'Choose and order bottom bar icons'})).toHaveCount(0);
+  await expect(page.getByRole('dialog',{name:'Mobile bottom bar settings'})).toHaveCount(0);
+  // Status reveals only the small footer row, never a full-height preferences form.
+  const footerBounds=await footer.boundingBox();
+  expect(footerBounds).not.toBeNull();
+  expect(footerBounds!.height).toBeLessThan(88);
+  const gear=footer.getByRole('button',{name:'Bottom bar settings'});
+  await expect(gear).toBeVisible();
+  await expect(gear).toHaveAttribute('aria-haspopup','dialog');
+  await expect(gear).toHaveAttribute('aria-expanded','false');
+  const nextToKite=await gear.evaluate(el=>el.previousElementSibling?.textContent?.includes('KITE') ?? false);
+  expect(nextToKite).toBe(true);
+  await gear.click();
+  const dialog=page.getByRole('dialog',{name:'Mobile bottom bar settings'});
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.kite-sheet-body')).toHaveCSS('overflow-y','auto');
+  await expect(gear).toHaveAttribute('aria-expanded','true');
+  const settings=dialog.getByRole('group',{name:'Choose and order bottom bar icons'});
   await settings.getByRole('checkbox',{name:'Show Terminal in bottom bar'}).check();
   await expect(bar.getByRole('tab',{name:'Terminal'})).toBeVisible();
   await expect(bar.getByRole('tab',{name:'Terminal'})).toHaveAttribute('aria-selected','false');
@@ -38,9 +55,13 @@ test('mobile footer status toggle controls shortcut visibility, order and overfl
   await expect(bar).toHaveAttribute('data-scrollable','true');
   expect(await bar.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
 
-  await footer.getByRole('button',{name:'Reset mobile bottom bar'}).click();
+  await dialog.getByRole('button',{name:'Reset mobile bottom bar'}).click();
   await expect(bar).toHaveAttribute('data-scrollable','false');
   await expect(bar.getByRole('tab',{name:'Terminal'})).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Close bottom bar settings'}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(footer).toBeVisible();
+  await expect(status).toHaveAttribute('aria-expanded','true');
   await status.click();
   await expect(footer).toBeHidden();
 });
@@ -102,9 +123,12 @@ test('Signals uses the same mobile bottom-bar and expanded footer geometry as Ho
   await expect(footer).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-expanded','true');
   const expandedSignals=await measure();
-  // A footer full of settings, notifications and status must not be clipped.
-  expect(expandedSignals.footerHeight).toBeGreaterThan(26);
+  // The compact footer is the same height on Signals and Home; settings are not inline.
+  expect(expandedSignals.footerHeight).toBeGreaterThanOrEqual(32);
+  expect(expandedSignals.footerHeight).toBeLessThan(88);
   expect(expandedSignals.footerOverflowY).not.toBe('hidden');
+  await expect(footer.getByRole('button',{name:'Bottom bar settings'})).toBeVisible();
+  await expect(page.getByRole('dialog',{name:'Mobile bottom bar settings'})).toHaveCount(0);
 
   await home.click();
   await expect(shell).toHaveAttribute('data-mobile-pane','dashboard');
