@@ -103,6 +103,32 @@ describe('profile modal interaction shield',()=>{
     await waitFor(()=>expect(useIcons8Experience.getState().options.curatedAvatar).toBe(avatar.id));
   });
 
+  it('rejects an avatar preference when a legacy backend does not echo the saved photo',async()=>{
+    class MockImage {
+      onload:(()=>void)|null=null;
+      set src(_value:string){this.onload?.();}
+    }
+    vi.stubGlobal('Image',MockImage);
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
+      drawImage:vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype,'toDataURL')
+      .mockReturnValue('data:image/png;base64,QUJD');
+    vi.mocked(api.patch).mockResolvedValue({
+      username:'operator',display_name:'Operator',
+      photo:'',role:'operator',user_id:'1',
+    });
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
+    fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
+    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+MOOSE_STUDIO_AVATARS[1].name}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
+    fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
+    await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('server did not confirm'));
+    expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
+  });
+
   it('does not record an unsaved avatar when profile is closed',async()=>{
     class MockImage {
       onload:(()=>void)|null=null;
