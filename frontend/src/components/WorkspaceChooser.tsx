@@ -52,14 +52,14 @@ const options: Array<{ id: Workspace; detail: string }> = [
   { id: 'tv', detail: 'Live television and your library' },
 ];
 /** Real destinations support new tabs and copy-link; access requests remain actions. */
-function WorkspaceDestination({href,onNavigate,children,className,'aria-label':label}: {
-  href?: string; onNavigate: () => void; children: ReactNode; className: string; 'aria-label'?: string;
+function WorkspaceDestination({href,onNavigate,children,className,'aria-label':label,'aria-current':current}: {
+  href?: string; onNavigate: () => void; children: ReactNode; className: string; 'aria-label'?: string; 'aria-current'?: 'page';
 }) {
   const enhanced=useInterfaceGuidelines();
-  return href && enhanced ? <a href={href} className={className} aria-label={label} onClick={event => {
+  return href && enhanced ? <a href={href} className={className} aria-label={label} aria-current={current} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); onNavigate();
-  }}>{children}</a> : <button type="button" className={className} aria-label={label} onClick={onNavigate}>{children}</button>;
+  }}>{children}</a> : <button type="button" className={className} aria-label={label} aria-current={current} onClick={onNavigate}>{children}</button>;
 }
 export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, dialogMode = false, currentWorkspace }: {
   features: Record<Workspace, boolean>; visibility?: Record<Workspace, boolean>; administrator: boolean; onSelect: (id: Workspace) => void; onAdmin: () => void;
@@ -82,6 +82,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
               className={`chooser-option chooser-${option.id} ${isAllowed ? 'is-available' : 'is-restricted'}${dialogMode && currentWorkspace === option.id ? ' is-current' : ''}`}
               onNavigate={() => !isAllowed && administrator ? onAdmin() : onSelect(option.id)}
               aria-label={`${isAllowed ? 'Open' : administrator ? 'Manage access to' : 'Request access to'} ${WORKSPACE_NAMES[option.id]}`}
+              aria-current={dialogMode && currentWorkspace === option.id ? 'page' : undefined}
             >
               <div className="chooser-card-top">
                 <span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true">
