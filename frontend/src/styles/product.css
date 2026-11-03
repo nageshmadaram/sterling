@@ -41,7 +41,7 @@
 
 .today-signal-brief summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;min-height:20px;font-size:11px}.today-signal-brief summary::after{content:'⌄';margin-left:auto}.today-signal-brief summary::-webkit-details-marker{display:none}.today-signal-brief summary>span{color:var(--k-ink-5)}.today-signal-details{padding:10px 0;line-height:1.6}.today-signal-details>span{display:block;margin:6px 0 0!important}
 
-.workspace-shell .sterling-header{background:var(--k-bg)!important;border-bottom:1px solid var(--k-border)!important;box-shadow:none!important}.workspace-shell .sterling-header-row{background:transparent!important}.workspace-shell .sterling-header-row>.sterling-home-button span{font-size:13px!important;font-weight:700!important;letter-spacing:.1em!important;color:var(--k-text)!important}
+.workspace-shell .sterling-header{background:var(--k-bg)!important;border-bottom:1px solid var(--k-border)!important;box-shadow:none!important}.workspace-shell .sterling-header-row{background:transparent!important}.workspace-shell .sterling-header-row>.sterling-home-button span{font-size:14px!important;font-weight:800!important;letter-spacing:.12em!important;color:var(--k-text)!important}
 [data-theme=light] body{--k-ink-5:#626b78;--k-ink-6:#6b7482;--k-dim:#626b78}
 
 .product-modal-layer{animation:none!important;transition:none!important;transform:none!important;opacity:1!important}.sterling-profile-modal{background:#0006!important;backdrop-filter:blur(3px)}.profile-panel>button:not([aria-label="Close profile"]){float:none!important;display:inline-flex;align-items:center;margin:0 0 4px!important}

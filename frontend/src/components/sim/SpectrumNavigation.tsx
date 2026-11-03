@@ -23,7 +23,9 @@ export function SpectrumNavigation({ workspace, onSelect }: SpectrumNavigationPr
   const navigate = (key: SpectrumProduct) =>
     key === 'tv' ? onSelect('tv') : key === 'radio' ? onSelect('radio') : onSelect('kite', key === 'simulation' ? 'simulation' : 'live');
   const label = (key: SpectrumProduct) =>
-    key === 'tv' ? options.tvLabel : key === 'radio' ? options.radioLabel : key === 'simulation' ? 'Simulation' : 'KITE';
+    key === 'tv' ? (options.tvLabel === 'TV' ? 'Space' : options.tvLabel) :
+    key === 'radio' ? (options.radioLabel === 'Radio' ? 'Echo' : options.radioLabel) :
+    key === 'simulation' ? 'Simulation' : 'Kite';
 
   if (options.spectrumLayout === 'cycle') {
     const currentLabel = label(active);
