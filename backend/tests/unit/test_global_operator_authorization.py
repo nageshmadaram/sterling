@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from fastapi.routing import APIRoute
 
 from app.api.v1.endpoints import continuity, lanes
-from app.core.auth import UserContext, require_admin
+from app.core.auth import UserContext, require_admin, require_global_admin
 
 
 def _has_admin_guard(route: APIRoute) -> bool:
@@ -113,3 +113,21 @@ def test_non_admin_http_cannot_access_global_operator_resources(path, method, js
         path, **({} if json_payload is None else {"json": json_payload})
     )
     assert response.status_code == 403, (path, response.status_code, response.text)
+
+
+@pytest.mark.parametrize("view", ["simulation"])
+def test_global_operator_dependency_refuses_simulation_view(view):
+    import asyncio
+
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(require_global_admin(UserContext(
+            user_id="sim:operator", role="admin", view=view, owner_uid="operator"
+        )))
+    assert caught.value.status_code == 403
+
+
+def test_global_operator_dependency_allows_real_admin():
+    import asyncio
+
+    user = UserContext(user_id="operator", role="admin")
+    assert asyncio.run(require_global_admin(user)) is user

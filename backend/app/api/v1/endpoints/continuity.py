@@ -13,12 +13,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from app.core.auth import UserContext, get_current_user, require_admin
+from app.core.auth import UserContext, get_current_user, require_global_admin
 from app.core.broker_account_binding import SecretInBindingError
 
 # All continuity data is deployment-global (broker binding identities, shadow
 # execution, operator checklists), not scoped to an arbitrary signed-in user.
-router = APIRouter(tags=["continuity"], dependencies=[Depends(require_admin)])
+router = APIRouter(tags=["continuity"], dependencies=[Depends(require_global_admin)])
 
 
 @router.get("/continuity/status")

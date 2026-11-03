@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from app.core.auth import UserContext, get_current_user, require_admin
+from app.core.auth import UserContext, get_current_user, require_global_admin
 from app.core.focus import FOCUSABLE, FocusConfigurationError, focus_policy
 from app.core.horizon import MODE_TIMELINES, HorizonMode, UnknownMode, canonical_mode
 from app.core.lane_promotion import MIN_SESSIONS, MIN_TRADES, evaluate_all_lanes
@@ -222,7 +222,7 @@ def system_health_status(
 
 @router.get("/strategies/{strategy}/{mode}/evidence")
 def lane_evidence(
-    strategy: str, mode: str, _user: UserContext = Depends(require_admin)
+    strategy: str, mode: str, _user: UserContext = Depends(require_global_admin)
 ) -> dict:
     """What this lane has actually collected, and what it had to leave out.
 
@@ -271,7 +271,7 @@ def _authoritative_rows() -> list[dict]:
 
 
 @router.get("/positions")
-def positions(_user: UserContext = Depends(require_admin)) -> dict:
+def positions(_user: UserContext = Depends(require_global_admin)) -> dict:
     """Open positions with their lane, horizon and protection.
 
     Deliberately not a P&L list. A row showing only profit hides whether the
@@ -450,7 +450,7 @@ def _safe_mode_path():
 
 
 @router.post("/operator/doctor")
-def operator_doctor(user: UserContext = Depends(require_admin)) -> dict:
+def operator_doctor(user: UserContext = Depends(require_global_admin)) -> dict:
     """Run every safety check. A check that could not run is not a pass."""
     from app.core.operator_report import doctor_from_preflight, lane_doctor_checks
     from app.services.snapback_preflight import run_preflight
@@ -464,7 +464,7 @@ def operator_doctor(user: UserContext = Depends(require_admin)) -> dict:
 
 
 @router.post("/operator/reconcile")
-async def operator_reconcile(user: UserContext = Depends(require_admin)) -> dict:
+async def operator_reconcile(user: UserContext = Depends(require_global_admin)) -> dict:
     """Compare local state against the broker.
 
     Refuses rather than pretending when no broker session is available: an
@@ -485,7 +485,7 @@ async def operator_reconcile(user: UserContext = Depends(require_admin)) -> dict
 
 
 @router.post("/operator/backup")
-def operator_backup(user: UserContext = Depends(require_admin)) -> dict:
+def operator_backup(user: UserContext = Depends(require_global_admin)) -> dict:
     """Take a checksummed backup of the evidence database."""
     from pathlib import Path
 
