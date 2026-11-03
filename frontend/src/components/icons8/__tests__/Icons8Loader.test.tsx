@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { Icons8Loader } from '../Icons8Loader';
 import { useIcons8Experience, DEFAULT_ICONS8_OPTIONS } from '../../../store/useIcons8Experience';
 
 describe('Icons8Loader component', () => {
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
     localStorage.clear();
     useIcons8Experience.setState({
@@ -84,4 +85,17 @@ describe('Icons8Loader component', () => {
     const scenario = loader?.getAttribute('data-scenario');
     expect(['workspace-tv', 'workspace-tv-radar', 'workspace-tv-satellite', 'workspace-tv-cinema']).toContain(scenario);
   });
+  it('respects reduced motion with static accessible loading artwork', () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })));
+    const { container } = render(<Icons8Loader workspace="kite" random text="Loading KITE…" />);
+    expect(container.querySelector('.icons8-loader-fallback')).toBeTruthy();
+    expect(container.querySelector('.icons8-animated-loader')).toBeNull();
+    expect(container.querySelector('animateTransform')).toBeNull();
+    expect(screen.getByText('Loading KITE…')).toBeTruthy();
+  });
+
 });
