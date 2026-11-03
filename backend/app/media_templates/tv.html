@@ -5029,11 +5029,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     const group=(activeChannel.group||'').toLowerCase(),lang=activeChannel.lang;
     const same=allChannels.filter(c=>c.url!==activeChannel.url&&isChannelVisible(c)&&(c.group||'').toLowerCase()===group);
     relatedPool=[...same.filter(c=>c.lang===lang),...same.filter(c=>c.lang!==lang)];relatedShown=0;
-    document.getElementById('tm-now-related-title').textContent=`More ${activeChannel.group||'live TV'} · ${relatedPool.length.toLocaleString()} ${relatedPool.length===1?'channel':'channels'}`;
+    document.getElementById('tm-now-related-title').textContent=`More like this · ${relatedPool.length.toLocaleString()} ${relatedPool.length===1?'channel':'channels'}`;
     document.getElementById('tm-now-related').innerHTML='';appendRelated();
   }
   function appendRelated(){
-    const batch=relatedPool.slice(relatedShown,relatedShown+30);relatedShown+=batch.length;
+    const batch=relatedPool.slice(relatedShown,relatedShown+18);relatedShown+=batch.length;
     document.getElementById('tm-now-related').insertAdjacentHTML('beforeend',batch.map(ch=>relatedRow(ch,'data-tm-related="true"')).join(''));
     now.querySelector('[data-tm-action="related-more"]').hidden=relatedShown>=relatedPool.length;
   }
@@ -5069,6 +5069,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if(kind==='equalizer') content=Object.entries(EQ_PRESETS).map(([key,preset])=>`<button data-tm-eq="${key}">${icon('settings')}<span>${escapeHtml(preset.label)}</span></button>`).join('');
       if(kind==='quality') content=`${action('fit','Change video fit','screen','tm-feature').replace('</button>','<span>Fit / Fill / Zoom</span></button>')}<button data-tm-quality="-1">${icon('check')}<span>Automatic quality</span></button>${(hls?.levels||[]).map((level,i)=>`<button data-tm-quality="${i}">${icon('screen')}<span>${level.height||'Auto'}p · ${Math.round((level.bitrate||0)/1000)} kbps</span></button>`).join('')}<p class="tm-feature-note">${hasNativeHls(document.getElementById('video-player'))&&!hls?'Your browser manages stream quality automatically.':'Quality options depend on the current broadcast.'}</p>`;
       if(kind==='epg') content=activeChannel?`<div class="tm-queue-current"><strong>${escapeHtml(activeChannel.name)}</strong><small>${escapeHtml(activeChannel.group||'Television')} · ${escapeHtml(activeChannel.lang||'Global')}</small></div><p class="tm-feature-note">Programme listings in your local time.</p>${getChannelEpgSchedule(activeChannel,8).map(item=>`<div class="tm-guide-row"><strong>${escapeHtml(item.title||'Live broadcast')}</strong><small>${escapeHtml((item.unavailable?'':item.slot+' · ')+(item.time||'Channel'))}</small></div>`).join('')}`:'<p>Select a channel to view its guide.</p>';
+      if(kind==='epg')content=`<div data-tm-guide-items role="region" aria-label="Programme timeline" tabindex="0">${content}</div>`;
       sheet.innerHTML=`<div class="tm-sheet-content"><div class="tm-sheet-handle"></div><div class="tm-sheet-title"><h2>${title}</h2>${action('close-sheet','Close TV features','close')}</div>${content}</div>`;
     } else if(kind==='queue') {
       title='Queue';

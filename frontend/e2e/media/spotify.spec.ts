@@ -325,6 +325,104 @@ test('TV Live and Indian badge counts agree with all loadable channels',async({p
  await expect(frame.locator('#catalog-showing-count')).toContainText('of 28 channels');
 });
 
+test('TV More like this is a vertical list beneath Queue and grows as the player scrolls',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await seededTv(page);
+ await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
+ const recommendations=frame.locator('#tm-now-related');
+ const guide=frame.locator('#tv-now-playing .media-programme-section [data-guide-items]');
+ await expect(recommendations.locator('button')).toHaveCount(18);
+ const geometry=await recommendations.evaluate(node=>{
+   const css=getComputedStyle(node),queue=document.querySelector('#tv-now-next')!;
+   return {direction:css.flexDirection,overflow:css.overflowX,
+     queueTop:queue.getBoundingClientRect().top,relatedTop:node.getBoundingClientRect().top};
+ });
+ expect(geometry.direction).toBe('column');
+ expect(geometry.overflow).not.toBe('auto');
+ expect(geometry.relatedTop).toBeGreaterThan(geometry.queueTop);
+ await frame.locator('#tv-now-playing').evaluate(el=>{
+   el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'));
+ });
+ await expect.poll(()=>recommendations.locator('button').count()).toBeGreaterThan(18);
+ // The guide is a sideways timeline, not another vertically scrolling region.
+ expect(await guide.evaluate(el=>({direction:getComputedStyle(el).flexDirection,
+   overflowX:getComputedStyle(el).overflowX}))).toEqual({direction:'row',overflowX:'auto'});
+});
+
+test('Radio recommendations are vertical and broadcaster programme slots scroll sideways',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await openPlayer(page,'radio',{},true);
+ const list=frame.locator('#sheet-similar-list');
+ const guide=frame.locator('#radio-programme-items');
+ await expect(frame.getByRole('region',{name:'Programme guide'})).toBeAttached();
+ expect(await list.evaluate(el=>getComputedStyle(el).flexDirection)).toBe('column');
+ await expect(frame.locator('#radio-programme-status')).toContainText('not provided');
+ const now=Date.now(),start=new Date(now-60000).toISOString();
+ const stop=new Date(now+30*60000).toISOString();
+ const later=new Date(now+90*60000).toISOString();
+ await frame.locator('body').evaluate(({start,stop,later})=>{
+   const fixture={
+     id:'programme-test',title:'Programme Test Radio',subtitle:'Fixture station',
+     kind:'radio',category:'telugu',streamUrl:'https://fixture.invalid/station.mp3',
+     backupUrls:[],programmes:[
+       {title:'Morning programme',start,stop,description:'Scheduled by broadcaster'},
+       {title:'Afternoon programme',start:stop,stop:later}
+     ]
+   };
+   // Test guide rendering without initiating a network stream or changing audio.
+   (window as any).eval('activeStream='+JSON.stringify(fixture)+';renderSheetMore();');
+ },{start,stop,later});
+ await expect(guide.locator('.radio-programme-item')).toHaveCount(2);
+ await expect(guide.getByText('Morning programme')).toBeVisible();
+ expect(await guide.evaluate(el=>({flow:getComputedStyle(el).flexDirection,
+   x:getComputedStyle(el).overflowX}))).toEqual({flow:'row',x:'auto'});
+ const scrollable=await guide.evaluate(el=>{
+   const hasOverflow=el.scrollWidth>el.clientWidth;
+   el.scrollLeft=el.scrollWidth;
+   return {hasOverflow,left:el.scrollLeft};
+ });
+ expect(scrollable.hasOverflow).toBe(true);
+ expect(scrollable.left).toBeGreaterThan(0);
+ const underQueue=await frame.locator('#sheet-similar-block').evaluate(el=>
+   Boolean(document.querySelector('#sheet-up-next')?.closest('section')
+     ?.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING));
+ expect(underQueue).toBe(true);
+ await expect(frame.locator('#radio-programme-status')).toContainText('2 broadcaster programmes');
+});
+
+test('TV authenticated programme guide scrolls sideways across multiple time slots',async({page})=>{
+ await page.setViewportSize({width:393,height:844});
+ const frame=await seededTv(page);
+ await page.evaluate(()=>{
+   window.addEventListener('message',event=>{
+     if(event.data?.type!=='sterling.media.health'||event.data.op!=='epg')return;
+     const start=Date.now()-60000;
+     const items=Array.from({length:5},(_,i)=>({
+       title:'Verified fixture slot '+(i+1),
+       start:new Date(start+i*3600000).toISOString(),
+       stop:new Date(start+(i+1)*3600000).toISOString()
+     }));
+     (document.querySelector('#player') as HTMLIFrameElement).contentWindow?.postMessage({
+       type:'sterling.media.health.result',requestId:event.data.requestId,
+       result:{status:'ready',items,message:'',match_method:'tvg-id'}
+     },'*');
+   });
+ });
+ await frame.getByRole('button',{name:'Play Channel 01',exact:true}).first().click();
+ const timeline=frame.locator('#tv-now-playing .media-programme-section [data-guide-items]');
+ await expect(timeline.locator('.media-inline-programme')).toHaveCount(5);
+ const metrics=await timeline.evaluate(el=>{
+   const style=getComputedStyle(el);
+   el.scrollLeft=el.scrollWidth;
+   return {direction:style.flexDirection,overflow:style.overflowX,
+     horizontal:el.scrollWidth>el.clientWidth,left:el.scrollLeft};
+ });
+ expect(metrics).toMatchObject({direction:'row',overflow:'auto',horizontal:true});
+ expect(metrics.left).toBeGreaterThan(0);
+ await expect(timeline).toHaveAttribute('tabindex','0');
+ await expect(frame.locator('#tv-now-playing .media-about')).toBeVisible();
+});
+
 test('TV renders authenticated programme results inline above About without changing playback',async({page})=>{
  const frame=await seededTv(page);
  await page.evaluate(()=>{
