@@ -1,5 +1,4 @@
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
-import {openWorkspaceInformation} from './WorkspaceInformationWindow';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fetchPcrDesk, sessionIsoOf } from "../../lib/pcr/fetchPcr";
 import {
@@ -370,13 +369,6 @@ export function PcrPane() {
         <header className="kp-head">
           <div className="kp-head-row">
             <h1 className="kp-title">PCR Desk</h1>
-            {(error || !payload || payload.source==='snapshot' || payload.marketOpen===false || sessionIso!==todayIso) &&
-              <button type="button" className="kp-pcr-freshness" title={pcrStatus}
-                aria-label={`PCR data status: ${pcrStatus}. Open details`}
-                onClick={()=>openWorkspaceInformation({section:'pcr'})}
-                style={{flexShrink:0,whiteSpace:'nowrap',border:'1px solid var(--k-border)',borderRadius:5,
-                  background:'var(--k-surface-2)',color:'var(--k-orange)',fontSize:10,
-                  padding:'4px 7px',cursor:'pointer'}}>{error?'Unavailable':!payload?'Checking':'Historical'}</button>}
             <div className="kp-tabs" role="tablist" aria-label="PCR metric">
               {([["oi", "OI"], ["volume", "Volume"], ["changeOi", "ΔOI"]] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={metric === id} data-on={metric === id} onClick={() => setMetric(id)}>{label}</button>
@@ -392,11 +384,6 @@ export function PcrPane() {
                   <path d="M4 17h10" />
                   <circle cx="16.5" cy="17" r="2.2" />
                 </svg>
-              </button>
-              <button type="button" className="kp-gear kp-info-button"
-                aria-label="PCR data information" title="PCR data information"
-                onClick={()=>{setPrefsOpen(false);openWorkspaceInformation({section:'pcr'});}}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v7"/><circle cx="12" cy="7" r=".6" fill="currentColor"/></svg>
               </button>
               {prefsOpen ? (
                 <div className="kp-prefs" role="dialog" aria-label="Settings">
