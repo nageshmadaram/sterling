@@ -77,7 +77,8 @@ describe('Sterling Spectrum navigation and Home', () => {
     const row=document.querySelector<HTMLElement>('.sterling-header-row');
     expect(row).not.toBeNull();
     expect(row).toHaveStyle({height:'56px',minHeight:'56px',padding:'0px 16px'});
-    const title=screen.getByRole('button',{name:'Sterling Home'}).querySelector('span:not([role])');
+    const title=Array.from(screen.getByRole('button',{name:'Sterling Home'}).querySelectorAll('span'))
+      .find(node=>node.textContent?.trim()==='STERLING');
     expect(title).toHaveStyle({fontSize:'14px',letterSpacing:'0.12em'});
   });
 
