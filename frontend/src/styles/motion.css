@@ -1,0 +1,95 @@
+/**
+ * Sterling Motion System
+ * Purposeful, fluid motion tokens based on Google Material 3 curves.
+ * Respects prefers-reduced-motion unconditionally.
+ */
+
+:root {
+  /* ── Easing Curves ── */
+  --motion-ease-standard: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+  --motion-ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1.0);
+  --motion-ease-accelerate: cubic-bezier(0.3, 0.0, 0.8, 0.15);
+  --motion-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1.0);
+
+  /* ── Duration Tokens ── */
+  --motion-duration-instant: 100ms;
+  --motion-duration-fast: 180ms;
+  --motion-duration-normal: 280ms;
+  --motion-duration-slow: 420ms;
+  --motion-duration-deliberate: 600ms;
+
+  /* ── Combined Transitions ── */
+  --motion-transition-fade: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+  --motion-transition-transform: transform var(--motion-duration-normal) var(--motion-ease-decelerate);
+  --motion-transition-color: background-color var(--motion-duration-fast) var(--motion-ease-standard),
+                            color var(--motion-duration-fast) var(--motion-ease-standard),
+                            border-color var(--motion-duration-fast) var(--motion-ease-standard);
+  --motion-transition-shadow: box-shadow var(--motion-duration-normal) var(--motion-ease-standard);
+}
+
+/* ── Interactive Micro-interactions ── */
+.interactive-hover-lift {
+  transition: transform var(--motion-duration-fast) var(--motion-ease-decelerate),
+              box-shadow var(--motion-duration-fast) var(--motion-ease-decelerate);
+}
+.interactive-hover-lift:hover {
+  transform: translateY(-1.5px);
+}
+.interactive-hover-lift:active {
+  transform: translateY(0.5px);
+}
+
+/* ── Common Looping Animation Classes (Illustration Animator) ── */
+@keyframes motion-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.85; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes motion-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes motion-spin-rev {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes motion-radar-sweep {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes motion-wave-bar {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes motion-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes motion-fade-in-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.anim-pulse { animation: motion-pulse 2.4s ease-in-out infinite; }
+.anim-spin { animation: motion-spin 10s linear infinite; }
+.anim-spin-fast { animation: motion-spin 1.2s linear infinite; }
+.anim-spin-rev { animation: motion-spin-rev 8s linear infinite; }
+.anim-float { animation: motion-float 3s ease-in-out infinite; }
+.anim-fade-in-up { animation: motion-fade-in-up var(--motion-duration-normal) var(--motion-ease-decelerate) forwards; }
+
+/* ── Reduced Motion Override ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

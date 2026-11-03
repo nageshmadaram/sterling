@@ -1,0 +1,114 @@
+/**
+ * Sterling Design Tokens
+ * Harmonized design tokens across Light, Dark, and Grey themes.
+ * Adheres to WCAG AAA contrast, consistent 4px-grid spacing, and uniform radii.
+ */
+
+:root {
+  /* ── Spacing Scale (4px baseline grid) ── */
+  --space-0: 0px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* ── Corner Radii ── */
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 24px;
+  --radius-full: 9999px;
+
+  /* ── Typography Scale ── */
+  --font-size-2xs: 10px;
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 18px;
+  --font-size-2xl: 22px;
+  --font-size-3xl: 28px;
+
+  --line-height-tight: 1.25;
+  --line-height-normal: 1.5;
+  --line-height-relaxed: 1.65;
+
+  /* ── Focus Rings & Accessibility (WCAG AAA) ── */
+  --focus-ring-color: #059669;
+  --focus-ring-offset: 2px;
+  --focus-ring: 2px solid var(--focus-ring-color);
+  --focus-ring-glow: 0 0 0 3px rgba(5, 150, 105, 0.25);
+
+  /* ── Elevation Shadows (Light) ── */
+  --elevation-0: none;
+  --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --elevation-2: 0 4px 6px -1px rgba(0, 0, 0, 0.09), 0 2px 4px -1px rgba(0, 0, 0, 0.05);
+  --elevation-3: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.04);
+  --elevation-overlay: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  --elevation-glow: 0 0 15px rgba(5, 150, 105, 0.2);
+
+  /* ── Brand & Semantic Accents ── */
+  --brand-emerald-50:  #ecfdf5;
+  --brand-emerald-100: #d1fae5;
+  --brand-emerald-500: #10b981;
+  --brand-emerald-600: #059669;
+  --brand-emerald-700: #047857;
+
+  --color-bull: #10b981;
+  --color-bear: #ef4444;
+  --color-warning: #f59e0b;
+  --color-info: #3b82f6;
+}
+
+/* Dark Theme Overrides */
+[data-theme="dark"] {
+  --focus-ring-color: #10b981;
+  --focus-ring-glow: 0 0 0 3px rgba(16, 185, 129, 0.35);
+
+  --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --elevation-2: 0 4px 8px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+  --elevation-3: 0 12px 20px -3px rgba(0, 0, 0, 0.6), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
+  --elevation-overlay: 0 24px 38px -5px rgba(0, 0, 0, 0.7), 0 10px 12px -5px rgba(0, 0, 0, 0.5);
+  --elevation-glow: 0 0 20px rgba(16, 185, 129, 0.3);
+}
+
+/* Grey Elevated Theme Overrides */
+[data-theme="grey"] {
+  --focus-ring-color: #10b981;
+  --focus-ring-glow: 0 0 0 3px rgba(16, 185, 129, 0.35);
+
+  --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --elevation-2: 0 4px 8px rgba(0, 0, 0, 0.45);
+  --elevation-3: 0 12px 20px rgba(0, 0, 0, 0.55);
+  --elevation-overlay: 0 24px 38px rgba(0, 0, 0, 0.65);
+  --elevation-glow: 0 0 18px rgba(16, 185, 129, 0.25);
+}
+
+/* ── UI Polish: Global Interactive Focus & Radii ── */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible,
+[tabindex="0"]:focus-visible {
+  outline: var(--focus-ring) !important;
+  outline-offset: var(--focus-ring-offset) !important;
+  box-shadow: var(--focus-ring-glow) !important;
+}
+
+/* Consistent smooth rendering */
+*, *::before, *::after {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

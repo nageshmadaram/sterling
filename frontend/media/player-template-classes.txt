@@ -10195,6 +10195,8 @@ radio-header-actions
 radio-header-chips
 radio-home-quick
 radio-hosted
+radio-i8-surprise
+radio-legacy-shuffle
 radio-live-dot
 radio-load-more
 radio-mobile-art

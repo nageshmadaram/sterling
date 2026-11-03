@@ -63,7 +63,14 @@ export function readIcons8Options(): Icons8Options {
   }
 }
 
+function syncDomAttribute(options: Icons8Options) {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    document.documentElement.setAttribute('data-icons8', String(options.enabled && options.icons));
+  }
+}
+
 function broadcastUpdate(options: Icons8Options) {
+  syncDomAttribute(options);
   if (typeof window !== 'undefined') {
     try {
       window.dispatchEvent(new CustomEvent('sterling-icons8-updated', { detail: options }));
@@ -73,13 +80,16 @@ function broadcastUpdate(options: Icons8Options) {
   }
 }
 
+const initialOptions = readIcons8Options();
+syncDomAttribute(initialOptions);
+
 export const useIcons8Experience = create<{
   options: Icons8Options;
   toggleMaster: () => void;
   update: (patch: Partial<Icons8Options>) => void;
   setCuratedAvatar: (avatarId: string) => void;
 }>((set, get) => ({
-  options: readIcons8Options(),
+  options: initialOptions,
   toggleMaster: () => {
     const current = get().options;
     const next: Icons8Options = { ...current, enabled: !current.enabled };

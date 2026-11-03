@@ -1,3 +1,6 @@
+import { useIcons8Experience } from '../../store/useIcons8Experience';
+import { renderIcons8Path } from '../icons8/Icons8Icon';
+
 const paths:Record<string,string>={
   dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   astro:'M12 3v3 M12 18v3 M3 12h3 M18 12h3 M5.6 5.6l2 2 M16.4 16.4l2 2 M5.6 18.4l2-2 M16.4 7.6l2-2 M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
@@ -19,4 +22,17 @@ const paths:Record<string,string>={
   'move-down':'M12 4v16 M5 13l7 7 7-7',
   search:'M11 19a8 8 0 1 1 0-16 8 8 0 0 1 0 16 M17 17l5 5',
 };
-export function NavigationIcon({id,size=18}:{id:string;size?:number}){return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[id]||paths.more}/></svg>;}
+export function NavigationIcon({id,size=18}:{id:string;size?:number}){
+  const icons8 = useIcons8Experience(s => s.options);
+  if (icons8.enabled && icons8.icons) {
+    const i8Path = renderIcons8Path(id);
+    if (i8Path) {
+      return (
+        <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          {i8Path}
+        </svg>
+      );
+    }
+  }
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={paths[id]||paths.more}/></svg>;
+}

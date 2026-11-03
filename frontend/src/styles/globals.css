@@ -2,6 +2,8 @@
  * Sterling Design Tokens — Premium HFT Trading Terminal
  * ───────────────────────────────────────────────────────────────── */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Open+Sans:wght@300;400;500;600;700&display=swap');
+@import './designTokens.css';
+@import './motion.css';
 
 :root {
   /* ─────────────────────────────────────────────────────────────────

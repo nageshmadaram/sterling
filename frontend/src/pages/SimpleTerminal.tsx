@@ -421,7 +421,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
             }}
               onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--t-bright)44'; (e.currentTarget as HTMLElement).style.color = 'var(--t-bright)'; }}
               onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--t-border)'; (e.currentTarget as HTMLElement).style.color = 'var(--t-dim)'; }}
-            >⋮</button>
+            >{icons8.enabled && icons8.icons ? <Icons8Icon name="more" size={16} color="currentColor" /> : '⋮'}</button>
           </div>}
 
           {spectrum==='tv' && <MediaHeaderControls

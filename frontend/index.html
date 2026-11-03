@@ -109,6 +109,10 @@
       .i8-launch-constellation { transform-origin: 50px 50px; animation: startup-spin 12s linear infinite; }
       .i8-launch-rev { transform-origin: 50px 50px; animation: startup-spin-rev 8s linear infinite; }
       .i8-launch-spark { transform-origin: 50px 50px; animation: startup-pulse 2.4s ease-in-out infinite; }
+      .i8-launch-beam { transform-origin: 50px 50px; animation: startup-spin 4s linear infinite; }
+      .i8-launch-wave1 { animation: startup-pulse 1.8s ease-in-out infinite; }
+      .i8-launch-wave2 { animation: startup-pulse 1.8s ease-in-out infinite .3s; }
+      .i8-launch-wave3 { animation: startup-pulse 1.8s ease-in-out infinite .6s; }
       @keyframes startup-spin-rev { from{transform:rotate(360deg);} to{transform:rotate(0deg);} }
       @keyframes startup-pulse { 0%,100%{transform:scale(1);opacity:.85;} 50%{transform:scale(1.1);opacity:1;} }
       .sterling-i8-title {
@@ -263,11 +267,85 @@
               'Analyzing gamma exposure and delta-neutral zones…',
               'Synchronizing quantum backtest simulation engines…',
               'Filtering noise, extracting institutional alpha…',
-              'Connecting secure broker communication pipeline…'
+              'Connecting secure broker communication pipeline…',
+              'Calibrating orbital broadcast transponders…',
+              'Initializing real-time stream acoustic harmonics…',
+              'Aligning multi-leg options execution architecture…',
+              'Rendering unified Icons8 design token system…'
             ];
-            var q = quotes[Math.floor(Math.random() * quotes.length)];
+            var lastQ = '';
+            try { lastQ = sessionStorage.getItem('last_startup_quote') || ''; } catch(e){}
+            var qPool = quotes.filter(function(q){ return q !== lastQ; });
+            var q = qPool.length ? qPool[Math.floor(Math.random() * qPool.length)] : quotes[Math.floor(Math.random() * quotes.length)];
+            try { sessionStorage.setItem('last_startup_quote', q); } catch(e){}
             var qEl = document.getElementById('sterling-startup-quote');
             if (qEl) qEl.textContent = q;
+
+            var motifs = [
+              // 0: Celestial Kite HUD (circular high-tech aperture)
+              '<svg viewBox="0 0 100 100" width="68" height="68" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+                '<circle cx="50" cy="50" r="42" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="5 7" opacity="0.45" class="i8-launch-constellation" />' +
+                '<circle cx="50" cy="50" r="30" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="12 8" opacity="0.65" class="i8-launch-rev" />' +
+                '<circle cx="50" cy="8" r="3" fill="var(--accent)" class="i8-launch-constellation" />' +
+                '<circle cx="20" cy="50" r="2.5" fill="var(--accent)" class="i8-launch-rev" />' +
+                '<circle cx="80" cy="50" r="3" fill="var(--accent)" class="i8-launch-rev" />' +
+                '<g class="i8-launch-spark">' +
+                  '<circle cx="50" cy="50" r="15" fill="var(--accent)" opacity="0.14" />' +
+                  '<path d="M50 34 L54 46 L66 50 L54 54 L50 66 L46 54 L34 50 L46 46 Z" fill="var(--accent)" />' +
+                  '<circle cx="50" cy="50" r="2.5" fill="#ffffff" />' +
+                '</g>' +
+              '</svg>',
+              // 1: Echo Waveform & Acoustic Harmonics
+              '<svg viewBox="0 0 100 100" width="68" height="68" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+                '<circle cx="50" cy="50" r="44" stroke="var(--accent)" stroke-width="1" opacity="0.3" class="i8-launch-wave1" />' +
+                '<circle cx="50" cy="50" r="34" stroke="var(--accent)" stroke-width="1.4" opacity="0.5" class="i8-launch-wave2" />' +
+                '<circle cx="50" cy="50" r="24" stroke="var(--accent)" stroke-width="1.8" opacity="0.75" class="i8-launch-wave3" />' +
+                '<g class="i8-launch-spark">' +
+                  '<rect x="36" y="42" width="4" height="16" rx="2" fill="var(--accent)" />' +
+                  '<rect x="43" y="34" width="4" height="32" rx="2" fill="var(--accent)" />' +
+                  '<rect x="50" y="28" width="4" height="44" rx="2" fill="#ffffff" />' +
+                  '<rect x="57" y="34" width="4" height="32" rx="2" fill="var(--accent)" />' +
+                  '<rect x="64" y="42" width="4" height="16" rx="2" fill="var(--accent)" />' +
+                '</g>' +
+              '</svg>',
+              // 2: Space TV Orbital Radar Scanner
+              '<svg viewBox="0 0 100 100" width="68" height="68" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+                '<circle cx="50" cy="50" r="42" stroke="var(--accent)" stroke-width="1.2" opacity="0.4" />' +
+                '<circle cx="50" cy="50" r="28" stroke="var(--accent)" stroke-width="1" stroke-dasharray="4 4" opacity="0.5" class="i8-launch-rev" />' +
+                '<line x1="8" y1="50" x2="92" y2="50" stroke="var(--accent)" stroke-width="0.8" opacity="0.3" />' +
+                '<line x1="50" y1="8" x2="50" y2="92" stroke="var(--accent)" stroke-width="0.8" opacity="0.3" />' +
+                '<path d="M50 50 L84 26 A42 42 0 0 1 92 50 Z" fill="var(--accent)" opacity="0.18" class="i8-launch-beam" />' +
+                '<circle cx="50" cy="50" r="4" fill="#ffffff" />' +
+                '<circle cx="78" cy="35" r="3" fill="var(--accent)" class="i8-launch-spark" />' +
+              '</svg>',
+              // 3: Astro Celestial Orbit
+              '<svg viewBox="0 0 100 100" width="68" height="68" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+                '<ellipse cx="50" cy="50" rx="44" ry="22" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="6 6" opacity="0.6" transform="rotate(-25 50 50)" class="i8-launch-constellation" />' +
+                '<ellipse cx="50" cy="50" rx="44" ry="22" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="6 6" opacity="0.6" transform="rotate(35 50 50)" class="i8-launch-rev" />' +
+                '<circle cx="50" cy="50" r="14" fill="var(--accent)" opacity="0.2" class="i8-launch-spark" />' +
+                '<circle cx="50" cy="50" r="7" fill="var(--accent)" />' +
+                '<circle cx="50" cy="50" r="2.5" fill="#ffffff" />' +
+              '</svg>',
+              // 4: Quantum Alpha Gyroscope Spark
+              '<svg viewBox="0 0 100 100" width="68" height="68" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+                '<circle cx="50" cy="50" r="43" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="28 14" opacity="0.5" class="i8-launch-constellation" />' +
+                '<circle cx="50" cy="50" r="33" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="16 10" opacity="0.7" class="i8-launch-rev" />' +
+                '<g class="i8-launch-spark">' +
+                  '<polygon points="50,22 58,42 78,50 58,58 50,78 42,58 22,50 42,42" fill="var(--accent)" opacity="0.88" />' +
+                  '<polygon points="50,34 54,46 66,50 54,54 50,66 46,54 34,50 46,46" fill="#ffffff" />' +
+                  '<circle cx="50" cy="50" r="3" fill="var(--accent)" />' +
+                '</g>' +
+              '</svg>'
+            ];
+
+            var lastM = -1;
+            try { lastM = parseInt(sessionStorage.getItem('last_startup_motif') || '-1', 10); } catch(e){}
+            var validIndices = [];
+            for (var i = 0; i < motifs.length; i++) { if (i !== lastM) validIndices.push(i); }
+            var chosenIdx = validIndices.length ? validIndices[Math.floor(Math.random() * validIndices.length)] : Math.floor(Math.random() * motifs.length);
+            try { sessionStorage.setItem('last_startup_motif', String(chosenIdx)); } catch(e){}
+            var emblemEl = document.querySelector('.sterling-i8-emblem');
+            if (emblemEl) emblemEl.innerHTML = motifs[chosenIdx];
           }
         } catch(e) {}
       })();

@@ -36,7 +36,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{option.id==='kite'?<><path d="M3 17l6-6 4 3 8-10"/><path d="M15 4h6v6"/></>:option.id==='radio'?<><rect x="3" y="8" width="18" height="13" rx="3"/><path d="M5 8l13-5M7 13h3"/><circle cx="16" cy="15" r="2.5"/></>:<><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M8 2l4 4 4-4M9 23h6"/></>}</svg>
         )}
       </span><span className="chooser-copy"><strong>{WORKSPACE_NAMES[option.id]}</strong>
-        {!features[option.id]&&<span className="chooser-status">{administrator?'Manage access':'Request access'}</span>}</span><span className="chooser-arrow" aria-hidden>↗</span>
+        {!features[option.id]&&<span className="chooser-status">{administrator?'Manage access':'Request access'}</span>}</span><span className="chooser-arrow" aria-hidden>{icons8.enabled && icons8.icons ? <Icons8Icon name="arrow-up-right" size={14} /> : '↗'}</span>
     </WorkspaceDestination>)}</div>
     {administrator && <WorkspaceDestination href="/administration" className="chooser-management" onNavigate={onAdmin}>
       {icons8.enabled && icons8.icons ? (
@@ -47,16 +47,17 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
       ) : (
         <span><strong>Administration</strong></span>
       )}
-      <span aria-hidden>↗</span>
+      <span aria-hidden>{icons8.enabled && icons8.icons ? <Icons8Icon name="arrow-up-right" size={14} /> : '↗'}</span>
     </WorkspaceDestination>}
   </div>;
 }
 export function WorkspaceDialog({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+  const { options: icons8 } = useIcons8Experience();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); else if (!open && dialog.current?.open) dialog.current.close(); }, [open]);
   if (typeof document === 'undefined') return null;
   return createPortal(<dialog className="workspace-dialog" ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose(); } }}>
-    <button type="button" className="chooser-close" aria-label="Close workspace selector" onClick={onClose}>✕</button>{children}
+    <button type="button" className="chooser-close" aria-label="Close workspace selector" onClick={onClose}>{icons8.enabled && icons8.icons ? <Icons8Icon name="close" size={16} /> : '✕'}</button>{children}
   </dialog>, document.body);
 }

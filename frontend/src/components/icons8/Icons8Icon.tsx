@@ -48,6 +48,19 @@ export type Icons8Glyph =
   | 'grid'
   | 'list'
   | 'sparkles'
+  | 'spark'
+  | 'arrow-up-right'
+  | 'external'
+  | 'arrow-right'
+  | 'arrow-left'
+  | 'alert'
+  | 'refresh'
+  | 'plus'
+  | 'filter'
+  | 'sort'
+  | 'calendar'
+  | 'user'
+  | 'lock'
   | 'music'
   | 'photo'
   | 'shield'
@@ -56,7 +69,11 @@ export type Icons8Glyph =
   | 'chart'
   | 'trash'
   | 'pin'
-  | 'check';
+  | 'check'
+  | 'account'
+  | 'command'
+  | 'move-up'
+  | 'move-down';
 
 export interface Icons8IconProps {
   name: Icons8Glyph | string;
@@ -445,6 +462,100 @@ export function renderIcons8Path(name: string) {
         <>
           <line x1="12" y1="17" x2="12" y2="22" />
           <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.6V6a3 3 0 0 0-3-3h0a3 3 0 0 0-3 3v4.6a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+        </>
+      );
+    case 'spark':
+      return <path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z" fill="currentColor" stroke="none" />;
+    case 'arrow-up-right':
+    case 'external':
+      return (
+        <>
+          <line x1="7" y1="17" x2="17" y2="7" />
+          <polyline points="7 7 17 7 17 17" />
+        </>
+      );
+    case 'arrow-right':
+      return (
+        <>
+          <line x1="5" y1="12" x2="19" y2="12" />
+          <polyline points="12 5 19 12 12 19" />
+        </>
+      );
+    case 'arrow-left':
+      return (
+        <>
+          <line x1="19" y1="12" x2="5" y2="12" />
+          <polyline points="12 19 5 12 12 5" />
+        </>
+      );
+    case 'alert':
+    case 'warning':
+      return (
+        <>
+          <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+          <line x1="12" y1="9" x2="12" y2="13" />
+          <line x1="12" y1="17" x2="12.01" y2="17" strokeWidth="2.5" />
+        </>
+      );
+    case 'refresh':
+      return (
+        <>
+          <polyline points="23 4 23 10 17 10" />
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+        </>
+      );
+    case 'plus':
+      return (
+        <>
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </>
+      );
+    case 'filter':
+      return <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />;
+    case 'sort':
+      return (
+        <>
+          <line x1="11" y1="5" x2="6" y2="10" />
+          <line x1="6" y1="10" x2="6" y2="3" />
+          <line x1="13" y1="19" x2="18" y2="14" />
+          <line x1="18" y1="14" x2="18" y2="21" />
+        </>
+      );
+    case 'calendar':
+      return (
+        <>
+          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+          <line x1="16" y1="2" x2="16" y2="6" />
+          <line x1="8" y1="2" x2="8" y2="6" />
+          <line x1="3" y1="10" x2="21" y2="10" />
+        </>
+      );
+    case 'account':
+    case 'user':
+      return (
+        <>
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </>
+      );
+    case 'command':
+      return (
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="3" />
+          <path d="M7 9l4 3-4 3" />
+          <line x1="13" y1="15" x2="17" y2="15" />
+        </>
+      );
+    case 'move-up':
+      return <path d="M12 19V5M5 12l7-7 7 7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+    case 'move-down':
+      return <path d="M12 5v14M5 12l7 7 7-7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />;
+    case 'lock':
+      return (
+        <>
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
         </>
       );
     case 'check':

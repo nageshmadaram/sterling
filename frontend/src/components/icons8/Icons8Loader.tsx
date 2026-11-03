@@ -48,24 +48,32 @@ export function Icons8Loader({
   scenario = 'random',
   text,
   size = 'medium',
-  random = false,
+  random = scenario === 'random',
   className = '',
 }: Icons8LoaderProps) {
   const { options } = useIcons8Experience();
 
-  // Pick random scenario and quote on each mount
+  // Pick random scenario and quote on each mount, avoiding consecutive repeats
   const chosenScenario = useMemo(() => {
     if (random || scenario === 'random') {
-      const idx = Math.floor(Math.random() * SCENARIOS.length);
-      return SCENARIOS[idx];
+      let last = '';
+      try { last = sessionStorage.getItem('sterling_last_loader_scenario') || ''; } catch {}
+      const pool = SCENARIOS.filter(s => s !== last);
+      const choice = pool.length ? pool[Math.floor(Math.random() * pool.length)] : SCENARIOS[Math.floor(Math.random() * SCENARIOS.length)];
+      try { sessionStorage.setItem('sterling_last_loader_scenario', choice); } catch {}
+      return choice;
     }
     return scenario;
   }, [scenario, random]);
 
   const chosenQuote = useMemo(() => {
     if (text) return text;
-    const idx = Math.floor(Math.random() * QUOTES.length);
-    return QUOTES[idx];
+    let last = '';
+    try { last = sessionStorage.getItem('sterling_last_loader_quote') || ''; } catch {}
+    const pool = QUOTES.filter(q => q !== last);
+    const choice = pool.length ? pool[Math.floor(Math.random() * pool.length)] : QUOTES[Math.floor(Math.random() * QUOTES.length)];
+    try { sessionStorage.setItem('sterling_last_loader_quote', choice); } catch {}
+    return choice;
   }, [text]);
 
   // Dimension scaling
@@ -158,38 +166,44 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-bar-bounce {
-                0%, 100% { transform: scaleY(0.4); }
-                50% { transform: scaleY(1); }
-              }
-              @keyframes i8-chart-sweep {
-                0% { stroke-dashoffset: 200; }
-                100% { stroke-dashoffset: 0; }
-              }
-              .i8-c-b1 { transform-origin: 35px 115px; animation: i8-bar-bounce 1.4s ease-in-out infinite; }
-              .i8-c-b2 { transform-origin: 60px 115px; animation: i8-bar-bounce 1.7s ease-in-out 0.2s infinite; }
-              .i8-c-b3 { transform-origin: 85px 115px; animation: i8-bar-bounce 1.5s ease-in-out 0.4s infinite; }
-              .i8-c-b4 { transform-origin: 110px 115px; animation: i8-bar-bounce 1.9s ease-in-out 0.1s infinite; }
-              .i8-c-b5 { transform-origin: 135px 115px; animation: i8-bar-bounce 1.6s ease-in-out 0.3s infinite; }
-              .i8-c-trend { stroke-dasharray: 200; animation: i8-chart-sweep 2.8s ease-in-out infinite alternate; }
+              @keyframes i8-k-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+              @keyframes i8-k-spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+              @keyframes i8-k-pulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.08); opacity: 1; } }
+              @keyframes i8-k-tail-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+              @keyframes i8-k-dash { 0% { stroke-dashoffset: 140; } 100% { stroke-dashoffset: 0; } }
+              .i8-k-ring1 { transform-origin: 80px 80px; animation: i8-k-spin 12s linear infinite; }
+              .i8-k-ring2 { transform-origin: 80px 80px; animation: i8-k-spin-rev 8s linear infinite; }
+              .i8-k-core { transform-origin: 80px 72px; animation: i8-k-pulse 2.2s ease-in-out infinite; }
+              .i8-k-tail { animation: i8-k-tail-float 2.5s ease-in-out infinite; }
+              .i8-k-sweep { stroke-dasharray: 140; animation: i8-k-dash 2.4s ease-in-out infinite alternate; }
             `}</style>
-            {/* Grid backdrop */}
-            <rect x="18" y="25" width="124" height="96" rx="8" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.2" />
-            <line x1="18" y1="57" x2="142" y2="57" stroke="var(--k-border)" strokeWidth="0.8" strokeDasharray="3 3" />
-            <line x1="18" y1="89" x2="142" y2="89" stroke="var(--k-border)" strokeWidth="0.8" strokeDasharray="3 3" />
-            {/* Candlesticks & bars */}
-            <line x1="35" y1="50" x2="35" y2="105" stroke="var(--k-border)" strokeWidth="1.5" />
-            <rect x="30" y="65" width="10" height="28" rx="2" fill="var(--k-brand)" className="i8-c-b1" />
-            <line x1="60" y1="42" x2="60" y2="110" stroke="var(--k-border)" strokeWidth="1.5" />
-            <rect x="55" y="52" width="10" height="38" rx="2" fill="var(--k-brand)" opacity="0.85" className="i8-c-b2" />
-            <line x1="85" y1="36" x2="85" y2="98" stroke="var(--k-border)" strokeWidth="1.5" />
-            <rect x="80" y="44" width="10" height="42" rx="2" fill="var(--k-brand)" className="i8-c-b3" />
-            <line x1="110" y1="30" x2="110" y2="92" stroke="var(--k-border)" strokeWidth="1.5" />
-            <rect x="105" y="38" width="10" height="32" rx="2" fill="var(--k-brand)" opacity="0.9" className="i8-c-b4" />
-            <line x1="135" y1="28" x2="135" y2="86" stroke="var(--k-border)" strokeWidth="1.5" />
-            <rect x="130" y="32" width="10" height="26" rx="2" fill="var(--k-brand)" className="i8-c-b5" />
-            {/* Trend line */}
-            <path d="M26 95 Q 60 75 85 55 T 136 32" stroke="var(--k-brand)" strokeWidth="2.5" strokeLinecap="round" fill="none" className="i8-c-trend" />
+            {/* Circular stage matching Echo & Space */}
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            {/* Outer coordinate reticles */}
+            <circle cx="80" cy="80" r="50" stroke="var(--k-brand)" strokeWidth="1.2" strokeDasharray="4 6" opacity="0.45" className="i8-k-ring1" />
+            <circle cx="80" cy="80" r="36" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="8 8" opacity="0.6" className="i8-k-ring2" />
+            {/* Satellite data nodes */}
+            <circle cx="80" cy="30" r="3.5" fill="var(--k-brand)" className="i8-k-ring1" />
+            <circle cx="130" cy="80" r="3" fill="var(--k-brand)" opacity="0.7" className="i8-k-ring1" />
+            <circle cx="44" cy="80" r="3.5" fill="var(--k-brand)" opacity="0.8" className="i8-k-ring2" />
+            {/* The Kite geometric diamond emblem */}
+            <g className="i8-k-core">
+              <polygon points="80,44 108,72 80,108 52,72" fill="var(--k-brand)" opacity="0.16" />
+              <polygon points="80,44 108,72 80,108 52,72" stroke="var(--k-brand)" strokeWidth="2.2" strokeLinejoin="round" />
+              {/* Internal cross-spars */}
+              <line x1="80" y1="44" x2="80" y2="108" stroke="var(--k-brand)" strokeWidth="1.5" strokeDasharray="3 2" />
+              <line x1="52" y1="72" x2="108" y2="72" stroke="var(--k-brand)" strokeWidth="1.5" />
+              {/* Glowing center spark */}
+              <circle cx="80" cy="72" r="4.5" fill="var(--k-brand)" />
+              <circle cx="80" cy="72" r="2" fill="#ffffff" />
+            </g>
+            {/* Animated aerodynamic ribbon tail with spark knots */}
+            <g className="i8-k-tail">
+              <path d="M80 108 Q 88 118 78 128 T 84 138" stroke="var(--k-brand)" strokeWidth="2" strokeLinecap="round" fill="none" className="i8-k-sweep" />
+              <polygon points="76,122 80,120 78,125" fill="var(--k-brand)" />
+              <polygon points="82,132 86,130 84,135" fill="var(--k-brand)" opacity="0.8" />
+              <circle cx="84" cy="138" r="2.5" fill="var(--k-brand)" />
+            </g>
           </svg>
         );
 
