@@ -15,12 +15,22 @@ accessible reason and a status dot:
   unverified entries, stale exposure, or incomplete alert verification
 - **Green:** every examined source reports healthy status; **not permission to trade**
 
-Opening the footer reveals existing session/notification/replay/status controls
-and a **Bottom bar** settings section. The settings offer checkboxes, up/down
-ordering and Reset. Only the bottom bar's shortcuts are affected; the desktop
-activity rail and workspace arrangement are not changed. At least one shortcut
-is always retained. Preferences use the existing user experience options store
-and are normalized on hydration to tolerate older or malformed settings.
+Opening the footer reveals **only the compact, single-row**
+session/notification/replay/status controls. It must never insert the full
+shortcut editor between the app content and the Home/Signals/Watchlist row.
+
+A dedicated **Bottom bar settings** gear button sits directly beside the
+KITE session chip in that row. Clicking it opens a separate, accessible
+Wind Down-style overlay with a resizable handle (40–95dvh), independently
+scrolling body, Escape/mobile-Back dismissal and focus restoration. The
+settings offer checkboxes, up/down ordering and Reset. The overlay must
+close without changing the Status toggle's expanded state, and the Footer
+must remain compact throughout selection and reordering.
+
+Only the bottom bar's shortcuts are affected; the desktop activity rail and
+workspace arrangement are not changed. At least one shortcut is always
+retained. Preferences use the existing user experience options store and
+are normalized on hydration to tolerate older or malformed settings.
 
 The arrow follows Terminal when Terminal is selected; otherwise it follows the
 last visible shortcut. The arrow itself cannot be hidden. Selecting more than
@@ -46,3 +56,13 @@ Verify: `cd frontend && npx vitest run src/components/kite/__tests__/MobileFoote
 
 Frontend publication still requires a verified served SHA on localhost and
 Cloudflare; merging alone cannot confirm that publication.
+
+
+## 3 Nov follow-up: split Status from preferences
+
+Regression checks must confirm: Status click creates no settings dialog;
+the expanded footer is one row and under 88px on a 393px simulated phone;
+the gear sits immediately after KITE; the settings sheet scrolls; choosing
+Terminal, ordering shortcuts and Reset still work; and closing the sheet
+leaves the footer open until Status is clicked again. Switching Home ↔
+Signals must not change footer height or reveal a preferences section.
