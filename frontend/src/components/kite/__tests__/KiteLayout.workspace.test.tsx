@@ -45,6 +45,10 @@ vi.mock('../../../store/useLiveSignalCount', () => ({
 // engine's hook. None of that is under test here, and this file is about the
 // workspace, so the strip is stubbed rather than each of its six hooks mocked.
 vi.mock('../KiteFooterStatus', () => ({ KiteFooterStatus: () => <div data-testid="footer-status" /> }));
+vi.mock('../KiteFooterPnl',()=>({
+  KiteFooterPnl:({compact,onOpenPositions}:{compact?:boolean;onOpenPositions:()=>void})=>
+    compact?<button type="button" data-testid="mobile-live-pnl" onClick={onOpenPositions}>Live P&amp;L —</button>:null,
+}));
 vi.mock('../MobileFooterToggle',()=>({MobileFooterToggle:({expanded,onToggle}:{expanded:boolean;onToggle:()=>void})=>
   <button type="button" data-testid="mobile-footer-toggle" aria-label={expanded?'Hide footer':'Show footer'}
     aria-expanded={expanded} onClick={onToggle}>Status</button>}));
@@ -439,6 +443,40 @@ describe('mobile workspace', () => {
     expect(footer).toHaveStyle({display:'flex'});
     fireEvent.click(screen.getByRole('button',{name:'Hide footer'}));
     expect(footer).toHaveStyle({display:'none'});
+  });
+
+  it('shows a separately persisted two-icon Live P&L option in the settings list',()=>{
+    vi.stubGlobal('innerWidth',390);
+    props.onNavClick.mockClear();
+    renderLayout(props);
+    const bar=document.querySelector('.mobile-pane-tabs')!;
+    expect(bar).toHaveAttribute('data-pnl-enabled','false');
+    expect(screen.queryByTestId('mobile-pnl-dock')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Show footer'}));
+    fireEvent.click(screen.getByRole('button',{name:'Bottom bar settings'}));
+    const dialog=screen.getByRole('dialog',{name:'Mobile bottom bar settings'});
+    const list=within(dialog).getByRole('group',{name:'Choose and order bottom bar icons'});
+    const checkbox=within(list).getByRole('checkbox',{name:'Show Live P&L in bottom bar'});
+    expect(checkbox).not.toBeChecked();
+    expect(within(list).getByText(/width of two icon slots/)).toBeInTheDocument();
+    fireEvent.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(JSON.parse(localStorage.getItem(EXPERIENCE_KEY)!).mobilePnlVisible).toBe(true);
+    expect(bar).toHaveAttribute('data-pnl-enabled','true');
+    const dock=screen.getByTestId('mobile-pnl-dock');
+    expect(dock).toContainElement(screen.getByTestId('mobile-live-pnl'));
+    expect(dock.parentElement).toBe(bar);
+    expect(dock.previousElementSibling).toHaveClass('mobile-pane-shortcuts');
+    fireEvent.click(within(dialog).getByRole('button',{name:'Close bottom bar settings'}));
+    expect(screen.queryByRole('dialog',{name:'Mobile bottom bar settings'})).toBeNull();
+    fireEvent.click(screen.getByTestId('mobile-live-pnl'));
+    expect(props.onNavClick).toHaveBeenLastCalledWith('positions');
+    fireEvent.click(screen.getByRole('button',{name:'Bottom bar settings'}));
+    const again=screen.getByRole('dialog',{name:'Mobile bottom bar settings'});
+    fireEvent.click(within(again).getByRole('button',{name:'Reset mobile bottom bar'}));
+    expect(screen.queryByTestId('mobile-pnl-dock')).toBeNull();
+    expect(bar).toHaveAttribute('data-pnl-enabled','false');
+    expect(within(again).getByRole('checkbox',{name:'Show Live P&L in bottom bar'})).not.toBeChecked();
   });
 
   it('manages visibility, order, reset and >5 icon horizontal scroll from the footer',()=>{

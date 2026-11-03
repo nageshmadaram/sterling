@@ -2679,3 +2679,115 @@ body > .sterling-profile-modal > .profile-panel {
     min-width:0;max-width:100%;box-sizing:border-box;
   }
 }
+
+
+/* Fixed Live P&L opt-in: exactly two 76px icon slots at the far right.
+   The shortcut region owns overflow and never scrolls the P&L away. */
+@media(max-width:900px){
+  .sterling-workspace-shell .mobile-pane-tabs{
+    --sterling-mobile-icon-slot:76px;
+    display:flex!important;
+    align-items:stretch;
+    gap:0!important;
+    min-width:0;
+    overflow:hidden!important;
+  }
+  body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs{
+    overflow-x:hidden!important;
+    overflow-y:hidden!important;
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts{
+    display:flex;
+    flex:1 1 auto;
+    align-items:stretch;
+    justify-content:space-between;
+    min-width:0;
+    gap:4px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts::-webkit-scrollbar{display:none;}
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts>[role="tablist"]{display:contents;}
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts button,
+  body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts button{
+    flex:1 1 0!important;
+    min-width:48px!important;
+    max-width:none!important;
+    box-sizing:border-box;
+    margin:0;
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts[data-scrollable="true"] button:not(.mobile-footer-toggle),
+  body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts[data-scrollable="true"] button:not(.mobile-footer-toggle){
+    flex:0 0 var(--sterling-mobile-icon-slot)!important;
+    min-width:var(--sterling-mobile-icon-slot)!important;
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pane-shortcuts[data-scrollable="true"] .mobile-footer-toggle{
+    flex:0 0 60px!important;
+    min-width:60px!important;
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pnl-dock{
+    display:flex;
+    align-items:stretch;
+    justify-content:stretch;
+    box-sizing:border-box;
+    width:calc(var(--sterling-mobile-icon-slot) + var(--sterling-mobile-icon-slot));
+    flex:0 0 calc(var(--sterling-mobile-icon-slot) + var(--sterling-mobile-icon-slot));
+    min-width:0;
+    padding-left:4px;
+    margin-left:4px;
+    border-left:1px solid var(--k-border);
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-pnl-dock .mobile-live-pnl-chip,
+  body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobile-pnl-dock .mobile-live-pnl-chip{
+    display:flex!important;
+    flex:1 1 auto!important;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:2px;
+    width:100%;
+    max-width:100%;
+    min-width:0!important;
+    min-height:44px;
+    box-sizing:border-box;
+    border:1px solid var(--k-border);
+    border-radius:8px;
+    padding:3px 4px;
+    background:var(--k-surface-2);
+    color:var(--k-text);
+    white-space:nowrap;
+    cursor:pointer;
+    font-family:inherit;
+    text-decoration:none;
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-live-pnl-label{
+    font-size:10px;
+    font-weight:650;
+    line-height:1.1;
+    color:var(--k-dim);
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-live-pnl-value{
+    display:block;
+    font-size:12px;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+    line-height:1.2;
+    min-width:0;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-live-pnl-chip[data-pnl-state="gain"] .mobile-live-pnl-value{
+    color:var(--k-green);
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-live-pnl-chip[data-pnl-state="loss"] .mobile-live-pnl-value{
+    color:var(--k-red);
+  }
+  .sterling-workspace-shell .mobile-pane-tabs .mobile-live-pnl-chip:focus-visible{
+    outline:2px solid var(--k-brand);
+    outline-offset:-2px;
+  }
+}

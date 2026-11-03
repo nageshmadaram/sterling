@@ -66,3 +66,30 @@ the gear sits immediately after KITE; the settings sheet scrolls; choosing
 Terminal, ordering shortcuts and Reset still work; and closing the sheet
 leaves the footer open until Status is clicked again. Switching Home ↔
 Signals must not change footer height or reveal a preferences section.
+
+
+## Live P&L in Bottom bar settings
+
+The earlier Live P&L feature was unmerged in PR #453, so it did not appear
+in the released settings. This change brings it into the *current* modal
+opened from the gear directly beside KITE.
+
+- **Live P&L** appears as a checkbox at the top of **Choose and order bottom
+  bar icons**, above the re-orderable navigation shortcuts.
+- It is **off by default**, including for legacy persisted preferences.
+- On selection, a separate, pinned **two-icon-wide / 152 CSS px** readout
+  appears at the far right of the mobile navigation row (not below Home).
+- Shortcuts use all remaining horizontal space, with their own horizontal
+  scrolling and usable minimum touch widths. Scrolling never moves P&L.
+- The readout is driven by the existing broker positions plus live quote
+  adjustments (`KiteFooterPnl`), labels the value **gross P&L before
+  charges**, and opens Positions on tap.
+- Incomplete/missing broker position values are shown as `—` rather than
+  a fabricated ₹0, and Reset hides the readout.
+- The desktop footer retains its existing behavior and accounting code.
+  No broker order or risk control changes.
+
+Verification requires focused unit tests (store migration, settings UI,
+quote-based values and unknown states), Playwright mobile geometry tests,
+and `npm run build`. Neither successful publication nor test execution
+can be inferred solely from GitHub merge.

@@ -20,8 +20,8 @@ const fmtSigned = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}₹${Math.a
  * This is informational only: order risk and reconciliation never use it.
  */
 export const KiteFooterPnl = React.memo(function KiteFooterPnl({
-  onOpenPositions,
-}: { onOpenPositions: () => void }) {
+  onOpenPositions, compact=false,
+}: { onOpenPositions: () => void; compact?: boolean }) {
   // The broker's positions remain the inventory authority. Polling the footer
   // every second served no execution purpose; the positions pane remains free
   // to subscribe more frequently for its own needs.
@@ -58,10 +58,28 @@ export const KiteFooterPnl = React.memo(function KiteFooterPnl({
     return total;
   }, [positions]);
   const openCount = (positions ?? []).filter((p: any) => Number(p.quantity ?? 0) !== 0).length;
-  if (!positions?.length || (openCount === 0 && pnl === 0)) return null;
   const text = fmtSigned(pnl);
   const net = charges != null ? pnl - charges : null;
   const netText = net != null ? fmtSigned(net) : null;
+  if (compact) {
+    // The dock is always visible when enabled. Missing or incomplete broker
+    // P&L is not a genuine zero, so do not synthesize ₹0 from absent fields.
+    const known = !positionsQuery.isError && Array.isArray(positions) && positions.length>0
+      && positions.every((p:any)=>p.pnl != null || p.m2m != null)
+      && positions.every((p:any)=>Number.isFinite(Number(p.pnl ?? p.m2m)));
+    const state = !known ? 'unknown' : pnl>0 ? 'gain' : pnl<0 ? 'loss' : 'flat';
+    return <button type="button" data-testid="mobile-live-pnl"
+      className="mobile-live-pnl-chip" data-pnl-state={state}
+      aria-label={`Live gross position P&L: ${known ? text : 'unavailable'}. Open positions`}
+      title={known
+        ? `Gross position P&L (before charges): ${text}. ${netText ? `Net after available charges: ${netText}.` : 'Charges not fully known.'} Tap to open Positions.`
+        : 'Live position P&L unavailable or no position values returned. Tap to open Positions.'}
+      onClick={onOpenPositions}>
+      <span className="mobile-live-pnl-label">Live P&amp;L</span>
+      <strong className="mobile-live-pnl-value">{known ? text : '—'}</strong>
+    </button>;
+  }
+  if (!positions?.length || (openCount === 0 && pnl === 0)) return null;
   return <>
     <span aria-hidden="true" style={{ width: 1, height: 14, background: 'var(--k-border)' }} />
     <button type="button" onClick={onOpenPositions}
