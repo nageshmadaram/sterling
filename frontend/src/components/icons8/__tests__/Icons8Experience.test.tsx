@@ -145,13 +145,15 @@ describe('Icons8 Experience Suite', () => {
       render(<Icons8ProfileSection onSelectPhoto={onSelect} />);
 
       expect(screen.getByText('Illustrated profile avatars')).toBeTruthy();
-      const firstAvatar = MOOSE_STUDIO_AVATARS[0];
-      const button = screen.getByTitle(new RegExp(firstAvatar.name, 'i'));
+      const avatar = MOOSE_STUDIO_AVATARS[1];
+      const button = screen.getByTitle(new RegExp(avatar.name, 'i'));
       fireEvent.click(button);
 
       await waitFor(() => expect(onSelect).toHaveBeenCalledTimes(1));
-      expect(onSelect).toHaveBeenCalledWith('data:image/png;base64,QUJD');
-      expect(useIcons8Experience.getState().options.curatedAvatar).toBe(firstAvatar.id);
+      expect(onSelect).toHaveBeenCalledWith('data:image/png;base64,QUJD', avatar.id);
+      expect(button).toHaveAttribute('aria-pressed', 'true');
+      // The choice is pending until the parent saves the profile successfully.
+      expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
     });
 
     it('unlocks every avatar after a local SVG rendering failure', async () => {
