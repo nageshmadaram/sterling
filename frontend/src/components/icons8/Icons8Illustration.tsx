@@ -181,25 +181,30 @@ export function Icons8Illustration({
         return (
           <svg viewBox="0 0 200 160" width={width} height={height} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes ouch-eq-wave {
-                0%, 100% { height: 18px; y: 72px; }
-                50% { height: 68px; y: 46px; }
+              @keyframes ouch-eq-scale {
+                0%, 100% { transform: scaleY(0.25); }
+                50%       { transform: scaleY(1); }
               }
-              .ouch-eq-1 { animation: ${animated ? 'ouch-eq-wave 1.1s ease-in-out infinite' : 'none'}; }
-              .ouch-eq-2 { animation: ${animated ? 'ouch-eq-wave 1.4s ease-in-out 0.2s infinite' : 'none'}; }
-              .ouch-eq-3 { animation: ${animated ? 'ouch-eq-wave 0.9s ease-in-out 0.4s infinite' : 'none'}; }
-              .ouch-eq-4 { animation: ${animated ? 'ouch-eq-wave 1.3s ease-in-out 0.1s infinite' : 'none'}; }
-              .ouch-eq-5 { animation: ${animated ? 'ouch-eq-wave 1.0s ease-in-out 0.3s infinite' : 'none'}; }
+              /* Each bar has its own transform-origin set inline so it scales from its bottom */
+              .ouch-eq-1 { animation: ${animated ? 'ouch-eq-scale 1.1s cubic-bezier(0.05,0.7,0.1,1) infinite' : 'none'}; }
+              .ouch-eq-2 { animation: ${animated ? 'ouch-eq-scale 1.4s cubic-bezier(0.05,0.7,0.1,1) 0.2s infinite' : 'none'}; }
+              .ouch-eq-3 { animation: ${animated ? 'ouch-eq-scale 0.9s cubic-bezier(0.05,0.7,0.1,1) 0.4s infinite' : 'none'}; }
+              .ouch-eq-4 { animation: ${animated ? 'ouch-eq-scale 1.3s cubic-bezier(0.05,0.7,0.1,1) 0.1s infinite' : 'none'}; }
+              .ouch-eq-5 { animation: ${animated ? 'ouch-eq-scale 1.0s cubic-bezier(0.05,0.7,0.1,1) 0.3s infinite' : 'none'}; }
+              @media (prefers-reduced-motion: reduce) {
+                .ouch-eq-1,.ouch-eq-2,.ouch-eq-3,.ouch-eq-4,.ouch-eq-5 { animation: none !important; }
+              }
             `}</style>
-            <rect x="42" y="65" width="7" height="30" rx="3.5" fill="var(--k-brand)" opacity="0.4" className="ouch-eq-1" />
-            <rect x="56" y="55" width="7" height="50" rx="3.5" fill="var(--k-brand)" opacity="0.6" className="ouch-eq-2" />
-            <rect x="70" y="44" width="7" height="72" rx="3.5" fill="var(--k-brand)" className="ouch-eq-3" />
-            <rect x="84" y="58" width="7" height="44" rx="3.5" fill="var(--k-brand)" opacity="0.75" className="ouch-eq-4" />
-            <rect x="98" y="48" width="7" height="64" rx="3.5" fill="var(--k-brand)" opacity="0.9" className="ouch-eq-5" />
-            <rect x="112" y="38" width="7" height="84" rx="3.5" fill="var(--k-brand)" className="ouch-eq-1" />
-            <rect x="126" y="52" width="7" height="56" rx="3.5" fill="var(--k-brand)" opacity="0.8" className="ouch-eq-2" />
-            <rect x="140" y="62" width="7" height="36" rx="3.5" fill="var(--k-brand)" opacity="0.5" className="ouch-eq-3" />
-            <rect x="154" y="70" width="7" height="20" rx="3.5" fill="var(--k-brand)" opacity="0.3" className="ouch-eq-4" />
+            {/* Bars anchor at y=95 (bottom baseline), scaleY from bottom via transform-origin */}
+            <rect x="42"  y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.4"  className="ouch-eq-1" style={{transformOrigin:'45.5px 95px'}} />
+            <rect x="56"  y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.6"  className="ouch-eq-2" style={{transformOrigin:'59.5px 95px'}} />
+            <rect x="70"  y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)"                className="ouch-eq-3" style={{transformOrigin:'73.5px 95px'}} />
+            <rect x="84"  y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.75" className="ouch-eq-4" style={{transformOrigin:'87.5px 95px'}} />
+            <rect x="98"  y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.9"  className="ouch-eq-5" style={{transformOrigin:'101.5px 95px'}} />
+            <rect x="112" y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)"                className="ouch-eq-1" style={{transformOrigin:'115.5px 95px'}} />
+            <rect x="126" y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.8"  className="ouch-eq-2" style={{transformOrigin:'129.5px 95px'}} />
+            <rect x="140" y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.5"  className="ouch-eq-3" style={{transformOrigin:'143.5px 95px'}} />
+            <rect x="154" y="35" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.3"  className="ouch-eq-4" style={{transformOrigin:'157.5px 95px'}} />
           </svg>
         );
 

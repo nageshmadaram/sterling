@@ -238,12 +238,15 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              @keyframes i8-spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
-              @keyframes i8-pulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.12); opacity: 1; } }
-              .i8-l-ring1 { transform-origin: 80px 80px; animation: i8-spin 9s linear infinite; }
-              .i8-l-ring2 { transform-origin: 80px 80px; animation: i8-spin-rev 6s linear infinite; }
-              .i8-l-core { transform-origin: 80px 80px; animation: i8-pulse 2.2s ease-in-out infinite; }
+              @keyframes i8-spin     { from { transform: rotate(0deg);   } to { transform: rotate(360deg);  } }
+              @keyframes i8-spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg);    } }
+              @keyframes i8-pulse {
+                0%, 100% { transform: scale(1);    opacity: 0.88; }
+                50%       { transform: scale(1.10); opacity: 1;    }
+              }
+              .i8-l-ring1 { transform-origin: 80px 80px; animation: i8-spin     10s linear              infinite; will-change: transform; }
+              .i8-l-ring2 { transform-origin: 80px 80px; animation: i8-spin-rev  7s linear              infinite; will-change: transform; }
+              .i8-l-core  { transform-origin: 80px 80px; animation: i8-pulse    2.6s ease-in-out        infinite; will-change: transform, opacity; }
             `}</style>
             <circle cx="80" cy="80" r="66" stroke="var(--k-brand)" strokeWidth="1.2" strokeDasharray="6 8" opacity="0.45" className="i8-l-ring1" />
             <circle cx="80" cy="80" r="48" stroke="var(--k-brand)" strokeWidth="1.6" strokeDasharray="18 10" opacity="0.65" className="i8-l-ring2" />
@@ -264,22 +267,41 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-k-grid-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.7; } }
-              @keyframes i8-k-trend-flow { 0% { stroke-dashoffset: 160; } 100% { stroke-dashoffset: 0; } }
-              @keyframes i8-k-candle-up { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.22); } }
-              @keyframes i8-k-candle-down { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.82); } }
-              @keyframes i8-k-vol-pulse { 0%, 100% { transform: scaleY(0.65); } 50% { transform: scaleY(1.15); } }
-              @keyframes i8-k-tick-ping { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.35); opacity: 0.3; } }
-              .i8-k-grid { animation: i8-k-grid-pulse 3s ease-in-out infinite; }
-              .i8-k-trend { stroke-dasharray: 160; animation: i8-k-trend-flow 2.4s cubic-bezier(0.2,0,0,1) infinite alternate; }
-              .i8-k-c1 { transform-origin: 52px 76px; animation: i8-k-candle-up 2s ease-in-out infinite; }
-              .i8-k-c2 { transform-origin: 76px 70px; animation: i8-k-candle-down 1.8s ease-in-out infinite; }
-              .i8-k-c3 { transform-origin: 100px 58px; animation: i8-k-candle-up 2.2s ease-in-out infinite; }
-              .i8-k-v1 { transform-origin: 40px 132px; animation: i8-k-vol-pulse 1.4s ease-in-out infinite; }
-              .i8-k-v2 { transform-origin: 64px 132px; animation: i8-k-vol-pulse 1.7s ease-in-out 0.2s infinite; }
-              .i8-k-v3 { transform-origin: 88px 132px; animation: i8-k-vol-pulse 1.3s ease-in-out 0.4s infinite; }
-              .i8-k-v4 { transform-origin: 112px 132px; animation: i8-k-vol-pulse 1.6s ease-in-out 0.1s infinite; }
-              .i8-k-beacon { transform-origin: 122px 42px; animation: i8-k-tick-ping 1.5s ease-out infinite; }
+              @keyframes i8-k-grid-pulse {
+                0%, 100% { opacity: 0.30; }
+                50%       { opacity: 0.65; }
+              }
+              @keyframes i8-k-trend-flow {
+                0%   { stroke-dashoffset: 160; }
+                100% { stroke-dashoffset: 0;   }
+              }
+              @keyframes i8-k-candle-up {
+                0%, 100% { transform: scaleY(1);    }
+                50%       { transform: scaleY(1.18); }
+              }
+              @keyframes i8-k-candle-down {
+                0%, 100% { transform: scaleY(1);    }
+                50%       { transform: scaleY(0.84); }
+              }
+              @keyframes i8-k-vol-pulse {
+                0%, 100% { transform: scaleY(0.55); }
+                50%       { transform: scaleY(1.10); }
+              }
+              @keyframes i8-k-tick-ping {
+                0%, 100% { transform: scale(1);    opacity: 0.85; }
+                50%       { transform: scale(1.30); opacity: 0.25; }
+              }
+              /* harmonic durations: grid 4s, candles 2.4/2.8/3.2s, volume 1.6-2.2s staggered */
+              .i8-k-grid    { animation: i8-k-grid-pulse  4s   ease-in-out infinite; }
+              .i8-k-trend   { stroke-dasharray: 160; animation: i8-k-trend-flow 2.8s cubic-bezier(0.05,0.7,0.1,1) infinite alternate; will-change: stroke-dashoffset; }
+              .i8-k-c1      { transform-origin: 52px 76px;  animation: i8-k-candle-up   2.4s cubic-bezier(0.2,0,0,1) infinite;         will-change: transform; }
+              .i8-k-c2      { transform-origin: 76px 70px;  animation: i8-k-candle-down 2.8s cubic-bezier(0.2,0,0,1) infinite;         will-change: transform; }
+              .i8-k-c3      { transform-origin: 100px 58px; animation: i8-k-candle-up   3.2s cubic-bezier(0.2,0,0,1) infinite;         will-change: transform; }
+              .i8-k-v1      { transform-origin: 40px 132px; animation: i8-k-vol-pulse   1.6s ease-in-out 0s    infinite;               will-change: transform; }
+              .i8-k-v2      { transform-origin: 64px 132px; animation: i8-k-vol-pulse   1.9s ease-in-out 0.25s infinite;               will-change: transform; }
+              .i8-k-v3      { transform-origin: 88px 132px; animation: i8-k-vol-pulse   1.7s ease-in-out 0.5s  infinite;               will-change: transform; }
+              .i8-k-v4      { transform-origin: 112px 132px;animation: i8-k-vol-pulse   2.2s ease-in-out 0.15s infinite;               will-change: transform; }
+              .i8-k-beacon  { transform-origin: 122px 42px; animation: i8-k-tick-ping   1.8s cubic-bezier(0.05,0.7,0.1,1) infinite;   will-change: transform, opacity; }
             `}</style>
             <circle cx="80" cy="80" r="64" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             {/* Chart Grid Lines */}
@@ -320,15 +342,26 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-kt-cursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
-              @keyframes i8-kt-scan { 0% { transform: translateY(0); opacity: 0; } 50% { opacity: 0.35; } 100% { transform: translateY(80px); opacity: 0; } }
-              @keyframes i8-kt-bars { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
-              .i8-kt-cur { animation: i8-kt-cursor 0.9s steps(2, start) infinite; }
-              .i8-kt-scanline { animation: i8-kt-scan 2.8s linear infinite; }
-              .i8-kt-b1 { transform-origin: 48px 120px; animation: i8-kt-bars 1.2s ease-in-out infinite; }
-              .i8-kt-b2 { transform-origin: 64px 120px; animation: i8-kt-bars 1.6s ease-in-out 0.2s infinite; }
-              .i8-kt-b3 { transform-origin: 80px 120px; animation: i8-kt-bars 1.1s ease-in-out 0.4s infinite; }
-              .i8-kt-b4 { transform-origin: 96px 120px; animation: i8-kt-bars 1.4s ease-in-out 0.1s infinite; }
-              .i8-kt-b5 { transform-origin: 112px 120px; animation: i8-kt-bars 1.3s ease-in-out 0.3s infinite; }
+              @keyframes i8-kt-scan {
+                0%   { transform: translateY(0px);  opacity: 0;    }
+                15%  { opacity: 0.4; }
+                85%  { opacity: 0.4; }
+                100% { transform: translateY(80px); opacity: 0;    }
+              }
+              @keyframes i8-kt-bars {
+                0%, 100% { transform: scaleY(0.35); }
+                50%       { transform: scaleY(1);    }
+              }
+              /* cursor blinks at natural 1 s cadence */
+              .i8-kt-cur      { animation: i8-kt-cursor  1.0s  steps(2, start)              infinite; }
+              /* scanline glides smoothly with a soft fade in/out */
+              .i8-kt-scanline { animation: i8-kt-scan    3.2s  cubic-bezier(0.2, 0, 0, 1)   infinite; will-change: transform, opacity; }
+              /* bar heights stagger harmonically; all use decelerate ease */
+              .i8-kt-b1 { transform-origin: 48px  120px; animation: i8-kt-bars 1.4s cubic-bezier(0.05,0.7,0.1,1) 0s    infinite; will-change: transform; }
+              .i8-kt-b2 { transform-origin: 64px  120px; animation: i8-kt-bars 1.8s cubic-bezier(0.05,0.7,0.1,1) 0.18s infinite; will-change: transform; }
+              .i8-kt-b3 { transform-origin: 80px  120px; animation: i8-kt-bars 1.6s cubic-bezier(0.05,0.7,0.1,1) 0.36s infinite; will-change: transform; }
+              .i8-kt-b4 { transform-origin: 96px  120px; animation: i8-kt-bars 2.0s cubic-bezier(0.05,0.7,0.1,1) 0.12s infinite; will-change: transform; }
+              .i8-kt-b5 { transform-origin: 112px 120px; animation: i8-kt-bars 1.5s cubic-bezier(0.05,0.7,0.1,1) 0.27s infinite; will-change: transform; }
             `}</style>
             {/* Terminal Window Frame */}
             <rect x="22" y="24" width="116" height="112" rx="7" fill="var(--k-bg)" stroke="var(--k-border)" strokeWidth="1.8" />
@@ -373,12 +406,21 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-candle-up { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.2); } }
-              @keyframes i8-candle-down { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.85); } }
-              @keyframes i8-price-tick { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-              .i8-c-up { transform-origin: 50% 80px; animation: i8-candle-up 1.8s ease-in-out infinite; }
-              .i8-c-down { transform-origin: 50% 80px; animation: i8-candle-down 2.2s ease-in-out infinite; }
-              .i8-c-tick { animation: i8-price-tick 1.4s ease-in-out infinite; }
+              @keyframes i8-candle-up {
+                0%, 100% { transform: scaleY(1);    }
+                50%       { transform: scaleY(1.18); }
+              }
+              @keyframes i8-candle-down {
+                0%, 100% { transform: scaleY(1);    }
+                50%       { transform: scaleY(0.86); }
+              }
+              @keyframes i8-price-tick {
+                0%, 100% { transform: translateY(0px);  }
+                50%       { transform: translateY(-7px); }
+              }
+              .i8-c-up   { transform-origin: 50% 80px; animation: i8-candle-up   2.2s cubic-bezier(0.2,0,0,1)     infinite;       will-change: transform; }
+              .i8-c-down { transform-origin: 50% 80px; animation: i8-candle-down 2.8s cubic-bezier(0.2,0,0,1)     infinite;       will-change: transform; }
+              .i8-c-tick {                             animation: i8-price-tick  1.6s cubic-bezier(0.05,0.7,0.1,1) infinite;      will-change: transform; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             {/* Grid & moving price line */}
@@ -409,10 +451,11 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-delta-rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              @keyframes i8-delta-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
-              .i8-d-rot1 { transform-origin: 80px 80px; animation: i8-delta-rot 10s linear infinite; }
-              .i8-d-rot2 { transform-origin: 80px 80px; animation: i8-delta-rev 7s linear infinite; }
+              @keyframes i8-delta-rot { from { transform: rotate(0deg);   } to { transform: rotate(360deg);  } }
+              @keyframes i8-delta-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg);    } }
+              /* outer ring slow-smooth, inner diamond counters at a prime-ratio speed */
+              .i8-d-rot1 { transform-origin: 80px 80px; animation: i8-delta-rot 12s linear infinite; will-change: transform; }
+              .i8-d-rot2 { transform-origin: 80px 80px; animation: i8-delta-rev  8s linear infinite; will-change: transform; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <circle cx="80" cy="80" r="50" stroke="var(--k-brand)" strokeWidth="1.4" opacity="0.4" />
@@ -433,8 +476,11 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-depth-pulse { 0%, 100% { opacity: 0.7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.1); } }
-              .i8-dp-core { transform-origin: 80px 80px; animation: i8-depth-pulse 2s ease-in-out infinite; }
+              @keyframes i8-depth-pulse {
+                0%, 100% { opacity: 0.65; transform: scale(1);    }
+                50%       { opacity: 1;    transform: scale(1.08); }
+              }
+              .i8-dp-core { transform-origin: 80px 80px; animation: i8-depth-pulse 2.4s ease-in-out infinite; will-change: transform, opacity; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             {/* Bids curve (Green) */}
@@ -455,22 +501,25 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-eq-wave {
-                0%, 100% { height: 16px; y: 72px; }
-                50% { height: 72px; y: 44px; }
+              /* scaleY from a bottom anchor — all bars share one keyframe,
+                 staggered delays and prime-ratio durations give organic feel. */
+              @keyframes i8-eq-bar {
+                0%, 100% { transform: scaleY(0.18); }
+                50%       { transform: scaleY(1);    }
               }
               @keyframes i8-note-fly {
-                0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
-                50% { opacity: 1; }
-                100% { transform: translate(18px, -24px) scale(1.1); opacity: 0; }
+                0%   { transform: translate(0px,  0px)  scale(0.55); opacity: 0;   }
+                40%  { opacity: 1; }
+                100% { transform: translate(20px, -28px) scale(1.05); opacity: 0; }
               }
-              .i8-r-w1 { animation: i8-eq-wave 1.1s ease-in-out infinite; }
-              .i8-r-w2 { animation: i8-eq-wave 1.3s ease-in-out 0.2s infinite; }
-              .i8-r-w3 { animation: i8-eq-wave 0.9s ease-in-out 0.4s infinite; }
-              .i8-r-w4 { animation: i8-eq-wave 1.4s ease-in-out 0.1s infinite; }
-              .i8-r-w5 { animation: i8-eq-wave 1.2s ease-in-out 0.3s infinite; }
-              .i8-r-w6 { animation: i8-eq-wave 1.0s ease-in-out 0.5s infinite; }
-              .i8-r-note { animation: i8-note-fly 2.5s ease-out infinite; }
+              /* anchor each bar at its bottom edge */
+              .i8-r-w1 { transform-origin: 39px  95px;  animation: i8-eq-bar 1.2s cubic-bezier(0.05,0.7,0.1,1) 0s    infinite; will-change: transform; }
+              .i8-r-w2 { transform-origin: 52px  105px; animation: i8-eq-bar 1.5s cubic-bezier(0.05,0.7,0.1,1) 0.15s infinite; will-change: transform; }
+              .i8-r-w3 { transform-origin: 65px  116px; animation: i8-eq-bar 1.1s cubic-bezier(0.05,0.7,0.1,1) 0.30s infinite; will-change: transform; }
+              .i8-r-w4 { transform-origin: 78px  120px; animation: i8-eq-bar 1.4s cubic-bezier(0.05,0.7,0.1,1) 0.08s infinite; will-change: transform; }
+              .i8-r-w5 { transform-origin: 91px  110px; animation: i8-eq-bar 1.3s cubic-bezier(0.05,0.7,0.1,1) 0.22s infinite; will-change: transform; }
+              .i8-r-w6 { transform-origin: 104px 100px; animation: i8-eq-bar 1.6s cubic-bezier(0.05,0.7,0.1,1) 0.38s infinite; will-change: transform; }
+              .i8-r-note { animation: i8-note-fly 2.8s cubic-bezier(0.05,0.7,0.1,1) infinite; will-change: transform, opacity; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <rect x="36" y="65" width="7" height="30" rx="3.5" fill="var(--k-brand)" opacity="0.6" className="i8-r-w1" />
@@ -491,9 +540,13 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-tt-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              @keyframes i8-tt-arm { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(6deg); } }
-              .i8-tt-vinyl { transform-origin: 80px 80px; animation: i8-tt-spin 4s linear infinite; }
-              .i8-tt-needle { transform-origin: 122px 34px; animation: i8-tt-arm 3.5s ease-in-out infinite; }
+              @keyframes i8-tt-arm  {
+                0%, 100% { transform: rotate(0deg); }
+                50%       { transform: rotate(5deg); }
+              }
+              /* vinyl at a natural 33 rpm feel; needle breathes slowly */
+              .i8-tt-vinyl  { transform-origin: 80px 80px;  animation: i8-tt-spin 4.2s linear         infinite; will-change: transform; }
+              .i8-tt-needle { transform-origin: 122px 34px; animation: i8-tt-arm  4s   ease-in-out    infinite; will-change: transform; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <g className="i8-tt-vinyl">
@@ -517,10 +570,17 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-ant-wave1 { 0% { opacity: 0.2; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1); } 100% { opacity: 0.2; transform: scale(0.9); } }
-              @keyframes i8-ant-wave2 { 0% { opacity: 0.1; transform: scale(0.85); } 50% { opacity: 0.8; transform: scale(1.05); } 100% { opacity: 0.1; transform: scale(0.85); } }
-              .i8-ant-w1 { transform-origin: 80px 48px; animation: i8-ant-wave1 1.6s ease-in-out infinite; }
-              .i8-ant-w2 { transform-origin: 80px 48px; animation: i8-ant-wave2 1.6s ease-in-out 0.4s infinite; }
+              @keyframes i8-ant-wave1 {
+                0%, 100% { opacity: 0.15; transform: scale(0.92); }
+                50%       { opacity: 1;    transform: scale(1);    }
+              }
+              @keyframes i8-ant-wave2 {
+                0%, 100% { opacity: 0.08; transform: scale(0.87); }
+                50%       { opacity: 0.75; transform: scale(1.04); }
+              }
+              /* inner ring pulses first, outer 0.5 s behind — ripple effect */
+              .i8-ant-w1 { transform-origin: 80px 46px; animation: i8-ant-wave1 2.0s cubic-bezier(0.05,0.7,0.1,1) 0s   infinite; will-change: transform, opacity; }
+              .i8-ant-w2 { transform-origin: 80px 46px; animation: i8-ant-wave2 2.0s cubic-bezier(0.05,0.7,0.1,1) 0.5s infinite; will-change: transform, opacity; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <polygon points="80,56 56,128 104,128" stroke="var(--k-brand)" strokeWidth="2" fill="none" />
@@ -545,8 +605,9 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-reel-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              .i8-reel1 { transform-origin: 58px 80px; animation: i8-reel-spin 3s linear infinite; }
-              .i8-reel2 { transform-origin: 102px 80px; animation: i8-reel-spin 3s linear infinite; }
+              /* both reels at slightly different speeds so tape tension feels real */
+              .i8-reel1 { transform-origin: 58px  80px; animation: i8-reel-spin 3.2s linear infinite; will-change: transform; }
+              .i8-reel2 { transform-origin: 102px 80px; animation: i8-reel-spin 3.0s linear infinite; will-change: transform; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <rect x="26" y="46" width="108" height="68" rx="8" stroke="var(--k-brand)" strokeWidth="1.8" fill="none" />
@@ -571,16 +632,18 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-tv-scan {
-                0% { transform: translateY(0); opacity: 0.15; }
-                50% { opacity: 0.6; }
-                100% { transform: translateY(68px); opacity: 0.15; }
+                0%   { transform: translateY(0px);  opacity: 0;    }
+                12%  { opacity: 0.55; }
+                88%  { opacity: 0.55; }
+                100% { transform: translateY(68px); opacity: 0;    }
               }
               @keyframes i8-tv-signal {
-                0%, 100% { transform: scale(1); opacity: 0.7; }
-                50% { transform: scale(1.08); opacity: 1; }
+                0%, 100% { transform: scale(1);    opacity: 0.65; }
+                50%       { transform: scale(1.06); opacity: 1;    }
               }
-              .i8-tv-line { animation: i8-tv-scan 2.2s linear infinite; }
-              .i8-tv-antenna { transform-origin: 80px 24px; animation: i8-tv-signal 2s ease-in-out infinite; }
+              /* scanline uses standard ease so it accelerates in, decelerates out */
+              .i8-tv-line    { animation: i8-tv-scan    2.6s cubic-bezier(0.2,0,0,1) infinite;        will-change: transform, opacity; }
+              .i8-tv-antenna { transform-origin: 80px 24px; animation: i8-tv-signal 2.4s ease-in-out infinite; will-change: transform, opacity; }
             `}</style>
             <rect x="22" y="36" width="116" height="84" rx="12" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.8" />
             <rect x="30" y="44" width="86" height="68" rx="6" fill="var(--k-bg)" stroke="var(--k-border)" strokeWidth="1" />
@@ -608,7 +671,8 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-radar-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              .i8-rad-beam { transform-origin: 80px 80px; animation: i8-radar-sweep 3.6s linear infinite; }
+              /* constant angular velocity — radar sweeps never stutter */
+              .i8-rad-beam { transform-origin: 80px 80px; animation: i8-radar-sweep 4s linear infinite; will-change: transform; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <circle cx="80" cy="80" r="46" stroke="var(--k-brand)" strokeWidth="1.2" opacity="0.4" />
@@ -625,8 +689,11 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-sat-pulse { 0%, 100% { opacity: 0.3; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.05); } }
-              .i8-sat-wave { transform-origin: 94px 56px; animation: i8-sat-pulse 2s ease-in-out infinite; }
+              @keyframes i8-sat-pulse {
+                0%, 100% { opacity: 0.25; transform: scale(0.92); }
+                50%       { opacity: 1;   transform: scale(1.04);  }
+              }
+              .i8-sat-wave { transform-origin: 94px 56px; animation: i8-sat-pulse 2.4s cubic-bezier(0.05,0.7,0.1,1) infinite; will-change: transform, opacity; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             {/* Dish */}
@@ -650,11 +717,14 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-iris-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              .i8-iris-rot { transform-origin: 80px 80px; animation: i8-iris-turn 8s linear infinite; }
+              /* outer dashed ring spins slowly; inner solid ring counter-spins at half rate */
+              @keyframes i8-iris-rev  { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+              .i8-iris-rot  { transform-origin: 80px 80px; animation: i8-iris-turn 9s  linear infinite; will-change: transform; }
+              .i8-iris-rot2 { transform-origin: 80px 80px; animation: i8-iris-rev  18s linear infinite; will-change: transform; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <circle cx="80" cy="80" r="48" stroke="var(--k-brand)" strokeWidth="1.8" strokeDasharray="18 10" opacity="0.8" className="i8-iris-rot" />
-            <circle cx="80" cy="80" r="34" stroke="var(--k-brand)" strokeWidth="1.4" strokeDasharray="10 6" opacity="0.6" />
+            <circle cx="80" cy="80" r="34" stroke="var(--k-brand)" strokeWidth="1.4" strokeDasharray="10 6" opacity="0.6" className="i8-iris-rot2" />
             <circle cx="80" cy="32" r="4" fill="var(--k-brand)" className="i8-iris-rot" />
             <circle cx="128" cy="80" r="4" fill="var(--k-brand)" className="i8-iris-rot" />
             <circle cx="80" cy="128" r="4" fill="var(--k-brand)" className="i8-iris-rot" />
@@ -671,10 +741,11 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-astro-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              @keyframes i8-astro-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
-              .i8-a-orb1 { transform-origin: 80px 80px; animation: i8-astro-orbit 14s linear infinite; }
-              .i8-a-orb2 { transform-origin: 80px 80px; animation: i8-astro-rev 8s linear infinite; }
+              @keyframes i8-astro-orbit { from { transform: rotate(0deg);   } to { transform: rotate(360deg);  } }
+              @keyframes i8-astro-rev   { from { transform: rotate(360deg); } to { transform: rotate(0deg);    } }
+              /* outer orbit slow drift, inner orbit counter at golden-ratio speed */
+              .i8-a-orb1 { transform-origin: 80px 80px; animation: i8-astro-orbit 16s linear infinite; will-change: transform; }
+              .i8-a-orb2 { transform-origin: 80px 80px; animation: i8-astro-rev    9s linear infinite; will-change: transform; }
             `}</style>
             <circle cx="80" cy="80" r="62" stroke="var(--k-border)" strokeWidth="1.2" strokeDasharray="3 4" />
             <circle cx="80" cy="80" r="45" stroke="var(--k-brand)" strokeWidth="1.4" strokeDasharray="8 6" opacity="0.6" className="i8-a-orb1" />
@@ -692,10 +763,11 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-scale-rock {
-                0%, 100% { transform: rotate(-8deg); }
-                50% { transform: rotate(8deg); }
+                0%, 100% { transform: rotate(-7deg); }
+                50%       { transform: rotate(7deg);  }
               }
-              .i8-p-scale { transform-origin: 80px 52px; animation: i8-scale-rock 2.6s ease-in-out infinite; }
+              /* decelerate ease: snaps toward each extreme, hangs at the tip */
+              .i8-p-scale { transform-origin: 80px 52px; animation: i8-scale-rock 3s cubic-bezier(0.05,0.7,0.1,1) infinite; will-change: transform; }
             `}</style>
             <line x1="80" y1="52" x2="80" y2="124" stroke="var(--k-border)" strokeWidth="3" strokeLinecap="round" />
             <rect x="54" y="122" width="52" height="8" rx="4" fill="var(--k-border)" />
@@ -719,11 +791,13 @@ export function Icons8Loader({
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
               @keyframes i8-data-flow {
-                0% { transform: translateY(-40px); opacity: 0; }
-                50% { opacity: 1; }
-                100% { transform: translateY(40px); opacity: 0; }
+                0%   { transform: translateY(-44px); opacity: 0; }
+                20%  { opacity: 1; }
+                80%  { opacity: 1; }
+                100% { transform: translateY(44px);  opacity: 0; }
               }
-              .i8-d-flow { animation: i8-data-flow 2s linear infinite; }
+              /* standard ease: data particle accelerates out of top, decelerates into bottom */
+              .i8-d-flow { animation: i8-data-flow 2.4s cubic-bezier(0.2, 0, 0, 1) infinite; will-change: transform, opacity; }
             `}</style>
             <ellipse cx="80" cy="40" rx="42" ry="14" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <path d="M38 40 v24 c0 8 18 14 42 14 s42 -6 42 -14 v-24" fill="none" stroke="var(--k-border)" strokeWidth="1.5" />
@@ -760,8 +834,61 @@ export function Icons8Loader({
         boxSizing: 'border-box',
       }}
     >
+      {/* 3-D perspective stage — smooth sinusoidal holographic float */}
+      <style>{`
+        /* ── Material 3 easing shorthands (local) ── */
+        /* standard:    cubic-bezier(0.2, 0, 0, 1)    */
+        /* decelerate:  cubic-bezier(0.05, 0.7, 0.1, 1) */
+
+        /* Slow, sinusoidal 3-D tilt: each axis on its own sine phase so
+           the motion feels organic and never hits an abrupt corner.        */
+        @keyframes i8-3d-tilt {
+          0%   { transform: perspective(520px) rotateX(12deg) rotateY(-8deg)  rotateZ(0.6deg); }
+          25%  { transform: perspective(520px) rotateX(5deg)  rotateY(10deg)  rotateZ(-0.4deg); }
+          50%  { transform: perspective(520px) rotateX(14deg) rotateY(6deg)   rotateZ(0.3deg); }
+          75%  { transform: perspective(520px) rotateX(6deg)  rotateY(-10deg) rotateZ(-0.3deg); }
+          100% { transform: perspective(520px) rotateX(12deg) rotateY(-8deg)  rotateZ(0.6deg); }
+        }
+        /* Ground ellipse breathes in sync with the tilt (same period) */
+        @keyframes i8-3d-shadow {
+          0%   { transform: scaleX(0.80) scaleY(0.26); opacity: 0.20; }
+          25%  { transform: scaleX(0.90) scaleY(0.30); opacity: 0.16; }
+          50%  { transform: scaleX(0.78) scaleY(0.24); opacity: 0.22; }
+          75%  { transform: scaleX(0.88) scaleY(0.28); opacity: 0.16; }
+          100% { transform: scaleX(0.80) scaleY(0.26); opacity: 0.20; }
+        }
+        .i8-3d-stage {
+          animation: i8-3d-tilt 9s ease-in-out infinite;
+          transform-style: preserve-3d;
+          will-change: transform;
+          filter: drop-shadow(0px 16px 12px color-mix(in srgb, var(--k-brand) 28%, transparent));
+          transition: filter 0.4s cubic-bezier(0.2, 0, 0, 1);
+        }
+        .i8-3d-ground-shadow {
+          width: 60%;
+          height: 12px;
+          background: radial-gradient(ellipse at center,
+            color-mix(in srgb, var(--k-brand) 38%, transparent) 0%,
+            transparent 70%);
+          border-radius: 50%;
+          animation: i8-3d-shadow 9s ease-in-out infinite;
+          margin-top: ${size === 'small' ? '-4px' : '-8px'};
+          margin-left: auto;
+          margin-right: auto;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .i8-3d-stage {
+            animation: none;
+            transform: perspective(520px) rotateX(10deg) rotateY(0deg);
+          }
+          .i8-3d-ground-shadow { animation: none; opacity: 0.14; }
+        }
+      `}</style>
       <div style={{ position: 'relative', display: 'grid', placeItems: 'center', marginBottom: size === 'small' ? 6 : 14 }}>
-        {renderAnimationSvg()}
+        <div className="i8-3d-stage">
+          {renderAnimationSvg()}
+        </div>
+        <div className="i8-3d-ground-shadow" aria-hidden="true" />
       </div>
       {chosenQuote && size !== 'small' && (
         <div style={{ maxWidth: 360, padding: '0 8px' }}>

@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { c, tint } from '../../styles/terminalUI';
 import { Icons8Icon } from '../icons8/Icons8Icon';
+import { useIcons8Experience } from '../../store/useIcons8Experience';
 import type { BrowseResult, LakeVolume } from '../../hooks/useDataLake';
 
 interface Props {
@@ -180,7 +181,10 @@ export default function FolderPicker({
             </div>
           </div>
           <button type="button" aria-label="Close folder picker" onClick={onClose} style={{ ...btn(c.muted), padding: '6px 10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Icons8Icon name="close" size={14} />
+            {useIcons8Experience.getState().options.enabled && useIcons8Experience.getState().options.icons
+              ? <Icons8Icon name="close" size={14} />
+              : <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            }
           </button>
         </div>
 

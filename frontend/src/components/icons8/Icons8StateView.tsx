@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Icons8Illustration, type IllustrationMotif } from './Icons8Illustration';
 import { Icons8Loader, type LoaderScenario } from './Icons8Loader';
 import { Icons8Icon } from './Icons8Icon';
+import { useIcons8Experience } from '../../store/useIcons8Experience';
 
 export interface StateViewProps {
   type: 'empty' | 'loading' | 'error';
@@ -34,6 +35,7 @@ export function Icons8StateView({
   className = '',
 }: StateViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const { options: icons8 } = useIcons8Experience();
 
   // Keyboard accessibility: handle Enter to trigger action and focus trapping
   useEffect(() => {
@@ -98,11 +100,14 @@ export function Icons8StateView({
             background: 'rgba(239, 68, 68, 0.12)',
             display: 'grid',
             placeItems: 'center',
-            color: '#ef4444',
+            color: 'var(--k-red, #ef4444)',
             marginBottom: 14,
           }}
         >
-          <Icons8Icon name="alert" size={26} />
+          {icons8.enabled && icons8.icons
+            ? <Icons8Icon name="alert" size={26} />
+            : <svg width={26} height={26} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17" strokeWidth="2.5"/></svg>
+          }
         </div>
         <h3
           style={{
@@ -141,7 +146,10 @@ export function Icons8StateView({
                 gap: 6,
               }}
             >
-              <Icons8Icon name="refresh" size={16} />
+              {icons8.enabled && icons8.icons
+                ? <Icons8Icon name="refresh" size={16} />
+                : <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
+              }
               <span>{actionText}</span>
             </button>
           )}
@@ -202,7 +210,10 @@ export function Icons8StateView({
                 gap: 6,
               }}
             >
-              <Icons8Icon name="plus" size={16} />
+              {icons8.enabled && icons8.icons
+                ? <Icons8Icon name="plus" size={16} />
+                : <svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              }
               <span>{actionText}</span>
             </button>
           ) : undefined

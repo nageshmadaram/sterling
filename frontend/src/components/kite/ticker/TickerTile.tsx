@@ -14,6 +14,7 @@ import React from 'react';
 import { k, tint } from '../../../styles/kiteUI';
 import type { TickerTileStyle } from '../../../utils/tickerTileStyles';
 import { Icons8Icon } from '../../icons8/Icons8Icon';
+import { useIcons8Experience } from '../../../store/useIcons8Experience';
 
 export interface TileData {
   symbol: string;
@@ -85,6 +86,7 @@ function dayPosition(data: TileData): number | null {
 function UnpinButton({ symbol, onUnpin, scale }: { symbol: string; onUnpin?: (s: string) => void; scale: number }) {
   if (!onUnpin) return null;
   const size = px(scale, 14, 11);
+  const icons8 = useIcons8Experience((s) => s.options);
   return (
     <button
       type="button"
@@ -100,7 +102,10 @@ function UnpinButton({ symbol, onUnpin, scale }: { symbol: string; onUnpin?: (s:
         cursor: 'pointer',
       }}
     >
-      <Icons8Icon name="close" size={px(scale, 10, 8)} />
+      {icons8.enabled && icons8.icons
+        ? <Icons8Icon name="close" size={px(scale, 10, 8)} />
+        : <svg width={px(scale,10,8)} height={px(scale,10,8)} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      }
     </button>
   );
 }

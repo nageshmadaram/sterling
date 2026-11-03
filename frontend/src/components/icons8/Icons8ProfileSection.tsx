@@ -37,414 +37,413 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
   };
 
   return (
-    <details className="profile-icons8-section" open style={{ margin: '14px 0', borderTop: '1px solid var(--k-border)', paddingTop: 12 }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 650, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, userSelect: 'none' }}>
-        <Icons8Icon name="sparkles" size={15} color="var(--k-brand)" />
-        <span>Icons8 Creative Suite &amp; Experience</span>
-        <span
-          style={{
-            fontSize: 10,
-            padding: '2px 6px',
-            borderRadius: 4,
-            background: options.enabled ? 'rgba(16, 185, 129, 0.15)' : 'var(--k-surface-2)',
-            color: options.enabled ? '#10b981' : 'var(--k-dim)',
-            fontWeight: 600,
-            textTransform: 'uppercase',
-            letterSpacing: '0.04em',
-          }}
-        >
-          {options.enabled ? 'Unlimited Plan Active' : 'Disabled'}
-        </span>
-      </summary>
-
-      <div style={{ marginTop: 10, display: 'grid', gap: 12 }}>
-        {/* Master Toggle */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '10px 12px',
-            borderRadius: 8,
-            background: 'var(--k-surface-2)',
-            border: '1px solid var(--k-border)',
-          }}
-        >
-          <div style={{ paddingRight: 12 }}>
-            <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--k-text)' }}>
-              Icons8 Enhanced Experience
-            </div>
-            <small style={{ color: 'var(--k-dim)', fontSize: 11, display: 'block', marginTop: 2 }}>
-              Enable icons, Ouch! illustrations, Moose studio portraits, and Fugue audio.
-            </small>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={options.enabled}
-            aria-label="Toggle Icons8 Enhanced Experience"
-            onClick={toggleMaster}
-            style={{
-              position: 'relative',
-              width: 44,
-              height: 24,
-              borderRadius: 12,
-              background: options.enabled ? 'var(--k-brand)' : 'var(--k-border)',
-              border: 0,
-              cursor: 'pointer',
-              flexShrink: 0,
-              padding: 0,
-              transition: 'background .2s ease',
-            }}
-          >
+    <div className="profile-icons8-section">
+      {/* Master Toggle */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '10px 12px',
+          borderRadius: 8,
+          background: 'var(--k-surface-2)',
+          border: '1px solid var(--k-border)',
+          marginBottom: 10,
+        }}
+      >
+        <div style={{ paddingRight: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: 13, color: 'var(--k-text)' }}>
+            <Icons8Icon name="sparkles" size={14} color="var(--k-brand)" />
+            Icons8 Enhanced Experience
             <span
               style={{
-                position: 'absolute',
-                top: 2,
-                left: options.enabled ? 22 : 2,
-                width: 20,
-                height: 20,
-                borderRadius: '50%',
-                background: '#ffffff',
-                boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
-                transition: 'left .2s ease',
+                fontSize: 10,
+                padding: '2px 6px',
+                borderRadius: 4,
+                background: options.enabled ? 'rgba(16, 185, 129, 0.15)' : 'var(--k-surface-2)',
+                color: options.enabled ? '#10b981' : 'var(--k-dim)',
+                fontWeight: 600,
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
               }}
-            />
-          </button>
+            >
+              {options.enabled ? 'Unlimited' : 'Disabled'}
+            </span>
+          </div>
+          <small style={{ color: 'var(--k-dim)', fontSize: 11, display: 'block', marginTop: 2 }}>
+            Icons, Ouch! illustrations, Moose avatars, Fugue audio
+          </small>
         </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={options.enabled}
+          aria-label="Toggle Icons8 Enhanced Experience"
+          onClick={toggleMaster}
+          style={{
+            position: 'relative',
+            width: 44,
+            height: 24,
+            borderRadius: 12,
+            background: options.enabled ? 'var(--k-brand)' : 'var(--k-border)',
+            border: 0,
+            cursor: 'pointer',
+            flexShrink: 0,
+            padding: 0,
+            transition: 'background .2s ease',
+          }}
+        >
+          <span
+            style={{
+              position: 'absolute',
+              top: 2,
+              left: options.enabled ? 22 : 2,
+              width: 20,
+              height: 20,
+              borderRadius: '50%',
+              background: '#ffffff',
+              boxShadow: '0 1px 3px rgba(0,0,0,0.3)',
+              transition: 'left .2s ease',
+            }}
+          />
+        </button>
+      </div>
 
-        {/* Feature Sub-controls when enabled */}
-        {options.enabled && (
-          <div style={{ display: 'grid', gap: 10, padding: '4px 0' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 6 }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', margin: 0 }}>
+      {/* Feature Sub-controls when enabled */}
+      {options.enabled && (
+        <div style={{ display: 'grid', gap: 10, padding: '4px 0' }}>
+          {/* Feature toggles as styled rows */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 6 }}>
+            {([
+              { key: 'icons',        label: 'Vector Icons',    icon: 'grid'    },
+              { key: 'illustrations',label: 'Illustrations',   icon: 'sparkles'},
+              { key: 'photos',       label: 'Moose Avatars',   icon: 'photo'   },
+              { key: 'music',        label: 'Fugue Audio',     icon: 'music'   },
+              { key: 'audioFeedback',label: 'Trading Chimes',  icon: 'bell'    },
+            ] as const).map(({ key, label, icon }) => (
+              <label
+                key={key}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 7, fontSize: 12,
+                  cursor: 'pointer', margin: 0, padding: '6px 8px',
+                  borderRadius: 6, border: '1px solid var(--k-border)',
+                  background: (options as Record<string, unknown>)[key] ? 'rgba(56,189,248,0.07)' : 'transparent',
+                  transition: 'background .15s',
+                }}
+              >
                 <input
                   type="checkbox"
-                  checked={options.icons}
-                  onChange={e => update({ icons: e.target.checked })}
+                  checked={(options as Record<string, unknown>)[key] as boolean}
+                  onChange={e => update({ [key]: e.target.checked })}
+                  style={{ accentColor: 'var(--k-brand)', width: 14, height: 14 }}
                 />
-                <span>Vector Icons</span>
+                <Icons8Icon name={icon} size={13} color={(options as Record<string, unknown>)[key] ? 'var(--k-brand)' : 'var(--k-dim)'} />
+                <span>{label}</span>
               </label>
+            ))}
+          </div>
 
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={options.illustrations}
-                  onChange={e => update({ illustrations: e.target.checked })}
-                />
-                <span>Illustrations</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={options.photos}
-                  onChange={e => update({ photos: e.target.checked })}
-                />
-                <span>Moose Avatars</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={options.music}
-                  onChange={e => update({ music: e.target.checked })}
-                />
-                <span>Fugue Audio</span>
-              </label>
-
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer', margin: 0 }}>
-                <input
-                  type="checkbox"
-                  checked={options.audioFeedback}
-                  onChange={e => update({ audioFeedback: e.target.checked })}
-                />
-                <span>Trading Chimes</span>
-              </label>
-            </div>
-
-            {/* Icon Style Family Selector */}
-            {options.icons && (
-              <div style={{ marginTop: 6, padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--k-text)' }}>
-                    Icon Style Family
-                  </span>
-                  <span style={{ fontSize: 10, color: 'var(--k-brand)', fontWeight: 600 }}>
-                    1,544 Local Vector SVGs
-                  </span>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
-                  {([
-                    { id: 'line-awesome', label: 'Line Awesome (Icons8)', count: '1,544 SVGs', icon: 'paper-plane' },
-                    { id: 'material-rounded', label: 'Material Rounded', count: 'Standard', icon: 'charts' },
-                    { id: 'fluent', label: 'Windows 11 / Fluent', count: 'Modern', icon: 'dashboard' },
-                    { id: 'ios-glyphs', label: 'iOS 17 / SF Glyphs', count: 'Minimal', icon: 'settings' },
-                  ] as const).map(style => (
-                    <button
-                      key={style.id}
-                      type="button"
-                      onClick={() => update({ iconStyle: style.id })}
-                      style={{
-                        padding: '6px 8px',
-                        borderRadius: 6,
-                        border: options.iconStyle === style.id ? '2px solid var(--k-brand)' : '1px solid var(--k-border)',
-                        background: options.iconStyle === style.id ? 'rgba(56, 189, 248, 0.1)' : 'transparent',
-                        color: options.iconStyle === style.id ? 'var(--k-brand)' : 'var(--k-text)',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 8,
-                        fontSize: 11.5,
-                        fontWeight: options.iconStyle === style.id ? 650 : 500,
-                      }}
-                    >
-                      <LineAwesomeIcon name={style.icon} size={16} />
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{style.label}</div>
-                        <small style={{ fontSize: 9.5, opacity: 0.7 }}>{style.count}</small>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Line Awesome 1,500+ Local Catalog Explorer */}
-                <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--k-border)' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
-                    <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)' }}>
-                      Line Awesome Explorer
-                    </div>
-                    <input
-                      type="search"
-                      placeholder="Search 1,500+ icons…"
-                      value={iconSearch}
-                      onChange={e => setIconSearch(e.target.value)}
-                      style={{
-                        padding: '3px 8px',
-                        fontSize: 11,
-                        borderRadius: 4,
-                        background: 'var(--k-bg)',
-                        border: '1px solid var(--k-border)',
-                        color: 'var(--k-text)',
-                        maxWidth: 160,
-                      }}
-                    />
-                  </div>
-
-                  {/* Category Chips */}
-                  {!iconSearch && (
-                    <div style={{ display: 'flex', gap: 4, overflowX: 'auto', paddingBottom: 6, scrollbarWidth: 'none' }}>
-                      {LINE_AWESOME_CATEGORIES.map(cat => (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => setSelectedCategory(cat.id)}
-                          style={{
-                            padding: '2px 7px',
-                            borderRadius: 4,
-                            border: '1px solid var(--k-border)',
-                            background: selectedCategory === cat.id ? 'var(--k-brand)' : 'transparent',
-                            color: selectedCategory === cat.id ? '#ffffff' : 'var(--k-dim)',
-                            fontSize: 10.5,
-                            fontWeight: 550,
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {cat.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {/* Icon Grid */}
-                  <div
+          {/* Icon Style Family Selector */}
+          {options.icons && (
+            <div style={{ marginTop: 6, padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--k-text)' }}>
+                  Icon Style Family
+                </span>
+                <span style={{ fontSize: 10, color: 'var(--k-brand)', fontWeight: 600 }}>
+                  1,544 Local Vector SVGs
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                {([
+                  { id: 'line-awesome',    label: 'Line Awesome (Icons8)', count: '1,544 SVGs', icon: 'bars'      },
+                  { id: 'material-rounded',label: 'Material Rounded',       count: 'Standard',  icon: 'dashboard' },
+                  { id: 'fluent',          label: 'Windows 11 / Fluent',   count: 'Modern',    icon: 'grid'      },
+                  { id: 'ios-glyphs',      label: 'iOS 17 / SF Glyphs',    count: 'Minimal',   icon: 'settings'  },
+                ] as const).map(style => (
+                  <button
+                    key={style.id}
+                    type="button"
+                    onClick={() => update({ iconStyle: style.id })}
                     style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(36px, 1fr))',
-                      gap: 4,
-                      maxHeight: 140,
-                      overflowY: 'auto',
-                      padding: 4,
-                      background: 'var(--k-bg)',
+                      padding: '6px 8px',
                       borderRadius: 6,
-                      border: '1px solid var(--k-border)',
+                      border: options.iconStyle === style.id ? '2px solid var(--k-brand)' : '1px solid var(--k-border)',
+                      background: options.iconStyle === style.id ? 'rgba(56, 189, 248, 0.1)' : 'transparent',
+                      color: options.iconStyle === style.id ? 'var(--k-brand)' : 'var(--k-text)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 11.5,
+                      fontWeight: options.iconStyle === style.id ? 650 : 500,
                     }}
                   >
-                    {(iconSearch
-                      ? LINE_AWESOME_CATEGORIES.flatMap(c => c.icons).filter(ic => ic.toLowerCase().includes(iconSearch.toLowerCase()))
-                      : LINE_AWESOME_CATEGORIES.find(c => c.id === selectedCategory)?.icons || []
-                    ).map(iconName => (
+                    <Icons8Icon name={style.icon} size={15} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{style.label}</div>
+                      <small style={{ fontSize: 9.5, opacity: 0.7 }}>{style.count}</small>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Line Awesome 1,500+ Local Catalog Explorer */}
+              <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--k-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)' }}>
+                    Line Awesome Explorer
+                  </div>
+                  <input
+                    type="search"
+                    placeholder="Search 1,500+ icons…"
+                    value={iconSearch}
+                    onChange={e => setIconSearch(e.target.value)}
+                    style={{
+                      padding: '3px 8px',
+                      fontSize: 11,
+                      borderRadius: 4,
+                      background: 'var(--k-bg)',
+                      border: '1px solid var(--k-border)',
+                      color: 'var(--k-text)',
+                      maxWidth: 160,
+                    }}
+                  />
+                </div>
+
+                {/* Category Chips */}
+                {!iconSearch && (
+                  <div style={{ display: 'flex', gap: 4, overflowX: 'auto', paddingBottom: 6, scrollbarWidth: 'none' }}>
+                    {LINE_AWESOME_CATEGORIES.map(cat => (
                       <button
-                        key={iconName}
+                        key={cat.id}
                         type="button"
-                        title={`Click to copy: la-${iconName}`}
-                        onClick={() => {
-                          navigator.clipboard?.writeText?.(`la-${iconName}`);
-                          setCopiedIcon(`la-${iconName}`);
-                          setTimeout(() => setCopiedIcon(''), 2500);
-                        }}
+                        onClick={() => setSelectedCategory(cat.id)}
                         style={{
-                          display: 'grid',
-                          placeItems: 'center',
-                          aspectRatio: '1 / 1',
-                          padding: 4,
-                          background: 'transparent',
-                          border: '1px solid transparent',
+                          padding: '2px 7px',
                           borderRadius: 4,
+                          border: '1px solid var(--k-border)',
+                          background: selectedCategory === cat.id ? 'var(--k-brand)' : 'transparent',
+                          color: selectedCategory === cat.id ? '#ffffff' : 'var(--k-dim)',
+                          fontSize: 10.5,
+                          fontWeight: 550,
                           cursor: 'pointer',
-                          color: 'var(--k-text)',
-                        }}
-                        onMouseEnter={e => {
-                          e.currentTarget.style.borderColor = 'var(--k-brand)';
-                          e.currentTarget.style.background = 'var(--k-surface-2)';
-                        }}
-                        onMouseLeave={e => {
-                          e.currentTarget.style.borderColor = 'transparent';
-                          e.currentTarget.style.background = 'transparent';
+                          whiteSpace: 'nowrap',
                         }}
                       >
-                        <LineAwesomeIcon name={iconName} size={18} />
+                        {cat.name}
                       </button>
                     ))}
                   </div>
-                  {copiedIcon && (
-                    <div style={{ fontSize: 10.5, color: 'var(--k-brand)', marginTop: 4 }}>
-                      Copied {copiedIcon} to clipboard!
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+                )}
 
-            {/* Moose Studio Avatar Gallery */}
-            {options.photos && (
-              <div style={{ marginTop: 6 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--k-text)' }}>
-                  Moose Studio Portraits (One-click avatar)
-                </div>
+                {/* Icon Grid */}
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(6, 1fr)',
-                    gap: 8,
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(36px, 1fr))',
+                    gap: 4,
+                    maxHeight: 140,
+                    overflowY: 'auto',
                     padding: 4,
+                    background: 'var(--k-bg)',
+                    borderRadius: 6,
+                    border: '1px solid var(--k-border)',
                   }}
                 >
-                  {MOOSE_STUDIO_AVATARS.map(avatar => {
-                    const isSelected = options.curatedAvatar === avatar.id;
-                    return (
-                      <button
-                        key={avatar.id}
-                        type="button"
-                        title={`${avatar.name} (${avatar.role})`}
-                        onClick={() => handleSelectAvatar(avatar)}
-                        style={{
-                          background: 'transparent',
-                          border: isSelected ? '2px solid var(--k-brand)' : '1px solid var(--k-border)',
-                          borderRadius: '50%',
-                          padding: 2,
-                          cursor: 'pointer',
-                          display: 'grid',
-                          placeItems: 'center',
-                          aspectRatio: '1 / 1',
-                          outline: 'none',
-                          transform: isSelected ? 'scale(1.08)' : 'scale(1)',
-                          transition: 'transform .15s ease, border-color .15s ease',
-                        }}
-                      >
-                        <img
-                          src={avatar.svgDataUri}
-                          alt={avatar.name}
-                          width={42}
-                          height={42}
-                          style={{ borderRadius: '50%', width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      </button>
-                    );
-                  })}
+                  {(iconSearch
+                    ? LINE_AWESOME_CATEGORIES.flatMap(c => c.icons).filter(ic => ic.toLowerCase().includes(iconSearch.toLowerCase()))
+                    : LINE_AWESOME_CATEGORIES.find(c => c.id === selectedCategory)?.icons || []
+                  ).map(iconName => (
+                    <button
+                      key={iconName}
+                      type="button"
+                      title={`Click to copy: la-${iconName}`}
+                      onClick={() => {
+                        navigator.clipboard?.writeText?.(`la-${iconName}`);
+                        setCopiedIcon(`la-${iconName}`);
+                        setTimeout(() => setCopiedIcon(''), 2500);
+                      }}
+                      style={{
+                        display: 'grid',
+                        placeItems: 'center',
+                        aspectRatio: '1 / 1',
+                        padding: 4,
+                        background: 'transparent',
+                        border: '1px solid transparent',
+                        borderRadius: 4,
+                        cursor: 'pointer',
+                        color: 'var(--k-text)',
+                      }}
+                      onMouseEnter={e => {
+                        e.currentTarget.style.borderColor = 'var(--k-brand)';
+                        e.currentTarget.style.background = 'var(--k-surface-2)';
+                      }}
+                      onMouseLeave={e => {
+                        e.currentTarget.style.borderColor = 'transparent';
+                        e.currentTarget.style.background = 'transparent';
+                      }}
+                    >
+                      <LineAwesomeIcon name={iconName} size={18} />
+                    </button>
+                  ))}
                 </div>
-                {avatarAppliedMessage && (
-                  <p role="status" style={{ fontSize: 11, color: 'var(--k-brand)', margin: '4px 0 0' }}>
-                    {avatarAppliedMessage}
-                  </p>
+                {copiedIcon && (
+                  <div style={{ fontSize: 10.5, color: 'var(--k-brand)', marginTop: 4 }}>
+                    Copied {copiedIcon} to clipboard!
+                  </div>
                 )}
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Fugue Ambient Soundscape & Chime Controls */}
-            {options.music && (
+          {/* Moose Studio Avatar Gallery */}
+          {options.photos && (
+            <div style={{ marginTop: 6 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, color: 'var(--k-text)', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Icons8Icon name="photo" size={13} color="var(--k-brand)" />
+                Moose Studio Portraits
+              </div>
               <div
                 style={{
-                  marginTop: 6,
-                  padding: '8px 10px',
-                  borderRadius: 6,
-                  background: 'var(--k-surface-2)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(52px, 1fr))',
                   gap: 8,
-                  flexWrap: 'wrap',
+                  padding: '4px 0',
                 }}
               >
+                {MOOSE_STUDIO_AVATARS.map(avatar => {
+                  const isSelected = options.curatedAvatar === avatar.id;
+                  return (
+                    <button
+                      key={avatar.id}
+                      type="button"
+                      title={`${avatar.name} — ${avatar.role}`}
+                      onClick={() => handleSelectAvatar(avatar)}
+                      style={{
+                        background: 'transparent',
+                        border: isSelected ? '2px solid var(--k-brand)' : '1px solid var(--k-border)',
+                        borderRadius: '50%',
+                        padding: 2,
+                        cursor: 'pointer',
+                        display: 'grid',
+                        placeItems: 'center',
+                        aspectRatio: '1 / 1',
+                        outline: 'none',
+                        transform: isSelected ? 'scale(1.08)' : 'scale(1)',
+                        transition: 'transform .15s ease, border-color .15s ease',
+                      }}
+                    >
+                      <img
+                        src={avatar.svgDataUri}
+                        alt={avatar.name}
+                        width={44}
+                        height={44}
+                        style={{ borderRadius: '50%', width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+              {avatarAppliedMessage && (
+                <p role="status" style={{ fontSize: 11, color: 'var(--k-brand)', margin: '6px 0 0' }}>
+                  {avatarAppliedMessage}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Fugue Ambient Soundscape & Chime Controls */}
+          {options.music && (
+            <div
+              style={{
+                marginTop: 6,
+                padding: '10px 12px',
+                borderRadius: 8,
+                background: 'var(--k-surface-2)',
+                border: '1px solid var(--k-border)',
+              }}
+            >
+              <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--k-text)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Icons8Icon name="music" size={13} color="var(--k-brand)" />
+                Fugue Ambient &amp; Chimes
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {/* Ambient play/pause — uses Icons8 icons when enabled */}
                   <button
                     type="button"
                     onClick={handleToggleAmbient}
+                    aria-label={isPlayingAmbient ? 'Pause ambient music' : 'Play focus ambient music'}
                     style={{
+                      minHeight: 36,
+                      minWidth: 36,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
                       fontSize: 11.5,
                       fontWeight: 600,
-                      padding: '4px 10px',
-                      borderRadius: 4,
+                      padding: '4px 12px',
+                      borderRadius: 6,
                       border: '1px solid var(--k-border)',
                       background: isPlayingAmbient ? 'var(--k-brand)' : 'transparent',
                       color: isPlayingAmbient ? '#ffffff' : 'var(--k-text)',
                       cursor: 'pointer',
                     }}
                   >
-                    {isPlayingAmbient ? '⏸ Pause Ambient' : '▶ Play Focus Ambient'}
+                    <Icons8Icon name={isPlayingAmbient ? 'pause' : 'play'} size={13} color={isPlayingAmbient ? '#ffffff' : 'currentColor'} />
+                    {isPlayingAmbient ? 'Pause' : 'Play Focus'}
                   </button>
 
                   <button
                     type="button"
                     onClick={handleTestChime}
+                    aria-label="Test trading chime"
                     title="Play trading fill confirmation chime"
                     style={{
+                      minHeight: 36,
+                      minWidth: 36,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
                       fontSize: 11,
-                      padding: '4px 8px',
-                      borderRadius: 4,
+                      padding: '4px 10px',
+                      borderRadius: 6,
                       border: '1px solid var(--k-border)',
                       background: 'transparent',
                       color: 'var(--k-text)',
                       cursor: 'pointer',
                     }}
                   >
+                    <Icons8Icon name="bell" size={13} />
                     Test Chime
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
-                  <span style={{ color: 'var(--k-dim)' }}>Vol</span>
+                {/* Volume slider — proper touch target */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11 }}>
+                  <Icons8Icon name="volume" size={13} color="var(--k-dim)" />
                   <input
                     type="range"
                     min={0}
                     max={100}
                     value={options.volume}
+                    aria-label="Audio volume"
                     onChange={e => {
                       const vol = Number(e.target.value);
                       update({ volume: vol });
                       icons8Audio.setVolume(vol);
                     }}
-                    style={{ width: 60, height: 4, cursor: 'pointer' }}
+                    style={{ width: 80, height: 20, cursor: 'pointer', accentColor: 'var(--k-brand)' }}
                   />
-                  <span>{options.volume}%</span>
+                  <span style={{ minWidth: 28, textAlign: 'right', color: 'var(--k-dim)' }}>{options.volume}%</span>
                 </div>
               </div>
-            )}
-          </div>
-        )}
-      </div>
-    </details>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
