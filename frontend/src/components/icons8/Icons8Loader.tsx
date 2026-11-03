@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 
 export type WorkspaceType = 'kite' | 'radio' | 'tv' | 'astro' | 'data';
@@ -132,6 +132,22 @@ function resolveWorkspace(explicitWs?: WorkspaceType, explicitScenario?: LoaderS
   return 'kite';
 }
 
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+  return reduced;
+}
+
 export function Icons8Loader({
   scenario = 'random',
   workspace,
@@ -141,6 +157,7 @@ export function Icons8Loader({
   className = '',
 }: Icons8LoaderProps) {
   const { options } = useIcons8Experience();
+  const reducedMotion = useReducedMotion();
   const currentWs = resolveWorkspace(workspace, scenario);
 
   // Pick random scenario and quote scoped to the current workspace, avoiding consecutive repeats
