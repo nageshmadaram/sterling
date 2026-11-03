@@ -2447,3 +2447,105 @@ body > .sterling-profile-modal > .profile-panel {
   .mobile-bottom-bar-settings input[type="checkbox"] { flex-shrink:0; }
   .sterling-workspace-footer .mobile-bottom-bar-settings .mobile-bar-reset { display:inline-flex !important; align-items:center; }
 }
+
+
+/* KITE mobile: the shortcut strip owns horizontal scrolling. The optional
+   broker P&L is OUTSIDE that strip and always consumes exactly two icon slots. */
+@media (max-width:900px) {
+  .workspace-shell.is-kite .mobile-pane-tabs {
+    --sterling-mobile-icon-slot:76px;
+    display:flex;
+    align-items:stretch;
+    gap:0;
+    min-width:0;
+    overflow:hidden !important;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts {
+    display:flex;
+    flex:1 1 auto;
+    align-items:stretch;
+    justify-content:space-between;
+    min-width:0;
+    gap:4px;
+    overflow-x:auto;
+    overflow-y:hidden;
+    overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:none;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts::-webkit-scrollbar {display:none;}
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts > [role="tablist"] {display:contents;}
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts button,
+  body[data-mobile-style="app"] .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts button {
+    flex:1 1 0 !important;
+    min-width:48px !important;
+    max-width:none !important;
+    box-sizing:border-box;
+    margin:0;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts[data-scrollable="true"] button:not(.mobile-footer-toggle),
+  body[data-mobile-style="app"] .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts[data-scrollable="true"] button:not(.mobile-footer-toggle) {
+    flex:0 0 var(--sterling-mobile-icon-slot) !important;
+    min-width:var(--sterling-mobile-icon-slot) !important;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts[data-scrollable="true"] .mobile-footer-toggle {
+    flex:0 0 60px !important;
+    min-width:60px !important;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pane-shortcuts[data-scrollable="false"] .mobile-footer-toggle {
+    flex:1 1 0 !important;
+    min-width:48px !important;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pnl-dock {
+    width:calc(2 * var(--sterling-mobile-icon-slot));
+    flex:0 0 calc(2 * var(--sterling-mobile-icon-slot));
+    min-width:0;
+    box-sizing:border-box;
+    display:flex;
+    align-items:stretch;
+    justify-content:stretch;
+    padding-left:4px;
+    margin-left:4px;
+    border-left:1px solid var(--k-border);
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-pnl-dock .mobile-live-pnl-chip {
+    display:flex;
+    flex:1 1 auto !important;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    gap:2px;
+    min-width:0 !important;
+    width:100%;
+    max-width:100%;
+    box-sizing:border-box;
+    padding:3px 5px;
+    border:1px solid var(--k-border);
+    border-radius:8px;
+    background:var(--k-surface-2);
+    color:var(--k-text);
+    font-family:inherit;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-live-pnl-label {
+    display:block;
+    font-size:10px;
+    font-weight:650;
+    line-height:1.1;
+    color:var(--k-dim);
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-live-pnl-value {
+    display:block;
+    min-width:0;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    font-size:12px;
+    font-weight:800;
+    font-variant-numeric:tabular-nums;
+    line-height:1.1;
+  }
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-live-pnl-chip[data-pnl-state="gain"] .mobile-live-pnl-value {color:var(--k-green);}
+  .workspace-shell.is-kite .mobile-pane-tabs .mobile-live-pnl-chip[data-pnl-state="loss"] .mobile-live-pnl-value {color:var(--k-red);}
+}
