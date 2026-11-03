@@ -40,7 +40,7 @@ async def list_bindings(_user: UserContext = Depends(get_current_user)) -> dict:
     try:
         bindings = [b.as_row() for b in AccountBindingStore().all()]
     except BindingError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Account binding unavailable") from None
     return {"bindings": bindings, "health": binding_health()}
 
 

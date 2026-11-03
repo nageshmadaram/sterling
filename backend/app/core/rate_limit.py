@@ -140,7 +140,7 @@ def limiter_client_key(request: Request) -> str:
             ipaddress.ip_address(last)
         except ValueError:
             return peer
-        return last
+        return str(ipaddress.ip_address(last))
     return peer
 
 

@@ -83,7 +83,7 @@ def focus_status(_user: UserContext = Depends(get_current_user)) -> dict:
     except FocusConfigurationError as exc:
         # A misconfigured focus setting must read as an error, not as the
         # default: the operator meant to restrict something.
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Focus configuration unavailable") from None
     return {
         "focusable": sorted(FOCUSABLE),
         "originators": sorted(policy.originators),
@@ -292,7 +292,7 @@ def positions(_user: UserContext = Depends(get_current_user)) -> dict:
         open_positions = SnapbackObservationWarehouse().get_active_paper_positions()
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
-            status_code=503, detail=f"position store unreadable: {exc}"
+            status_code=503, detail="Position store unavailable"
         ) from exc
 
     now = datetime.now(timezone.utc).astimezone(IST)
