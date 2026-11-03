@@ -41,12 +41,13 @@ function SectionHeader({ icon, label }: { icon: string; label: string }) {
 export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigger?: boolean; mediaKind?: 'tv' | 'radio' } = {}) {
   const q = useSterlingProfile();
   const qc = useQueryClient();
-  const { options: icons8 } = useIcons8Experience();
+  const { options: icons8, setCuratedAvatar } = useIcons8Experience();
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [photo, setPhoto] = useState('');
+  const [pendingAvatarId, setPendingAvatarId] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
@@ -72,6 +73,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       initialized.current = true;
       setName(q.data.display_name);
       setPhoto(q.data.photo);
+      setPendingAvatarId(null);
       setUsername(q.data.username);
       setCurrent(''); setPassword(''); setConfirm(''); setMessage('');
       setActiveSection('profile');
@@ -86,7 +88,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const close = () => {
-    setCropFile(null); setOpen(false); setCurrent(''); setPassword(''); setConfirm('');
+    setCropFile(null); setOpen(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
     if (trigger.current?.getBoundingClientRect().width) trigger.current.focus();
     else document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();
   };
@@ -108,10 +110,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     setMessage(''); setCropFile(file);
   };
 
-  const removePhoto = () => { setCropFile(null); setPhoto(''); setMessage('Picture removed. Save profile to apply.'); setMessageKind('info'); };
+  const removePhoto = () => { setCropFile(null); setPhoto(''); setPendingAvatarId(null); setMessage('Picture removed. Save profile to apply.'); setMessageKind('info'); };
 
   const saveProfile = () => void run(async () => {
+    const avatarToCommit = pendingAvatarId;
     const profile = await api.patch<Profile>('/api/v1/auth/profile', { display_name: name, photo });
+    if (avatarToCommit) setCuratedAvatar(avatarToCommit);
+    setPendingAvatarId(null);
     qc.setQueryData(['sterling-profile'], profile);
     qc.setQueryData<List>(['sterling-users'], (old?: List) =>
       old ? { ...old, users: old.users.map((u: User) => u.id === profile.user_id ? { ...u, photo: profile.photo } : u) } : old
@@ -190,7 +195,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 key={cropFile.name + cropFile.size + cropFile.lastModified}
                 file={cropFile}
                 onCancel={() => setCropFile(null)}
-                onApply={value => { setPhoto(value); setCropFile(null); setMessage('Picture cropped. Save profile to apply.'); setMessageKind('info'); }}
+                onApply={value => { setPhoto(value); setPendingAvatarId(null); setCropFile(null); setMessage('Picture cropped. Save profile to apply.'); setMessageKind('info'); }}
               />
             ) : (
               <>
@@ -341,8 +346,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       Choose locally available icons, illustrations, profile avatars and optional sounds.
                       This does not change trading permissions or your broker connection.
                     </p>
-                    <Icons8ProfileSection onSelectPhoto={value => {
+                    <Icons8ProfileSection onSelectPhoto={(value, avatarId) => {
                       setPhoto(value);
+                      setPendingAvatarId(avatarId);
                       setMessage('Illustrated avatar ready. Save your profile to apply.');
                       setMessageKind('info');
                       setActiveSection('profile');
