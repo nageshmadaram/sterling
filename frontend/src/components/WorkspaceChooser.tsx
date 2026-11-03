@@ -141,7 +141,7 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); else if (!open && dialog.current?.open) dialog.current.close(); }, [open]);
   if (typeof document === 'undefined') return null;
-  return createPortal(<dialog className="workspace-dialog" ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
+  return createPortal(<dialog className="workspace-dialog workspace-dialog-reference" ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose(); } }}>
     <button type="button" className="chooser-close" aria-label="Close workspace selector" onClick={onClose}>
       {icons8.enabled && icons8.icons ? (
