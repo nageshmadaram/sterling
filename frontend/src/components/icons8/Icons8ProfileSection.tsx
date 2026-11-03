@@ -4,7 +4,34 @@ import { MOOSE_STUDIO_AVATARS, type MooseAvatar } from './icons8Assets';
 import { Icons8Icon } from './Icons8Icon';
 import { LineAwesomeIcon } from './LineAwesomeIcon';
 import { LINE_AWESOME_CATEGORIES } from './lineAwesomeCatalog';
+import { LINE_AWESOME_ALL_NAMES } from './lineAwesomeManifest';
 import { icons8Audio } from '../../services/icons8Audio';
+
+/** Convert locally bundled SVG illustrations to the Profile API's supported PNG format. */
+export function rasterizeCuratedAvatar(svgUri: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onerror = () => reject(new Error('Avatar image could not be rendered.'));
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 128;
+        canvas.height = 128;
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Canvas rendering is unavailable.');
+        context.drawImage(image, 0, 0, 128, 128);
+        const png = canvas.toDataURL('image/png');
+        if (!png.startsWith('data:image/png;base64,') || png.length > 280000) {
+          throw new Error('Avatar could not be saved as a supported PNG.');
+        }
+        resolve(png);
+      } catch (error) {
+        reject(error);
+      }
+    };
+    image.src = svgUri;
+  });
+}
 
 interface Icons8ProfileSectionProps {
   onSelectPhoto?: (dataUri: string) => void;
@@ -17,6 +44,22 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
   const [selectedCategory, setSelectedCategory] = useState('popular');
   const [iconSearch, setIconSearch] = useState('');
   const [copiedIcon, setCopiedIcon] = useState('');
+  const [avatarPending, setAvatarPending] = useState(false);
+  const searchQuery = iconSearch.trim().toLocaleLowerCase();
+  const matchedIcons = searchQuery
+    ? LINE_AWESOME_ALL_NAMES.filter(name => name.includes(searchQuery))
+    : LINE_AWESOME_CATEGORIES.find(category => category.id === selectedCategory)?.icons || [];
+  const visibleIcons = matchedIcons.slice(0, 80);
+
+  const copyIcon = async (name: string) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText('la-' + name);
+      setCopiedIcon('Copied la-' + name + ' to clipboard.');
+    } catch {
+      setCopiedIcon('Clipboard unavailable. Icon name: la-' + name);
+    }
+  };
 
   const handleToggleAmbient = () => {
     const nextState = icons8Audio.toggleAmbient();
@@ -27,14 +70,37 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
     icons8Audio.playChime('order');
   };
 
-  const handleSelectAvatar = (avatar: MooseAvatar) => {
-    setCuratedAvatar(avatar.id);
-    if (onSelectPhoto) {
-      onSelectPhoto(avatar.svgDataUri);
-      setAvatarAppliedMessage(`Selected ${avatar.name}. Click "Save profile" above to apply.`);
-      setTimeout(() => setAvatarAppliedMessage(''), 4500);
+  const handleSelectAvatar = async (avatar: MooseAvatar) => {
+    if (avatarPending) return;
+    setAvatarPending(true);
+    try {
+      const png = await rasterizeCuratedAvatar(avatar.svgDataUri);
+      onSelectPhoto?.(png);
+      setCuratedAvatar(avatar.id);
+      setAvatarAppliedMessage('Selected ' + avatar.name + '. Save your profile to apply.');
+    } catch {
+      setAvatarAppliedMessage('Could not prepare this avatar. Please choose a different image.');
+    } finally {
+      setAvatarPending(false);
     }
   };
+
+  const handleToggleExperience = () => {
+    if (options.enabled) {
+      icons8Audio.stopAmbient();
+      setIsPlayingAmbient(false);
+    }
+    toggleMaster();
+  };
+
+  const updateFeature = (key: 'icons' | 'illustrations' | 'photos' | 'music' | 'audioFeedback', enabled: boolean) => {
+    if (key === 'music' && !enabled) {
+      icons8Audio.stopAmbient();
+      setIsPlayingAmbient(false);
+    }
+    update({ [key]: enabled });
+  };
+
 
   return (
     <div className="profile-icons8-section">
@@ -79,7 +145,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
           role="switch"
           aria-checked={options.enabled}
           aria-label="Toggle Icons8 Enhanced Experience"
-          onClick={toggleMaster}
+          onClick={handleToggleExperience}
           style={{
             position: 'relative',
             width: 44,
@@ -136,7 +202,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                 <input
                   type="checkbox"
                   checked={checked}
-                  onChange={e => update({ [key]: e.target.checked })}
+                  onChange={e => updateFeature(key, e.target.checked)}
                   style={{ accentColor: 'var(--k-brand)', width: 14, height: 14 }}
                 />
                 <Icons8Icon name={icon} size={13} color={checked ? 'var(--k-brand)' : 'var(--k-dim)'} />
