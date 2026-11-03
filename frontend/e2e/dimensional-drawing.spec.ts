@@ -30,6 +30,7 @@ const drawingCases: {theme:GuidelineTheme;enhanced:boolean}[] = [
 ];
 for(const {theme,enhanced} of drawingCases){
  test(`${theme}${enhanced?' (enhanced interface)':''}: measured sheet, export and deterministic animation without changing theme`,async({page,context},info)=>{
+  test.skip(info.project.name==='mobile-chromium','Drawing tool is desktop-only');
   const {dialog,trigger}=await openDrawings(page,theme,enhanced);
   await expect(page.getByRole('button',{name:'Open dimensional drawings',exact:true})).toHaveCount(0);
   const before=await page.evaluate(()=>localStorage.getItem('sterling_appearance_v1'));
@@ -80,7 +81,8 @@ test('exactly one account avatar survives desktop-to-phone transitions',async({p
   await expect(page.locator('.account-menu-trigger')).toHaveCount(1);
 });
 
-test('selector validation, manual frame seeking and reduced-motion behavior',async({page})=>{
+test('selector validation, manual frame seeking and reduced-motion behavior',async({page},info)=>{
+  test.skip(info.project.name==='mobile-chromium','Drawing tool is desktop-only');
   await page.emulateMedia({reducedMotion:'reduce'});
   const {dialog}=await openDrawings(page);
   await expect(dialog.getByRole('button',{name:'Play 11 s animation'})).toBeDisabled();
@@ -125,5 +127,36 @@ test('profile avatar remains an actual circle at desktop and mobile widths in KI
       expect(dimensions.innerWidth).toBeGreaterThanOrEqual(40);
       expect(dimensions.radius).toBe('50%');
     }
+  }
+});
+
+test('drawing launchers are desktop-only and an open viewer closes on mobile transition',async({page},info)=>{
+  await mockGuidelinesApp(page,'light',false,false,false);
+  await page.setViewportSize({width:1280,height:800});
+  await page.goto('/kite');
+  await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
+  const desktop=info.project.name==='desktop-chromium';
+  await page.locator('.account-menu-trigger').click();
+  await expect(page.getByRole('button',{name:'Open dimensional drawings',exact:true})).toHaveCount(desktop?1:0);
+  await page.getByRole('button',{name:'Profile & security'}).click();
+  await expect(page.getByRole('dialog',{name:'Sterling profile'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Open dimensional drawings',exact:true})).toHaveCount(desktop?1:0);
+  if(desktop){
+    await page.getByRole('button',{name:'Open dimensional drawings',exact:true}).click();
+    await expect(page.getByRole('dialog',{name:'Dimensional drawings',exact:true})).toBeVisible();
+    await page.setViewportSize({width:390,height:844});
+    await expect(page.getByRole('dialog',{name:'Dimensional drawings',exact:true})).toHaveCount(0);
+    await page.setViewportSize({width:1280,height:800});
+    // Re-qualifying for desktop must not reopen an already-dismissed viewer.
+    await expect(page.getByRole('dialog',{name:'Dimensional drawings',exact:true})).toHaveCount(0);
+  }else{
+    await page.getByRole('button',{name:'Close profile'}).click();
+    await page.setViewportSize({width:390,height:844});
+  }
+  await page.locator('.account-menu-trigger').click();
+  await expect(page.getByRole('button',{name:'Open dimensional drawings',exact:true})).toHaveCount(desktop?1:0);
+  if(desktop){
+    await page.setViewportSize({width:390,height:844});
+    await expect(page.getByRole('button',{name:'Open dimensional drawings',exact:true})).toHaveCount(0);
   }
 });
