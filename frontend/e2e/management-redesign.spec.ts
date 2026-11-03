@@ -54,22 +54,36 @@ test('mobile Kite has one touchable header and the Sterling icon switches UIs', 
   await logo.tap();
   const selector = page.getByRole('dialog', { name: 'Choose your workspace' });
   await expect(selector).toBeVisible();
+  await expect(selector.locator('.workspace-chooser-reference')).toBeVisible();
+  await expect(selector.locator('.chooser-arrow')).toHaveCount(3);
+  await expect(selector.locator('.chooser-reference-svg')).toHaveCount(3);
+  await expect(selector.locator('.chooser-kite')).toHaveAttribute('aria-current','page');
+  await expect(selector.locator('.chooser-kite .chooser-reference-svg path')).toHaveAttribute('d','M5.5 16.5 12.5 23 26 9');
+  await expect(selector.locator('.chooser-radio .chooser-reference-svg rect')).toHaveCount(1);
+  await expect(selector.locator('.chooser-tv .chooser-reference-svg rect')).toHaveCount(1);
   const cardBoxes=await selector.locator('.chooser-option').evaluateAll(cards=>cards.map(card=>{
     const icon=card.querySelector('.chooser-icon')!.getBoundingClientRect();
     const copy=card.querySelector('.chooser-copy')!.getBoundingClientRect();
-    const title=card.querySelector('.chooser-copy strong')!.getBoundingClientRect();
-    const detail=card.querySelector('.chooser-detail')!.getBoundingClientRect();
-    return {iconRight:icon.right,iconTop:icon.top,copyLeft:copy.left,
-      copyTop:copy.top,titleBottom:title.bottom,detailTop:detail.top};
+    const cardBounds=card.getBoundingClientRect();
+    const detail=card.querySelector('.chooser-detail')!;
+    const arrow=card.querySelector('.chooser-arrow')!.getBoundingClientRect();
+    return {
+      height:cardBounds.height, iconRight:icon.right, iconCenter:icon.top+icon.height/2,
+      copyLeft:copy.left, copyCenter:copy.top+copy.height/2,
+      arrowVisible:arrow.width>0 && arrow.height>0,
+      detailDisplay:getComputedStyle(detail).display,
+    };
   }));
   expect(cardBoxes).toHaveLength(3);
   for(const card of cardBoxes){
+    expect(card.height).toBeGreaterThanOrEqual(90);
     expect(card.copyLeft-card.iconRight).toBeGreaterThanOrEqual(10);
-    expect(card.copyLeft-card.iconRight).toBeLessThanOrEqual(16);
-    expect(Math.abs(card.copyTop-card.iconTop)).toBeLessThan(5);
-    expect(card.detailTop-card.titleBottom).toBeGreaterThanOrEqual(3);
-    expect(card.detailTop-card.titleBottom).toBeLessThanOrEqual(9);
+    expect(card.copyLeft-card.iconRight).toBeLessThanOrEqual(18);
+    expect(Math.abs(card.copyCenter-card.iconCenter)).toBeLessThan(5);
+    expect(card.arrowVisible).toBe(true);
+    expect(card.detailDisplay).toBe('none');
   }
+  await expect(selector).toHaveCSS('background-color','rgb(255, 255, 255)');
   await page.screenshot({ path: testInfo.outputPath('kite-workspace-overlay.png'), fullPage: true });
   await selector.getByRole('button', { name: 'Open Echo', exact: true }).tap();
   await expect(page.frameLocator('iframe').locator('body')).toContainText('Echo workspace');
