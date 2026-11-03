@@ -2640,3 +2640,15 @@ body > .sterling-profile-modal > .profile-panel {
 .kite-session-panel.kite-sheet-panel .kite-session-body :is(input,select,textarea){
   max-width:100%;box-sizing:border-box;
 }
+
+
+@media(max-width:420px){
+  .kite-sheet-header{padding-inline:10px;gap:6px;}
+  .kite-sheet-header strong{
+    font-size:12px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  .kite-sheet-header-actions{gap:3px;}
+  .kite-sheet-header-actions button{font-size:10px;padding:4px 6px;}
+  .kite-sheet-close{width:34px;min-width:34px;height:34px;}
+}
