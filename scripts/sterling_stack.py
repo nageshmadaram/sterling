@@ -1586,7 +1586,8 @@ def main():
         if candidate.is_symlink() or not candidate.is_dir():
             raise RuntimeError('Target committed UI is not already staged; publication unchanged')
         publisher.validate_built_release(candidate,sha)
-        if previous and not backend_skew_allowed():
+        if previous:
+            # This one-shot recovery never honors an operator skew override.
             backend=backend_runtime_sha()
             skew=backend_ui_skew(sha,backend)
             if skew!='ok' and not (skew=='backend_older' and frontend_only_release_compatible(sha,backend)):
