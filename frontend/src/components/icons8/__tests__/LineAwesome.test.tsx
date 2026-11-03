@@ -56,7 +56,7 @@ describe('LineAwesome 1,500+ local icon suite', () => {
 
   it('keeps all declared local filenames safely relative to the bundled SVG directory', () => {
     for (const filename of Object.values(LINE_AWESOME_ICON_FILES)) {
-      expect(filename).toMatch(/^[a-z0-9-]+\\.svg$/);
+      expect(filename).toMatch(/^[a-z0-9-]+[.]svg$/);
       expect(filename).not.toContain('..');
     }
   });
