@@ -936,7 +936,9 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
           {mobile ? <>
             <div className="mobile-pane-tabs" data-scrollable={visibleMobileBar.length>5}
+              data-pnl-enabled={mobileNavOptions.mobilePnlVisible}
               role={enhanced ? undefined : "tablist"} aria-label={enhanced ? undefined : "Workspace panes"}>
+              <div className="mobile-pane-shortcuts" data-scrollable={visibleMobileBar.length>5}>
               <div role={enhanced ? "tablist" : undefined} aria-label={enhanced ? "Workspace panes" : undefined}
                 style={{display:'contents'}} onKeyDown={event=>{
                   if(!enhanced||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
@@ -995,6 +997,14 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                   </button>;
                 })}
               </div>
+              </div>
+              {mobileNavOptions.mobilePnlVisible && <div className="mobile-pnl-dock"
+                role="group" aria-label="Mobile Live P&L" data-testid="mobile-pnl-dock">
+                <KiteFooterPnl compact onOpenPositions={()=>{
+                  setMobilePane('dashboard');
+                  onNavClick('positions');
+                }}/>
+              </div>}
             </div>
             <div className="mobile-pane-host"><MobilePullToRefresh/>
               {available.map(id => <div id={`mobile-pane-${id}`} key={id} role="tabpanel"
@@ -1149,7 +1159,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             )}
             {!scanning && marketClosed && <span style={{ opacity: .7 }}>· Market closed</span>}
 
-            <KiteFooterPnl onOpenPositions={() => onNavClick('positions')} />
+            {!mobile && <KiteFooterPnl onOpenPositions={() => onNavClick('positions')} />}
             </div>
           </div>
         </footer>
