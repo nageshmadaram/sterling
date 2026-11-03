@@ -48,6 +48,32 @@ describe('isolated Kite footer P&L', () => {
     expect(button.getAttribute('title')).toMatch(/before charges.*charges not known/);
     expect(screen.queryByTestId('footer-net-pnl')).toBeNull();
   });
+  it('keeps the two-slot mobile P&L readout visible without fabricating zero from missing broker data', () => {
+    const onOpen=vi.fn();
+    render(<KiteFooterPnl compact onOpenPositions={onOpen}/>);
+    const chip=screen.getByTestId('mobile-live-pnl');
+    expect(chip).toHaveTextContent('Live P&L');
+    expect(chip).toHaveTextContent('—');
+    expect(chip).toHaveAttribute('data-pnl-state','unknown');
+    expect(chip).toHaveAttribute('aria-label',expect.stringContaining('unavailable'));
+    fireEvent.click(chip);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+  it('uses the existing WebSocket-adjusted gross position P&L in its mobile readout', () => {
+    mockPositionsData={net:[{exchange:'NFO',tradingsymbol:'NIFTYCE',quantity:75,
+      pnl:500,last_price:100,charges:25}],day:[]};
+    mockLtpData={'NFO:NIFTYCE':{last_price:108}};
+    render(<KiteFooterPnl compact onOpenPositions={()=>{}}/>);
+    const chip=screen.getByTestId('mobile-live-pnl');
+    expect(chip).toHaveTextContent('+₹1,100.00');
+    expect(chip).toHaveAttribute('data-pnl-state','gain');
+    expect(chip.title).toContain('before charges');
+  });
+  it('does not turn incomplete broker position P&L into a misleading zero', () => {
+    mockPositionsData={net:[{exchange:'NFO',tradingsymbol:'NIFTYCE',quantity:75,last_price:100}],day:[]};
+    render(<KiteFooterPnl compact onOpenPositions={()=>{}}/>);
+    expect(screen.getByTestId('mobile-live-pnl')).toHaveTextContent('—');
+  });
   it('shows net P&L when every position carries its charges', () => {
     mockPositionsData = {net: [
       {exchange:'NFO',tradingsymbol:'A',quantity:75,pnl:500,last_price:100,charges:40},
