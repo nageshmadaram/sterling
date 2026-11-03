@@ -18,7 +18,9 @@ export function LineAwesomeIcon({
   ...props
 }: LineAwesomeIconProps) {
   const cleanName = name.replace(/^la-/, '').replace(/^(lar|las|lab)\s+la-/, '').trim();
-  const inlinePath = POPULAR_LINE_AWESOME_PATHS[cleanName];
+  const inlinePath = Object.prototype.hasOwnProperty.call(POPULAR_LINE_AWESOME_PATHS, cleanName)
+    ? POPULAR_LINE_AWESOME_PATHS[cleanName]
+    : undefined;
 
   if (inlinePath) {
     return (
