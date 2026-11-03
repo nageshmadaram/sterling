@@ -4,7 +4,7 @@
   const icons = {
     home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z', search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
     library:'M4 3v18M9 3v18M15 3l6 17M13 3h3', play:'m9 5 11 7-11 7z', pause:'M6 5h4v14H6zM14 5h4v14h-4z',
-    surprise:'m3 5 3 0 12 14h3M18 15l3 4-4 2M3 19h3L18 5h3M18 1l3 4-4 2',
+    surprise:'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',
     delist:'M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5',
     next:'m5 5 11 7-11 7zM19 5v14', prev:'m19 5-11 7 11 7zM5 5v14', plus:'M12 5v14M5 12h14',
     check:'m5 12 4 4L19 6', down:'m6 9 6 6 6-6', close:'m6 6 12 12M6 18 18 6', more:'M5 12h.01M12 12h.01M19 12h.01',

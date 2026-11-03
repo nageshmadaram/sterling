@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -97,15 +97,15 @@ describe('terminal row inspector and authorization', () => {
     expect(within(details).getByText('No request data recorded for this event.')).toBeVisible();
     expect(within(details).getByRole('button', { name:'Copy event details JSON' })).toBeEnabled();
   });
-  it('updates backend-log permissions after the verified auth policy arrives', () => {
+  it('updates backend-log permissions after the verified auth policy arrives', async () => {
     const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
     const view = render(<QueryClientProvider client={client}><EngineTerminal /></QueryClientProvider>);
     fireEvent.click(screen.getByRole('button', {name:'Toggle diagnostics capture'}));
     expect(screen.getByRole('status')).toHaveTextContent('Backend logs require an administrator account.');
     act(() => client.setQueryData(['sterling-session-policy'], {administrator:true}));
-    expect(screen.queryByText(/Backend logs require an administrator account/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Backend logs require an administrator account/)).not.toBeInTheDocument());
     act(() => client.setQueryData(['sterling-session-policy'], {administrator:false}));
-    expect(screen.getByRole('status')).toHaveTextContent('Backend logs require an administrator account.');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Backend logs require an administrator account.'));
     view.unmount();
   });
   it('shows administrator restriction without falsely recording a backend crash', () => {

@@ -72,7 +72,6 @@ export function PullRequestReportPane(){
   },
   staleTime:90_000,
   refetchOnWindowFocus:true,
-  retry:1,
  });
  const data=query.data;
  const prs=useMemo(()=>data?.pull_requests.filter(p=>{

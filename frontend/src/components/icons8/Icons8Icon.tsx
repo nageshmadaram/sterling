@@ -31,6 +31,7 @@ export type Icons8Glyph =
   | 'forward'
   | 'backward'
   | 'shuffle'
+  | 'surprise'
   | 'repeat'
   | 'volume'
   | 'volume-mute'
@@ -278,6 +279,8 @@ export function renderIcons8Path(name: string) {
         </>
       );
     case 'shuffle':
+    case 'surprise':
+    case 'random':
       return (
         <>
           <path d="M16 3h5v5" />
@@ -581,6 +584,9 @@ const LINE_AWESOME_MAPPINGS: Record<string, string> = {
   check: 'check',
   close: 'times',
   times: 'times',
+  surprise: 'random',
+  shuffle: 'random',
+  random: 'random',
 };
 
 export function Icons8Icon({

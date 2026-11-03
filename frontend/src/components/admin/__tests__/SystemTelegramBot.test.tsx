@@ -31,7 +31,9 @@ describe('system Telegram bot', () => {
     get.mockResolvedValue(bot);
     post.mockResolvedValue({ok:false,error_code:'POLL_CONFLICT',message:'Another process is polling this bot token.'});
     wrap(<SystemTelegramBot />);
-    fireEvent.click(await screen.findByRole('button',{name:'Check bot connection'}));
+    const btn = await screen.findByRole('button',{name:'Check bot connection'});
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    fireEvent.click(btn);
     await waitFor(()=>expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/control/check',{}));
     expect(await screen.findByRole('alert')).toHaveTextContent('POLL_CONFLICT');
     expect(put).not.toHaveBeenCalled();
@@ -41,7 +43,9 @@ describe('system Telegram bot', () => {
     get.mockResolvedValue({...bot,verified:false});
     post.mockResolvedValue({ok:true,error_code:'',message:'Bot credentials and polling verified.'});
     wrap(<SystemTelegramBot />);
-    fireEvent.click(await screen.findByRole('button',{name:'Check bot connection'}));
+    const btn = await screen.findByRole('button',{name:'Check bot connection'});
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    fireEvent.click(btn);
     expect(await screen.findByRole('status')).toHaveTextContent('Bot connected and polling');
     expect(screen.queryByText(/last test accepted/)).toBeNull();
   });
@@ -50,7 +54,9 @@ describe('system Telegram bot', () => {
     get.mockResolvedValue(bot);
     post.mockResolvedValue({ok:true,error_code:'',message:'Telegram accepted the test message. Confirm it arrived on your phone.'});
     wrap(<SystemTelegramBot />);
-    fireEvent.click(await screen.findByRole('button',{name:'Send test to system chat'}));
+    const btn = await screen.findByRole('button',{name:'Send test to system chat'});
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    fireEvent.click(btn);
     await waitFor(()=>expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/system/test',{}));
     expect(await screen.findByText(/Test accepted/)).toBeInTheDocument();
     expect(screen.queryByText('Bot connected and polling')).toBeNull();
