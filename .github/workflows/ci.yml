@@ -29,6 +29,10 @@ jobs:
         run: pip install -r backend/requirements.lock.txt
       - name: Compile backend
         run: python -m compileall -q backend/app
+      - name: Compile release manager and standalone UI recovery script
+        run: |
+          python -m py_compile scripts/sterling_stack.py
+          bash -n scripts/promote_prebuilt_ui.sh
       - name: Frontend-only release compatibility and no-backend-restart regression
         run: PYTHONPATH=.:backend python -m pytest scripts/tests/test_frontend_only_promotion.py -q --tb=short
       # Secret scan was previously Travis-only; now runs in GH Actions as the

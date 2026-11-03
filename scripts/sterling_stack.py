@@ -1267,11 +1267,6 @@ class Stack:
             # This is not permission to stop or replace live order supervision.
             outcome=('failed',release_failure_reason(error),False)
         except Exception as error:
-                    outcome=('failed',release_failure_reason(error),False)
-            else:
-                reason='BACKEND_OLDER_SAFE_RESTART_BLOCKED_ACTIVE_TRADING'
-                outcome=('failed',reason,False)
-        except Exception as error:
             outcome=('failed',release_failure_reason(error),False)
         self.observe_backend()
         self.release_results.put(outcome)
