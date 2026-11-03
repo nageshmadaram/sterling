@@ -172,7 +172,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0,
         display: 'flex', overflow: 'hidden', background: lightPlayerShell ? '#f7f9fc' : '#0f0f0f' }}
     >
-    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><Icons8Loader scenario="workspace-tv" size="medium" text="Tuning television broadcast feed…" /></div>}
+    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><Icons8Loader workspace="tv" random={true} size="medium" text="Tuning television broadcast feed…" /></div>}
       {(failed || documentAccess.error) && (
         <div role="alert" style={{ position: 'absolute', inset: 0, zIndex: 3, display: 'grid',
           placeItems: 'center', color: lightPlayerShell ? '#151b26' : '#ededed', fontSize: 13 }}>

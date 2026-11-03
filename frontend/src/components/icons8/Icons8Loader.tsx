@@ -1,11 +1,22 @@
 import React, { useMemo } from 'react';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 
+export type WorkspaceType = 'kite' | 'radio' | 'tv' | 'astro' | 'data';
+
 export type LoaderScenario =
   | 'launch'
   | 'workspace-kite'
+  | 'workspace-kite-candles'
+  | 'workspace-kite-delta'
+  | 'workspace-kite-depth'
   | 'workspace-radio'
+  | 'workspace-radio-turntable'
+  | 'workspace-radio-antenna'
+  | 'workspace-radio-reels'
   | 'workspace-tv'
+  | 'workspace-tv-radar'
+  | 'workspace-tv-satellite'
+  | 'workspace-tv-cinema'
   | 'workspace-astro'
   | 'workspace-pcr'
   | 'workspace-backtest'
@@ -13,73 +24,158 @@ export type LoaderScenario =
   | 'random'
   | 'generic';
 
-interface Icons8LoaderProps {
+export interface Icons8LoaderProps {
   scenario?: LoaderScenario;
+  workspace?: WorkspaceType;
   text?: string;
   size?: 'small' | 'medium' | 'large' | 'fullscreen';
   random?: boolean;
   className?: string;
 }
 
-const QUOTES = [
-  'Synthesizing order book depth & market liquidity…',
-  'Calibrating option Greeks and volatility surface…',
-  'Tuning high-precision audio and broadcast streams…',
-  'Harmonizing celestial transits and planetary cycles…',
-  'Streaming tick-by-tick market depth from live feeds…',
-  'Analyzing gamma exposure and delta-neutral zones…',
-  'Synchronizing quantum backtest simulation engines…',
-  'Filtering noise, extracting institutional alpha…',
-  'Connecting secure broker communication pipeline…',
-  'Optimizing layout geometry and workspace canvas…',
+export const WORKSPACE_SCENARIOS: Record<WorkspaceType, LoaderScenario[]> = {
+  kite: [
+    'workspace-kite',
+    'workspace-kite-candles',
+    'workspace-kite-delta',
+    'workspace-kite-depth',
+    'workspace-pcr',
+    'workspace-backtest',
+  ],
+  radio: [
+    'workspace-radio',
+    'workspace-radio-turntable',
+    'workspace-radio-antenna',
+    'workspace-radio-reels',
+  ],
+  tv: [
+    'workspace-tv',
+    'workspace-tv-radar',
+    'workspace-tv-satellite',
+    'workspace-tv-cinema',
+  ],
+  astro: ['workspace-astro'],
+  data: ['workspace-data', 'workspace-backtest'],
+};
+
+export const WORKSPACE_QUOTES: Record<WorkspaceType, string[]> = {
+  kite: [
+    'Synthesizing order book depth & market liquidity…',
+    'Calibrating option Greeks and volatility surface…',
+    'Streaming tick-by-tick market depth from live feeds…',
+    'Analyzing gamma exposure and delta-neutral zones…',
+    'Synchronizing quantum backtest simulation engines…',
+    'Filtering noise, extracting institutional alpha…',
+    'Connecting secure broker communication pipeline…',
+    'Aligning multi-leg options execution architecture…',
+    'Validating pre-trade risk boundaries and margin leverage…',
+    'Tracing institutional order flow and volume profile…',
+  ],
+  radio: [
+    'Tuning high-precision audio and broadcast streams…',
+    'Initializing real-time stream acoustic harmonics…',
+    'Calibrating lossless stereophonic stream buffer…',
+    'Synchronizing live radio stations and sonic spectrum…',
+    'Synthesizing frequency resonance and analog acoustics…',
+    'Filtering ambient interference for crisp broadcast clarity…',
+    'Connecting low-latency audio transmission pipeline…',
+    'Modulating live station feed and track metadata…',
+  ],
+  tv: [
+    'Calibrating orbital broadcast transponders…',
+    'Tuning ultra-HD video stream raster and frame buffer…',
+    'Locking satellite downlink carrier frequency…',
+    'Synchronizing multichannel IPTV and live media feeds…',
+    'Decoding high-efficiency video transport packets…',
+    'Aligning orbital communication telemetry and feeds…',
+    'Buffering low-jitter video stream and playback pipeline…',
+    'Scanning space satellite spectrum for active broadcast channels…',
+  ],
+  astro: [
+    'Harmonizing celestial transits and planetary cycles…',
+    'Calculating ephemeris coordinates and lunar node ingress…',
+  ],
+  data: [
+    'Synchronizing persistent market historical storage…',
+    'Indexing tick data partitions and compressed blocks…',
+  ],
+};
+
+const ALL_SCENARIOS: LoaderScenario[] = [
+  ...WORKSPACE_SCENARIOS.kite,
+  ...WORKSPACE_SCENARIOS.radio,
+  ...WORKSPACE_SCENARIOS.tv,
+  ...WORKSPACE_SCENARIOS.astro,
+  ...WORKSPACE_SCENARIOS.data,
 ];
 
-const SCENARIOS: LoaderScenario[] = [
-  'workspace-kite',
-  'workspace-radio',
-  'workspace-tv',
-  'workspace-astro',
-  'workspace-pcr',
-  'workspace-backtest',
-  'workspace-data',
-];
+function resolveWorkspace(explicitWs?: WorkspaceType, explicitScenario?: LoaderScenario): WorkspaceType {
+  if (explicitWs) return explicitWs;
+  if (explicitScenario?.startsWith('workspace-kite') || explicitScenario === 'workspace-pcr') return 'kite';
+  if (explicitScenario?.startsWith('workspace-radio')) return 'radio';
+  if (explicitScenario?.startsWith('workspace-tv')) return 'tv';
+  if (explicitScenario?.startsWith('workspace-astro')) return 'astro';
+  if (explicitScenario?.startsWith('workspace-data') || explicitScenario === 'workspace-backtest') return 'data';
+
+  if (typeof window !== 'undefined') {
+    const path = window.location?.pathname || '';
+    if (path.startsWith('/radio')) return 'radio';
+    if (path.startsWith('/tv')) return 'tv';
+    if (path.startsWith('/kite')) return 'kite';
+    try {
+      const stored = localStorage.getItem('sterling_current_workspace') || localStorage.getItem('sterling.workspace');
+      if (stored === 'radio' || stored === 'tv' || stored === 'kite') return stored;
+    } catch {}
+  }
+  return 'kite';
+}
 
 export function Icons8Loader({
   scenario = 'random',
+  workspace,
   text,
   size = 'medium',
   random = scenario === 'random',
   className = '',
 }: Icons8LoaderProps) {
   const { options } = useIcons8Experience();
+  const currentWs = resolveWorkspace(workspace, scenario);
 
-  // Pick random scenario and quote on each mount, avoiding consecutive repeats
+  // Pick random scenario and quote scoped to the current workspace, avoiding consecutive repeats
   const chosenScenario = useMemo(() => {
     if (random || scenario === 'random') {
+      const pool = WORKSPACE_SCENARIOS[currentWs] || WORKSPACE_SCENARIOS.kite;
+      const key = `sterling_last_loader_scenario_${currentWs}`;
       let last = '';
-      try { last = sessionStorage.getItem('sterling_last_loader_scenario') || ''; } catch {}
-      const pool = SCENARIOS.filter(s => s !== last);
-      const choice = pool.length ? pool[Math.floor(Math.random() * pool.length)] : SCENARIOS[Math.floor(Math.random() * SCENARIOS.length)];
-      try { sessionStorage.setItem('sterling_last_loader_scenario', choice); } catch {}
+      try { last = sessionStorage.getItem(key) || ''; } catch {}
+      const candidatePool = pool.filter(s => s !== last);
+      const choice = candidatePool.length
+        ? candidatePool[Math.floor(Math.random() * candidatePool.length)]
+        : pool[Math.floor(Math.random() * pool.length)];
+      try { sessionStorage.setItem(key, choice); } catch {}
       return choice;
     }
     return scenario;
-  }, [scenario, random]);
+  }, [scenario, random, currentWs]);
 
   const chosenQuote = useMemo(() => {
     if (text) return text;
+    const quotes = WORKSPACE_QUOTES[currentWs] || WORKSPACE_QUOTES.kite;
+    const key = `sterling_last_loader_quote_${currentWs}`;
     let last = '';
-    try { last = sessionStorage.getItem('sterling_last_loader_quote') || ''; } catch {}
-    const pool = QUOTES.filter(q => q !== last);
-    const choice = pool.length ? pool[Math.floor(Math.random() * pool.length)] : QUOTES[Math.floor(Math.random() * QUOTES.length)];
-    try { sessionStorage.setItem('sterling_last_loader_quote', choice); } catch {}
+    try { last = sessionStorage.getItem(key) || ''; } catch {}
+    const candidatePool = quotes.filter(q => q !== last);
+    const choice = candidatePool.length
+      ? candidatePool[Math.floor(Math.random() * candidatePool.length)]
+      : quotes[Math.floor(Math.random() * quotes.length)];
+    try { sessionStorage.setItem(key, choice); } catch {}
     return choice;
-  }, [text]);
+  }, [text, currentWs]);
 
   // Dimension scaling
   const dim = size === 'small' ? 56 : size === 'large' ? 140 : size === 'fullscreen' ? 160 : 96;
 
-  // If Icons8 experience is toggled off or illustrations disabled, render minimal native spinner
+  // Fallback native spinner if Icons8 experience is toggled off
   if (!options.enabled || !options.illustrations) {
     return (
       <div
@@ -139,21 +235,16 @@ export function Icons8Loader({
               @keyframes i8-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
               @keyframes i8-spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
               @keyframes i8-pulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.12); opacity: 1; } }
-              @keyframes i8-sparkle { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
               .i8-l-ring1 { transform-origin: 80px 80px; animation: i8-spin 9s linear infinite; }
               .i8-l-ring2 { transform-origin: 80px 80px; animation: i8-spin-rev 6s linear infinite; }
               .i8-l-core { transform-origin: 80px 80px; animation: i8-pulse 2.2s ease-in-out infinite; }
-              .i8-l-spark { animation: i8-sparkle 1.8s ease-in-out infinite; }
             `}</style>
-            {/* Outer constellation rings */}
             <circle cx="80" cy="80" r="66" stroke="var(--k-brand)" strokeWidth="1.2" strokeDasharray="6 8" opacity="0.45" className="i8-l-ring1" />
             <circle cx="80" cy="80" r="48" stroke="var(--k-brand)" strokeWidth="1.6" strokeDasharray="18 10" opacity="0.65" className="i8-l-ring2" />
-            {/* Floating satellite nodes */}
             <circle cx="80" cy="14" r="4" fill="var(--k-brand)" className="i8-l-ring1" />
             <circle cx="80" cy="146" r="3" fill="var(--k-brand)" opacity="0.6" className="i8-l-ring1" />
             <circle cx="32" cy="80" r="3.5" fill="var(--k-brand)" className="i8-l-ring2" />
             <circle cx="128" cy="80" r="4.5" fill="var(--k-brand)" className="i8-l-ring2" />
-            {/* Center diamond spark */}
             <g className="i8-l-core">
               <circle cx="80" cy="80" r="22" fill="var(--k-brand)" opacity="0.14" />
               <path d="M80 62 L85 75 L98 80 L85 85 L80 98 L75 85 L62 80 L75 75 Z" fill="var(--k-brand)" />
@@ -162,6 +253,7 @@ export function Icons8Loader({
           </svg>
         );
 
+      /* ── KITE (TRADING) WORKSPACE ANIMATIONS ── */
       case 'workspace-kite':
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -177,27 +269,20 @@ export function Icons8Loader({
               .i8-k-tail { animation: i8-k-tail-float 2.5s ease-in-out infinite; }
               .i8-k-sweep { stroke-dasharray: 140; animation: i8-k-dash 2.4s ease-in-out infinite alternate; }
             `}</style>
-            {/* Circular stage matching Echo & Space */}
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
-            {/* Outer coordinate reticles */}
             <circle cx="80" cy="80" r="50" stroke="var(--k-brand)" strokeWidth="1.2" strokeDasharray="4 6" opacity="0.45" className="i8-k-ring1" />
             <circle cx="80" cy="80" r="36" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="8 8" opacity="0.6" className="i8-k-ring2" />
-            {/* Satellite data nodes */}
             <circle cx="80" cy="30" r="3.5" fill="var(--k-brand)" className="i8-k-ring1" />
             <circle cx="130" cy="80" r="3" fill="var(--k-brand)" opacity="0.7" className="i8-k-ring1" />
             <circle cx="44" cy="80" r="3.5" fill="var(--k-brand)" opacity="0.8" className="i8-k-ring2" />
-            {/* The Kite geometric diamond emblem */}
             <g className="i8-k-core">
               <polygon points="80,44 108,72 80,108 52,72" fill="var(--k-brand)" opacity="0.16" />
               <polygon points="80,44 108,72 80,108 52,72" stroke="var(--k-brand)" strokeWidth="2.2" strokeLinejoin="round" />
-              {/* Internal cross-spars */}
               <line x1="80" y1="44" x2="80" y2="108" stroke="var(--k-brand)" strokeWidth="1.5" strokeDasharray="3 2" />
               <line x1="52" y1="72" x2="108" y2="72" stroke="var(--k-brand)" strokeWidth="1.5" />
-              {/* Glowing center spark */}
               <circle cx="80" cy="72" r="4.5" fill="var(--k-brand)" />
               <circle cx="80" cy="72" r="2" fill="#ffffff" />
             </g>
-            {/* Animated aerodynamic ribbon tail with spark knots */}
             <g className="i8-k-tail">
               <path d="M80 108 Q 88 118 78 128 T 84 138" stroke="var(--k-brand)" strokeWidth="2" strokeLinecap="round" fill="none" className="i8-k-sweep" />
               <polygon points="76,122 80,120 78,125" fill="var(--k-brand)" />
@@ -207,6 +292,88 @@ export function Icons8Loader({
           </svg>
         );
 
+      case 'workspace-kite-candles':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-candle-up { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.2); } }
+              @keyframes i8-candle-down { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.85); } }
+              @keyframes i8-price-tick { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+              .i8-c-up { transform-origin: 50% 80px; animation: i8-candle-up 1.8s ease-in-out infinite; }
+              .i8-c-down { transform-origin: 50% 80px; animation: i8-candle-down 2.2s ease-in-out infinite; }
+              .i8-c-tick { animation: i8-price-tick 1.4s ease-in-out infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            {/* Grid & moving price line */}
+            <line x1="26" y1="80" x2="134" y2="80" stroke="var(--k-brand)" strokeWidth="1" strokeDasharray="4 4" opacity="0.4" />
+            <line x1="26" y1="52" x2="134" y2="52" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="2 4" opacity="0.4" />
+            <line x1="26" y1="108" x2="134" y2="108" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="2 4" opacity="0.4" />
+            {/* Candlestick 1: Bullish */}
+            <line x1="44" y1="60" x2="44" y2="108" stroke="#10b981" strokeWidth="1.6" />
+            <rect x="38" y="70" width="12" height="26" rx="2" fill="#10b981" className="i8-c-up" />
+            {/* Candlestick 2: Bearish */}
+            <line x1="68" y1="46" x2="68" y2="114" stroke="#f43f5e" strokeWidth="1.6" />
+            <rect x="62" y="56" width="12" height="38" rx="2" fill="#f43f5e" className="i8-c-down" />
+            {/* Candlestick 3: Bullish */}
+            <line x1="92" y1="36" x2="92" y2="120" stroke="#10b981" strokeWidth="1.6" />
+            <rect x="86" y="48" width="12" height="48" rx="2" fill="#10b981" className="i8-c-up" />
+            {/* Candlestick 4: Bullish */}
+            <line x1="116" y1="50" x2="116" y2="98" stroke="#10b981" strokeWidth="1.6" />
+            <rect x="110" y="60" width="12" height="24" rx="2" fill="#10b981" className="i8-c-down" />
+            {/* Real-time price cursor spark */}
+            <g className="i8-c-tick">
+              <circle cx="92" cy="48" r="4.5" fill="var(--k-brand)" />
+              <circle cx="92" cy="48" r="2" fill="#ffffff" />
+            </g>
+          </svg>
+        );
+
+      case 'workspace-kite-delta':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-delta-rot { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+              @keyframes i8-delta-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+              .i8-d-rot1 { transform-origin: 80px 80px; animation: i8-delta-rot 10s linear infinite; }
+              .i8-d-rot2 { transform-origin: 80px 80px; animation: i8-delta-rev 7s linear infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            <circle cx="80" cy="80" r="50" stroke="var(--k-brand)" strokeWidth="1.4" opacity="0.4" />
+            <circle cx="80" cy="80" r="36" stroke="var(--k-brand)" strokeWidth="1.6" strokeDasharray="10 6" opacity="0.7" className="i8-d-rot1" />
+            {/* Call strike node (Green) */}
+            <circle cx="80" cy="44" r="5" fill="#10b981" className="i8-d-rot1" />
+            {/* Put strike node (Red) */}
+            <circle cx="80" cy="116" r="5" fill="#f43f5e" className="i8-d-rot1" />
+            {/* Delta equilibrium axis */}
+            <line x1="30" y1="80" x2="130" y2="80" stroke="var(--k-border)" strokeWidth="1.4" strokeDasharray="4 4" />
+            {/* Center diamond core */}
+            <polygon points="80,58 96,80 80,102 64,80" fill="var(--k-brand)" opacity="0.8" className="i8-d-rot2" />
+            <circle cx="80" cy="80" r="4" fill="#ffffff" />
+          </svg>
+        );
+
+      case 'workspace-kite-depth':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-depth-pulse { 0%, 100% { opacity: 0.7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.1); } }
+              .i8-dp-core { transform-origin: 80px 80px; animation: i8-depth-pulse 2s ease-in-out infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            {/* Bids curve (Green) */}
+            <path d="M28 112 Q 54 108 80 80" stroke="#10b981" strokeWidth="3" fill="none" strokeLinecap="round" />
+            {/* Asks curve (Red) */}
+            <path d="M80 80 Q 106 52 132 46" stroke="#f43f5e" strokeWidth="3" fill="none" strokeLinecap="round" />
+            {/* Alpha intersection spark */}
+            <g className="i8-dp-core">
+              <circle cx="80" cy="80" r="14" fill="var(--k-brand)" opacity="0.2" />
+              <circle cx="80" cy="80" r="6" fill="var(--k-brand)" />
+              <circle cx="80" cy="80" r="2.5" fill="#ffffff" />
+            </g>
+          </svg>
+        );
+
+      /* ── RADIO (ECHO) WORKSPACE ANIMATIONS ── */
       case 'workspace-radio':
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -229,7 +396,6 @@ export function Icons8Loader({
               .i8-r-note { animation: i8-note-fly 2.5s ease-out infinite; }
             `}</style>
             <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
-            {/* Audio Waveform bars */}
             <rect x="36" y="65" width="7" height="30" rx="3.5" fill="var(--k-brand)" opacity="0.6" className="i8-r-w1" />
             <rect x="49" y="55" width="7" height="50" rx="3.5" fill="var(--k-brand)" opacity="0.8" className="i8-r-w2" />
             <rect x="62" y="44" width="7" height="72" rx="3.5" fill="var(--k-brand)" className="i8-r-w3" />
@@ -237,13 +403,92 @@ export function Icons8Loader({
             <rect x="88" y="50" width="7" height="60" rx="3.5" fill="var(--k-brand)" opacity="0.85" className="i8-r-w5" />
             <rect x="101" y="60" width="7" height="40" rx="3.5" fill="var(--k-brand)" opacity="0.7" className="i8-r-w6" />
             <rect x="114" y="68" width="7" height="24" rx="3.5" fill="var(--k-brand)" opacity="0.5" className="i8-r-w1" />
-            {/* Floating music glyph */}
             <g className="i8-r-note" transform="translate(100, 40)">
               <path d="M12 4v10a3 3 0 1 1-2-2.83V6l6-1.5v6a3 3 0 1 1-2-2.83V2z" fill="var(--k-brand)" />
             </g>
           </svg>
         );
 
+      case 'workspace-radio-turntable':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-tt-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+              @keyframes i8-tt-arm { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(6deg); } }
+              .i8-tt-vinyl { transform-origin: 80px 80px; animation: i8-tt-spin 4s linear infinite; }
+              .i8-tt-needle { transform-origin: 122px 34px; animation: i8-tt-arm 3.5s ease-in-out infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            <g className="i8-tt-vinyl">
+              <circle cx="80" cy="80" r="48" fill="#131d27" stroke="var(--k-brand)" strokeWidth="1.4" />
+              <circle cx="80" cy="80" r="40" stroke="var(--k-brand)" strokeWidth="0.8" strokeDasharray="8 6" opacity="0.5" />
+              <circle cx="80" cy="80" r="30" stroke="var(--k-brand)" strokeWidth="0.8" strokeDasharray="12 8" opacity="0.6" />
+              <circle cx="80" cy="80" r="20" stroke="var(--k-brand)" strokeWidth="0.8" opacity="0.5" />
+              <circle cx="80" cy="80" r="14" fill="var(--k-brand)" opacity="0.9" />
+              <circle cx="80" cy="80" r="3" fill="#ffffff" />
+            </g>
+            <g className="i8-tt-needle">
+              <circle cx="122" cy="34" r="5" fill="var(--k-brand)" />
+              <line x1="122" y1="34" x2="108" y2="68" stroke="var(--k-brand)" strokeWidth="2.2" strokeLinecap="round" />
+              <line x1="108" y1="68" x2="96" y2="76" stroke="var(--k-brand)" strokeWidth="2.2" strokeLinecap="round" />
+              <circle cx="96" cy="76" r="2.5" fill="#ffffff" />
+            </g>
+          </svg>
+        );
+
+      case 'workspace-radio-antenna':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-ant-wave1 { 0% { opacity: 0.2; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1); } 100% { opacity: 0.2; transform: scale(0.9); } }
+              @keyframes i8-ant-wave2 { 0% { opacity: 0.1; transform: scale(0.85); } 50% { opacity: 0.8; transform: scale(1.05); } 100% { opacity: 0.1; transform: scale(0.85); } }
+              .i8-ant-w1 { transform-origin: 80px 48px; animation: i8-ant-wave1 1.6s ease-in-out infinite; }
+              .i8-ant-w2 { transform-origin: 80px 48px; animation: i8-ant-wave2 1.6s ease-in-out 0.4s infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            <polygon points="80,56 56,128 104,128" stroke="var(--k-brand)" strokeWidth="2" fill="none" />
+            <line x1="64" y1="104" x2="96" y2="104" stroke="var(--k-brand)" strokeWidth="1.6" />
+            <line x1="72" y1="80" x2="88" y2="80" stroke="var(--k-brand)" strokeWidth="1.6" />
+            <line x1="80" y1="46" x2="80" y2="56" stroke="var(--k-brand)" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="80" cy="46" r="6" fill="var(--k-brand)" />
+            <circle cx="80" cy="46" r="2.5" fill="#ffffff" />
+            <g className="i8-ant-w1">
+              <path d="M62 34 A 24 24 0 0 0 62 58" stroke="var(--k-brand)" strokeWidth="2" fill="none" strokeLinecap="round" />
+              <path d="M98 34 A 24 24 0 0 1 98 58" stroke="var(--k-brand)" strokeWidth="2" fill="none" strokeLinecap="round" />
+            </g>
+            <g className="i8-ant-w2">
+              <path d="M48 24 A 42 42 0 0 0 48 68" stroke="var(--k-brand)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+              <path d="M112 24 A 42 42 0 0 1 112 68" stroke="var(--k-brand)" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+            </g>
+          </svg>
+        );
+
+      case 'workspace-radio-reels':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-reel-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+              .i8-reel1 { transform-origin: 58px 80px; animation: i8-reel-spin 3s linear infinite; }
+              .i8-reel2 { transform-origin: 102px 80px; animation: i8-reel-spin 3s linear infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            <rect x="26" y="46" width="108" height="68" rx="8" stroke="var(--k-brand)" strokeWidth="1.8" fill="none" />
+            <rect x="42" y="64" width="76" height="32" rx="4" stroke="var(--k-border)" strokeWidth="1.2" opacity="0.6" fill="none" />
+            <g className="i8-reel1">
+              <circle cx="58" cy="80" r="10" stroke="var(--k-brand)" strokeWidth="2" fill="none" />
+              <circle cx="58" cy="80" r="3" fill="var(--k-brand)" />
+              <line x1="58" y1="70" x2="58" y2="90" stroke="var(--k-brand)" strokeWidth="1.4" />
+            </g>
+            <g className="i8-reel2">
+              <circle cx="102" cy="80" r="10" stroke="var(--k-brand)" strokeWidth="2" fill="none" />
+              <circle cx="102" cy="80" r="3" fill="var(--k-brand)" />
+              <line x1="102" y1="70" x2="102" y2="90" stroke="var(--k-brand)" strokeWidth="1.4" />
+            </g>
+            <line x1="58" y1="90" x2="102" y2="90" stroke="var(--k-brand)" strokeWidth="2" strokeDasharray="3 3" />
+          </svg>
+        );
+
+      /* ── TV (SPACE) WORKSPACE ANIMATIONS ── */
       case 'workspace-tv':
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -260,20 +505,15 @@ export function Icons8Loader({
               .i8-tv-line { animation: i8-tv-scan 2.2s linear infinite; }
               .i8-tv-antenna { transform-origin: 80px 24px; animation: i8-tv-signal 2s ease-in-out infinite; }
             `}</style>
-            {/* TV casing */}
             <rect x="22" y="36" width="116" height="84" rx="12" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.8" />
-            {/* Screen */}
             <rect x="30" y="44" width="86" height="68" rx="6" fill="var(--k-bg)" stroke="var(--k-border)" strokeWidth="1" />
-            {/* Controls knob */}
             <circle cx="126" cy="56" r="4.5" fill="var(--k-border)" />
             <circle cx="126" cy="72" r="4.5" fill="var(--k-border)" />
             <rect x="122" y="86" width="8" height="18" rx="2" fill="var(--k-border)" opacity="0.6" />
-            {/* Antenna */}
             <line x1="80" y1="36" x2="56" y2="16" stroke="var(--k-border)" strokeWidth="2" strokeLinecap="round" className="i8-tv-antenna" />
             <line x1="80" y1="36" x2="104" y2="16" stroke="var(--k-border)" strokeWidth="2" strokeLinecap="round" className="i8-tv-antenna" />
             <circle cx="56" cy="16" r="2.5" fill="var(--k-brand)" />
             <circle cx="104" cy="16" r="2.5" fill="var(--k-brand)" />
-            {/* Scanline */}
             <g clipPath="url(#tv-screen-clip)">
               <line x1="30" y1="44" x2="116" y2="44" stroke="var(--k-brand)" strokeWidth="2.5" className="i8-tv-line" />
             </g>
@@ -282,11 +522,74 @@ export function Icons8Loader({
                 <rect x="30" y="44" width="86" height="68" rx="6" />
               </clipPath>
             </defs>
-            {/* Play triangle */}
             <polygon points="68,66 68,90 88,78" fill="var(--k-brand)" opacity="0.85" />
           </svg>
         );
 
+      case 'workspace-tv-radar':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-radar-sweep { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+              .i8-rad-beam { transform-origin: 80px 80px; animation: i8-radar-sweep 3.6s linear infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            <circle cx="80" cy="80" r="46" stroke="var(--k-brand)" strokeWidth="1.2" opacity="0.4" />
+            <circle cx="80" cy="80" r="30" stroke="var(--k-brand)" strokeWidth="1" strokeDasharray="4 4" opacity="0.5" />
+            <line x1="18" y1="80" x2="142" y2="80" stroke="var(--k-brand)" strokeWidth="0.8" opacity="0.3" />
+            <line x1="80" y1="18" x2="80" y2="142" stroke="var(--k-brand)" strokeWidth="0.8" opacity="0.3" />
+            <path d="M80 80 L126 44 A62 62 0 0 1 142 80 Z" fill="var(--k-brand)" opacity="0.22" className="i8-rad-beam" />
+            <circle cx="80" cy="80" r="5" fill="#ffffff" />
+            <circle cx="118" cy="62" r="4" fill="var(--k-brand)" />
+          </svg>
+        );
+
+      case 'workspace-tv-satellite':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-sat-pulse { 0%, 100% { opacity: 0.3; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.05); } }
+              .i8-sat-wave { transform-origin: 94px 56px; animation: i8-sat-pulse 2s ease-in-out infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            {/* Dish */}
+            <path d="M42 108 Q 62 76 104 62" stroke="var(--k-brand)" strokeWidth="3" fill="none" strokeLinecap="round" />
+            <line x1="73" y1="85" x2="94" y2="106" stroke="var(--k-brand)" strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="88" y1="106" x2="100" y2="106" stroke="var(--k-brand)" strokeWidth="3" strokeLinecap="round" />
+            {/* Feed horn */}
+            <line x1="62" y1="62" x2="78" y2="78" stroke="var(--k-brand)" strokeWidth="1.8" />
+            <circle cx="60" cy="60" r="5" fill="var(--k-brand)" />
+            {/* Satellite transponder */}
+            <g className="i8-sat-wave">
+              <path d="M82 44 A 24 24 0 0 1 106 68" stroke="var(--k-brand)" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+              <path d="M96 30 A 42 42 0 0 1 126 60" stroke="var(--k-brand)" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+              <circle cx="128" cy="36" r="3.5" fill="#ffffff" />
+            </g>
+          </svg>
+        );
+
+      case 'workspace-tv-cinema':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-iris-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+              .i8-iris-rot { transform-origin: 80px 80px; animation: i8-iris-turn 8s linear infinite; }
+            `}</style>
+            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            <circle cx="80" cy="80" r="48" stroke="var(--k-brand)" strokeWidth="1.8" strokeDasharray="18 10" opacity="0.8" className="i8-iris-rot" />
+            <circle cx="80" cy="80" r="34" stroke="var(--k-brand)" strokeWidth="1.4" strokeDasharray="10 6" opacity="0.6" />
+            <circle cx="80" cy="32" r="4" fill="var(--k-brand)" className="i8-iris-rot" />
+            <circle cx="128" cy="80" r="4" fill="var(--k-brand)" className="i8-iris-rot" />
+            <circle cx="80" cy="128" r="4" fill="var(--k-brand)" className="i8-iris-rot" />
+            <circle cx="32" cy="80" r="4" fill="var(--k-brand)" className="i8-iris-rot" />
+            {/* Aperture blades */}
+            <polygon points="80,62 96,72 96,88 80,98 64,88 64,72" stroke="var(--k-brand)" strokeWidth="2" fill="none" />
+            <circle cx="80" cy="80" r="5" fill="var(--k-brand)" />
+            <circle cx="80" cy="80" r="2" fill="#ffffff" />
+          </svg>
+        );
+
+      /* ── ASTRO / PCR / DATA WORKSPACES ── */
       case 'workspace-astro':
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -296,22 +599,14 @@ export function Icons8Loader({
               .i8-a-orb1 { transform-origin: 80px 80px; animation: i8-astro-orbit 14s linear infinite; }
               .i8-a-orb2 { transform-origin: 80px 80px; animation: i8-astro-rev 8s linear infinite; }
             `}</style>
-            {/* Concentric planetary orbits */}
             <circle cx="80" cy="80" r="62" stroke="var(--k-border)" strokeWidth="1.2" strokeDasharray="3 4" />
             <circle cx="80" cy="80" r="45" stroke="var(--k-brand)" strokeWidth="1.4" strokeDasharray="8 6" opacity="0.6" className="i8-a-orb1" />
             <circle cx="80" cy="80" r="28" stroke="var(--k-brand)" strokeWidth="1.5" className="i8-a-orb2" />
-            {/* Orbiting celestial planets */}
             <circle cx="80" cy="18" r="5" fill="var(--k-brand)" className="i8-a-orb1" />
             <circle cx="125" cy="80" r="4" fill="#38bdf8" className="i8-a-orb2" />
             <circle cx="80" cy="108" r="3.5" fill="#facc15" className="i8-a-orb2" />
-            {/* Sun / Core star */}
             <circle cx="80" cy="80" r="14" fill="var(--k-brand)" opacity="0.2" />
             <circle cx="80" cy="80" r="9" fill="var(--k-brand)" />
-            {/* Radiant ray accents */}
-            <line x1="80" y1="58" x2="80" y2="62" stroke="var(--k-brand)" strokeWidth="2" strokeLinecap="round" />
-            <line x1="80" y1="98" x2="80" y2="102" stroke="var(--k-border)" strokeWidth="2" strokeLinecap="round" />
-            <line x1="58" y1="80" x2="62" y2="80" stroke="var(--k-border)" strokeWidth="2" strokeLinecap="round" />
-            <line x1="98" y1="80" x2="102" y2="80" stroke="var(--k-brand)" strokeWidth="2" strokeLinecap="round" />
           </svg>
         );
 
@@ -325,18 +620,14 @@ export function Icons8Loader({
               }
               .i8-p-scale { transform-origin: 80px 52px; animation: i8-scale-rock 2.6s ease-in-out infinite; }
             `}</style>
-            {/* Pillar */}
             <line x1="80" y1="52" x2="80" y2="124" stroke="var(--k-border)" strokeWidth="3" strokeLinecap="round" />
             <rect x="54" y="122" width="52" height="8" rx="4" fill="var(--k-border)" />
-            {/* Rocking beam & pans */}
             <g className="i8-p-scale">
               <line x1="30" y1="52" x2="130" y2="52" stroke="var(--k-brand)" strokeWidth="2.8" strokeLinecap="round" />
               <circle cx="80" cy="52" r="5" fill="var(--k-brand)" />
-              {/* Left pan: Call */}
               <line x1="35" y1="52" x2="35" y2="76" stroke="var(--k-border)" strokeWidth="1.2" />
               <path d="M20 76 Q 35 88 50 76 Z" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.4" />
               <circle cx="35" cy="72" r="4" fill="#10b981" />
-              {/* Right pan: Put */}
               <line x1="125" y1="52" x2="125" y2="76" stroke="var(--k-border)" strokeWidth="1.2" />
               <path d="M110 76 Q 125 88 140 76 Z" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.4" />
               <circle cx="125" cy="72" r="5" fill="#f43f5e" />
@@ -355,20 +646,15 @@ export function Icons8Loader({
                 50% { opacity: 1; }
                 100% { transform: translateY(40px); opacity: 0; }
               }
-              @keyframes i8-gear-turn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
               .i8-d-flow { animation: i8-data-flow 2s linear infinite; }
-              .i8-d-gear { transform-origin: 80px 80px; animation: i8-gear-turn 6s linear infinite; }
             `}</style>
-            {/* Database storage cylinders */}
             <ellipse cx="80" cy="40" rx="42" ry="14" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
             <path d="M38 40 v24 c0 8 18 14 42 14 s42 -6 42 -14 v-24" fill="none" stroke="var(--k-border)" strokeWidth="1.5" />
             <path d="M38 64 v24 c0 8 18 14 42 14 s42 -6 42 -14 v-24" fill="none" stroke="var(--k-border)" strokeWidth="1.5" />
             <path d="M38 88 v24 c0 8 18 14 42 14 s42 -6 42 -14 v-24" fill="none" stroke="var(--k-border)" strokeWidth="1.5" />
-            {/* Glowing active node indicator */}
             <circle cx="106" cy="40" r="4" fill="var(--k-brand)" />
             <circle cx="106" cy="64" r="4" fill="var(--k-brand)" opacity="0.8" />
             <circle cx="106" cy="88" r="4" fill="var(--k-brand)" opacity="0.6" />
-            {/* Floating circuit pulse */}
             <circle cx="80" cy="112" r="5" fill="var(--k-brand)" className="i8-d-flow" />
           </svg>
         );
@@ -381,6 +667,7 @@ export function Icons8Loader({
       aria-live="polite"
       className={`icons8-animated-loader ${className}`}
       data-scenario={chosenScenario}
+      data-workspace={currentWs}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -432,7 +719,7 @@ export function Icons8Loader({
                 boxShadow: '0 0 8px var(--k-brand)',
               }}
             />
-            <span>Sterling Engine</span>
+            <span>Sterling {currentWs.toUpperCase()}</span>
           </div>
         </div>
       )}

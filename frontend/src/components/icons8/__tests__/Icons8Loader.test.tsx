@@ -57,4 +57,31 @@ describe('Icons8Loader component', () => {
     expect(container.querySelector('.icons8-loader-fallback')).toBeTruthy();
     expect(container.querySelector('.icons8-animated-loader')).toBeFalsy();
   });
+
+  it('restricts animations and quotes strictly to Kite workspace', () => {
+    const { container } = render(<Icons8Loader workspace="kite" random />);
+    const loader = container.querySelector('.icons8-animated-loader');
+    expect(loader).toBeTruthy();
+    expect(loader?.getAttribute('data-workspace')).toBe('kite');
+    const scenario = loader?.getAttribute('data-scenario');
+    expect(['workspace-kite', 'workspace-kite-candles', 'workspace-kite-delta', 'workspace-kite-depth', 'workspace-pcr', 'workspace-backtest']).toContain(scenario);
+  });
+
+  it('restricts animations and quotes strictly to Radio workspace', () => {
+    const { container } = render(<Icons8Loader workspace="radio" random />);
+    const loader = container.querySelector('.icons8-animated-loader');
+    expect(loader).toBeTruthy();
+    expect(loader?.getAttribute('data-workspace')).toBe('radio');
+    const scenario = loader?.getAttribute('data-scenario');
+    expect(['workspace-radio', 'workspace-radio-turntable', 'workspace-radio-antenna', 'workspace-radio-reels']).toContain(scenario);
+  });
+
+  it('restricts animations and quotes strictly to TV workspace', () => {
+    const { container } = render(<Icons8Loader workspace="tv" random />);
+    const loader = container.querySelector('.icons8-animated-loader');
+    expect(loader).toBeTruthy();
+    expect(loader?.getAttribute('data-workspace')).toBe('tv');
+    const scenario = loader?.getAttribute('data-scenario');
+    expect(['workspace-tv', 'workspace-tv-radar', 'workspace-tv-satellite', 'workspace-tv-cinema']).toContain(scenario);
+  });
 });

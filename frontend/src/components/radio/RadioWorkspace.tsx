@@ -149,7 +149,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
 
   return <section aria-label="Sterling Radio workspace" data-testid="sterling-radio-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
     style={{position:'relative',display:'flex',flex:1,minWidth:0,minHeight:0,overflow:'hidden',background:lightPlayerShell ? '#f7f9fc' : '#101923'}}>
-    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><Icons8Loader scenario="workspace-radio" size="medium" text="Connecting to broadcast spectrum…" /></div>}
+    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><Icons8Loader workspace="radio" random={true} size="medium" text="Connecting to broadcast spectrum…" /></div>}
     {(failed || documentAccess.error) && <div role="alert" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,background:lightPlayerShell ? '#f7f9fc' : '#101923',color:lightPlayerShell ? '#151b26' : '#fff'}}>
       <div><p>{documentAccess.error || 'Radio could not load. Check network access or retry.'}</p>
         <button type="button" onClick={() => {hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);}}>Retry Radio</button>

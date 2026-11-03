@@ -66,6 +66,9 @@ export function WorkspaceRouter() {
   const current = destination === 'home' && session?.administrator ? 'administration' : destination;
   useLayoutEffect(() => {
     applyAppearance(appearance, theme, current);
+    if (FEATURES.includes(current as Feature)) {
+      try { localStorage.setItem('sterling_current_workspace', current); } catch {}
+    }
     const title = current === 'kite' ? 'KITE' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : '';
     document.title = appearance.interfaceGuidelines && title ? `${title} | Sterling` : 'Sterling';
     if (!appearance.interfaceGuidelines) return;
@@ -115,7 +118,7 @@ export function WorkspaceRouter() {
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>Administrator access required</h1><button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <MediaDeck current={current} session={session}/>
-        {current === 'home' ? <main className="workspace-launcher">{chooser}</main> : current === 'administration' || current === 'kite' ? <Suspense fallback={<main className="workspace-state" role="status" aria-live="polite"><Icons8Loader random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : 'administration'}…`} size="large" /></main>}>{current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+        {current === 'home' ? <main className="workspace-launcher">{chooser}</main> : current === 'administration' || current === 'kite' ? <Suspense fallback={<main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : 'administration'}…`} size="large" /></main>}>{current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above

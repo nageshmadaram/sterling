@@ -1,5 +1,8 @@
 import { EmaTrendBacktestPanel } from './EmaTrendBacktestPanel';
 import React, { useState, useMemo } from 'react';
+import { Icons8Icon } from '../icons8/Icons8Icon';
+import { Icons8Loader } from '../icons8/Icons8Loader';
+import { Icons8Illustration } from '../icons8/Icons8Illustration';
 import {
   useUnifiedStrategies,
   useUnifiedPresets,
@@ -763,8 +766,8 @@ export function UnifiedBacktestPane() {
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 20 }}>
           {!result && !runMutation.isPending && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--k-ink-6)' }}>
-              <div style={{ fontSize: 36, marginBottom: 12 }}>📊</div>
-              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--k-text)', marginBottom: 4 }}>
+              <Icons8Illustration motif="market-analysis" width={140} height={140} animated />
+              <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--k-text)', marginTop: 12, marginBottom: 4 }}>
                 Ready to Run Real-Data Backtest
               </div>
               <div style={{ fontSize: 13, maxWidth: 460, textAlign: 'center', lineHeight: 1.5 }}>
@@ -775,11 +778,8 @@ export function UnifiedBacktestPane() {
 
           {runMutation.isPending && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--k-ink-6)' }}>
-              <div style={{ fontSize: 32, marginBottom: 12, animation: 'spin 1s infinite linear' }}>⏳</div>
-              <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--k-ink-1)', marginBottom: 4 }}>
-                Fetching historical candles and running the backtest…
-              </div>
-              <div style={{ fontSize: 12 }}>Calculating dynamic ATR risk boundaries, options delta scaling, fee ledgers, and MAE/MFE diagnostics</div>
+              <Icons8Loader workspace="kite" random={true} size="large" text="Fetching historical candles and running the backtest…" />
+              <div style={{ fontSize: 12, marginTop: 8, color: 'var(--k-dim)' }}>Calculating dynamic ATR risk boundaries, options delta scaling, fee ledgers, and MAE/MFE diagnostics</div>
             </div>
           )}
 
@@ -851,10 +851,10 @@ export function UnifiedBacktestPane() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: `1px solid ${k.border}`, background: 'var(--k-bg)', borderRadius: '6px 6px 0 0', padding: '0 12px' }}>
                 <div style={{ display: 'flex', gap: 6 }}>
                   {[
-                    { id: 'equity' as const, label: '📈 Equity Curve' },
-                    { id: 'drawdown' as const, label: '🌊 Underwater Drawdown' },
-                    { id: 'trades' as const, label: `📑 Trade Ledger (${result.trades.length})` },
-                    { id: 'monte_carlo' as const, label: '🎲 Monte Carlo (500 Paths)' },
+                    { id: 'equity' as const, label: 'Equity Curve', icon: 'line-chart' },
+                    { id: 'drawdown' as const, label: 'Underwater Drawdown', icon: 'shield' },
+                    { id: 'trades' as const, label: `Trade Ledger (${result.trades.length})`, icon: 'changelog' },
+                    { id: 'monte_carlo' as const, label: 'Monte Carlo (500 Paths)', icon: 'shuffle' },
                   ].map((t) => {
                     const active = activeTab === t.id;
                     return (
@@ -867,9 +867,13 @@ export function UnifiedBacktestPane() {
                           color: active ? 'var(--k-brand)' : 'var(--k-ink-4)',
                           borderBottom: active ? '2px solid var(--k-brand)' : '2px solid transparent',
                           marginBottom: -1,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
                         }}
                       >
-                        {t.label}
+                        <Icons8Icon name={t.icon} size={14} />
+                        <span>{t.label}</span>
                       </button>
                     );
                   })}

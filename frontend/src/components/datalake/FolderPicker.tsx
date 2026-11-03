@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { c, tint } from '../../styles/terminalUI';
+import { Icons8Icon } from '../icons8/Icons8Icon';
 import type { BrowseResult, LakeVolume } from '../../hooks/useDataLake';
 
 interface Props {
@@ -178,8 +179,8 @@ export default function FolderPicker({
               keeps working even if the drive reconnects at a different path.
             </div>
           </div>
-          <button onClick={onClose} style={{ ...btn(c.muted), padding: '4px 10px' }}>
-            ✕
+          <button type="button" aria-label="Close folder picker" onClick={onClose} style={{ ...btn(c.muted), padding: '6px 10px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icons8Icon name="close" size={14} />
           </button>
         </div>
 

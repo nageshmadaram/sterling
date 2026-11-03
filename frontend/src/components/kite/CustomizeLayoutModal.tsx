@@ -2,6 +2,7 @@ import {createPortal} from 'react-dom';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import React from 'react';
 import { k } from '../../styles/kiteUI';
+import { Icons8Icon } from '../icons8/Icons8Icon';
 import {
   WorkspaceLayout,
   WorkspacePresetId,
@@ -25,9 +26,9 @@ interface CustomizeLayoutModalProps {
 }
 
 const PRESETS: Array<{ id: WorkspacePresetId; label: string; detail: string; icon: string }> = [
-  { id: 'classic', label: 'Classic Layout', detail: 'Watchlist Left · Main Center · Signals Right · Terminal Bottom', icon: '🏛' },
-  { id: 'chart', label: 'Chart Focus', detail: 'Expanded Chart & Watchlist Left, Signals Right', icon: '📈' },
-  { id: 'execution', label: 'Execution Mode', detail: 'Signals & Terminal focused for high-speed trading', icon: '⚡' },
+  { id: 'classic', label: 'Classic Layout', detail: 'Watchlist Left · Main Center · Signals Right · Terminal Bottom', icon: 'command' },
+  { id: 'chart', label: 'Chart Focus', detail: 'Expanded Chart & Watchlist Left, Signals Right', icon: 'chart' },
+  { id: 'execution', label: 'Execution Mode', detail: 'Signals & Terminal focused for high-speed trading', icon: 'signals' },
 ];
 
 export function CustomizeLayoutModal({
@@ -98,22 +99,26 @@ export function CustomizeLayoutModal({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 16 }}>🎨</span>
+            <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--k-brand)' }}><Icons8Icon name="settings" size={16} /></span>
             <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--k-text)' }}>Customize Workspace Layout</span>
           </div>
           <button
             type="button"
+            aria-label="Close layout customizer"
             onClick={onClose}
             style={{
               border: 0,
               background: 'transparent',
               color: 'var(--k-dim)',
-              fontSize: 16,
               cursor: 'pointer',
-              padding: 4,
+              padding: 6,
+              borderRadius: 'var(--radius-sm, 6px)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
             }}
           >
-            ✕
+            <Icons8Icon name="close" size={16} />
           </button>
         </div>
 
@@ -127,7 +132,7 @@ export function CustomizeLayoutModal({
               {/* Watchlist Dock */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ color: '#4f79ce', fontSize: 15 }}>🗂</span>
+                  <span style={{ color: '#4f79ce', display: 'inline-flex', alignItems: 'center' }}><Icons8Icon name="watchlist" size={16} /></span>
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 700 }}>Watchlist Dock</div>
                     <div style={{ fontSize: 10, color: 'var(--k-dim)' }}>Left side watch surface & watchlist symbols</div>
@@ -163,7 +168,7 @@ export function CustomizeLayoutModal({
               {/* Main Dashboard Dock */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ color: 'var(--k-brand)', fontSize: 15 }}>📊</span>
+                  <span style={{ color: 'var(--k-brand)', display: 'inline-flex', alignItems: 'center' }}><Icons8Icon name="dashboard" size={16} /></span>
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 700 }}>Main Dashboard Dock</div>
                     <div style={{ fontSize: 10, color: 'var(--k-dim)' }}>Center main stage with charts, boards & dashboards</div>
@@ -190,7 +195,7 @@ export function CustomizeLayoutModal({
               {/* Signals Dock */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ color: '#16a066', fontSize: 15 }}>⚡</span>
+                  <span style={{ color: '#16a066', display: 'inline-flex', alignItems: 'center' }}><Icons8Icon name="signals" size={16} /></span>
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 700 }}>Signals Dock</div>
                     <div style={{ fontSize: 10, color: 'var(--k-dim)' }}>Right side live signals & strategy feeds</div>
@@ -226,7 +231,7 @@ export function CustomizeLayoutModal({
               {/* Terminal Dock */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ color: '#7d63c5', fontSize: 15 }}>💻</span>
+                  <span style={{ color: '#7d63c5', display: 'inline-flex', alignItems: 'center' }}><Icons8Icon name="terminal" size={16} /></span>
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 700 }}>Terminal Dock</div>
                     <div style={{ fontSize: 10, color: 'var(--k-dim)' }}>Bottom execution terminal & logs</div>
@@ -330,7 +335,7 @@ export function CustomizeLayoutModal({
                     cursor: 'pointer',
                   }}
                 >
-                  <span style={{ fontSize: 16 }}>{p.icon}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', color: 'var(--k-brand)' }}><Icons8Icon name={p.icon} size={16} /></span>
                   <div style={{ fontSize: 11.5, fontWeight: 700, marginTop: 4 }}>{p.label}</div>
                   <div style={{ fontSize: 9.5, color: 'var(--k-dim)', marginTop: 2 }}>{p.detail}</div>
                 </button>
