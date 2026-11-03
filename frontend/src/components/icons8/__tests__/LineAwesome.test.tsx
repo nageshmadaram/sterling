@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { LineAwesomeIcon } from '../LineAwesomeIcon';
 import { LINE_AWESOME_CATEGORIES, getLineAwesomeSvgUrl } from '../lineAwesomeCatalog';
+import { LINE_AWESOME_ALL_NAMES, LINE_AWESOME_ICON_FILES } from '../lineAwesomeManifest';
 
 describe('LineAwesome 1,500+ local icon suite', () => {
   it('loads popular line-awesome category and verified icons', () => {
@@ -35,4 +36,36 @@ describe('LineAwesome 1,500+ local icon suite', () => {
     expect(img).toBeInTheDocument();
     expect(img?.getAttribute('src')).toBe('/vendor/line-awesome/svg/accessible-icon.svg');
   });
+  it('has no missing files in every published category', () => {
+    for (const category of LINE_AWESOME_CATEGORIES) {
+      for (const name of category.icons) {
+        expect(Object.prototype.hasOwnProperty.call(LINE_AWESOME_ICON_FILES, name), `${category.id}: ${name}`).toBe(true);
+      }
+    }
+  });
+
+  it('resolves the exact regular/solid variant with a bounded offline URL', () => {
+    expect(LINE_AWESOME_ALL_NAMES).toHaveLength(1393);
+    expect(getLineAwesomeSvgUrl('chart-line')).toBe('/vendor/line-awesome/svg/chart-line-solid.svg');
+    expect(getLineAwesomeSvgUrl('la-chart-line')).toBe('/vendor/line-awesome/svg/chart-line-solid.svg');
+    expect(getLineAwesomeSvgUrl('accessible-icon')).toBe('/vendor/line-awesome/svg/accessible-icon.svg');
+    expect(getLineAwesomeSvgUrl('does-not-exist')).toBe('/vendor/line-awesome/svg/question-circle-solid.svg');
+    expect(getLineAwesomeSvgUrl('constructor')).toBe('/vendor/line-awesome/svg/question-circle-solid.svg');
+    expect(getLineAwesomeSvgUrl('__proto__')).toBe('/vendor/line-awesome/svg/question-circle-solid.svg');
+  });
+
+  it('keeps all declared local filenames safely relative to the bundled SVG directory', () => {
+    for (const filename of Object.values(LINE_AWESOME_ICON_FILES)) {
+      expect(filename).toMatch(/^[a-z0-9-]+\\.svg$/);
+      expect(filename).not.toContain('..');
+    }
+  });
+
+  it('keeps decorative icon images hidden from screen readers', () => {
+    const { container } = render(<LineAwesomeIcon name="accessible-icon" size={20} />);
+    const img = container.querySelector('img');
+    expect(img).toHaveAttribute('alt', '');
+    expect(img).toHaveAttribute('aria-hidden', 'true');
+  });
+
 });
