@@ -2649,6 +2649,11 @@
       }
       if (event.data?.type === 'sterling.radio.command' && radioHosted) {
         const {action,value} = event.data;
+        if (action === 'icons8') {
+          const opt = event.data.options;
+          document.documentElement.setAttribute('data-icons8', String(opt?.enabled !== false && opt?.icons !== false));
+          return;
+        }
         if (action === 'theme' && ['spotify','youtube','netflix'].includes(value)) switchAppMode(value === 'spotify' ? 'spotify' : value === 'netflix' ? 'netflix' : 'ytmusic');
         if (action === 'search' && typeof value === 'string' && value.length <= 200) onSearchInput(value);
         if(action==='suggest'&&typeof value==='string')publishRadioSuggestions(value.slice(0,200),event.data.requestId);
@@ -2671,6 +2676,9 @@
         return;
       }
       if (event.data?.type !== 'sterling.radio.hydrate') return;
+      if (event.data.icons8) {
+        document.documentElement.setAttribute('data-icons8', String(event.data.icons8.enabled !== false && event.data.icons8.icons !== false));
+      }
       radioHostActive=event.data.active!==false;
       radioHosted = event.data.hostHeader === true;
       document.documentElement.classList.toggle('radio-hosted',radioHosted);

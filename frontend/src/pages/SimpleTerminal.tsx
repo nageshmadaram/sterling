@@ -368,7 +368,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                     display: 'inline-flex', alignItems: 'center', gap: 5,
                   }}
                 >
-                  {icons8.enabled && icons8.icons && <Icons8Icon name={item.id as any} size={14} color={kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-dim)'} />}
+                  {icons8.enabled && icons8.icons && <Icons8Icon name={item.id} size={15} color={kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-dim)'} />}
                   <span>{item.label}</span>
                 </button>
               ))}
@@ -378,22 +378,26 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                 onClick={() => setToolsOpen(open => !open)}
                 style={{ height: 30, border: '1px solid var(--t-border)', background: 'transparent',
                   color: overflow.some(item => item.id === kiteNav) ? 'var(--k-brand)' : 'var(--t-text)',
-                  padding: '0 10px', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                Tools ▾
+                  padding: '0 10px', borderRadius: 6, cursor: 'pointer', whiteSpace: 'nowrap',
+                  display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                {icons8.enabled && icons8.icons && <Icons8Icon name="sliders" size={13} color="currentColor" />}
+                <span>Tools ▾</span>
               </button>
               {toolsOpen && <div role="menu" aria-label="Additional sections"
-                style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', width: 180,
-                  maxHeight: 'min(65vh, 420px)', overflowY: 'auto', padding: 5,
+                style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', minWidth: 190,
+                  maxHeight: 'min(65vh, 420px)', overflowY: 'auto', padding: 6,
                   border: '1px solid var(--t-border)', borderRadius: 8,
                   background: 'var(--k-bg)', boxShadow: '0 8px 28px rgba(0,0,0,.22)', zIndex: 100 }}>
                 {overflow.map(item => <button key={item.id} type="button" role="menuitem"
                   aria-current={kiteNav === item.id ? 'page' : undefined}
                   onClick={() => handleKiteNav(item.id)}
-                  style={{ display: 'block', width: '100%', padding: '9px 12px',
-                    textAlign: 'left', border: 0, borderRadius: 5, cursor: 'pointer',
+                  style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', padding: '9px 12px',
+                    textAlign: 'left', border: 0, borderRadius: 6, cursor: 'pointer',
                     background: kiteNav === item.id ? 'var(--k-surface-2)' : 'transparent',
-                    color: kiteNav === item.id ? (enhanced ? 'var(--k-brand-fill)' : 'var(--k-brand)') : 'var(--k-text)' }}>
-                  {item.label}
+                    color: kiteNav === item.id ? (enhanced ? 'var(--k-brand-fill)' : 'var(--k-brand)') : 'var(--k-text)',
+                    fontSize: 13, fontWeight: kiteNav === item.id ? 600 : 450 }}>
+                  {icons8.enabled && icons8.icons && <Icons8Icon name={item.id} size={16} color={kiteNav === item.id ? 'var(--k-brand)' : 'var(--k-dim)'} />}
+                  <span>{item.label}</span>
                 </button>)}
               </div>}
             </div>}

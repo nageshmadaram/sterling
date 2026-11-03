@@ -92,12 +92,42 @@
 
       /* One pre-paint icon; fast starts never flash a staged loading card. */
       #sterling-startup {position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;background:var(--bg);color:var(--text-primary);}
-      #sterling-startup svg {width:30px;height:30px;animation:startup-spin .8s linear infinite;opacity:0;animation-delay:.15s;animation-fill-mode:forwards;}
-      #sterling-startup circle {fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:54 22;}
+      #sterling-startup-default svg {width:30px;height:30px;animation:startup-spin .8s linear infinite;opacity:0;animation-delay:.15s;animation-fill-mode:forwards;}
+      #sterling-startup-default circle {fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:54 22;}
+      #sterling-startup-brand {display:none;}
+      html[data-icons8="true"] #sterling-startup-default {display:none;}
+      html[data-icons8="true"] #sterling-startup-brand {
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+        justify-content:center;
+        text-align:center;
+        gap:16px;
+        max-width:380px;
+        padding:24px 16px;
+      }
+      .i8-launch-constellation { transform-origin: 50px 50px; animation: startup-spin 12s linear infinite; }
+      .i8-launch-rev { transform-origin: 50px 50px; animation: startup-spin-rev 8s linear infinite; }
+      .i8-launch-spark { transform-origin: 50px 50px; animation: startup-pulse 2.4s ease-in-out infinite; }
+      @keyframes startup-spin-rev { from{transform:rotate(360deg);} to{transform:rotate(0deg);} }
+      @keyframes startup-pulse { 0%,100%{transform:scale(1);opacity:.85;} 50%{transform:scale(1.1);opacity:1;} }
+      .sterling-i8-title {
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        color: var(--text-primary);
+      }
+      .sterling-i8-subtitle {
+        font-size: 12px;
+        color: var(--text-dim);
+        margin-top: 6px;
+        letter-spacing: -0.01em;
+        line-height: 1.4;
+      }
       html[data-startup=loading] #root {pointer-events:none;}
       html[data-startup=ready] #sterling-startup {display:none;}
       @keyframes startup-spin {from{transform:rotate(0);opacity:1}to{transform:rotate(360deg);opacity:1}}
-      @media(prefers-reduced-motion:reduce){#sterling-startup svg{animation:none;opacity:1}}
+      @media(prefers-reduced-motion:reduce){#sterling-startup svg, .i8-launch-constellation, .i8-launch-rev, .i8-launch-spark{animation:none;opacity:1}}
       /* Scrollbar — theme-aware */
       ::-webkit-scrollbar { width: 5px; height: 5px; }
       ::-webkit-scrollbar-track { background: var(--bg); }
@@ -132,6 +162,16 @@
 
         var s = localStorage.getItem('app.font.stack');
         if (s) document.documentElement.style.setProperty('--app-font', s);
+
+        var i8Raw = localStorage.getItem('sterling.icons8.options.v1');
+        if (i8Raw) {
+          try {
+            var i8Opt = JSON.parse(i8Raw);
+            if (i8Opt && i8Opt.enabled) {
+              document.documentElement.setAttribute('data-icons8', 'true');
+            }
+          } catch(e) {}
+        }
       } catch (e) { /* private mode / SSR */ }
       // Load only the chosen remote family, after startup, rather than fetching
       // fourteen unused families on every visit. System/local faces need no CDN.
@@ -183,12 +223,55 @@
   </head>
   <body>
     <div id="sterling-startup" role="status" aria-label="Loading Sterling">
-      <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/></svg>
+      <div id="sterling-startup-default">
+        <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/></svg>
+      </div>
+      <div id="sterling-startup-brand" class="sterling-i8-launch" aria-hidden="true">
+        <div class="sterling-i8-emblem">
+          <svg viewBox="0 0 100 100" width="68" height="68" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="50" cy="50" r="42" stroke="var(--accent)" stroke-width="1.2" stroke-dasharray="5 7" opacity="0.45" class="i8-launch-constellation" />
+            <circle cx="50" cy="50" r="30" stroke="var(--accent)" stroke-width="1.6" stroke-dasharray="12 8" opacity="0.65" class="i8-launch-rev" />
+            <circle cx="50" cy="8" r="3" fill="var(--accent)" class="i8-launch-constellation" />
+            <circle cx="20" cy="50" r="2.5" fill="var(--accent)" class="i8-launch-rev" />
+            <circle cx="80" cy="50" r="3" fill="var(--accent)" class="i8-launch-rev" />
+            <g class="i8-launch-spark">
+              <circle cx="50" cy="50" r="15" fill="var(--accent)" opacity="0.14" />
+              <path d="M50 38 L53 47 L62 50 L53 53 L50 62 L47 53 L38 50 L47 47 Z" fill="var(--accent)" />
+              <circle cx="50" cy="50" r="2.5" fill="#ffffff" />
+            </g>
+          </svg>
+        </div>
+        <div class="sterling-i8-meta">
+          <div class="sterling-i8-title">STERLING</div>
+          <div class="sterling-i8-subtitle" id="sterling-startup-quote">Synthesizing market depth…</div>
+        </div>
+      </div>
       <div id="sterling-startup-slow" hidden style="max-width:320px;padding:12px;text-align:center;font:12px/1.5 system-ui,sans-serif;color:var(--text-primary)">
         <p>Sterling is taking longer than expected to start. The connection or frontend bundle may be unavailable.</p>
         <button type="button" id="sterling-startup-retry" style="margin-top:12px;min-height:36px;padding:7px 16px;cursor:pointer;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);color:var(--text-primary)">Reload Sterling</button>
       </div>
     </div>
+    <script>
+      (function(){
+        try {
+          if (document.documentElement.getAttribute('data-icons8') === 'true') {
+            var quotes = [
+              'Synthesizing order book depth & market liquidity…',
+              'Calibrating option Greeks and volatility surface…',
+              'Tuning high-precision audio and broadcast streams…',
+              'Streaming tick-by-tick market depth from live feeds…',
+              'Analyzing gamma exposure and delta-neutral zones…',
+              'Synchronizing quantum backtest simulation engines…',
+              'Filtering noise, extracting institutional alpha…',
+              'Connecting secure broker communication pipeline…'
+            ];
+            var q = quotes[Math.floor(Math.random() * quotes.length)];
+            var qEl = document.getElementById('sterling-startup-quote');
+            if (qEl) qEl.textContent = q;
+          }
+        } catch(e) {}
+      })();
+    </script>
     <div id="root"></div>
     <script>
       // Also works when the main JS bundle fails to download. Do not force an

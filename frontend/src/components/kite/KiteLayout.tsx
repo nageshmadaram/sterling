@@ -45,6 +45,8 @@ import { CustomizeLayoutModal } from './CustomizeLayoutModal';
 import { paneActionsSlotId } from './PaneHeaderActions';
 import { useMobileExperience } from '../../store/useMobileExperience';
 import { SimFullscreenTag } from '../sim/SimFullscreenTag';
+import { useIcons8Experience } from '../../store/useIcons8Experience';
+import { renderIcons8Path } from '../icons8/Icons8Icon';
 
 export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'pr-report';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
@@ -160,6 +162,18 @@ function sameSizes(a: { left: number; right: number; bottom: number }, b: { left
 }
 
 function PaneGlyph({ pane, size = 14 }: { pane: WorkspacePaneId; size?: number }) {
+  const icons8 = useIcons8Experience((s) => s.options);
+  if (icons8.enabled && icons8.icons) {
+    const iconName = pane === 'dashboard' ? 'home' : pane;
+    const path = renderIcons8Path(iconName);
+    if (path) {
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {path}
+        </svg>
+      );
+    }
+  }
   if (pane === 'watchlist') {
     return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 6h14M5 12h14M5 18h9"/><circle cx="3" cy="6" r=".8" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="3" cy="18" r=".8" fill="currentColor" stroke="none"/></svg>;
   }
@@ -181,6 +195,17 @@ function DragDots() {
 }
 
 function ControlIcon({ kind }: { kind: 'minimize' | 'half' | 'maximize' | 'fullscreen' | 'restore' }) {
+  const icons8 = useIcons8Experience((s) => s.options);
+  if (icons8.enabled && icons8.icons) {
+    const path = renderIcons8Path(kind);
+    if (path) {
+      return (
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          {path}
+        </svg>
+      );
+    }
+  }
   if (kind === 'minimize') return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 18h14"/></svg>;
   if (kind === 'half') return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M3 4h9v16H3z" fill="currentColor" opacity=".14" stroke="none"/></svg>;
   if (kind === 'maximize') return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>;
@@ -292,6 +317,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
   const enhanced=useInterfaceGuidelines();
+  const icons8 = useIcons8Experience(s => s.options);
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
   const mobile = phone;
@@ -913,7 +939,12 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
               </button>)}
               </div>
               <button type="button" aria-label="Open replay" aria-pressed={useReplayOpenValue} onClick={()=>{useReplayStore.getState().setOpen(!useReplayStore.getState().open);}} style={{ textDecoration: 'none', borderBottom: 'none' }}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg><span style={{ textDecoration: 'none', borderBottom: 'none' }}>Replay</span>
+                {icons8.enabled && icons8.icons ? (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{renderIcons8Path('replay')}</svg>
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg>
+                )}
+                <span style={{ textDecoration: 'none', borderBottom: 'none' }}>Replay</span>
               </button>
             </div>}
             <div className="mobile-pane-host"><MobilePullToRefresh/>

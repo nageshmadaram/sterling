@@ -3,6 +3,7 @@ import {useSavedSelection} from '../../hooks/useSavedSelection';
 const PriceRulesBoard = lazy(() => import('./board/PriceRulesBoard').then(m => ({ default: m.PriceRulesBoard })));
 import { openSettingsSection } from './config/registry';
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Icons8Loader } from '../icons8/Icons8Loader';
 import { useEffectiveNowMs } from '../../hooks/useReplayStore';
 import { useTodaySignalPriority } from './board/TodaySignalPriority';
 const SterlingKiteEngineWithExpiry = lazy(() => import('./SterlingKiteEngineWithExpiry').then(m => ({ default: m.SterlingKiteEngineWithExpiry })));
@@ -294,12 +295,12 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
 
       {settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>
-          <Suspense fallback={<p role="status">Loading board settings…</p>}><SignalTableSettingsPanel /></Suspense>
+          <Suspense fallback={<Icons8Loader size="small" scenario="random" text="Loading board settings…" />}><SignalTableSettingsPanel /></Suspense>
         </div>
       )}
 
       <div className="signal-engine-viewport" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <Suspense fallback={<p role="status">Loading strategy signals…</p>}>
+        <Suspense fallback={<Icons8Loader size="medium" scenario="workspace-kite" text="Loading strategy signals…" />}>
         {engine === 'supertrend' && (
           <SterlingKiteEngineWithExpiry onSelectSignal={onSelectSignal} onOpenChart={onOpenChart} />
         )}

@@ -2,34 +2,455 @@ import React from 'react';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 
 export type Icons8Glyph =
+  | 'home'
   | 'dashboard'
+  | 'signals'
+  | 'watchlist'
+  | 'terminal'
+  | 'replay'
   | 'astro'
   | 'pcr'
   | 'orders'
   | 'holdings'
   | 'positions'
   | 'markets'
+  | 'more'
   | 'data'
   | 'backtest'
   | 'settings'
+  | 'connect'
   | 'help'
   | 'changelog'
   | 'pr-report'
-  | 'sparkles'
-  | 'music'
+  | 'pull-requests'
+  | 'radio'
+  | 'tv'
+  | 'play'
+  | 'pause'
+  | 'forward'
+  | 'backward'
+  | 'shuffle'
+  | 'repeat'
   | 'volume'
   | 'volume-mute'
+  | 'timer'
+  | 'wind-down'
+  | 'search'
+  | 'heart'
+  | 'basket'
+  | 'bell'
+  | 'fullscreen'
+  | 'minimize'
+  | 'maximize'
+  | 'restore'
+  | 'half'
+  | 'close'
+  | 'grid'
+  | 'list'
+  | 'sparkles'
+  | 'music'
   | 'photo'
   | 'shield'
   | 'sliders'
+  | 'depth'
+  | 'chart'
+  | 'trash'
+  | 'pin'
   | 'check';
 
-interface Icons8IconProps {
-  name: Icons8Glyph;
+export interface Icons8IconProps {
+  name: Icons8Glyph | string;
   size?: number;
   color?: string;
   className?: string;
   style?: React.CSSProperties;
+}
+
+export function renderIcons8Path(name: string) {
+  switch (name) {
+    case 'home':
+    case 'dashboard':
+      return (
+        <>
+          <path d="M3 10.5 L12 3 L21 10.5 V19.5 A1.5 1.5 0 0 1 19.5 21 H15 V14 H9 V21 H4.5 A1.5 1.5 0 0 1 3 19.5 Z" />
+          <line x1="9" y1="21" x2="15" y2="21" />
+        </>
+      );
+    case 'signals':
+      return (
+        <>
+          <path d="M3 17 L8.5 11 L13 15 L21 6" />
+          <polyline points="16 6 21 6 21 11" />
+          <circle cx="8.5" cy="11" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="13" cy="15" r="1.5" fill="currentColor" stroke="none" />
+          <circle cx="21" cy="6" r="1.5" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'watchlist':
+      return (
+        <>
+          <path d="M4 6 H20 M4 11 H20 M4 16 H11" />
+          <polygon
+            points="18,13.5 19.2,16 22,16.4 20,18.3 20.5,21 18,19.7 15.5,21 16,18.3 14,16.4 16.8,16"
+            fill="currentColor"
+            stroke="none"
+          />
+        </>
+      );
+    case 'terminal':
+      return (
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="2.5" />
+          <path d="M7 9 L11 12 L7 15" />
+          <line x1="13" y1="16" x2="17" y2="16" strokeWidth="2.5" />
+        </>
+      );
+    case 'replay':
+      return (
+        <>
+          <path d="M3.5 12 A8.5 8.5 0 1 0 5.8 6.5 L3.5 8.5" />
+          <polyline points="3.5 3.5 3.5 8.5 8.5 8.5" />
+          <polygon points="10.5,9.5 10.5,14.5 14.5,12" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'astro':
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 3 A9 9 0 0 0 12 21 A9 9 0 0 1 12 3" fill="currentColor" opacity="0.25" />
+          <circle cx="12" cy="12" r="2.5" />
+        </>
+      );
+    case 'pcr':
+      return (
+        <>
+          <path d="M3 20 L7 13 L12 16 L17 9 L21 12" />
+          <polyline points="17 9 21 9 21 13" />
+          <line x1="3" y1="21" x2="21" y2="21" strokeOpacity="0.4" />
+        </>
+      );
+    case 'orders':
+      return (
+        <>
+          <rect x="4" y="3" width="16" height="18" rx="2" />
+          <line x1="8" y1="8" x2="16" y2="8" />
+          <line x1="8" y1="12" x2="14" y2="12" />
+          <line x1="8" y1="16" x2="12" y2="16" />
+        </>
+      );
+    case 'holdings':
+      return (
+        <>
+          <path d="M4 7 L12 3 L20 7 L20 17 L12 21 L4 17 Z" />
+          <line x1="12" y1="3" x2="12" y2="21" />
+          <line x1="4" y1="7" x2="20" y2="17" />
+        </>
+      );
+    case 'positions':
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <line x1="12" y1="3" x2="12" y2="7" />
+          <line x1="12" y1="17" x2="12" y2="21" />
+          <line x1="3" y1="12" x2="7" y2="12" />
+          <line x1="17" y1="12" x2="21" y2="12" />
+          <circle cx="12" cy="12" r="3" />
+        </>
+      );
+    case 'markets':
+    case 'more':
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <ellipse cx="12" cy="12" rx="4" ry="9" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+        </>
+      );
+    case 'data':
+      return (
+        <>
+          <ellipse cx="12" cy="6" rx="8" ry="3" />
+          <path d="M4 6 v6 c0 1.66 3.58 3 8 3 s8 -1.34 8 -3 V6" />
+          <path d="M4 12 v6 c0 1.66 3.58 3 8 3 s8 -1.34 8 -3 V12" />
+        </>
+      );
+    case 'backtest':
+      return (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <polyline points="12 7 12 12 16 14" />
+        </>
+      );
+    case 'settings':
+    case 'connect':
+      return (
+        <>
+          <circle cx="12" cy="12" r="3.2" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </>
+      );
+    case 'help':
+      return (
+        <>
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <circle cx="12" cy="17" r="0.75" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'changelog':
+      return (
+        <>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="8" y1="13" x2="16" y2="13" />
+          <line x1="8" y1="17" x2="13" y2="17" />
+        </>
+      );
+    case 'pr-report':
+    case 'pull-requests':
+      return (
+        <>
+          <circle cx="18" cy="18" r="3" />
+          <circle cx="6" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" />
+          <path d="M6 9v6" />
+          <path d="M18 15V9a3 3 0 0 0-3-3h-6" />
+        </>
+      );
+    case 'radio':
+      return (
+        <>
+          <rect x="3" y="7" width="18" height="14" rx="2.5" />
+          <line x1="6" y1="7" x2="16" y2="2" />
+          <circle cx="9" cy="14" r="3.5" />
+          <circle cx="17" cy="11.5" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="17" cy="16.5" r="1.2" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'tv':
+      return (
+        <>
+          <rect x="2" y="5" width="20" height="14" rx="2.5" />
+          <line x1="8" y1="21" x2="16" y2="21" />
+          <line x1="12" y1="19" x2="12" y2="21" />
+          <polyline points="7 2 12 5 17 2" />
+        </>
+      );
+    case 'play':
+      return <polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none" />;
+    case 'pause':
+      return (
+        <>
+          <rect x="6" y="4" width="4.5" height="16" rx="1.5" fill="currentColor" stroke="none" />
+          <rect x="13.5" y="4" width="4.5" height="16" rx="1.5" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'forward':
+      return (
+        <>
+          <polygon points="5 4 15 12 5 20 5 4" fill="currentColor" stroke="none" />
+          <line x1="19" y1="5" x2="19" y2="19" strokeWidth="2.5" />
+        </>
+      );
+    case 'backward':
+      return (
+        <>
+          <polygon points="19 20 9 12 19 4 19 20" fill="currentColor" stroke="none" />
+          <line x1="5" y1="5" x2="5" y2="19" strokeWidth="2.5" />
+        </>
+      );
+    case 'shuffle':
+      return (
+        <>
+          <path d="M16 3h5v5" />
+          <line x1="4" y1="20" x2="21" y2="3" />
+          <path d="M21 16v5h-5" />
+          <path d="M15 15l6 6" />
+          <path d="M4 4l5 5" />
+        </>
+      );
+    case 'repeat':
+      return (
+        <>
+          <polyline points="17 1 21 5 17 9" />
+          <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+          <polyline points="7 23 3 19 7 15" />
+          <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+        </>
+      );
+    case 'timer':
+    case 'wind-down':
+      return (
+        <>
+          <circle cx="12" cy="13" r="8.5" />
+          <polyline points="12 8 12 13 15.5 15" />
+          <path d="M10 2h4" />
+        </>
+      );
+    case 'search':
+      return (
+        <>
+          <circle cx="10.5" cy="10.5" r="7.5" />
+          <line x1="16.5" y1="16.5" x2="21.5" y2="21.5" strokeWidth="2.5" />
+        </>
+      );
+    case 'heart':
+      return (
+        <path
+          d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
+          fill="currentColor"
+          fillOpacity="0.25"
+        />
+      );
+    case 'basket':
+      return (
+        <>
+          <path d="M6 3L3 7v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7l-3-4z" />
+          <line x1="3" y1="7" x2="21" y2="7" />
+          <path d="M16 11a4 4 0 0 1-8 0" />
+        </>
+      );
+    case 'bell':
+      return (
+        <>
+          <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+          <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </>
+      );
+    case 'fullscreen':
+      return <path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5" />;
+    case 'minimize':
+      return <line x1="5" y1="18" x2="19" y2="18" strokeWidth="2.5" />;
+    case 'maximize':
+      return <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />;
+    case 'restore':
+      return (
+        <>
+          <rect x="4" y="8" width="12" height="12" rx="2" />
+          <path d="M8 4h10a2 2 0 0 1 2 2v10" />
+        </>
+      );
+    case 'half':
+      return (
+        <>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <line x1="12" y1="4" x2="12" y2="20" />
+          <path d="M3 4h9v16H3z" fill="currentColor" opacity="0.25" stroke="none" />
+        </>
+      );
+    case 'grid':
+      return (
+        <>
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </>
+      );
+    case 'list':
+      return (
+        <>
+          <line x1="8" y1="6" x2="21" y2="6" />
+          <line x1="8" y1="12" x2="21" y2="12" />
+          <line x1="8" y1="18" x2="21" y2="18" />
+          <circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none" />
+          <circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'close':
+      return (
+        <>
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </>
+      );
+    case 'music':
+      return (
+        <>
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </>
+      );
+    case 'sparkles':
+      return (
+        <>
+          <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" fill="currentColor" opacity="0.2" />
+          <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+        </>
+      );
+    case 'volume':
+      return (
+        <>
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </>
+      );
+    case 'volume-mute':
+      return (
+        <>
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <line x1="23" y1="9" x2="17" y2="15" />
+          <line x1="17" y1="9" x2="23" y2="15" />
+        </>
+      );
+    case 'photo':
+      return (
+        <>
+          <rect x="3" y="3" width="18" height="18" rx="2.5" />
+          <circle cx="8.5" cy="8.5" r="1.5" />
+          <polyline points="21 15 16 10 5 21" />
+        </>
+      );
+    case 'shield':
+      return <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />;
+    case 'sliders':
+      return (
+        <>
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+          <line x1="17" y1="16" x2="23" y2="16" />
+        </>
+      );
+    case 'depth':
+      return (
+        <>
+          <line x1="8" y1="6" x2="21" y2="6" />
+          <line x1="8" y1="12" x2="21" y2="12" />
+          <line x1="8" y1="18" x2="21" y2="18" />
+          <line x1="3" y1="6" x2="3.01" y2="6" strokeWidth="2.5" />
+          <line x1="3" y1="12" x2="3.01" y2="12" strokeWidth="2.5" />
+          <line x1="3" y1="18" x2="3.01" y2="18" strokeWidth="2.5" />
+        </>
+      );
+    case 'chart':
+      return <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />;
+    case 'trash':
+      return (
+        <>
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        </>
+      );
+    case 'pin':
+      return (
+        <>
+          <line x1="12" y1="17" x2="12" y2="22" />
+          <path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.6V6a3 3 0 0 0-3-3h0a3 3 0 0 0-3 3v4.6a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z" />
+        </>
+      );
+    case 'check':
+    default:
+      return <polyline points="20 6 9 17 4 12" />;
+  }
 }
 
 export function Icons8Icon({
@@ -44,180 +465,6 @@ export function Icons8Icon({
   if (!options.enabled || !options.icons) {
     return null;
   }
-
-  const renderPath = () => {
-    switch (name) {
-      case 'dashboard':
-        return (
-          <>
-            <rect x="3" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="3" width="7" height="7" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
-            <rect x="14" y="14" width="7" height="7" rx="1.5" />
-          </>
-        );
-      case 'astro':
-        return (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 3 A9 9 0 0 0 12 21 A9 9 0 0 1 12 3" fill="currentColor" opacity="0.3" />
-            <circle cx="12" cy="12" r="2.5" />
-          </>
-        );
-      case 'pcr':
-        return (
-          <>
-            <path d="M3 20 L7 13 L12 16 L17 9 L21 12" />
-            <polyline points="17 9 21 9 21 13" />
-            <line x1="3" y1="21" x2="21" y2="21" strokeOpacity="0.4" />
-          </>
-        );
-      case 'orders':
-        return (
-          <>
-            <rect x="4" y="3" width="16" height="18" rx="2" />
-            <line x1="8" y1="8" x2="16" y2="8" />
-            <line x1="8" y1="12" x2="14" y2="12" />
-            <line x1="8" y1="16" x2="12" y2="16" />
-          </>
-        );
-      case 'holdings':
-        return (
-          <>
-            <path d="M4 7 L12 3 L20 7 L20 17 L12 21 L4 17 Z" />
-            <line x1="12" y1="3" x2="12" y2="21" />
-            <line x1="4" y1="7" x2="20" y2="17" />
-          </>
-        );
-      case 'positions':
-        return (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <line x1="12" y1="3" x2="12" y2="7" />
-            <line x1="12" y1="17" x2="12" y2="21" />
-            <line x1="3" y1="12" x2="7" y2="12" />
-            <line x1="17" y1="12" x2="21" y2="12" />
-            <circle cx="12" cy="12" r="3" />
-          </>
-        );
-      case 'markets':
-        return (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <ellipse cx="12" cy="12" rx="4" ry="9" />
-            <line x1="3" y1="12" x2="21" y2="12" />
-          </>
-        );
-      case 'data':
-        return (
-          <>
-            <ellipse cx="12" cy="6" rx="8" ry="3" />
-            <path d="M4 6 v6 c0 1.66 3.58 3 8 3 s8 -1.34 8 -3 V6" />
-            <path d="M4 12 v6 c0 1.66 3.58 3 8 3 s8 -1.34 8 -3 V12" />
-          </>
-        );
-      case 'backtest':
-        return (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <polyline points="12 7 12 12 16 14" />
-          </>
-        );
-      case 'settings':
-        return (
-          <>
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </>
-        );
-      case 'help':
-        return (
-          <>
-            <circle cx="12" cy="12" r="9" />
-            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
-            <line x1="12" y1="17" x2="12.01" y2="17" />
-          </>
-        );
-      case 'changelog':
-        return (
-          <>
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <polyline points="14 2 14 8 20 8" />
-            <line x1="16" y1="13" x2="8" y2="13" />
-            <line x1="16" y1="17" x2="8" y2="17" />
-          </>
-        );
-      case 'pr-report':
-        return (
-          <>
-            <circle cx="18" cy="18" r="3" />
-            <circle cx="6" cy="6" r="3" />
-            <path d="M13 6h3a2 2 0 0 1 2 2v7" />
-            <line x1="6" y1="9" x2="6" y2="21" />
-          </>
-        );
-      case 'music':
-        return (
-          <>
-            <path d="M9 18V5l12-2v13" />
-            <circle cx="6" cy="18" r="3" />
-            <circle cx="18" cy="16" r="3" />
-          </>
-        );
-      case 'sparkles':
-        return (
-          <>
-            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" fill="currentColor" opacity="0.2" />
-            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
-          </>
-        );
-      case 'volume':
-        return (
-          <>
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-          </>
-        );
-      case 'volume-mute':
-        return (
-          <>
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-            <line x1="23" y1="9" x2="17" y2="15" />
-            <line x1="17" y1="9" x2="23" y2="15" />
-          </>
-        );
-      case 'photo':
-        return (
-          <>
-            <rect x="3" y="3" width="18" height="18" rx="2" />
-            <circle cx="8.5" cy="8.5" r="1.5" />
-            <polyline points="21 15 16 10 5 21" />
-          </>
-        );
-      case 'shield':
-        return (
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-        );
-      case 'sliders':
-        return (
-          <>
-            <line x1="4" y1="21" x2="4" y2="14" />
-            <line x1="4" y1="10" x2="4" y2="3" />
-            <line x1="12" y1="21" x2="12" y2="12" />
-            <line x1="12" y1="8" x2="12" y2="3" />
-            <line x1="20" y1="21" x2="20" y2="16" />
-            <line x1="20" y1="12" x2="20" y2="3" />
-            <line x1="1" y1="14" x2="7" y2="14" />
-            <line x1="9" y1="8" x2="15" y2="8" />
-            <line x1="17" y1="16" x2="23" y2="16" />
-          </>
-        );
-      case 'check':
-      default:
-        return <polyline points="20 6 9 17 4 12" />;
-    }
-  };
 
   return (
     <svg
@@ -238,7 +485,7 @@ export function Icons8Icon({
       }}
       aria-hidden="true"
     >
-      {renderPath()}
+      {renderIcons8Path(name)}
     </svg>
   );
 }

@@ -18,9 +18,27 @@
   heart:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3.1 4.5 6.9 4.5c2 0 3.6 1.1 5.1 2.9 1.5-1.8 3.1-2.9 5.1-2.9 3.8 0 6 3.9 4.5 7.3C19.5 16.4 12 21 12 21Z" fill="#fff"/></svg>',
   clock:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5v5.4l4 2.4-1 1.7-5-3V7h2Z" fill="#fff"/></svg>',
  };
+ const ICON_ICONS8={
+  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+  add:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>',
+  added:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1ed760" stroke="none"/><path d="m9 12 2 2 4-4" stroke="#000" stroke-width="2.2"/></svg>',
+  close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  sort:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 4l-4 4M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>',
+  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>',
+  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
+  delisted:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5"/></svg>',
+  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l5 5-2 1-3 3 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 3-3 1-2z" fill="#1ed760"/></svg>',
+  heart:'<svg viewBox="0 0 24 24" fill="#fff" stroke="none" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
+ };
+ const isI8=()=>document.documentElement.getAttribute('data-icons8')==='true';
+ const getIcon=name=>(isI8()&&ICON_ICONS8[name])||ICON[name]||ICON.spark;
  const PALETTE=['#e13300','#1e3264','#8400e7','#148a08','#dc148c','#e8115b','#477d95','#7358ff','#ba5d07','#509bf5','#af2896','#27856a','#e91429','#8d67ab','#0d73ec','#d84000'];
  function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node;}
- function iconButton(name,label,cls='sps-icon'){const b=el('button',cls);b.type='button';b.innerHTML=ICON[name];b.setAttribute('aria-label',label);b.title=label;return b;}
+ function iconButton(name,label,cls='sps-icon'){const b=el('button',cls);b.type='button';b.innerHTML=getIcon(name);b.setAttribute('aria-label',label);b.title=label;return b;}
  function art(src,cls='sps-art',fallback){const img=el('img',cls);img.alt='';img.loading='lazy';img.decoding='async';if(src)img.src=src;else if(fallback)img.src=fallback()||'';
   // A broken logo falls back to the generated station badge instead of leaving a hole.
   img.addEventListener('error',()=>{const next=fallback?.();if(next&&next!==img.src){img.src=next;fallback=null;}else img.style.visibility='hidden';});return img;}
@@ -52,7 +70,7 @@
    r.append(art(item.art,'sps-art',a.fallbackArt?()=>a.fallbackArt(item.id):null),body);
    if(actions){const add=iconButton('add','','sps-row-action');
     // Update the icon in place: a full render would rebuild the list (and the search box) and flicker.
-    const paint=()=>{const fav=Boolean(a.isFavorite?.(item.id));add.innerHTML=ICON[fav?'added':'add'];const label=fav?`Remove ${item.title} from your library`:`Add ${item.title} to your library`;add.setAttribute('aria-label',label);add.title=label;};
+    const paint=()=>{const fav=Boolean(a.isFavorite?.(item.id));add.innerHTML=getIcon(fav?'added':'add');const label=fav?`Remove ${item.title} from your library`:`Add ${item.title} to your library`;add.setAttribute('aria-label',label);add.title=label;};
     r._paint=paint;paint();add.addEventListener('click',e=>{e.stopPropagation();a.toggleFavorite?.(item.id);paint();if(!(page==='search'&&focus))render();});r.append(add);}
    if(removable){const x=iconButton('close',`Remove ${item.title} from recents`,'sps-row-action');x.addEventListener('click',e=>{e.stopPropagation();a.removeRecent?.(item.id);if(page==='search'&&focus){r.remove();rowCache.delete('r:'+item.id);lastResults='';}else render();});r.append(x);}
    // The list this row sits in becomes the queue, in the order shown (Next continues after it).
@@ -70,7 +88,7 @@
     requestAnimationFrame(()=>input.focus({preventScroll:true}));return;
    }
    root.append(header('Search'));
-   const box=el('button','sps-search-box');box.type='button';box.innerHTML=ICON.search;box.append(el('span','',a.placeholder));box.addEventListener('click',()=>{focus=true;render();});root.append(box);
+   const box=el('button','sps-search-box');box.type='button';box.innerHTML=getIcon('search');box.append(el('span','',a.placeholder));box.addEventListener('click',()=>{focus=true;render();});root.append(box);
    const tiles=el('div','sps-tiles');
    (a.categories?.()||[]).forEach((cat,i)=>{const t=el('button','sps-tile');t.type='button';t.style.background=cat.color||PALETTE[i%PALETTE.length];
     t.append(el('strong','',cat.label),el('small','',count(cat.count)));if(cat.art)t.append(art(cat.art,'sps-tile-art'));
@@ -115,9 +133,9 @@
    return entries;
   }
   function tile(entry){
-   if(entry.tile==='liked'){const t=el('span','sps-art sps-art-liked');t.innerHTML=ICON.heart;return t;}
-   if(entry.tile==='recent'){const t=el('span','sps-art sps-art-recent');t.innerHTML=ICON.clock;return t;}
-   if(entry.tile==='delisted'){const t=el('span','sps-art sps-art-delisted');t.innerHTML=ICON.delisted;return t;}
+   if(entry.tile==='liked'){const t=el('span','sps-art sps-art-liked');t.innerHTML=getIcon('heart');return t;}
+   if(entry.tile==='recent'){const t=el('span','sps-art sps-art-recent');t.innerHTML=getIcon('clock');return t;}
+   if(entry.tile==='delisted'){const t=el('span','sps-art sps-art-delisted');t.innerHTML=getIcon('delisted');return t;}
    if(entry.mosaic&&entry.mosaic.length>1){const m=el('span','sps-art sps-mosaic');for(const src of entry.mosaic.slice(0,4))m.append(art(src,''));return m;}
    return art(entry.mosaic?.[0]||entry.art);
   }
@@ -131,12 +149,12 @@
    const head=header('Your Library');const tools=el('div','sps-header-tools');const find=iconButton('search','Search your library');find.addEventListener('click',()=>{page='search';focus=true;render();});
    const plus=iconButton('plus',a.createLabel||'Add a source');plus.addEventListener('click',()=>a.create?.());tools.append(find,plus);head.append(tools);root.append(head);
    const chips=el('div','sps-chips');for(const c of a.libraryChips){const b=el('button','sps-chip',c.label);b.type='button';b.setAttribute('aria-pressed',String(chip===c.key));b.addEventListener('click',()=>{chip=chip===c.key?'':c.key;render();});chips.append(b);}root.append(chips);
-   const bar=el('div','sps-sortbar');const s=el('button','sps-sort');s.type='button';s.innerHTML=ICON.sort;s.append(el('span','',sort==='recents'?'Recents':'Alphabetical'));s.addEventListener('click',()=>{sort=sort==='recents'?'alpha':'recents';render();});
+   const bar=el('div','sps-sortbar');const s=el('button','sps-sort');s.type='button';s.innerHTML=getIcon('sort');s.append(el('span','',sort==='recents'?'Recents':'Alphabetical'));s.addEventListener('click',()=>{sort=sort==='recents'?'alpha':'recents';render();});
    const g=iconButton(grid?'list':'grid',grid?'Show as list':'Show as grid');g.addEventListener('click',()=>{grid=!grid;render();});bar.append(s,g);root.append(bar);
    const list=el('div',grid?'sps-grid':'sps-list');
    for(const entry of libraryEntries()){
     const r=el('div','sps-row sps-lib-row');r.setAttribute('role','button');r.tabIndex=0;const body=el('div','sps-row-body');const title=el('strong',entry.id==='__liked'?'sps-green':'',entry.title);const sub=el('small','');
-    if(entry.pinned){const p=el('span','sps-pin');p.innerHTML=ICON.pin;sub.append(p);}sub.append(document.createTextNode(entry.subtitle||''));body.append(title,sub);r.append(tile(entry),body);
+    if(entry.pinned){const p=el('span','sps-pin');p.innerHTML=getIcon('pin');sub.append(p);}sub.append(document.createTextNode(entry.subtitle||''));body.append(title,sub);r.append(tile(entry),body);
     const open=()=>{if(entry.onOpen){entry.onOpen();}else if(entry.items){drill=entry;render();}else if(entry.category){hide();a.openCategory?.(entry.category);}else a.play(entry.id);};
     r.addEventListener('click',open);r.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});list.append(r);
    }

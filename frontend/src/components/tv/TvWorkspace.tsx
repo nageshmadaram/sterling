@@ -4,6 +4,8 @@ import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
 import { useTheme } from '../../store/useStore';
 import { useProtectedMediaDocument } from '../../hooks/useProtectedMediaDocument';
+import { useIcons8Experience } from '../../store/useIcons8Experience';
+import { Icons8Loader } from '../icons8/Icons8Loader';
 import { readMediaCommand, readMediaSuggestionResponse } from '../media/mediaBridge';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -81,9 +83,18 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
     // until hydration; this extra onLoad nudge covers that race too.
     const frame = ref.current;
     if (frame?.contentWindow) frame.contentWindow.postMessage({
-      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,
+      type: MESSAGE_HYDRATE, values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
     }, '*');
   }, [sendMaterial]);
+
+  useEffect(() => {
+    const onIcons8 = (event: Event) => {
+      const options = (event as CustomEvent).detail;
+      ref.current?.contentWindow?.postMessage({type:'sterling.tv.command',action:'icons8',options},'*');
+    };
+    window.addEventListener('sterling-icons8-updated', onIcons8);
+    return () => window.removeEventListener('sterling-icons8-updated', onIcons8);
+  }, []);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -96,7 +107,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
         readyRef.current = true;
         frame.contentWindow?.postMessage({
           type: MESSAGE_HYDRATE,
-          values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,
+          values: readTvPreferences(), hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,icons8:useIcons8Experience.getState().options,
         }, '*'); // opaque-origin sandbox requires "*" for targetOrigin
         for(const command of pendingCommands.current.values())frame.contentWindow?.postMessage(command,'*');
         pendingCommands.current.clear();
@@ -161,7 +172,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0,
         display: 'flex', overflow: 'hidden', background: lightPlayerShell ? '#f7f9fc' : '#0f0f0f' }}
     >
-    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11" stroke="currentColor" strokeWidth="2" strokeDasharray="48 22"><animateTransform attributeName="transform" type="rotate" from="0 14 14" to="360 14 14" dur="0.8s" repeatCount="indefinite"/></circle></svg></div>}
+    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><Icons8Loader scenario="workspace-tv" size="medium" text="Tuning television broadcast feed…" /></div>}
       {(failed || documentAccess.error) && (
         <div role="alert" style={{ position: 'absolute', inset: 0, zIndex: 3, display: 'grid',
           placeItems: 'center', color: lightPlayerShell ? '#151b26' : '#ededed', fontSize: 13 }}>

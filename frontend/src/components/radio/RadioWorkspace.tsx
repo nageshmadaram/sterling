@@ -4,6 +4,8 @@ import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
 import { useTheme } from '../../store/useStore';
 import { useProtectedMediaDocument } from '../../hooks/useProtectedMediaDocument';
+import { useIcons8Experience } from '../../store/useIcons8Experience';
+import { Icons8Loader } from '../icons8/Icons8Loader';
 import { readMediaCommand, readMediaSuggestionResponse, type MediaCommand } from '../media/mediaBridge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -68,8 +70,17 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   const hydrate = useCallback(() => {
     const frame = frameRef.current;
     if (!frame?.contentWindow || hydratedRef.current) return;
-    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,values:readRadioPrefs()}, '*');
+    frame.contentWindow.postMessage({type:HYDRATE,hostHeader:true,...(!activeRef.current?{active:false}:{}),appearance:appearanceRef.current,values:readRadioPrefs(),icons8:useIcons8Experience.getState().options}, '*');
     hydratedRef.current = true;
+  },[]);
+
+  useEffect(() => {
+    const onIcons8 = (event: Event) => {
+      const options = (event as CustomEvent).detail;
+      frameRef.current?.contentWindow?.postMessage({type:'sterling.radio.command',action:'icons8',options},'*');
+    };
+    window.addEventListener('sterling-icons8-updated', onIcons8);
+    return () => window.removeEventListener('sterling-icons8-updated', onIcons8);
   },[]);
 
   useEffect(() => {
@@ -138,7 +149,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
 
   return <section aria-label="Sterling Radio workspace" data-testid="sterling-radio-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
     style={{position:'relative',display:'flex',flex:1,minWidth:0,minHeight:0,overflow:'hidden',background:lightPlayerShell ? '#f7f9fc' : '#101923'}}>
-    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="11" stroke="currentColor" strokeWidth="2" strokeDasharray="48 22"><animateTransform attributeName="transform" type="rotate" from="0 14 14" to="360 14 14" dur="0.8s" repeatCount="indefinite"/></circle></svg></div>}
+    {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><Icons8Loader scenario="workspace-radio" size="medium" text="Connecting to broadcast spectrum…" /></div>}
     {(failed || documentAccess.error) && <div role="alert" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,background:lightPlayerShell ? '#f7f9fc' : '#101923',color:lightPlayerShell ? '#151b26' : '#fff'}}>
       <div><p>{documentAccess.error || 'Radio could not load. Check network access or retry.'}</p>
         <button type="button" onClick={() => {hydratedRef.current=false;readyRef.current=false;paintedRef.current=false;setLoaded(false);setFailed(false);setVersion(n=>n+1);}}>Retry Radio</button>

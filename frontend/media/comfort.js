@@ -139,7 +139,11 @@
     function attach(container) {
       if(!container || container.querySelector('.media-timer-trigger'))return;
       const button=document.createElement('button');button.type='button';button.className='media-timer-trigger';button.title='Sleep timer';
-      button.innerHTML='<svg class="media-timer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="media-timer-count" hidden></span>';
+      const isI8=document.documentElement.getAttribute('data-icons8')==='true';
+      const timerSvg=isI8
+        ? '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'
+        : '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
+      button.innerHTML=`<svg class="media-timer-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${timerSvg}</svg><span class="media-timer-count" hidden></span>`;
       triggers.add(button);button.addEventListener('click',()=>{returnFocus=button;refresh();resetSize();dialog.showModal();});
       container.append(button);
       const previous = container.closest('.radio-np-actions')
