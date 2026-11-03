@@ -342,7 +342,7 @@ export function EngineTerminal() {
       {mode === 'minimized' ? (
         <button type="button" className="kt-console-action" title="Expand terminal"
           style={{ minHeight: 30, textAlign: 'left' }} onClick={() => setMode('normal')}>
-          <span style={{ color: dot }} aria-hidden="true">●</span> Terminal · {events.length} entries · Expand
+          <span className="kt-terminal-beacon" style={{ backgroundColor: dot, color: dot, marginRight: 6 }} aria-hidden="true">●</span> Terminal · {events.length} entries · Expand
         </button>
       ) : (
         <>
@@ -365,10 +365,11 @@ export function EngineTerminal() {
           </div>
           <footer className="kt-console-footer" aria-label="Terminal controls">
             <div className="kt-console-footer-summary" title={scanning ? data?.scanning_label || 'Scanning' : data?.auto_scan ? 'Automatic scan enabled' : 'Scanner idle'}>
-              <span aria-hidden="true" style={{ color: dot }}>●</span>
+              <span className="kt-terminal-beacon" aria-hidden="true" style={{ backgroundColor: dot, color: dot, marginRight: 6 }}>●</span>
               <span className="kt-console-status-label">
                 {scanning ? data?.scanning_label || 'Scanning…' : data?.auto_scan ? 'Auto scan' : 'Idle'}
               </span>
+              <span className="kt-console-cursor" aria-hidden="true" style={{ marginLeft: 6, marginRight: 6 }} />
               <span className="kt-console-count" aria-label={events.length + ' matching terminal entries'}>{events.length} entries</span>
             </div>
             <div className="kt-console-footer-actions">

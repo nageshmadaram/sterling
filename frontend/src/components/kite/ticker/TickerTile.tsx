@@ -13,6 +13,7 @@ import {useInterfaceGuidelines} from '../../../appearance/store';
 import React from 'react';
 import { k, tint } from '../../../styles/kiteUI';
 import type { TickerTileStyle } from '../../../utils/tickerTileStyles';
+import { Icons8Icon } from '../../icons8/Icons8Icon';
 
 export interface TileData {
   symbol: string;
@@ -64,9 +65,12 @@ function Sparkline({ points, color, width, height }: { points: number[]; color: 
   const h = height - pad * 2;
   const stepX = width / (points.length - 1);
   const d = points.map((p, i) => `${(i * stepX).toFixed(1)},${(pad + h - ((p - min) / range) * h).toFixed(1)}`).join(' ');
+  const lastX = width.toFixed(1);
+  const lastY = (pad + h - ((points[points.length - 1] - min) / range) * h).toFixed(1);
   return (
-    <svg width={width} height={height} aria-hidden style={{ display: 'block', flexShrink: 0, overflow: 'visible' }}>
-      <polyline points={d} fill="none" stroke={color} strokeWidth={Math.max(1.1, width / 60)} strokeLinejoin="round" strokeLinecap="round" />
+    <svg width={width} height={height} aria-hidden className="kite-sparkline-svg" style={{ display: 'block', flexShrink: 0, overflow: 'visible' }}>
+      <polyline className="kite-sparkline-poly" points={d} fill="none" stroke={color} strokeWidth={Math.max(1.1, width / 60)} strokeLinejoin="round" strokeLinecap="round" />
+      <circle className="kite-sparkline-point" cx={lastX} cy={lastY} r="2" fill={color} />
     </svg>
   );
 }
@@ -92,10 +96,11 @@ function UnpinButton({ symbol, onUnpin, scale }: { symbol: string; onUnpin?: (s:
         zIndex: 1, position: 'absolute', top: px(scale, 3, 2), right: px(scale, 3, 2),
         width: size, height: size, padding: 0, lineHeight: 1,
         border: 'none', borderRadius: 3, background: 'transparent', color: k.dim,
-        fontSize: px(scale, 11, 9), cursor: 'pointer',
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        cursor: 'pointer',
       }}
     >
-      ×
+      <Icons8Icon name="close" size={px(scale, 10, 8)} />
     </button>
   );
 }

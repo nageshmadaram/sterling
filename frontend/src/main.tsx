@@ -10,6 +10,7 @@ import './styles/europe.css';
 import './styles/webInterfaceGuidelines.css';
 import './styles/magic.css';
 import './styles/hallmark.css';
+import './styles/kiteAnimations.css';
 import { App } from './App';
 import { installKiteDefaultPreferences } from './utils/kiteDefaultPreferences';
 import { installScrollAutohide } from './utils/scrollAutohide';

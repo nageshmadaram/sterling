@@ -9,6 +9,7 @@ export type LoaderScenario =
   | 'workspace-kite-candles'
   | 'workspace-kite-delta'
   | 'workspace-kite-depth'
+  | 'workspace-kite-terminal'
   | 'workspace-radio'
   | 'workspace-radio-turntable'
   | 'workspace-radio-antenna'
@@ -36,6 +37,7 @@ export interface Icons8LoaderProps {
 export const WORKSPACE_SCENARIOS: Record<WorkspaceType, LoaderScenario[]> = {
   kite: [
     'workspace-kite',
+    'workspace-kite-terminal',
     'workspace-kite-candles',
     'workspace-kite-delta',
     'workspace-kite-depth',
@@ -262,37 +264,108 @@ export function Icons8Loader({
         return (
           <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
             <style>{`
-              @keyframes i8-k-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-              @keyframes i8-k-spin-rev { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
-              @keyframes i8-k-pulse { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.08); opacity: 1; } }
-              @keyframes i8-k-tail-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
-              @keyframes i8-k-dash { 0% { stroke-dashoffset: 140; } 100% { stroke-dashoffset: 0; } }
-              .i8-k-ring1 { transform-origin: 80px 80px; animation: i8-k-spin 12s linear infinite; }
-              .i8-k-ring2 { transform-origin: 80px 80px; animation: i8-k-spin-rev 8s linear infinite; }
-              .i8-k-core { transform-origin: 80px 72px; animation: i8-k-pulse 2.2s ease-in-out infinite; }
-              .i8-k-tail { animation: i8-k-tail-float 2.5s ease-in-out infinite; }
-              .i8-k-sweep { stroke-dasharray: 140; animation: i8-k-dash 2.4s ease-in-out infinite alternate; }
+              @keyframes i8-k-grid-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.7; } }
+              @keyframes i8-k-trend-flow { 0% { stroke-dashoffset: 160; } 100% { stroke-dashoffset: 0; } }
+              @keyframes i8-k-candle-up { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.22); } }
+              @keyframes i8-k-candle-down { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(0.82); } }
+              @keyframes i8-k-vol-pulse { 0%, 100% { transform: scaleY(0.65); } 50% { transform: scaleY(1.15); } }
+              @keyframes i8-k-tick-ping { 0%, 100% { transform: scale(1); opacity: 0.9; } 50% { transform: scale(1.35); opacity: 0.3; } }
+              .i8-k-grid { animation: i8-k-grid-pulse 3s ease-in-out infinite; }
+              .i8-k-trend { stroke-dasharray: 160; animation: i8-k-trend-flow 2.4s cubic-bezier(0.2,0,0,1) infinite alternate; }
+              .i8-k-c1 { transform-origin: 52px 76px; animation: i8-k-candle-up 2s ease-in-out infinite; }
+              .i8-k-c2 { transform-origin: 76px 70px; animation: i8-k-candle-down 1.8s ease-in-out infinite; }
+              .i8-k-c3 { transform-origin: 100px 58px; animation: i8-k-candle-up 2.2s ease-in-out infinite; }
+              .i8-k-v1 { transform-origin: 40px 132px; animation: i8-k-vol-pulse 1.4s ease-in-out infinite; }
+              .i8-k-v2 { transform-origin: 64px 132px; animation: i8-k-vol-pulse 1.7s ease-in-out 0.2s infinite; }
+              .i8-k-v3 { transform-origin: 88px 132px; animation: i8-k-vol-pulse 1.3s ease-in-out 0.4s infinite; }
+              .i8-k-v4 { transform-origin: 112px 132px; animation: i8-k-vol-pulse 1.6s ease-in-out 0.1s infinite; }
+              .i8-k-beacon { transform-origin: 122px 42px; animation: i8-k-tick-ping 1.5s ease-out infinite; }
             `}</style>
-            <circle cx="80" cy="80" r="62" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
-            <circle cx="80" cy="80" r="50" stroke="var(--k-brand)" strokeWidth="1.2" strokeDasharray="4 6" opacity="0.45" className="i8-k-ring1" />
-            <circle cx="80" cy="80" r="36" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="8 8" opacity="0.6" className="i8-k-ring2" />
-            <circle cx="80" cy="30" r="3.5" fill="var(--k-brand)" className="i8-k-ring1" />
-            <circle cx="130" cy="80" r="3" fill="var(--k-brand)" opacity="0.7" className="i8-k-ring1" />
-            <circle cx="44" cy="80" r="3.5" fill="var(--k-brand)" opacity="0.8" className="i8-k-ring2" />
-            <g className="i8-k-core">
-              <polygon points="80,44 108,72 80,108 52,72" fill="var(--k-brand)" opacity="0.16" />
-              <polygon points="80,44 108,72 80,108 52,72" stroke="var(--k-brand)" strokeWidth="2.2" strokeLinejoin="round" />
-              <line x1="80" y1="44" x2="80" y2="108" stroke="var(--k-brand)" strokeWidth="1.5" strokeDasharray="3 2" />
-              <line x1="52" y1="72" x2="108" y2="72" stroke="var(--k-brand)" strokeWidth="1.5" />
-              <circle cx="80" cy="72" r="4.5" fill="var(--k-brand)" />
-              <circle cx="80" cy="72" r="2" fill="#ffffff" />
+            <circle cx="80" cy="80" r="64" fill="var(--k-surface-2)" stroke="var(--k-border)" strokeWidth="1.5" />
+            {/* Chart Grid Lines */}
+            <g className="i8-k-grid">
+              <line x1="28" y1="46" x2="132" y2="46" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="28" y1="76" x2="132" y2="76" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="28" y1="106" x2="132" y2="106" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="52" y1="28" x2="52" y2="132" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="88" y1="28" x2="88" y2="132" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="3 3" />
+              <line x1="122" y1="28" x2="122" y2="132" stroke="var(--k-border)" strokeWidth="1" strokeDasharray="3 3" />
             </g>
-            <g className="i8-k-tail">
-              <path d="M80 108 Q 88 118 78 128 T 84 138" stroke="var(--k-brand)" strokeWidth="2" strokeLinecap="round" fill="none" className="i8-k-sweep" />
-              <polygon points="76,122 80,120 78,125" fill="var(--k-brand)" />
-              <polygon points="82,132 86,130 84,135" fill="var(--k-brand)" opacity="0.8" />
-              <circle cx="84" cy="138" r="2.5" fill="var(--k-brand)" />
+            {/* Volume Bars at Bottom */}
+            <rect x="36" y="118" width="8" height="14" rx="1.5" fill="var(--k-green)" opacity="0.6" className="i8-k-v1" />
+            <rect x="60" y="112" width="8" height="20" rx="1.5" fill="var(--k-red)" opacity="0.6" className="i8-k-v2" />
+            <rect x="84" y="108" width="8" height="24" rx="1.5" fill="var(--k-green)" opacity="0.75" className="i8-k-v3" />
+            <rect x="108" y="114" width="8" height="18" rx="1.5" fill="var(--k-green)" opacity="0.65" className="i8-k-v4" />
+            <line x1="28" y1="132" x2="132" y2="132" stroke="var(--k-border)" strokeWidth="1.5" />
+            {/* Candlestick 1: Bullish */}
+            <line x1="52" y1="60" x2="52" y2="102" stroke="var(--k-green)" strokeWidth="1.6" />
+            <rect x="46" y="68" width="12" height="22" rx="2" fill="var(--k-green)" className="i8-k-c1" />
+            {/* Candlestick 2: Bearish */}
+            <line x1="76" y1="52" x2="76" y2="98" stroke="var(--k-red)" strokeWidth="1.6" />
+            <rect x="70" y="60" width="12" height="26" rx="2" fill="var(--k-red)" className="i8-k-c2" />
+            {/* Candlestick 3: Bullish breakout */}
+            <line x1="100" y1="38" x2="100" y2="92" stroke="var(--k-green)" strokeWidth="1.6" />
+            <rect x="94" y="46" width="12" height="34" rx="2" fill="var(--k-green)" className="i8-k-c3" />
+            {/* Dynamic Trendline across chart */}
+            <path d="M34 94 Q 58 84 76 72 T 122 42" stroke="var(--k-brand)" strokeWidth="2.5" fill="none" strokeLinecap="round" className="i8-k-trend" />
+            {/* Live price tick beacon */}
+            <circle cx="122" cy="42" r="9" stroke="var(--k-brand)" strokeWidth="1.5" fill="none" className="i8-k-beacon" />
+            <circle cx="122" cy="42" r="4" fill="var(--k-brand)" />
+            <circle cx="122" cy="42" r="1.8" fill="#ffffff" />
+          </svg>
+        );
+
+      case 'workspace-kite-terminal':
+        return (
+          <svg viewBox="0 0 160 160" width={dim} height={dim} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <style>{`
+              @keyframes i8-kt-cursor { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+              @keyframes i8-kt-scan { 0% { transform: translateY(0); opacity: 0; } 50% { opacity: 0.35; } 100% { transform: translateY(80px); opacity: 0; } }
+              @keyframes i8-kt-bars { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
+              .i8-kt-cur { animation: i8-kt-cursor 0.9s steps(2, start) infinite; }
+              .i8-kt-scanline { animation: i8-kt-scan 2.8s linear infinite; }
+              .i8-kt-b1 { transform-origin: 48px 120px; animation: i8-kt-bars 1.2s ease-in-out infinite; }
+              .i8-kt-b2 { transform-origin: 64px 120px; animation: i8-kt-bars 1.6s ease-in-out 0.2s infinite; }
+              .i8-kt-b3 { transform-origin: 80px 120px; animation: i8-kt-bars 1.1s ease-in-out 0.4s infinite; }
+              .i8-kt-b4 { transform-origin: 96px 120px; animation: i8-kt-bars 1.4s ease-in-out 0.1s infinite; }
+              .i8-kt-b5 { transform-origin: 112px 120px; animation: i8-kt-bars 1.3s ease-in-out 0.3s infinite; }
+            `}</style>
+            {/* Terminal Window Frame */}
+            <rect x="22" y="24" width="116" height="112" rx="7" fill="var(--k-bg)" stroke="var(--k-border)" strokeWidth="1.8" />
+            {/* Title Bar */}
+            <rect x="22" y="24" width="116" height="22" rx="7" fill="var(--k-surface-2)" />
+            <rect x="22" y="38" width="116" height="8" fill="var(--k-surface-2)" />
+            <line x1="22" y1="46" x2="138" y2="46" stroke="var(--k-border)" strokeWidth="1" />
+            {/* Window control dots */}
+            <circle cx="34" cy="35" r="3" fill="#f43f5e" />
+            <circle cx="44" cy="35" r="3" fill="#facc15" />
+            <circle cx="54" cy="35" r="3" fill="#10b981" />
+            {/* Terminal Title */}
+            <rect x="68" y="32" width="46" height="6" rx="3" fill="var(--k-border)" opacity="0.6" />
+            {/* Terminal Body Content */}
+            {/* Line 1: Prompt */}
+            <path d="M34 60 L40 64 L34 68" stroke="var(--k-brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="46" y="59" width="36" height="6" rx="2" fill="var(--k-dim)" opacity="0.5" />
+            <rect x="86" y="58" width="5" height="10" rx="1" fill="var(--k-brand)" className="i8-kt-cur" />
+            {/* Line 2: Status */}
+            <circle cx="36" cy="78" r="2.5" fill="#10b981" />
+            <rect x="44" y="75" width="54" height="6" rx="2" fill="var(--k-dim)" opacity="0.4" />
+            {/* Chart Bars inside terminal */}
+            <rect x="44" y="98" width="8" height="22" rx="1.5" fill="#10b981" className="i8-kt-b1" />
+            <rect x="60" y="92" width="8" height="28" rx="1.5" fill="var(--k-brand)" className="i8-kt-b2" />
+            <rect x="76" y="86" width="8" height="34" rx="1.5" fill="#10b981" className="i8-kt-b3" />
+            <rect x="92" y="102" width="8" height="18" rx="1.5" fill="#f43f5e" className="i8-kt-b4" />
+            <rect x="108" y="90" width="8" height="30" rx="1.5" fill="#10b981" className="i8-kt-b5" />
+            <line x1="34" y1="120" x2="126" y2="120" stroke="var(--k-border)" strokeWidth="1" />
+            {/* CRT Scanline */}
+            <g clipPath="url(#kt-screen-clip)">
+              <line x1="24" y1="48" x2="136" y2="48" stroke="var(--k-brand)" strokeWidth="2.5" className="i8-kt-scanline" />
             </g>
+            <defs>
+              <clipPath id="kt-screen-clip">
+                <rect x="24" y="47" width="112" height="87" />
+              </clipPath>
+            </defs>
           </svg>
         );
 

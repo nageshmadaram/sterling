@@ -92,9 +92,12 @@ function Sparkline({ points, color, width, height }: {
   const d = points
     .map((p, i) => `${(i * stepX).toFixed(1)},${(pad + h - ((p - min) / range) * h).toFixed(1)}`)
     .join(' ');
+  const lastX = width.toFixed(1);
+  const lastY = (pad + h - ((points[points.length - 1] - min) / range) * h).toFixed(1);
   return (
-    <svg width={width} height={height} style={{ display: 'block', overflow: 'visible', flexShrink: 0 }} aria-hidden>
-      <polyline points={d} fill="none" stroke={color} strokeWidth={scaled(width / 76, 1.6, 1.1)} strokeLinejoin="round" strokeLinecap="round" />
+    <svg width={width} height={height} className="kite-sparkline-svg" style={{ display: 'block', overflow: 'visible', flexShrink: 0 }} aria-hidden>
+      <polyline className="kite-sparkline-poly" points={d} fill="none" stroke={color} strokeWidth={scaled(width / 76, 1.6, 1.1)} strokeLinejoin="round" strokeLinecap="round" />
+      <circle className="kite-sparkline-point" cx={lastX} cy={lastY} r="2.2" fill={color} />
     </svg>
   );
 }

@@ -1,0 +1,302 @@
+/**
+ * Kite Workspace Trading Motion & Animations
+ *
+ * Dedicated graphs, charts, candlestick bars, and terminal animations
+ * designed exclusively for the Kite workspace.
+ *
+ * SCOPING GUARANTEE:
+ * Scoped strictly to `.workspace-shell.is-kite`, `body.kite-motion-enabled`,
+ * `.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode)`, and
+ * `[data-workspace="kite"]`. Never runs in Space (TV), Echo (Radio), or Admin.
+ */
+
+/* ── 1. GRAPHS & CHARTS KEYFRAMES ── */
+@keyframes kite-graph-dash {
+  0% { stroke-dashoffset: 240; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes kite-tick-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.6);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+}
+
+@keyframes kite-tick-flash-up {
+  0% { background-color: rgba(16, 185, 129, 0.28); }
+  100% { background-color: transparent; }
+}
+
+@keyframes kite-tick-flash-down {
+  0% { background-color: rgba(244, 63, 94, 0.28); }
+  100% { background-color: transparent; }
+}
+
+@keyframes kite-chart-crosshair-pulse {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* ── 2. BARS & VOLUME KEYFRAMES ── */
+@keyframes kite-bar-rise {
+  0% {
+    transform: scaleY(0.4);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes kite-volume-shimmer {
+  0%, 100% { opacity: 0.65; }
+  50% { opacity: 0.95; }
+}
+
+@keyframes kite-session-scan {
+  0% {
+    left: -25%;
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  70% {
+    opacity: 0.8;
+  }
+  100% {
+    left: 105%;
+    opacity: 0;
+  }
+}
+
+@keyframes kite-pcr-meter-flow {
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(233, 84, 32, 0.35)); }
+  50% { filter: drop-shadow(0 0 6px rgba(233, 84, 32, 0.75)); }
+}
+
+/* ── 3. TERMINALS KEYFRAMES ── */
+@keyframes kite-term-scanline {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.055;
+  }
+  70% {
+    opacity: 0.055;
+  }
+  100% {
+    transform: translateY(1000%);
+    opacity: 0;
+  }
+}
+
+@keyframes kite-term-cursor-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+
+@keyframes kite-term-beacon-ping {
+  0% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(16, 185, 129, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+@keyframes kite-term-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * SCOPED SELECTORS (ONLY KITE WORKSPACE)
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. GRAPHS & SPARKLINE ANIMATIONS ── */
+.workspace-shell.is-kite .kite-sparkline-svg,
+body.kite-motion-enabled .kite-sparkline-svg,
+[data-workspace="kite"] .kite-sparkline-svg {
+  overflow: visible;
+}
+
+.workspace-shell.is-kite .kite-sparkline-poly,
+body.kite-motion-enabled .kite-sparkline-poly,
+[data-workspace="kite"] .kite-sparkline-poly {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.2s ease;
+}
+
+.workspace-shell.is-kite .kite-sparkline-point,
+body.kite-motion-enabled .kite-sparkline-point,
+[data-workspace="kite"] .kite-sparkline-point {
+  transform-origin: center;
+  animation: kite-tick-ping 1.8s ease-in-out infinite;
+}
+
+.workspace-shell.is-kite .tk-item.kite-tick-up,
+body.kite-motion-enabled .tk-item.kite-tick-up {
+  animation: kite-tick-flash-up 0.65s ease-out;
+}
+
+.workspace-shell.is-kite .tk-item.kite-tick-down,
+body.kite-motion-enabled .tk-item.kite-tick-down {
+  animation: kite-tick-flash-down 0.65s ease-out;
+}
+
+/* ── 2. CHART TOOLBAR & PARITY CONTROLS (ICONS8 UPGRADE) ── */
+.workspace-shell.is-kite .zk-tool,
+body.kite-motion-enabled .zk-tool {
+  transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1),
+              background-color 0.15s ease,
+              color 0.15s ease;
+}
+
+.workspace-shell.is-kite .zk-tool:hover,
+body.kite-motion-enabled .zk-tool:hover {
+  transform: translateY(-1px);
+}
+
+.workspace-shell.is-kite .zk-tool:active,
+body.kite-motion-enabled .zk-tool:active {
+  transform: translateY(0.5px);
+}
+
+.workspace-shell.is-kite .zk-tool.is-active,
+body.kite-motion-enabled .zk-tool.is-active {
+  color: var(--k-brand, #e95420);
+}
+
+/* ── 3. BARS & VOLUME HISTOGRAM ANIMATIONS ── */
+.workspace-shell.is-kite .kite-bar-anim,
+body.kite-motion-enabled .kite-bar-anim {
+  transform-origin: bottom;
+  animation: kite-bar-rise 0.28s cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+.workspace-shell.is-kite .kite-volume-bar,
+body.kite-motion-enabled .kite-volume-bar {
+  animation: kite-volume-shimmer 2.4s ease-in-out infinite;
+}
+
+.workspace-shell.is-kite .kite-pcr-meter,
+body.kite-motion-enabled .kite-pcr-meter {
+  animation: kite-pcr-meter-flow 3.5s ease-in-out infinite;
+}
+
+/* Session bar progress sweep */
+.workspace-shell.is-kite .kite-session-bar-track,
+body.kite-motion-enabled .kite-session-bar-track {
+  position: relative;
+  overflow: hidden;
+}
+
+.workspace-shell.is-kite .kite-session-bar-track::after,
+body.kite-motion-enabled .kite-session-bar-track::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 25%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  animation: kite-session-scan 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Live session indicator beacon */
+.workspace-shell.is-kite .kite-session-indicator[data-connected='true'] span:first-child,
+body.kite-motion-enabled .kite-session-indicator[data-connected='true'] span:first-child {
+  display: inline-block;
+  border-radius: 50%;
+  animation: kite-term-beacon-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* ── 4. TERMINAL CRT & CONSOLE STREAM ANIMATIONS ── */
+.workspace-shell.is-kite .kt-console,
+body.kite-motion-enabled .kt-console,
+.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) .kt-console {
+  position: relative;
+}
+
+/* Scanline raster effect */
+.workspace-shell.is-kite .kt-console::after,
+body.kite-motion-enabled .kt-console::after,
+.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) .kt-console::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  background: linear-gradient(180deg, transparent, rgba(66, 133, 244, 0.045), transparent);
+  pointer-events: none;
+  animation: kite-term-scanline 6s linear infinite;
+  z-index: 5;
+}
+
+/* Monospace prompt cursor */
+.workspace-shell.is-kite .kt-console-cursor,
+body.kite-motion-enabled .kt-console-cursor,
+.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) .kt-console-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 13px;
+  vertical-align: -2px;
+  background-color: var(--k-brand, #e95420);
+  animation: kite-term-cursor-blink 1s steps(2, start) infinite;
+}
+
+/* Terminal row stream-in */
+.workspace-shell.is-kite .kt-console-row,
+body.kite-motion-enabled .kt-console-row,
+.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) .kt-console-row {
+  animation: kite-term-row-in 0.16s ease-out both;
+}
+
+/* Active terminal status beacon */
+.workspace-shell.is-kite .kt-terminal-beacon,
+body.kite-motion-enabled .kt-terminal-beacon,
+.term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) .kt-terminal-beacon {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--k-green, #10b981);
+  animation: kite-term-beacon-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * ACCESSIBILITY OVERRIDE (PREFERS-REDUCED-MOTION)
+ * ══════════════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .workspace-shell.is-kite *,
+  body.kite-motion-enabled *,
+  .term-root:not(.sterling-tv-mode):not(.sterling-radio-mode) * {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

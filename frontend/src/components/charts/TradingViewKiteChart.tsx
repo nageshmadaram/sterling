@@ -14,6 +14,7 @@ import {
   type ChartCrosshairEventDetail,
   type ChartRangeKey,
 } from './chartParityRuntime';
+import { Icons8Icon } from '../icons8/Icons8Icon';
 import './tradingViewKiteParity.css';
 
 installChartParityRuntime();
@@ -62,22 +63,21 @@ function formatCompact(value: number | null | undefined) {
 }
 
 function Icon({ name }: { name: 'search' | 'plus' | 'candle' | 'indicator' | 'layout' | 'draw' | 'undo' | 'redo' | 'save' | 'theme' | 'settings' | 'camera' | 'more' | 'calendar' | 'chevron' }) {
-  const common = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.7, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
-  if (name === 'search') return <svg {...common}><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>;
-  if (name === 'plus') return <svg {...common}><path d="M12 5v14M5 12h14"/></svg>;
-  if (name === 'candle') return <svg {...common}><path d="M7 3v4M7 17v4M4 7h6v10H4zM17 3v7M17 18v3M14 10h6v8h-6z"/></svg>;
-  if (name === 'indicator') return <svg {...common}><path d="M4 17c3-8 5-8 8 0s5 8 8 0"/><path d="M4 7h16"/></svg>;
-  if (name === 'layout') return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12 4v16"/></svg>;
-  if (name === 'draw') return <svg {...common}><path d="m4 20 4-1 11-11-3-3L5 16z"/><path d="m14 7 3 3"/></svg>;
-  if (name === 'undo') return <svg {...common}><path d="M9 7 4 12l5 5"/><path d="M5 12h8a6 6 0 0 1 6 6"/></svg>;
-  if (name === 'redo') return <svg {...common}><path d="m15 7 5 5-5 5"/><path d="M19 12h-8a6 6 0 0 0-6 6"/></svg>;
-  if (name === 'save') return <svg {...common}><path d="M5 4h12l2 2v14H5z"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></svg>;
-  if (name === 'theme') return <svg {...common}><path d="M20 15a8 8 0 1 1-11-11 7 7 0 0 0 11 11Z"/></svg>;
-  if (name === 'settings') return <svg {...common}><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.4 1A7 7 0 0 0 15 6l-.3-2.6h-4L10.4 6A7 7 0 0 0 8 7.1l-2.4-1-2 3.4 2 1.5a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.4-1A7 7 0 0 0 10.4 18l.3 2.6h4L15 18a7 7 0 0 0 1.5-1.1l2.4 1 2-3.4-2-1.5c.1-.3.1-.7.1-1Z"/></svg>;
-  if (name === 'camera') return <svg {...common}><path d="M4 7h4l2-2h4l2 2h4v12H4z"/><circle cx="12" cy="13" r="4"/></svg>;
-  if (name === 'calendar') return <svg {...common}><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>;
-  if (name === 'chevron') return <svg {...common} width="12" height="12"><path d="m7 9 5 5 5-5"/></svg>;
-  return <svg {...common}><circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/></svg>;
+  if (name === 'candle') return <Icons8Icon name="candlestick" size={16} />;
+  if (name === 'search') return <Icons8Icon name="search" size={16} />;
+  if (name === 'plus') return <Icons8Icon name="plus" size={16} />;
+  if (name === 'indicator') return <Icons8Icon name="indicator" size={16} />;
+  if (name === 'layout') return <Icons8Icon name="grid" size={16} />;
+  if (name === 'draw') return <Icons8Icon name="sliders" size={16} />;
+  if (name === 'undo') return <Icons8Icon name="arrow-left" size={16} />;
+  if (name === 'redo') return <Icons8Icon name="arrow-right" size={16} />;
+  if (name === 'save') return <Icons8Icon name="check" size={16} />;
+  if (name === 'theme') return <Icons8Icon name="sparkles" size={16} />;
+  if (name === 'settings') return <Icons8Icon name="settings" size={16} />;
+  if (name === 'camera') return <Icons8Icon name="photo" size={16} />;
+  if (name === 'calendar') return <Icons8Icon name="calendar" size={16} />;
+  if (name === 'chevron') return <Icons8Icon name="move-down" size={12} />;
+  return <Icons8Icon name="more" size={16} />;
 }
 
 function ToolButton({ title, active, className, onClick, children }: { title: string; active?: boolean; className?: string; onClick?: () => void; children: React.ReactNode }) {

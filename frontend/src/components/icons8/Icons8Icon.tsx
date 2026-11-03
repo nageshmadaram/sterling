@@ -74,6 +74,13 @@ export type Icons8Glyph =
   | 'sliders'
   | 'depth'
   | 'chart'
+  | 'graph'
+  | 'bars'
+  | 'candlestick'
+  | 'indicator'
+  | 'crosshair'
+  | 'trendline'
+  | 'beacon'
   | 'trash'
   | 'pin'
   | 'check'
@@ -479,6 +486,67 @@ export function renderIcons8Path(name: string) {
       );
     case 'chart':
       return <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />;
+    case 'graph':
+      return (
+        <>
+          <path d="M3 20 H21" />
+          <path d="M4 16 L9 11 L13 14 L20 6" />
+          <polyline points="16 6 20 6 20 10" />
+        </>
+      );
+    case 'bars':
+      return (
+        <>
+          <line x1="18" y1="20" x2="18" y2="4" strokeWidth="2.5" />
+          <line x1="12" y1="20" x2="12" y2="10" strokeWidth="2.5" />
+          <line x1="6" y1="20" x2="6" y2="14" strokeWidth="2.5" />
+        </>
+      );
+    case 'candlestick':
+      return (
+        <>
+          <line x1="7" y1="3" x2="7" y2="6" />
+          <rect x="4" y="6" width="6" height="10" rx="1" fill="currentColor" fillOpacity="0.2" />
+          <line x1="7" y1="16" x2="7" y2="21" />
+          <line x1="17" y1="3" x2="17" y2="9" />
+          <rect x="14" y="9" width="6" height="8" rx="1" fill="currentColor" fillOpacity="0.8" />
+          <line x1="17" y1="17" x2="17" y2="21" />
+        </>
+      );
+    case 'indicator':
+      return (
+        <>
+          <path d="M3 12 C6 6 9 6 12 12 S18 18 21 12" />
+          <line x1="3" y1="12" x2="21" y2="12" strokeDasharray="2 3" opacity="0.6" />
+        </>
+      );
+    case 'crosshair':
+      return (
+        <>
+          <circle cx="12" cy="12" r="8" />
+          <line x1="12" y1="2" x2="12" y2="7" />
+          <line x1="12" y1="17" x2="12" y2="22" />
+          <line x1="2" y1="12" x2="7" y2="12" />
+          <line x1="17" y1="12" x2="22" y2="12" />
+          <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'trendline':
+      return (
+        <>
+          <line x1="4" y1="19" x2="20" y2="5" strokeWidth="2" />
+          <circle cx="4" cy="19" r="2" fill="currentColor" stroke="none" />
+          <circle cx="20" cy="5" r="2" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'beacon':
+      return (
+        <>
+          <circle cx="12" cy="12" r="3" fill="currentColor" />
+          <circle cx="12" cy="12" r="7" strokeOpacity="0.6" />
+          <circle cx="12" cy="12" r="10" strokeOpacity="0.3" strokeDasharray="3 3" />
+        </>
+      );
     case 'trash':
       return (
         <>
@@ -596,6 +664,14 @@ export function renderIcons8Path(name: string) {
 const LINE_AWESOME_MAPPINGS: Record<string, string> = {
   dashboard: 'chart-bar',
   charts: 'chart-line',
+  chart: 'chart-line',
+  graph: 'chart-line',
+  bars: 'chart-bar',
+  candlestick: 'chart-line',
+  indicator: 'chart-area',
+  crosshair: 'crosshairs',
+  trendline: 'chart-line',
+  beacon: 'broadcast-tower',
   market: 'chart-line',
   kite: 'chart-line',
   trading: 'chart-line',
