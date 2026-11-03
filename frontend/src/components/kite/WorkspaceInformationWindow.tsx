@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import {KiteSheetFrame,useKiteSheetHeight} from './KiteExpandableSheet';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useFocusTrap,useScrollLock} from './replay/primitives/useFocusTrap';
 import {useEngineConfig} from '../../hooks/useSterlingKiteEngine';
@@ -48,6 +49,7 @@ export function WorkspaceInformationWindow(){
   const [section,setSection]=useState<InfoSection>('today');
   const [engine,setEngine]=useState<InfoEngine>('supertrend');
   const [pcr,setPcr]=useState<PcrDetail|null>(null);
+  const {height,setHeight,reset}=useKiteSheetHeight();
   const state=useTodaySignalPriority();
   const panel=useRef<HTMLElement>(null);
   const previousFocus=useRef<HTMLElement|null>(null);
@@ -64,6 +66,7 @@ export function WorkspaceInformationWindow(){
       previousFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
       if(detail.section)setSection(detail.section);
       if(detail.engine)setEngine(detail.engine);
+      reset();
       setOpen(true);
     };
     const onPcr=(event:Event)=>setPcr((event as CustomEvent<PcrDetail|null>).detail??null);
@@ -77,23 +80,9 @@ export function WorkspaceInformationWindow(){
   if(!open)return null;
   const failed=TODAY_STRATEGIES.filter(name=>state.stages[name]==='error');
   const responses=TODAY_STRATEGIES.filter(name=>['ready','scanning'].includes(state.stages[name])).length;
-  return createPortal(<div className="workspace-information-backdrop" onMouseDown={event=>{
-    if(event.target===event.currentTarget)close();
-  }} style={{position:'fixed',inset:0,zIndex:100100,display:'grid',placeItems:'center',
-    padding:'max(12px,env(safe-area-inset-top,0px)) 12px max(12px,env(safe-area-inset-bottom,0px))',
-    background:'rgba(0,0,0,.55)'}}>
-    <section ref={panel} role="dialog" aria-modal="true" tabIndex={-1}
-      aria-label="KITE data and strategy information"
-      style={{width:'min(760px,100%)',maxHeight:'min(88dvh,850px)',minHeight:0,
-        display:'flex',flexDirection:'column',background:'var(--k-bg)',
-        color:'var(--k-text)',border:'1px solid var(--k-border)',borderRadius:12,
-        boxShadow:'0 16px 48px rgba(0,0,0,.3)',overflow:'hidden'}}>
-      <header style={{display:'flex',alignItems:'center',gap:10,padding:'12px 15px',
-        borderBottom:'1px solid var(--k-border)',flexShrink:0}}>
-        <strong style={{flex:1,fontSize:14}}>Data and strategy information</strong>
-        <button type="button" aria-label="Close information window" onClick={close}
-          style={{width:32,height:32,border:0,borderRadius:6,background:'var(--k-surface-2)',color:'inherit',cursor:'pointer'}}>×</button>
-      </header>
+  return createPortal(<KiteSheetFrame ref={panel} label="KITE data and strategy information"
+    title="Data and strategy information" closeLabel="Close information window"
+    height={height} onHeightChange={setHeight} onClose={close}>
       <nav role="tablist" aria-label="Information sections"
         style={{display:'flex',gap:5,padding:'8px 12px',overflowX:'auto',borderBottom:'1px solid var(--k-border)',flexShrink:0}}>
         {([['today','Today & history'],['strategies','Strategies'],['pcr','PCR freshness']] as const).map(([id,label])=>
@@ -141,6 +130,5 @@ export function WorkspaceInformationWindow(){
           <p>Historical snapshots and market-closed observations are not live PCR data. The tables retain their actual timestamps and source indicators.</p>
         </div>}
       </div>
-    </section>
-  </div>,document.body);
+    </KiteSheetFrame>,document.body);
 }
