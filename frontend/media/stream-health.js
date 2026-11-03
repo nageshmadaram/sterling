@@ -524,7 +524,7 @@
     // Horizontal time slots must also be scrollable without touch.
     list.tabIndex=0;list.setAttribute('role','region');
     list.setAttribute('aria-label','Programme timeline');
-    let guideKey=',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
+    let guideKey='',guideData=null,guideTicket=0,guideExpires=0,shown=8,feedbackKey='',busyKey='';
     function updateToggle(){
       const ch=selectedChannel(),k=ch?key(ch):'';
       if(!toggle)return;
