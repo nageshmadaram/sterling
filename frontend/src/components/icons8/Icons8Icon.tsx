@@ -273,17 +273,21 @@ export function renderIcons8Path(name: string) {
       );
     case 'kite':
     case 'trading':
-      // Distinct market candlestick chart with rising trendline & breakout arrowhead.
+      // Legible 24px financial chart: visible X/Y axes, three ascending
+      // candlesticks with individual wicks, and a separate rising trend arrow.
+      // Keep the same geometry in chooser and all other workspace selectors.
       return (
         <>
-          <path d="M4.5 8v10M10.5 5v11M16.5 3v10" strokeLinecap="round" />
-          <rect x="2.8" y="11" width="3.4" height="4.6" rx="0.5"
-            fill="currentColor" fillOpacity="0.35" stroke="none" />
-          <rect x="8.8" y="7" width="3.4" height="5.4" rx="0.5"
+          <path d="M3 3.5V21h18" opacity="0.45" strokeWidth="1.35" />
+          <path d="M7 9v10M12.5 5.5v11M18 2.5v10" strokeWidth="1.6" />
+          <rect x="5.2" y="11.5" width="3.6" height="5" rx="0.45"
             fill="currentColor" fillOpacity="0.85" stroke="none" />
-          <rect x="14.8" y="5.5" width="3.4" height="4.4" rx="0.5"
-            fill="currentColor" fillOpacity="0.5" stroke="none" />
-          <path d="M3 21l5.5-3.5L13 19l8-8M17 11h4v4" strokeLinecap="round" strokeLinejoin="round" />
+          <rect x="10.7" y="8.4" width="3.6" height="4.6" rx="0.45"
+            fill="none" stroke="currentColor" strokeWidth="1.55" />
+          <rect x="16.2" y="5" width="3.6" height="4.5" rx="0.45"
+            fill="none" stroke="currentColor" strokeWidth="1.55" />
+          <path d="M4.5 20l3.5-1.4 4.5 0.9 8-6.5M17.5 13h3v3"
+            strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </>
       );
     case 'play':
