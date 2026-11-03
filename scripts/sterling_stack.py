@@ -2,6 +2,7 @@
 """Start, supervise and publish the Sterling web stack without changing trading controls."""
 from __future__ import annotations
 import argparse
+import functools
 import fcntl
 import hashlib
 import io
@@ -55,6 +56,9 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 STATE = ROOT/'.runtime/stack'
+# Immutable identity of the supervisor code imported at process startup.
+# A later edit to scripts/sterling_stack.py must not authorize a release.
+_LOADED_MANAGER_SHA256 = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 PUBLIC_RE = re.compile(r'https://[a-z0-9-]+\.trycloudflare\.com\b')
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -680,54 +684,84 @@ def backend_ui_skew(ui_sha, backend_sha):
     return 'unknown'
 
 
+
+# Do not confuse Git commit chronology with effective backend code identity.
+# This deliberately narrow exception admits only presentation-only changes.
+# Any unknown commit, backend source delta, core client transport delta,
+# unreviewed manager source delta, or changed nonpresentation file fails closed.
+_FRONTEND_CONTRACT_PATHS = (
+    'frontend/vite.config.ts',
+    'frontend/buildBackendFingerprint.ts',
+    'frontend/src/utils/api.ts',
+    'frontend/src/appearance/preferences.ts',
+)
+_NONRUNTIME_RELEASE_FILES = frozenset({
+    'scripts/sterling_stack.py',
+    'scripts/snapback_secret_scan.sh',
+    'scripts/tests/test_frontend_only_promotion.py',
+})
+
+
+@functools.lru_cache(maxsize=64)
+def frontend_only_release_compatible(ui_sha, backend_sha):
+    """Prove a new UI can use the exact backend tree already loaded.
+
+    A SHA mismatch by itself is not an API incompatibility. Conversely, a
+    shared ancestor by itself does NOT establish compatibility. Only accept
+    exact, immutable Git objects; never inspect a mutable working tree.
+    """
+    if not all(isinstance(sha,str) and re.fullmatch(r'[a-f0-9]{40}',sha)
+               for sha in (ui_sha,backend_sha)):
+        return False
+    if backend_ui_skew(ui_sha,backend_sha)!='backend_older':
+        return False
+
+    def git(*args):
+        result=subprocess.run(['git','-C',str(ROOT),*args],
+                              capture_output=True,timeout=15,check=False)
+        if result.returncode:
+            return None
+        return result.stdout
+
+    # Prove the runtime backend and the canonical client contract are
+    # byte-identical. This catches changed Python modules, database models,
+    # runtime config, API transport and build-time contract declarations.
+    required=['backend',*_FRONTEND_CONTRACT_PATHS]
+    for item in required:
+        old=git('rev-parse','--verify',f'{backend_sha}:{item}')
+        new=git('rev-parse','--verify',f'{ui_sha}:{item}')
+        if not old or not new or old!=new:
+            return False
+
+    changed=git('diff','--name-only','--no-renames','-z',
+                backend_sha,ui_sha,'--')
+    if changed is None or not changed:
+        return False
+    paths=changed.decode('utf-8','strict').split('\\0')
+    if not paths or paths[-1]!='':
+        return False
+    paths.pop()
+
+    # A one-off update to the supervisor itself is accepted only after the
+    # new supervisor was actually loaded from that same committed source.
+    if 'scripts/sterling_stack.py' in paths:
+        manager=git('show',f'{ui_sha}:scripts/sterling_stack.py')
+        if manager is None or hashlib.sha256(manager).hexdigest()!=_LOADED_MANAGER_SHA256:
+            return False
+
+    for path in paths:
+        if (not path or
+            not (path.startswith('frontend/') or path.startswith('docs/')
+                 or path.startswith('.github/')
+                 or path in _NONRUNTIME_RELEASE_FILES)):
+            return False
+    return any(path.startswith('frontend/') for path in paths)
+
+
 def backend_skew_allowed():
     """Operator override: promote a UI newer than the backend, warning only."""
     value=os.environ.get('STERLING_PUBLISH_ALLOW_BACKEND_SKEW','')
     return value.strip().lower() in {'1','true','on','yes'}
-
-
-def backend_safe_to_restart():
-    """Check if the backend can safely restart without disrupting trading.
-
-    Returns True only when no active orders, positions, or protective stops
-    are in flight. Never restarts during market hours with active broker state.
-    """
-    try:
-        req = urllib.request.Request('http://127.0.0.1:8000/api/v1/ops/runtime')
-        with urllib.request.urlopen(req, timeout=3) as resp:
-            runtime = json.loads(resp.read().decode('utf-8'))
-            feed = runtime.get('feed', {})
-            if feed.get('session_open', False):
-                return False
-    except Exception:
-        pass
-
-    try:
-        req = urllib.request.Request('http://127.0.0.1:8000/api/v1/health/ready')
-        try:
-            with urllib.request.urlopen(req, timeout=3) as resp:
-                ready_data = json.loads(resp.read().decode('utf-8'))
-        except urllib.error.HTTPError as e:
-            ready_data = json.loads(e.read().decode('utf-8'))
-        if isinstance(ready_data, dict) and 'checks' in ready_data:
-            for check in ready_data.get('checks', []):
-                if check.get('code') == 'lifecycle':
-                    stale = check.get('details', {}).get('stale', {})
-                    if stale.get('exit_pending_count', 0) > 0 or stale.get('processing_entry_count', 0) > 0:
-                        return False
-    except Exception:
-        pass
-
-    safe_mode_file = Path('data/safe_mode.json')
-    if safe_mode_file.is_file():
-        try:
-            sm = json.loads(safe_mode_file.read_text(encoding='utf-8'))
-            if sm.get('state') not in ('NORMAL', None):
-                return False
-        except Exception:
-            return False
-
-    return True
 
 
 # Keep a reserve for the broker, logs, databases and protective-order state.
@@ -978,14 +1012,17 @@ class CommittedFrontend:
             # Never delete the directory the gateway is currently serving.
             self._replace_incomplete_unpublished_release(sha)
             staged.rename(existing)
-        # Checked just before promotion: retain the last-known-good UI unless
-        # backend compatibility is proven. The already-built release retries
-        # after restart; first installations and explicit operator overrides
-        # retain their existing behavior.
+        # Release the new UI only if the running backend includes it OR the
+        # exact backend source tree and critical client contracts are unchanged.
+        # A changed/unknown backend remains blocked; never auto-restart trading.
         if previous_sha and not backend_skew_allowed():
-            compatibility=backend_ui_skew(sha,backend_runtime_sha())
+            backend_sha=backend_runtime_sha()
+            compatibility=backend_ui_skew(sha,backend_sha)
             if compatibility!='ok':
-                raise BackendSkewBlocked('backend compatibility '+compatibility)
+                if compatibility!='backend_older' or not frontend_only_release_compatible(sha,backend_sha):
+                    raise BackendSkewBlocked('backend compatibility '+compatibility)
+                print(f'Frontend-only release {sha[:12]}: backend source and client '
+                      'contract identical; preserving running backend.',flush=True)
         tmp=STATE/'published.next'
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(existing,target_is_directory=True)
@@ -1224,32 +1261,11 @@ class Stack:
                                timeout=45,check=True,
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             outcome=('ready',*self.publisher.publish())
-        except BackendSkewBlocked:
-            # Before giving up, check if the backend can safely restart.
-            # This resolves the deadlock where frontend can't update because
-            # the backend is old, and backend doesn't auto-update.
-            if backend_safe_to_restart():
-                try:
-                    target_sha=self.publisher.resolve_commit()
-                    print(f'Backend skew detected; safe restart to {target_sha[:12]} '
-                          '(no active trades/orders/stops).',flush=True)
-                    if self.backend_owned:
-                        self.stop_child('backend')
-                        time.sleep(2)
-                        self.start_backend()
-                    else:
-                        subprocess.run(['systemctl','--user','restart','sterling-backend.service'],
-                                       timeout=30,check=False)
-                    # Wait for new backend readiness
-                    deadline=time.monotonic()+60
-                    while time.monotonic()<deadline:
-                        try:
-                            s,_=fetch('http://127.0.0.1:8000/health',2)
-                            if s==200:break
-                        except (OSError,ValueError,urllib.error.URLError):pass
-                        time.sleep(1)
-                    outcome=('ready',*self.publisher.publish())
-                except Exception as error:
+        except BackendSkewBlocked as error:
+            # Never restart a broker-owning backend to unblock visual changes.
+            # This is not permission to stop or replace live order supervision.
+            outcome=('failed',release_failure_reason(error),False)
+        except Exception as error:
                     outcome=('failed',release_failure_reason(error),False)
             else:
                 reason='BACKEND_OLDER_SAFE_RESTART_BLOCKED_ACTIVE_TRADING'
