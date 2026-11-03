@@ -1,10 +1,10 @@
 /**
- * Icons8 Fugue Ambient Audio & Trading Chime Service
- * Unlimited Music Plan integration for Sterling
+ * Sterling local synthesized ambient audio and notification chimes.
+ * Does not stream or license Icons8 Fugue recordings.
  *
  * Implemented using Web Audio API:
- * - Ambient Focus Stream: soothing 432Hz/528Hz harmonic soundscape for focused trading
- * - Trading Chimes: subtle harmonic bells for order confirmation, fill notifications, and market safety alerts
+ * - Optional ambient oscillators, produced entirely on this device
+ * - Optional notification chimes; no remote audio requests
  */
 
 import { useIcons8Experience } from '../store/useIcons8Experience';
@@ -16,18 +16,33 @@ class Icons8AudioService {
   private ambientGain: GainNode | null = null;
   private isAmbientPlaying = false;
 
+  constructor() {
+    // Stop audio even when a setting changes outside the Profile page.
+    useIcons8Experience.subscribe((state, previous) => {
+      const options = state.options;
+      if (!options.enabled || !options.music || options.volume <= 0) this.stopAmbient();
+      else if (options.volume !== previous.options.volume) this.setVolume(options.volume);
+    });
+  }
+
   private getContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return null;
         this.ctx = new AudioCtx();
       }
+      if (this.ctx.state === 'suspended') {
+        // Browsers can reject resuming audio until a gesture is permitted.
+        try { void Promise.resolve(this.ctx.resume()).catch(() => {}); }
+        catch { /* audio remains unavailable */ }
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
-    return this.ctx;
   }
 
   /** Play subtle, pleasant harmonic chime (e.g. order placed, signal confirmed) */
@@ -58,6 +73,9 @@ class Icons8AudioService {
         osc.frequency.exponentialRampToValueAtTime(880, now + 0.15);
       }
       osc.connect(gain);
+      osc.onended = () => {
+        try { osc.disconnect(); gain.disconnect(); } catch { /* context closed */ }
+      };
       osc.start(now);
       osc.stop(now + 0.5);
     } catch {
@@ -65,7 +83,7 @@ class Icons8AudioService {
     }
   }
 
-  /** Toggle ambient focus background soundscape (Fugue) */
+  /** Toggle local ambient focus soundscape. */
   toggleAmbient(): boolean {
     if (this.isAmbientPlaying) {
       this.stopAmbient();
@@ -95,7 +113,7 @@ class Icons8AudioService {
       gain.connect(ctx.destination);
       this.ambientGain = gain;
 
-      // Binaural alpha frequency focus pair (432Hz base & 442Hz harmonic)
+      // Two quiet synthesized tones. Do not assert therapeutic or medical effects.
       const osc1 = ctx.createOscillator();
       osc1.type = 'sine';
       osc1.frequency.setValueAtTime(216, now);
@@ -112,7 +130,16 @@ class Icons8AudioService {
 
       this.isAmbientPlaying = true;
     } catch {
-      // ignore
+      // Partial initialization must not leave an oscillator sounding.
+      for (const oscillator of [this.ambientOsc1, this.ambientOsc2]) {
+        try { oscillator?.stop(); } catch { /* not started or already stopped */ }
+        try { oscillator?.disconnect(); } catch { /* context closed */ }
+      }
+      try { this.ambientGain?.disconnect(); } catch { /* context closed */ }
+      this.ambientOsc1 = null;
+      this.ambientOsc2 = null;
+      this.ambientGain = null;
+      this.isAmbientPlaying = false;
     }
   }
 
@@ -148,6 +175,8 @@ class Icons8AudioService {
   }
 
   setVolume(volumePct: number): void {
+    if (!Number.isFinite(volumePct)) return;
+    if (volumePct <= 0) { this.stopAmbient(); return; }
     if (this.ambientGain && this.ctx && this.isAmbientPlaying) {
       const vol = (Math.max(0, Math.min(100, volumePct)) / 100) * 0.08;
       this.ambientGain.gain.linearRampToValueAtTime(vol, this.ctx.currentTime + 0.1);
