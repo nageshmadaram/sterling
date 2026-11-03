@@ -334,11 +334,11 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
           <button type="button" className="sterling-home-button" aria-label="Sterling Home" title="Choose workspace"
-            onClick={openFromLogo} style={{ display: 'inline-flex', alignItems: 'center', gap: 9, marginRight: 16, userSelect: 'none',
+            onClick={openFromLogo} style={{ display: 'inline-flex', alignItems: 'center', gap: 10, marginRight: 12, userSelect: 'none',
               background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit', flexShrink: 0 }}>
-            <SterlingLogo size={24} />
+            <SterlingLogo size={26} />
             <span style={{
-              fontSize: 17, fontWeight: 800, letterSpacing: '0.18em',
+              fontSize: 14, fontWeight: 800, letterSpacing: '0.12em',
               color: 'var(--t-bright)', fontFamily: 'inherit',
             }}>
               STERLING
