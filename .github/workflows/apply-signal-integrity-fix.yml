@@ -52,7 +52,7 @@ jobs:
           ref: fix/kite-signal-integrity-audit
           fetch-depth: 0
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.gate.outputs.run == 'true'
         with:
           python-version: '3.12'
