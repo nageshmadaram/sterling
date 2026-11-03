@@ -197,6 +197,14 @@ describe('Icons8 Experience Suite', () => {
       expect(onSelect).not.toHaveBeenCalled();
     });
 
+    it('highlights the saved avatar when appearance settings are reopened', () => {
+      const saved = MOOSE_STUDIO_AVATARS[1];
+      useIcons8Experience.getState().setCuratedAvatar(saved.id);
+      render(<Icons8ProfileSection />);
+      expect(screen.getByRole('button', { name: 'Select avatar: ' + saved.name }))
+        .toHaveAttribute('aria-pressed', 'true');
+    });
+
     it('unlocks every avatar after a local SVG rendering failure', async () => {
       class BrokenImage {
         onload: (() => void) | null = null;
