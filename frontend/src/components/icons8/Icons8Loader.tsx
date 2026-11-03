@@ -208,7 +208,7 @@ export function Icons8Loader({
   const dim = size === 'small' ? 56 : size === 'large' ? 140 : size === 'fullscreen' ? 160 : 96;
 
   // Fallback native spinner if Icons8 experience is toggled off
-  if (!options.enabled || !options.illustrations) {
+  if (!options.enabled || !options.illustrations || reducedMotion) {
     return (
       <div
         role="status"
@@ -245,14 +245,14 @@ export function Icons8Loader({
             strokeWidth="2.5"
             strokeDasharray="48 22"
           >
-            <animateTransform
+            {!reducedMotion && <animateTransform
               attributeName="transform"
               type="rotate"
               from="0 14 14"
               to="360 14 14"
               dur="0.8s"
               repeatCount="indefinite"
-            />
+            />}
           </circle>
         </svg>
         <p style={{ marginTop: 10, fontSize: 12.5, color: 'var(--k-dim)' }}>
