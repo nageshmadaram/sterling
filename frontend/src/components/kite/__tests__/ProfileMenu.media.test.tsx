@@ -125,6 +125,35 @@ describe('profile modal interaction shield',()=>{
     expect(api.patch).not.toHaveBeenCalled();
   });
 
+  it('keeps accessible tab targets valid for every account section',async()=>{
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
+    for(const section of ['profile','appearance','security','sessions']){
+      const tab=screen.getByRole('tab',{name:new RegExp('^'+section+'
+    const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+    mount();
+    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    await waitFor(()=>expect(screen.getByRole('tab',{name:/Sessions/})).toBeVisible());
+    fireEvent.click(screen.getByRole('tab',{name:/Sessions/}));
+    fireEvent.click(screen.getByRole('button',{name:'Sign out all sessions'}));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog',{name:'Sterling profile'})).toBeVisible();
+  });
+
+});
+,'i')});
+      const id=tab.getAttribute('aria-controls');
+      expect(id).toBe('sterling-profile-panel-'+section);
+      expect(document.getElementById(id!)).not.toBeNull();
+    }
+    const appearance=screen.getByRole('tab',{name:'Appearance'});
+    fireEvent.click(appearance);
+    expect(appearance).toHaveAttribute('aria-selected','true');
+    expect(document.getElementById('sterling-profile-panel-appearance')).not.toHaveAttribute('hidden');
+    expect(document.getElementById('sterling-profile-panel-profile')).toHaveAttribute('hidden');
+  });
+
   it('requires confirmation before revoking every device session',async()=>{
     const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
     mount();
