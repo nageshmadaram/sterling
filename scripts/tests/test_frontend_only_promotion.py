@@ -59,6 +59,7 @@ def history(tmp_path,monkeypatch):
         write(repo,item,"original-"+item+"\n")
     old=commit(repo,"baseline backend and UI")
     write(repo,"scripts/sterling_stack.py",SOURCE.read_text())
+    write(repo,".gitignore","**/.env.runtime\n")
     write(repo,"frontend/src/styles/workspace.css",".after{}\n")
     write(repo,"docs/release.md","Frontend-only source update.\n")
     write(repo,"scripts/snapback_secret_scan.sh","#!/bin/sh\nexit 1\n")
@@ -176,3 +177,17 @@ def test_manager_failure_does_not_trigger_backend_restart(history,monkeypatch,tm
     assert result[0]=="failed"
     assert result[1]=="BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
     assert called==[]
+
+def test_tracked_runtime_env_is_rejected_without_printing_content(tmp_path):
+    repo=tmp_path/"scanned"
+    repo.mkdir()
+    git(repo,"init","-q")
+    write(repo,"syndicate-options-engine/.env.runtime",
+          "UNIQUE_PRIVATE_FIXTURE_VALUE=NeverEchoFixture00123\\n")
+    git(repo,"add","-f","syndicate-options-engine/.env.runtime")
+    scan=SOURCE.parent/"snapback_secret_scan.sh"
+    result=subprocess.run(["bash",str(scan)],cwd=repo,
+                          capture_output=True,text=True,timeout=20)
+    assert result.returncode!=0
+    assert "tracked runtime environment file" in result.stderr
+    assert "NeverEchoFixture00123" not in (result.stdout+result.stderr)

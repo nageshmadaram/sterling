@@ -23,6 +23,13 @@ PATTERNS=(
 status=0
 while IFS= read -r file; do
   case "$file" in
+    # This must block even if no recognizable token format is present.
+    # Do not print env file contents or secret-matching lines.
+    .env.runtime|*/.env.runtime)
+      echo "BLOCKED: tracked runtime environment file: $file" >&2
+      status=1
+      continue
+      ;;
     *snapback_secret_scan.sh) continue ;;
     *.png|*.jpg|*.jpeg|*.gif|*.pdf|*.zip|*.db) continue ;;
   esac
