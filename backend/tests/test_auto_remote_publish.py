@@ -77,7 +77,9 @@ def test_remote_rewind_never_promotes(monkeypatch, tmp_path):
 
     def reject(cmd, **kwargs):
         commands.append(cmd)
-        return subprocess.CompletedProcess(cmd, 1)
+        # A divergent/rewound target may share a merge base. It must still
+        # be rejected unless the published release is its direct ancestor.
+        return subprocess.CompletedProcess(cmd, 1 if "--is-ancestor" in cmd else 0)
 
     monkeypatch.setattr(stack.subprocess, "run", reject)
     with pytest.raises(RuntimeError, match="not a descendant"):
