@@ -12,7 +12,13 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from app.core.auth import get_current_user
+from app.core.auth import (
+    UserContext,
+    get_current_user,
+    require_admin,
+    require_global_admin,
+)
+from app.core.feature_access import enforce_feature_access
 from app.core.evidence_events import (
     POSITION_EVENTS,
     TERMINAL_WITHOUT_POSITION,
@@ -296,9 +302,14 @@ def client() -> TestClient:
     from main import create_app
 
     app = create_app()
-    app.dependency_overrides[get_current_user] = lambda: type(
-        "U", (), {"user_id": "t", "username": "tester"}
-    )()
+    # Operator endpoints require a live-view administrator (require_global_admin);
+    # the account-policy store is not part of this unit test.
+    operator = UserContext(user_id="t", username="tester", role="admin")
+    for dependency in (get_current_user, require_admin, require_global_admin):
+        app.dependency_overrides[dependency] = lambda: operator
+    # The app-wide feature gate reads the account-policy DB; without this the
+    # result depended on whether an earlier test had initialised that DB.
+    app.dependency_overrides[enforce_feature_access] = lambda: None
     return TestClient(app)
 
 
