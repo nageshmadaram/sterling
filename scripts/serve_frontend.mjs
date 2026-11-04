@@ -48,7 +48,7 @@ function servedReleaseHealth() {
   } catch { return {ready:true, release_commit:null}; }
 }
 const isApi = p => /^\/(api(?:\/|$)|tma(?:\/|$)|health(?:\/|$)|healthz(?:\/|$))/.test(p);
-const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2','.json':'application/json'};
+const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.woff':'font/woff','.woff2':'font/woff2','.json':'application/json','.webp':'image/webp','.webm':'video/webm'};
 // The supervisor owns this 0600 state file. Only the Cloudflare tunnel is trusted.
 const stackStatusFile = process.env.STERLING_STACK_STATUS_FILE ||
   path.join(gatewayDir, '.runtime/stack/status.json');

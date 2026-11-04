@@ -49,6 +49,9 @@ test('real Node gateway retires unguarded player documents and preserves the SPA
     await mkdir(path.join(temporary, 'media'));
     await writeFile(path.join(temporary, 'media/player.js'), 'void 0;');
     await writeFile(path.join(temporary, 'radio/appearance.css'), 'body{}');
+    await mkdir(path.join(temporary, 'loaders'));
+    await writeFile(path.join(temporary, 'loaders/kite-candles.webm'), 'x');
+    await writeFile(path.join(temporary, 'loaders/kite-candles.webp'), 'x');
     await writeFile(path.join(temporary, 'sterling-build.json'), JSON.stringify({ sha: release }));
     const port = await freePort();
     const origin = 'http://127.0.0.1:' + port;
@@ -88,6 +91,9 @@ test('real Node gateway retires unguarded player documents and preserves the SPA
         assert.equal(other.headers.get('cache-control'), 'no-cache', asset + stale);
       }
     }
+    // Loader art must carry real media types: the gateway sends nosniff.
+    assert.equal((await fetch(origin + '/loaders/kite-candles.webm')).headers.get('content-type'), 'video/webm');
+    assert.equal((await fetch(origin + '/loaders/kite-candles.webp')).headers.get('content-type'), 'image/webp');
     const trade = await fetch(origin + '/');
     assert.equal(trade.status, 200);
     assert.equal(await trade.text(), '<html><body>TRADING APP</body></html>');

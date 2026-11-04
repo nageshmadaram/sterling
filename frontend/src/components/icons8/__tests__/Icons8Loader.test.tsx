@@ -1,101 +1,122 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import React from 'react';
+import { act, render, screen } from '@testing-library/react';
 import { Icons8Loader } from '../Icons8Loader';
-import { useIcons8Experience, DEFAULT_ICONS8_OPTIONS } from '../../../store/useIcons8Experience';
+import { LOADER_ANIMATIONS, loaderAnimationsFor, nextLoaderAnimation } from '../loaderLibrary';
+import { LOADER_PHRASES, phrasesFor } from '../loaderPhrases';
+import { useIcons8Experience, DEFAULT_ICONS8_OPTIONS, type Icons8Options } from '../../../store/useIcons8Experience';
+
+const setOptions = (patch: Partial<Icons8Options> = {}) =>
+  useIcons8Experience.setState({ options: { ...DEFAULT_ICONS8_OPTIONS, enabled: true, ...patch } });
 
 describe('Icons8Loader component', () => {
-  afterEach(() => vi.unstubAllGlobals());
-  beforeEach(() => {
-    localStorage.clear();
-    useIcons8Experience.setState({
-      options: {
-        ...DEFAULT_ICONS8_OPTIONS,
-        enabled: true,
-      },
-    });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+  beforeEach(() => { localStorage.clear(); sessionStorage.clear(); setOptions(); });
+
+  it('shows a licensed animation and a workspace phrase by default', () => {
+    const { container } = render(<Icons8Loader workspace="radio" text="Loading Echo…" />);
+    const loader = container.querySelector('.icons8-animated-loader')!;
+    expect(loader.getAttribute('data-mode')).toBe('both');
+    expect(loader.getAttribute('data-workspace')).toBe('radio');
+    expect(loaderAnimationsFor('radio').map(a => a.id)).toContain(loader.getAttribute('data-scenario'));
+    // Chromium/Firefox play the alpha video; WebKit (jsdom's UA too) gets the still frame.
+    const id = loader.getAttribute('data-scenario');
+    const media = container.querySelector('video, img.i8l-media');
+    expect(media?.getAttribute('src')).toMatch(new RegExp(`^/loaders/${id}\\.(webm|webp)$`));
+    expect(phrasesFor('radio')).toContain(container.querySelector('.i8l-phrase-text')?.textContent);
+    expect(screen.getByText('Loading Echo…')).toBeTruthy();
   });
 
-  it('renders animated vector illustration when enabled', () => {
-    const { container } = render(<Icons8Loader scenario="launch" text="Starting Sterling Engine…" />);
-    const loader = container.querySelector('.icons8-animated-loader');
-    expect(loader).toBeTruthy();
-    expect(loader?.getAttribute('data-scenario')).toBe('launch');
-    expect(screen.getByText('Starting Sterling Engine…')).toBeTruthy();
+  it('rotates to a new phrase while loading', () => {
+    vi.useFakeTimers();
+    const { container } = render(<Icons8Loader workspace="tv" />);
+    const first = container.querySelector('.i8l-phrase-text')?.textContent;
+    act(() => { vi.advanceTimersByTime(2300); });
+    const second = container.querySelector('.i8l-phrase-text')?.textContent;
+    expect(second).not.toBe(first);
+    expect(phrasesFor('tv')).toContain(second);
   });
 
-  it('supports randomized scenarios and quotes', () => {
-    const { container } = render(<Icons8Loader random />);
-    const loader = container.querySelector('.icons8-animated-loader');
-    expect(loader).toBeTruthy();
-    expect(container.querySelector('svg')).toBeTruthy();
+  it.each([
+    ['illustration', true, false],
+    ['words', false, true],
+  ] as const)('%s mode shows only what it names', (loaderMode, art, words) => {
+    setOptions({ loaderMode });
+    const { container } = render(<Icons8Loader workspace="kite" />);
+    expect(Boolean(container.querySelector('.i8l-art'))).toBe(art);
+    expect(Boolean(container.querySelector('.i8l-phrase'))).toBe(words);
   });
 
-  it('renders minimal spinner fallback when illustrations are disabled', () => {
-    useIcons8Experience.setState({
-      options: {
-        ...DEFAULT_ICONS8_OPTIONS,
-        enabled: true,
-        illustrations: false,
-      },
-    });
-
-    const { container } = render(<Icons8Loader scenario="workspace-kite" text="Loading KITE…" />);
-    expect(container.querySelector('.icons8-loader-fallback')).toBeTruthy();
-    expect(container.querySelector('.icons8-animated-loader')).toBeFalsy();
-    expect(screen.getByText('Loading KITE…')).toBeTruthy();
+  it('simple mode, master off and illustrations-off-with-illustration-mode use a plain spinner', () => {
+    for (const patch of [{ loaderMode: 'simple' as const }, { enabled: false }, { illustrations: false, loaderMode: 'illustration' as const }]) {
+      setOptions(patch);
+      const { container, unmount } = render(<Icons8Loader workspace="kite" text="Loading KITE…" />);
+      expect(container.querySelector('.icons8-loader-fallback')).toBeTruthy();
+      expect(container.querySelector('.icons8-animated-loader')).toBeFalsy();
+      expect(screen.getByText('Loading KITE…')).toBeTruthy();
+      unmount();
+    }
   });
 
-  it('renders minimal spinner fallback when master toggle is off', () => {
-    useIcons8Experience.setState({
-      options: {
-        ...DEFAULT_ICONS8_OPTIONS,
-        enabled: false,
-      },
-    });
-
-    const { container } = render(<Icons8Loader scenario="workspace-radio" />);
-    expect(container.querySelector('.icons8-loader-fallback')).toBeTruthy();
-    expect(container.querySelector('.icons8-animated-loader')).toBeFalsy();
+  it('One favourite always shows the chosen animation', () => {
+    setOptions({ loaderVariety: 'single', loaderFavourites: { tv: 'tv-ufo' } });
+    for (let i = 0; i < 4; i++) {
+      const { container, unmount } = render(<Icons8Loader workspace="tv" />);
+      expect(container.querySelector('[data-scenario]')?.getAttribute('data-scenario')).toBe('tv-ufo');
+      unmount();
+    }
   });
 
-  it('restricts animations and quotes strictly to Kite workspace', () => {
-    const { container } = render(<Icons8Loader workspace="kite" random />);
-    const loader = container.querySelector('.icons8-animated-loader');
-    expect(loader).toBeTruthy();
-    expect(loader?.getAttribute('data-workspace')).toBe('kite');
-    const scenario = loader?.getAttribute('data-scenario');
-    expect(['workspace-kite', 'workspace-kite-candles', 'workspace-kite-delta', 'workspace-kite-depth', 'workspace-pcr', 'workspace-backtest', 'workspace-kite-terminal']).toContain(scenario);
+  it('respects reduced motion with a still frame and a fixed phrase', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+    const { container } = render(<Icons8Loader workspace="kite" />);
+    expect(container.querySelector('video')).toBeNull();
+    expect(container.querySelector('img.i8l-still')?.getAttribute('src')).toMatch(/\.webp$/);
+    expect(container.querySelector('.i8l--reduced')).toBeTruthy();
   });
 
-  it('restricts animations and quotes strictly to Radio workspace', () => {
-    const { container } = render(<Icons8Loader workspace="radio" random />);
-    const loader = container.querySelector('.icons8-animated-loader');
-    expect(loader).toBeTruthy();
-    expect(loader?.getAttribute('data-workspace')).toBe('radio');
-    const scenario = loader?.getAttribute('data-scenario');
-    expect(['workspace-radio', 'workspace-radio-turntable', 'workspace-radio-antenna', 'workspace-radio-reels']).toContain(scenario);
+  it('maps legacy scenarios to their workspace', () => {
+    const { container } = render(<Icons8Loader scenario="workspace-data" />);
+    expect(container.querySelector('[data-workspace]')?.getAttribute('data-workspace')).toBe('data');
+    expect(container.querySelector('[data-scenario]')?.getAttribute('data-scenario')).toMatch(/^kite-/);
+  });
+});
+
+describe('loader animation library', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('has unique ids and a large library for every workspace', () => {
+    expect(new Set(LOADER_ANIMATIONS.map(a => a.id)).size).toBe(LOADER_ANIMATIONS.length);
+    for (const ws of ['kite', 'radio', 'tv'] as const) expect(loaderAnimationsFor(ws).length).toBeGreaterThanOrEqual(8);
   });
 
-  it('restricts animations and quotes strictly to TV workspace', () => {
-    const { container } = render(<Icons8Loader workspace="tv" random />);
-    const loader = container.querySelector('.icons8-animated-loader');
-    expect(loader).toBeTruthy();
-    expect(loader?.getAttribute('data-workspace')).toBe('tv');
-    const scenario = loader?.getAttribute('data-scenario');
-    expect(['workspace-tv', 'workspace-tv-radar', 'workspace-tv-satellite', 'workspace-tv-cinema']).toContain(scenario);
+  it('shuffle bag shows each animation once per round and never repeats back to back', () => {
+    const ids = loaderAnimationsFor('kite').map(a => a.id);
+    const round = ids.map(() => nextLoaderAnimation('kite').id);
+    expect(new Set(round).size).toBe(ids.length);
+    let last = round[round.length - 1];
+    for (let i = 0; i < 40; i++) {
+      const next = nextLoaderAnimation('kite').id;
+      expect(next).not.toBe(last);
+      last = next;
+    }
   });
-  it('respects reduced motion with static accessible loading artwork', () => {
-    vi.stubGlobal('matchMedia', vi.fn(() => ({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })));
-    const { container } = render(<Icons8Loader workspace="kite" random text="Loading KITE…" />);
-    expect(container.querySelector('.icons8-loader-fallback')).toBeTruthy();
-    expect(container.querySelector('.icons8-animated-loader')).toBeNull();
-    expect(container.querySelector('animateTransform')).toBeNull();
-    expect(screen.getByText('Loading KITE…')).toBeTruthy();
+});
+
+describe('loader phrase dictionary', () => {
+  it('is large and simple for every workspace', () => {
+    for (const [ws, set] of Object.entries(LOADER_PHRASES)) {
+      const all = [...set.verbs, ...set.lines];
+      expect(all.length, ws).toBeGreaterThanOrEqual(ws === 'kite' || ws === 'radio' || ws === 'tv' ? 60 : 10);
+      expect(new Set(all).size, ws).toBe(all.length);
+      for (const phrase of all) {
+        expect(phrase.split(' ').length, phrase).toBeLessThanOrEqual(8);
+        expect(phrase, phrase).not.toMatch(/[!?]/);
+      }
+    }
   });
 
+  it('never implies broker activity in KITE', () => {
+    const kite = [...LOADER_PHRASES.kite.verbs, ...LOADER_PHRASES.kite.lines].join(' ').toLowerCase();
+    expect(kite).not.toMatch(/\b(broker|order|orders|trade|trading|buy|sell|profit|loss|price|prices|live|connect|execut)/);
+  });
 });

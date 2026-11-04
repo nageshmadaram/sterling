@@ -6,6 +6,7 @@ import { LineAwesomeIcon } from './LineAwesomeIcon';
 import { LINE_AWESOME_CATEGORIES } from './lineAwesomeCatalog';
 import { LINE_AWESOME_ALL_NAMES } from './lineAwesomeManifest';
 import { icons8Audio } from '../../services/icons8Audio';
+import { LoaderPreferences } from './LoaderPreferences';
 
 /** Convert locally bundled SVG illustrations to the Profile API's supported PNG format. */
 export function rasterizeCuratedAvatar(svgUri: string): Promise<string> {
@@ -251,6 +252,8 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
               );
             }))}
           </div>
+
+          <LoaderPreferences />
 
           {/* Icon Style Family Selector */}
           {options.icons && (
