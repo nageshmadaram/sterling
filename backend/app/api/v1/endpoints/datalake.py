@@ -54,10 +54,8 @@ def _kitelake() -> Any:
 
         return kitelake
     except Exception as exc:  # ImportError, or a missing pyarrow/polars/duckdb
-        raise RuntimeError(
-            f"The kitelake package could not be loaded ({exc}). Install its dependencies:\n"
-            f"    {_REPO_ROOT}/.venv-kitelake/bin/pip install -r {_REPO_ROOT}/kitelake/requirements.txt"
-        ) from exc
+        logger.warning("kitelake import unavailable (%s)", type(exc).__name__)
+        raise RuntimeError("Data-lake dependencies unavailable; verify kitelake installation.") from None
 
 
 def _unavailable(reason: str, guidance: list[str] | None = None) -> dict[str, Any]:
@@ -104,8 +102,8 @@ def get_status(_user: UserContext = Depends(get_current_user)) -> dict[str, Any]
     try:
         status = kl.lake_status().to_dict()
     except Exception as exc:  # defensive: status must always answer
-        logger.warning("datalake status failed: %s", exc)
-        return _unavailable(f"Could not inspect the data folder: {exc}")
+        logger.warning("datalake status failed (%s)", type(exc).__name__)
+        return _unavailable("Could not inspect the data folder")
 
     # Add a credential hint so the UI can show the whole readiness picture at once.
     try:
@@ -133,8 +131,8 @@ def list_volumes(_user: UserContext = Depends(get_current_user)) -> dict[str, An
     try:
         return {"volumes": [v.to_dict() for v in kl.list_volumes()], "error": ""}
     except Exception as exc:
-        logger.warning("datalake volumes failed: %s", exc)
-        return {"volumes": [], "error": f"Could not enumerate volumes: {exc}"}
+        logger.warning("datalake volumes failed (%s)", type(exc).__name__)
+        return {"volumes": [], "error": "Could not enumerate volumes"}
 
 
 @router.get("/browse")
@@ -156,10 +154,10 @@ def browse(
     try:
         return kl.browse(path, show_hidden=show_hidden)
     except Exception as exc:
-        logger.warning("datalake browse failed: %s", exc)
+        logger.warning("datalake browse failed (%s)", type(exc).__name__)
         return {
             "path": path or "", "parent": "", "entries": [], "writable": False,
-            "error": f"Could not list that folder: {exc}",
+            "error": "Could not list that folder",
         }
 
 
@@ -181,7 +179,7 @@ def adopt_root(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         logger.exception("datalake adopt_root failed")
-        raise HTTPException(status_code=500, detail=f"Could not use that folder: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Could not use that folder") from None
     return status.to_dict()
 
 
@@ -238,7 +236,7 @@ def summary(
         return {**_unavailable(str(exc).splitlines()[0]), "stats": {}, "runs": []}
     except Exception as exc:
         logger.warning("datalake summary failed: %s", exc)
-        return {**_unavailable(f"Could not read the ledger: {exc}"), "stats": {}, "runs": []}
+        return {**_unavailable("Could not read the ledger"), "stats": {}, "runs": []}
 
 
 @router.get("/presets")
@@ -248,13 +246,13 @@ def presets(_user: UserContext = Depends(get_current_user)) -> dict[str, Any]:
         _kitelake()
         from kitelake.universe import OUT_OF_SCOPE, PRESETS, TIERS, preset_counts  # noqa: PLC0415
     except Exception as exc:
-        return {"presets": [], "tiers": [], "out_of_scope": {}, "error": str(exc)}
+        return {"presets": [], "tiers": [], "out_of_scope": {}, "error": "Data-lake presets unavailable"}
     counts: dict[str, int] = {}
     note = ""
     try:
         counts = preset_counts()
     except Exception as exc:
-        note = f"counts unavailable ({exc}); sync the instrument master first"
+        note = "Counts unavailable; sync the instrument master first"
     return {
         "presets": [
             {
@@ -434,7 +432,7 @@ def bars(
     try:
         table = pq.ParquetFile(matches[0]).read()
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not read the bar file: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Could not read the bar file") from None
 
     def _bound(text: str | None, end: bool) -> int | None:
         if not text:
@@ -504,7 +502,7 @@ def hot(
         _kitelake()
         from kitelake.pipeline import get_pipeline  # noqa: PLC0415
     except Exception as exc:
-        return {"running": False, "reason": str(exc).splitlines()[0], "quotes": []}
+        return {"running": False, "reason": "Data-lake dependencies unavailable", "quotes": []}
 
     pipe = get_pipeline()
     if pipe is None:
@@ -522,8 +520,8 @@ def hot(
             "quotes": pipe.snapshot(limit=limit, with_greeks_only=greeks_only),
         }
     except Exception as exc:
-        logger.warning("datalake hot failed: %s", exc)
-        return {"running": False, "reason": f"Could not read the hot store: {exc}", "quotes": []}
+        logger.warning("datalake hot failed (%s)", type(exc).__name__)
+        return {"running": False, "reason": "Could not read the hot store", "quotes": []}
 
 
 def _import_or_400() -> Any:

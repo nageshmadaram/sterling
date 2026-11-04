@@ -271,7 +271,7 @@ async def flatten(user:UserContext=Depends(get_current_user)):
             try:
                 results.append(await execution.close_campaign(owner,c["id"],c["revision"],f"flatten:{c['id']}:{c['revision']}"))
             except Exception as exc:
-                results.append({"campaign_id":c["id"],"status":"UNRESOLVED","reason":str(exc)})
+                results.append({"campaign_id":c["id"],"status":"UNRESOLVED","reason":"Campaign close unavailable; verify execution state"})
         return {"status":"UNRESOLVED" if any(r.get("status")=="UNRESOLVED" for r in results) else "REQUESTED", "results":results}
     except Exception as exc:
         raise refusal(exc) from exc

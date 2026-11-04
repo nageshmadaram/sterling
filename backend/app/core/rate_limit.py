@@ -3,6 +3,7 @@ Simple sliding-window rate limiter for expensive endpoints.
 Uses in-process deque — lightweight, no Redis needed.
 Not for multi-worker deployments (use Redis-backed limiter there).
 """
+import os
 import time
 from collections import deque, defaultdict
 from typing import Dict, Deque
@@ -58,8 +59,8 @@ def _is_production() -> bool:
 def _client_key(request: Request) -> str:
     """Identify client by IP. Falls back to 'unknown'.
 
-    The first X-Forwarded-For entry used here is client-supplied, so any caller could
-    rotate it to evade the limit; use the proxy-aware key instead."""
+    Forwarded headers are ignored unless the directly connected peer is an
+    explicitly configured, trusted reverse proxy."""
     return limiter_client_key(request)
 
 
@@ -96,30 +97,42 @@ def check_backtest(request: Request) -> None:
         )
 
 
-def _is_proxy_address(host: str) -> bool:
+def _is_trusted_proxy(host: str) -> bool:
+    """Trust only exact proxy IPs explicitly configured by the operator.
+
+    A private or loopback peer is NOT proof of reverse-proxy identity: a client
+    on the same LAN could otherwise rotate X-Forwarded-For to evade login limits.
+    Configure STERLING_RATE_LIMIT_TRUSTED_PROXIES only for a proxy that strips or
+    rewrites inbound forwarding headers and appends the real source address.
+    """
     import ipaddress
 
     try:
-        ip = ipaddress.ip_address((host or "").strip())
+        peer = ipaddress.ip_address((host or "").strip())
     except ValueError:
         return False
-    return ip.is_loopback or ip.is_private
+    configured = os.environ.get("STERLING_RATE_LIMIT_TRUSTED_PROXIES", "")
+    for raw in configured.split(","):
+        try:
+            if peer == ipaddress.ip_address(raw.strip()):
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def limiter_client_key(request: Request) -> str:
     """The address to rate-limit a login/refresh attempt against.
 
-    Directly connected peer by default. Only when that peer is itself a private or
-    loopback address (our own reverse proxy: nginx in Docker, the Vite dev proxy) is
-    X-Forwarded-For consulted, and then only its LAST entry - the hop the proxy
-    appended. Everything earlier in the header is client-supplied and ignored, so a
-    caller cannot rotate fake source addresses to dodge the limit. Without this every
-    user behind nginx shared one bucket, so one noisy client could lock the operator
-    out of login.
+    Directly connected peer by default. Only an explicitly allow-listed reverse
+    proxy may provide X-Forwarded-For. Use its LAST address, which the trusted
+    proxy must append itself after validating the inbound request. All earlier
+    addresses are client-supplied and ignored. Absent an explicit trusted-proxy
+    configuration, no forwarded headers are used.
     """
     peer = request.client.host if request.client else "unknown"
     forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded and _is_proxy_address(peer):
+    if forwarded and _is_trusted_proxy(peer):
         import ipaddress
 
         last = forwarded.split(",")[-1].strip()
@@ -127,15 +140,15 @@ def limiter_client_key(request: Request) -> str:
             ipaddress.ip_address(last)
         except ValueError:
             return peer
-        return last
+        return str(ipaddress.ip_address(last))
     return peer
 
 
 def check_login(request: Request) -> None:
     """Rate-limit password login in every environment.
 
-    Keyed by :func:`limiter_client_key`: the directly connected peer, or - behind
-    our own private-address reverse proxy - the single address that proxy appended.
+    Keyed by :func:`limiter_client_key`: the directly connected peer, or the
+    last forwarding hop appended by an explicitly trusted reverse proxy.
     An arbitrary client-supplied X-Forwarded-For is never trusted.
     """
     key = limiter_client_key(request)

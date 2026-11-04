@@ -137,7 +137,8 @@ async def get_bars(
         ]
         return {"symbol": symbol, "interval": interval, "count": len(events), "events": events}
     except truedata_service.TrueDataError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        log.warning("TrueData request failed (%s)", type(exc).__name__)
+        raise HTTPException(502, "TrueData provider request failed") from None
     finally:
         await client.aclose()
 
@@ -161,7 +162,8 @@ async def get_ticks(
         ]
         return {"symbol": symbol, "count": len(events), "events": events}
     except truedata_service.TrueDataError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        log.warning("TrueData request failed (%s)", type(exc).__name__)
+        raise HTTPException(502, "TrueData provider request failed") from None
     finally:
         await client.aclose()
 
@@ -233,7 +235,8 @@ async def get_structure(
             "snapshots_count": len(snapshots),
         }
     except truedata_service.TrueDataError as exc:
-        raise HTTPException(502, str(exc)) from exc
+        log.warning("TrueData request failed (%s)", type(exc).__name__)
+        raise HTTPException(502, "TrueData provider request failed") from None
     finally:
         await client.aclose()
 

@@ -13,10 +13,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from app.core.auth import UserContext, get_current_user
+from app.core.auth import UserContext, get_current_user, require_global_admin
 from app.core.broker_account_binding import SecretInBindingError
 
-router = APIRouter(tags=["continuity"])
+# All continuity data is deployment-global (broker binding identities, shadow
+# execution, operator checklists), not scoped to an arbitrary signed-in user.
+router = APIRouter(tags=["continuity"], dependencies=[Depends(require_global_admin)])
 
 
 @router.get("/continuity/status")
@@ -40,7 +42,7 @@ async def list_bindings(_user: UserContext = Depends(get_current_user)) -> dict:
     try:
         bindings = [b.as_row() for b in AccountBindingStore().all()]
     except BindingError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Account binding unavailable") from None
     return {"bindings": bindings, "health": binding_health()}
 
 

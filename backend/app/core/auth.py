@@ -413,3 +413,19 @@ async def require_admin(
             detail="Administrator privileges required",
         )
     return user
+
+
+async def require_global_admin(
+    user: UserContext = Depends(require_admin),
+) -> UserContext:
+    """Deny access to live deployment-global resources from a Simulation view.
+
+    Simulation-scoped administrators remain administrators of their own virtual
+    tenant; their role alone must not grant access to shared live resources.
+    """
+    if user.view == VIEW_SIMULATION:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Global operator resources are unavailable in Simulation view",
+        )
+    return user

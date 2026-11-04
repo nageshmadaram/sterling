@@ -85,3 +85,14 @@ new entries without touching exits or protection.
   `Cache-Control: no-store`.
 - Kite REST traffic shares one limiter (`STERLING_KITE_HIST_RPS` default 2.8/s,
   `STERLING_KITE_API_RPS` default 8/s).
+
+## Rate-limit client identity (proxy deployments)
+
+By default, login and token-refresh limiting uses the directly connected peer IP.
+A private IP is **not** automatically treated as a trusted proxy. To distinguish
+clients behind your own reverse proxy, set `STERLING_RATE_LIMIT_TRUSTED_PROXIES`
+to the exact proxy IP address(es). The proxy **must** sanitize incoming
+`X-Forwarded-For` and append the actual client address. Never set the variable
+to arbitrary LAN clients, and never accept caller-supplied forwarding headers.
+This limiter is process-local: multi-worker/multi-host deployments also require
+a shared rate-limiting store or enforcement at the edge.

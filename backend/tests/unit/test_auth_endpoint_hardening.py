@@ -73,20 +73,22 @@ def _req(peer, xff=None):
     return Request({"type": "http", "method": "POST", "path": "/", "headers": headers, "client": (peer, 1)})
 
 
-def test_limiter_key_uses_the_address_our_own_proxy_appended():
-    # Peer is a private (proxy) address: the LAST hop is the one nginx appended; earlier
-    # entries are attacker-controlled and ignored.
+def test_limiter_key_uses_the_address_our_own_proxy_appended(monkeypatch):
+    monkeypatch.setenv("STERLING_RATE_LIMIT_TRUSTED_PROXIES", "172.18.0.2,127.0.0.1")
+    # The LAST hop must be appended by an explicitly configured, trusted proxy.
     assert rate_limit.limiter_client_key(_req("172.18.0.2", "6.6.6.6, 203.0.113.9")) == "203.0.113.9"
     assert rate_limit.limiter_client_key(_req("127.0.0.1", "203.0.113.9")) == "203.0.113.9"
 
 
-def test_limiter_key_ignores_forwarded_for_from_public_peers_and_garbage():
+def test_limiter_key_ignores_forwarded_for_from_public_peers_and_garbage(monkeypatch):
+    monkeypatch.setenv("STERLING_RATE_LIMIT_TRUSTED_PROXIES", "172.18.0.2,127.0.0.1")
     assert rate_limit.limiter_client_key(_req("8.8.8.8", "203.0.113.9")) == "8.8.8.8"
     assert rate_limit.limiter_client_key(_req("172.18.0.2", "not-an-ip")) == "172.18.0.2"
     assert rate_limit.limiter_client_key(_req("172.18.0.2")) == "172.18.0.2"
 
 
-def test_two_clients_behind_one_proxy_do_not_share_a_login_bucket(client):
+def test_two_clients_behind_one_proxy_do_not_share_a_login_bucket(client, monkeypatch):
+    monkeypatch.setenv("STERLING_RATE_LIMIT_TRUSTED_PROXIES", "172.18.0.2")
     headers_a = {"X-Forwarded-For": "203.0.113.1"}
     for _ in range(10):
         client.post("/api/v1/auth/login", data={"username": "n", "password": "x"}, headers=headers_a)
@@ -103,6 +105,18 @@ def test_two_clients_behind_one_proxy_do_not_share_a_login_bucket(client):
                         headers={"X-Forwarded-For": "203.0.113.1"}).status_code == 429
     assert proxied.post("/api/v1/auth/login", data={"username": "n", "password": "x"},
                         headers={"X-Forwarded-For": "203.0.113.77"}).status_code == 401
+
+def test_private_peer_cannot_spoof_rate_limit_identity_without_explicit_proxy_trust(monkeypatch):
+    monkeypatch.delenv("STERLING_RATE_LIMIT_TRUSTED_PROXIES", raising=False)
+    for forwarded in ("203.0.113.1", "203.0.113.77", "6.6.6.6, 203.0.113.9"):
+        assert rate_limit.limiter_client_key(_req("172.18.0.2", forwarded)) == "172.18.0.2"
+
+
+def test_trusted_proxy_must_match_exact_ip(monkeypatch):
+    monkeypatch.setenv("STERLING_RATE_LIMIT_TRUSTED_PROXIES", "172.18.0.2")
+    assert rate_limit.limiter_client_key(_req("172.18.0.3", "203.0.113.4")) == "172.18.0.3"
+    assert rate_limit.limiter_client_key(_req("172.18.0.2", "203.0.113.4")) == "203.0.113.4"
+
 
 def test_remembered_device_renews_until_explicit_logout(client):
     from app.core import tokens

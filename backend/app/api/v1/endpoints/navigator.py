@@ -82,7 +82,7 @@ async def put_config(body: ConfigUpdateRequest, user: UserContext = Depends(get_
     except RevisionConflict as exc:
         raise HTTPException(409, f"REVISION_CONFLICT: {exc}") from exc
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
     if not record.config.enabled:
         await nav_runtime.stop_user_samplers(user.user_id)
     return _to_response(record)
@@ -102,7 +102,7 @@ async def reset_config(user: UserContext = Depends(get_current_user)) -> ConfigR
     try:
         record = config_store.reset(user.user_id, default_underlyings=_default_underlyings(user.user_id))
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
     await nav_runtime.stop_user_samplers(user.user_id)
     return _to_response(record)
 
@@ -173,7 +173,7 @@ async def run_scan(user: UserContext = Depends(get_current_user)) -> dict:
         # acquire_client rebuilds, and tell the user to reconnect.
         kite_accounts.clear_session(acct.user_id, acct.id)
         await kite_accounts.release_client(acct.id)
-        raise HTTPException(409, f"KITE_SESSION_EXPIRED: {exc} — reconnect from the Connect tab.") from exc
+        raise HTTPException(409, "KITE_SESSION_EXPIRED: reconnect from the Connect tab.") from None
     snap = nav_runtime.snapshot(user.user_id)
     rt = nav_runtime.status(user.user_id)
     return {
@@ -277,7 +277,7 @@ async def get_chart_overlay(
     except KiteTokenError as exc:
         kite_accounts.clear_session(acct.user_id, acct.id)
         await kite_accounts.release_client(acct.id)
-        raise HTTPException(409, f"KITE_SESSION_EXPIRED: {exc} — reconnect from the Connect tab.") from exc
+        raise HTTPException(409, "KITE_SESSION_EXPIRED: reconnect from the Connect tab.") from None
     except CandleValidationError as exc:
         raise HTTPException(422, f"NAVIGATOR_CANDLES_INVALID: {exc}") from exc
 
@@ -299,7 +299,7 @@ async def list_signals(
             before_decision_id=before_decision_id, limit=limit,
         )
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
     # Tie-safe cursor: a whole scan's decisions can share one
     # generated_at_ms, so the cursor must carry decision_id too or a page
     # boundary inside that tied group would skip the rest of it forever.
@@ -315,7 +315,7 @@ async def get_signal(decision_id: str, user: UserContext = Depends(get_current_u
     try:
         row = repository.fetch_signal_event(decision_id)
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
     if row is None or row["user_id"] != user.user_id:
         raise HTTPException(404, "signal decision not found")
     import json as _json
@@ -338,7 +338,7 @@ async def get_calibration(user: UserContext = Depends(get_current_user)) -> dict
     try:
         latest = repository.fetch_latest_calibration_state(user.user_id)
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
     record = config_store.get(user.user_id, default_underlyings=_default_underlyings(user.user_id))
     return {
         "calibration_readiness": record.calibration_readiness,
@@ -398,13 +398,13 @@ async def generate_calibration_report(user: UserContext = Depends(get_current_us
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001
-        log.warning("calibration report generation failed for %s: %s", uid, exc)
-        raise HTTPException(502, f"CALIBRATION_REPORT_FAILED: {exc}") from exc
+        log.warning("calibration report generation failed for %s (%s)", uid, type(exc).__name__)
+        raise HTTPException(502, "CALIBRATION_REPORT_FAILED") from None
 
     try:
         repository.insert_calibration_state(state)
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
 
     return {
         "report_id": state["report_id"],
@@ -435,7 +435,7 @@ async def promote_calibration(
     try:
         latest = repository.fetch_latest_calibration_state(uid)
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
 
     if not latest or latest.get("report_id") != body.report_id:
         raise HTTPException(
@@ -458,7 +458,7 @@ async def promote_calibration(
     except RevisionConflict as exc:
         raise HTTPException(409, f"REVISION_CONFLICT: {exc}") from exc
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
     return _to_response(record)
 
 
@@ -481,5 +481,5 @@ async def demote_calibration(
     except RevisionConflict as exc:
         raise HTTPException(409, f"REVISION_CONFLICT: {exc}") from exc
     except NavigatorStorageError as exc:
-        raise HTTPException(502, f"NAVIGATOR_STORAGE_ERROR: {exc}") from exc
+        raise HTTPException(502, "NAVIGATOR_STORAGE_ERROR") from None
     return _to_response(record)

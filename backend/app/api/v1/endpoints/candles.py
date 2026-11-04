@@ -117,7 +117,7 @@ async def get_candles(
         stored = _stored(underlying, tf, limit)
         if stored:
             return stored
-        raise HTTPException(502, f"Candle fetch failed: {exc}") from exc
+        raise HTTPException(502, "Candle fetch failed") from None
 
     return [
         {

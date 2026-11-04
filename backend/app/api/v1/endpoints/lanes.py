@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from app.core.auth import UserContext, get_current_user
+from app.core.auth import UserContext, get_current_user, require_global_admin
 from app.core.focus import FOCUSABLE, FocusConfigurationError, focus_policy
 from app.core.horizon import MODE_TIMELINES, HorizonMode, UnknownMode, canonical_mode
 from app.core.lane_promotion import MIN_SESSIONS, MIN_TRADES, evaluate_all_lanes
@@ -83,7 +83,7 @@ def focus_status(_user: UserContext = Depends(get_current_user)) -> dict:
     except FocusConfigurationError as exc:
         # A misconfigured focus setting must read as an error, not as the
         # default: the operator meant to restrict something.
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=500, detail="Focus configuration unavailable") from None
     return {
         "focusable": sorted(FOCUSABLE),
         "originators": sorted(policy.originators),
@@ -222,7 +222,7 @@ def system_health_status(
 
 @router.get("/strategies/{strategy}/{mode}/evidence")
 def lane_evidence(
-    strategy: str, mode: str, _user: UserContext = Depends(get_current_user)
+    strategy: str, mode: str, _user: UserContext = Depends(require_global_admin)
 ) -> dict:
     """What this lane has actually collected, and what it had to leave out.
 
@@ -271,7 +271,7 @@ def _authoritative_rows() -> list[dict]:
 
 
 @router.get("/positions")
-def positions(_user: UserContext = Depends(get_current_user)) -> dict:
+def positions(_user: UserContext = Depends(require_global_admin)) -> dict:
     """Open positions with their lane, horizon and protection.
 
     Deliberately not a P&L list. A row showing only profit hides whether the
@@ -292,7 +292,7 @@ def positions(_user: UserContext = Depends(get_current_user)) -> dict:
         open_positions = SnapbackObservationWarehouse().get_active_paper_positions()
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
-            status_code=503, detail=f"position store unreadable: {exc}"
+            status_code=503, detail="Position store unavailable"
         ) from exc
 
     now = datetime.now(timezone.utc).astimezone(IST)
@@ -411,6 +411,10 @@ def operator_safe_mode(
     engage = bool(payload.get("engage"))
     reason = str(payload.get("reason") or "").strip()
     actor = getattr(user, "username", "") or getattr(user, "user_id", "")
+    # Anyone authenticated may engage SAFE_MODE to reduce exposure; only an
+    # administrator may lift it. Refuse before any service write or audit.
+    if not engage and user.role != "admin":
+        raise HTTPException(403, "Administrator privileges required to release safe mode")
     service = SafeModeService(_safe_mode_path(), runtime_sha="")
 
     if engage:
@@ -446,7 +450,7 @@ def _safe_mode_path():
 
 
 @router.post("/operator/doctor")
-def operator_doctor(user: UserContext = Depends(get_current_user)) -> dict:
+def operator_doctor(user: UserContext = Depends(require_global_admin)) -> dict:
     """Run every safety check. A check that could not run is not a pass."""
     from app.core.operator_report import doctor_from_preflight, lane_doctor_checks
     from app.services.snapback_preflight import run_preflight
@@ -460,7 +464,7 @@ def operator_doctor(user: UserContext = Depends(get_current_user)) -> dict:
 
 
 @router.post("/operator/reconcile")
-async def operator_reconcile(user: UserContext = Depends(get_current_user)) -> dict:
+async def operator_reconcile(user: UserContext = Depends(require_global_admin)) -> dict:
     """Compare local state against the broker.
 
     Refuses rather than pretending when no broker session is available: an
@@ -474,14 +478,14 @@ async def operator_reconcile(user: UserContext = Depends(get_current_user)) -> d
         snapshot = await reconcile_family_account()
     except Exception as exc:  # noqa: BLE001 - an unreconciled book is never "clean"
         raise HTTPException(
-            status_code=503, detail=f"reconciliation could not run: {exc}"
+            status_code=503, detail="Reconciliation unavailable"
         ) from exc
     body = snapshot.as_dict() if hasattr(snapshot, "as_dict") else {"snapshot": str(snapshot)}
     return {"action_id": action_id, "result": body}
 
 
 @router.post("/operator/backup")
-def operator_backup(user: UserContext = Depends(get_current_user)) -> dict:
+def operator_backup(user: UserContext = Depends(require_global_admin)) -> dict:
     """Take a checksummed backup of the evidence database."""
     from pathlib import Path
 
@@ -499,6 +503,6 @@ def operator_backup(user: UserContext = Depends(get_current_user)) -> dict:
         )
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(
-            status_code=503, detail=f"backup failed: {exc}"
+            status_code=503, detail="Backup unavailable"
         ) from exc
     return {"action_id": action_id, "artifact": str(artifact)}

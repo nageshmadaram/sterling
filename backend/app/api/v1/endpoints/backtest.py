@@ -5,8 +5,10 @@ from typing import Any, Dict, List, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth import UserContext, get_current_user
+from app.core.logging import get_logger
 from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult
 
+log = get_logger(__name__)
 router = APIRouter(prefix="/backtest", tags=["backtest"])
 
 # ── Unified Institutional Multi-Strategy Backtest (Real Data Only) ────────────
@@ -313,7 +315,8 @@ async def run_unified_backtest_endpoint(
     except LotSizeUnavailable as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Backtest calculation error: {str(exc)}") from exc
+        log.warning("Backtest calculation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Backtest calculation failed") from None
 
 
 async def _run_ema_trend_backtest(body: UnifiedBacktestRequest, user: UserContext) -> dict:
@@ -363,7 +366,8 @@ async def _run_ema_trend_backtest(body: UnifiedBacktestRequest, user: UserContex
     except HTTPException:
         raise
     except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"EMA Trend recorded data unavailable: {exc}") from exc
+        log.warning("EMA Trend recorded data unavailable (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="EMA Trend recorded data unavailable") from None
 
 
 @router.post("/adaptive-edge/compare")
@@ -382,5 +386,6 @@ async def run_adaptive_edge_comparison_endpoint(
     try:
         return run_adaptive_edge_comparison(candles=candles, req=body, data_source_label=resolved_source)
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Adaptive Edge comparison error: {str(exc)}") from exc
+        log.warning("Adaptive Edge comparison failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Adaptive Edge comparison failed") from None
 

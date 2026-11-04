@@ -390,7 +390,8 @@ async def expiry_calendar(user: UserContext = Depends(get_current_user)) -> dict
             client.search_instruments("", "BFO", limit=1_000_000),
         )
     except KiteError as exc:
-        raise HTTPException(502, f"Kite instrument fetch failed: {exc}") from exc
+        log.warning("Kite instrument fetch failed (%s)", type(exc).__name__)
+        raise HTTPException(502, "Kite instrument fetch failed") from None
 
     universe_config = load_universe_config()
     return build_expiry_calendar(
@@ -415,7 +416,8 @@ async def backtest(body: BacktestRequest,
     try:
         result = await backtest_service.run_backtest(client, body)
     except KiteError as exc:
-        raise HTTPException(502, f"Kite data fetch failed: {exc}") from exc
+        log.warning("Kite backtest data fetch failed (%s)", type(exc).__name__)
+        raise HTTPException(502, "Kite data fetch failed") from None
     return BacktestResponse(**result)
 
 
