@@ -21,8 +21,8 @@ jobs:
   tokens-and-inventory:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -31,7 +31,7 @@ jobs:
         run: node frontend/scripts/audit-theme-colors.mjs
       - name: Upload exact source-line candidate inventory
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: theme-source-inventory
           path: theme-audit-output/
@@ -50,8 +50,8 @@ jobs:
   desktop-mobile-contrast:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -67,7 +67,7 @@ jobs:
         run: npx playwright test e2e/theme-contrast.spec.ts --project=chromium
       - name: Upload visual regression evidence, including failures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: theme-browser-evidence
           path: |
@@ -78,8 +78,8 @@ jobs:
   native-theme:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -97,8 +97,8 @@ jobs:
   media-player-visual:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -114,7 +114,7 @@ jobs:
         run: npm run e2e:media
       - name: Preserve failing media screenshot and browser traces
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: theme-media-player-evidence
           path: |
