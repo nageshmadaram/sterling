@@ -3,6 +3,12 @@ import { create } from 'zustand';
 export const ICONS8_OPTIONS_KEY = 'sterling.icons8.options.v1';
 
 export type Icons8Style = 'line-awesome' | 'material-rounded' | 'fluent' | 'ios-glyphs';
+/** What a loading screen shows. 'simple' is a plain spinner with no animation. */
+export type LoaderMode = 'both' | 'illustration' | 'words' | 'simple';
+/** Shuffle the whole library, or always show one chosen animation per workspace. */
+export type LoaderVariety = 'shuffle' | 'single';
+export type LoaderFavourites = Partial<Record<'kite' | 'radio' | 'tv', string>>;
+const LOADER_MODES: LoaderMode[] = ['both', 'illustration', 'words', 'simple'];
 
 export interface Icons8Options {
   /** Master toggle binding all Icons8 products into one preference */
@@ -23,6 +29,10 @@ export interface Icons8Options {
   curatedAvatar: string;
   /** Active icon pack style (Line Awesome, Material Rounded, Fluent, iOS) */
   iconStyle: Icons8Style;
+  loaderMode: LoaderMode;
+  loaderVariety: LoaderVariety;
+  /** Animation id per workspace used when loaderVariety is 'single' */
+  loaderFavourites: LoaderFavourites;
 }
 
 export const DEFAULT_ICONS8_OPTIONS: Icons8Options = {
@@ -35,7 +45,20 @@ export const DEFAULT_ICONS8_OPTIONS: Icons8Options = {
   volume: 35,
   curatedAvatar: 'moose-quant',
   iconStyle: 'line-awesome',
+  loaderMode: 'both',
+  loaderVariety: 'shuffle',
+  loaderFavourites: {},
 };
+
+function normalizeFavourites(input: unknown): LoaderFavourites {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const out: LoaderFavourites = {};
+  for (const key of ['kite', 'radio', 'tv'] as const) {
+    const value = (input as Record<string, unknown>)[key];
+    if (typeof value === 'string' && /^[a-z0-9-]{1,64}$/.test(value)) out[key] = value;
+  }
+  return out;
+}
 
 export function normalizeIcons8Options(input: unknown): Icons8Options {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -58,6 +81,9 @@ export function normalizeIcons8Options(input: unknown): Icons8Options {
     iconStyle: (raw.iconStyle === 'material-rounded' || raw.iconStyle === 'fluent' || raw.iconStyle === 'ios-glyphs' || raw.iconStyle === 'line-awesome')
       ? raw.iconStyle
       : DEFAULT_ICONS8_OPTIONS.iconStyle,
+    loaderMode: LOADER_MODES.includes(raw.loaderMode as LoaderMode) ? raw.loaderMode as LoaderMode : DEFAULT_ICONS8_OPTIONS.loaderMode,
+    loaderVariety: raw.loaderVariety === 'single' ? 'single' : 'shuffle',
+    loaderFavourites: normalizeFavourites(raw.loaderFavourites),
   };
 }
 
