@@ -39,25 +39,35 @@ export function KiteSheetGrip({height,onHeightChange,label}:{height:number;onHei
   ><span aria-hidden="true"/></button>;
 }
 
+/**
+ * Drawer surface for footer lists (notifications, workspace information, bottom bar).
+ * Built on the SDL overlay styles: a right-side drawer on desktop, a bottom sheet on
+ * phones where the grip is the working drag handle. Legacy kite-sheet-* class names
+ * stay as hooks for tests and per-screen CSS. Callers own focus trap and scroll lock.
+ */
 export const KiteSheetFrame=React.forwardRef<HTMLElement,{
   title:string; label:string; height:number; onHeightChange:(height:number)=>void;
   onClose:()=>void; closeLabel:string; actions?:React.ReactNode; children:React.ReactNode;
 }>(function KiteSheetFrame({title,label,height,onHeightChange,onClose,closeLabel,actions,children},ref){
-  return <div className="kite-sheet-backdrop" onMouseDown={event=>{
+  return <div className="sdl-scrim sdl-scrim--drawer kite-sheet-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();
   }}>
-    <section ref={ref} className="kite-sheet-panel" role="dialog" aria-modal="true"
+    <section ref={ref} className="sdl-surface sdl-surface--drawer kite-sheet-panel" role="dialog" aria-modal="true"
       aria-label={label} tabIndex={-1}
       style={{'--kite-sheet-height':`${height}dvh`} as React.CSSProperties}>
       <KiteSheetGrip height={height} onHeightChange={onHeightChange}
         label={`${title} window height`}/>
-      <header className="kite-sheet-header">
-        <strong>{title}</strong>
-        <span className="kite-sheet-header-actions">{actions}</span>
-        <button type="button" className="kite-sheet-close" aria-label={closeLabel}
-          onClick={onClose}>×</button>
+      <header className="sdl-surface__head kite-sheet-header">
+        <h2 className="sdl-surface__title">{title}</h2>
+        <div className="sdl-surface__actions kite-sheet-header-actions">
+          {actions}
+          <button type="button" className="sdl-btn sdl-btn--regular sdl-iconbtn kite-sheet-close" aria-label={closeLabel}
+            title={closeLabel} onClick={onClose}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
       </header>
-      <div className="kite-sheet-body">{children}</div>
+      <div className="sdl-surface__body kite-sheet-body">{children}</div>
     </section>
   </div>;
 });

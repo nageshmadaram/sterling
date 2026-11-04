@@ -107,7 +107,7 @@ describe('critical banner', () => {
     mocks.post.mockResolvedValue({ acknowledged: 1, unacknowledged: 0, critical_unacknowledged: 0 });
     mount(<CriticalAlertBanner />);
     const banner = await screen.findByTestId('critical-alert-banner');
-    expect(banner).toHaveTextContent('CRITICAL · Kill Switch Engaged');
+    expect(banner).toHaveTextContent('Critical · Kill Switch Engaged');
     expect(banner).toHaveTextContent('not delivered to any phone or chat channel yet');
     fireEvent.click(screen.getByRole('button', { name: 'Alert channels' }));
     expect(mocks.openSection).toHaveBeenCalledWith('alertChannels');
@@ -151,5 +151,22 @@ describe('live stream bridge', () => {
     await waitFor(() => expect(mocks.listener).not.toBeNull());
     act(() => { mocks.listener!(alert({ id: 'NTF-w', severity: 'WARNING' }) as unknown as Record<string, unknown>); });
     expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ kind: 'info', title: expect.stringContaining('WARNING') }));
+  });
+});
+
+describe('notification copy', () => {
+  it('shows the title once instead of repeating it in "What"', async () => {
+    const { withoutRepeatedTitle } = await import('../NotificationCentre');
+    expect(withoutRepeatedTitle('Broker Login Required - Kite KITE-4DD',
+      'Broker Login Required (Kite KITE-4DD): No valid Kite session; orders are unavailable'))
+      .toBe('No valid Kite session; orders are unavailable');
+    expect(withoutRepeatedTitle('Static Ip - ALL STRATEGIES', 'Static Ip: Sterling cannot confirm its outbound IP'))
+      .toBe('Sterling cannot confirm its outbound IP');
+    expect(withoutRepeatedTitle('Broker Connected - Kite login successful',
+      'Broker Connected - all (Kite login successful): Your Kite broker login was successful'))
+      .toBe('Your Kite broker login was successful');
+    // Unrelated text and title-only text are left untouched.
+    expect(withoutRepeatedTitle('Kill Switch Engaged', 'Operator pressed the kill switch')).toBe('Operator pressed the kill switch');
+    expect(withoutRepeatedTitle('Broker Connected', 'Broker Connected')).toBe('Broker Connected');
   });
 });
