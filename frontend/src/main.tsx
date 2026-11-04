@@ -5,6 +5,7 @@ import { initializeAppInstall } from './store/useAppInstall';
 initializeAppInstall();
 import { createRoot } from 'react-dom/client';
 import './sdl/tokens.css';
+import './sdl/components/sdl.css';
 import './styles/globals.css';
 import './styles/performanceOverrides.css';
 import './styles/europe.css';
@@ -12,6 +13,8 @@ import './styles/webInterfaceGuidelines.css';
 import './styles/magic.css';
 import './styles/hallmark.css';
 import './styles/kiteAnimations.css';
+// SDL chrome last: it must win over legacy and theme stylesheets.
+import './sdl/chrome.css';
 import { App } from './App';
 import { installKiteDefaultPreferences } from './utils/kiteDefaultPreferences';
 import { installScrollAutohide } from './utils/scrollAutohide';

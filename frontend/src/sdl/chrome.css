@@ -1,0 +1,145 @@
+/* App chrome on SDL (plan PR 3). Imported after every legacy and theme
+   stylesheet; selectors are scoped to the chrome so they outrank them
+   without !important. Tokens only. */
+
+/* ── Workspace footer (desktop status bar, and the phone "Status" row) ── */
+#sterling-mobile-footer.sterling-workspace-footer {
+  gap: var(--sdl-space-3);
+  padding: 0 var(--sdl-space-4);
+  font-family: var(--sdl-font-sans);
+}
+
+/* One icon-control size for basket, notifications, info and settings. */
+#sterling-mobile-footer :is(.kw-pane-control, .mobile-bar-settings-trigger) {
+  --_h: var(--sdl-control-compact);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--_h);
+  height: var(--_h);
+  min-width: var(--_h);
+  min-height: var(--_h);
+  padding: 0;
+  border: 0;
+  border-radius: var(--sdl-radius-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--sdl-text-secondary);
+  transition: background-color var(--sdl-motion-fast) var(--sdl-motion-standard), color var(--sdl-motion-fast) var(--sdl-motion-standard);
+}
+#sterling-mobile-footer :is(.kw-pane-control, .mobile-bar-settings-trigger):hover {
+  background: var(--sdl-bg-subtle);
+  color: var(--sdl-text-primary);
+}
+#sterling-mobile-footer :is(.kw-pane-control, .mobile-bar-settings-trigger):focus-visible {
+  outline: 2px solid var(--sdl-accent);
+  outline-offset: 1px;
+}
+#sterling-mobile-footer :is(.kw-pane-control, .mobile-bar-settings-trigger) > svg {
+  width: var(--sdl-icon-control);
+  height: var(--sdl-icon-control);
+}
+@media (pointer: coarse) {
+  #sterling-mobile-footer :is(.kw-pane-control, .mobile-bar-settings-trigger) { --_h: var(--sdl-control-touch); }
+}
+
+/* Unread counters on footer icons. */
+.kite-footer-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 var(--sdl-space-2);
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--sdl-radius-full);
+  background: var(--sdl-accent);
+  color: var(--sdl-text-on-accent);
+  font-size: var(--sdl-type-caption-size);
+  line-height: 1;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.kite-footer-badge[data-critical] { background: var(--sdl-status-critical); }
+
+/* Status chips (HALTED / KITE …): the SDL chip, clickable. */
+.kite-status-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sdl-space-2);
+  flex: none;
+}
+.kite-status-chip {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  letter-spacing: 0.02em;
+}
+.kite-status-chip:focus-visible,
+.kite-footer-pnl:focus-visible {
+  outline: 2px solid var(--sdl-accent);
+  outline-offset: 1px;
+}
+
+/* Replay, Layout, Restore: compact secondary buttons. */
+#sterling-mobile-footer .kw-dock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sdl-space-2);
+  height: var(--sdl-control-compact);
+  padding: 0 var(--sdl-space-4);
+  border: 1px solid var(--sdl-border-default);
+  border-radius: var(--sdl-radius-md);
+  background: var(--sdl-bg-surface);
+  color: var(--sdl-text-secondary);
+  font-family: inherit;
+  font-size: var(--sdl-type-footnote-size);
+  font-weight: 600;
+  box-shadow: none;
+}
+#sterling-mobile-footer .kw-dock-chip:hover { background: var(--sdl-bg-subtle); color: var(--sdl-text-primary); }
+#sterling-mobile-footer .kw-dock-chip svg { width: var(--sdl-icon-inline); height: var(--sdl-icon-inline); }
+@media (pointer: coarse) {
+  #sterling-mobile-footer .kw-dock-chip { height: var(--sdl-control-touch); }
+}
+
+/* Gross / Net P&L: a chip in market colours, never status colours. */
+.kite-footer-pnl {
+  --_c: var(--sdl-text-secondary);
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-weight: 600;
+}
+.kite-footer-pnl[data-pnl-state="gain"] { --_c: var(--sdl-market-up); }
+.kite-footer-pnl[data-pnl-state="loss"] { --_c: var(--sdl-market-down); }
+.kite-footer-pnl__label { color: var(--sdl-text-secondary); font-weight: 500; }
+.kite-footer-divider {
+  width: 1px;
+  height: var(--sdl-space-5);
+  background: var(--sdl-border-default);
+  flex: none;
+}
+
+/* ── Phone tab bar: tabs and the Live P&L card share one shape ── */
+.sterling-workspace-shell .mobile-pane-tabs button,
+body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs button {
+  border-radius: var(--sdl-radius-md);
+  font-family: var(--sdl-font-sans);
+  font-size: var(--sdl-type-caption-size);
+  font-weight: 600;
+}
+.sterling-workspace-shell .mobile-pane-tabs button svg {
+  width: var(--sdl-icon-nav);
+  height: var(--sdl-icon-nav);
+}
+.sterling-workspace-shell .mobile-pane-tabs .mobile-pnl-dock .mobile-live-pnl-chip,
+body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobile-pnl-dock .mobile-live-pnl-chip {
+  border-radius: var(--sdl-radius-md);
+  font-family: var(--sdl-font-sans);
+}
+.mobile-live-pnl-chip[data-pnl-state="gain"] .mobile-live-pnl-value { color: var(--sdl-market-up); }
+.mobile-live-pnl-chip[data-pnl-state="loss"] .mobile-live-pnl-value { color: var(--sdl-market-down); }

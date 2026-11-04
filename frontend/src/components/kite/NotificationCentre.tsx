@@ -122,10 +122,10 @@ export function NotificationBell() {
   return (
     <>
       <button type="button" className="kw-pane-control" aria-label={label} title={label} aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => {if(!open)reset();setOpen((value) => !value);}} style={{ position: 'relative' }}>
+        onClick={() => {if(!open)reset();setOpen((value) => !value);}}>
         <Icons.Bell />
         {unread > 0 && (
-          <span data-testid="notification-unread" style={{ position: 'absolute', top: -3, right: -4, minWidth: 14, height: 14, padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, background: critical ? 'var(--k-red-strong)' : 'var(--k-brand-fill)', color: 'var(--k-on-accent)', fontSize: 8, fontWeight: 750 }}>
+          <span data-testid="notification-unread" className="kite-footer-badge" data-critical={critical ? 'true' : undefined}>
             {unread > 99 ? '99+' : unread}
           </span>
         )}

@@ -1046,16 +1046,15 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexShrink:0 }}>
             {onBasketClick && (
-              <button type="button" className="kw-pane-control" onClick={onBasketClick} title="Basket" aria-label="Open basket" style={{ position: 'relative' }}>
+              <button type="button" className="kw-pane-control" onClick={onBasketClick} title="Basket" aria-label="Open basket">
                 <Icons.Basket />
-                {basketCount > 0 && <span style={{ position: 'absolute', top: -3, right: -4, minWidth: 14, height: 14, padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, background: 'var(--k-brand-fill)', color: 'var(--k-on-accent)', fontSize: 8, fontWeight: 750 }}>{basketCount}</span>}
+                {basketCount > 0 && <span className="kite-footer-badge">{basketCount}</span>}
               </button>
             )}
             <NotificationBell />
             <button type="button" className="kw-pane-control" title="Data and strategy information"
-              aria-label="Data and strategy information" aria-haspopup="dialog" onClick={()=>openWorkspaceInformation({section:'today'})}
-              style={{minWidth:32,minHeight:32,display:'inline-grid',placeItems:'center',color:'var(--k-ink-3)'}}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              aria-label="Data and strategy information" aria-haspopup="dialog" onClick={()=>openWorkspaceInformation({section:'today'})}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                 <circle cx="12" cy="12" r="9"/><path d="M12 10v7"/><circle cx="12" cy="7" r=".7" fill="currentColor"/>
               </svg>
             </button>

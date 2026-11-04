@@ -1,6 +1,5 @@
 import React from 'react';
 import { fmtTimeIST } from '../../lib/format';
-import { k } from '../../styles/kiteUI';
 import { useKiteAccounts, useKiteStatus } from '../../hooks/useKite';
 import {
   recoveryLabel,
@@ -11,11 +10,9 @@ import {
 import { openSettingsSection } from './config/registry';
 
 type Tone = 'good' | 'warn' | 'bad';
-const TONES: Record<Tone, { fg: string; border: string; bg: string }> = {
-  good: { fg: k.green, border: 'rgba(34, 197, 94, 0.45)', bg: 'rgba(34, 197, 94, 0.12)' },
-  warn: { fg: 'var(--interface-warn-ink, var(--k-orange))', border: 'rgba(245, 158, 11, 0.45)', bg: 'rgba(245, 158, 11, 0.12)' },
-  bad: { fg: 'var(--interface-danger-ink, var(--k-red))', border: 'rgba(239, 68, 68, 0.45)', bg: 'rgba(239, 68, 68, 0.12)' },
-};
+/** SDL status chip tones (src/sdl/components/sdl.css). */
+const CHIP: Record<Tone, string> = { good: 'sdl-chip--ok', warn: 'sdl-chip--warn', bad: 'sdl-chip--critical' };
+const chipClass = (tone: Tone) => `sb-tool sdl-chip ${CHIP[tone]} kite-status-chip`;
 
 /**
  * What blocks new entries, in the footer so it is visible on every page. The detail and
@@ -56,23 +53,15 @@ function LiveStateChip() {
     text = 'EXPOSURE ?';
     hint = 'Broker exposure is stale or unverified. New entry readiness is unconfirmed.';
   }
-  const t = TONES[tone];
-
   return (
     <button
       type="button"
       onClick={() => openSettingsSection('mode')}
       title={hint}
       data-testid="footer-live-state"
-      className="sb-tool"
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: 5, height: 22, padding: '0 8px',
-        border: `1px solid ${t.border}`, borderRadius: 6, background: t.bg, color: t.fg,
-        fontFamily: 'inherit', fontSize: 11, fontWeight: 850, letterSpacing: '.04em',
-        cursor: 'pointer', whiteSpace: 'nowrap',
-      }}
+      className={chipClass(tone)}
     >
-      <span style={{ width: 6, height: 6, borderRadius: '50%', background: t.fg, flexShrink: 0 }} />
+      <span className="sdl-chip__dot" aria-hidden="true" />
       {text}
     </button>
   );
@@ -90,7 +79,6 @@ export function KiteFooterStatus({ onOpenSession }: { onOpenSession: () => void 
   const savedUnverified = !status?.connected && hasUnexpiredSavedToken && !explicitlyRejected;
   const unknown = !!status?.transient;
   const connected = !!status?.connected;
-  const brokerTone = connected ? k.green : (savedUnverified || unknown) ? 'var(--interface-warn-ink, var(--k-orange))' : 'var(--interface-danger-ink, var(--k-red))';
   const brokerText = connected ? 'KITE' : savedUnverified ? 'KITE SAVED ?' : unknown ? 'KITE ?' : 'KITE OFF';
 
   const brokerHint = connected
@@ -105,44 +93,16 @@ export function KiteFooterStatus({ onOpenSession }: { onOpenSession: () => void 
       : 'Not connected. Click to reconnect.';
 
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, flexShrink: 0 }}>
+    <span className="kite-status-chips">
       <LiveStateChip />
       <button
         type="button"
         onClick={onOpenSession}
         aria-haspopup="dialog"
         title={brokerHint}
-        className="sb-tool"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: 5,
-          height: 22,
-          padding: '0 8px',
-          border: `1px solid ${connected ? 'rgba(34, 197, 94, 0.45)' : (savedUnverified || unknown) ? 'rgba(245, 158, 11, 0.45)' : 'rgba(239, 68, 68, 0.45)'}`, 
-          borderRadius: 6,
-          background: connected ? 'rgba(34, 197, 94, 0.12)' : (savedUnverified || unknown) ? 'rgba(245, 158, 11, 0.12)' : 'rgba(239, 68, 68, 0.12)',
-          boxShadow: connected ? '0 0 10px rgba(34, 197, 94, 0.22)' : 'none',
-          color: brokerTone,
-          fontFamily: 'inherit',
-          fontSize: 11,
-          fontWeight: 850,
-          letterSpacing: '.04em',
-          cursor: 'pointer',
-          whiteSpace: 'nowrap',
-          transition: 'all 0.15s ease-in-out',
-        }}
+        className={chipClass(connected ? 'good' : (savedUnverified || unknown) ? 'warn' : 'bad')}
       >
-        <span
-          style={{
-            width: 6,
-            height: 6,
-            borderRadius: '50%',
-            background: brokerTone,
-            boxShadow: connected ? '0 0 6px #22c55e' : 'none',
-            flexShrink: 0,
-          }}
-        />
+        <span className="sdl-chip__dot" aria-hidden="true" />
         {brokerText}
       </button>
     </span>
