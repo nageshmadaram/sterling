@@ -1696,6 +1696,7 @@ ${v}
 )rows.push({id:
 )run(
 )score+=4;
+)seen.add(item.key);
 )setExpanded(true);
 )setExpanded(true);else{view=
 )setExpanded(true);sync();document.getElementById(
@@ -1781,6 +1782,7 @@ ${v}
 +l,s);for(const
 +lang,title:
 +lang,title:lang,items:pool.filter(c=
++last.title,window.radioDiscovery.related(last,{limit:24}).map(r=
 +new
 +next.map(ch=
 +r,label:
@@ -2157,6 +2159,7 @@ ${v}
 -webkit-tap-highlight-color:transparent;
 .
 ...(Array.isArray(activeStream.backupUrls)?activeStream.backupUrls:[])];
+...(because&&because.items.length
 ...AKASHVANI_NATIONAL,
 ...DEFAULT_CONFIG,
 ...ELITE_GLOBAL_STATIONS].forEach(ch
@@ -2397,6 +2400,9 @@ ${v}
 /media/color-scheme.css
 /media/color-scheme.js
 /media/comfort.js
+/media/discovery-data.js
+/media/discovery.css
+/media/discovery.js
 /media/experience.css
 /media/extras.js
 /media/fonts.css
@@ -2417,6 +2423,7 @@ ${v}
 /media/sheet-swipe.js
 /media/spotify-shell.js
 /media/stream-health.js
+/media/tv-discovery.js
 /nav
 /option
 /p
@@ -2441,6 +2448,7 @@ ${v}
 0%
 0%,
 0%,#1f352c
+0&&!row.items.some(item=
 0&&performance.now()-(shellCategoryCache.at||0)
 0&&radioGridRows.every((station,index)=
 0&&saved.volume
@@ -3679,6 +3687,8 @@ ${v}
 =4)
 =40)catalogLanguage=saved.language;
 =4096)startupChannelConfig=parsed;
+=4?[because]:[]),
+=4||(row.items.length
 =500000&&new
 =500000)
 =600){cache[key]={url:cover,at:Date.now()};appConfig.stationArtworkCache=Object.fromEntries(Object.entries(cache).sort((a,b)=
@@ -3918,6 +3928,7 @@ Bar
 Bass
 Bass,
 Beats
+Because
 Before
 Below
 Bengali
@@ -4950,6 +4961,7 @@ Patch
 Path
 Pause
 Persist
+Personal
 Photos!)
 PiP
 PiP,
@@ -5472,6 +5484,7 @@ Toggle
 Tokyo
 Toolbar
 Top
+Top,
 Tourist
 Train
 Transparency
@@ -6318,6 +6331,7 @@ batches.
 bbc
 beats
 because
+because=last&&window.radioDiscovery?shelf(
 become
 becomes
 before
@@ -6974,6 +6988,7 @@ cinema
 cinema:
 circle
 city
+claims
 clamp(12px,4vw,24px)
 clamp(12px,4vw,24px))
 clampedPx
@@ -7329,6 +7344,8 @@ decoded
 decoding
 decoding=
 dedicated
+dedupeRadioRows([
+dedupeRadioRows(rows){
 def
 def)
 def.name;
@@ -7530,6 +7547,7 @@ drop.classList.remove(
 dropEl
 dropEl.textContent
 dropdown
+dropped.
 dsp-${p}
 dsp-bass
 dsp-classical
@@ -7658,6 +7676,7 @@ encrypted-media;
 end
 ended
 endpoint
+engine:
 english
 enhanceRadioControls(document);
 enhanceRadioControls=root=
@@ -8867,7 +8886,7 @@ if(action===
 if(active===radioHostActive)return;
 if(active===tvHostActive)return;
 if(activeChannel)
-if(activeStream){radioRowQueue=[activeStream,...radioMoreLike(activeStream).filter(ch=
+if(activeStream){const
 if(activeStream.freqKhz)openMobileTuner();
 if(activeStream.somaId){
 if(anchor.band&&ch.band===anchor.band)score+=6;if(anchor.category&&ch.category===anchor.category&&anchor.category!==
@@ -9006,7 +9025,7 @@ if(reset)bandListShown=80;const
 if(revision
 if(revision!==podcastRevision)return;
 if(revision===playbackRevision&&activeStream===streamObj){
-if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=radioMoreLike(activeStream);rnpShown=0;
+if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=window.radioDiscovery?.related(activeStream,{limit:60}).map(r=
 if(ruler){const
 if(saved.background===
 if(savedStation){activeStream=savedStation;syncPlayerUI(getStationIdentityThumbnail(savedStation));}
@@ -9260,6 +9279,7 @@ issue
 it
 it,
 it.
+it;
 item
 item&&typeof
 item.ch);
@@ -9269,6 +9289,8 @@ item.description===
 item.favicon===
 item.innerHTML
 item.key).sort().join(
+item.kind!==
+item.kind===
 item.onclick
 item.onmouseenter
 item.onmouseleave
@@ -9283,6 +9305,7 @@ items-center
 items-end
 items-start
 items.map((ch,
+items.slice(0,12))if(item.kind===
 items:()=
 items;
 items=
@@ -9291,6 +9314,7 @@ items=[...sheet.querySelectorAll(
 items=[[
 items=radioSuggestionItems(query);
 items=raw.filter(item=
+items=row.items.filter(item=
 items=tvSuggestions(query);
 its
 itself
@@ -9435,6 +9459,7 @@ languages
 languages,
 large
 last
+last=recentsList.find(s=
 last=te;if(air){te.after(air);last=air;}if(feat)last.after(feat);}}
 lastArtworkTrackCheck
 lastArtworkTrackCheck=0;
@@ -10890,6 +10915,8 @@ quietly,
 quran
 r
 r.id
+r.item),null):null;
+r.item)||radioMoreLike(activeStream);rnpShown=0;
 r.json();
 r=
 raagam
@@ -11187,6 +11214,7 @@ relX
 relX)
 related
 related-more
+related=window.radioDiscovery?.nextFor(activeStream)||radioMoreLike(activeStream);radioRowQueue=[activeStream,...related.filter(ch=
 relatedFor=
 relatedPool.length)appendRelated();},{passive:true});
 relatedPool=[...same.filter(c=
@@ -11478,6 +11506,7 @@ row.className
 row.id===
 row.id===preset.id||row.url===preset.url))list.push(preset);
 row.innerHTML
+row.items.length
 row.onclick
 row;
 row=(stations||[]).map(s=
@@ -11486,6 +11515,7 @@ row=items.find(item=
 rows
 rows,
 rows.
+rows.map(row=
 rows.map(s
 rows.push({id:
 rows;
@@ -11523,6 +11553,7 @@ s.freqKhz);return
 s.freqKhz);}
 s.groups||[])bump(
 s.id
+s.id!==activeStream?.id)||recentsList[0];
 s.id!==id);else
 s.id!==id);try{radioStorage.setItem(
 s.id===
@@ -13089,6 +13120,7 @@ tokens=fields.tokens;
 tokens=normalizeSearch([ch.name,ch.group,ch.lang].join(
 tokyo
 tolerate
+too
 too:
 took
 tools
@@ -13880,6 +13912,7 @@ zoom.
 {
 {--accent:#e50914;--bg-outer:#090909;--bg-canvas:#111;}
 {...c,count:counts.get(c.key),art:mosaic[0],mosaic};});
+{...row,items};}).filter(row=
 {action,value}
 {animation:tm-menu-enter
 {appConfig.catalogSources=sources;appConfig.catalogSourcesVersion=window.SterlingRadioPresets?.version||1;saveAppConfig();void
@@ -13946,6 +13979,7 @@ zoom.
 {if(!hud.querySelector(
 {if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
 {if(!radioAutoLoadArmed||radioAppendPending||!entries.some(entry=
+{if(!row.items.some(item=
 {if(!tvHostActive)return;try{if(navigator.mediaSession){navigator.mediaSession.setActionHandler(
 {if([
 {if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});[
@@ -14059,6 +14093,7 @@ zoom.
 ||
 ||!hosted)return;
 ||!isMobile())return;
+||!seen.has(item.key));
 ||/akashvani|all
 ||Array.isArray(value))return
 ||cat===

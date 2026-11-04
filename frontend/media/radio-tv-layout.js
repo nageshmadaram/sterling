@@ -29,9 +29,20 @@
   const queueList=document.createElement('div');queueList.className='radio-queue-items';
   library.append(queueTabs,queueList);let queueKind='suggested',queueSignature='',queueInputs='';
   $('sp-lib-counter').hidden=true;const queueCount=document.createElement('span');library.firstElementChild.append(queueCount);
-  for(const [key,label] of [['suggested','Suggested'],['recent','Recent History'],['liked','Liked']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.queueKind=key;b.addEventListener('click',()=>{queueKind=key;renderQueue();});queueTabs.append(b);}
+  // One relatedness engine (media/discovery.js) drives Up next, Next/Previous
+  // fallback and the Explore canvas, so suggestions follow the station playing.
+  const discovery=window.SterlingDiscovery?.create({kind:'radio',noun:'station',nouns:'stations',
+    items:()=>MASTER_POOL,key:s=>s.id,title:s=>s.title,art:s=>getStationIdentityThumbnail(s),
+    country:s=>s.country,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
+    current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
+    play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
+  window.radioDiscovery=discovery;
+  const smartQueue=document.createElement('div');library.append(smartQueue);if(discovery)discovery.mountQueue(smartQueue);
+  for(const [key,label] of [['suggested','Up next'],['recent','History'],['liked','Liked']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.queueKind=key;b.addEventListener('click',()=>{queueKind=key;renderQueue();});queueTabs.append(b);}
   function renderQueue(){
     if(innerWidth<1024)return;
+    const smart=Boolean(discovery)&&queueKind==='suggested';smartQueue.hidden=!smart;queueList.hidden=smart;
+    if(smart){for(const b of queueTabs.children)b.setAttribute('aria-pressed',String(b.dataset.queueKind===queueKind));queueCount.textContent='';discovery.refresh();return;}
     const inputs=[queueKind,activeStream?.id,MASTER_POOL.length,radioRowQueue?.length,radioRowQueue?.[0]?.id,recentsList.length,recentsList[0]?.id,likedStations.map(s=>s.id).join(',')].join('|');
     if(inputs===queueInputs)return;queueInputs=inputs;
     const anchor=activeStream||starterStations[0];
@@ -47,7 +58,11 @@
     if(!stations.length){const empty=document.createElement('p');empty.textContent=queueKind==='liked'?'Save a station to find it here.':'Your recently played stations will appear here.';fragment.append(empty);}
     queueList.replaceChildren(fragment);
   }
-  scene.append(column,library);canvas.prepend(scene);rail.hidden=true;rail.style.setProperty('display','none','important');
+  scene.append(column,library);canvas.prepend(scene);
+  // Explore sits directly under the player: Atlas, Voices and Orbit replace the
+  // language/country/genre dropdowns as the way to browse 50k stations.
+  if(discovery){const explore=document.createElement('section');explore.id='radio-explore';scene.after(explore);discovery.mountCanvas(explore);
+    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){const result=directoryRefresh.apply(this,args);discovery.catalogueChanged();return result;};}rail.hidden=true;rail.style.setProperty('display','none','important');
   const nav=app.querySelector('.solid-sp-mob-nav');
   for(const [button,name,label] of [...nav.querySelectorAll('button')].map((b,i)=>[b,['home','search','library','plus'][i],['Home','Search','Your Library','Create'][i]])){button.innerHTML=icon(name)+`<span>${label}</span>`;button.setAttribute('aria-label',label);}
   const sheet=$('mobile-player-sheet');
@@ -58,7 +73,7 @@
   // Keep the standard Now Playing view for every station. Tuning remains an
   // explicit tool, so an AM station does not unexpectedly change player layouts.
   const sync=()=>{
-    renderQueue();
+    renderQueue();discovery?.refresh();
     const station=activeStream;
     // Share exact station identity with Delist/Restore: a display title is not
     // a stable key and duplicate names otherwise hide the About control.
