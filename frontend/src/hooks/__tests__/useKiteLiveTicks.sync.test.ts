@@ -134,7 +134,8 @@ describe('reconnect', () => {
     const off = mod.registerTokens([111]);
     const ws = await connectAndAuth();
     ws.drop(4401);
-    await vi.advanceTimersByTimeAsync(60_000);
+    // Long enough for refresh + backoff, shorter than the connect timeout.
+    await vi.advanceTimersByTimeAsync(5_000);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(String(refresh.mock.calls[0][0])).toContain('/api/v1/auth/refresh');
     expect(MockWebSocket.instances).toHaveLength(2);

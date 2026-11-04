@@ -46,6 +46,19 @@ function releaseFields(body:string) {
     ...(userImpact?{userImpact}:{}),
   };
 }
+/** Bullet items from a commit body, with hard-wrapped continuation lines joined back on. */
+function bulletItems(body:string):string[] {
+  const items:string[]=[];
+  let open=false;
+  for(const line of body.split(/\r?\n/)){
+    const bullet=/^\s*(?:[-*] |\d+[.)] )(.*)$/.exec(line);
+    if(bullet){items.push(bullet[1].trim());open=true;continue;}
+    // An indented, non-empty line right under a bullet continues it.
+    if(open&&/^\s+\S/.test(line)){items[items.length-1]+=' '+line.trim();continue;}
+    open=false;
+  }
+  return items;
+}
 export function parseReleaseLog(raw:string):ReleaseNote[] {
   const seen=new Set<string>();
   const entries:ReleaseNote[]=[];
@@ -66,8 +79,7 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
     const mergeSummary=body.split(/\r?\n/).map(cleanLine).find(line=>line&&!line.startsWith('*')&&!line.startsWith('-'));
     const title=merge&&mergeSummary?`${mergeSummary} (#${pr})`:originalTitle;
     const stripped=title.replace(/\s*\(#\d+\)\s*$/,'').trim();
-    const lines=body.split(/\r?\n/).map(line=>line.trim()).filter(line=>/^(?:[-*] |\d+[.)] )/.test(line))
-      .map(line=>cleanLine(line.replace(/^(?:[-*] |\d+[.)] )/,''))).filter(line=>line&&!skip.test(line)).slice(0,12);
+    const lines=bulletItems(body).map(cleanLine).filter(line=>line&&!skip.test(line)).slice(0,12);
     const summary=cleanLine(stripped)||title;
     const changes=lines.length?Array.from(new Set(lines)):[summary];
     const media:ReleaseNote['media']=[];

@@ -24,8 +24,14 @@ export interface BrokerFeedStatus {
 
 /** Server heartbeats arrive every ~10s when idle. Two missed = stale. */
 export const STALE_AFTER_MS = 22_000;
-/** A fresh connect gets this long before it counts as "down". */
-export const CONNECTING_GRACE_MS = 5_000;
+/**
+ * A reconnect gets this long before the operator is told. Waking a phone,
+ * a deploy restart or a tunnel blip usually recovers inside it; the old 5s
+ * raised an alarm for each of them.
+ */
+export const CONNECTING_GRACE_MS = 10_000;
+/** After this long the notice says live data is paused, not merely reconnecting. */
+export const PAUSED_AFTER_MS = 30_000;
 
 interface StreamHealthState {
   transport: Transport;
@@ -90,6 +96,8 @@ export interface FeedHealthInput {
   lastActivityAt: number;
   broker: BrokerFeedStatus | null;
   now: number;
+  /** The device reports no network (navigator.onLine === false). */
+  offline?: boolean;
 }
 
 /**
@@ -106,25 +114,21 @@ export function deriveFeedHealth(i: FeedHealthInput): FeedHealth {
     return { level: 'idle', label: '', detail: '' };
   }
   const interruptionAge = i.now - (i.interruptionSince || i.transportSince);
-  if (i.transport === 'closed') {
+  if (i.transport === 'closed' || i.transport === 'connecting') {
     if (interruptionAge <= CONNECTING_GRACE_MS) {
-      return { level: 'connecting', label: 'RECONNECTING…', detail: 'Restoring the live stream; prices use the last fetched data until connected.' };
+      return i.transport === 'connecting' && !i.interruptionSince
+        ? { level: 'connecting', label: 'Connecting…', detail: 'Opening the live stream.' }
+        : { level: 'connecting', label: 'Reconnecting…', detail: 'Restoring live data.' };
     }
-    return {
-      level: 'down',
-      label: 'LIVE FEED OFFLINE',
-      detail: 'Disconnected from the Sterling backend. Reconnecting; screens show the last data fetched, not live data.',
-    };
-  }
-  if (i.transport === 'connecting') {
-    const waited = interruptionAge;
-    return waited > CONNECTING_GRACE_MS
-      ? {
-        level: 'down',
-        label: 'LIVE FEED OFFLINE',
-        detail: 'Cannot reach the Sterling backend. Retrying; screens show the last data fetched, not live data.',
-      }
-      : { level: 'connecting', label: 'CONNECTING…', detail: 'Opening the live stream.' };
+    if (i.offline) {
+      return { level: 'down', label: "You're offline",
+        detail: 'Prices on screen are not live. Sterling reconnects when your connection is back.' };
+    }
+    return interruptionAge > PAUSED_AFTER_MS
+      ? { level: 'down', label: 'Live data paused',
+        detail: "Can't reach Sterling. Prices on screen are not live; retrying automatically." }
+      : { level: 'down', label: 'Reconnecting…',
+        detail: 'Prices on screen are not live until the connection is back.' };
   }
   // open
   const silentFor = i.lastActivityAt > 0 ? i.now - i.lastActivityAt : i.now - i.transportSince;
@@ -132,21 +136,21 @@ export function deriveFeedHealth(i: FeedHealthInput): FeedHealth {
     const secs = Math.round(silentFor / 1000);
     return {
       level: 'stale',
-      label: `STALE ${secs}s`,
-      detail: `The live stream has been silent for ${secs}s. Data on screen may be out of date.`,
+      label: 'Live data delayed',
+      detail: `No update for ${secs}s. Prices on screen may be out of date.`,
     };
   }
   if (i.broker && i.broker.started && !i.broker.connected) {
     return {
       level: 'broker-down',
-      label: 'BROKER FEED DOWN',
+      label: 'Kite market data reconnecting',
       detail: i.broker.lastError
-        ? `The backend lost its Kite market-data socket (${i.broker.lastError}). Prices fall back to slow polling.`
-        : 'The backend lost its Kite market-data socket. Prices fall back to slow polling.',
+        ? `Prices update every few seconds until Kite's live feed is back (${i.broker.lastError}).`
+        : "Prices update every few seconds until Kite's live feed is back.",
     };
   }
   if (i.lastActivityAt === 0) {
-    return { level: 'connecting', label: 'CONNECTING…', detail: 'Waiting for the first frame.' };
+    return { level: 'connecting', label: 'Connecting…', detail: 'Waiting for the first update.' };
   }
-  return { level: 'live', label: 'LIVE', detail: 'Live stream healthy.' };
+  return { level: 'live', label: 'Live', detail: 'Live data is up to date.' };
 }

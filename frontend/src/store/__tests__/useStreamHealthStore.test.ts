@@ -27,7 +27,8 @@ describe('deriveFeedHealth', () => {
   it('flags a socket that is open but silent as stale', () => {
     const h = deriveFeedHealth(base({ lastActivityAt: NOW - (STALE_AFTER_MS + 3_000) }));
     expect(h.level).toBe('stale');
-    expect(h.label).toMatch(/^STALE \d+s$/);
+    expect(h.label).toBe('Live data delayed');
+    expect(h.detail).toMatch(/No update for \d+s/);
   });
 
   it('flags a closed socket as down and says the screen is not live', () => {
@@ -48,7 +49,7 @@ describe('deriveFeedHealth', () => {
   it('allows a brief reconnect without an offline alarm', () => {
     const h = deriveFeedHealth(base({ transport: 'closed', interruptionSince: NOW - 100 }));
     expect(h.level).toBe('connecting');
-    expect(h.label).toBe('RECONNECTING…');
+    expect(h.label).toBe('Reconnecting…');
   });
 
   it('keeps the outage deadline across connection attempts', () => {

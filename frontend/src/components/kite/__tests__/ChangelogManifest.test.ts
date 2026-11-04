@@ -17,6 +17,10 @@ describe('build-bound complete Changelog manifest',()=>{
     expect(entries[1].pr).toBe(319);
     expect(entries[1].date).toBe('2026-10-29T12:00:00+05:30');
   });
+  it('joins hard-wrapped bullet lines instead of cutting them mid-sentence',()=>{
+    const [entry]=parseReleaseLog(latest+'\x1f2026-10-30T10:00:00+05:30\x1ffix(auth): sign-in (#516)\x1f- Telegram initData is only valid for an\n  hour and renews only when the desk is\n  reopened.\n- Second point\n\nTrailing paragraph\x1e');
+    expect(entry.changes).toEqual(['Telegram initData is only valid for an hour and renews only when the desk is reopened.','Second point']);
+  });
   it('recovers a feature branch only from a recorded GitHub merge subject',()=>{
     const release=parseReleaseLog(
       latest+'\x1f2026-10-30T10:00:00+05:30\x1fMerge pull request #321 from nageshmadaram/design/terminal-event-console-20261030\x1fTerminal Redesign\n* Compact terminal rows\x1e'

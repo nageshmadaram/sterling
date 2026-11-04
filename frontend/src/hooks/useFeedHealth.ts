@@ -19,5 +19,6 @@ export function useFeedHealth(): FeedHealth {
 
   return deriveFeedHealth({
     transport, transportSince, interruptionSince, broker, now, lastActivityAt: streamLastActivityAt(),
+    offline: typeof navigator !== 'undefined' && navigator.onLine === false,
   });
 }

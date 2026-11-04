@@ -960,67 +960,71 @@
 
 /* ── Toasts ───────────────────────────────────────────────────────────── */
 
+/* Replay toasts share the SDL toast card (sdl/components/sdl.css). */
 .rd-toast-host {
   position: fixed;
-  right: 12px;
+  right: max(var(--sdl-space-5), env(safe-area-inset-right));
   bottom: 48px;
   z-index: var(--rd-z-toast);
   display: flex;
   flex-direction: column-reverse;
-  gap: 6px;
+  gap: var(--sdl-space-3);
+  width: min(360px, calc(100vw - 2 * var(--sdl-space-5)));
   pointer-events: none;
-  font-family: inherit;
+  font-family: var(--sdl-font-sans);
 }
 .rd-toast {
+  --_tone: var(--sdl-text-tertiary);
   pointer-events: auto;
   position: relative;
   display: grid;
-  grid-template-columns: 3px 1fr auto;
-  gap: 8px;
+  grid-template-columns: 8px 1fr auto;
+  gap: var(--sdl-space-4);
   align-items: start;
-  min-width: 260px;
-  max-width: 340px;
-  padding: 8px 10px 8px 0;
-  border: 1px solid var(--k-border-strong);
-  border-radius: 6px;
-  background: var(--k-surface);
-  color: var(--k-text);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--k-text) 18%, transparent);
+  padding: var(--sdl-space-4) var(--sdl-space-3) var(--sdl-space-4) var(--sdl-space-5);
+  border: 1px solid var(--sdl-border-default);
+  border-radius: var(--sdl-radius-md);
+  background: var(--sdl-bg-raised);
+  color: var(--sdl-text-primary);
+  box-shadow: var(--sdl-elevation-3);
   animation: rd-toast-in var(--rd-dur-base) var(--rd-ease-out);
-  overflow: hidden;
   cursor: default;
 }
 .rd-toast[data-clickable="true"] { cursor: pointer; }
+.rd-toast[data-clickable="true"]:hover { border-color: var(--sdl-border-strong); }
 .rd-toast[data-leaving="true"] { animation: rd-toast-out var(--rd-dur-fast) var(--rd-ease-in) forwards; }
-.rd-toast-rule { align-self: stretch; background: var(--k-dim); }
-.rd-toast[data-tone="bull"] .rd-toast-rule { background: var(--k-green); }
-.rd-toast[data-tone="bear"] .rd-toast-rule { background: var(--k-red-brick); }
-.rd-toast[data-tone="info"] .rd-toast-rule { background: var(--k-cyan); }
-.rd-toast[data-tone="error"] .rd-toast-rule { background: var(--k-red); }
-.rd-toast-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* The tone mark is a dot beside the title, not a coloured slab. */
+.rd-toast-rule { width: 8px; height: 8px; margin-top: 6px; border-radius: var(--sdl-radius-full); background: var(--_tone); }
+.rd-toast[data-tone="bull"] { --_tone: var(--sdl-market-up); }
+.rd-toast[data-tone="bear"] { --_tone: var(--sdl-market-down); }
+.rd-toast[data-tone="info"] { --_tone: var(--sdl-status-info); }
+.rd-toast[data-tone="error"] { --_tone: var(--sdl-status-critical); }
+.rd-toast-body { display: flex; flex-direction: column; gap: var(--sdl-space-1); min-width: 0; }
 .rd-toast-title {
-  font-size: var(--rd-fs-micro);
-  font-weight: 700;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-  color: var(--k-dim);
+  font-size: var(--sdl-type-body-strong-size);
+  line-height: var(--sdl-type-body-strong-line);
+  font-weight: var(--sdl-type-body-strong-weight);
+  color: var(--sdl-text-primary);
 }
-.rd-toast[data-tone="error"] .rd-toast-title { color: var(--k-red); }
-.rd-toast-detail { font-size: var(--rd-fs-body); color: var(--k-text); }
-.rd-toast-detail-2 { font-size: var(--rd-fs-body); color: var(--k-dim); font-family: var(--rd-font-mono); }
-.rd-toast-actions { display: inline-flex; align-items: center; gap: 4px; padding-right: 2px; }
+.rd-toast[data-tone="error"] .rd-toast-title { color: var(--sdl-status-critical); }
+.rd-toast-detail { font-size: var(--sdl-type-footnote-size); line-height: var(--sdl-type-footnote-line); color: var(--sdl-text-secondary); }
+.rd-toast-detail-2 { font-size: var(--sdl-type-caption-size); color: var(--sdl-text-tertiary); font-family: var(--sdl-font-mono); font-variant-numeric: tabular-nums; }
+.rd-toast-actions { display: inline-flex; align-items: center; gap: var(--sdl-space-2); }
 .rd-toast-x {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px; height: 20px;
+  width: var(--sdl-control-compact); height: var(--sdl-control-compact);
+  margin: calc(-1 * var(--sdl-space-2)) 0;
   border: 0; padding: 0;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-md);
   background: transparent;
-  color: var(--k-dim);
+  color: var(--sdl-text-secondary);
   cursor: pointer;
 }
-.rd-toast-x:hover { color: var(--k-text); background: color-mix(in srgb, var(--k-text) 8%, transparent); }
+.rd-toast-x:hover { color: var(--sdl-text-primary); background: var(--sdl-bg-subtle); }
+@media (pointer: coarse) { .rd-toast-x { width: var(--sdl-control-touch); height: var(--sdl-control-touch); } }
+@media (max-width: 760px) { .rd-toast-host { left: var(--sdl-space-4); right: var(--sdl-space-4); width: auto; bottom: calc(env(safe-area-inset-bottom) + 64px); } }
 
 /* ── Footer chip ──────────────────────────────────────────────────────── */
 
