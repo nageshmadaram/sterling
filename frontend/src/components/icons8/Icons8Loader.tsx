@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 
 export type WorkspaceType = 'kite' | 'radio' | 'tv' | 'astro' | 'data';
@@ -61,48 +61,27 @@ export const WORKSPACE_SCENARIOS: Record<WorkspaceType, LoaderScenario[]> = {
 };
 
 export const WORKSPACE_QUOTES: Record<WorkspaceType, string[]> = {
+  // Loading copy describes UI preparation only. It must not imply verified
+  // broker connectivity, live execution, transponder links or feed quality.
   kite: [
-    'Synthesizing order book depth & market liquidity…',
-    'Calibrating option Greeks and volatility surface…',
-    'Streaming tick-by-tick market depth from live feeds…',
-    'Analyzing gamma exposure and delta-neutral zones…',
-    'Synchronizing quantum backtest simulation engines…',
-    'Filtering noise, extracting institutional alpha…',
-    'Connecting secure broker communication pipeline…',
-    'Aligning multi-leg options execution architecture…',
-    'Validating pre-trade risk boundaries and margin leverage…',
-    'Tracing institutional order flow and volume profile…',
+    'Opening KITE workspace…',
+    'Preparing trading workspace controls…',
+    'Loading market views…',
+    'Preparing watchlists and settings…',
   ],
   radio: [
-    'Tuning high-precision audio and broadcast streams…',
-    'Initializing real-time stream acoustic harmonics…',
-    'Calibrating lossless stereophonic stream buffer…',
-    'Synchronizing live radio stations and sonic spectrum…',
-    'Synthesizing frequency resonance and analog acoustics…',
-    'Filtering ambient interference for crisp broadcast clarity…',
-    'Connecting low-latency audio transmission pipeline…',
-    'Modulating live station feed and track metadata…',
+    'Opening Echo Radio…',
+    'Preparing radio playback controls…',
+    'Loading your station view…',
   ],
   tv: [
-    'Calibrating orbital broadcast transponders…',
-    'Tuning ultra-HD video stream raster and frame buffer…',
-    'Locking satellite downlink carrier frequency…',
-    'Synchronizing multichannel IPTV and live media feeds…',
-    'Decoding high-efficiency video transport packets…',
-    'Aligning orbital communication telemetry and feeds…',
-    'Buffering low-jitter video stream and playback pipeline…',
-    'Scanning space satellite spectrum for active broadcast channels…',
+    'Opening Space TV…',
+    'Preparing TV playback controls…',
+    'Loading channel navigation…',
   ],
-  astro: [
-    'Harmonizing celestial transits and planetary cycles…',
-    'Calculating ephemeris coordinates and lunar node ingress…',
-  ],
-  data: [
-    'Synchronizing persistent market historical storage…',
-    'Indexing tick data partitions and compressed blocks…',
-  ],
+  astro: ['Opening astrology workspace…'],
+  data: ['Preparing data views…', 'Opening workspace tools…'],
 };
-
 const ALL_SCENARIOS: LoaderScenario[] = [
   ...WORKSPACE_SCENARIOS.kite,
   ...WORKSPACE_SCENARIOS.radio,
@@ -132,6 +111,22 @@ function resolveWorkspace(explicitWs?: WorkspaceType, explicitScenario?: LoaderS
   return 'kite';
 }
 
+function useReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+  return reduced;
+}
+
 export function Icons8Loader({
   scenario = 'random',
   workspace,
@@ -141,6 +136,7 @@ export function Icons8Loader({
   className = '',
 }: Icons8LoaderProps) {
   const { options } = useIcons8Experience();
+  const reducedMotion = useReducedMotion();
   const currentWs = resolveWorkspace(workspace, scenario);
 
   // Pick random scenario and quote scoped to the current workspace, avoiding consecutive repeats
@@ -154,7 +150,7 @@ export function Icons8Loader({
       const choice = candidatePool.length
         ? candidatePool[Math.floor(Math.random() * candidatePool.length)]
         : pool[Math.floor(Math.random() * pool.length)];
-      try { sessionStorage.setItem(key, choice); } catch {}
+      // Recorded in effect after the DOM commit.
       return choice;
     }
     return scenario;
@@ -170,15 +166,28 @@ export function Icons8Loader({
     const choice = candidatePool.length
       ? candidatePool[Math.floor(Math.random() * candidatePool.length)]
       : quotes[Math.floor(Math.random() * quotes.length)];
-    try { sessionStorage.setItem(key, choice); } catch {}
+    // Recorded in effect after the DOM commit.
     return choice;
   }, [text, currentWs]);
+
+  // React render must remain pure: record random choices after commit.
+  useEffect(() => {
+    if (!options.enabled || !options.illustrations || reducedMotion) return;
+    try {
+      if (random || scenario === 'random') {
+        sessionStorage.setItem(`sterling_last_loader_scenario_${currentWs}`, chosenScenario);
+      }
+      if (!text) {
+        sessionStorage.setItem(`sterling_last_loader_quote_${currentWs}`, chosenQuote);
+      }
+    } catch { /* storage may be unavailable */ }
+  }, [options.enabled, options.illustrations, reducedMotion, random, scenario, text, currentWs, chosenScenario, chosenQuote]);
 
   // Dimension scaling
   const dim = size === 'small' ? 56 : size === 'large' ? 140 : size === 'fullscreen' ? 160 : 96;
 
   // Fallback native spinner if Icons8 experience is toggled off
-  if (!options.enabled || !options.illustrations) {
+  if (!options.enabled || !options.illustrations || reducedMotion) {
     return (
       <div
         role="status"
@@ -215,14 +224,14 @@ export function Icons8Loader({
             strokeWidth="2.5"
             strokeDasharray="48 22"
           >
-            <animateTransform
+            {!reducedMotion && <animateTransform
               attributeName="transform"
               type="rotate"
               from="0 14 14"
               to="360 14 14"
               dur="0.8s"
               repeatCount="indefinite"
-            />
+            />}
           </circle>
         </svg>
         <p style={{ marginTop: 10, fontSize: 12.5, color: 'var(--k-dim)' }}>

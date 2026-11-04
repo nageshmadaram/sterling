@@ -5,6 +5,46 @@ import { useIcons8Experience } from '../store/useIcons8Experience';
 import { Icons8Icon, renderIcons8Path } from './icons8/Icons8Icon';
 
 export type Workspace = 'kite' | 'radio' | 'tv';
+
+/** Exact illustration family used in the compact workspace dialog.
+ * Keep this independent of the optional icon pack: navigation must remain
+ * recognizable even if enhanced icons are disabled.
+ */
+function WorkspaceDialogIcon({ workspace }: { workspace: Workspace }) {
+  return (
+    <svg className="chooser-reference-svg" width="30" height="30" viewBox="0 0 32 32"
+      fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {workspace === 'kite' ? (
+        <path d="M5.5 16.5 12.5 23 26 9" />
+      ) : workspace === 'radio' ? (
+        <>
+          <rect x="4.5" y="10.5" width="23" height="17" rx="3.2" />
+          <path d="M8 10.5 22.5 4.5M8 7h5" />
+          <circle cx="12.8" cy="19" r="4.1" />
+          <circle cx="22.7" cy="16.4" r="1.15" fill="currentColor" stroke="none" />
+          <path d="M20 22.6h4.9" />
+        </>
+      ) : (
+        <>
+          <rect x="4.5" y="10.5" width="23" height="16.8" rx="3" />
+          <path d="M9.7 5.3 16 10.5l6.3-5.2" />
+          <path d="M12 28.7h8" strokeWidth="2" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function WorkspaceArrow() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M8 16 16 8M10.5 8H16v5.5" />
+    </svg>
+  );
+}
 export const WORKSPACE_NAMES = { kite: 'Kite', radio: 'Echo', tv: 'Space' };
 const options: Array<{ id: Workspace; detail: string }> = [
   { id: 'kite', detail: 'Markets, portfolios and trading' },
@@ -12,21 +52,22 @@ const options: Array<{ id: Workspace; detail: string }> = [
   { id: 'tv', detail: 'Live television and your library' },
 ];
 /** Real destinations support new tabs and copy-link; access requests remain actions. */
-function WorkspaceDestination({href,onNavigate,children,className,'aria-label':label}: {
-  href?: string; onNavigate: () => void; children: ReactNode; className: string; 'aria-label'?: string;
+function WorkspaceDestination({href,onNavigate,children,className,'aria-label':label,'aria-current':current}: {
+  href?: string; onNavigate: () => void; children: ReactNode; className: string; 'aria-label'?: string; 'aria-current'?: 'page';
 }) {
   const enhanced=useInterfaceGuidelines();
-  return href && enhanced ? <a href={href} className={className} aria-label={label} onClick={event => {
+  return href && enhanced ? <a href={href} className={className} aria-label={label} aria-current={current} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); onNavigate();
-  }}>{children}</a> : <button type="button" className={className} aria-label={label} onClick={onNavigate}>{children}</button>;
+  }}>{children}</a> : <button type="button" className={className} aria-label={label} aria-current={current} onClick={onNavigate}>{children}</button>;
 }
-export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin }: {
+export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, dialogMode = false, currentWorkspace }: {
   features: Record<Workspace, boolean>; visibility?: Record<Workspace, boolean>; administrator: boolean; onSelect: (id: Workspace) => void; onAdmin: () => void;
+  dialogMode?: boolean; currentWorkspace?: Workspace;
 }) {
   const { options: icons8 } = useIcons8Experience();
   return (
-    <div className="workspace-chooser">
+    <div className={`workspace-chooser${dialogMode ? ' workspace-chooser-reference' : ''}`}>
       <div className="chooser-intro">
         <span className="chooser-badge">WORKSPACE HUB</span>
         <h1>Choose your workspace</h1>
@@ -38,13 +79,16 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
             <WorkspaceDestination
               href={isAllowed ? `/${option.id}` : undefined}
               key={option.id}
-              className={`chooser-option chooser-${option.id} ${isAllowed ? 'is-available' : 'is-restricted'}`}
+              className={`chooser-option chooser-${option.id} ${isAllowed ? 'is-available' : 'is-restricted'}${dialogMode && currentWorkspace === option.id ? ' is-current' : ''}`}
               onNavigate={() => !isAllowed && administrator ? onAdmin() : onSelect(option.id)}
               aria-label={`${isAllowed ? 'Open' : administrator ? 'Manage access to' : 'Request access to'} ${WORKSPACE_NAMES[option.id]}`}
+              aria-current={dialogMode && currentWorkspace === option.id ? 'page' : undefined}
             >
               <div className="chooser-card-top">
                 <span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true">
-                  {icons8.enabled && icons8.icons ? (
+                  {dialogMode ? (
+                    <WorkspaceDialogIcon workspace={option.id} />
+                  ) : icons8.enabled && icons8.icons ? (
                     <Icons8Icon name={option.id} size={26} />
                   ) : (
                     <svg width="26" height="26" viewBox="0 0 24 24" fill="none"
@@ -64,6 +108,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
                   <span className="chooser-status">{administrator ? 'Manage access' : 'Request access'}</span>
                 )}
               </div>
+              {dialogMode && <span className="chooser-arrow" aria-hidden="true"><WorkspaceArrow /></span>}
             </WorkspaceDestination>
           );
         })}
@@ -96,7 +141,7 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); else if (!open && dialog.current?.open) dialog.current.close(); }, [open]);
   if (typeof document === 'undefined') return null;
-  return createPortal(<dialog className="workspace-dialog" ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
+  return createPortal(<dialog className="workspace-dialog workspace-dialog-reference" ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose(); } }}>
     <button type="button" className="chooser-close" aria-label="Close workspace selector" onClick={onClose}>
       {icons8.enabled && icons8.icons ? (

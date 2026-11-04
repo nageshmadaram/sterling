@@ -57,6 +57,45 @@ def check_glyph_catalog():
     unimplemented = declared_glyphs - cases
     return [f"Unimplemented glyph: {g}" for g in sorted(unimplemented)]
 
+def check_line_awesome_assets():
+    """Verify bundled SVG name resolution, variants and vendor attribution."""
+    root = ROOT / 'frontend' / 'public' / 'vendor' / 'line-awesome'
+    assets = root / 'svg'
+    manifest = FRONTEND_SRC / 'components' / 'icons8' / 'lineAwesomeManifest.ts'
+    notice = root / 'NOTICE.md'
+    license_text = root / 'LICENSE-MIT.txt'
+    issues = []
+    if not manifest.is_file() or not assets.is_dir():
+        return ['Missing bundled SVG directory or icon manifest']
+    if not notice.is_file():
+        issues.append('Missing vendor copyright/license notice')
+    if not license_text.is_file() or 'Permission is hereby granted' not in license_text.read_text(encoding='utf-8'):
+        issues.append('Missing complete MIT license text for bundled Line Awesome')
+    declared = {}
+    for raw in manifest.read_text(encoding='utf-8').splitlines():
+        line = raw.strip().rstrip(',')
+        if line.startswith('"') and '": "' in line and line.endswith('"'):
+            key, name = line.split('": "', 1)
+            declared[key[1:]] = name[:-1]
+    actual = {file.name for file in assets.glob('*.svg') if file.is_file()}
+    expected = {}
+    for filename in actual:
+        key = filename.removesuffix('.svg').removesuffix('-solid')
+        regular = key + '.svg'
+        expected[key] = regular if regular in actual else key + '-solid.svg'
+    if not declared:
+        issues.append('Empty or unreadable SVG manifest')
+    for name in sorted(set(declared.values()) - actual):
+        issues.append('Missing bundled SVG: ' + name)
+    for key in sorted(set(expected) - set(declared)):
+        issues.append('Unindexed bundled icon: ' + key)
+    for key in sorted(set(declared) - set(expected)):
+        issues.append('Stale icon manifest entry: ' + key)
+    for key in sorted(set(declared) & set(expected)):
+        if declared[key] != expected[key]:
+            issues.append('Incorrect SVG variant: ' + key)
+    return issues
+
 def run_audit():
     print("=== Sterling Asset & Icon Check (asset-check) ===")
     
@@ -66,8 +105,16 @@ def run_audit():
         for err in offline_errors:
             print(f"   {err}")
     else:
-        print("✅ 100% Offline: Zero runtime network calls to external icon CDNs.")
+        print("✅ No remote Icons8 icon-CDN requests detected in frontend source.")
         
+    asset_errors = check_line_awesome_assets()
+    if asset_errors:
+        print('Local SVG manifest failures:')
+        for error in asset_errors:
+            print('   ' + error)
+    else:
+        print('Local SVG paths, variants and attribution verified.')
+
     glyph_errors = check_glyph_catalog()
     if glyph_errors:
         print(f"❌ Glyph Catalog Discrepancies ({len(glyph_errors)}):")
@@ -76,7 +123,7 @@ def run_audit():
     else:
         print("✅ Glyph Catalog: 100% of declared Icons8 glyphs are implemented.")
         
-    if offline_errors or glyph_errors:
+    if offline_errors or glyph_errors or asset_errors:
         sys.exit(1)
         
     print("✨ All asset-check rules verified successfully!")

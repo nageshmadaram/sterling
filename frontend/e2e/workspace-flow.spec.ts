@@ -40,6 +40,18 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await page.goto('/?sterling_login=1&broker_login=1');
   await expect(page.getByRole('checkbox', { name: 'Remember this device' })).not.toBeChecked();
   await page.getByLabel('Username', { exact: true }).fill('viewer');
+  // Historical KITE sign-in selection/focus border is orange, never trading green.
+  const loginFocus = await page.locator('#sterling-username').evaluate(input => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--k-kite-orange, #f06428)';
+    document.body.appendChild(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    const styles = getComputedStyle(input);
+    return { expected, border: styles.borderTopColor, outline: styles.outlineColor };
+  });
+  expect(loginFocus.border).toBe(loginFocus.expected);
+  expect(loginFocus.outline).toBe(loginFocus.expected);
   await page.getByLabel('Password', { exact: true }).fill('Synthetic-password-123');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Choose your workspace', exact: true })).toBeVisible();

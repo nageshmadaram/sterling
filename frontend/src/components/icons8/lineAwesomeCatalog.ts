@@ -1,3 +1,5 @@
+import { LINE_AWESOME_ICON_FILES } from './lineAwesomeManifest';
+
 /**
  * Line Awesome 1,500+ Vector Icon Catalog & Taxonomy (Icons8 Line Icons)
  * 100% Offline, bundled locally in frontend/public/vendor/line-awesome
@@ -57,7 +59,7 @@ export const LINE_AWESOME_CATEGORIES: LineAwesomeCategory[] = [
       'tv', 'broadcast-tower', 'music', 'headphones', 'microphone', 'volume-up',
       'volume-down', 'volume-mute', 'play', 'pause', 'stop', 'forward', 'backward',
       'step-forward', 'step-backward', 'random', 'redo', 'compact-disc', 'film',
-      'video', 'satellite-dish', 'podcast', 'wave-square', 'sliders-h', 'equalizer',
+      'video', 'satellite-dish', 'podcast', 'wave-square', 'sliders-h',
     ],
   },
   {
@@ -67,7 +69,7 @@ export const LINE_AWESOME_CATEGORIES: LineAwesomeCategory[] = [
     icons: [
       'code', 'code-branch', 'terminal', 'bug', 'database', 'laptop-code',
       'file-code', 'server', 'microchip', 'network-wired', 'project-diagram',
-      'sitemap', 'cubes', 'layer-group', 'cogs', 'code-commit',
+      'sitemap', 'cubes', 'layer-group', 'cogs',
     ],
   },
   {
@@ -121,5 +123,8 @@ export const POPULAR_LINE_AWESOME_PATHS: Record<string, string> = {
 /** Get static URL for any Line Awesome SVG */
 export function getLineAwesomeSvgUrl(name: string): string {
   const cleanName = name.replace(/^la-/, '').replace(/^(lar|las|lab)\s+la-/, '');
-  return `/vendor/line-awesome/svg/${cleanName}.svg`;
+  const file = Object.prototype.hasOwnProperty.call(LINE_AWESOME_ICON_FILES, cleanName)
+    ? LINE_AWESOME_ICON_FILES[cleanName]
+    : LINE_AWESOME_ICON_FILES['question-circle'];
+  return `/vendor/line-awesome/svg/${file}`;
 }

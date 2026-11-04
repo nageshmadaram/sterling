@@ -6,7 +6,9 @@ function visible(element:HTMLElement){
   for(let node:HTMLElement|null=element;node;node=node.parentElement){const style=getComputedStyle(node);if(style.display==='none'||style.visibility==='hidden')return false;}
   return true;
 }
-const focusable='button:not(:disabled),a[href],input:not(:disabled):not([type=hidden]),select:not(:disabled),textarea:not(:disabled),[tabindex="0"]';
+// Roving-tabindex controls (such as Profile tabs) must not enter the modal's
+// first/last focus-trap boundary while tabindex=-1.
+const focusable='button:not(:disabled):not([tabindex="-1"]),a[href]:not([tabindex="-1"]),input:not(:disabled):not([type=hidden]):not([tabindex="-1"]),select:not(:disabled):not([tabindex="-1"]),textarea:not(:disabled):not([tabindex="-1"]),[tabindex="0"]';
 /** Shared focus, scroll and background behavior for portalled application dialogs. */
 export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onClose:()=>void){
   const close=useRef(onClose);close.current=onClose;
