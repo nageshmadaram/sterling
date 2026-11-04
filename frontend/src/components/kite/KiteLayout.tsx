@@ -51,6 +51,8 @@ import { renderIcons8Path } from '../icons8/Icons8Icon';
 import { NavigationIcon } from './NavigationIcon';
 import { MobileFooterToggle } from './MobileFooterToggle';
 import { MobileBottomBarSettingsButton } from './MobileBottomBarSettings';
+import { RefreshScope } from '../../refresh/RefreshScope';
+import { PaneFreshness, PullToRefresh, usePaneRefreshKey } from '../../refresh/PaneFreshness';
 import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
 
 export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'pr-report';
@@ -231,7 +233,15 @@ interface PaneWindowProps {
   onDragEnd: () => void;
 }
 
-function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, onFocus, onRestoreFocus, onDragStart, onDragEnd }: PaneWindowProps) {
+/** Every pane is a refresh scope: its own data can be refreshed without a page reload. */
+function PaneWindow(props: PaneWindowProps) {
+  return <RefreshScope id={props.pane.id}><PaneFrame {...props} /></RefreshScope>;
+}
+
+function PaneFrame({ pane, slot, locked, focus, compact = false, onMinimize, onFocus, onRestoreFocus, onDragStart, onDragEnd }: PaneWindowProps) {
+  const sectionRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  usePaneRefreshKey(sectionRef);
   const focusedHere = focus?.pane === pane.id;
   const canDrag = !locked && focus === null;
   const control = (kind: 'minimize' | 'half' | 'maximize' | 'fullscreen', label: string, mode?: WorkspaceFocusMode) => (
@@ -255,6 +265,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
 
   return (
     <section
+      ref={sectionRef}
       className="kw-pane"
       data-workspace-pane={pane.id}
       aria-label={`${pane.title} pane`}
@@ -274,6 +285,7 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
         <span className="kw-pane-title" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 650, color: 'var(--k-text)', letterSpacing: '.01em' }}>{pane.title}</span>
         {!compact && <span className="kw-pane-slot-label" style={{ fontSize: 9, color: 'var(--k-faint)', whiteSpace: 'nowrap' }}>{SLOT_LABEL[slot]}</span>}
         <div draggable={false} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
+          <PaneFreshness title={pane.title} />
           {focusedHere && (
             <button type="button" className="kw-pane-control" aria-label={`Restore ${pane.title}`} title="Restore workspace" onClick={(event) => { event.stopPropagation(); onRestoreFocus(); }}>
               <ControlIcon kind="restore" />
@@ -290,7 +302,8 @@ function PaneWindow({ pane, slot, locked, focus, compact = false, onMinimize, on
           {!compact && control('fullscreen', 'Full screen', 'fullscreen')}
         </div>
       </div>
-      <div style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: pane.id === 'dashboard' ? 'hidden' : 'auto', position: 'relative' }}>
+      <div ref={bodyRef} className="kw-pane-body" style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: pane.id === 'dashboard' ? 'hidden' : 'auto', position: 'relative' }}>
+        <PullToRefresh target={bodyRef} />
         {pane.content}
       </div>
     </section>
