@@ -352,7 +352,9 @@
  let regionNames=null;try{regionNames=new Intl.DisplayNames(['en'],{type:'region'});}catch{}
  const countryName=value=>{const text=String(value||'').trim();if(/^[A-Z]{2}$/.test(text)&&regionNames){try{return regionNames.of(text)||text;}catch{}}return text;};
  function url(value,stream=false){
-  if(typeof value!=='string'||value.length>4096||/[\x00-\x20<>"']/.test(value))return '';
+  if(typeof value!=='string'||value.length>65536)return '';
+  if(value.startsWith('data:image/')&&!/[<>"']/.test(value.slice(0,32)))return value;
+  if(/[\x00-\x20<>"']/.test(value))return '';
   try{const u=new URL(value);return (u.protocol==='https:'||(stream&&u.protocol==='http:'))&&!u.username&&!u.password?u.href:'';}catch{return '';}
  }
  function sources(value){
@@ -2011,8 +2013,61 @@
       if(!frame)frame=requestAnimationFrame(paint);
     },{capture:true,passive:true});
   }
+
+ // A live audio stream can stall after the initial 'playing' event. The radio
+ // startup watchdog is deliberately cleared on 'playing', and the background
+ // resume guard only handles paused media. Recover from mid-stream buffering
+ // without overriding an explicit user pause or an inactive Echo workspace.
+ function installRadioPlaybackRecovery(){
+   if(config?.kind!=='radio')return;
+   const media=document.getElementById('audio-engine');
+   if(!media||media.dataset.sterlingRecoveryInstalled==='1')return;
+   media.dataset.sterlingRecoveryInstalled='1';
+   let pending=0,recoveryWindowStart=0,recoveryCount=0;
+   const cancel=()=>{if(pending){clearTimeout(pending);pending=0;}};
+   const allowed=()=>typeof radioHostActive!=='undefined'&&radioHostActive&&
+     typeof userPaused!=='undefined'&&!userPaused&&
+     typeof activeStream!=='undefined'&&!!activeStream;
+   function schedule(delay){
+     cancel();
+     if(!allowed())return;
+     const generation=playbackRevision,station=activeStream;
+     pending=setTimeout(()=>{
+       pending=0;
+       if(!allowed()||playbackRevision!==generation||activeStream!==station||!media.isConnected)return;
+       // A temporary wait resolved by the browser is not a reason to retune.
+       if(!media.paused&&media.readyState>=3)return;
+       const now=Date.now();
+       if(!recoveryWindowStart||now-recoveryWindowStart>90000){
+         recoveryWindowStart=now;recoveryCount=0;
+       }
+       if(recoveryCount>=2){
+         userPaused=true;media.pause();
+         showToast('Broadcast interrupted. Tap play to reconnect.');
+         return;
+       }
+       recoveryCount++;
+       const urls=[station.streamUrl,...(Array.isArray(station.backupUrls)?station.backupUrls:[])];
+       // Switch to an untried broadcaster URL first. When the broadcaster has
+       // only one URL, reopen its transport once instead of remaining silent.
+       const remaining=urls.some(url=>url&&!radioAttemptedStreams.has(url));
+       if(remaining) switchBackupServer();
+       else startPlayback(station,radioAttemptUrl||station.streamUrl);
+     },delay);
+   }
+   media.addEventListener('playing',cancel);
+   media.addEventListener('pause',cancel);
+   media.addEventListener('waiting',()=>schedule(12000));
+   media.addEventListener('stalled',()=>schedule(12000));
+   media.addEventListener('error',()=>schedule(350));
+   media.addEventListener('ended',()=>schedule(350));
+   document.addEventListener('visibilitychange',()=>{
+     if(!document.hidden&&allowed()&&media.readyState<3)schedule(12000);
+   });
+   addEventListener('pagehide',cancel,{once:true});
+ }
  window.SterlingStreamHealth=Object.freeze({get revision(){return revision;},attach(options){
-    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();disableTvSwipeToMinimize();installMobileScrollPriority();if(attached)return;attached=true;
+    config=options;enforcePlayerLayout();queueRefresh=refreshQueueShortcut;installTvGuide();installRadioDelist();refreshQueueShortcut();installPrimaryPlayerSetting();disableTvSwipeToMinimize();installMobileScrollPriority();installRadioPlaybackRecovery();if(attached)return;attached=true;
     if(config.kind==='tv'){
       const title=document.getElementById('tm-now-title');
       if(title)new MutationObserver(()=>{
@@ -3276,6 +3331,8 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 .radio-art-identity{position:absolute;inset:auto 0 0;padding:28px 16px 14px;background:linear-gradient(transparent,#000e);color:#fff;display:flex;flex-direction:column;gap:5px;pointer-events:none;text-align:left}
 .radio-art-identity strong{font-size:clamp(15px,4vw,22px);font-weight:750;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .radio-art-identity span{font-size:12px;line-height:1.4;color:#eee}
+/* Generated station cards already print the name and frequency; a second caption overlapped them. */
+.radio-mobile-art[data-generated-art] .radio-art-identity{display:none}
 
 
 /* Stream maintenance: compact native modal with predictable touch targets. */
@@ -4833,6 +4890,129 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
    mismatched stage/artwork limits cause clipping and overlap. */
 
 </style>
+<style>
+/* SterlingDiscovery: queue rail + Explore canvas, shared by Radio and TV. */
+:root{--sd-bg:#121212;--sd-surface:#1b1b1f;--sd-surface-2:#26262c;--sd-line:rgba(255,255,255,.08);--sd-text:#f5f5f7;--sd-muted:#a1a1aa;--sd-map:#0d1117;--sd-node:rgba(30,215,96,.28)}
+html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#eef1f5;--sd-line:rgba(15,23,42,.1);--sd-text:#151b26;--sd-muted:#536176;--sd-map:#e9eef5;--sd-node:rgba(22,163,74,.22)}
+.sd-canvas,.sd-queue{--sd-accent:var(--accent,#1ed760);color:var(--sd-text);font:inherit}
+.sd-canvas button,.sd-queue button{font:inherit;color:inherit;cursor:pointer}
+.sd-canvas :focus-visible,.sd-queue :focus-visible{outline:2px solid var(--sd-accent);outline-offset:2px}
+.sd-empty{color:var(--sd-muted);font-size:13px;padding:12px 4px;margin:0}
+
+/* ── Queue rail ─────────────────────────────────────────────────────────── */
+.sd-queue{display:flex;flex-direction:column;gap:14px;padding:2px 2px 12px}
+.sd-qsec header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 6px 6px}
+.sd-qsec h3{margin:0;font-size:13px;font-weight:700;letter-spacing:.01em}
+.sd-qsec header small{color:var(--sd-muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:48%}
+.sd-row{display:grid;grid-template-columns:44px 1fr;gap:10px;align-items:center;width:100%;padding:6px;border:0;border-radius:10px;background:transparent;text-align:left}
+.sd-row:hover{background:var(--sd-surface-2)}
+.sd-row img{width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--sd-surface-2)}
+.sd-row span{min-width:0;display:flex;flex-direction:column;gap:2px}
+.sd-row strong{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-row small{font-size:11px;color:var(--sd-accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-reshuffle{align-self:center;display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid var(--sd-line);background:var(--sd-surface);font-size:12px;font-weight:600}
+.sd-reshuffle svg,.sd-play-all svg,.sd-trail svg{width:14px;height:14px}
+
+/* ── Explore canvas ─────────────────────────────────────────────────────── */
+.sd-canvas{display:block;margin:18px 0 28px;padding:18px;border-radius:20px;background:linear-gradient(160deg,var(--sd-surface),var(--sd-bg));border:1px solid var(--sd-line)}
+.sd-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:14px}
+.sd-head h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.sd-head p{margin:2px 0 0;color:var(--sd-muted);font-size:12px}
+.sd-lenses{display:flex;gap:8px;padding:4px;border-radius:16px;background:var(--sd-surface-2)}
+.sd-lenses button{display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border:0;border-radius:12px;background:transparent;text-align:left;transition:background .2s,transform .2s}
+.sd-lenses button svg{width:22px;height:22px;flex:none}
+.sd-lenses button span{display:flex;flex-direction:column;line-height:1.15}
+.sd-lenses button strong{font-size:13px}
+.sd-lenses button small{font-size:10.5px;color:var(--sd-muted)}
+.sd-lenses button[aria-selected=true]{background:var(--sd-surface);box-shadow:0 2px 10px rgba(0,0,0,.25);color:var(--sd-accent)}
+.sd-stage{position:relative;border-radius:16px;overflow:hidden;background:var(--sd-map);min-height:220px}
+
+/* Atlas */
+.sd-atlas svg{display:block;width:100%;height:auto;max-height:440px;transition:all .35s ease}
+.sd-grid line{stroke:var(--sd-line);stroke-width:1}
+.sd-land{stroke:var(--sd-muted);stroke-opacity:.32;stroke-width:3.2;stroke-linecap:round;fill:none}
+.sd-node{cursor:pointer}
+.sd-node circle{fill:var(--sd-node);stroke:var(--sd-accent);stroke-width:1.2;transition:fill .2s,r .3s}
+.sd-node:hover circle,.sd-node:focus circle{fill:var(--sd-accent);fill-opacity:.55}
+.sd-node.is-on circle{fill:var(--sd-accent);fill-opacity:.85;stroke-width:2.5}
+.sd-node text{fill:var(--sd-text);font-weight:600;text-anchor:middle;paint-order:stroke;stroke:var(--sd-map);stroke-width:3px;pointer-events:none}
+.sd-node .sd-pulse{fill:none;stroke:var(--sd-accent);stroke-width:2;animation:sd-pulse 1.8s ease-out infinite;transform-origin:center}
+@keyframes sd-pulse{from{opacity:.9;transform:scale(.9)}to{opacity:0;transform:scale(1.6)}}
+.sd-zoom{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 20px)}
+.sd-zoom button{padding:4px 10px;border-radius:999px;border:1px solid var(--sd-line);background:color-mix(in srgb,var(--sd-surface) 85%,transparent);font-size:11px;font-weight:600;backdrop-filter:blur(6px)}
+.sd-zoom button[aria-pressed=true]{background:var(--sd-accent);color:#08130c;border-color:transparent}
+.sd-legend{position:absolute;right:12px;top:8px;margin:0;font-size:11px;color:var(--sd-muted)}
+
+/* Voices */
+.sd-voices{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));grid-auto-flow:dense;gap:8px;padding:12px}
+.sd-voice{display:flex;flex-direction:column;justify-content:space-between;min-height:84px;padding:12px;border:1px solid var(--sd-line);border-radius:14px;background:var(--sd-surface);text-align:left;transition:transform .15s,border-color .15s}
+.sd-voice:hover{transform:translateY(-2px);border-color:var(--sd-accent)}
+.sd-voice.is-l{grid-column:span 2}
+.sd-voice.is-xl{grid-column:span 2;grid-row:span 2;min-height:176px}
+.sd-script{font-size:22px;font-weight:700;line-height:1.15;overflow-wrap:break-word;hyphens:auto}
+.sd-voice.is-l .sd-script{font-size:28px}
+.sd-voice.is-xl .sd-script{font-size:44px}
+.sd-script.is-long{font-size:17px}.sd-voice.is-l .sd-script.is-long{font-size:22px}.sd-voice.is-xl .sd-script.is-long{font-size:32px}
+.sd-voice-meta{font-size:11px;color:var(--sd-muted)}
+.sd-voice.is-on{background:var(--sd-accent);color:#08130c;border-color:transparent}
+.sd-voice.is-on .sd-voice-meta{color:#08130c}
+.sd-voice.is-live:not(.is-on){border-color:var(--sd-accent)}
+.sd-bridge{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 12px 12px}
+.sd-bridge>span{font-size:11px;color:var(--sd-muted);margin-right:4px}
+.sd-bridge button{display:inline-flex;align-items:baseline;gap:6px;padding:6px 12px;border-radius:999px;border:1px dashed var(--sd-accent);background:transparent;font-weight:600}
+.sd-bridge small{font-weight:400;color:var(--sd-muted);font-size:10.5px}
+
+/* Orbit */
+.sd-orbit{display:grid;grid-template-columns:minmax(0,1fr) 220px;align-items:center;gap:8px;padding:8px}
+.sd-orbit svg{width:100%;height:auto;max-height:460px}
+.sd-ring{fill:none;stroke:var(--sd-muted);stroke-opacity:.35;stroke-dasharray:2 7}
+.sd-ring-label{fill:var(--sd-muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;text-anchor:middle}
+.sd-core circle{fill:var(--sd-accent);opacity:.9}
+.sd-orb{cursor:pointer;transition:transform .3s}
+.sd-orb-ring{fill:var(--sd-surface);stroke:var(--sd-line);stroke-width:1.5}
+.sd-orb:hover .sd-orb-ring,.sd-orb:focus .sd-orb-ring{stroke:var(--sd-accent);stroke-width:3}
+.sd-orbit-caption{display:flex;flex-direction:column;gap:6px;padding:12px}
+.sd-orbit-caption strong{font-size:16px}
+.sd-orbit-caption span{font-size:12px;color:var(--sd-muted)}
+
+/* Shelf */
+.sd-shelf{margin-top:14px}
+.sd-shelf.is-idle p{margin:0;font-size:13px;color:var(--sd-muted)}
+.sd-shelf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sd-trail{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.sd-trail button{display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 12px;border-radius:999px;border:0;background:var(--sd-accent);color:#08130c;font-weight:700;font-size:13px}
+.sd-trail>span{font-size:12px;color:var(--sd-muted);margin-left:4px}
+.sd-canvas .sd-play-all{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;border:0;background:var(--sd-text);color:var(--sd-bg);font-weight:700;font-size:13px}
+.sd-canvas .sd-play-all:disabled{opacity:.4}
+.sd-sounds{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.sd-sounds button{flex:none;padding:5px 11px;border-radius:999px;border:1px solid var(--sd-line);background:var(--sd-surface-2);font-size:12px}
+.sd-cards{display:grid;grid-auto-flow:column;grid-auto-columns:148px;gap:12px;overflow-x:auto;padding:12px 0 6px;scroll-snap-type:x proximity;scrollbar-width:thin}
+.sd-card{display:flex;flex-direction:column;gap:3px;padding:8px;border:0;border-radius:12px;background:transparent;text-align:left;scroll-snap-align:start}
+.sd-card:hover{background:var(--sd-surface-2)}
+.sd-card img{width:100%;aspect-ratio:1;border-radius:10px;object-fit:cover;background:var(--sd-surface-2);margin-bottom:4px}
+.sd-card strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-card small{font-size:11px;color:var(--sd-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sd-card em{font-style:normal;font-size:10.5px;color:var(--sd-accent)}
+.sd-more{margin-top:4px;padding:6px 12px;border-radius:999px;border:1px solid var(--sd-line);background:transparent;font-size:12px}
+
+@media (max-width:720px){
+ .sd-canvas{margin:12px 0 20px;padding:12px;border-radius:16px}
+ .sd-head{align-items:stretch}
+ .sd-lenses{width:100%}
+ .sd-lenses button{flex:1;justify-content:center;padding:8px 6px}
+ .sd-lenses button small{display:none}
+ .sd-voices{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px}
+ .sd-voice{min-height:72px;padding:10px}
+ .sd-voice.is-l{grid-column:span 1}.sd-voice.is-l .sd-script{font-size:22px}
+ .sd-voice.is-xl{grid-column:span 3;grid-row:span 1;min-height:84px;flex-direction:row;align-items:flex-end}.sd-voice.is-xl .sd-script{font-size:30px}
+ .sd-voice.is-xl:nth-child(2),.sd-voice.is-xl:nth-child(3){grid-column:span 3}
+ .sd-orbit{grid-template-columns:1fr}
+ .sd-cards{grid-auto-columns:120px}
+ .sd-legend{display:none}
+}
+@media (prefers-reduced-motion:reduce){.sd-node .sd-pulse{animation:none}.sd-voice,.sd-lenses button,.sd-orb{transition:none}}
+
+</style>
 </head>
 
 <body class="mode-spotify select-none overflow-hidden h-[100dvh] w-screen flex flex-col">
@@ -5771,22 +5951,905 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
         }).catch(()=>{}).finally(()=>clearTimeout(timeout));
     }
 
-    function getStationIdentityThumbnail(ch) {
-      // Remote artwork is interpolated into HTML attributes; reject markup and non-HTTPS URLs.
-      if (typeof ch.artwork==='string' && ch.artwork.length<=2048 &&
-          /^https:\/\//i.test(ch.artwork) && !/[<>"'\x00-\x20\x7f]/.test(ch.artwork)) {
-        try { const uri=new URL(ch.artwork);if(uri.protocol==='https:'&&uri.hostname&&!uri.username&&!uri.password)return uri.href; }
-        catch (_) {}
+    function escapeStationXml(str) {
+      return String(str || '').replace(/[&<>'"]/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&apos;', '"': '&quot;'
+      }[c] || c));
+    }
+
+    function buildStudioSvg({
+      badge = 'LIVE ON AIR',
+      subBadge = 'STERLING ECHO',
+      bgGradient = ['#0a192f', '#020c1b'],
+      accentColor = '#38bdf8',
+      subColor = '#94a3b8',
+      title = 'RADIO STATION',
+      subtitle = 'STERLING BROADCAST',
+      emblemSvg = ''
+    }) {
+      const [c1, c2] = bgGradient;
+      const escTitle = escapeStationXml(title).slice(0, 32);
+      const escSubtitle = escapeStationXml(subtitle).slice(0, 42);
+      const escBadge = escapeStationXml(badge);
+      const escSubBadge = escapeStationXml(subBadge);
+
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="100%" height="100%">
+  <defs>
+    <radialGradient id="bg-rad" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="${c1}"/>
+      <stop offset="100%" stop-color="${c2}"/>
+    </radialGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+  <rect width="600" height="600" rx="36" fill="url(#bg-rad)"/>
+  <rect x="12" y="12" width="576" height="576" rx="28" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2"/>
+  <circle cx="300" cy="240" r="180" fill="none" stroke="rgba(255,255,255,0.04)" stroke-width="1"/>
+  <circle cx="300" cy="240" r="140" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
+  <circle cx="300" cy="240" r="100" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+
+  <!-- Top Badges -->
+  <g transform="translate(40, 40)">
+    <rect width="130" height="34" rx="17" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+    <circle cx="20" cy="17" r="5" fill="#22c55e"/>
+    <text x="34" y="22" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="13" font-weight="700" letter-spacing="1">${escBadge}</text>
+  </g>
+  <text x="560" y="62" text-anchor="end" fill="rgba(255,255,255,0.6)" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="12" font-weight="700" letter-spacing="2">${escSubBadge}</text>
+
+  <!-- Center Emblem -->
+  <g id="emblem" transform="translate(300, 240)" filter="url(#shadow)">
+    ${emblemSvg}
+  </g>
+
+  <!-- Bottom Typography -->
+  <g id="typography">
+    <text x="300" y="475" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sans-serif" font-size="${escTitle.length > 20 ? 30 : 36}" font-weight="800" letter-spacing="-0.5">${escTitle}</text>
+    <text x="300" y="515" text-anchor="middle" fill="${subColor}" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,sans-serif" font-size="16" font-weight="600" letter-spacing="1.5">${escSubtitle}</text>
+    <rect x="260" y="545" width="80" height="4" rx="2" fill="${accentColor}" fill-opacity="0.8"/>
+  </g>
+</svg>`;
+    }
+
+    function resolveStationArtworkSvg(ch) {
+      const id = String(ch.id || '').toLowerCase();
+      const title = String(ch.title || ch.name || '').toLowerCase();
+      const stream = String(ch.streamUrl || ch.url || '').toLowerCase();
+      const freq = ch.freqLabel || (ch.freqKhz ? `${ch.freqKhz} kHz` : '') || 'ON AIR';
+      const sub = ch.subtitle || (ch.freqKhz ? `${ch.freqKhz} kHz • Live Radio` : 'Live Broadcast');
+
+      const akashvaniEmblem = (label = 'आकाशवाणी') => `
+        <circle r="36" fill="#f59e0b" fill-opacity="0.9"/>
+        <circle r="22" fill="#1e3a8a"/>
+        <circle r="10" fill="#fef08a"/>
+        <path d="M-60,-20 A70,70 0 0,0 -60,20 M-85,-38 A100,100 0 0,0 -85,38 M-110,-55 A130,130 0 0,0 -110,55" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>
+        <path d="M60,-20 A70,70 0 0,1 60,20 M85,-38 A100,100 0 0,1 85,38 M110,-55 A130,130 0 0,1 110,55" fill="none" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>
+        <text y="72" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="15" font-weight="800" letter-spacing="3">${escapeStationXml(label)}</text>
+      `;
+
+      const rainbowEmblem = (city = 'HYDERABAD') => `
+        <path d="M-90,30 A95,95 0 0,1 90,30" fill="none" stroke="#8b5cf6" stroke-width="8" stroke-linecap="round"/>
+        <path d="M-75,30 A80,80 0 0,1 75,30" fill="none" stroke="#3b82f6" stroke-width="8" stroke-linecap="round"/>
+        <path d="M-60,30 A65,65 0 0,1 60,30" fill="none" stroke="#06b6d4" stroke-width="8" stroke-linecap="round"/>
+        <path d="M-45,30 A50,50 0 0,1 45,30" fill="none" stroke="#10b981" stroke-width="8" stroke-linecap="round"/>
+        <path d="M-30,30 A35,35 0 0,1 30,30" fill="none" stroke="#f59e0b" stroke-width="8" stroke-linecap="round"/>
+        <path d="M-15,30 A20,20 0 0,1 15,30" fill="none" stroke="#ef4444" stroke-width="8" stroke-linecap="round"/>
+        <circle cy="30" r="12" fill="#ffffff"/>
+        <text y="70" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="19" font-weight="900" letter-spacing="4">FM RAINBOW</text>
+        <text y="92" text-anchor="middle" fill="#93c5fd" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="13" font-weight="700" letter-spacing="2">${escapeStationXml(city)}</text>
+      `;
+
+      const goldEmblem = (city = 'DELHI') => `
+        <circle r="85" fill="#1c1917" stroke="#d97706" stroke-width="5"/>
+        <circle r="70" fill="none" stroke="#78350f" stroke-width="1.5" stroke-dasharray="8 4"/>
+        <circle r="55" fill="none" stroke="#78350f" stroke-width="1.5"/>
+        <circle r="38" fill="none" stroke="#78350f" stroke-width="1.5" stroke-dasharray="6 3"/>
+        <circle r="26" fill="#f59e0b"/>
+        <circle r="7" fill="#1c1917"/>
+        <text y="70" text-anchor="middle" fill="#fbbf24" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="900" letter-spacing="3">FM GOLD</text>
+        <text y="90" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="700" letter-spacing="2">${escapeStationXml(city)}</text>
+      `;
+
+      const vbsEmblem = (city = 'NATIONAL') => `
+        <rect x="-24" y="-55" width="48" height="75" rx="24" fill="#334155" stroke="#f97316" stroke-width="4"/>
+        <line x1="-18" y1="-35" x2="18" y2="-35" stroke="#f97316" stroke-width="3"/>
+        <line x1="-18" y1="-15" x2="18" y2="-15" stroke="#f97316" stroke-width="3"/>
+        <line x1="-18" y1="5" x2="18" y2="5" stroke="#f97316" stroke-width="3"/>
+        <path d="M-36,-10 A36,36 0 0,0 36,-10" fill="none" stroke="#cbd5e1" stroke-width="4"/>
+        <line x1="0" y1="26" x2="0" y2="55" stroke="#cbd5e1" stroke-width="6"/>
+        <rect x="-25" y="55" width="50" height="8" rx="4" fill="#f97316"/>
+        <text y="88" text-anchor="middle" fill="#fdba74" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="2">VIVIDH BHARATI</text>
+        <text y="106" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="12" font-weight="700" letter-spacing="2">${escapeStationXml(city)}</text>
+      `;
+
+      const raagamEmblem = () => `
+        <path d="M-15,-65 L15,-65 L18,20 C18,48 42,58 35,78 C28,95 -28,95 -35,78 C-42,58 -18,48 -18,20 Z" fill="#4c1d95" stroke="#e9d5ff" stroke-width="3"/>
+        <line x1="-6" y1="-60" x2="-6" y2="70" stroke="#fef08a" stroke-width="1.5"/>
+        <line x1="0" y1="-60" x2="0" y2="70" stroke="#fef08a" stroke-width="2"/>
+        <line x1="6" y1="-60" x2="6" y2="70" stroke="#fef08a" stroke-width="1.5"/>
+        <circle cy="80" r="16" fill="#f59e0b"/>
+        <text y="112" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="4">RAAGAM</text>
+      `;
+
+      // 1. FM Rainbow
+      if (id.includes('rainbow') || title.includes('rainbow') || stream.includes('pbaudio031') || stream.includes('pbaudio004') || stream.includes('pbaudio022') || stream.includes('pbaudio037') || stream.includes('pbaudio039')) {
+        const city = (title.includes('delhi') || id.includes('delhi')) ? 'NEW DELHI' :
+                     (title.includes('chennai') || id.includes('chennai')) ? 'CHENNAI' :
+                     (title.includes('vijayawada')) ? 'VIJAYAWADA' :
+                     (title.includes('visakhapatnam')) ? 'VIZAG' : 'HYDERABAD';
+        return buildStudioSvg({
+          badge: freq,
+          subBadge: 'AKASHVANI',
+          bgGradient: ['#1e1b4b', '#0f172a'],
+          accentColor: '#38bdf8',
+          subColor: '#93c5fd',
+          title: ch.title || `FM Rainbow ${city}`,
+          subtitle: sub,
+          emblemSvg: rainbowEmblem(city)
+        });
       }
-      const cacheKey = ch.id || ch.title;
-      const saved=typeof appConfig!=='undefined'&&appConfig.stationArtworkCache?.[cacheKey];
-      if(saved&&Date.now()-saved.at<7*86400000&&/^https:\/\//.test(saved.url)&&!/[<>\"'\x00-\x20]/.test(saved.url))return saved.url;
+
+      // 2. FM Gold
+      if (id.includes('gold') || title.includes('fm gold') || stream.includes('pbaudio005') || stream.includes('pbaudio021')) {
+        const city = (title.includes('chennai') || id.includes('chennai')) ? 'CHENNAI' : 'NEW DELHI';
+        return buildStudioSvg({
+          badge: freq,
+          subBadge: 'AKASHVANI',
+          bgGradient: ['#291a05', '#0f0a02'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: ch.title || 'Akashvani FM Gold',
+          subtitle: sub,
+          emblemSvg: goldEmblem(city)
+        });
+      }
+
+      // 3. Vividh Bharati
+      if (id.includes('vividh') || id.includes('vbs') || title.includes('vividh bharati') || stream.includes('pbaudio001') || stream.includes('pbaudio033')) {
+        const city = (id.includes('hyd') || title.includes('hyd')) ? 'HYDERABAD' : 'NATIONAL';
+        return buildStudioSvg({
+          badge: freq,
+          subBadge: 'AKASHVANI',
+          bgGradient: ['#311515', '#0f0505'],
+          accentColor: '#f97316',
+          subColor: '#fdba74',
+          title: ch.title || 'Vividh Bharati',
+          subtitle: sub,
+          emblemSvg: vbsEmblem(city)
+        });
+      }
+
+      // 4. Akashvani Raagam
+      if (id.includes('raagam') || title.includes('raagam') || stream.includes('pbaudio139')) {
+        return buildStudioSvg({
+          badge: '24x7 HD',
+          subBadge: 'AKASHVANI',
+          bgGradient: ['#2e0854', '#0f021f'],
+          accentColor: '#c084fc',
+          subColor: '#e9d5ff',
+          title: ch.title || 'Akashvani Raagam',
+          subtitle: sub || '24x7 Classical Raagas',
+          emblemSvg: raagamEmblem()
+        });
+      }
+
+      // 5. Amruthavarshini Bangalore
+      if (id.includes('amruthavarshini') || title.includes('amruthavarshini') || stream.includes('pbaudio029')) {
+        return buildStudioSvg({
+          badge: '100.1 FM',
+          subBadge: 'BENGALURU',
+          bgGradient: ['#042f2e', '#021817'],
+          accentColor: '#2dd4bf',
+          subColor: '#99f6e4',
+          title: ch.title || 'Amruthavarshini',
+          subtitle: sub || '100.1 FM • Classical Carnatic',
+          emblemSvg: `
+            <circle r="48" fill="#0f766e" stroke="#2dd4bf" stroke-width="3"/>
+            <path d="M0,-35 C15,-10 20,15 0,35 C-20,15 -15,-10 0,-35 Z" fill="#2dd4bf"/>
+            <text y="75" text-anchor="middle" fill="#ccfbf1" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="3">AMRUTHAVARSHINI</text>
+          `
+        });
+      }
+
+      // 6. News 24x7
+      if (id.includes('news_24x7') || title.includes('news 24x7') || stream.includes('pbaudio002')) {
+        return buildStudioSvg({
+          badge: 'NEWS 24x7',
+          subBadge: 'PRASAR BHARATI',
+          bgGradient: ['#3b0707', '#110202'],
+          accentColor: '#ef4444',
+          subColor: '#fca5a5',
+          title: ch.title || 'AIR News 24x7',
+          subtitle: sub || 'National News Bulletins',
+          emblemSvg: `
+            <path d="M-50,-20 A60,60 0 0,0 30,50" fill="none" stroke="#f87171" stroke-width="7" stroke-linecap="round"/>
+            <line x1="-15" y1="12" x2="25" y2="-28" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="28" cy="-31" r="7" fill="#ef4444"/>
+            <path d="M42,-45 A30,30 0 0,1 55,-15 M55,-58 A50,50 0 0,1 75,-8" fill="none" stroke="#ef4444" stroke-width="4" stroke-linecap="round"/>
+            <line x1="-10" y1="20" x2="-35" y2="60" stroke="#94a3b8" stroke-width="5"/>
+            <line x1="-55" y1="60" x2="-15" y2="60" stroke="#94a3b8" stroke-width="6" stroke-linecap="round"/>
+            <text y="90" text-anchor="middle" fill="#fca5a5" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="900" letter-spacing="3">NEWS 24x7</text>
+          `
+        });
+      }
+
+      // 7. BBC World Service
+      if (id.includes('bbc') || title.includes('bbc') || stream.includes('bbc')) {
+        return buildStudioSvg({
+          badge: freq || '9410 kHz',
+          subBadge: 'LONDON',
+          bgGradient: ['#1c0404', '#0a0101'],
+          accentColor: '#ef4444',
+          subColor: '#fca5a5',
+          title: ch.title || 'BBC World Service',
+          subtitle: sub || '9410 kHz • 31m Shortwave',
+          emblemSvg: `
+            <circle r="72" fill="#0f172a" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 3" stroke-opacity="0.4"/>
+            <ellipse rx="72" ry="25" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-opacity="0.3"/>
+            <ellipse rx="25" ry="72" fill="none" stroke="#ffffff" stroke-width="1.5" stroke-opacity="0.3"/>
+            <g transform="translate(-75, -20)">
+              <rect x="0" y="0" width="44" height="44" rx="4" fill="#bb1919"/>
+              <text x="22" y="32" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="28" font-weight="900">B</text>
+              <rect x="52" y="0" width="44" height="44" rx="4" fill="#bb1919"/>
+              <text x="74" y="32" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="28" font-weight="900">B</text>
+              <rect x="104" y="0" width="44" height="44" rx="4" fill="#bb1919"/>
+              <text x="126" y="32" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="28" font-weight="900">C</text>
+            </g>
+            <text y="58" text-anchor="middle" fill="#f1f5f9" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="4">WORLD SERVICE</text>
+          `
+        });
+      }
+
+      // 8. WNYC New York AM
+      if (id.includes('wnyc') || title.includes('wnyc') || stream.includes('wnyc')) {
+        return buildStudioSvg({
+          badge: '820 kHz AM',
+          subBadge: 'NEW YORK',
+          bgGradient: ['#08203e', '#030c17'],
+          accentColor: '#38bdf8',
+          subColor: '#bae6fd',
+          title: ch.title || 'WNYC New York AM',
+          subtitle: sub || '820 kHz • Clear-Channel AM',
+          emblemSvg: `
+            <polygon points="0,-75 -18,45 18,45" fill="#1e293b" stroke="#38bdf8" stroke-width="3"/>
+            <line x1="0" y1="-75" x2="0" y2="45" stroke="#e0f2fe" stroke-width="2"/>
+            <circle cx="0" cy="-75" r="8" fill="#ef4444"/>
+            <path d="M-30,-75 A30,30 0 0,1 30,-75 M-50,-75 A50,50 0 0,1 50,-75" fill="none" stroke="#38bdf8" stroke-width="3"/>
+            <rect x="-24" y="45" width="48" height="15" rx="3" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+            <text y="85" text-anchor="middle" fill="#e0f2fe" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="20" font-weight="900" letter-spacing="3">WNYC 820 AM</text>
+          `
+        });
+      }
+
+      // 9. WRMI Miami
+      if (id.includes('wrmi') || title.includes('wrmi') || title.includes('miami')) {
+        return buildStudioSvg({
+          badge: '9955 kHz SW',
+          subBadge: 'FLORIDA USA',
+          bgGradient: ['#3b112c', '#0f020a'],
+          accentColor: '#f97316',
+          subColor: '#fdba74',
+          title: ch.title || 'WRMI Radio Miami',
+          subtitle: sub || '9955 kHz • 31m Shortwave',
+          emblemSvg: `
+            <circle r="60" fill="#f97316" fill-opacity="0.8"/>
+            <path d="M-60,15 Q0,-5 60,15 L60,60 L-60,60 Z" fill="#0369a1"/>
+            <path d="M-60,35 Q0,20 60,35 L60,60 L-60,60 Z" fill="#075985"/>
+            <line x1="0" y1="-50" x2="0" y2="40" stroke="#fef08a" stroke-width="4"/>
+            <path d="M0,-25 Q20,-40 38,-30 Q20,-20 0,-15" fill="#15803d"/>
+            <path d="M0,-30 Q-20,-45 -38,-35 Q-20,-25 0,-20" fill="#15803d"/>
+            <text y="88" text-anchor="middle" fill="#fde047" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="900" letter-spacing="3">RADIO MIAMI</text>
+          `
+        });
+      }
+
+      // 10. RNZ Pacific
+      if (id.includes('rnz') || title.includes('rnz') || title.includes('pacific')) {
+        return buildStudioSvg({
+          badge: '11725 kHz',
+          subBadge: 'NEW ZEALAND',
+          bgGradient: ['#042f2e', '#021817'],
+          accentColor: '#2dd4bf',
+          subColor: '#99f6e4',
+          title: ch.title || 'RNZ Pacific SW',
+          subtitle: sub || '11725 kHz • 25m Shortwave',
+          emblemSvg: `
+            <path d="M-55,20 C-30,-40 30,-50 55,-20 C25,-10 0,25 -55,20 Z" fill="#0d9488" stroke="#5eead4" stroke-width="2"/>
+            <path d="M-20,0 C-10,-20 15,-25 30,-10 C15,-5 5,10 -20,0 Z" fill="#ccfbf1"/>
+            <path d="M-65,45 Q0,25 65,45" fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/>
+            <text y="80" text-anchor="middle" fill="#ccfbf1" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="800" letter-spacing="3">RNZ PACIFIC</text>
+          `
+        });
+      }
+
+      // 11. Radio Habana Cuba
+      if (id.includes('havana') || title.includes('habana') || title.includes('cuba')) {
+        return buildStudioSvg({
+          badge: '6000 kHz SW',
+          subBadge: 'LA HABANA',
+          bgGradient: ['#1e1438', '#070312'],
+          accentColor: '#38bdf8',
+          subColor: '#e0f2fe',
+          title: ch.title || 'Radio Habana SW',
+          subtitle: sub || '6000 kHz • 49m Shortwave',
+          emblemSvg: `
+            <g transform="scale(0.9)">
+              <rect x="-80" y="-50" width="160" height="20" fill="#002a8f"/>
+              <rect x="-80" y="-30" width="160" height="20" fill="#ffffff"/>
+              <rect x="-80" y="-10" width="160" height="20" fill="#002a8f"/>
+              <rect x="-80" y="10" width="160" height="20" fill="#ffffff"/>
+              <rect x="-80" y="30" width="160" height="20" fill="#002a8f"/>
+              <polygon points="-80,-50 -10,0 -80,50" fill="#cf142b"/>
+              <polygon points="-58,-5 -52,-20 -46,-5 -32,-5 -43,4 -39,18 -52,9 -65,18 -61,4 -72,-5" fill="#ffffff"/>
+            </g>
+            <text y="80" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="800" letter-spacing="2">RADIO HABANA</text>
+          `
+        });
+      }
+
+      // 12. Radio Romania International
+      if (id.includes('romania') || title.includes('romania')) {
+        return buildStudioSvg({
+          badge: '7375 kHz SW',
+          subBadge: 'BUCHAREST',
+          bgGradient: ['#0f172a', '#020617'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: ch.title || 'Radio Romania SW',
+          subtitle: sub || '7375 kHz • 41m Shortwave',
+          emblemSvg: `
+            <line x1="0" y1="-65" x2="0" y2="45" stroke="#f1f5f9" stroke-width="5"/>
+            <polygon points="0,-65 -20,40 20,40" fill="none" stroke="#f1f5f9" stroke-width="3"/>
+            <circle cx="0" cy="-65" r="7" fill="#fbbf24"/>
+            <path d="M-60,0 A60,60 0 0,1 -20,-45" fill="none" stroke="#002b7f" stroke-width="6" stroke-linecap="round"/>
+            <path d="M-20,-45 A60,60 0 0,1 20,-45" fill="none" stroke="#fcd116" stroke-width="6" stroke-linecap="round"/>
+            <path d="M20,-45 A60,60 0 0,1 60,0" fill="none" stroke="#ce1126" stroke-width="6" stroke-linecap="round"/>
+            <text y="80" text-anchor="middle" fill="#fde047" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="3">RADIO ROMANIA</text>
+          `
+        });
+      }
+
+      // 13. Radio Exterior de España
+      if (id.includes('spain') || id.includes('ree') || title.includes('exterior')) {
+        return buildStudioSvg({
+          badge: '12030 kHz',
+          subBadge: 'MADRID',
+          bgGradient: ['#2e0c0c', '#0f0202'],
+          accentColor: '#eab308',
+          subColor: '#fef08a',
+          title: ch.title || 'Radio Exterior SW',
+          subtitle: sub || '12030 kHz • Madrid SW',
+          emblemSvg: `
+            <path d="M-35,15 L-45,-25 L-15,-10 L0,-35 L15,-10 L45,-25 L35,15 Z" fill="#ffc400" stroke="#c60b1e" stroke-width="3"/>
+            <circle cx="0" cy="30" r="14" fill="#c60b1e"/>
+            <circle cx="0" cy="30" r="7" fill="#ffc400"/>
+            <path d="M-55,30 A55,55 0 0,1 -25,-15 M25,-15 A55,55 0 0,1 55,30" fill="none" stroke="#ffc400" stroke-width="4" stroke-linecap="round"/>
+            <text y="78" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="3">RADIO EXTERIOR</text>
+          `
+        });
+      }
+
+      // 14. Voice of America (VOA)
+      if (id.includes('voa') || title.includes('voa') || title.includes('voice of america')) {
+        return buildStudioSvg({
+          badge: '15580 kHz',
+          subBadge: 'GLOBAL USA',
+          bgGradient: ['#0f172a', '#020617'],
+          accentColor: '#3b82f6',
+          subColor: '#93c5fd',
+          title: ch.title || 'VOA Global SW',
+          subtitle: sub || '15580 kHz • 19m Shortwave',
+          emblemSvg: `
+            <path d="M-60,-20 L-20,45 L20,45 L60,-20 L30,-20 L0,25 L-30,-20 Z" fill="#1e40af"/>
+            <circle cx="0" cy="-35" r="15" fill="#dc2626"/>
+            <polygon points="0,-45 4,-37 12,-37 6,-31 8,-23 0,-28 -8,-23 -6,-31 -12,-37 -4,-37" fill="#ffffff"/>
+            <text y="78" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="900" letter-spacing="3">VOICE OF AMERICA</text>
+          `
+        });
+      }
+
+      // 15. Deutsche Welle (DW)
+      if (id.includes('dw') || title.includes('deutsche welle')) {
+        return buildStudioSvg({
+          badge: 'DW RADIO',
+          subBadge: 'GERMANY',
+          bgGradient: ['#07203d', '#020b17'],
+          accentColor: '#38bdf8',
+          subColor: '#bae6fd',
+          title: ch.title || 'Deutsche Welle Radio',
+          subtitle: sub || 'DW World News',
+          emblemSvg: `
+            <circle cx="-25" cy="0" r="42" fill="none" stroke="#38bdf8" stroke-width="8"/>
+            <circle cx="25" cy="0" r="42" fill="none" stroke="#ffffff" stroke-width="8"/>
+            <text x="-25" y="10" text-anchor="middle" fill="#38bdf8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="30" font-weight="900">D</text>
+            <text x="25" y="10" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="30" font-weight="900">W</text>
+            <text y="75" text-anchor="middle" fill="#e0f2fe" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="4">DEUTSCHE WELLE</text>
+          `
+        });
+      }
+
+      // 16. NHK World Japan
+      if (id.includes('nhk') || title.includes('nhk')) {
+        return buildStudioSvg({
+          badge: 'NHK WORLD',
+          subBadge: 'TOKYO JAPAN',
+          bgGradient: ['#1f0a0a', '#0a0202'],
+          accentColor: '#ef4444',
+          subColor: '#fca5a5',
+          title: ch.title || 'NHK World Radio',
+          subtitle: sub || 'Tokyo International',
+          emblemSvg: `
+            <circle r="50" fill="#dc2626"/>
+            <line x1="-70" y1="52" x2="70" y2="52" stroke="#ffffff" stroke-width="3"/>
+            <text y="10" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="24" font-weight="900" letter-spacing="2">NHK</text>
+            <text y="78" text-anchor="middle" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="3">NHK WORLD</text>
+          `
+        });
+      }
+
+      // 17. Radio France Internationale (RFI)
+      if (id.includes('rfi') || title.includes('radio france')) {
+        return buildStudioSvg({
+          badge: 'RFI MONDE',
+          subBadge: 'PARIS',
+          bgGradient: ['#2b0808', '#0d0202'],
+          accentColor: '#ef4444',
+          subColor: '#fee2e2',
+          title: ch.title || 'Radio France Internationale',
+          subtitle: sub || 'Paris International',
+          emblemSvg: `
+            <rect x="-48" y="-48" width="96" height="96" rx="14" fill="#dc2626"/>
+            <text y="12" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="36" font-weight="900" letter-spacing="2">rfi</text>
+            <text y="78" text-anchor="middle" fill="#fee2e2" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="15" font-weight="800" letter-spacing="3">RADIO FRANCE</text>
+          `
+        });
+      }
+
+      // 18. ABC Radio Australia
+      if (id.includes('abc') || title.includes('abc radio') || title.includes('australia')) {
+        return buildStudioSvg({
+          badge: 'ABC LIVE',
+          subBadge: 'AUSTRALIA',
+          bgGradient: ['#042838', '#01121a'],
+          accentColor: '#22d3ee',
+          subColor: '#a5f3fc',
+          title: ch.title || 'ABC Radio Australia',
+          subtitle: sub || 'Melbourne International',
+          emblemSvg: `
+            <path d="M-55,0 C-55,-40 -20,-40 0,0 C20,40 55,40 55,0 C55,-40 20,-40 0,0 C-20,40 -55,40 -55,0 Z" fill="none" stroke="#22d3ee" stroke-width="7" stroke-linecap="round"/>
+            <text y="75" text-anchor="middle" fill="#a5f3fc" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="3">ABC AUSTRALIA</text>
+          `
+        });
+      }
+
+      // 19. SomaFM Groove Salad
+      if (id.includes('groovesalad') || title.includes('groove salad')) {
+        return buildStudioSvg({
+          badge: 'CHILL HD',
+          subBadge: 'SOMAFM',
+          bgGradient: ['#042f2e', '#011a19'],
+          accentColor: '#10b981',
+          subColor: '#a7f3d0',
+          title: ch.title || 'SomaFM Groove Salad',
+          subtitle: sub || 'Ambient & Chill Beats',
+          emblemSvg: `
+            <path d="M0,-60 C30,-30 45,0 35,40 C15,20 -15,20 -35,40 C-45,0 -30,-30 0,-60 Z" fill="#10b981" fill-opacity="0.9"/>
+            <circle cy="10" r="14" fill="#34d399"/>
+            <path d="M-60,50 Q0,25 60,50" fill="none" stroke="#6ee7b7" stroke-width="5" stroke-linecap="round"/>
+            <text y="82" text-anchor="middle" fill="#a7f3d0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="17" font-weight="800" letter-spacing="3">GROOVE SALAD</text>
+          `
+        });
+      }
+
+      // 20. SomaFM DEF CON
+      if (id.includes('defcon') || title.includes('def con') || title.includes('defcon')) {
+        return buildStudioSvg({
+          badge: 'DEFCON HD',
+          subBadge: '2600 HACKER',
+          bgGradient: ['#051c14', '#010a07'],
+          accentColor: '#22c55e',
+          subColor: '#86efac',
+          title: ch.title || 'SomaFM DEF CON',
+          subtitle: sub || 'Hacker & Coding Electronica',
+          emblemSvg: `
+            <polygon points="0,-60 -40,-20 -25,35 25,35 40,-20" fill="#0f172a" stroke="#22c55e" stroke-width="4"/>
+            <circle cx="-14" cy="-5" r="7" fill="#22c55e"/>
+            <circle cx="14" cy="-5" r="7" fill="#22c55e"/>
+            <rect x="-10" y="16" width="20" height="12" fill="#22c55e"/>
+            <line x1="-5" y1="16" x2="-5" y2="28" stroke="#0f172a" stroke-width="2"/>
+            <line x1="5" y1="16" x2="5" y2="28" stroke="#0f172a" stroke-width="2"/>
+            <text y="75" text-anchor="middle" fill="#86efac" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="900" letter-spacing="3">DEF CON 2600</text>
+          `
+        });
+      }
+
+      // 21. SomaFM Secret Agent
+      if (id.includes('secretagent') || title.includes('secret agent')) {
+        return buildStudioSvg({
+          badge: '007 FM',
+          subBadge: 'SOMAFM',
+          bgGradient: ['#291e0a', '#0f0a02'],
+          accentColor: '#eab308',
+          subColor: '#fde047',
+          title: ch.title || 'SomaFM Secret Agent',
+          subtitle: sub || 'Vintage Lounge & Spy Jazz',
+          emblemSvg: `
+            <circle r="55" fill="none" stroke="#eab308" stroke-width="3"/>
+            <line x1="-70" y1="0" x2="70" y2="0" stroke="#eab308" stroke-width="2"/>
+            <line x1="0" y1="-70" x2="0" y2="70" stroke="#eab308" stroke-width="2"/>
+            <circle r="30" fill="none" stroke="#eab308" stroke-width="2"/>
+            <circle r="6" fill="#ef4444"/>
+            <text y="80" text-anchor="middle" fill="#fde047" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="3">SECRET AGENT</text>
+          `
+        });
+      }
+
+      // 22. SomaFM Suburbs of Goa
+      if (id.includes('goa') || title.includes('suburbs of goa')) {
+        return buildStudioSvg({
+          badge: 'DESI CHILL',
+          subBadge: 'SOMAFM',
+          bgGradient: ['#3b0d4f', '#12021a'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: ch.title || 'SomaFM Suburbs of Goa',
+          subtitle: sub || 'Desi Chill & World Beats',
+          emblemSvg: `
+            <circle r="55" fill="#581c87" stroke="#f59e0b" stroke-width="3"/>
+            <path d="M0,-35 C20,-10 25,15 0,35 C-25,15 -20,-10 0,-35 Z" fill="#f59e0b"/>
+            <path d="M-30,-10 C-10,0 10,0 30,-10 C20,15 -20,15 -30,-10 Z" fill="#fbbf24"/>
+            <text y="80" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="2">SUBURBS OF GOA</text>
+          `
+        });
+      }
+
+      // 23. KEXP Seattle FM
+      if (id.includes('kexp') || title.includes('kexp')) {
+        return buildStudioSvg({
+          badge: '90.3 FM',
+          subBadge: 'SEATTLE',
+          bgGradient: ['#290e03', '#0a0300'],
+          accentColor: '#ea580c',
+          subColor: '#fed7aa',
+          title: ch.title || 'KEXP Seattle FM',
+          subtitle: sub || '90.3 FM • Indie & Alt Rock',
+          emblemSvg: `
+            <rect x="-70" y="-45" width="140" height="75" rx="8" fill="#ea580c"/>
+            <text y="10" text-anchor="middle" fill="#000000" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="44" font-weight="900" letter-spacing="2">KEXP</text>
+            <text y="62" text-anchor="middle" fill="#fed7aa" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="3">90.3 FM SEATTLE</text>
+          `
+        });
+      }
+
+      // 24. FIP Radio Paris
+      if (id.includes('fip') || title.includes('fip')) {
+        return buildStudioSvg({
+          badge: '105.1 FM',
+          subBadge: 'RADIO FRANCE',
+          bgGradient: ['#3b0724', '#12010b'],
+          accentColor: '#ec4899',
+          subColor: '#fbcfe8',
+          title: ch.title || 'FIP Radio Paris',
+          subtitle: sub || '105.1 FM • Eclectic Jazz',
+          emblemSvg: `
+            <circle r="60" fill="#ec4899" stroke="#ffffff" stroke-width="4"/>
+            <circle r="22" fill="#1e1b4b"/>
+            <circle r="8" fill="#ffffff"/>
+            <text y="78" text-anchor="middle" fill="#fbcfe8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="20" font-weight="900" letter-spacing="3">FIP PARIS</text>
+          `
+        });
+      }
+
+      // 25. Radio Swiss Jazz
+      if (id.includes('swiss') || title.includes('swiss jazz')) {
+        return buildStudioSvg({
+          badge: 'DAB+ JAZZ',
+          subBadge: 'SWITZERLAND',
+          bgGradient: ['#1c1917', '#09090b'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: ch.title || 'Radio Swiss Jazz',
+          subtitle: sub || 'Ad-Free Jazz & Soul',
+          emblemSvg: `
+            <rect x="-65" y="-55" width="40" height="40" rx="8" fill="#dc2626"/>
+            <rect x="-49" y="-49" width="8" height="28" fill="#ffffff"/>
+            <rect x="-59" y="-39" width="28" height="8" fill="#ffffff"/>
+            <path d="M5,-50 C18,-50 25,-40 25,-25 L25,15 C25,32 8,42 -10,35 C-25,28 -20,8 -5,12 C8,15 12,5 12,-5 L12,-25 C12,-35 8,-38 5,-38 Z" fill="#f59e0b" stroke="#fef08a" stroke-width="2"/>
+            <ellipse cx="28" cy="18" rx="14" ry="20" fill="#f59e0b" stroke="#fef08a" stroke-width="2"/>
+            <text y="78" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="800" letter-spacing="3">SWISS JAZZ</text>
+          `
+        });
+      }
+
+      // 26. Radio Mirchi 98.3
+      if (id.includes('mirchi') || title.includes('mirchi')) {
+        return buildStudioSvg({
+          badge: '98.3 FM',
+          subBadge: 'BOLLYWOOD',
+          bgGradient: ['#3b0808', '#140101'],
+          accentColor: '#ef4444',
+          subColor: '#fde047',
+          title: ch.title || 'Radio Mirchi FM',
+          subtitle: sub || '98.3 FM • Bollywood Hits',
+          emblemSvg: `
+            <path d="M15,-50 C25,-20 30,15 0,45 C-15,60 -35,50 -25,30 C-15,10 -5,-25 15,-50 Z" fill="#dc2626" stroke="#facc15" stroke-width="3"/>
+            <path d="M15,-50 C20,-60 30,-55 35,-60" fill="none" stroke="#16a34a" stroke-width="5" stroke-linecap="round"/>
+            <text y="80" text-anchor="middle" fill="#fde047" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="18" font-weight="900" letter-spacing="2">RADIO MIRCHI</text>
+          `
+        });
+      }
+
+      // 27. Bombay Beats
+      if (id.includes('bombay') || title.includes('bombay beats')) {
+        return buildStudioSvg({
+          badge: '104.8 FM',
+          subBadge: 'MUMBAI',
+          bgGradient: ['#310b38', '#120217'],
+          accentColor: '#ec4899',
+          subColor: '#f472b6',
+          title: ch.title || 'Bombay Beats FM',
+          subtitle: sub || '104.8 FM • Hindi Hits',
+          emblemSvg: `
+            <rect x="-65" y="-42" width="130" height="74" rx="8" fill="#1e1b4b" stroke="#ec4899" stroke-width="3"/>
+            <rect x="-45" y="-22" width="90" height="34" rx="4" fill="#312e81"/>
+            <circle cx="-25" cy="-5" r="10" fill="#ec4899"/>
+            <circle cx="25" cy="-5" r="10" fill="#ec4899"/>
+            <text y="68" text-anchor="middle" fill="#f472b6" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="2">BOMBAY BEATS</text>
+          `
+        });
+      }
+
+      // 28. Devotional (SVBC TTD, Shirdi Sai, Radio Sai, Hungama Carnatic)
+      if (id.includes('ttd') || id.includes('svbc') || id.includes('sai') || id.includes('devotional') || title.includes('ttd') || title.includes('svbc') || title.includes('sai') || title.includes('tirupati') || title.includes('carnatic')) {
+        const isSai = title.includes('sai');
+        const isCarnatic = title.includes('carnatic');
+        return buildStudioSvg({
+          badge: 'DEVOTIONAL',
+          subBadge: isSai ? 'PRASANTHI NILAYAM' : isCarnatic ? 'CARNATIC' : 'TIRUMALA TIRUPATI',
+          bgGradient: ['#2e1503', '#0f0601'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: ch.title || 'SVBC TTD Radio',
+          subtitle: sub || 'Telugu Devotional & Classical',
+          emblemSvg: isCarnatic ? raagamEmblem() : `
+            <rect x="-8" y="-55" width="16" height="75" rx="8" fill="#f59e0b"/>
+            <path d="M-35,-55 C-35,-20 -20,20 0,38 C20,20 35,-20 35,-55 L22,-55 C22,-25 10,8 0,22 C-10,8 -22,-25 -22,-55 Z" fill="#ffffff"/>
+            <circle cx="0" cy="52" r="8" fill="#ef4444"/>
+            <text y="85" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="17" font-weight="800" letter-spacing="2">${isSai ? 'RADIO SAI' : 'SVBC TTD'}</text>
+          `
+        });
+      }
+
+      // 29. Curated Legend Mixes: SPB, Ilaiyaraaja, Rahman, Chithra, Janaki, Ghantasala, Lo-Fi
+      if (id.includes('spb') || title.includes('spb') || title.includes('balasubrahmanyam')) {
+        return buildStudioSvg({
+          badge: 'RETRO 24/7',
+          subBadge: 'LEGENDS OF SOUTH',
+          bgGradient: ['#2e1a05', '#0f0701'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: 'SPB Retro Classics',
+          subtitle: 'S.P. Balasubrahmanyam 24/7',
+          emblemSvg: `
+            <circle r="60" fill="#1c1917" stroke="#f59e0b" stroke-width="4"/>
+            <circle r="22" fill="#78350f"/>
+            <circle r="7" fill="#f59e0b"/>
+            <rect x="-30" y="-12" width="24" height="18" rx="3" fill="none" stroke="#ffffff" stroke-width="3"/>
+            <rect x="6" y="-12" width="24" height="18" rx="3" fill="none" stroke="#ffffff" stroke-width="3"/>
+            <line x1="-6" y1="-3" x2="6" y2="-3" stroke="#ffffff" stroke-width="3"/>
+            <text y="80" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="17" font-weight="900" letter-spacing="2">SPB RETRO</text>
+          `
+        });
+      }
+
+      if (id.includes('ilaiyaraaja') || id.includes('ilayaraja') || title.includes('ilaiyaraaja') || title.includes('ilayaraja')) {
+        return buildStudioSvg({
+          badge: 'MAESTRO 24/7',
+          subBadge: 'ISAIJNANI',
+          bgGradient: ['#2e1505', '#0f0501'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: 'Ilaiyaraaja 24/7',
+          subtitle: 'The Maestro Evergreens',
+          emblemSvg: `
+            <path d="M-40,15 L-50,-25 L-20,-5 L0,-35 L20,-5 L50,-25 L40,15 Z" fill="#f59e0b" stroke="#fef08a" stroke-width="3"/>
+            <circle cx="0" cy="24" r="6" fill="#fef08a"/>
+            <text y="75" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="3">ILAIYARAAJA</text>
+          `
+        });
+      }
+
+      if (id.includes('rahman') || title.includes('rahman')) {
+        return buildStudioSvg({
+          badge: 'ISAIPUYAL',
+          subBadge: 'A.R. RAHMAN',
+          bgGradient: ['#08203d', '#020b17'],
+          accentColor: '#38bdf8',
+          subColor: '#bae6fd',
+          title: 'A.R. Rahman 24/7',
+          subtitle: 'Mozart of Madras Compositions',
+          emblemSvg: `
+            <line x1="-40" y1="10" x2="-40" y2="-20" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+            <line x1="-20" y1="20" x2="-20" y2="-40" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+            <line x1="0" y1="25" x2="0" y2="-55" stroke="#f59e0b" stroke-width="6" stroke-linecap="round"/>
+            <line x1="20" y1="20" x2="20" y2="-40" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+            <line x1="40" y1="10" x2="40" y2="-20" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+            <text y="75" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="17" font-weight="900" letter-spacing="3">A.R. RAHMAN</text>
+          `
+        });
+      }
+
+      if (id.includes('chithra') || title.includes('chithra')) {
+        return buildStudioSvg({
+          badge: 'NIGHTINGALE',
+          subBadge: 'K.S. CHITHRA',
+          bgGradient: ['#042f24', '#011711'],
+          accentColor: '#10b981',
+          subColor: '#a7f3d0',
+          title: 'K.S. Chithra Melodies',
+          subtitle: 'Golden Melodies & Classics',
+          emblemSvg: `
+            <path d="M-30,20 C-45,-10 -15,-40 10,-35 C35,-30 45,5 20,20 C0,30 -15,35 -30,20 Z" fill="#10b981" stroke="#a7f3d0" stroke-width="3"/>
+            <circle cx="15" cy="-20" r="5" fill="#fef08a"/>
+            <text y="75" text-anchor="middle" fill="#a7f3d0" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="2">K.S. CHITHRA</text>
+          `
+        });
+      }
+
+      if (id.includes('janaki') || title.includes('janaki')) {
+        return buildStudioSvg({
+          badge: 'ISAI KUYIL',
+          subBadge: 'S. JANAKI',
+          bgGradient: ['#2e1e05', '#0f0a01'],
+          accentColor: '#eab308',
+          subColor: '#fef08a',
+          title: 'S. Janaki Classics',
+          subtitle: 'Immortal Melodies of South',
+          emblemSvg: `
+            <circle r="50" fill="none" stroke="#eab308" stroke-width="3" stroke-dasharray="6 4"/>
+            <rect x="-14" y="-30" width="28" height="42" rx="14" fill="#ca8a04"/>
+            <text y="75" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="2">S. JANAKI</text>
+          `
+        });
+      }
+
+      if (id.includes('ghantasala') || title.includes('ghantasala')) {
+        return buildStudioSvg({
+          badge: 'GAANA GANDHARVA',
+          subBadge: 'GHANTASALA',
+          bgGradient: ['#291a08', '#0c0702'],
+          accentColor: '#f59e0b',
+          subColor: '#fef08a',
+          title: 'Ghantasala Classics',
+          subtitle: 'Telugu Golden Era Melodies',
+          emblemSvg: `
+            <path d="M-35,15 L-5,15 L28,-25 L-2,-25 Z" fill="#b45309" stroke="#fde047" stroke-width="2"/>
+            <ellipse cx="28" cy="-25" rx="12" ry="22" fill="#f59e0b" stroke="#fef08a" stroke-width="2"/>
+            <rect x="-42" y="15" width="48" height="16" rx="4" fill="#78350f"/>
+            <text y="75" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="2">GHANTASALA</text>
+          `
+        });
+      }
+
+      if (id.includes('lofi') || title.includes('lofi') || title.includes('lo-fi')) {
+        return buildStudioSvg({
+          badge: 'LO-FI CHILL',
+          subBadge: 'BOLLYWOOD & DESI',
+          bgGradient: ['#2b0d38', '#0e0214'],
+          accentColor: '#f472b6',
+          subColor: '#fbcfe8',
+          title: ch.title || 'Bollywood & Desi Lo-Fi',
+          subtitle: sub || 'Slowed & Reverb Chill Melodies',
+          emblemSvg: `
+            <rect x="-55" y="-35" width="110" height="65" rx="8" fill="#4c1d95" stroke="#f472b6" stroke-width="3"/>
+            <circle cx="-20" cy="-5" r="9" fill="#f472b6"/>
+            <circle cx="20" cy="-5" r="9" fill="#f472b6"/>
+            <text y="68" text-anchor="middle" fill="#fbcfe8" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="800" letter-spacing="3">LO-FI CHILL</text>
+          `
+        });
+      }
+
+      // 30. Regional Akashvani & All India Radio
+      if (id.includes('air') || title.includes('air ') || title.includes('akashvani') || stream.includes('pbaudio') || stream.includes('airtelugu') || stream.includes('airtamil') || stream.includes('airurdu')) {
+        const isTelugu = ch.category === 'telugu' || title.includes('hyd') || title.includes('vijayawada') || title.includes('visakhapatnam') || title.includes('warangal') || title.includes('adilabad') || title.includes('nizamabad') || title.includes('kothagudem') || title.includes('kurnool') || title.includes('tirupati');
+        const isTamil = ch.category === 'tamil' || title.includes('chennai') || title.includes('madurai') || title.includes('trichy') || title.includes('coimbatore') || title.includes('tirunelveli') || title.includes('puducherry');
+        const isUrdu = id.includes('urdu') || title.includes('urdu');
+        const tag = isUrdu ? 'آکاشوانی' : isTelugu ? 'ఆకాశవాణి' : isTamil ? 'ஆல் இந்தியா ரேடியோ' : 'आकाशवाणी';
+        const subBadge = isUrdu ? 'AKASHVANI URDU' : isTelugu ? 'TELANGANA & ANDHRA' : isTamil ? 'TAMIL NADU' : 'PRASAR BHARATI';
+
+        return buildStudioSvg({
+          badge: freq,
+          subBadge,
+          bgGradient: isUrdu ? ['#052319', '#010f0a'] : isTamil ? ['#172038', '#060a14'] : ['#0f1e38', '#030814'],
+          accentColor: isUrdu ? '#34d399' : '#f59e0b',
+          subColor: isUrdu ? '#a7f3d0' : '#fef08a',
+          title: ch.title || 'All India Radio',
+          subtitle: sub,
+          emblemSvg: akashvaniEmblem(tag)
+        });
+      }
+
+      // 31. Web & Telugu NRI Radios
+      if (title.includes('melody') || title.includes('ala 90.8') || title.includes('tori') || title.includes('virijallu') || title.includes('mana radio') || title.includes('swara') || title.includes('nri') || title.includes('telugu')) {
+        return buildStudioSvg({
+          badge: freq || 'TELUGU LIVE',
+          subBadge: 'GLOBAL TELUGU',
+          bgGradient: ['#280f33', '#0d0312'],
+          accentColor: '#c084fc',
+          subColor: '#e9d5ff',
+          title: ch.title || 'Telugu Live Radio',
+          subtitle: sub || '24/7 Telugu Melodies & Beats',
+          emblemSvg: `
+            <circle r="52" fill="#581c87" stroke="#c084fc" stroke-width="3"/>
+            <path d="M-25,10 C-30,-20 0,-35 25,-15 C10,-5 5,15 -25,10 Z" fill="#e9d5ff"/>
+            <circle cx="15" cy="5" r="7" fill="#f59e0b"/>
+            <text y="78" text-anchor="middle" fill="#fef08a" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="16" font-weight="900" letter-spacing="3">TELUGU LIVE</text>
+          `
+        });
+      }
+
+      // 32. Universal Studio Fallback for arbitrary stations
+      const PALETTES = [
+        [['#0f172a', '#020617'], '#38bdf8', '#bae6fd'],
+        [['#1e1b4b', '#08061a'], '#a855f7', '#e9d5ff'],
+        [['#064e3b', '#011a14'], '#10b981', '#a7f3d0'],
+        [['#311313', '#100303'], '#f43f5e', '#fecdd3'],
+        [['#291a05', '#0e0801'], '#f59e0b', '#fef08a'],
+        [['#0c2538', '#020d14'], '#06b6d4', '#a5f3fc'],
+        [['#231133', '#0a0310'], '#d946ef', '#f5d0fe']
+      ];
+      let hash = 0;
+      for (let i = 0; i < title.length; i++) hash = ((hash << 5) - hash) + title.charCodeAt(i);
+      const palette = PALETTES[Math.abs(hash) % PALETTES.length];
+      const initials = String(ch.title || 'Radio').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+
+      return buildStudioSvg({
+        badge: freq || 'ON AIR',
+        subBadge: 'STERLING ECHO',
+        bgGradient: palette[0],
+        accentColor: palette[1],
+        subColor: palette[2],
+        title: ch.title || 'Radio Station',
+        subtitle: sub || 'Live Stream',
+        emblemSvg: `
+          <circle r="60" fill="none" stroke="${palette[1]}" stroke-width="4" stroke-opacity="0.8"/>
+          <circle r="42" fill="none" stroke="${palette[1]}" stroke-width="2" stroke-dasharray="6 4" stroke-opacity="0.6"/>
+          <circle r="26" fill="${palette[1]}" fill-opacity="0.2"/>
+          <text y="14" text-anchor="middle" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="34" font-weight="900">${escapeStationXml(initials || 'ON')}</text>
+          <text y="82" text-anchor="middle" fill="${palette[2]}" font-family="-apple-system,BlinkMacSystemFont,sans-serif" font-size="14" font-weight="800" letter-spacing="3">BROADCAST</text>
+        `
+      });
+    }
+
+    function getStationIdentityThumbnail(ch) {
+      if (!ch || typeof ch !== 'object') ch = {};
+      if (typeof ch.artwork === 'string' && ch.artwork.length > 0) {
+        if (ch.artwork.startsWith('data:image/') && ch.artwork.length <= 65536 && !/[<>"']/.test(ch.artwork.slice(0, 32))) {
+          return ch.artwork;
+        }
+        if (ch.artwork.length <= 4096 && /^https:\/\//i.test(ch.artwork) && !/[<>"'\x00-\x20\x7f]/.test(ch.artwork)) {
+          try {
+            const uri = new URL(ch.artwork);
+            if (uri.protocol === 'https:' && uri.hostname && !uri.username && !uri.password) return uri.href;
+          } catch (_) {}
+        }
+      }
+      const cacheKey = ch.id || ch.title || 'default';
+      // MASTER_POOL is built before `let appConfig` is initialised; typeof does not
+      // guard a let binding in its temporal dead zone, so read it defensively.
+      let saved = null;
+      try { saved = appConfig.stationArtworkCache?.[cacheKey] || null; } catch (_) {}
+      if (saved && Date.now() - saved.at < 7 * 86400000 && /^https:\/\//.test(saved.url) && !/[<>"'\x00-\x20]/.test(saved.url)) {
+        return saved.url;
+      }
       if (stationBadgeCache[cacheKey]) return stationBadgeCache[cacheKey];
 
-      const initials=String(ch.title||'Radio').split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase().replace(/[<>&"']/g,'');
-      const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400"><rect width="400" height="400" fill="#26343c"/><text x="200" y="218" text-anchor="middle" font-family="Arial,sans-serif" font-size="76" fill="#e8eef2">${initials}</text></svg>`;
-      const dataUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
-      stationBadgeCache[cacheKey]=dataUrl;const keys=Object.keys(stationBadgeCache);if(keys.length>96)delete stationBadgeCache[keys[0]];return dataUrl;
+      const svg = resolveStationArtworkSvg(ch);
+      const dataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.trim());
+      stationBadgeCache[cacheKey] = dataUrl;
+      const keys = Object.keys(stationBadgeCache);
+      if (keys.length > 128) delete stationBadgeCache[keys[0]];
+      return dataUrl;
     }
 
     async function itunesJsonp(paramsObj) {
@@ -6461,6 +7524,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
     const MASTER_POOL = [];
     const seenMasterIds = new Set();
     [...SHORTWAVE_AM_STATIONS, ...TELUGU_STATIONS, ...TAMIL_STATIONS, ...AKASHVANI_NATIONAL, ...ELITE_GLOBAL_STATIONS].forEach(ch => {
+      if (!ch.artwork) ch.artwork = getStationIdentityThumbnail(ch);
       if (!seenMasterIds.has(ch.id)) {
         seenMasterIds.add(ch.id);
         MASTER_POOL.push(ch);
@@ -6849,7 +7913,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
       const has=list=>Array.isArray(list)&&activeStream&&list.some(ch=>ch.id===activeStream.id);
       if(has(radioRowQueue))return radioRowQueue;
       if(has(catalogItems))return catalogItems;
-      if(activeStream){radioRowQueue=[activeStream,...radioMoreLike(activeStream).filter(ch=>ch.id!==activeStream.id)];return radioRowQueue;}
+      if(activeStream){const related=window.radioDiscovery?.nextFor(activeStream)||radioMoreLike(activeStream);radioRowQueue=[activeStream,...related.filter(ch=>ch.id!==activeStream.id)];return radioRowQueue;}
       return catalogItems.length?catalogItems:MASTER_POOL;
     }
     const HOME_COLORS=['#8d67ab','#1e3264','#e8115b','#148a08','#bc5900','#509bf5','#af2896','#27856a','#e91429','#477d95'];
@@ -6867,7 +7931,11 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
       const air=pool.filter(s=>s.category==='akashvani');
       const zoneTiles=Object.entries(zones).map(([id,label])=>{const list=air.filter(s=>zoneOf(s)===id);return list.length?tile('zone:'+id,label,`Akashvani · ${list.length} stations`,list,()=>openRadioSection({zone:id},'akashvani')):null;}).filter(Boolean);
       const bandTiles=(window.SterlingRadioBands?.list()||[]).map(b=>{const list=bandStations(b);return list.length?tile('band:'+b.id,b.label,`${list.length} stations · ${b.short}`,[],()=>loadCategory(b.category),b.short):null;}).filter(Boolean);
-      return [
+      // Personal row from the shared engine: picks related to the last station played.
+      const last=recentsList.find(s=>s.id!==activeStream?.id)||recentsList[0];
+      const because=last&&window.radioDiscovery?shelf('because','Because you played '+last.title,window.radioDiscovery.related(last,{limit:24}).map(r=>r.item),null):null;
+      return dedupeRadioRows([
+        ...(because&&because.items.length>=4?[because]:[]),
         {id:'made',title:'Made for you',size:'large',items:made},
         shelf('telugu','Telugu radio',lang('telugu'),()=>openRadioSection({language:'telugu'})),
         {id:'akashvani',title:'Akashvani across India',items:zoneTiles,open:()=>loadCategory('akashvani')},
@@ -6883,7 +7951,16 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
         shelf('lofi','Lo-fi & chill',groupList('lofi').sort(byPop),()=>openRadioSection({group:'lofi'})),
         shelf('pop','Pop',tag('pop'),()=>openRadioSection({tag:'pop'})),
         shelf('jazz','Jazz',tag('jazz'),()=>openRadioSection({tag:'jazz'})),
-      ];
+      ]);
+    }
+    // A popular station used to lead Telugu, Top, News and Devotional at once. Each station now
+    // appears in the first row that claims it; a row left with too few stations is dropped.
+    function dedupeRadioRows(rows){
+      const seen=new Set();
+      return rows.map(row=>{if(!row.items.some(item=>item.kind==='station'))return row;
+        const items=row.items.filter(item=>item.kind!=='station'||!seen.has(item.key));
+        for(const item of items.slice(0,12))if(item.kind==='station')seen.add(item.key);
+        return {...row,items};}).filter(row=>row.items.length>=4||(row.items.length>0&&!row.items.some(item=>item.kind==='station')));
     }
     function buildSectionRows(cat){
       const pool=radioDirectoryBase(cat),station=s=>({kind:'station',key:s.id,station:s});
@@ -8257,6 +9334,15 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
       setInterval(tryResumeBackgroundAudio,3500);
     }
 
+    // The station-name caption is only for real cover art: Sterling's generated
+    // station card (an inline SVG) already shows the name and frequency.
+    (()=>{
+      const art=document.getElementById('sheet-art'),frame=art?.closest('.radio-mobile-art');
+      if(!art||!frame)return;
+      const mark=()=>{const src=art.getAttribute('src')||'';frame.toggleAttribute('data-generated-art',src.startsWith('data:image/svg'));};
+      new MutationObserver(mark).observe(art,{attributes:true,attributeFilter:['src']});mark();
+    })();
+
     function syncPlayerUI(overrideArt = null, resetStationMetadata = false) {
       if (!activeStream) return;
       document.getElementById('sheet-art-name').textContent = activeStream.title;
@@ -8270,12 +9356,14 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
         button?.setAttribute('aria-pressed',String(!paused));
       }
 
-      if (overrideArt) {
-        ['sp-np-art', 'sp-bar-art', 'sp-mini-art', 'ytm-bar-art', 'ytm-mini-art', 'ytm-stage-art', 'sheet-art'].forEach(id => {
-          const el = document.getElementById(id);
-          if (el) { delete el.dataset.radioFallbackApplied; el.src = overrideArt; }
-        });
-      }
+      const effectiveArt = overrideArt || activeTrackArtwork || getStationIdentityThumbnail(activeStream);
+      ['sp-np-art', 'sp-bar-art', 'sp-mini-art', 'ytm-bar-art', 'ytm-mini-art', 'ytm-stage-art', 'sheet-art'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && (overrideArt || !el.src || el.src === 'about:blank' || el.src === window.location.href || el.src.endsWith('/'))) {
+          delete el.dataset.radioFallbackApplied;
+          el.src = effectiveArt;
+        }
+      });
 
       ['sp-np-title', 'sp-bar-title', 'sp-mini-title', 'ytm-bar-title', 'ytm-mini-title', 'ytm-stage-title', 'sheet-title'].forEach(id => {
         const el = document.getElementById(id);
@@ -8648,7 +9736,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
       const next=at<0?queue.slice(0,5):[...queue.slice(at+1),...queue.slice(0,at)].slice(0,5);
       const key=activeStream.id+'|'+next.map(ch=>ch.id).join('|');
       const up=document.getElementById('sheet-up-next');if(up&&rnpQueueKey!==key){rnpQueueKey=key;up.innerHTML=next.map(ch=>rnpRow(ch,'data-rnp-play')).join('');}
-      if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=radioMoreLike(activeStream);rnpShown=0;
+      if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=window.radioDiscovery?.related(activeStream,{limit:60}).map(r=>r.item)||radioMoreLike(activeStream);rnpShown=0;
       document.getElementById('sheet-similar-title').textContent=`More like this · ${rnpPool.length.toLocaleString()} ${rnpPool.length===1?'station':'stations'}`;
       document.getElementById('sheet-similar-list').innerHTML='';appendSheetMore();
     }
@@ -8832,6 +9920,13 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
       s.classList.remove('drawer-hidden');
       s.classList.add('drawer-visible');
       s.setAttribute('role','dialog');s.setAttribute('aria-modal','true');s.setAttribute('aria-label','Now Playing');
+      if (activeStream) {
+        const sheetArt = document.getElementById('sheet-art');
+        if (sheetArt && (!sheetArt.src || sheetArt.src === 'about:blank' || sheetArt.src === window.location.href || sheetArt.src.endsWith('/'))) {
+          delete sheetArt.dataset.radioFallbackApplied;
+          sheetArt.src = activeTrackArtwork || getStationIdentityThumbnail(activeStream);
+        }
+      }
       if(window.parent!==window)window.parent.postMessage({type:'sterling.radio.player-state',expanded:true},'*');
       s.scrollTop=0;renderSheetMore();
       s.querySelector('button')?.focus();
@@ -9060,6 +10155,538 @@ window.SterlingStreamHealth.attach({kind:'radio',key:ch=>ch.id,name:ch=>ch.title
 document.getElementById('audio-engine').addEventListener('playing',()=>{if(activeStream?.kind==='radio')window.SterlingStreamHealth?.report(activeStream,true);});
 </script>
 <script>
+/* Reference data for SterlingDiscovery: countries (ISO2, name, map centroid,
+   continent, catalogue aliases), language canonicalisation and native-script
+   labels. Data only; no DOM, no network. */
+(()=>{
+ // iso|display name|lat|lon|continent|extra aliases (comma separated, normalised form)
+ const COUNTRIES=`us|United States|39|-98|NA|united states of america,usa,united states minor outlying islands
+de|Germany|51|10|EU|
+fr|France|46|2|EU|
+ru|Russia|60|90|EU|russian federation
+cn|China|35|104|AS|
+gb|United Kingdom|54|-2|EU|united kingdom of great britain and northern ireland,uk,great britain
+gr|Greece|39|22|EU|
+mx|Mexico|23|-102|NA|
+it|Italy|42.8|12.8|EU|
+au|Australia|-25|134|OC|
+br|Brazil|-10|-52|SA|
+ca|Canada|57|-101|NA|
+es|Spain|40|-4|EU|
+nl|Netherlands|52.2|5.3|EU|
+in|India|22|79|AS|
+ar|Argentina|-34|-64|SA|
+pl|Poland|52|19|EU|
+ro|Romania|46|25|EU|
+ph|Philippines|12|122|AS|
+co|Colombia|4|-73|SA|
+tr|Türkiye|39|35|AS|turkey,turkiye
+ae|UAE|24|54|AS|united arab emirates
+ch|Switzerland|46.8|8.2|EU|
+id|Indonesia|-2|118|AS|
+cl|Chile|-30|-71|SA|
+be|Belgium|50.6|4.6|EU|
+rs|Serbia|44|21|EU|
+pt|Portugal|39.5|-8|EU|
+hu|Hungary|47|19.5|EU|
+bg|Bulgaria|42.7|25.5|EU|
+at|Austria|47.5|14.5|EU|
+ua|Ukraine|49|32|EU|
+cz|Czechia|49.8|15.5|EU|czech republic
+pe|Peru|-10|-76|SA|
+hr|Croatia|45.2|15.5|EU|
+dk|Denmark|56|10|EU|
+se|Sweden|62|15|EU|
+nz|New Zealand|-41|174|OC|
+kw|Kuwait|29.3|47.6|AS|
+za|South Africa|-29|24|AF|
+ie|Ireland|53|-8|EU|
+tw|Taiwan|23.7|121|AS|taiwan republic of china
+ve|Venezuela|7|-66|SA|bolivarian republic of venezuela
+lv|Latvia|57|25|EU|
+ec|Ecuador|-1.8|-78|SA|
+np|Nepal|28|84|AS|
+sk|Slovakia|48.7|19.7|EU|
+ba|Bosnia & Herzegovina|44|18|EU|bosnia and herzegovina
+fi|Finland|64|26|EU|
+ee|Estonia|59|26|EU|
+ug|Uganda|1.4|32.3|AF|
+il|Israel|31.4|35|AS|
+si|Slovenia|46.1|14.9|EU|
+uy|Uruguay|-33|-56|SA|
+jp|Japan|36|138|AS|
+no|Norway|61|9|EU|
+lb|Lebanon|33.9|35.9|AS|
+do|Dominican Republic|19|-70.5|NA|dominican republic
+lt|Lithuania|55.2|24|EU|
+al|Albania|41|20|EU|
+kr|South Korea|36|128|AS|republic of korea,korea
+dz|Algeria|28|3|AF|
+th|Thailand|15|101|AS|
+gh|Ghana|8|-1|AF|
+zm|Zambia|-14|28|AF|
+md|Moldova|47|28.5|EU|republic of moldova
+af|Afghanistan|34|66|AS|
+my|Malaysia|4|102|AS|
+ng|Nigeria|9|8|AF|
+bo|Bolivia|-17|-65|SA|
+gt|Guatemala|15.5|-90.3|NA|
+py|Paraguay|-23|-58|SA|
+hk|Hong Kong|22.3|114.2|AS|
+ao|Angola|-12|18|AF|
+lk|Sri Lanka|7.8|80.7|AS|
+ci|Côte d'Ivoire|7.5|-5.5|AF|coted ivoire,cote divoire,ivory coast
+cy|Cyprus|35|33|EU|
+pk|Pakistan|30|70|AS|
+sg|Singapore|1.35|103.8|AS|
+eg|Egypt|27|30|AF|
+by|Belarus|53.7|28|EU|
+mw|Malawi|-13.3|34.3|AF|
+sv|El Salvador|13.8|-88.9|NA|
+sa|Saudi Arabia|24|45|AS|
+ma|Morocco|32|-6|AF|
+ke|Kenya|0.5|38|AF|
+cr|Costa Rica|10|-84|NA|
+cm|Cameroon|6|12|AF|
+tn|Tunisia|34|9|AF|
+pr|Puerto Rico|18.2|-66.5|NA|
+mk|North Macedonia|41.6|21.7|EU|republic of north macedonia,macedonia
+me|Montenegro|42.7|19.3|EU|
+jm|Jamaica|18.1|-77.3|NA|
+hn|Honduras|15|-86.5|NA|
+kz|Kazakhstan|48|67|AS|
+az|Azerbaijan|40.3|47.7|AS|
+re|Réunion|-21.1|55.5|AF|reunion
+ht|Haiti|19|-72.5|NA|
+sn|Senegal|14.5|-14.5|AF|
+pa|Panama|8.5|-80|NA|
+lu|Luxembourg|49.8|6.1|EU|
+jo|Jordan|31|36|AS|
+vn|Vietnam|16|107|AS|viet nam
+bd|Bangladesh|24|90|AS|
+ge|Georgia|42|43.5|AS|
+sy|Syria|35|38|AS|syrian arab republic
+zw|Zimbabwe|-19|30|AF|
+is|Iceland|65|-18|EU|
+ir|Iran|32|53|AS|islamic republic of iran
+ni|Nicaragua|12.9|-85|NA|
+et|Ethiopia|9|39.5|AF|
+tt|Trinidad & Tobago|10.5|-61.3|NA|trinidad and tobago
+cu|Cuba|21.5|-79.5|NA|
+iq|Iraq|33|44|AS|
+cw|Curaçao|12.2|-69|NA|curacao
+cv|Cabo Verde|16|-24|AF|cape verde
+qa|Qatar|25.3|51.2|AS|
+tz|Tanzania|-6|35|AF|united republic of tanzania
+mg|Madagascar|-19|47|AF|
+mo|Macao|22.2|113.5|AS|macau
+xk|Kosovo|42.6|20.9|EU|
+mz|Mozambique|-18|35|AF|
+bb|Barbados|13.2|-59.5|NA|
+na|Namibia|-22|17|AF|
+gp|Guadeloupe|16.2|-61.6|NA|
+va|Vatican City|41.9|12.45|EU|holy see
+fj|Fiji|-17.8|178|OC|
+fo|Faroe Islands|62|-7|EU|faroe islands
+ml|Mali|17|-4|AF|
+cd|DR Congo|-3|23|AF|democratic republic of the congo
+ye|Yemen|15.5|48|AS|
+mt|Malta|35.9|14.4|EU|
+mq|Martinique|14.6|-61|NA|
+lc|Saint Lucia|13.9|-61|NA|
+mu|Mauritius|-20.3|57.6|AF|
+am|Armenia|40.2|45|AS|
+vc|St Vincent & Grenadines|13.2|-61.2|NA|saint vincent and the grenadines
+uz|Uzbekistan|41.4|64.6|AS|
+bq|Bonaire|12.2|-68.3|NA|
+aq|Antarctica|-80|0|AN|
+gy|Guyana|5|-59|SA|
+ps|Palestine|31.9|35.2|AS|state of palestine
+kh|Cambodia|12.6|105|AS|
+mn|Mongolia|47|104|AS|
+ky|Cayman Islands|19.3|-81.3|NA|cayman islands
+pf|French Polynesia|-17.7|-149.4|OC|
+bh|Bahrain|26|50.5|AS|
+rw|Rwanda|-2|30|AF|
+nc|New Caledonia|-21.3|165.6|OC|
+bs|Bahamas|24.5|-77.5|NA|bahamas
+vi|US Virgin Islands|18.3|-64.9|NA|
+om|Oman|21|57|AS|
+aw|Aruba|12.5|-70|NA|
+as|American Samoa|-14.3|-170.7|OC|
+kg|Kyrgyzstan|41.2|74.8|AS|
+kp|North Korea|40|127|AS|democratic peoples republic of korea
+tg|Togo|8.6|1|AF|
+ly|Libya|27|17|AF|
+im|Isle of Man|54.2|-4.5|EU|
+gi|Gibraltar|36.1|-5.35|EU|
+ad|Andorra|42.5|1.5|EU|
+sr|Suriname|4|-56|SA|
+ag|Antigua & Barbuda|17.1|-61.8|NA|antigua and barbuda
+mc|Monaco|43.7|7.4|EU|
+gu|Guam|13.4|144.8|OC|
+gd|Grenada|12.1|-61.7|NA|
+gf|French Guiana|4|-53|SA|
+bm|Bermuda|32.3|-64.8|NA|
+ai|Anguilla|18.2|-63|NA|
+sm|San Marino|43.9|12.45|EU|
+mm|Myanmar|21|96|AS|burma
+kn|St Kitts & Nevis|17.3|-62.7|NA|saint kitts and nevis
+bn|Brunei|4.5|114.7|AS|brunei darussalam
+fk|Falkland Islands|-51.8|-59.5|SA|falkland islands malvinas
+gn|Guinea|10.4|-10.9|AF|
+sd|Sudan|15.5|30|AF|sudan
+dm|Dominica|15.4|-61.4|NA|
+gl|Greenland|72|-40|NA|
+mv|Maldives|3.2|73.2|AS|
+bw|Botswana|-22.3|24.7|AF|
+bf|Burkina Faso|12.3|-1.6|AF|
+la|Laos|18|103|AS|lao peoples democratic republic
+bi|Burundi|-3.4|29.9|AF|
+bj|Benin|9.3|2.3|AF|
+to|Tonga|-21.2|-175.2|OC|
+tm|Turkmenistan|39|59.6|AS|
+vg|British Virgin Islands|18.4|-64.6|NA|
+vu|Vanuatu|-16|167|OC|
+sl|Sierra Leone|8.5|-11.8|AF|
+er|Eritrea|15.2|39.8|AF|
+bz|Belize|17.2|-88.5|NA|
+cf|Central African Rep.|6.6|20.9|AF|central african republic
+yt|Mayotte|-12.8|45.2|AF|
+ne|Niger|17.6|8|AF|niger
+sc|Seychelles|-4.7|55.5|AF|
+km|Comoros|-11.9|43.9|AF|comoros
+ss|South Sudan|7.9|30|AF|
+pm|St Pierre & Miquelon|46.9|-56.3|NA|saint pierre and miquelon
+io|British Indian Ocean Terr.|-6.3|71.9|AS|british indian ocean territory
+je|Jersey|49.2|-2.1|EU|
+so|Somalia|5.2|46.2|AF|
+pg|Papua New Guinea|-6.3|143.9|OC|
+tf|French Southern Terr.|-49.3|69.3|AN|french southern territories
+sh|Saint Helena|-15.9|-5.7|AF|ascension and tristan da cunha saint helena
+ax|Åland Islands|60.2|20|EU|aland islands
+bt|Bhutan|27.5|90.4|AS|
+cx|Christmas Island|-10.5|105.7|AS|
+ga|Gabon|-0.8|11.6|AF|
+cc|Cocos Islands|-12.2|96.9|AS|cocos keeling islands
+nu|Niue|-19|-169.9|OC|
+mh|Marshall Islands|7.1|171.2|OC|marshall islands
+ki|Kiribati|1.9|-157.4|OC|
+cg|Congo|-0.2|15.8|AF|congo
+ls|Lesotho|-29.6|28.2|AF|
+td|Chad|15.5|18.7|AF|
+li|Liechtenstein|47.2|9.55|EU|
+gw|Guinea-Bissau|12|-15|AF|guinea bissau
+gg|Guernsey|49.45|-2.6|EU|
+lr|Liberia|6.4|-9.4|AF|
+mf|Saint Martin|18.1|-63|NA|french part saint martin
+pw|Palau|7.5|134.6|OC|
+wf|Wallis & Futuna|-13.8|-177.2|OC|wallis and futuna
+ms|Montserrat|16.7|-62.2|NA|
+mr|Mauritania|20|-10|AF|
+ws|Samoa|-13.8|-172|OC|
+tj|Tajikistan|38.9|71.3|AS|
+sb|Solomon Islands|-9.6|160|OC|`;
+ const norm=value=>String(value||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/\([^)]*\)/g,' ').replace(/[^a-z0-9]+/g,' ').replace(/\b(the|of)\b/g,' ').replace(/\s+/g,' ').trim();
+ const byIso=new Map(),byName=new Map();
+ for(const line of COUNTRIES.split('\n')){
+  const [iso,name,lat,lon,continent,aliases]=line.split('|');if(iso.length!==2)continue;
+  const row={iso,name,lat:+lat,lon:+lon,continent};byIso.set(iso,row);
+  for(const alias of [name,...(aliases||'').split(',')])if(alias)byName.set(norm(alias),row);
+ }
+ const CONTINENTS={AS:'Asia',EU:'Europe',AF:'Africa',NA:'North America',SA:'South America',OC:'Oceania',AN:'Antarctica'};
+ /** A catalogue country name, ISO2 code or tvg-id suffix -> country row (or null). */
+ function country(value){
+  const text=String(value||'').trim();if(!text||text==='XX')return null;
+  if(/^[a-z]{2}$/i.test(text))return byIso.get(text.toLowerCase())||null;
+  return byName.get(norm(text))||null;
+ }
+ const flag=iso=>/^[a-z]{2}$/.test(iso||'')?String.fromCodePoint(...[...iso.toUpperCase()].map(c=>0x1f1e6+c.charCodeAt(0)-65)):'🌐';
+
+ // Regional spellings collapse to one language so "american english" and
+ // "español mexico" do not split the catalogue into near-duplicate groups.
+ const BASE=['english','spanish','portuguese','french','german','italian','dutch','russian','chinese','arabic','hindi','telugu','tamil','kannada','malayalam','marathi','bengali','gujarati','punjabi','urdu','odia','assamese','konkani','sanskrit','nepali','sinhala','greek','polish','romanian','turkish','hungarian','czech','slovak','croatian','serbian','bosnian','slovenian','bulgarian','ukrainian','belarusian','macedonian','albanian','lithuanian','latvian','estonian','finnish','swedish','norwegian','danish','icelandic','irish','welsh','catalan','basque','galician','hebrew','persian','pashto','kurdish','japanese','korean','vietnamese','thai','indonesian','malay','filipino','tagalog','swahili','amharic','somali','hausa','yoruba','igbo','zulu','afrikaans','armenian','georgian','azerbaijani','kazakh','uzbek','mongolian','khmer','lao','burmese','tibetan','maltese','luxembourgish','creole','quechua','latin','esperanto','rajasthani','chhattisgarhi','maithili','bhojpuri','haryanvi','dogri','nagpuri','pahari','garhwali','kumaoni','manipuri','santali','kashmiri','sindhi','tulu','bodo','awadhi','magahi','mizo','khasi','kokborok','nagamese'];
+ const ALIAS={castellano:'spanish','español':'spanish',espanol:'spanish',deutsch:'german','français':'french',francais:'french',italiano:'italian','português':'portuguese',portugues:'portuguese',nederlands:'dutch',polski:'polish','русский':'russian',farsi:'persian',mandarin:'chinese',cantonese:'chinese',bahasa:'indonesian',pilipino:'filipino',oriya:'odia',bangla:'bengali',flemish:'dutch',brazilian:'portuguese',moldovan:'romanian','türkçe':'turkish',turkce:'turkish',greek:'greek','ελληνικά':'greek',magyar:'hungarian','čeština':'czech',hrvatski:'croatian',srpski:'serbian','українська':'ukrainian','العربية':'arabic','हिन्दी':'hindi','తెలుగు':'telugu','தமிழ்':'tamil','日本語':'japanese','한국어':'korean','中文':'chinese'};
+ const languageCache=new Map();
+ function language(value){
+  const raw=String(value||'').trim().toLowerCase();if(!raw)return '';
+  if(languageCache.has(raw))return languageCache.get(raw);
+  let out=ALIAS[raw]||'';
+  if(!out){const words=raw.split(/[\s,/()-]+/);out=words.map(w=>ALIAS[w]||(BASE.includes(w)?w:'')).find(Boolean)||'';}
+  if(!out&&raw.length<=24&&/^[a-z ]+$/.test(raw))out=raw;
+  if(['indian','multi','multilingual','various','international','other','none','unknown','undefined'].includes(out))out='';
+  languageCache.set(raw,out);return out;
+ }
+ // Native names make the language wall readable at a glance in its own script.
+ const NATIVE={english:'English',spanish:'Español',portuguese:'Português',french:'Français',german:'Deutsch',italian:'Italiano',dutch:'Nederlands',russian:'Русский',chinese:'中文',arabic:'العربية',hindi:'हिन्दी',telugu:'తెలుగు',tamil:'தமிழ்',kannada:'ಕನ್ನಡ',malayalam:'മലയാളം',marathi:'मराठी',bengali:'বাংলা',gujarati:'ગુજરાતી',punjabi:'ਪੰਜਾਬੀ',urdu:'اردو',odia:'ଓଡ଼ିଆ',assamese:'অসমীয়া',sanskrit:'संस्कृतम्',nepali:'नेपाली',sinhala:'සිංහල',greek:'Ελληνικά',polish:'Polski',romanian:'Română',turkish:'Türkçe',hungarian:'Magyar',czech:'Čeština',slovak:'Slovenčina',croatian:'Hrvatski',serbian:'Српски',bulgarian:'Български',ukrainian:'Українська',hebrew:'עברית',persian:'فارسی',japanese:'日本語',korean:'한국어',vietnamese:'Tiếng Việt',thai:'ไทย',indonesian:'Indonesia',malay:'Melayu',filipino:'Filipino',swahili:'Kiswahili',amharic:'አማርኛ',armenian:'Հայերեն',georgian:'ქართული',swedish:'Svenska',norwegian:'Norsk',danish:'Dansk',finnish:'Suomi',lithuanian:'Lietuvių',latvian:'Latviešu',estonian:'Eesti',albanian:'Shqip',catalan:'Català',irish:'Gaeilge',welsh:'Cymraeg',khmer:'ខ្មែរ',burmese:'မြန်မာ',lao:'ລາວ',tibetan:'བོད་ཡིག',mongolian:'Монгол',kazakh:'Қазақ',azerbaijani:'Azərbaycan',uzbek:'Oʻzbek',pashto:'پښتو',kurdish:'Kurdî',afrikaans:'Afrikaans',zulu:'isiZulu',yoruba:'Yorùbá',hausa:'Hausa',somali:'Soomaali',konkani:'कोंकणी',belarusian:'Беларуская',macedonian:'Македонски',slovenian:'Slovenščina',bosnian:'Bosanski',icelandic:'Íslenska',maltese:'Malti',latin:'Latina',basque:'Euskara',galician:'Galego',tagalog:'Tagalog',rajasthani:'राजस्थानी',chhattisgarhi:'छत्तीसगढ़ी',maithili:'मैथिली',bhojpuri:'भोजपुरी',haryanvi:'हरियाणवी',dogri:'डोगरी',nagpuri:'नागपुरी',pahari:'पहाड़ी',garhwali:'गढ़वाली',kumaoni:'कुमाऊँनी',manipuri:'ꯃꯩꯇꯩꯂꯣꯟ',santali:'ᱥᱟᱱᱛᱟᱲᱤ',kashmiri:'कॉशुर',sindhi:'سنڌي',tulu:'ತುಳು',bodo:'बड़ो',awadhi:'अवधी',magahi:'मगही',angika:'अंगिका',bundeli:'बुंदेली'};
+ const title=value=>String(value||'').replace(/(^|[\s(&/-])\p{L}/gu,m=>m.toUpperCase());
+ // Tags that only restate format/transport/place are not a "sound".
+ const NOISE=/^(radio|online radio|internet radio|web radio|webradio|station|estación|estacion|emisora|fm|am|mw|sw|lw|hf|dab|live|stream|online|hd|hq|music|música|musica|musik|musique|various|variety|misc|other|local|local news and music|community|community radio|public|public radio|india|indian|akashvani|all india radio|air|norteamérica|norteamerica|latinoamérica|latinoamerica|américa|america|europe|asia|africa|méxico|mexico|español|espanol|moi merino|\d+(\.\d+)?|[a-z]{1,2})$/;
+ function tag(value){const t=String(value||'').trim().toLowerCase().replace(/\s+/g,' ');return !t||t.length>28||NOISE.test(t)?'':t;}
+ // A tag that names a language is a language, not a sound ("telugu" on AIR stations).
+ const isLanguage=value=>{const t=String(value||'').trim().toLowerCase();return BASE.includes(t)||Boolean(ALIAS[t]);};
+ window.SterlingDiscoveryData={isLanguage,country,countryByIso:iso=>byIso.get(String(iso||'').toLowerCase())||null,continents:CONTINENTS,flag,language,nativeName:l=>NATIVE[l]||title(l),title,tag};
+})();
+
+</script>
+<script>
+/* SterlingDiscovery: one relatedness engine and one exploration surface for
+   both Radio and TV. Each player passes an adapter (how to read an item, play
+   it, and who is current); nothing here knows about streams or storage.
+
+   - Smart queue: "More like this" is diversified (MMR) so it is never ten
+     stations of one network, plus "same language, new sound" and "same sound,
+     elsewhere" sections. Every pick carries the reason it was chosen.
+   - Explore canvas: three linked lenses instead of filter fields.
+     Atlas (where), Voices (which language, in its own script), Orbit (what is
+     alike). Choices compose into one trail and one shelf. */
+(()=>{
+ const D=window.SterlingDiscoveryData;if(!D)return;
+ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const idle=fn=>(window.requestIdleCallback||(cb=>setTimeout(cb,30)))(fn,{timeout:600});
+ const svgIcon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+ const ICON={atlas:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2c3 3.5 3 16.5 0 20M12 2c-3 3.5-3 16.5 0 20',voices:'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',orbit:'M12 12m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 12a9 4 0 1 0 18 0 9 4 0 1 0-18 0M12 3a4 9 0 1 0 0 18',shuffle:'M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5',play:'M7 4v16l13-8z',close:'m6 6 12 12M6 18 18 6',back:'M15 18l-6-6 6-6'};
+
+ function create(adapter){
+  const noun=adapter.noun||'station',nouns=adapter.nouns||noun+'s',uid='sd-'+(adapter.kind||'media');
+  const profiles=new WeakMap();let index=null,indexKey='',seed=0;
+  function profile(raw){
+   let p=profiles.get(raw);if(p)return p;
+   const c=D.country(adapter.country(raw));
+   const rawTags=adapter.tags(raw)||[];
+   const langs=[...new Set([...(adapter.languages(raw)||[]),...rawTags.filter(D.isLanguage)].map(D.language).filter(Boolean))];
+   const tags=[...new Set(rawTags.filter(t=>!D.isLanguage(t)).map(D.tag).filter(Boolean))].slice(0,12);
+   p={raw,key:adapter.key(raw),title:adapter.title(raw)||'',iso:c?.iso||'',continent:c?.continent||'',langs,tags,network:'',pop:+adapter.pop?.(raw)||0,facet:adapter.facet?.(raw)||''};
+   profiles.set(raw,p);return p;
+  }
+  const firstWord=title=>(String(title).toLowerCase().match(/^[\p{L}\p{N}]+(?:\s+[\p{L}\p{N}]+)?/u)||[''])[0];
+  function build(){
+   const items=adapter.items()||[];
+   const key=items.length+'|'+(items[0]&&adapter.key(items[0]))+'|'+(items.at(-1)&&adapter.key(items.at(-1)));
+   if(index&&key===indexKey)return index;
+   const byLang=new Map(),byIso=new Map(),byTag=new Map(),networks=new Map(),list=[];
+   const push=(map,k,p)=>{let a=map.get(k);if(!a)map.set(k,a=[]);a.push(p);};
+   for(const raw of items){if(!raw)continue;const p=profile(raw);list.push(p);
+    for(const l of p.langs)push(byLang,l,p);if(p.iso)push(byIso,p.iso,p);for(const t of p.tags)push(byTag,t,p);
+    const w=firstWord(p.title);if(w)networks.set(w,(networks.get(w)||0)+1);}
+   // A leading word shared by several items (AIR, BBC, SomaFM, Zee) is a network.
+   for(const p of list){const w=firstWord(p.title);p.network=w&&networks.get(w)>=3?w:'';}
+   const byPop=(a,b)=>b.pop-a.pop;for(const map of [byLang,byIso,byTag])for(const a of map.values())a.sort(byPop);
+   list.sort(byPop);
+   index={list,byLang,byIso,byTag,key};indexKey=key;neighbourCache.clear();return index;
+  }
+  function taste(){
+   const weights=new Map();
+   for(const [raw,w] of [...(adapter.liked?.()||[]).map(r=>[r,2]),...(adapter.recent?.()||[]).slice(0,30).map(r=>[r,1])]){
+    if(!raw)continue;const p=profile(raw);for(const t of p.tags)weights.set(t,(weights.get(t)||0)+w);for(const l of p.langs)weights.set('lang:'+l,(weights.get('lang:'+l)||0)+w);}
+   return weights;
+  }
+  // Score and explain one candidate against an anchor.
+  function score(a,b,personal){
+   let s=0,reason='',best=0;const note=(v,text)=>{s+=v;if(v>best){best=v;reason=text;}};
+   const sharedLang=a.langs.find(l=>b.langs.includes(l));const shared=a.tags.filter(t=>b.tags.includes(t));
+   const flavour=b.tags.find(t=>!shared.includes(t));
+   // Language alone is the weakest explanation; add what makes this pick different.
+   if(sharedLang)note(4,D.nativeName(sharedLang)+(flavour?' · '+D.title(flavour):b.iso&&b.iso!==a.iso?' · '+(D.countryByIso(b.iso)?.name||''):''));
+   if(shared.length)note(4.2*shared.length/Math.sqrt(Math.max(1,a.tags.length)*Math.max(1,b.tags.length))+(sharedLang?.01:0),(sharedLang?D.nativeName(sharedLang)+' · ':'')+shared.slice(0,2).map(D.title).join(' · '));
+   if(a.iso&&a.iso===b.iso)note(2,'Also from '+(D.countryByIso(a.iso)?.name||a.iso.toUpperCase()));
+   else if(a.continent&&a.continent===b.continent)s+=.5;
+   if(a.network&&a.network===b.network)note(1.5,'Same network · '+D.title(a.network));
+   if(a.facet&&a.facet===b.facet)s+=1;
+   s+=Math.log1p(Math.max(0,b.pop))*.15;
+   if(personal?.size){let bonus=0;for(const t of b.tags)bonus+=Math.min(.5,(personal.get(t)||0)*.1);if(bonus>.6)note(Math.min(1.5,bonus),'Matches your taste');}
+   return {s,reason:reason||'Popular pick'};
+  }
+  const likeness=(a,b)=>(a.network&&a.network===b.network?1:0)+(a.tags.some(t=>b.tags.includes(t))?.5:0)+(a.iso&&a.iso===b.iso?.3:0);
+  function candidates(anchor,ix,cap=2600){
+   const out=new Set();const take=(arr,n)=>{if(!arr)return;for(let i=0;i<arr.length&&i<n;i++)out.add(arr[i]);};
+   for(const l of anchor.langs)take(ix.byLang.get(l),1400);
+   for(const t of anchor.tags.slice(0,6))take(ix.byTag.get(t),500);
+   if(anchor.iso)take(ix.byIso.get(anchor.iso),700);
+   if(out.size<300)take(ix.list,600);
+   out.delete(anchor);const list=[...out];return list.length>cap?list.slice(0,cap):list;
+  }
+  /** Diversified related items: [{item, reason}] */
+  function related(anchorRaw,{limit=12,exclude=new Set(),lambda=.72,pool=null}={}){
+   const ix=build();if(!anchorRaw&&!ix.list.length)return [];
+   const anchor=anchorRaw?profile(anchorRaw):ix.list[0];const personal=taste();
+   const scored=(pool||candidates(anchor,ix)).filter(p=>p!==anchor&&p.key!==anchor.key&&!exclude.has(p.key)).map(p=>({p,...score(anchor,p,personal)}));
+   scored.sort((x,y)=>y.s-x.s);const top=scored.slice(0,Math.max(60,limit*8));if(!top.length)return [];
+   const max=top[0].s||1,picked=[];
+   // Rotate among near-ties so "Shuffle" and each anchor give fresh picks.
+   if(seed)for(let i=top.length-1;i>0;i--){const j=Math.max(0,i-((seed*7+i)%3));[top[i],top[j]]=[top[j],top[i]];}
+   while(picked.length<limit&&top.length){
+    let bi=0,bv=-Infinity;
+    for(let i=0;i<top.length;i++){const c=top[i];let sim=0;for(const q of picked)sim=Math.max(sim,likeness(c.p,q.p));const v=lambda*c.s/max-(1-lambda)*sim;if(v>bv){bv=v;bi=i;}}
+    picked.push(top.splice(bi,1)[0]);
+   }
+   return picked.map(x=>({item:x.p.raw,reason:x.reason,key:x.p.key}));
+  }
+  /** Queue sections for the side rail. */
+  function queue(anchorRaw){
+   const ix=build();const anchor=anchorRaw?profile(anchorRaw):ix.list[0];if(!anchor)return [];
+   const recent=new Set((adapter.recent?.()||[]).slice(0,6).map(adapter.key));const used=new Set([anchor.key,...recent]);
+   const take=rows=>{const out=rows.filter(r=>!used.has(r.key));out.forEach(r=>used.add(r.key));return out;};
+   const sections=[{id:'like',title:'More like this',hint:anchor.title,items:take(related(anchorRaw,{limit:8,exclude:used}))}];
+   const lang=anchor.langs[0];
+   if(lang){const pool=(ix.byLang.get(lang)||[]).slice(0,1500).filter(p=>!p.tags.some(t=>anchor.tags.includes(t))&&p.network!==anchor.network);
+    sections.push({id:'lang',title:'Same language, new sound',hint:D.nativeName(lang),items:take(related(anchorRaw,{limit:6,exclude:used,pool,lambda:.45}).map(r=>({...r,reason:(profile(r.item).tags[0]?D.title(profile(r.item).tags[0])+' · ':'')+D.nativeName(lang)})))});}
+   const spread=t=>{const set=new Set();for(const p of (ix.byTag.get(t)||[]).slice(0,2000))if(p.iso)set.add(p.iso);return set.size;};
+   const tag=anchor.tags.map(t=>[t,spread(t)]).filter(([,n])=>n>=3).sort((x,y)=>y[1]-x[1])[0]?.[0];
+   if(tag){const pool=(ix.byTag.get(tag)||[]).slice(0,1500).filter(p=>p.iso!==anchor.iso);
+    sections.push({id:'world',title:D.title(tag)+' around the world',hint:'Same sound, elsewhere',items:take(related(anchorRaw,{limit:6,exclude:used,pool,lambda:.4}).map(r=>{const c=D.countryByIso(profile(r.item).iso);return {...r,reason:c?D.flag(c.iso)+' '+c.name:r.reason};}))});}
+   const personal=taste();
+   if(personal.size){const favourite=[...personal].filter(([k])=>!k.startsWith('lang:')&&!anchor.tags.includes(k)).sort((a,b)=>b[1]-a[1])[0]?.[0];
+    if(favourite){const pool=(ix.byTag.get(favourite)||[]).slice(0,600);sections.push({id:'taste',title:'Because you like '+D.title(favourite),hint:'From your listening',items:take(related(pool[0]?.raw||anchorRaw,{limit:4,exclude:used,pool}).map(r=>({...r,reason:'Your taste · '+D.title(favourite)})))});}}
+   return sections.filter(s=>s.items.length);
+  }
+
+  // ── Explore canvas ─────────────────────────────────────────────────────────
+  const neighbourCache=new Map();
+  function languageNeighbours(lang,ix){
+   if(neighbourCache.has(lang))return neighbourCache.get(lang);
+   const vector=l=>{const v=new Map();for(const p of (ix.byLang.get(l)||[]).slice(0,4000))if(p.iso)v.set(p.iso,(v.get(p.iso)||0)+1);return v;};
+   const base=vector(lang),norm=v=>Math.sqrt([...v.values()].reduce((s,x)=>s+x*x,0))||1,bn=norm(base);
+   const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([l])=>l);
+   neighbourCache.set(lang,out);return out;
+  }
+  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:''},shelfLimit=36,orbitAnchor=null,orbitShown='';
+  function selection(ix){
+   let list=state.lang?ix.byLang.get(state.lang)||[]:state.iso?ix.byIso.get(state.iso)||[]:state.tag?ix.byTag.get(state.tag)||[]:ix.list;
+   if(state.iso)list=list.filter(p=>p.iso===state.iso);if(state.lang)list=list.filter(p=>p.langs.includes(state.lang));if(state.tag)list=list.filter(p=>p.tags.includes(state.tag));
+   return list;
+  }
+  const VIEW={W:1000,H:470,top:80,bottom:-58};
+  const project=(lat,lon)=>[(lon+180)/360*VIEW.W,(VIEW.top-lat)/(VIEW.top-VIEW.bottom)*VIEW.H];
+  // Rough continent outlines (lon,lat), sampled into a dotted land backdrop once.
+  const LAND=['-168,66 -162,70 -140,70 -125,72 -95,73 -80,73 -62,62 -55,52 -66,45 -70,42 -76,35 -81,31 -80,25 -82,29 -90,30 -97,27 -97,21 -92,18 -88,15 -83,9 -78,8 -80,7 -86,12 -92,14 -100,17 -105,20 -110,24 -115,30 -118,34 -124,40 -124,48 -130,54 -138,59 -150,60 -158,57 -165,60',
+   '-73,78 -60,82 -30,83 -20,80 -20,72 -40,65 -45,60 -52,64 -58,70 -68,76','-24,64 -14,64 -14,66 -22,66',
+   '-80,9 -72,12 -62,10 -52,5 -50,0 -35,-5 -35,-9 -39,-15 -41,-22 -48,-26 -53,-34 -58,-38 -63,-41 -65,-47 -68,-52 -72,-54 -75,-50 -74,-42 -71,-30 -70,-18 -76,-14 -81,-6 -80,1 -78,7',
+   '-10,36 -9,43 -2,44 -4,48 2,51 5,53 8,54 8,57 5,58 5,62 12,66 18,70 28,71 40,68 60,69 60,55 50,46 40,46 36,45 29,41 26,40 22,37 20,40 16,38 12,44 8,44 3,42 0,38 -6,36',
+   '-6,50 1,51 2,53 -1,55 -2,58 -5,58 -6,56 -5,54 -3,52','-10,52 -6,52 -6,55 -10,54',
+   '-17,15 -17,21 -13,27 -10,30 -6,35 10,37 11,33 20,31 25,32 32,31 34,28 38,22 43,12 51,12 51,10 44,1 40,-3 40,-10 40,-15 35,-20 35,-25 32,-28 28,-33 20,-35 18,-32 15,-27 12,-17 13,-11 12,-5 9,-1 9,4 5,5 -4,5 -8,4 -13,8 -15,11','44,-25 47,-25 50,-15 49,-12 44,-17',
+   '26,40 36,36 35,32 34,28 39,21 43,13 45,13 52,16 57,19 59,23 56,26 51,24 48,29 50,30 56,27 61,25 67,24 70,21 73,16 77,8 80,13 80,16 87,21 92,22 94,18 98,16 98,8 100,4 104,1 103,8 100,13 105,9 109,12 108,17 106,20 110,21 117,23 122,30 121,33 119,38 122,41 127,40 129,35 130,43 140,48 141,53 135,55 140,60 155,60 162,58 160,62 170,64 180,66 180,72 150,72 140,73 110,77 100,79 80,73 70,73 60,69 60,55 50,46 40,46 36,45 29,41',
+   '130,31 132,34 135,34 140,35 141,38 142,43 145,44 141,45 139,40 136,37 132,35','80,6 82,7 81,9 80,9','95,5 98,4 106,-6 104,-5 100,-1','109,1 115,5 119,5 118,1 116,-4 111,-3','105,-6 114,-7 114,-8 106,-7','131,-1 141,-2 150,-10 141,-9 137,-5','120,18 122,18 124,12 126,7 122,7 120,12',
+   '114,-22 114,-34 118,-35 124,-34 131,-31 138,-35 141,-38 147,-38 150,-37 153,-31 153,-25 146,-19 142,-11 136,-12 136,-15 130,-12 126,-14 122,-17','172,-34 175,-37 178,-38 176,-42 172,-45 167,-46 171,-41'].map(ring=>ring.split(' ').map(pt=>pt.split(',').map(Number)));
+  let landDots='';
+  function land(){
+   if(landDots)return landDots;
+   const inside=(lon,lat,poly)=>{let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)hit=!hit;}return hit;};
+   const dots=[];for(let y=4;y<VIEW.H;y+=9)for(let x=4;x<VIEW.W;x+=9){const lon=x/VIEW.W*360-180,lat=VIEW.top-y/VIEW.H*(VIEW.top-VIEW.bottom);if(LAND.some(poly=>inside(lon,lat,poly)))dots.push(`M${x} ${y}h0`);}
+   return landDots=`<path class="sd-land" d="${dots.join('')}"/>`;
+  }
+  const ZOOMS={all:[0,0,1000,470],AS:[560,40,420,300],EU:[440,20,200,150],AF:[420,150,260,280],NA:[40,20,380,250],SA:[230,220,220,250],OC:[760,230,240,200]};
+  function atlas(ix){
+   const counts=new Map();for(const p of (state.lang?ix.byLang.get(state.lang):state.tag?ix.byTag.get(state.tag):ix.list)||[])if(p.iso)counts.set(p.iso,(counts.get(p.iso)||0)+1);
+   const current=adapter.current?.(),here=current?profile(current).iso:'';
+   const rows=[...counts].map(([iso,n])=>({c:D.countryByIso(iso),n})).filter(r=>r.c).sort((a,b)=>b.n-a.n);
+   const max=rows[0]?.n||1,view=ZOOMS[state.zoom||'all'],scale=view[2]/1000;
+   const lines=[];for(let lon=-150;lon<=180;lon+=30){const [x]=project(0,lon);lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${VIEW.H}"/>`);}for(let lat=60;lat>=-40;lat-=20){const [,y]=project(lat,0);lines.push(`<line x1="0" y1="${y}" x2="${VIEW.W}" y2="${y}"/>`);}
+   // Larger countries first; a label is drawn only where it does not collide.
+   const placed=[],font=12*Math.max(.5,scale),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
+   const dots=rows.map(({c,n})=>{const [x,y]=project(c.lat,c.lon),r=(3+Math.sqrt(n/max)*26)*Math.max(.45,scale);const on=state.iso===c.iso,live=here===c.iso;
+    let label='';const w=(c.name.length+3)*font*.56,box=[x-w/2,y-r-4-font,x+w/2,y-r-4];
+    if((on||placed.length<(state.zoom?26:16))&&inView(x,y)&&!placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1])){placed.push(box);label=`<text y="${(-r-4).toFixed(1)}" style="font-size:${font.toFixed(1)}px">${D.flag(c.iso)} ${esc(c.name)}</text>`;}
+    return `<g class="sd-node${on?' is-on':''}${live?' is-live':''}" data-iso="${c.iso}" role="button" tabindex="0" aria-label="${esc(c.name)}, ${n.toLocaleString()} ${n===1?noun:nouns}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r.toFixed(1)}"/>${live?`<circle class="sd-pulse" r="${(r+4).toFixed(1)}"/>`:''}${label}</g>`;}).join('');
+   const continents=Object.entries({all:'World',AS:'Asia',EU:'Europe',AF:'Africa',NA:'N. America',SA:'S. America',OC:'Oceania'}).map(([k,v])=>`<button type="button" data-zoom="${k}" aria-pressed="${(state.zoom||'all')===k}">${v}</button>`).join('');
+   return `<div class="sd-atlas"><svg viewBox="${view.join(' ')}" role="group" aria-label="${esc(nouns)} by country"><g class="sd-grid">${lines.join('')}</g>${land()}${dots}</svg><div class="sd-zoom" aria-label="Zoom to a region">${continents}</div><p class="sd-legend">${rows.length} countries · bubble size = ${nouns}${state.lang?' in '+esc(D.nativeName(state.lang)):''}</p></div>`;
+  }
+  function voices(ix){
+   let langs;
+   if(state.iso){const m=new Map();for(const p of ix.byIso.get(state.iso)||[])for(const l of p.langs)m.set(l,(m.get(l)||0)+1);langs=[...m].sort((a,b)=>b[1]-a[1]);}
+   else langs=[...ix.byLang].map(([l,a])=>[l,state.tag?a.filter(p=>p.tags.includes(state.tag)).length:a.length]).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
+   const current=adapter.current?.(),mine=current?profile(current).langs:[];
+   const tiles=langs.slice(0,30).map(([l,n],i)=>`<button type="button" class="sd-voice${i<3?' is-xl':i<9?' is-l':''}${state.lang===l?' is-on':''}${mine.includes(l)?' is-live':''}" data-lang="${esc(l)}" aria-pressed="${state.lang===l}"><span class="sd-script${[...D.nativeName(l)].length>8?' is-long':''}" lang="${esc(l.slice(0,2))}">${esc(D.nativeName(l))}</span><span class="sd-voice-meta">${esc(D.title(l))} · ${n.toLocaleString()}</span></button>`).join('');
+   const near=state.lang?languageNeighbours(state.lang,ix):[];
+   return `<div class="sd-voices">${tiles||'<p class="sd-empty">No languages here yet.</p>'}</div>${near.length?`<div class="sd-bridge"><span>Neighbouring voices</span>${near.map(l=>`<button type="button" data-lang="${esc(l)}">${esc(D.nativeName(l))}<small>${esc(D.title(l))}</small></button>`).join('')}</div>`:''}`;
+  }
+  function orbit(ix){
+   const anchorRaw=orbitAnchor&&profiles.has(orbitAnchor)?orbitAnchor:adapter.current?.()||selection(ix)[0]?.raw;if(!anchorRaw)return '<p class="sd-empty">Play something to see what orbits it.</p>';
+   const anchor=profile(anchorRaw);orbitShown=anchor.key;const pool=state.iso||state.lang||state.tag?selection(ix).slice(0,2500):null;
+   const ring=related(anchorRaw,{limit:24,pool,lambda:.6});
+   const rings=[ring.slice(0,6),ring.slice(6,14),ring.slice(14,24)],R=[118,200,280],size=640,cx=size/2;
+   const node=(r,i,n,radius,k)=>{const a=-Math.PI/2+i*2*Math.PI/n+(k*.35),x=cx+Math.cos(a)*radius,y=cx+Math.sin(a)*radius,s=[30,24,19][k];const p=profile(r.item);
+    return `<g class="sd-orb" role="button" tabindex="0" data-key="${esc(r.key)}" data-reason="${esc(r.reason)}" aria-label="${esc(p.title)}: ${esc(r.reason)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${s+3}" class="sd-orb-ring"/><image href="${esc(adapter.art(r.item)||'')}" x="${-s}" y="${-s}" width="${s*2}" height="${s*2}" clip-path="url(#${uid}-c${k})" preserveAspectRatio="xMidYMid slice"/></g>`;};
+   const body=rings.map((list,k)=>list.map((r,i)=>node(r,i,list.length,R[k],k)).join('')).join('');
+   return `<div class="sd-orbit"><svg viewBox="0 0 ${size} ${size}" role="group" aria-label="${esc(nouns)} similar to ${esc(anchor.title)}"><defs>${[30,24,19].map((s,k)=>`<clipPath id="${uid}-c${k}"><circle r="${s}"/></clipPath>`).join('')}<clipPath id="${uid}-core"><circle r="48"/></clipPath></defs>${R.map((r,k)=>`<circle class="sd-ring" cx="${cx}" cy="${cx}" r="${r}"/><text class="sd-ring-label" x="${cx}" y="${cx+r+15}">${['Closest','Similar','Further out'][k]}</text>`).join('')}<g class="sd-core" transform="translate(${cx} ${cx})"><circle r="52"/><image href="${esc(adapter.art(anchorRaw)||'')}" x="-48" y="-48" width="96" height="96" clip-path="url(#${uid}-core)" preserveAspectRatio="xMidYMid slice"/></g>${body}</svg><div class="sd-orbit-caption" aria-live="polite"><strong>${esc(anchor.title)}</strong><span>Closer = more alike. Hover or focus a ${esc(noun)} to see why; select it to play and re-centre.</span></div></div>`;
+  }
+  function shelf(ix){
+   const list=selection(ix);const personal=taste();
+   const ranked=state.iso||state.lang||state.tag?list.slice(0,600).map(p=>{let w=Math.log1p(p.pop);for(const t of p.tags)w+=Math.min(.6,(personal.get(t)||0)*.12);return [w,p];}).sort((a,b)=>b[0]-a[0]).map(x=>x[1]):[];
+   const c=D.countryByIso(state.iso);
+   const trail=[c&&['iso',D.flag(c.iso)+' '+c.name],state.lang&&['lang',D.nativeName(state.lang)+(D.nativeName(state.lang)!==D.title(state.lang)?' · '+D.title(state.lang):'')],state.tag&&['tag',D.title(state.tag)]].filter(Boolean);
+   if(!trail.length)return `<div class="sd-shelf is-idle"><p>Pick a country on the Atlas or a voice to start a trail. Each choice narrows the next lens.</p></div>`;
+   const sounds=new Map();for(const p of list.slice(0,800))for(const t of p.tags)if(t!==state.tag)sounds.set(t,(sounds.get(t)||0)+1);
+   const soundChips=[...sounds].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([t])=>`<button type="button" data-tag="${esc(t)}">${esc(D.title(t))}</button>`).join('');
+   const cards=ranked.slice(0,shelfLimit).map(p=>{const cc=D.countryByIso(p.iso);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(adapter.art(p.raw)||'')}"><strong>${esc(p.title)}</strong><small>${esc([cc&&D.flag(cc.iso)+' '+cc.name,p.langs[0]&&D.title(p.langs[0])].filter(Boolean).join(' · '))}</small>${p.tags[0]?`<em>${esc(D.title(p.tags[0]))}</em>`:''}</button>`;}).join('');
+   return `<div class="sd-shelf"><div class="sd-shelf-head"><div class="sd-trail">${trail.map(([k,label])=>`<button type="button" data-clear="${k}" aria-label="Remove ${esc(label)}">${esc(label)}${svgIcon(ICON.close)}</button>`).join('')}<span>${list.length.toLocaleString()} ${list.length===1?esc(noun):esc(nouns)}</span></div><button type="button" class="sd-play-all" data-play-all${ranked.length?'':' disabled'}>${svgIcon(ICON.play)}Play</button></div>${soundChips?`<div class="sd-sounds" aria-label="Narrow by sound">${soundChips}</div>`:''}<div class="sd-cards">${cards||'<p class="sd-empty">Nothing matches every step of this trail.</p>'}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show ${Math.min(36,ranked.length-shelfLimit)} more</button>`:''}</div>`;
+  }
+  let canvasKey='',canvasVisible=false;
+  function renderCanvas(){
+   if(!canvas?.isConnected)return;const ix=build();canvasKey=ix.key;
+   const lenses=[['atlas','Atlas','By country'],['voices','Voices','By language'],['orbit','Orbit','By similarity']];
+   const stage=state.lens==='voices'?voices(ix):state.lens==='orbit'?orbit(ix):atlas(ix);
+   canvas.innerHTML=`<header class="sd-head"><div><h2>Explore</h2><p>${ix.list.length.toLocaleString()} ${esc(nouns)} · ${ix.byIso.size} countries · ${ix.byLang.size} languages</p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" data-lens="${k}" aria-selected="${state.lens===k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header><div class="sd-stage" data-lens="${state.lens}">${stage}</div>${state.lens==='orbit'?'':shelf(ix)}`;
+  }
+  const playKey=(key,list)=>{const ix=build();const p=ix.list.find(x=>x.key===key);if(p)adapter.play(p.raw,(list||[p]).map(x=>x.raw));};
+  function onCanvasClick(event){
+   const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
+   if(t.dataset.lens){state.lens=t.dataset.lens;orbitAnchor=null;}
+   else if(t.dataset.zoom){state.zoom=t.dataset.zoom==='all'?'':t.dataset.zoom;}
+   else if(t.dataset.iso){state.iso=state.iso===t.dataset.iso?'':t.dataset.iso;if(state.iso&&state.lang&&!(ix.byIso.get(state.iso)||[]).some(p=>p.langs.includes(state.lang)))state.lang='';shelfLimit=36;}
+   else if(t.dataset.lang){state.lang=state.lang===t.dataset.lang?'':t.dataset.lang;shelfLimit=36;}
+   else if(t.dataset.tag){state.tag=state.tag===t.dataset.tag?'':t.dataset.tag;shelfLimit=36;}
+   else if(t.dataset.clear){state[t.dataset.clear]='';}
+   else if('more' in t.dataset){shelfLimit+=36;}
+   else if('playAll' in t.dataset){const list=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(list);const ps=ix.list.filter(p=>set.has(p.key)).sort((a,b)=>list.indexOf(a.key)-list.indexOf(b.key));if(ps[0])adapter.play(ps[0].raw,ps.map(p=>p.raw));return;}
+   else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
+   else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24}).map(r=>r.item)]);}}
+   else return;
+   renderCanvas();
+  }
+  function onCanvasHover(event){
+   const orb=event.target.closest?.('.sd-orb');const cap=canvas.querySelector('.sd-orbit-caption');if(!orb||!cap)return;
+   const p=build().list.find(x=>x.key===orb.dataset.key);if(p)cap.innerHTML=`<strong>${esc(p.title)}</strong><span>${esc(orb.dataset.reason)}</span>`;
+  }
+  function mountCanvas(el){
+   canvas=el;el.classList.add('sd-canvas');el.setAttribute('aria-label','Explore '+nouns);
+   el.addEventListener('click',onCanvasClick);el.addEventListener('pointerover',onCanvasHover);el.addEventListener('focusin',onCanvasHover);
+   el.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role="button"]')){event.preventDefault();event.target.click();}});
+   // Draw only while on screen; the catalogue keeps streaming in meanwhile.
+   if('IntersectionObserver' in window)new IntersectionObserver(entries=>{canvasVisible=entries.some(e=>e.isIntersecting);if(canvasVisible&&(canvasKey!==indexKey||!canvas.innerHTML||canvasKey!==build().key))renderCanvas();},{rootMargin:'200px'}).observe(el);
+   else{canvasVisible=true;idle(renderCanvas);}
+  }
+
+  // ── Queue rail ─────────────────────────────────────────────────────────────
+  let rail=null,railSections=[],railKey='';
+  function renderQueue(){
+   if(!rail?.isConnected)return;const anchor=adapter.current?.()||null;railSections=queue(anchor);railKey=indexKey;
+   const row=r=>{const p=profile(r.item);return `<button type="button" class="sd-row" data-key="${esc(r.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(adapter.art(r.item)||'')}"><span><strong>${esc(p.title)}</strong><small>${esc(r.reason)}</small></span></button>`;};
+   rail.innerHTML=railSections.length?railSections.map(s=>`<section class="sd-qsec" data-section="${s.id}"><header><h3>${esc(s.title)}</h3>${s.hint?`<small>${esc(s.hint)}</small>`:''}</header>${s.items.map(row).join('')}</section>`).join('')+`<button type="button" class="sd-reshuffle" data-reshuffle>${svgIcon(ICON.shuffle)}Fresh picks</button>`:`<p class="sd-empty">Play a ${esc(noun)} to build a queue of related picks.</p>`;
+  }
+  function mountQueue(el){
+   rail=el;el.classList.add('sd-queue');
+   el.addEventListener('click',event=>{const t=event.target.closest('button');if(!t)return;
+    if('reshuffle' in t.dataset){seed++;renderQueue();return;}
+    const section=railSections.find(s=>s.items.some(r=>r.key===t.dataset.key));if(!section)return;
+    const r=section.items.find(x=>x.key===t.dataset.key);adapter.play(r.item,section.items.map(x=>x.item));});
+   idle(renderQueue);
+  }
+  /** Items to play after `raw` when nothing else defines the queue. */
+  const nextFor=raw=>queue(raw).flatMap(s=>s.items.map(r=>r.item));
+  let pending=0;
+  function refresh(){if(pending)return;pending=requestAnimationFrame(()=>{pending=0;renderQueue();const current=adapter.current?.();
+   // Orbit follows whatever is playing; a selection made inside Orbit already re-centred it.
+   if(state.lens==='orbit'&&current&&adapter.key(current)!==orbitShown){orbitAnchor=null;if(canvasVisible)renderCanvas();}
+   else if(canvasVisible&&(state.lens==='atlas'||canvasKey!==indexKey))renderCanvas();});}
+  function catalogueChanged(){idle(()=>{const key=build().key;if(railKey!==key)renderQueue();if(canvasVisible&&canvasKey!==key)renderCanvas();});}
+  return {related,queue,nextFor,mountCanvas,mountQueue,refresh,catalogueChanged,renderCanvas,state:()=>({...state})};
+ }
+ window.SterlingDiscovery={create};
+})();
+
+</script>
+<script>
 /* Radio uses TV's watch/browse hierarchy without replacing its playback,
    station-source, tuning or owner-scoped preference engines. No polling. */
 (()=>{
@@ -9091,9 +10718,20 @@ document.getElementById('audio-engine').addEventListener('playing',()=>{if(activ
   const queueList=document.createElement('div');queueList.className='radio-queue-items';
   library.append(queueTabs,queueList);let queueKind='suggested',queueSignature='',queueInputs='';
   $('sp-lib-counter').hidden=true;const queueCount=document.createElement('span');library.firstElementChild.append(queueCount);
-  for(const [key,label] of [['suggested','Suggested'],['recent','Recent History'],['liked','Liked']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.queueKind=key;b.addEventListener('click',()=>{queueKind=key;renderQueue();});queueTabs.append(b);}
+  // One relatedness engine (media/discovery.js) drives Up next, Next/Previous
+  // fallback and the Explore canvas, so suggestions follow the station playing.
+  const discovery=window.SterlingDiscovery?.create({kind:'radio',noun:'station',nouns:'stations',
+    items:()=>MASTER_POOL,key:s=>s.id,title:s=>s.title,art:s=>getStationIdentityThumbnail(s),
+    country:s=>s.country,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
+    current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
+    play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
+  window.radioDiscovery=discovery;
+  const smartQueue=document.createElement('div');library.append(smartQueue);if(discovery)discovery.mountQueue(smartQueue);
+  for(const [key,label] of [['suggested','Up next'],['recent','History'],['liked','Liked']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.queueKind=key;b.addEventListener('click',()=>{queueKind=key;renderQueue();});queueTabs.append(b);}
   function renderQueue(){
     if(innerWidth<1024)return;
+    const smart=Boolean(discovery)&&queueKind==='suggested';smartQueue.hidden=!smart;queueList.hidden=smart;
+    if(smart){for(const b of queueTabs.children)b.setAttribute('aria-pressed',String(b.dataset.queueKind===queueKind));queueCount.textContent='';discovery.refresh();return;}
     const inputs=[queueKind,activeStream?.id,MASTER_POOL.length,radioRowQueue?.length,radioRowQueue?.[0]?.id,recentsList.length,recentsList[0]?.id,likedStations.map(s=>s.id).join(',')].join('|');
     if(inputs===queueInputs)return;queueInputs=inputs;
     const anchor=activeStream||starterStations[0];
@@ -9109,7 +10747,11 @@ document.getElementById('audio-engine').addEventListener('playing',()=>{if(activ
     if(!stations.length){const empty=document.createElement('p');empty.textContent=queueKind==='liked'?'Save a station to find it here.':'Your recently played stations will appear here.';fragment.append(empty);}
     queueList.replaceChildren(fragment);
   }
-  scene.append(column,library);canvas.prepend(scene);rail.hidden=true;rail.style.setProperty('display','none','important');
+  scene.append(column,library);canvas.prepend(scene);
+  // Explore sits directly under the player: Atlas, Voices and Orbit replace the
+  // language/country/genre dropdowns as the way to browse 50k stations.
+  if(discovery){const explore=document.createElement('section');explore.id='radio-explore';scene.after(explore);discovery.mountCanvas(explore);
+    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){const result=directoryRefresh.apply(this,args);discovery.catalogueChanged();return result;};}rail.hidden=true;rail.style.setProperty('display','none','important');
   const nav=app.querySelector('.solid-sp-mob-nav');
   for(const [button,name,label] of [...nav.querySelectorAll('button')].map((b,i)=>[b,['home','search','library','plus'][i],['Home','Search','Your Library','Create'][i]])){button.innerHTML=icon(name)+`<span>${label}</span>`;button.setAttribute('aria-label',label);}
   const sheet=$('mobile-player-sheet');
@@ -9120,7 +10762,7 @@ document.getElementById('audio-engine').addEventListener('playing',()=>{if(activ
   // Keep the standard Now Playing view for every station. Tuning remains an
   // explicit tool, so an AM station does not unexpectedly change player layouts.
   const sync=()=>{
-    renderQueue();
+    renderQueue();discovery?.refresh();
     const station=activeStream;
     // Share exact station identity with Delist/Restore: a display title is not
     // a stable key and duplicate names otherwise hide the About control.

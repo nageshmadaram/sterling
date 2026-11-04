@@ -30,7 +30,19 @@ let restoring = false;
 let backgroundRetryAfter = 0;
 const originalSet = Storage.prototype.setItem;
 const originalRemove = Storage.prototype.removeItem;
-export const usePreferenceSync = create<{ state: 'loading'|'saved'|'pending'|'error'; error: string }> (()=>({state:'loading',error:''}));
+/** `transient`: Sterling was unreachable or restarting (network, 502/503/504), not a
+ * rejected value. `since`: when the current run of failures began (0 = none). */
+export const usePreferenceSync = create<{ state: 'loading'|'saved'|'pending'|'error'; error: string; transient?: boolean; since?: number }> (()=>({state:'loading',error:'',transient:false,since:0}));
+/** A gateway answers 503 while the backend restarts for an update; that is not a storage fault. */
+export const isTransientStatus=(status:number|undefined)=>status===undefined||status===0||status===502||status===503||status===504;
+/** Record a failure, keeping the start of a continuing outage. */
+function failed(status:number|undefined,error:string){
+ const prev=usePreferenceSync.getState();
+ const transient=isTransientStatus(status);
+ usePreferenceSync.setState({state:'error',error,transient,since:prev.state==='error'&&prev.since?prev.since:Date.now()});
+ // Recover quickly from a restart instead of waiting for the 5s background retry.
+ if(transient){clearTimeout(timer);timer=setTimeout(()=>void flushPreferences(),2000);}
+}
 const outbox = (uid:string) => `sterling.preferences.pending.v1.${uid}`;
 function savedOutbox(uid:string):Values {
  let values:Values={};
@@ -151,8 +163,8 @@ function failureMessage(code:number|undefined):string{
   ? 'A saved preference is too large for the database API (HTTP 413). Changes remain queued.'
   : code===507
   ? 'Sterling database storage is full (HTTP 507). Preferences remain queued; free disk space on the Sterling host before retrying.'
-  : code===503
-  ? 'Sterling database storage is unavailable (HTTP 503). Preferences remain queued locally and retry automatically.'
+  : code===502||code===503||code===504
+  ? 'Sterling could not be reached (HTTP '+code+'), for example while it restarts for an update. Your settings are kept on this device and sync automatically.'
   : code===401||code===403
   ? 'Your session cannot save preferences (HTTP '+code+'). Sign in again; local changes remain queued.'
   : 'Preferences not saved to the database'+(code?' (HTTP '+code+')':'')+'. Local changes are preserved and retry automatically.';
@@ -186,12 +198,12 @@ export async function flushPreferences() {
  if(!owner||busy||!Object.keys(pending).length)return;
  const uid=owner, batch={...pending};busy=true;
  try { await sendBatch(uid,batch);
-  if(owner===uid){backgroundRetryAfter=0;usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});}
+  if(owner===uid){backgroundRetryAfter=0;usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:'',transient:false,since:0});}
  }catch (failure) {
   if(owner===uid){
    const status=(failure as {status?:number})?.status;
    if(status===422)backgroundRetryAfter=Date.now()+60_000;
-   usePreferenceSync.setState({state:'error',error:failureMessage(status)});
+   failed(status,failureMessage(status));
   }
  }
  finally {busy=false;if(owner===uid&&Object.keys(pending).length&&usePreferenceSync.getState().state!=='error')timer=setTimeout(()=>void flushPreferences(),250);}
@@ -259,7 +271,7 @@ export async function retryPreferenceRestore() {
   if(run!==generation||owner!==uid)return;
   needsRestore=false;
   window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged:false}}));
-  usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:''});
+  usePreferenceSync.setState({state:Object.keys(pending).length?'pending':'saved',error:'',transient:false,since:0});
   // The validated stores may normalize preferences as they hydrate.
   for(const [key,value] of Object.entries(snapshot()))
    if(result.values[key]!==value&&!(key in pending))queue(key,value);
@@ -269,8 +281,7 @@ export async function retryPreferenceRestore() {
   if(run===generation&&owner===uid){
    const status=(failure as {status?:number})?.status;
    if(status===422)backgroundRetryAfter=Date.now()+60_000;
-   usePreferenceSync.setState({state:'error',
-    error:failureMessage(status)+' Sterling is using this account\'s local settings meanwhile.'});
+   failed(status,failureMessage(status)+' Sterling is using this account\'s local settings meanwhile.');
   }
  }finally{restoring=false;}
 }
@@ -322,7 +333,7 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
   if(run!==generation)return;
   owner=uid;pending={};needsRestore=false;
   window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged:prior!==uid}}));
-  usePreferenceSync.setState({state:'saved',error:''});startRetryTimer();
+  usePreferenceSync.setState({state:'saved',error:'',transient:false,since:0});startRetryTimer();
   const after=snapshot();for(const [key,value] of Object.entries(after))if(result!.values[key]!==value)queue(key,value);
  }catch(failure){
   if(run!==generation)return;
@@ -373,8 +384,7 @@ export async function startPreferenceSync(uid:string,load?:()=>Promise<Response>
    : status===507
    ? 'Sterling database storage is full (HTTP 507).'
    : 'Preferences database could not be reached (HTTP '+(status??'network')+').';
-  usePreferenceSync.setState({state:'error',error:
-   explanation+' Sterling is using this account\'s local settings; unsaved changes are queued for retry.'});
+  failed(status,explanation+' Sterling is using this account\'s local settings; unsaved changes are queued for retry.');
   window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged:prior!==uid}}));
   startRetryTimer();
  }

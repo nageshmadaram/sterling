@@ -4640,6 +4640,15 @@
       setInterval(tryResumeBackgroundAudio,3500);
     }
 
+    // The station-name caption is only for real cover art: Sterling's generated
+    // station card (an inline SVG) already shows the name and frequency.
+    (()=>{
+      const art=document.getElementById('sheet-art'),frame=art?.closest('.radio-mobile-art');
+      if(!art||!frame)return;
+      const mark=()=>{const src=art.getAttribute('src')||'';frame.toggleAttribute('data-generated-art',src.startsWith('data:image/svg'));};
+      new MutationObserver(mark).observe(art,{attributes:true,attributeFilter:['src']});mark();
+    })();
+
     function syncPlayerUI(overrideArt = null, resetStationMetadata = false) {
       if (!activeStream) return;
       document.getElementById('sheet-art-name').textContent = activeStream.title;
