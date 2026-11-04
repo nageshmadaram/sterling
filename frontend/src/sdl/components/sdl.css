@@ -1,0 +1,161 @@
+/* SDL primitives. Tokens only: every value comes from src/sdl/tokens.css. */
+
+/* Primitives size themselves; they do not rely on a page-level reset. */
+:where(.sdl-btn, .sdl-switch, .sdl-chip, .sdl-seg, .sdl-tabs, .sdl-row, .sdl-card, .sdl-field, .sdl-scrim, .sdl-surface),
+:where(.sdl-btn, .sdl-switch, .sdl-chip, .sdl-seg, .sdl-tabs, .sdl-row, .sdl-card, .sdl-field, .sdl-scrim, .sdl-surface) * { box-sizing: border-box; }
+
+/* ── Button / IconButton ─────────────────────────────────────────────── */
+.sdl-btn {
+  --_h: var(--sdl-control-default);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sdl-space-3);
+  min-height: var(--_h); padding: 0 var(--sdl-space-5);
+  border: 1px solid transparent; border-radius: var(--sdl-radius-md);
+  font: inherit; font-family: var(--sdl-font-sans);
+  font-size: var(--sdl-type-body-strong-size); line-height: var(--sdl-type-body-strong-line); font-weight: var(--sdl-type-body-strong-weight);
+  color: var(--sdl-text-primary); background: transparent; cursor: pointer; white-space: nowrap;
+  transition: background-color var(--sdl-motion-fast) var(--sdl-motion-standard), border-color var(--sdl-motion-fast) var(--sdl-motion-standard), transform var(--sdl-motion-fast) var(--sdl-motion-standard);
+}
+.sdl-btn:active:not(:disabled) { transform: scale(0.98); }
+.sdl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.sdl-btn:focus-visible, .sdl-switch:focus-visible, .sdl-seg button:focus-visible, .sdl-tab:focus-visible, .sdl-row:focus-visible {
+  outline: 2px solid var(--sdl-accent); outline-offset: 2px;
+}
+.sdl-btn--compact { --_h: var(--sdl-control-compact); padding: 0 var(--sdl-space-4); }
+.sdl-btn--comfortable { --_h: var(--sdl-control-comfortable); }
+@media (pointer: coarse) { .sdl-btn--compact, .sdl-btn--regular { --_h: var(--sdl-control-touch); } }
+.sdl-btn--primary { background: var(--sdl-accent); color: var(--sdl-text-on-accent); }
+.sdl-btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--sdl-accent) 88%, var(--sdl-text-primary)); }
+.sdl-btn--secondary { background: var(--sdl-bg-surface); border-color: var(--sdl-border-strong); }
+.sdl-btn--secondary:hover:not(:disabled), .sdl-btn--tertiary:hover:not(:disabled), .sdl-iconbtn:hover:not(:disabled) { background: var(--sdl-bg-subtle); }
+.sdl-btn--tertiary { color: var(--sdl-accent); padding: 0 var(--sdl-space-3); }
+.sdl-btn--destructive { background: var(--sdl-status-critical); color: var(--sdl-text-on-accent); }
+.sdl-btn--block { width: 100%; }
+.sdl-btn svg { width: var(--sdl-icon-control); height: var(--sdl-icon-control); flex: none; }
+.sdl-iconbtn { padding: 0; width: var(--_h); color: var(--sdl-text-secondary); }
+.sdl-iconbtn[aria-pressed="true"] { color: var(--sdl-accent); background: var(--sdl-accent-subtle); }
+.sdl-iconbtn--nav svg { width: var(--sdl-icon-nav); height: var(--sdl-icon-nav); }
+.sdl-spinner { width: var(--sdl-icon-control); height: var(--sdl-icon-control); border-radius: var(--sdl-radius-full); border: 2px solid currentColor; border-right-color: transparent; animation: sdl-spin 0.8s linear infinite; }
+@keyframes sdl-spin { to { transform: rotate(360deg); } }
+
+/* ── Switch ──────────────────────────────────────────────────────────── */
+.sdl-switch {
+  position: relative; display: inline-flex; align-items: center; flex: none;
+  width: 36px; height: 20px; padding: 0; border: 0; border-radius: var(--sdl-radius-full);
+  background: var(--sdl-border-strong); cursor: pointer;
+  transition: background-color var(--sdl-motion-base) var(--sdl-motion-standard);
+}
+.sdl-switch::before { content: ''; position: absolute; inset: -12px -4px; } /* 44px touch target */
+.sdl-switch::after {
+  content: ''; position: absolute; left: 2px; width: 16px; height: 16px; border-radius: var(--sdl-radius-full);
+  background: var(--sdl-bg-raised); box-shadow: var(--sdl-elevation-1);
+  transition: transform var(--sdl-motion-base) var(--sdl-motion-standard);
+}
+.sdl-switch[aria-checked="true"] { background: var(--sdl-accent); }
+.sdl-switch[aria-checked="true"]::after { transform: translateX(16px); }
+.sdl-switch:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ── Chip ────────────────────────────────────────────────────────────── */
+.sdl-chip {
+  --_c: var(--sdl-text-secondary);
+  display: inline-flex; align-items: center; gap: var(--sdl-space-2); height: 22px; padding: 0 var(--sdl-space-3);
+  border-radius: var(--sdl-radius-full); white-space: nowrap;
+  font-size: var(--sdl-type-caption-size); line-height: var(--sdl-type-caption-line); font-weight: var(--sdl-type-caption-weight);
+  color: var(--_c); background: color-mix(in srgb, var(--_c) 12%, transparent);
+}
+.sdl-chip--accent { --_c: var(--sdl-accent); }
+.sdl-chip--ok { --_c: var(--sdl-status-ok); }
+.sdl-chip--warn { --_c: var(--sdl-status-warn); }
+.sdl-chip--critical { --_c: var(--sdl-status-critical); }
+.sdl-chip--info { --_c: var(--sdl-status-info); }
+.sdl-chip__dot { width: 6px; height: 6px; border-radius: var(--sdl-radius-full); background: currentColor; }
+
+/* ── Segmented control ───────────────────────────────────────────────── */
+.sdl-seg { display: inline-flex; padding: var(--sdl-space-1); gap: var(--sdl-space-1); border-radius: var(--sdl-radius-md); background: var(--sdl-bg-subtle); }
+.sdl-seg button {
+  min-height: calc(var(--sdl-control-default) - 4px); padding: 0 var(--sdl-space-4); border: 0; border-radius: calc(var(--sdl-radius-md) - 2px);
+  background: transparent; color: var(--sdl-text-secondary); cursor: pointer;
+  font: inherit; font-size: var(--sdl-type-body-strong-size); font-weight: var(--sdl-type-body-strong-weight);
+  transition: background-color var(--sdl-motion-fast) var(--sdl-motion-standard), color var(--sdl-motion-fast) var(--sdl-motion-standard);
+}
+.sdl-seg button[aria-checked="true"] { background: var(--sdl-bg-raised); color: var(--sdl-text-primary); box-shadow: var(--sdl-elevation-1); }
+.sdl-seg--block { display: flex; } .sdl-seg--block button { flex: 1; }
+
+/* ── Tabs ────────────────────────────────────────────────────────────── */
+.sdl-tabs { display: flex; gap: var(--sdl-space-5); border-bottom: 1px solid var(--sdl-border-default); overflow-x: auto; scrollbar-width: none; }
+.sdl-tab {
+  position: relative; min-height: var(--sdl-control-touch); padding: 0; border: 0; background: transparent; cursor: pointer; white-space: nowrap;
+  font: inherit; font-size: var(--sdl-type-body-strong-size); font-weight: var(--sdl-type-body-strong-weight); color: var(--sdl-text-secondary);
+}
+.sdl-tab[aria-selected="true"] { color: var(--sdl-text-primary); }
+.sdl-tab[aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: var(--sdl-radius-full); background: var(--sdl-accent); }
+
+/* ── ListRow / Card / Field ──────────────────────────────────────────── */
+.sdl-row {
+  display: flex; align-items: center; gap: var(--sdl-space-4); width: 100%; min-height: var(--sdl-control-touch);
+  padding: var(--sdl-space-3) var(--sdl-space-5); border: 0; background: transparent; color: var(--sdl-text-primary); text-align: left; font: inherit;
+}
+button.sdl-row { cursor: pointer; } button.sdl-row:hover { background: var(--sdl-bg-subtle); }
+.sdl-row + .sdl-row { border-top: 1px solid var(--sdl-border-default); }
+.sdl-row__icon { display: grid; place-items: center; color: var(--sdl-text-secondary); flex: none; }
+.sdl-row__icon svg { width: var(--sdl-icon-nav); height: var(--sdl-icon-nav); }
+.sdl-row__text { display: flex; flex-direction: column; gap: var(--sdl-space-1); min-width: 0; flex: 1; }
+.sdl-row__title { font-size: var(--sdl-type-callout-size); line-height: var(--sdl-type-callout-line); font-weight: var(--sdl-type-callout-weight); }
+.sdl-row__meta { font-size: var(--sdl-type-footnote-size); line-height: var(--sdl-type-footnote-line); color: var(--sdl-text-secondary); }
+.sdl-row__trailing { flex: none; display: flex; align-items: center; gap: var(--sdl-space-3); color: var(--sdl-text-secondary); }
+.sdl-card { background: var(--sdl-bg-surface); border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-md); padding: var(--sdl-space-5); }
+.sdl-card--flush { padding: 0; overflow: hidden; }
+.sdl-field { display: flex; flex-direction: column; gap: var(--sdl-space-2); }
+.sdl-field__label { font-size: var(--sdl-type-footnote-size); line-height: var(--sdl-type-footnote-line); font-weight: 500; color: var(--sdl-text-secondary); }
+.sdl-field__control {
+  min-height: var(--sdl-control-default); padding: 0 var(--sdl-space-4); border: 1px solid var(--sdl-border-strong); border-radius: var(--sdl-radius-md);
+  background: var(--sdl-bg-surface); color: var(--sdl-text-primary); font: inherit; font-size: var(--sdl-type-body-size);
+}
+.sdl-field__control:focus { outline: 2px solid var(--sdl-accent); outline-offset: -1px; border-color: transparent; }
+.sdl-field__help { font-size: var(--sdl-type-footnote-size); color: var(--sdl-text-tertiary); }
+.sdl-field__error { font-size: var(--sdl-type-footnote-size); color: var(--sdl-status-critical); }
+.sdl-field--invalid .sdl-field__control { border-color: var(--sdl-status-critical); }
+
+/* ── Overlay engine: Dialog / Drawer / Sheet ─────────────────────────── */
+.sdl-scrim {
+  position: fixed; inset: 0; z-index: var(--sdl-layer-overlay); background: var(--sdl-scrim);
+  /* Portaled to <body>: carry the type system instead of inheriting the page. */
+  font-family: var(--sdl-font-sans); font-size: var(--sdl-type-body-size); line-height: var(--sdl-type-body-line); -webkit-font-smoothing: antialiased;
+  backdrop-filter: blur(var(--sdl-scrim-blur)); -webkit-backdrop-filter: blur(var(--sdl-scrim-blur));
+  display: flex; animation: sdl-fade var(--sdl-motion-base) var(--sdl-motion-standard);
+}
+.sdl-surface {
+  position: relative; display: flex; flex-direction: column; max-height: 100%; outline: none;
+  background: var(--sdl-bg-raised); color: var(--sdl-text-primary); box-shadow: var(--sdl-elevation-3);
+}
+.sdl-surface__head { display: flex; align-items: center; gap: var(--sdl-space-4); min-height: 56px; padding: var(--sdl-space-3) var(--sdl-space-3) var(--sdl-space-3) var(--sdl-space-7); border-bottom: 1px solid var(--sdl-border-default); flex: none; }
+.sdl-surface__title { margin: 0; flex: 1; min-width: 0; font-size: var(--sdl-type-title-size); line-height: var(--sdl-type-title-line); font-weight: var(--sdl-type-title-weight); }
+.sdl-surface__actions { display: flex; align-items: center; gap: var(--sdl-space-2); }
+.sdl-surface__body { overflow: auto; padding: var(--sdl-space-7); flex: 1; overscroll-behavior: contain; }
+.sdl-surface__foot { display: flex; justify-content: flex-end; gap: var(--sdl-space-3); padding: var(--sdl-space-5) var(--sdl-space-7); border-top: 1px solid var(--sdl-border-default); flex: none; }
+.sdl-surface__grab { display: none; }
+
+.sdl-scrim--dialog { align-items: center; justify-content: center; padding: var(--sdl-space-7); }
+.sdl-surface--dialog { width: min(100%, var(--_w, 480px)); border-radius: var(--sdl-radius-lg); animation: sdl-rise var(--sdl-motion-base) var(--sdl-motion-standard); }
+.sdl-surface--wide { --_w: 640px; }
+.sdl-scrim--drawer { justify-content: flex-end; }
+.sdl-surface--drawer { width: min(100%, 400px); height: 100%; border-radius: var(--sdl-radius-lg) 0 0 var(--sdl-radius-lg); animation: sdl-slide-left var(--sdl-motion-slow) var(--sdl-motion-standard); }
+
+/* Phone: every overlay is a bottom sheet with a grab handle. */
+@media (max-width: 640px) {
+  .sdl-scrim--dialog, .sdl-scrim--drawer { align-items: flex-end; justify-content: stretch; padding: 0; }
+  .sdl-surface--dialog, .sdl-surface--drawer {
+    width: 100%; height: auto; max-height: 90dvh; border-radius: var(--sdl-radius-lg) var(--sdl-radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom); animation: sdl-slide-up var(--sdl-motion-slow) var(--sdl-motion-standard);
+  }
+  .sdl-surface--drawer { height: 90dvh; }
+  .sdl-surface__grab { display: block; width: 36px; height: 5px; margin: var(--sdl-space-3) auto 0; border-radius: var(--sdl-radius-full); background: var(--sdl-border-strong); flex: none; }
+  .sdl-surface__head { padding-left: var(--sdl-space-5); }
+  .sdl-surface__body { padding: var(--sdl-space-5); }
+}
+@keyframes sdl-fade { from { opacity: 0; } }
+@keyframes sdl-rise { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes sdl-slide-left { from { transform: translateX(24px); opacity: 0; } }
+@keyframes sdl-slide-up { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sdl-scrim, .sdl-surface, .sdl-btn, .sdl-switch, .sdl-switch::after, .sdl-seg button { animation: none !important; transition: none !important; }
+}
