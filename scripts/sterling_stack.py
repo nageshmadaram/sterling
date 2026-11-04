@@ -413,9 +413,16 @@ def print_up_dashboard(state, *, reused, gateway_ready=False):
                 if reason.startswith('BACKEND_') else
                 'Latest publication failed; previous committed release retained.')
         print('  '+fmt('! '+detail,'yellow'))
+        # The legacy status code ends with RESTART_BACKEND, but restarting
+        # a broker-owning process to update static assets is unsafe.
+        if reason:
+            display_reason=('BACKEND_SOURCE_PROOF_REQUIRED_KEEP_BACKEND_RUNNING'
+                            if reason=='BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND'
+                            else _clean_terminal_value(reason))
+            print('  '+fmt('  Reason: '+display_reason,'yellow'))
     if state.get('backend_ui_skew')=='backend_older':
-        print('  '+fmt('! Backend is older than the published UI; update the checkout and '
-                       'restart sterling-backend.service.','magenta'))
+        print('  '+fmt('! Backend is older than the published UI; verify frontend-only '
+                       'source compatibility. Do not restart trading for UI.','magenta'))
     if not gateway_ready and reused:
         print('  '+fmt('! Local gateway ownership not verified; inspect ./sterling.sh status','yellow'))
     print('  '+fmt('DETAILS ','muted')+'./sterling.sh urls   ·   ./sterling.sh status')
@@ -977,13 +984,9 @@ class CommittedFrontend:
                                    timeout=12,check=False,
                                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if ancestry.returncode!=0:
-                # If previous was from a side/squashed branch, allow transition
-                # as long as both share a verified common ancestor in the repo.
-                common=subprocess.run(['git','-C',str(ROOT),'merge-base',previous_sha,sha],
-                                      timeout=12,check=False,
-                                      stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
-                if common.returncode!=0 or not common.stdout.strip():
-                    raise RuntimeError('Remote main is not a descendant of published release')
+                # A shared ancestor cannot justify a force-push rewind or a
+                # divergent replacement of the already published application.
+                raise RuntimeError('Remote main is not a descendant of published release')
         existing=self.releases/sha
         if not (existing/'index.html').is_file():
             # Disk exhaustion can corrupt broker persistence and logs. Refuse
@@ -1300,7 +1303,8 @@ class Stack:
         if skew=='backend_older' and self.status.get('backend_ui_skew')!='backend_older':
             print(f'WARNING: backend {backend[:12]} is older than the published UI '
                   f'{self.publisher.current()[:12]}; settings writes may fail. '
-                  'Update the checkout and restart sterling-backend.service.',flush=True)
+                  'Verify frontend-only compatibility; do not restart trading for UI.',
+                  flush=True)
         self.status['backend_runtime_sha']=backend
         self.status['backend_ui_skew']=skew
 
