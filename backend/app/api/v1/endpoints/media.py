@@ -80,6 +80,22 @@ def media_csp(feature: str, nonce: str) -> str:
         'frame-src https:', "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'self'"))
 
 
+_RELEASE_SHA = re.compile(r'[0-9a-f]{40,64}')
+_RELEASE_ASSET = re.compile(r'((?:src|href)=")(/media/[^"?#]+|/(?:tv|radio)/[^"?#/]+\.css)(")')
+
+
+def stamp_release_assets(html: str, ui: str) -> str:
+    """Tag the player's static assets with the UI release that launched it.
+
+    The gateway marks a tagged asset immutable only while that exact release is
+    the one it serves, so repeat opens skip ~25 revalidation round trips
+    through the tunnel without ever pairing this template with stale scripts.
+    """
+    if not _RELEASE_SHA.fullmatch(ui or ''):
+        return html
+    return _RELEASE_ASSET.sub(lambda m: f'{m.group(1)}{m.group(2)}?v={ui}{m.group(3)}', html)
+
+
 @router.api_route('/{feature}/document', methods=['GET', 'HEAD'])
 async def document(feature: str, request: Request):
     _feature(feature)
@@ -103,6 +119,7 @@ async def document(feature: str, request: Request):
         html = (TEMPLATE_ROOT / (feature + '.html')).read_text()
     except OSError as exc:
         raise HTTPException(503, 'Player template unavailable.') from exc
+    html = stamp_release_assets(html, request.query_params.get('ui', ''))
     nonce = csp_nonce()
     html = re.sub(r'<script\b', f'<script nonce="{nonce}"', html)
     response = HTMLResponse('' if request.method == 'HEAD' else html)

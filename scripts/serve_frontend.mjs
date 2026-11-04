@@ -122,7 +122,8 @@ const server = http.createServer((req,res) => {
   if (!['GET','HEAD'].includes(req.method)) {res.writeHead(405);res.end();return;}
   // Do not serve an unmanaged static symlink even when a stale manifest says
   // an old release was ready. Keep API/proxy endpoints independent.
-  if (!servedReleaseHealth().ready) {
+  const {ready:releaseReady, release_commit:servedRelease} = servedReleaseHealth();
+  if (!releaseReady) {
     res.writeHead(503, {'Cache-Control':'no-store','Content-Type':'text/plain'});
     res.end('Frontend release unavailable'); return;
   }
@@ -162,7 +163,12 @@ const server = http.createServer((req,res) => {
       /^\/(?:sterling-build|sterling-changelog)\.json$/.test(decoded)
       ? 'no-store'
       : (decoded.startsWith('/media/') || /^\/(tv|radio)\/.*\.css$/.test(decoded))
-        ? 'no-cache'
+        // Player assets are not fingerprinted. The media document tags them
+        // with the launching UI release (?v=<sha>); only a tag equal to the
+        // release served right now may skip revalidation.
+        ? (servedRelease && new URL(req.url,'http://localhost').searchParams.get('v') === servedRelease
+          ? 'public, max-age=31536000, immutable'
+          : 'no-cache')
         : decoded.startsWith('/assets/')
           ? 'public, max-age=31536000, immutable'
           : 'public, max-age=3600, must-revalidate',

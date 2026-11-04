@@ -6009,7 +6009,7 @@ appConfig.muted=audio.muted;if(!(appConfig.volume
 appConfig.qualityProfile
 appConfig.startupStationId
 appConfig.startupStationSnapshot
-appConfig.stationArtworkCache?.[cacheKey];
+appConfig.stationArtworkCache?.[cacheKey]
 appConfig.swDrawerExpanded
 appConfig.treble
 appConfig.volume
@@ -6428,6 +6428,7 @@ bindBackgroundPlayGuard();
 bindSession=()=
 bindTouchSheet()
 bindTouchSheet();
+binding
 black
 black-translucent
 block
@@ -6594,6 +6595,7 @@ buildSectionRows(cat){
 buildStudioSvg({
 buildTvRows(pool){
 building
+built
 built-in
 builtin://verified
 bulk
@@ -7321,6 +7323,7 @@ dated,
 dblclick
 dd
 de
+dead
 deck).
 decoded
 decoding
@@ -7332,6 +7335,7 @@ def.name;
 def.url
 default
 defcon
+defensively.
 defer
 defs
 delay
@@ -8307,6 +8311,7 @@ grows
 gstv
 guaranteedCategories
 guaranteedCategories.forEach(gc
+guard
 guide
 guide.
 guide.pending
@@ -9131,6 +9136,7 @@ initWebAudioEqualizer()
 initWebAudioEqualizer();
 initial
 initial-scale=1,
+initialised;
 initialize.
 initials
 initials=ch.name.split(/\s+/).slice(0,2).map(w=
@@ -11090,6 +11096,7 @@ rchip-same_lang
 rchip-suggestions
 re-renders
 reach
+read
 readRadioJson(
 readRadioJson(key,
 readTvStoredJson(
@@ -12812,6 +12819,7 @@ telugu-youtube-discovery
 telugu-youtube-lofi
 telugu:
 telugu=pool.filter(c=
+temporal
 ten
 term,
 term.toLowerCase());
@@ -13860,6 +13868,7 @@ zeetv
 zero
 zing
 zone
+zone,
 zone-
 zone:
 zoneOf(s)===id);return
