@@ -1,0 +1,42 @@
+/* Section refresh: header freshness stamp and pull-to-refresh. SDL tokens only. */
+.pane-freshness {
+  --_c: var(--sdl-text-tertiary);
+  display: inline-flex; align-items: center; gap: var(--sdl-space-2);
+  height: 22px; padding: 0 var(--sdl-space-3); margin-right: var(--sdl-space-2);
+  border: 0; border-radius: var(--sdl-radius-full); background: transparent; cursor: pointer;
+  color: var(--_c); font: inherit; font-size: var(--sdl-type-caption-size); font-weight: 500;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: background-color var(--sdl-motion-fast) var(--sdl-motion-standard), color var(--sdl-motion-fast) var(--sdl-motion-standard);
+}
+.pane-freshness:hover { background: var(--sdl-bg-subtle); color: var(--sdl-text-secondary); }
+.pane-freshness:focus-visible { outline: 2px solid var(--sdl-accent); outline-offset: 1px; }
+.pane-freshness__dot { width: 6px; height: 6px; border-radius: var(--sdl-radius-full); background: var(--sdl-status-ok); flex: none; }
+.pane-freshness[data-state="stale"] { --_c: var(--sdl-accent); background: var(--sdl-accent-subtle); font-weight: 600; }
+.pane-freshness[data-state="stale"] .pane-freshness__dot { background: var(--sdl-status-warn); }
+.pane-freshness[data-state="error"] { --_c: var(--sdl-status-critical); background: color-mix(in srgb, var(--sdl-status-critical) 10%, transparent); font-weight: 600; }
+.pane-freshness[data-state="error"] .pane-freshness__dot { background: var(--sdl-status-critical); }
+.pane-freshness[data-state="fetching"] { cursor: progress; }
+.pane-freshness[data-state="fetching"] .pane-freshness__dot {
+  width: 10px; height: 10px; background: none; border: 1.5px solid currentColor; border-right-color: transparent;
+  animation: pane-spin 0.8s linear infinite;
+}
+
+.pane-pull {
+  position: sticky; top: 0; z-index: var(--sdl-layer-sticky);
+  display: flex; align-items: center; justify-content: center; gap: var(--sdl-space-3);
+  overflow: hidden; pointer-events: none; color: var(--sdl-text-secondary);
+  font-family: var(--sdl-font-sans); font-size: var(--sdl-type-footnote-size);
+  transition: height var(--sdl-motion-base) var(--sdl-motion-standard), opacity var(--sdl-motion-base) var(--sdl-motion-standard);
+}
+.pane-pull[data-ready], .pane-pull[data-busy] { color: var(--sdl-accent); }
+.pane-pull__icon { width: 18px; height: 18px; border-radius: var(--sdl-radius-full); border: 2px solid currentColor; border-right-color: transparent; flex: none; }
+.pane-pull[data-busy] .pane-pull__icon { animation: pane-spin 0.8s linear infinite; }
+
+/* Inside panes the section refresh replaces the browser's whole-app pull-to-refresh. */
+.kw-pane-body { overscroll-behavior-y: contain; }
+
+@keyframes pane-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .pane-freshness, .pane-pull { transition: none; }
+  .pane-freshness[data-state="fetching"] .pane-freshness__dot, .pane-pull[data-busy] .pane-pull__icon { animation: none; }
+}
