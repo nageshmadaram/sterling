@@ -2650,25 +2650,7 @@ body > .sterling-profile-modal > .profile-panel {
     box-sizing:border-box;
     overflow:visible;
   }
-  .workspace-shell.is-kite #sterling-mobile-footer .mobile-bar-settings-trigger{
-    display:inline-flex;
-    flex:0 0 34px;
-    align-items:center;justify-content:center;
-    width:34px;height:34px;min-height:34px;min-width:34px;
-    margin:0;padding:0;
-    border:1px solid var(--k-border);
-    border-radius:8px;
-    color:var(--k-text);
-    background:var(--k-surface-2);
-    cursor:pointer;
-    touch-action:manipulation;
-  }
-  .workspace-shell.is-kite #sterling-mobile-footer .mobile-bar-settings-trigger:focus-visible{
-    outline:2px solid var(--k-brand);outline-offset:2px;
-  }
-  .workspace-shell.is-kite #sterling-mobile-footer .mobile-bar-settings-trigger svg{
-    display:block;flex-shrink:0;
-  }
+  /* The settings trigger is sized like every other footer icon in sdl/chrome.css. */
   .kite-sheet-panel .mobile-bottom-bar-settings{
     min-width:0;max-width:100%;box-sizing:border-box;
   }

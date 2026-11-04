@@ -1,6 +1,5 @@
 import React, { useMemo } from 'react';
 import { useKiteLtp, useKitePositions } from '../../hooks/useKite';
-import { k } from '../../styles/kiteUI';
 
 /** A position row's charges when the broker payload carries them (number or {total}). */
 function positionCharges(p: any): number | null {
@@ -81,25 +80,14 @@ export const KiteFooterPnl = React.memo(function KiteFooterPnl({
   }
   if (!positions?.length || (openCount === 0 && pnl === 0)) return null;
   return <>
-    <span aria-hidden="true" style={{ width: 1, height: 14, background: 'var(--k-border)' }} />
+    <span aria-hidden="true" className="kite-footer-divider" />
     <button type="button" onClick={onOpenPositions}
       title={`Gross P&L (before charges): ${text}${netText ? `; net of ₹${charges!.toFixed(2)} charges: ${netText}` : '; charges not known'} across ${positions.length} position${positions.length === 1 ? '' : 's'} (${openCount} open). Click to view positions.`}
-      className="sb-tool"
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: 4, height: 20,
-        padding: '0 6px', borderRadius: 4, whiteSpace: 'nowrap',
-        background: pnl > 0 ? 'var(--k-tint-green, rgba(34, 197, 94, 0.1))'
-          : pnl < 0 ? 'var(--k-tint-red, rgba(239, 68, 68, 0.1))' : 'var(--k-surface-hover)',
-        border: `1px solid ${pnl > 0 ? 'rgba(34, 197, 94, 0.3)'
-          : pnl < 0 ? 'rgba(239, 68, 68, 0.3)' : 'var(--k-border)'}`,
-        color: pnl > 0 ? k.green : pnl < 0 ? k.red : 'var(--k-dim)',
-        fontFamily: 'inherit', fontSize: 9.5, fontWeight: 800,
-        letterSpacing: '.03em', cursor: 'pointer',
-      }}>
-      <span style={{ fontSize: 8.5, color: 'var(--k-dim)', fontWeight: 700 }}>Gross P&amp;L</span>
+      className="sb-tool sdl-chip kite-footer-pnl sdl-tabular" data-pnl-state={pnl > 0 ? 'gain' : pnl < 0 ? 'loss' : 'flat'}>
+      <span className="kite-footer-pnl__label">Gross P&amp;L</span>
       <span>{text}</span>
       {netText && <>
-        <span style={{ fontSize: 8.5, color: 'var(--k-dim)', fontWeight: 700, marginLeft: 4 }}>Net</span>
+        <span className="kite-footer-pnl__label">Net</span>
         <span data-testid="footer-net-pnl">{netText}</span>
       </>}
     </button>
