@@ -31,8 +31,8 @@
   --sdl-layer-dock: 20;
   --sdl-layer-popover: 100;
   --sdl-layer-overlay: 200;
-  --sdl-layer-toast: 300;
-  --sdl-layer-banner: 400;
+  --sdl-layer-toast: 100200;
+  --sdl-layer-banner: 100300;
   --sdl-motion-fast: 120ms;
   --sdl-motion-base: 200ms;
   --sdl-motion-slow: 320ms;

@@ -36,6 +36,8 @@ const INTERACTION_GRACE_MS = 50;
 const MAX_INTERACTION_DEFERRAL_MS = 120;
 /** No frame at all (not even a server heartbeat) for this long: the socket is dead. */
 export const WATCHDOG_STALE_MS = 30_000;
+/** A socket still not open after this long is abandoned and retried (hung tunnel/proxy). */
+export const CONNECT_TIMEOUT_MS = 15_000;
 const WATCHDOG_INTERVAL_MS = 2_000;
 /** A tick older than this loses to the REST snapshot instead of overriding it. */
 export const TICK_TRUST_MS = 15_000;
@@ -373,6 +375,17 @@ function _scheduleReconnect() {
   }, delay);
 }
 
+/** Drop a dead socket and retry on the normal backoff, without waiting for a close event. */
+function _abandon(socket: WebSocket) {
+  if (_ws !== socket) return;
+  _ws = null;
+  _lastFrameAt = 0;
+  useStreamHealthStore.getState().setTransport(_refCount > 0 ? 'closed' : 'idle');
+  try { socket.close(); } catch { /* already gone */ }
+  _bump();
+  _scheduleReconnect();
+}
+
 /** Close the current socket and reconnect without waiting for its close event. */
 function _forceReconnect() {
   const dead = _ws;
@@ -469,7 +482,13 @@ function _connect() {
 
   _ws = socket;
   health.setTransport('connecting');
+  // A connect that never opens and never closes (a stalled tunnel or proxy)
+  // would otherwise hold _ws forever and block every reconnect.
+  const connectTimer = setTimeout(() => {
+    if (_ws === socket && socket.readyState !== WebSocket.OPEN) _abandon(socket);
+  }, CONNECT_TIMEOUT_MS);
   socket.onopen = () => {
+    clearTimeout(connectTimer);
     if (_ws !== socket) return;
     _lastActivityAt = Date.now();
     useStreamHealthStore.getState().setTransport('open');
@@ -581,6 +600,7 @@ function _connect() {
   };
 
   socket.onclose = (event) => {
+    clearTimeout(connectTimer);
     // A STALE socket's close must not clobber the live one.
     //
     // `_disconnect()` calls `_ws.close()`, which resolves asynchronously. If a
@@ -642,6 +662,11 @@ function _watchdogTick() {
     _forceReconnect();
     return;
   }
+  if (_ws && _ws.readyState >= WebSocket.CLOSING) {
+    // Closed without a close event reaching us: nothing else would retry.
+    _abandon(_ws);
+    return;
+  }
   const trusted = tickFeedTrusted(now);
   if (trusted !== _lastTrusted) {
     _lastTrusted = trusted;
@@ -668,9 +693,14 @@ function _stopTimers() {
   _timers = [];
 }
 
+/** "Retry now" from the connection notice: reconnect immediately, skipping the backoff wait. */
+export function reconnectLiveFeed(): void { _nudge(); }
+
 /** Reconnect right now if the socket is gone or demonstrably dead. */
 function _nudge() {
   if (_refCount <= 0) return;
+  // A closing/closed socket whose close event never arrived is as good as gone.
+  if (_ws && _ws.readyState >= WebSocket.CLOSING) { _ws = null; }
   if (!_ws) {
     if (_reconnectTimer) {
       clearTimeout(_reconnectTimer);

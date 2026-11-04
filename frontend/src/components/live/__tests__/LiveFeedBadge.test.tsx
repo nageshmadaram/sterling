@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { LiveFeedBadge } from '../LiveFeedBadge';
-import { CONNECTING_GRACE_MS, useStreamHealthStore } from '../../../store/useStreamHealthStore';
+import { CONNECTING_GRACE_MS, PAUSED_AFTER_MS, useStreamHealthStore } from '../../../store/useStreamHealthStore';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -29,8 +29,36 @@ describe('LiveFeedBadge', () => {
     act(() => { vi.advanceTimersByTime(CONNECTING_GRACE_MS + 1_000); });
     const badge = screen.getByTestId('live-feed-badge');
     expect(badge.getAttribute('data-level')).toBe('down');
-    expect(badge.textContent).toMatch(/offline/i);
+    expect(badge.textContent).toMatch(/Reconnecting/);
     expect(badge.textContent).toMatch(/not live/i);
+    expect(badge.getAttribute('role')).toBe('status');
+    expect(screen.getByRole('button', { name: 'Retry now' })).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(PAUSED_AFTER_MS); });
+    expect(screen.getByTestId('live-feed-badge').textContent).toMatch(/Live data paused/);
+  });
+
+  it('says the device is offline when the browser reports no network', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    render(<LiveFeedBadge />);
+    act(() => {
+      useStreamHealthStore.getState().setTransport('open');
+      useStreamHealthStore.getState().setTransport('closed');
+      vi.advanceTimersByTime(CONNECTING_GRACE_MS + 1_000);
+    });
+    expect(screen.getByTestId('live-feed-badge').textContent).toMatch(/You're offline/);
+    vi.restoreAllMocks();
+  });
+
+  it('stays silent for a short reconnect and confirms recovery after a visible outage', () => {
+    render(<LiveFeedBadge />);
+    act(() => {
+      useStreamHealthStore.getState().setTransport('open');
+      useStreamHealthStore.getState().setTransport('closed');
+      vi.advanceTimersByTime(CONNECTING_GRACE_MS - 1_000);
+    });
+    expect(screen.queryByTestId('live-feed-badge')).toBeNull();
+    act(() => { vi.advanceTimersByTime(2_000); });
+    expect(screen.getByTestId('live-feed-badge')).toBeTruthy();
   });
 
   it('shows a broker-feed warning while the socket itself is fine', () => {
@@ -43,7 +71,7 @@ describe('LiveFeedBadge', () => {
     });
     const badge = screen.getByTestId('live-feed-badge');
     expect(badge.getAttribute('data-level')).toBe('broker-down');
-    expect(badge.textContent).toMatch(/broker feed down/i);
+    expect(badge.textContent).toMatch(/Kite market data reconnecting/);
     expect(badge.textContent).toContain('ConnectionClosed');
   });
 

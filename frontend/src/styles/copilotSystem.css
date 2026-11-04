@@ -506,31 +506,7 @@
   outline-offset: 2px;
 }
 
-/* 09 — Live order/update notifications (portaled above the KITE workspace).
-   Severity colors remain owned by the notification kind. */
-.kite-notification-toast {
-  border-color: var(--st-ui-line) !important;
-  border-radius: var(--st-ui-radius-md) !important;
-  box-shadow: var(--st-ui-shadow-overlay) !important;
-  max-width: calc(100vw - 40px);
-}
-.kite-notification-toast .kite-notification-dismiss {
-  border-radius: var(--st-ui-radius-xs);
-  padding: 3px 7px !important;
-  min-width: 28px;
-  min-height: 28px;
-}
-.kite-notification-toast .kite-notification-dismiss:hover {
-  background: var(--st-ui-surface-hover) !important;
-}
-.kite-notification-toast .kite-notification-dismiss:focus-visible {
-  outline: 2px solid var(--k-brand);
-  outline-offset: 2px;
-}
-@media (max-width: 480px) {
-  .kite-notification-stack { right: 8px !important; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important; }
-  .kite-notification-toast { min-width: 0 !important; width: 100%; max-width: 100% !important; }
-}
+/* 09 — Live order/update notifications use the SDL toast (sdl/components/sdl.css). */
 
 /* 10 — Responsive: keep trading rows narrow and their hierarchy readable. */
 @media (max-width: 900px) {

@@ -96,6 +96,27 @@ const REVIEWED:Record<number,Omit<ReleaseExplanation,'provenance'>>={
     summary:'The account menu now credits Icons8 for the icons and illustrations used in Sterling.',
     points:[],
   },
+  515:{
+    title:'Release notes replace the Changelog',
+    summary:'The Changelog is now Release notes: releases grouped by day, each with a short plain-language summary, and filters for type and area.',
+    points:[],
+  },
+  516:{
+    title:'Signing in with Telegram works again',
+    summary:'Opening Sterling from the Telegram bot signs you in with your linked Telegram account, and the session no longer expires after an hour.',
+    points:[
+      'A Telegram account that is not linked to a Sterling user now gets a clear message with its chat ID to give to the administrator.',
+      'Logging in to Kite from Telegram asks again for the 6-digit code if Kite rejects it.',
+    ],
+  },
+  517:{
+    title:'Calmer connection notices and redesigned notifications',
+    summary:'A short reconnect no longer raises an alarm. If live data stays unavailable, a notice under the header says so, shows the time of the last update and offers Retry now; "Back to live" confirms when it returns.',
+    points:[
+      'Order and replay notifications use one consistent card design.',
+      'The live stream now recovers from a connection that hangs instead of staying offline.',
+    ],
+  },
 };
 
 const stripPrefix=(value:string)=>value

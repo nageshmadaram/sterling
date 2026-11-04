@@ -88,8 +88,12 @@ export const SDL_ELEVATION = {
   3: '0 18px 48px rgba(15, 17, 21, 0.22)',
 };
 
-/** Named stacking layers. No other z-index numbers belong in components. */
-export const SDL_LAYER = { base: 0, sticky: 10, dock: 20, popover: 100, overlay: 200, toast: 300, banner: 400 };
+/**
+ * Named stacking layers. No other z-index numbers belong in components.
+ * Toasts and the critical banner sit above the legacy KITE layers (maximised
+ * pane 12000, order ticket 100100) until those move onto SDL layers too.
+ */
+export const SDL_LAYER = { base: 0, sticky: 10, dock: 20, popover: 100, overlay: 200, toast: 100200, banner: 100300 };
 
 export const SDL_MOTION = {
   fast: '120ms',
