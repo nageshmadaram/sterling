@@ -62,8 +62,8 @@
   --sdl-type-display-size: 28px;
   --sdl-type-display-line: 34px;
   --sdl-type-display-weight: 700;
-  --sdl-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --sdl-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sdl-font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sdl-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
   --sdl-scrim-blur: 8px;
   --sdl-control-default: var(--sdl-control-regular);
   --sdl-bg-canvas: #F6F7F9;

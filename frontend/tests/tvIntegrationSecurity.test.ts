@@ -92,8 +92,9 @@ describe('Sterling TV static integration safety', () => {
     }
     expect(radio).toContain('href="/media/icons.css"');
     expect(gateway).toContain("style-src 'self' 'unsafe-inline'");
-    // Vite inlines small @fontsource subsets as data: URLs; nginx already allows them.
-    expect(gateway).toContain("font-src 'self' data: https://fonts.gstatic.com");
+    // No third-party font host: the app uses the device's own fonts.
+    expect(gateway).toContain("font-src 'self' data:;");
+    expect(gateway).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     expect(readFileSync(resolve(process.cwd(),'public/media/interface.css'),'utf8')).toContain('.flex');
     expect(readFileSync(resolve(process.cwd(),'public/media/icons.css'),'utf8')).toContain('data:font/woff2;base64,');
   });

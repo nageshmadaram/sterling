@@ -358,9 +358,6 @@ def _generate_tma_html(nonce: str = "") -> str:
   <!-- Telegram Web App SDK -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <!-- Fonts -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
   
   <style>
     :root {
@@ -383,9 +380,10 @@ def _generate_tma_html(nonce: str = "") -> str:
       --radius-xl: 20px;
       --radius-lg: 16px;
       --radius-md: 12px;
-      --font-heading: 'Outfit', sans-serif;
-      --font-body: 'Inter', sans-serif;
-      --font-mono: 'JetBrains Mono', monospace;
+      /* The device's own typefaces: nothing is fetched or shipped. */
+      --font-heading: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
 
     * {

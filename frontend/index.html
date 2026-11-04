@@ -104,7 +104,7 @@
       .boot-art[hidden] {display:none;}
       .boot-halo {position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--boot-accent,#e8590c) 38%,transparent),transparent 70%);filter:blur(10px);animation:boot-breathe 3.2s ease-in-out infinite;}
       .boot-media {position:relative;width:100%;height:100%;display:block;}
-      .boot-phrase {margin:0;min-height:1.4em;font:600 17px/1.4 Inter,system-ui,sans-serif;color:var(--text-primary);}
+      .boot-phrase {margin:0;min-height:1.4em;font:600 17px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--text-primary);}
       .boot-phrase span {display:inline-block;animation:boot-phrase .45s cubic-bezier(.2,.8,.2,1) both;}
       html[data-workspace-boot=radio] {--boot-accent:#7c4ddb;}
       html[data-workspace-boot=tv] {--boot-accent:#0b8cc7;}
@@ -127,14 +127,6 @@
       /* Selection */
       ::selection { background: #00d4aa33; color: var(--text-primary); }
     </style>
-    <!-- App font picker: loads 14 popular UI fonts (the 15th option is system-ui
-         which needs no download) at the three weights we use (400/600/700, plus
-         500 for Roboto / no 600 for Lato). The chosen family is stored in
-         localStorage as 'app.font.stack' and applied to --app-font; the early
-         script below sets it before paint so there's no flash. -->
-    <!-- The font CSS is attached by the script below, not by a <link> here: a
-         parser-inserted stylesheet from a third-party host blocks first paint, and the
-         console must not wait on Google Fonts when the network is degraded. -->
     <script>
       try {
         var migrationKey = 'sterling_theme_default_migrated_v1';
@@ -163,16 +155,6 @@
           } catch(e) {}
         }
       } catch (e) { /* private mode / SSR */ }
-      // Load only the chosen remote family, after startup, rather than fetching
-      // fourteen unused families on every visit. System/local faces need no CDN.
-      window.addEventListener('sterling-startup-ready',function(){
-        var selected=s||'';try{selected=localStorage.getItem('app.font.stack')||selected;}catch(e){}
-        var family=selected.split(',')[0].replace(/["']/g,'').trim();
-        if(!family||/^(system-ui|Inter|Roboto|IBM Plex Sans|JetBrains Mono)$/i.test(family))return;
-        var fonts=document.createElement('link');fonts.rel='stylesheet';
-        fonts.href='https://fonts.googleapis.com/css2?family='+encodeURIComponent(family)+':wght@400;600;700&display=optional';
-        document.head.appendChild(fonts);
-      },{once:true});
       // Ordinary browser visits must not wait for Telegram's external server.
       if(location.search.includes('tgWebApp')||location.hash.includes('tgWebApp')){
         var telegram=document.createElement('script');telegram.async=true;
