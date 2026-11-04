@@ -189,3 +189,163 @@ body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobil
 .kite-critical-banner__text { flex: 1 1 260px; min-width: 0; }
 .kite-critical-banner__primary { background: var(--sdl-text-on-accent); color: var(--sdl-status-critical); }
 .kite-critical-banner__secondary { color: var(--sdl-text-on-accent); border-color: currentColor; }
+
+/* Enhanced interface: one switch row wherever it appears (KITE config, account menu). */
+.interface-guidelines-setting { padding: var(--sdl-space-4) 0; }
+.interface-guidelines-setting > label {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sdl-space-4);
+  min-height: var(--sdl-control-touch); cursor: pointer;
+}
+.interface-guidelines-setting > small { display: block; line-height: 1.5; color: var(--sdl-text-secondary); font-size: var(--sdl-type-footnote-size); }
+
+/* Account menu (SDL). Scoped by :root + dialog.sdl-account to outrank the
+   legacy .account-menu rules in workspace.css / copilotSystem.css / magic.css. */
+:root dialog.account-menu.sdl-account {
+  width: min(400px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); margin: 12px 12px 12px auto; padding: 0;
+  background: var(--sdl-bg-raised) !important; color: var(--sdl-text-primary) !important;
+  border: 1px solid var(--sdl-border-default) !important; border-radius: var(--sdl-radius-lg) !important;
+  box-shadow: var(--sdl-elevation-3) !important;
+  font-family: var(--sdl-font-sans); font-size: var(--sdl-type-body-size); line-height: var(--sdl-type-body-line);
+  overflow-y: auto; overscroll-behavior: contain;
+}
+:root dialog.account-menu.sdl-account::backdrop { background: var(--sdl-scrim); backdrop-filter: blur(var(--sdl-scrim-blur)); }
+:root dialog.sdl-account .account-menu-content { display: flex; flex-direction: column; gap: 0; padding: 0 0 var(--sdl-space-3); }
+:root dialog.sdl-account .am-grab { display: none; }
+:root dialog.sdl-account button { font: inherit; color: inherit; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root dialog.sdl-account svg { width: var(--sdl-icon-control); height: var(--sdl-icon-control); flex: 0 0 auto; }
+
+/* Header: identity card + close. */
+:root dialog.sdl-account .am-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--sdl-space-3);
+  margin: 0; padding: var(--sdl-space-5) var(--sdl-space-5) var(--sdl-space-4); background: var(--sdl-bg-raised);
+}
+:root dialog.sdl-account .am-identity {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--sdl-space-4);
+  padding: var(--sdl-space-2); margin: calc(-1 * var(--sdl-space-2)); border: 0; border-radius: var(--sdl-radius-md);
+  background: transparent; text-align: left; cursor: pointer;
+}
+:root dialog.sdl-account .am-identity:hover { background: var(--sdl-bg-subtle); }
+:root dialog.sdl-account .am-avatar {
+  width: 44px; height: 44px; flex: 0 0 44px; display: grid; place-items: center; border-radius: var(--sdl-radius-full);
+  background: var(--sdl-accent-subtle) center / cover no-repeat; color: var(--sdl-accent);
+  font-size: var(--sdl-type-headline-size); font-weight: 600;
+}
+:root dialog.sdl-account .am-identity__text { display: flex; flex-direction: column; min-width: 0; }
+:root dialog.sdl-account .am-identity__text strong {
+  font-size: var(--sdl-type-headline-size); line-height: var(--sdl-type-headline-line); font-weight: var(--sdl-type-headline-weight);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root dialog.sdl-account .am-identity__text small { color: var(--sdl-text-secondary); font-size: var(--sdl-type-footnote-size); }
+:root dialog.sdl-account .am-close {
+  width: var(--sdl-control-touch); height: var(--sdl-control-touch); flex: 0 0 auto; display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: var(--sdl-radius-full); background: transparent; color: var(--sdl-text-secondary); cursor: pointer;
+}
+:root dialog.sdl-account .am-close:hover { background: var(--sdl-bg-subtle); color: var(--sdl-text-primary); }
+
+/* Sections with quiet labels and hairline separators. */
+:root dialog.sdl-account .am-section {
+  display: flex; flex-direction: column; gap: var(--sdl-space-3);
+  margin: 0; padding: var(--sdl-space-4) var(--sdl-space-5); border-top: 1px solid var(--sdl-border-default);
+}
+:root dialog.sdl-account .account-media-settings.am-section { border-bottom: 0; }
+:root dialog.sdl-account .am-label {
+  margin: 0; color: var(--sdl-text-tertiary); font-size: var(--sdl-type-caption-size); line-height: var(--sdl-type-caption-line);
+  font-weight: 600; letter-spacing: .06em; text-transform: uppercase;
+}
+
+/* Appearance: segmented Light/Dark + preset chips. */
+:root dialog.sdl-account .am-themes { display: flex; flex-direction: column; gap: var(--sdl-space-3); }
+:root dialog.sdl-account .am-seg {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--sdl-space-1); padding: var(--sdl-space-1);
+  border-radius: var(--sdl-radius-md); background: var(--sdl-bg-subtle);
+}
+:root dialog.sdl-account .am-seg button {
+  display: flex; align-items: center; justify-content: center; gap: var(--sdl-space-2);
+  min-height: var(--sdl-control-default); padding: 0 var(--sdl-space-4); border: 0; border-radius: var(--sdl-radius-sm);
+  background: transparent; color: var(--sdl-text-secondary); font-weight: 500; cursor: pointer;
+}
+:root dialog.sdl-account .am-seg button[aria-pressed="true"] { background: var(--sdl-bg-surface); color: var(--sdl-text-primary); box-shadow: var(--sdl-elevation-1); font-weight: 600; }
+:root dialog.sdl-account .am-chips { display: flex; flex-wrap: wrap; gap: var(--sdl-space-2); }
+:root dialog.sdl-account .am-chip {
+  min-height: var(--sdl-control-compact); padding: 0 var(--sdl-space-4); border: 1px solid var(--sdl-border-default);
+  border-radius: var(--sdl-radius-full); background: transparent; color: var(--sdl-text-primary);
+  font-size: var(--sdl-type-footnote-size); font-weight: 500; cursor: pointer;
+}
+:root dialog.sdl-account .am-chip:hover { background: var(--sdl-bg-subtle); }
+:root dialog.sdl-account .am-chip[aria-pressed="true"] { border-color: var(--sdl-accent); background: var(--sdl-accent-subtle); color: var(--sdl-accent); font-weight: 600; }
+
+/* Hallmark tree as a list row with a disclosure. */
+:root dialog.sdl-account .hallmark-tree { margin: 0; border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-md); }
+:root dialog.sdl-account .hallmark-level summary { min-height: var(--sdl-control-touch); padding: 0 var(--sdl-space-4); font-size: var(--sdl-type-body-size); border-radius: var(--sdl-radius-md); }
+:root dialog.sdl-account .hallmark-menu-count { color: var(--sdl-text-tertiary); font-size: var(--sdl-type-footnote-size); opacity: 1; }
+:root dialog.sdl-account .hallmark-level > .hallmark-submenu { padding-left: var(--sdl-space-4); }
+
+/* Switches (Enhanced interface checkbox and Icons8 row). */
+:root dialog.sdl-account .interface-guidelines-setting { padding: 0; }
+:root dialog.sdl-account .interface-guidelines-setting > small { margin-top: calc(-1 * var(--sdl-space-2)); }
+:root .interface-guidelines-setting input[role="switch"],
+:root dialog.sdl-account .am-switch {
+  appearance: none; -webkit-appearance: none; position: relative; flex: 0 0 auto; margin: 0;
+  width: 40px; height: 24px; border-radius: var(--sdl-radius-full); background: var(--sdl-border-strong);
+  transition: background var(--sdl-motion-fast) var(--sdl-motion-standard); cursor: pointer;
+}
+:root .interface-guidelines-setting input[role="switch"]::after,
+:root dialog.sdl-account .am-switch::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: var(--sdl-radius-full);
+  background: var(--sdl-bg-surface); box-shadow: var(--sdl-elevation-1); transition: transform var(--sdl-motion-fast) var(--sdl-motion-standard);
+}
+:root .interface-guidelines-setting input[role="switch"]:checked,
+:root dialog.sdl-account [aria-checked="true"] > .am-switch { background: var(--sdl-accent); }
+:root .interface-guidelines-setting input[role="switch"]:checked::after,
+:root dialog.sdl-account [aria-checked="true"] > .am-switch::after { transform: translateX(16px); }
+
+/* Workspace: broker row + 2-column page tiles. */
+:root dialog.sdl-account .am-workspace > button {
+  display: flex; align-items: center; gap: var(--sdl-space-3); width: 100%; min-height: var(--sdl-control-touch);
+  padding: 0 var(--sdl-space-4); border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-md);
+  background: var(--sdl-bg-surface); text-align: left; cursor: pointer;
+}
+:root dialog.sdl-account .am-workspace nav {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sdl-space-2); padding: 0; border: 0;
+}
+:root dialog.sdl-account .am-workspace nav button {
+  min-width: 0; min-height: var(--sdl-control-touch); padding: 0 var(--sdl-space-4); border: 0; border-radius: var(--sdl-radius-md);
+  background: var(--sdl-bg-subtle); color: var(--sdl-text-primary); text-align: left; font-weight: 500; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+:root dialog.sdl-account .am-workspace nav button:hover { background: var(--sdl-border-default); }
+:root dialog.sdl-account .am-workspace nav button[aria-current="page"] { background: var(--sdl-accent-subtle); color: var(--sdl-accent); font-weight: 600; }
+
+/* List rows. */
+:root dialog.sdl-account .am-rows { gap: 0; padding-block: var(--sdl-space-2); }
+:root dialog.sdl-account .am-row {
+  display: flex; align-items: center; gap: var(--sdl-space-4); width: 100%; min-height: var(--sdl-control-touch);
+  padding: 0 var(--sdl-space-3); margin: 0 calc(-1 * var(--sdl-space-3)); width: calc(100% + 2 * var(--sdl-space-3));
+  border: 0; border-radius: var(--sdl-radius-md); background: transparent; text-align: left; cursor: pointer;
+}
+:root dialog.sdl-account .am-row > svg { color: var(--sdl-text-secondary); }
+:root dialog.sdl-account .am-row > span:first-of-type { flex: 1 1 auto; min-width: 0; }
+:root dialog.sdl-account .am-row:hover { background: var(--sdl-bg-subtle); }
+:root dialog.sdl-account .am-row:disabled { opacity: .5; cursor: default; }
+:root dialog.sdl-account .am-row--danger, :root dialog.sdl-account .am-row--danger > svg { color: var(--sdl-status-critical); }
+:root dialog.sdl-account .am-note { margin: 0 0 var(--sdl-space-2); color: var(--sdl-text-secondary); font-size: var(--sdl-type-footnote-size); }
+:root dialog.sdl-account .am-note--error { color: var(--sdl-status-critical); }
+:root dialog.sdl-account :is(button, summary):focus-visible { outline: 2px solid var(--sdl-accent); outline-offset: -2px; }
+
+/* Phones: bottom sheet with grab handle. */
+@media (max-width: 760px) {
+  :root dialog.account-menu.sdl-account {
+    width: 100vw; max-width: 100vw; max-height: 88dvh; margin: auto 0 0; inset: auto 0 0 0;
+    border-width: 1px 0 0 !important; border-radius: var(--sdl-radius-lg) var(--sdl-radius-lg) 0 0 !important;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  :root dialog.sdl-account .am-grab {
+    display: block; width: 36px; height: 4px; margin: var(--sdl-space-3) auto 0; border-radius: var(--sdl-radius-full); background: var(--sdl-border-strong);
+  }
+  :root dialog.sdl-account .am-head { padding-top: var(--sdl-space-3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root dialog.sdl-account * { transition: none !important; }
+}
+:root dialog.sdl-account .account-theme button[aria-pressed]::after { content: none; }
+:root dialog.sdl-account .am-chips .am-chip { flex: 0 0 auto; min-width: 0; }

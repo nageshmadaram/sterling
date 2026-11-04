@@ -16,7 +16,7 @@ it('places account and navigation in the same header menu, with hidden tools omi
   expect(screen.queryByRole('button',{name:'Astrology'})).toBeNull();
   expect(screen.getAllByRole('button',{name:'Orders'})).toHaveLength(1);
   expect(screen.getByRole('button',{name:'Profile & security'})).toBeVisible();
-  expect(screen.getByRole('button',{name:'☀ Light'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Light'})).toBeVisible();
   fireEvent.click(screen.getByRole('button',{name:'Orders'}));
   expect(navigate).toHaveBeenCalledWith('orders');
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -47,17 +47,17 @@ it('offers and applies Europe inside the actual KITE mobile menu',()=>{
 it('marks the selected Light, Dark or Europe appearance in the existing mobile menu',()=>{
   render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
-  const light=screen.getByRole('button',{name:'☀ Light'});
+  const light=screen.getByRole('button',{name:'Light'});
   expect(light).toHaveAttribute('aria-pressed','true');
-  fireEvent.click(screen.getByRole('button',{name:'☾ Dark'}));
-  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','true');
+  fireEvent.click(screen.getByRole('button',{name:'Dark'}));
+  expect(screen.getByRole('button',{name:'Dark'})).toHaveAttribute('aria-pressed','true');
   expect(light).toHaveAttribute('aria-pressed','false');
   fireEvent.click(screen.getByRole('button',{name:/Europe/}));
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','true');
-  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','false');
-  fireEvent.click(screen.getByRole('button',{name:'☀ Light'}));
-  expect(screen.getByRole('button',{name:'☀ Light'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'Dark'})).toHaveAttribute('aria-pressed','false');
+  fireEvent.click(screen.getByRole('button',{name:'Light'}));
+  expect(screen.getByRole('button',{name:'Light'})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','false');
 });
 
@@ -71,6 +71,6 @@ it('offers Magic and Magic Dark beside Europe in the KITE mobile menu',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.getByRole('button',{name:'Magic Dark'})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByRole('button',{name:'Magic'})).toHaveAttribute('aria-pressed','false');
-  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','false');
+  expect(screen.getByRole('button',{name:'Dark'})).toHaveAttribute('aria-pressed','false');
   expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','false');
 });

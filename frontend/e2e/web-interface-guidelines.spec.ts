@@ -70,7 +70,7 @@ test('account dialog traps focus, changes appearance and restores its trigger', 
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Account and navigation'});
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button',{name:'☾ Dark',exact:true}).click();
+  await dialog.getByRole('button',{name:'Dark',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect.poll(()=>page.locator('meta[name="theme-color"]').getAttribute('content')).not.toBe('rgb(255, 255, 255)');
   for(let i=0;i<15;i++) await page.keyboard.press('Tab');

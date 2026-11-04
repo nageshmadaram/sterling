@@ -56,7 +56,7 @@ for (const workspace of ['/','/kite','/administration','/tv','/radio']) for (con
     const kite=workspace==='/kite'&&width===1440;
     await page.getByRole('button',{name:kite?'Choose theme':'Menu',exact:true}).click();
     if(kite)await page.getByRole('menuitemradio',{name:'☀ Light',exact:true}).click();
-    else await page.getByRole('button',{name:'☀ Light',exact:true}).click();
+    else await page.getByRole('button',{name:'Light',exact:true}).click();
     await expect(page.locator('html')).toHaveAttribute('data-appearance','default');
     if(workspace==='/tv'||workspace==='/radio')await expect(page.frameLocator(`iframe[title="Sterling ${workspace==='/tv'?'TV':'Radio'} player"]`).locator('html')).not.toHaveAttribute('data-material',/^hallmark-/);
   });
