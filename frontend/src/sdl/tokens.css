@@ -1,0 +1,198 @@
+/* Generated from src/sdl/tokens.ts by `npm run sdl:tokens`. Do not edit by hand. */
+
+:root {
+  --sdl-space-1: 2px;
+  --sdl-space-2: 4px;
+  --sdl-space-3: 8px;
+  --sdl-space-4: 12px;
+  --sdl-space-5: 16px;
+  --sdl-space-6: 20px;
+  --sdl-space-7: 24px;
+  --sdl-space-8: 32px;
+  --sdl-space-9: 40px;
+  --sdl-space-10: 48px;
+  --sdl-radius-sm: 4px;
+  --sdl-radius-md: 8px;
+  --sdl-radius-lg: 14px;
+  --sdl-radius-full: 9999px;
+  --sdl-control-compact: 28px;
+  --sdl-control-regular: 32px;
+  --sdl-control-comfortable: 40px;
+  --sdl-control-touch: 44px;
+  --sdl-icon-inline: 12px;
+  --sdl-icon-control: 16px;
+  --sdl-icon-nav: 20px;
+  --sdl-elevation-0: none;
+  --sdl-elevation-1: 0 1px 2px rgba(15, 17, 21, 0.06);
+  --sdl-elevation-2: 0 8px 24px rgba(15, 17, 21, 0.14);
+  --sdl-elevation-3: 0 18px 48px rgba(15, 17, 21, 0.22);
+  --sdl-layer-base: 0;
+  --sdl-layer-sticky: 10;
+  --sdl-layer-dock: 20;
+  --sdl-layer-popover: 100;
+  --sdl-layer-overlay: 200;
+  --sdl-layer-toast: 300;
+  --sdl-layer-banner: 400;
+  --sdl-motion-fast: 120ms;
+  --sdl-motion-base: 200ms;
+  --sdl-motion-slow: 320ms;
+  --sdl-motion-standard: cubic-bezier(0.2, 0, 0, 1);
+  --sdl-motion-exit: cubic-bezier(0.4, 0, 1, 1);
+  --sdl-type-caption-size: 11px;
+  --sdl-type-caption-line: 14px;
+  --sdl-type-caption-weight: 500;
+  --sdl-type-footnote-size: 12px;
+  --sdl-type-footnote-line: 16px;
+  --sdl-type-footnote-weight: 400;
+  --sdl-type-body-size: 13px;
+  --sdl-type-body-line: 18px;
+  --sdl-type-body-weight: 400;
+  --sdl-type-body-strong-size: 13px;
+  --sdl-type-body-strong-line: 18px;
+  --sdl-type-body-strong-weight: 600;
+  --sdl-type-callout-size: 15px;
+  --sdl-type-callout-line: 20px;
+  --sdl-type-callout-weight: 500;
+  --sdl-type-title-size: 17px;
+  --sdl-type-title-line: 22px;
+  --sdl-type-title-weight: 600;
+  --sdl-type-headline-size: 22px;
+  --sdl-type-headline-line: 28px;
+  --sdl-type-headline-weight: 600;
+  --sdl-type-display-size: 28px;
+  --sdl-type-display-line: 34px;
+  --sdl-type-display-weight: 700;
+  --sdl-font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --sdl-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sdl-scrim-blur: 8px;
+  --sdl-control-default: var(--sdl-control-regular);
+  --sdl-bg-canvas: #F6F7F9;
+  --sdl-bg-surface: #FFFFFF;
+  --sdl-bg-raised: #FFFFFF;
+  --sdl-bg-subtle: #F0F2F5;
+  --sdl-border-default: #E3E6EB;
+  --sdl-border-strong: #C9CED6;
+  --sdl-text-primary: #14171C;
+  --sdl-text-secondary: #5B6472;
+  --sdl-text-tertiary: #8A92A0;
+  --sdl-text-on-accent: #FFFFFF;
+  --sdl-market-up: #10804A;
+  --sdl-market-down: #C9362F;
+  --sdl-status-ok: #1F7A4D;
+  --sdl-status-warn: #B26A00;
+  --sdl-status-critical: #B42318;
+  --sdl-status-info: #2457C5;
+  --sdl-scrim: rgba(8, 10, 14, 0.45);
+  --sdl-accent: #E8590C;
+}
+
+:root[data-theme="dark"], :root[data-theme="grey"] {
+  --sdl-bg-canvas: #0F1115;
+  --sdl-bg-surface: #16191F;
+  --sdl-bg-raised: #1D2129;
+  --sdl-bg-subtle: #222731;
+  --sdl-border-default: #2A303B;
+  --sdl-border-strong: #3A4250;
+  --sdl-text-primary: #ECEEF2;
+  --sdl-text-secondary: #A3ABB8;
+  --sdl-text-tertiary: #6F7888;
+  --sdl-text-on-accent: #FFFFFF;
+  --sdl-market-up: #2EBD73;
+  --sdl-market-down: #F0605A;
+  --sdl-status-ok: #3CC48A;
+  --sdl-status-warn: #F2A93B;
+  --sdl-status-critical: #F97066;
+  --sdl-status-info: #6E9BFF;
+  --sdl-scrim: rgba(0, 0, 0, 0.55);
+  --sdl-accent: #F47A3A;
+}
+
+:root[data-workspace="kite"] {
+  --sdl-accent: #E8590C;
+}
+
+:root[data-workspace="kite"]:is([data-theme="dark"], [data-theme="grey"]) {
+  --sdl-accent: #F47A3A;
+}
+
+:root[data-workspace="radio"] {
+  --sdl-accent: #7C4DDB;
+}
+
+:root[data-workspace="radio"]:is([data-theme="dark"], [data-theme="grey"]) {
+  --sdl-accent: #9B74EA;
+}
+
+:root[data-workspace="tv"] {
+  --sdl-accent: #0B8CC7;
+}
+
+:root[data-workspace="tv"]:is([data-theme="dark"], [data-theme="grey"]) {
+  --sdl-accent: #38AEE3;
+}
+
+:root {
+  --sdl-accent-subtle: color-mix(in srgb, var(--sdl-accent) 10%, transparent);
+}
+
+:is(:root[data-theme="dark"], :root[data-theme="grey"]) {
+  --sdl-accent-subtle: color-mix(in srgb, var(--sdl-accent) 16%, transparent);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --sdl-control-default: var(--sdl-control-touch);
+  }
+}
+
+.sdl-type-caption {
+  font-size: var(--sdl-type-caption-size);
+  line-height: var(--sdl-type-caption-line);
+  font-weight: var(--sdl-type-caption-weight);
+}
+
+.sdl-type-footnote {
+  font-size: var(--sdl-type-footnote-size);
+  line-height: var(--sdl-type-footnote-line);
+  font-weight: var(--sdl-type-footnote-weight);
+}
+
+.sdl-type-body {
+  font-size: var(--sdl-type-body-size);
+  line-height: var(--sdl-type-body-line);
+  font-weight: var(--sdl-type-body-weight);
+}
+
+.sdl-type-body-strong {
+  font-size: var(--sdl-type-body-strong-size);
+  line-height: var(--sdl-type-body-strong-line);
+  font-weight: var(--sdl-type-body-strong-weight);
+}
+
+.sdl-type-callout {
+  font-size: var(--sdl-type-callout-size);
+  line-height: var(--sdl-type-callout-line);
+  font-weight: var(--sdl-type-callout-weight);
+}
+
+.sdl-type-title {
+  font-size: var(--sdl-type-title-size);
+  line-height: var(--sdl-type-title-line);
+  font-weight: var(--sdl-type-title-weight);
+}
+
+.sdl-type-headline {
+  font-size: var(--sdl-type-headline-size);
+  line-height: var(--sdl-type-headline-line);
+  font-weight: var(--sdl-type-headline-weight);
+}
+
+.sdl-type-display {
+  font-size: var(--sdl-type-display-size);
+  line-height: var(--sdl-type-display-line);
+  font-weight: var(--sdl-type-display-weight);
+}
+
+.sdl-tabular {
+  font-variant-numeric: tabular-nums;
+}
