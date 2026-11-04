@@ -54,6 +54,11 @@ def test_media_documents_are_private_finite_and_bound_to_features(workspace):
     assert 'sandbox allow-scripts' in csp and 'allow-same-origin' not in csp
     assert document.headers['cache-control'] == 'no-store, private'
     assert client.head('/api/v1/media/tv/document').status_code == 200
+    # A launching UI release tags player assets; anything else leaves them untagged.
+    assert 'src="/media/hls.min.js"' in document.text
+    tagged = client.get('/api/v1/media/tv/document?ui=' + 'c' * 40).text
+    assert f'src="/media/hls.min.js?v={"c" * 40}"' in tagged and 'src="/media/hls.min.js"' not in tagged
+    assert 'src="/media/hls.min.js"' in client.get('/api/v1/media/tv/document?ui=../x"').text
     assert client.get('/api/v1/media/radio/document').status_code == 401
     assert client.post('/api/v1/media/radio/access').status_code == 403
     account_policy.set_features('default', 'member', {'kite': False, 'tv': False, 'radio': False}, 1)

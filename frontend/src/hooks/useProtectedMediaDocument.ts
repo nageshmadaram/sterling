@@ -2,6 +2,9 @@ import {consumeEarlyStartup} from '../utils/earlyStartup';
 import {useEffect,useState} from 'react';
 import {api} from '../utils/api';
 import {getAccessToken} from '../utils/auth';
+// Lets the player document tag its static assets with this release so the
+// gateway can serve them immutable (see stamp_release_assets).
+const UI_RELEASE=/^[0-9a-f]{40,64}$/.test(String(import.meta.env.VITE_BUILD_SHA||''))?`&ui=${import.meta.env.VITE_BUILD_SHA}`:'';
 const warm=new Map<string,{token:string;until:number;promise:Promise<{document_url:string}>}>();
 /** Start only after a fresh, granted session check; never cache across users. */
 export function prepareMediaAccess(feature:'tv'|'radio'){
@@ -23,7 +26,7 @@ export function useProtectedMediaDocument(feature:'tv'|'radio',revision:number){
    const controller=new AbortController();active=controller;
    const timeout=setTimeout(()=>controller.abort(),20000);
    try{const result=await (attempt===0&&warmed?.token===getAccessToken()&&warmed.until>Date.now()?warmed.promise:api.post<{document_url:string}>(`/api/v1/media/${feature}/access`,{},{signal:controller.signal}));
-    if(alive&&result.document_url===`/api/v1/media/${feature}/document`)setState({url:`${result.document_url}?load=${revision}`,error:''});
+    if(alive&&result.document_url===`/api/v1/media/${feature}/document`)setState({url:`${result.document_url}?load=${revision}${UI_RELEASE}`,error:''});
    }catch(error){if(!alive)return;const failure=error as Error & {status?:number};
     if(![401,403].includes(failure.status||0)&&attempt<4)timer=setTimeout(()=>void load(attempt+1),1000*2**attempt);
     else setState({url:'',error:failure.message||'Player access could not be verified.'});

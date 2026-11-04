@@ -45,6 +45,11 @@ test('real Node gateway retires unguarded player documents and preserves the SPA
     await writeFile(path.join(temporary, 'index.html'), '<html><body>TRADING APP</body></html>');
     await writeFile(path.join(temporary, 'tv/index.html'), '<html><body>TV APP<script>void 0;</script></body></html>');
     await writeFile(path.join(temporary, 'radio/index.html'), '<html><body>RADIO APP<script>void 0;</script></body></html>');
+    const release = 'a'.repeat(40);
+    await mkdir(path.join(temporary, 'media'));
+    await writeFile(path.join(temporary, 'media/player.js'), 'void 0;');
+    await writeFile(path.join(temporary, 'radio/appearance.css'), 'body{}');
+    await writeFile(path.join(temporary, 'sterling-build.json'), JSON.stringify({ sha: release }));
     const port = await freePort();
     const origin = 'http://127.0.0.1:' + port;
     child = spawn(process.execPath, [serverScript], {
@@ -72,6 +77,15 @@ test('real Node gateway retires unguarded player documents and preserves the SPA
           assert.equal(denied.status, 410, method + ' ' + document);
           assert.equal(denied.headers.get('cache-control'), 'no-store');
         }
+      }
+    }
+    // Player assets skip revalidation only when tagged with the release served now.
+    for (const asset of ['/media/player.js', '/radio/appearance.css']) {
+      const current = await fetch(origin + asset + '?v=' + release);
+      assert.equal(current.headers.get('cache-control'), 'public, max-age=31536000, immutable', asset);
+      for (const stale of ['', '?v=' + 'b'.repeat(40), '?v=']) {
+        const other = await fetch(origin + asset + stale);
+        assert.equal(other.headers.get('cache-control'), 'no-cache', asset + stale);
       }
     }
     const trade = await fetch(origin + '/');
