@@ -95,7 +95,7 @@
       #sterling-startup {position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;background:var(--bg);color:var(--text-primary);width:100vw;min-height:100dvh;margin:auto;}
       #sterling-startup-default svg {width:30px;height:30px;animation:startup-spin .8s linear infinite;opacity:0;animation-delay:.15s;animation-fill-mode:forwards;}
       #sterling-startup-default circle {fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:54 22;}
-      /* Boot loader = the in-app Icons8 loader (src/components/icons8/icons8Loader.css), so a
+      /* Boot loader = the in-app loader (src/components/icons8/icons8Loader.css), so a
          load shows one loader: this screen stays up until the workspace is ready. */
       #sterling-startup-brand {display:none;flex-direction:column;align-items:center;gap:14px;padding:24px 16px;text-align:center;}
       html[data-boot-loader] #sterling-startup-default {display:none;}
@@ -103,8 +103,7 @@
       .boot-art {position:relative;width:168px;height:168px;animation:boot-enter .5s cubic-bezier(.2,.8,.2,1) both;}
       .boot-art[hidden] {display:none;}
       .boot-halo {position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--boot-accent,#e8590c) 38%,transparent),transparent 70%);filter:blur(10px);animation:boot-breathe 3.2s ease-in-out infinite;}
-      .boot-media {position:relative;width:100%;height:100%;object-fit:contain;display:block;}
-      img.boot-media {animation:boot-float 3.4s ease-in-out infinite;}
+      .boot-media {position:relative;width:100%;height:100%;display:block;}
       .boot-phrase {margin:0;min-height:1.4em;font:600 17px/1.4 Inter,system-ui,sans-serif;color:var(--text-primary);}
       .boot-phrase span {display:inline-block;animation:boot-phrase .45s cubic-bezier(.2,.8,.2,1) both;}
       html[data-workspace-boot=radio] {--boot-accent:#7c4ddb;}
@@ -114,7 +113,7 @@
       @keyframes boot-float {0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
       @keyframes boot-phrase {from{opacity:0;transform:translateY(60%)}to{opacity:1;transform:none}}
       @media (max-width:640px){.boot-art{width:136px;height:136px}.boot-phrase{font-size:15px}}
-      @media (prefers-reduced-motion:reduce){.boot-art,.boot-halo,img.boot-media,.boot-phrase span{animation:none}}
+      @media (prefers-reduced-motion:reduce){.boot-art,.boot-halo,.boot-phrase span{animation:none}}
       html[data-startup=loading] #root {pointer-events:none;}
       html[data-startup=ready] #sterling-startup {display:none;}
       @keyframes startup-spin {from{transform:rotate(0);opacity:1}to{transform:rotate(360deg);opacity:1}}
@@ -228,7 +227,7 @@
     </div>
     <script type="application/json" id="sterling-boot-loaders">{}</script>
     <script>
-      // Same choices as the in-app loader (Icons8Loader): saved preferences, the
+      // Same choices as the in-app loader: saved preferences, the
       // per-workspace shuffle bag, and the workspace's own words.
       (function(){
         try {
@@ -268,20 +267,9 @@
               id = bag.shift();
               try { localStorage.setItem(key, JSON.stringify({ bag: bag, last: id })); } catch (e) {}
             }
-            var ua = navigator.userAgent || '';
-            var webkit = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua));
-            var still = webkit || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-            var media = document.createElement(still ? 'img' : 'video');
-            media.className = 'boot-media';
-            media.setAttribute('alt', '');
-            if (still) media.src = '/loaders/' + id + '.webp';
-            else {
-              media.muted = true; media.loop = true; media.autoplay = true; media.playsInline = true;
-              media.setAttribute('muted', ''); media.setAttribute('playsinline', '');
-              media.poster = '/loaders/' + id + '.webp'; media.src = '/loaders/' + id + '.webm';
-              media.onerror = function(){ var img = document.createElement('img'); img.className = 'boot-media'; img.alt = ''; img.src = '/loaders/' + id + '.webp'; media.replaceWith(img); };
-            }
-            art.appendChild(media);
+            // The scene is drawn live by /src/art/clay/boot.ts (Sterling Clay, original art).
+            art.setAttribute('data-scene', id);
+            if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) art.setAttribute('data-still', '');
           }
           if (mode === 'illustration') return;
           var words = ((data.phrases || {})[ws] || []).slice();
@@ -311,6 +299,7 @@
         window.addEventListener('sterling-startup-ready', function () { clearTimeout(timer); }, { once: true });
       })();
     </script>
+    <script type="module" src="/src/art/clay/boot.ts"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

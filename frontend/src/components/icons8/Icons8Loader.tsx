@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useIcons8Experience, type LoaderMode } from '../../store/useIcons8Experience';
-import { loaderAnimationsFor, loaderAsset, nextLoaderAnimation, type LoaderAnimation, type LoaderWorkspace } from './loaderLibrary';
+import { loaderAnimationsFor, nextLoaderAnimation, type LoaderAnimation, type LoaderWorkspace } from './loaderLibrary';
+import { ClayView } from '../../art/clay/ClayView';
+import { clayScene } from '../../art/clay/scenes';
 import { LONG_WAIT_LINES, phraseSequence, rememberPhrase, type PhraseWorkspace } from './loaderPhrases';
 import './icons8Loader.css';
 
@@ -65,18 +67,6 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-/**
- * VP9 alpha video plays transparently in Chromium and Firefox. Safari and every
- * iOS browser (all WebKit) would draw it on black, so they get the still frame.
- */
-function supportsAlphaWebm(): boolean {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const safari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua);
-  return !ios && !safari;
-}
-
 export function pickAnimation(ws: LoaderWorkspace, variety: 'shuffle' | 'single', favourite?: string): LoaderAnimation {
   if (variety === 'single') {
     return loaderAnimationsFor(ws).find(item => item.id === favourite) || loaderAnimationsFor(ws)[0];
@@ -102,7 +92,6 @@ export function Icons8Loader({ scenario = 'random', workspace, text, size = 'med
   const [phrases] = useState(() => phraseSequence(ws as PhraseWorkspace));
   const [index, setIndex] = useState(0);
   const [longWait, setLongWait] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
   const started = useRef(Date.now());
 
   useEffect(() => {
@@ -130,18 +119,17 @@ export function Icons8Loader({ scenario = 'random', workspace, text, size = 'med
     );
   }
 
-  const still = reducedMotion || videoFailed || !supportsAlphaWebm();
+  const scene = clayScene(animation.id);
   return (
     <div role="status" aria-live="polite" aria-label={text || (showWords ? phrase : 'Loading…')}
       data-workspace={ws} data-scenario={animation.id} data-mode={mode}
       className={`i8l i8l--${size} i8l--${mode} icons8-animated-loader${reducedMotion ? ' i8l--reduced' : ''} ${className}`}>
-      {showArt && (
+      {showArt && scene && (
         <div className="i8l-art" aria-hidden="true">
           <span className="i8l-halo" />
-          {still
-            ? <img className="i8l-media i8l-still" src={loaderAsset(animation, 'webp')} alt="" decoding="async" />
-            : <video className="i8l-media" src={loaderAsset(animation, 'webm')} poster={loaderAsset(animation, 'webp')}
-                autoPlay loop muted playsInline preload="auto" disablePictureInPicture onError={() => setVideoFailed(true)} />}
+          {/* Live original 3D scene; a still frame when motion is reduced. */}
+          <ClayView scene={scene} still={reducedMotion} className="i8l-media i8l-clay"
+            fallback={<span className="i8l-spinner i8l-art-fallback" />} />
         </div>
       )}
       <div className="i8l-copy">

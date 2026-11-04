@@ -4,8 +4,8 @@ import type { ClaySceneDef } from './types';
 
 export interface ClayViewProps {
   scene: ClaySceneDef;
-  /** CSS pixel size of the square view. */
-  size: number;
+  /** CSS pixel size of the square view. Omit to fill the parent box (measured). */
+  size?: number;
   /** Render one still frame instead of animating. */
   still?: boolean;
   /** Shown when WebGL2 is unavailable or the GPU context is lost. */
@@ -23,14 +23,24 @@ let phaseSeed = 0;
 export function ClayView({ scene, size, still, fallback = null, className, style, label }: ClayViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(() => !claySupported());
-  const motionOff = still || reducedMotion() || (typeof document !== 'undefined' && document.documentElement.dataset.appearanceMotion === 'off');
+  const [measured, setMeasured] = useState(0);
+  const motionOff = !!still || reducedMotion() || (typeof document !== 'undefined' && document.documentElement.dataset.appearanceMotion === 'off');
+  const px = size ?? measured;
 
   useEffect(() => onClayContextLost(() => setFailed(true)), []);
   useEffect(() => {
+    if (size !== undefined || failed) return undefined;
     const el = canvas.current;
-    if (!el || failed) return undefined;
+    if (!el || typeof ResizeObserver === 'undefined') { setMeasured(120); return undefined; }
+    const observer = new ResizeObserver(([entry]) => setMeasured(Math.round(Math.min(entry.contentRect.width, entry.contentRect.height || entry.contentRect.width))));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [size, failed]);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el || failed || !px) return undefined;
     const dpr = Math.min(CLAY_MAX_DPR, typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
-    el.width = el.height = Math.round(size * dpr);
+    el.width = el.height = Math.round(px * dpr);
     const view: View = { scene, canvas: el, phase: (phaseSeed++ % 7) * 0.37, still: motionOff, visible: true, drawn: false };
     const remove = addView(view);
     let observer: IntersectionObserver | undefined;
@@ -42,10 +52,11 @@ export function ClayView({ scene, size, still, fallback = null, className, style
       observer.observe(el);
     }
     return () => { observer?.disconnect(); remove(); };
-  }, [scene, size, motionOff, failed]);
+  }, [scene, px, motionOff, failed]);
 
   if (failed) return <>{fallback}</>;
-  return <canvas ref={canvas} className={className} width={size} height={size}
-    style={{ width: size, height: size, display: 'block', ...style }}
+  const box: CSSProperties = size !== undefined ? { width: size, height: size } : { width: '100%', height: '100%' };
+  return <canvas ref={canvas} className={className} data-clay-scene={scene.id}
+    style={{ display: 'block', ...box, ...style }}
     role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />;
 }

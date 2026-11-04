@@ -49,7 +49,7 @@ function buildReleaseHistory(buildSha:string,version:string,root:string){
 export default defineConfig({
   plugins: [react(), {
     // The boot screen in index.html is the first-load loader. It reads the same
-    // animation library and words as Icons8Loader, injected here (one source).
+    // scene library (Sterling Clay) and words as the in-app loader, injected here (one source).
     name: 'boot-loader-data',
     transformIndexHtml(html){
       const animations:Record<string,string[]>={};
