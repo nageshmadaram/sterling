@@ -48,6 +48,8 @@ def _publisher(tmp_path, monkeypatch, *, previous, target="b" * 40):
     publisher = stack.CommittedFrontend("main")
     (publisher.releases / target).mkdir(parents=True)
     (publisher.releases / target / "index.html").write_text("<html></html>")
+    (publisher.releases / target / "sterling-build.json").write_text('{"sha":"'+target+'"}')
+    (publisher.releases / target / "sterling-changelog.json").write_text('{"buildSha":"'+target+'"}')
     monkeypatch.setattr(publisher, "resolve_commit", lambda: target)
     monkeypatch.setattr(publisher, "current", lambda: previous)
     monkeypatch.setattr(stack, "backend_runtime_sha", lambda: "c" * 40)
@@ -63,7 +65,7 @@ def test_publish_refuses_ui_newer_than_backend(monkeypatch, tmp_path):
         publisher.publish()
     assert seen == [("b" * 40, "c" * 40)]
     assert not publisher.pointer.exists()  # the previous UI keeps serving
-    assert stack.release_failure_reason(blocked.value) == "BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
+    assert stack.release_failure_reason(blocked.value) == "BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND"
 
 
 def test_publish_promotes_only_after_proving_backend_compatibility(monkeypatch, tmp_path):
@@ -83,7 +85,7 @@ def test_publish_preserves_last_good_ui_when_backend_unverified(monkeypatch, tmp
     assert not publisher.pointer.exists()
     assert stack.release_failure_reason(error.value) == (
         "BACKEND_COMPATIBILITY_UNVERIFIED_CHECK_BACKEND" if skew == "unknown"
-        else "BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
+        else "BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND"
     )
 
 
@@ -99,13 +101,15 @@ def test_diverged_or_missing_git_history_never_claims_backend_is_older(monkeypat
     assert identity.ui_compatibility("a" * 40)["status"] == "unknown"
 
 
-def test_operator_override_and_first_release_still_promote(monkeypatch, tmp_path):
+def test_first_release_allowed_but_environment_override_cannot_bypass_skew(monkeypatch, tmp_path):
     monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: "backend_older")
     first = _publisher(tmp_path / "first", monkeypatch, previous="")
     assert first.publish() == ("b" * 40, True)  # serving nothing is worse
     monkeypatch.setenv("STERLING_PUBLISH_ALLOW_BACKEND_SKEW", "1")
     forced = _publisher(tmp_path / "forced", monkeypatch, previous="a" * 40)
-    assert forced.publish() == ("b" * 40, True)
+    with pytest.raises(stack.BackendSkewBlocked):
+        forced.publish()
+    assert not forced.pointer.exists()
 
 
 def test_manager_reports_skew_loudly_once(monkeypatch, tmp_path, capsys):

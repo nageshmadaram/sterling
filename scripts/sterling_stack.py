@@ -34,7 +34,7 @@ def release_failure_reason(error):
     if isinstance(error, BackendSkewBlocked):
         return ('BACKEND_COMPATIBILITY_UNVERIFIED_CHECK_BACKEND'
                 if 'unknown' in str(error) else
-                'BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND')
+                'BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND')
     if isinstance(error, subprocess.TimeoutExpired):
         return 'PUBLISH_OPERATION_TIMEOUT'
     if isinstance(error, subprocess.CalledProcessError):
@@ -413,16 +413,11 @@ def print_up_dashboard(state, *, reused, gateway_ready=False):
                 if reason.startswith('BACKEND_') else
                 'Latest publication failed; previous committed release retained.')
         print('  '+fmt('! '+detail,'yellow'))
-        # The legacy status code ends with RESTART_BACKEND, but restarting
-        # a broker-owning process to update static assets is unsafe.
         if reason:
-            display_reason=('BACKEND_SOURCE_PROOF_REQUIRED_KEEP_BACKEND_RUNNING'
-                            if reason=='BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND'
-                            else _clean_terminal_value(reason))
-            print('  '+fmt('  Reason: '+display_reason,'yellow'))
+            print('  '+fmt('  Reason: '+_clean_terminal_value(reason),'yellow'))
     if state.get('backend_ui_skew')=='backend_older':
-        print('  '+fmt('! Backend is older than the published UI; verify frontend-only '
-                       'source compatibility. Do not restart trading for UI.','magenta'))
+        print('  '+fmt('! Backend has an older commit identity; check the frontend-only '
+                       'source proof. Do not restart trading to publish UI.','magenta'))
     if not gateway_ready and reused:
         print('  '+fmt('! Local gateway ownership not verified; inspect ./sterling.sh status','yellow'))
     print('  '+fmt('DETAILS ','muted')+'./sterling.sh urls   ·   ./sterling.sh status')
@@ -786,12 +781,6 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
           f'{ui_sha[:12]} ({len(paths)} changed paths)',flush=True)
     return True
 
-def backend_skew_allowed():
-    """Operator override: promote a UI newer than the backend, warning only."""
-    value=os.environ.get('STERLING_PUBLISH_ALLOW_BACKEND_SKEW','')
-    return value.strip().lower() in {'1','true','on','yes'}
-
-
 # Keep a reserve for the broker, logs, databases and protective-order state.
 # This is a minimum preflight reserve, not a guarantee about npm's peak usage.
 MIN_FRONTEND_RELEASE_FREE_BYTES = 2 * 1024 ** 3
@@ -985,8 +974,8 @@ class CommittedFrontend:
                                    timeout=12,check=False,
                                    stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             if ancestry.returncode!=0:
-                # A shared ancestor cannot justify a force-push rewind or a
-                # divergent replacement of the already published application.
+                # A shared ancestor is insufficient: a force-push rewind or
+                # divergent replacement must not downgrade the public release.
                 raise RuntimeError('Remote main is not a descendant of published release')
         existing=self.releases/sha
         if not (existing/'index.html').is_file():
@@ -1036,10 +1025,13 @@ class CommittedFrontend:
             # Never delete the directory the gateway is currently serving.
             self._replace_incomplete_unpublished_release(sha)
             staged.rename(existing)
+        # Revalidate even cached builds: an index.html alone cannot attest
+        # that release metadata matches the immutable target commit.
+        self.validate_built_release(existing,sha)
         # Release the new UI only if the running backend includes it OR the
         # exact backend source tree and critical client contracts are unchanged.
-        # A changed/unknown backend remains blocked; never auto-restart trading.
-        if previous_sha and not backend_skew_allowed():
+        # A changed/unknown backend remains blocked; no environment override.
+        if previous_sha:
             backend_sha=backend_runtime_sha()
             compatibility=backend_ui_skew(sha,backend_sha)
             if compatibility!='ok':
