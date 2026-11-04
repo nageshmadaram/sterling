@@ -102,6 +102,33 @@ export async function loginSterling(username: string, password: string, remember
   return tokens;
 }
 
+/** Telegram's signed launch data when Sterling is opened from the bot as a Mini App ('' otherwise). */
+export function telegramInitData(): string {
+  if (typeof window === 'undefined') return '';
+  const telegram = (window as unknown as { Telegram?: { WebApp?: { initData?: string } } }).Telegram;
+  return String(telegram?.WebApp?.initData || '');
+}
+
+/** Sign in with Telegram launch data; the server maps the Telegram account to its linked Sterling user. */
+export async function loginWithTelegram(initData: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/telegram`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ init_data: initData }),
+    });
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({})) as { detail?: unknown };
+      return { ok: false, message: typeof detail.detail === 'string' ? detail.detail
+        : response.status === 429 ? 'Too many attempts. Please try again later.' : 'Telegram sign-in is unavailable. Sign in with your password.' };
+    }
+    setAuthTokens(await response.json() as SterlingTokens);
+    return { ok: true };
+  } catch {
+    return { ok: false, message: 'Telegram sign-in is unavailable. Sign in with your password.' };
+  }
+}
+
 let refreshInFlight: Promise<boolean> | null = null;
 export async function refreshSterlingAccess(): Promise<boolean> {
  if(refreshInFlight)return refreshInFlight;

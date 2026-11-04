@@ -2,6 +2,7 @@
 Authentication endpoints — OAuth2 password flow issuing signed JWTs.
 
 * ``POST /api/v1/auth/login``   — OAuth2PasswordRequestForm → access + refresh
+* ``POST /api/v1/auth/telegram`` — signed Telegram Mini App initData → access + refresh
 * ``POST /api/v1/auth/refresh`` — refresh token → fresh access token
 * ``POST /api/v1/auth/logout``  — bump token_version (invalidate all tokens)
 * ``GET  /api/v1/auth/me``      — current identity
@@ -90,6 +91,31 @@ async def login(request: Request, form: OAuth2PasswordRequestForm = Depends()) -
             headers={"WWW-Authenticate": "Bearer"},
         )
     log.info("login ok user=%.64r peer=%s", user.username, _peer(request))
+    from app.services.auth import login_activity
+    import time
+    login_activity.record(user.id,user.token_version,request,login=True,expires_ms=int(time.time()*1000)+tokens.ACCESS_TTL_S*1000)
+    return TokenResponse(
+        access_token=tokens.mint_access(user.id, user.username, user.role, user.token_version),
+        refresh_token=tokens.mint_refresh(user.id, user.username, user.role, user.token_version),
+    )
+
+
+class TelegramSignIn(BaseModel):
+    init_data: str
+
+
+@router.post("/telegram", response_model=TokenResponse)
+async def telegram_sign_in(request: Request, body: TelegramSignIn) -> TokenResponse:
+    """Exchange Telegram Mini App initData for a normal Sterling session.
+
+    initData is only fresh for an hour and Telegram renews it only when the
+    Mini App is reopened, so the desk signs in once and then renews like any
+    other session. Rate-limited like password login.
+    """
+    check_login(request)
+    from app.services.notifications.telegram_webapp_auth import resolve_user
+    user = resolve_user(body.init_data)
+    log.info("telegram sign-in ok user=%.64r peer=%s", user.username, _peer(request))
     from app.services.auth import login_activity
     import time
     login_activity.record(user.id,user.token_version,request,login=True,expires_ms=int(time.time()*1000)+tokens.ACCESS_TTL_S*1000)

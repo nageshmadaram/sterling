@@ -980,9 +980,13 @@ async def operator_login_card(chat_id: str) -> None:
         return
     origin = f'{parsed.scheme}://{parsed.netloc}'
     await _send(
-        '<b>Sterling Login</b>\nEnter your Sterling username and password in the sign-in page. Then choose your saved broker account.',
+        '<b>Sterling Login</b>\nOpen Sterling here: your Telegram account signs you in. Then choose your saved broker account.\n'
+        'In a browser, use your Sterling username and password instead.',
         chat_id, {'inline_keyboard': [
-            [{'text': 'Sign in to Sterling', 'url': origin + '/?sterling_login=1&broker_login=1'}],
+            # A web_app button carries Telegram's signed launch data, so the app can
+            # sign in with Telegram; a plain link would open the password form.
+            [{'text': 'Open Sterling', 'web_app': {'url': origin + '/?broker_login=1'}}],
+            [{'text': 'Sign in in browser', 'url': origin + '/?sterling_login=1&broker_login=1'}],
             [{'text': 'Manage Sterling users', 'web_app': {'url': origin + '/tma/operator'}}],
             [_btn('← Home', 'kmenu')],
         ]},
