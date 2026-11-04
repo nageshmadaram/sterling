@@ -119,6 +119,7 @@ async def test_the_watcher_asks_for_the_code_reasks_after_a_rejection_and_report
     value.phase = "awaiting_totp"
     await until(lambda: any("Reply with the <b>6-digit code</b>" in t for t, *_ in fresh))
     kl._pending["123"]["submitted"] = True
+    kl._pending["123"]["codes"] = 1
     value.phase = "verifying_totp"
     await asyncio.sleep(0); await asyncio.sleep(0)
     value.phase = "awaiting_totp"
@@ -222,3 +223,43 @@ def test_offline_desk_leads_with_the_login_button(monkeypatch):
     assert desk.kite_menu_kb()["inline_keyboard"][0] == [{"text": "🔑 Log in to Kite", "callback_data": "kal"}]
     monkeypatch.setattr(desk, "connection_state", lambda uid=None: "CONNECTED")
     assert "kal" not in str(desk.kite_menu_kb())
+
+
+async def _until(predicate):
+    for _ in range(400):
+        await asyncio.sleep(0)
+        if predicate():
+            return
+    raise AssertionError("watcher did not react")
+
+
+@pytest.mark.asyncio
+async def test_a_rejection_between_two_polls_still_asks_again(fresh):
+    value = _waiting(phase="awaiting_totp")
+    task = asyncio.create_task(kl._watch("123", "att-1"))
+    await _until(lambda: any("Reply with the <b>6-digit code</b>" in t for t, *_ in fresh))
+    # Code sent and rejected without the watcher ever seeing verifying_totp.
+    assert await kl.take_code("123", "123456", 99) is True
+    value.otp.get_nowait()
+    value.phase = "awaiting_totp"
+    await _until(lambda: any("did not accept that code" in t for t, *_ in fresh))
+    value.phase = "cancelled"
+    await _until(lambda: task.done())
+
+
+@pytest.mark.asyncio
+async def test_a_prompt_lost_to_the_network_is_sent_again(fresh, monkeypatch):
+    calls = []
+    async def flaky(text, chat_id, kb=None, *, message_id=None):
+        calls.append(text)
+        if len(calls) == 1:
+            return {}        # transport failure: _api swallowed a ConnectError
+        fresh.append((text, kb, message_id))
+        return {"ok": True, "result": {"message_id": 70}}
+    monkeypatch.setattr(desk, "_show", flaky)
+    value = _waiting(phase="awaiting_totp")
+    task = asyncio.create_task(kl._watch("123", "att-1"))
+    await _until(lambda: any("Reply with the <b>6-digit code</b>" in t for t, *_ in fresh))
+    assert len(calls) >= 2
+    value.phase = "cancelled"
+    await _until(lambda: task.done())

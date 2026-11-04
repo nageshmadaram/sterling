@@ -5,7 +5,7 @@ import { loginSterling } from '../../../utils/auth';
 import { LoginGate } from '../LoginGate';
 const get = vi.hoisted(() => vi.fn());
 vi.mock('../../../utils/api', () => ({api:{get}}));
-vi.mock('../../../utils/auth', () => ({clearAuthTokens:vi.fn(),loginSterling:vi.fn(),rememberSterlingSession:vi.fn()}));
+vi.mock('../../../utils/auth', () => ({clearAuthTokens:vi.fn(),loginSterling:vi.fn(),rememberSterlingSession:vi.fn(),telegramInitData:()=>'',loginWithTelegram:vi.fn()}));
 vi.mock('../BrokerLoginEntry', () => ({BrokerLoginEntry:()=> <div>Authenticated broker entry</div>}));
 afterEach(() => {cleanup();vi.resetAllMocks();window.history.replaceState({}, '', '/');});
 it('keeps broker entry outside the identity gate after session verification', async () => {

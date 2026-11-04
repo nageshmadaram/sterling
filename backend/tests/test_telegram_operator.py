@@ -71,7 +71,8 @@ async def test_telegram_operator_menu_tracks_current_origin(monkeypatch):
     send=AsyncMock();monkeypatch.setattr(desk,'_send',send)
     await desk.operator_login_card('123')
     rows=send.call_args.args[2]['inline_keyboard']
-    assert rows[0][0] == {'text':'Sign in to Sterling','url':'https://current.example/?sterling_login=1&broker_login=1'}
-    assert rows[1][0] == {'text':'Manage Sterling users','web_app':{'url':'https://current.example/tma/operator'}}
+    assert rows[0][0] == {'text':'Open Sterling','web_app':{'url':'https://current.example/?broker_login=1'}}
+    assert rows[1][0] == {'text':'Sign in in browser','url':'https://current.example/?sterling_login=1&broker_login=1'}
+    assert rows[2][0] == {'text':'Manage Sterling users','web_app':{'url':'https://current.example/tma/operator'}}
     assert 'username and password' in send.call_args.args[0]
     assert 'Change your Sterling username/password' not in send.call_args.args[0]

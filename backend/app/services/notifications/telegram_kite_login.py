@@ -66,13 +66,19 @@ def login_button(account_id: str = "") -> dict:
     return _btn("🔑 Log in to Kite", f"kal|{account_id}" if account_id else "kal")
 
 
-async def _render(chat_id: str, message_id: Optional[int], text: str, kb: dict) -> Optional[int]:
+async def _send(chat_id: str, message_id: Optional[int], text: str, kb: dict) -> tuple[Optional[int], bool]:
+    """(message id, delivered). A transport failure is reported, not raised."""
     from app.services.notifications import telegram_kite as desk
 
     response = await desk._show(text, chat_id, kb, message_id=message_id)
     result = response.get("result") if isinstance(response, dict) else None
     mid = result.get("message_id") if isinstance(result, dict) else None
-    return mid if isinstance(mid, int) else message_id
+    delivered = isinstance(response, dict) and response.get("ok") is not False and bool(response)
+    return (mid if isinstance(mid, int) else message_id), delivered
+
+
+async def _render(chat_id: str, message_id: Optional[int], text: str, kb: dict) -> Optional[int]:
+    return (await _send(chat_id, message_id, text, kb))[0]
 
 
 async def start(chat_id: str, message_id: Optional[int], account_id: str = "") -> None:
@@ -117,7 +123,10 @@ async def _watch(chat_id: str, attempt_id: str) -> None:
     """Mirror the attempt's progress into the chat until it finishes."""
     from app.services.exchanges.kite import assisted_login
 
-    asked = False
+    # The prompt is keyed to how many codes have been sent, not to a phase
+    # seen at a poll: a rejection can go verifying -> awaiting between two
+    # polls, and a prompt lost to a network error must be sent again.
+    asked_for: Optional[int] = None
     try:
         while True:
             await asyncio.sleep(_POLL_S)
@@ -126,16 +135,16 @@ async def _watch(chat_id: str, attempt_id: str) -> None:
             if pending is None or pending["attempt"] != attempt_id or attempt is None:
                 return
             who = html.escape(pending["username"])
-            if attempt.phase == "awaiting_totp" and not asked:
-                asked = True
-                await _render(chat_id, pending["message_id"],
+            codes = int(pending.get("codes", 0))
+            if attempt.phase == "awaiting_totp" and asked_for != codes:
+                _, delivered = await _send(chat_id, pending["message_id"],
                               f"🔑 <b>KITE LOGIN</b>  ·  <code>{who}</code>\n\n"
-                              + ("⚠️ Kite did not accept that code. Send a fresh one.\n" if pending.get("submitted")
+                              + ("⚠️ Kite did not accept that code. Send a fresh one.\n" if codes
                                  else "Kite accepted your password.\n")
                               + "Reply with the <b>6-digit code</b> from your authenticator app.",
                               _kb([_btn("✕ Cancel", "kalx")]))
-            elif attempt.phase == "verifying_totp":
-                asked = False   # a rejected code returns to awaiting_totp: ask again
+                if delivered:
+                    asked_for = codes
             elif attempt.phase in assisted_login.TERMINAL:
                 _pending.pop(chat_id, None)
                 if attempt.phase == "done":
@@ -178,6 +187,7 @@ async def take_code(chat_id: str, text: str, message_id: Optional[int]) -> bool:
     attempt.phase, attempt.message = "verifying_totp", "Submitting your TOTP to Kite…"
     attempt.otp.put_nowait(code)
     pending["submitted"] = True
+    pending["codes"] = int(pending.get("codes", 0)) + 1
     code = ""
     await _render(chat_id, pending["message_id"],
                   f"🔑 <b>KITE LOGIN</b>  ·  <code>{html.escape(pending['username'])}</code>\n\nVerifying your code with Kite…",

@@ -1444,18 +1444,45 @@ def _generate_tma_html(nonce: str = "") -> str:
       } catch(error){document.getElementById('sterling-login-error').textContent=error.message || 'Unable to connect. Try again.';}
       finally {button.disabled=false;}
     });
+    let telegramExchange = null;
+    function clearTokens() {
+      for (const key of ['sterling.auth.access','sterling.auth.refresh'])
+        for (const storage of [sessionStorage,localStorage]) { try {storage.removeItem(key);} catch {} }
+    }
+    // Telegram's signed launch data is only fresh for an hour and is renewed
+    // only when the desk is reopened, so exchange it once for a normal
+    // session that renews itself like a password sign-in.
+    async function telegramSignIn() {
+      if (!tg?.initData) return {ok:false};
+      if (telegramExchange) return telegramExchange;
+      telegramExchange = (async()=>{
+        try {
+          const response = await fetch('/api/v1/auth/telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.initData})});
+          if (!response.ok) return {ok:false};
+          saveTokens(await response.json());
+          useSterlingLogin = true; authorizationFailed = false;
+          return {ok:true};
+        } catch { return {ok:false}; }
+      })();
+      try {return await telegramExchange;} finally {telegramExchange=null;}
+    }
     async function tmaFetch(url, options = {}, notifyFailure = true) {
       if (authorizationFailed) throw new Error('Sign in to Sterling to continue.');
       const headers = new Headers(options.headers || {});
-      if (tg?.initData && !useSterlingLogin) headers.set('X-Telegram-Init-Data', tg.initData);
-      else {
+      if (!savedToken('sterling.auth.access') && tg?.initData) await telegramSignIn();
+      const authorize = () => {
         const token = savedToken('sterling.auth.access');
-        if (token) headers.set('Authorization', 'Bearer ' + token);
-      }
+        if (token) { headers.set('Authorization', 'Bearer ' + token); headers.delete('X-Telegram-Init-Data'); }
+        else if (tg?.initData) headers.set('X-Telegram-Init-Data', tg.initData);
+      };
+      authorize();
       let response = await fetch(url, {...options, headers});
-      if(response.status===401 && (!tg?.initData || useSterlingLogin) && await renewSession()) {
-        headers.set('Authorization','Bearer '+savedToken('sterling.auth.access'));
-        response=await fetch(url,{...options,headers});
+      if (response.status === 401) {
+        // A saved session can be expired or revoked. Inside Telegram, fall back
+        // to a fresh Telegram sign-in instead of locking onto the password form.
+        let renewed = await renewSession();
+        if (!renewed && tg?.initData) { clearTokens(); renewed = (await telegramSignIn()).ok; }
+        if (renewed || tg?.initData) { headers.delete('Authorization'); authorize(); response = await fetch(url,{...options,headers}); }
       }
       if (!response.ok) {
         const {message,authenticationRejected} = await tmaResponseError(response);

@@ -7,7 +7,7 @@ import { SessionRestoreCard } from './SessionRestoreCard';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
-import { clearAuthTokens, loginSterling, rememberSterlingSession } from '../../utils/auth';
+import { clearAuthTokens, loginSterling, loginWithTelegram, rememberSterlingSession, telegramInitData } from '../../utils/auth';
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
@@ -29,6 +29,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [submitting, setSubmitting] = useState(false);
   const qc = useQueryClient();
   useStartupPending(phase==='checking'&&!error);
+  const telegramTried = useRef(false);
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
 
@@ -58,7 +59,21 @@ export function LoginGate({ children }: { children: ReactNode }) {
       .then(session => { if (alive) { prepareVerifiedStartup(qc,session); setError(''); setPhase('ready'); } })
       .catch((err: Error & { status?: number }) => {
         if (!alive) return;
-        if (err.status === 401) { clearAuthTokens(); setError(''); setPhase('login'); }
+        if (err.status === 401) {
+          clearAuthTokens();
+          // Opened from the Telegram bot: sign in with Telegram once before asking for a password.
+          const initData = telegramInitData();
+          if (initData && !telegramTried.current) {
+            telegramTried.current = true;
+            void loginWithTelegram(initData).then(result => {
+              if (!alive) return;
+              if (result.ok) setConnectionAttempt(n => n + 1);
+              else { setError(result.message); setPhase('login'); }
+            });
+            return;
+          }
+          setError(''); setPhase('login');
+        }
         else { setError('Sterling is reconnecting. Your saved settings and session are retained.'); retry=setTimeout(check,3000); }
       });
     void check();
