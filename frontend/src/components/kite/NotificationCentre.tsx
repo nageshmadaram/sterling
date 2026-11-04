@@ -10,11 +10,25 @@ import {KiteSheetFrame,useKiteSheetHeight} from './KiteExpandableSheet';
 import {useFocusTrap,useScrollLock} from './replay/primitives/useFocusTrap';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 
-const SEVERITY_COLOR: Record<AlertSeverity, string> = {
-  CRITICAL: 'var(--k-red-strong)',
-  WARNING: 'var(--k-amber)',
-  INFO: 'var(--k-blue-kite-fill)',
+const SEVERITY_CHIP: Record<AlertSeverity, { tone: string; label: string }> = {
+  CRITICAL: { tone: 'critical', label: 'Critical' },
+  WARNING: { tone: 'warn', label: 'Warning' },
+  INFO: { tone: 'info', label: 'Info' },
 };
+
+/**
+ * Producers often repeat the title at the start of "what happened"
+ * ("Broker Login Required (Kite X): No valid session…"). Show the title once.
+ */
+export function withoutRepeatedTitle(title: string, text: string): string {
+  const core = title.split(/\s+[-–(]/)[0].trim().toLowerCase();
+  if (!core || !text.toLowerCase().startsWith(core)) return text;
+  // Producers end the repeated prefix with ": " ("… - all (Kite login successful): Your…").
+  const after = text.slice(core.length);
+  const colon = after.indexOf(': ');
+  const rest = (colon >= 0 && colon < 80 ? after.slice(colon + 2) : after.replace(/^\s*[-–:]?\s*/, '')).trim();
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : text;
+}
 
 function clock(ms: number): string {
   if (!ms) return '';
@@ -32,11 +46,11 @@ function undeliveredEverywhere(alert: AlertItem): boolean {
 /** The four runbook fields, in the order an operator reads them. */
 export function AlertBody({ alert }: { alert: AlertItem }) {
   return (
-    <dl style={{ margin: '4px 0 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 8px', fontSize: 12 }}>
-      <dt style={{ color: 'var(--k-dim)' }}>What</dt><dd style={{ margin: 0 }}>{alert.what_happened}</dd>
-      <dt style={{ color: 'var(--k-dim)' }}>Trading</dt><dd style={{ margin: 0 }}>{blockedText(alert.trading_blocked)}</dd>
-      <dt style={{ color: 'var(--k-dim)' }}>Affected</dt><dd style={{ margin: 0 }}>{affectedText(alert.affected)}</dd>
-      <dt style={{ color: 'var(--k-dim)' }}>Do this</dt><dd style={{ margin: 0, fontWeight: 650 }}>{alert.next_action}</dd>
+    <dl className="kite-alert__facts">
+      <dt>What</dt><dd>{withoutRepeatedTitle(alert.title, alert.what_happened)}</dd>
+      <dt>Trading</dt><dd>{blockedText(alert.trading_blocked)}</dd>
+      <dt>Affected</dt><dd>{affectedText(alert.affected)}</dd>
+      <dt>Do this</dt><dd className="kite-alert__action">{alert.next_action}</dd>
     </dl>
   );
 }
@@ -50,21 +64,19 @@ export function CriticalAlertBanner() {
   const top = open[0];
   return (
     <div role="alert" aria-label="Unacknowledged critical alert" data-testid="critical-alert-banner"
-      style={{ position: 'fixed', top: 0, left: 0, right: 0, zIndex: 10050, background: 'var(--k-red-strong)', color: '#fff', padding: '8px 16px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', boxShadow: '0 2px 10px rgba(0,0,0,.35)' }}>
-      <strong style={{ letterSpacing: '.02em' }}>CRITICAL · {top.title}</strong>
-      <span style={{ flex: '1 1 260px', minWidth: 0 }}>
+      className="kite-critical-banner">
+      <strong>Critical · {top.title}</strong>
+      <span className="kite-critical-banner__text">
         {blockedText(top.trading_blocked)}. Do this: {top.next_action}
         {undeliveredEverywhere(top) && <> — <b>not delivered to any phone or chat channel yet</b></>}
         {open.length > 1 && <> (+{open.length - 1} more)</>}
       </span>
       {undeliveredEverywhere(top) && (
-        <button type="button" onClick={() => openSettingsSection('alertChannels')}
-          style={{ background: 'transparent', color: '#fff', border: '1px solid #fff', borderRadius: 6, padding: '3px 10px', cursor: 'pointer' }}>
+        <button type="button" className="sdl-btn sdl-btn--compact kite-critical-banner__secondary" onClick={() => openSettingsSection('alertChannels')}>
           Alert channels
         </button>
       )}
-      <button type="button" disabled={ack.isPending} onClick={() => ack.mutate([top.id])}
-        style={{ background: '#fff', color: 'var(--k-red-strong)', border: 0, borderRadius: 6, padding: '4px 12px', fontWeight: 700, cursor: 'pointer' }}>
+      <button type="button" className="sdl-btn sdl-btn--compact kite-critical-banner__primary" disabled={ack.isPending} onClick={() => ack.mutate([top.id])}>
         Acknowledge
       </button>
     </div>
@@ -79,23 +91,24 @@ export function NotificationCentre() {
 
 function AlertRow({ alert, onAck, busy }: { alert: AlertItem; onAck: () => void; busy: boolean }) {
   const failed = (alert.deliveries ?? []).filter((d) => d.state === 'failed' || (d.state === 'pending' && d.attempts > 0));
+  const chip = SEVERITY_CHIP[alert.severity];
   return (
-    <li style={{ listStyle: 'none', padding: '10px 12px', borderBottom: '1px solid var(--k-border-3)', opacity: alert.acknowledged ? 0.65 : 1, borderLeft: `3px solid ${SEVERITY_COLOR[alert.severity]}` }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
-        <span style={{ color: SEVERITY_COLOR[alert.severity], fontWeight: 750, fontSize: 11 }}>{alert.severity}</span>
-        <strong style={{ flex: 1, minWidth: 0, fontSize: 13 }}>{alert.title}</strong>
-        <time style={{ color: 'var(--k-dim)', fontSize: 11 }}>{clock(alert.created_at_ms)}</time>
+    <li className="kite-alert" data-acknowledged={alert.acknowledged || undefined}>
+      <div className="kite-alert__head">
+        <span className={`sdl-chip sdl-chip--${chip.tone}`}><span className="sdl-chip__dot" aria-hidden="true" />{chip.label}</span>
+        <time>{clock(alert.created_at_ms)}</time>
       </div>
+      <strong className="kite-alert__title">{alert.title}</strong>
       <AlertBody alert={alert} />
-      {alert.held_in_memory && <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--k-amber)' }}>Held in memory: the database is unavailable.</p>}
-      {undeliveredEverywhere(alert) && <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--k-red-strong)' }}>Not delivered to any phone or chat channel. Retrying every channel.</p>}
+      {alert.held_in_memory && <p className="kite-alert__note" data-tone="warn">Held in memory: the database is unavailable.</p>}
+      {undeliveredEverywhere(alert) && <p className="kite-alert__note" data-tone="critical">Not delivered to any phone or chat channel. Retrying every channel.</p>}
       {failed.length > 0 && !alert.acknowledged && (
-        <p style={{ margin: '4px 0 0', fontSize: 11, color: 'var(--k-dim)' }}>
+        <p className="kite-alert__note">
           Retrying: {failed.map((d) => `${d.channel}${d.last_error ? ` (${d.last_error})` : ''}`).join(', ')}
         </p>
       )}
       {!alert.acknowledged && (
-        <button type="button" className="kw-pane-control" disabled={busy} onClick={onAck} style={{ marginTop: 6, fontSize: 12, padding: '2px 10px', width: 'auto' }}>
+        <button type="button" className="sdl-btn sdl-btn--secondary sdl-btn--compact kite-alert__ack" disabled={busy} onClick={onAck}>
           Acknowledge
         </button>
       )}
@@ -134,14 +147,14 @@ export function NotificationBell() {
         <KiteSheetFrame ref={panelRef} label="Notification centre" title="Notifications"
           closeLabel="Close notifications" height={height} onHeightChange={setHeight}
           onClose={close} actions={<>
-            <button type="button" className="kw-pane-control" style={{ width: 'auto', padding: '2px 8px', fontSize: 12 }}
+            <button type="button" className="sdl-btn sdl-btn--tertiary sdl-btn--compact"
               onClick={() => { setOpen(false); openSettingsSection('alertChannels'); }}>Channels</button>
-            <button type="button" className="kw-pane-control" style={{ width: 'auto', padding: '2px 8px', fontSize: 12 }}
+            <button type="button" className="sdl-btn sdl-btn--secondary sdl-btn--compact"
               disabled={!unread || ack.isPending} onClick={() => ack.mutate('all')}>Acknowledge all</button>
           </>}>
-          <ul style={{ margin: 0, padding: 0, listStyle: 'none', overflowY:'visible', minWidth:0 }}>
-            {isError && <li style={{ listStyle: 'none', padding: 12, color: 'var(--k-red-strong)' }}>Notifications could not be loaded. Retrying.</li>}
-            {!isError && !(data?.items.length) && <li style={{ listStyle: 'none', padding: 12, color: 'var(--k-dim)' }}>No notifications yet.</li>}
+          <ul className="kite-alert-list">
+            {isError && <li className="kite-alert-list__state" data-tone="critical">Notifications could not be loaded. Retrying.</li>}
+            {!isError && !(data?.items.length) && <li className="kite-alert-list__state">No notifications yet.</li>}
             {(data?.items ?? []).map((alert) => (
               <AlertRow key={alert.id} alert={alert} busy={ack.isPending} onAck={() => ack.mutate([alert.id])} />
             ))}

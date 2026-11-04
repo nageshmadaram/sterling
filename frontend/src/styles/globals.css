@@ -650,7 +650,8 @@ button, a, input, select, textarea,
   .sterling-order-ticket { left:12px !important; right:12px; top:calc(env(safe-area-inset-top,0px) + 12px) !important; max-height:calc(var(--mobile-viewport-height,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 24px); overflow:auto; flex-direction:column; }
   .sterling-order-ticket > div { width:100% !important; max-width:100%; }
   .sterling-order-ticket input { font-size:16px; }
-  body [role="dialog"] { max-width:calc(100vw - 24px) !important; max-height:calc(var(--mobile-viewport-height,100dvh) - 24px); overflow:auto; }
+  /* Legacy dialogs only: SDL sheets are edge-to-edge and scroll their own body. */
+  body [role="dialog"]:not(.sdl-surface) { max-width:calc(100vw - 24px) !important; max-height:calc(var(--mobile-viewport-height,100dvh) - 24px); overflow:auto; }
 }
 @media(max-width:359px) { .kd-margin-body { flex-direction:column !important; } }
 
@@ -2437,11 +2438,11 @@ body > .sterling-profile-modal > .profile-panel {
 
 /* KITE footer dialogs share the Wind Down bottom-sheet behavior.
    The handle owns height changes; the body owns independent vertical scrolling. */
-.kite-sheet-backdrop{
+.kite-sheet-backdrop:not(.sdl-scrim){
   position:fixed;inset:0;z-index:100100;display:grid;place-items:center;
   padding:12px;background:rgba(0,0,0,.52);overscroll-behavior:contain;
 }
-.kite-sheet-panel{
+.kite-sheet-panel:not(.sdl-surface){
   width:min(760px,100%);height:min(var(--kite-sheet-height,72dvh),calc(100dvh - 24px));
   min-height:0;max-height:calc(100dvh - 24px);min-width:0;
   box-sizing:border-box;display:flex;flex-direction:column;
@@ -2462,24 +2463,24 @@ body > .sterling-profile-modal > .profile-panel {
   display:block;pointer-events:none;
 }
 .kite-sheet-grip:focus-visible{outline:2px solid var(--k-brand);outline-offset:-2px;}
-.kite-sheet-header{
+.kite-sheet-header:not(.sdl-surface__head){
   display:flex;align-items:center;gap:10px;padding:5px 16px 12px;
   min-height:44px;box-sizing:border-box;flex:0 0 auto;
   border-bottom:1px solid var(--k-border);
 }
-.kite-sheet-header strong{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.4;}
+.kite-sheet-header:not(.sdl-surface__head) strong{flex:1 1 auto;min-width:0;font-size:14px;line-height:1.4;}
 .kite-sheet-header-actions{display:flex;gap:6px;align-items:center;flex:0 0 auto;min-width:0;}
-.kite-sheet-header-actions button{
+.kite-sheet-header-actions:not(.sdl-surface__actions) button{
   min-height:36px;border:1px solid var(--k-border);border-radius:7px;
   background:var(--k-surface-2);color:var(--k-text);font:inherit;font-size:11px;
   padding:4px 8px;cursor:pointer;
 }
-.kite-sheet-close{
+.kite-sheet-close:not(.sdl-iconbtn){
   width:38px;height:38px;min-width:38px;border:0;border-radius:50%;
   background:var(--k-surface-2);color:var(--k-text);cursor:pointer;
   font:inherit;font-size:21px;
 }
-.kite-sheet-body{
+.kite-sheet-body:not(.sdl-surface__body){
   min-height:0;min-width:0;flex:1 1 auto;
   overflow-x:hidden;overflow-y:auto;
   overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
@@ -2539,11 +2540,11 @@ body > .sterling-profile-modal > .profile-panel {
   min-width:0;line-height:1.55;overflow-wrap:anywhere;
 }
 @media(max-width:900px){
-  .kite-sheet-backdrop{
+  .kite-sheet-backdrop:not(.sdl-scrim){
     align-items:end;justify-items:stretch;padding:0;
     padding-top:env(safe-area-inset-top,0px);
   }
-  .kite-sheet-panel,
+  .kite-sheet-panel:not(.sdl-surface),
   .kite-session-overlay .kite-session-panel.kite-sheet-panel{
     width:100%!important;max-width:100%!important;
     min-height:40dvh!important;
@@ -2553,7 +2554,7 @@ body > .sterling-profile-modal > .profile-panel {
     border-bottom:0!important;
     margin:0!important;
   }
-  .kite-sheet-body{padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px));}
+  .kite-sheet-body:not(.sdl-surface__body){padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px));}
   .kite-session-overlay.kite-sheet-backdrop{
     display:grid!important;place-items:end stretch!important;
     padding:0!important;padding-top:env(safe-area-inset-top,0px)!important;

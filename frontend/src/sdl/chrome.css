@@ -143,3 +143,49 @@ body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobil
 }
 .mobile-live-pnl-chip[data-pnl-state="gain"] .mobile-live-pnl-value { color: var(--sdl-market-up); }
 .mobile-live-pnl-chip[data-pnl-state="loss"] .mobile-live-pnl-value { color: var(--sdl-market-down); }
+
+/* ── Footer drawers (KiteSheetFrame on the SDL overlay) ── */
+/* The body scrolls; the drawer never grows past the screen. */
+.sdl-surface--drawer.kite-sheet-panel .kite-sheet-body { overflow-x: hidden; overflow-y: auto; min-height: 0; }
+.sdl-surface--drawer.kite-sheet-panel .kite-sheet-header-actions .sdl-btn { white-space: nowrap; }
+/* Desktop drawers are full height: no resize handle. */
+@media (min-width: 641px) {
+  .sdl-surface--drawer.kite-sheet-panel .kite-sheet-grip { display: none; }
+}
+/* Phones: the grip is the sheet's working drag handle and sets its height. */
+@media (max-width: 640px) {
+  .sdl-surface--drawer.kite-sheet-panel { height: min(var(--kite-sheet-height, 72dvh), 95dvh); }
+  .sdl-surface--drawer.kite-sheet-panel .sdl-surface__grab { display: none; }
+}
+
+/* ── Notifications ── */
+.kite-alert-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sdl-space-4); }
+.kite-alert-list__state { padding: var(--sdl-space-5) 0; color: var(--sdl-text-secondary); font-size: var(--sdl-type-body-size); }
+.kite-alert-list__state[data-tone="critical"] { color: var(--sdl-status-critical); }
+.kite-alert {
+  display: flex; flex-direction: column; gap: var(--sdl-space-3); padding: var(--sdl-space-5);
+  border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-md); background: var(--sdl-bg-surface);
+}
+.kite-alert[data-acknowledged] { opacity: 0.6; }
+.kite-alert__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sdl-space-3); }
+.kite-alert__head time { font-size: var(--sdl-type-footnote-size); color: var(--sdl-text-tertiary); font-variant-numeric: tabular-nums; }
+.kite-alert__title { font-size: var(--sdl-type-callout-size); line-height: var(--sdl-type-callout-line); font-weight: 600; color: var(--sdl-text-primary); }
+.kite-alert__facts { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--sdl-space-2) var(--sdl-space-4); font-size: var(--sdl-type-body-size); line-height: var(--sdl-type-body-line); }
+.kite-alert__facts dt { color: var(--sdl-text-secondary); }
+.kite-alert__facts dd { margin: 0; color: var(--sdl-text-primary); min-width: 0; overflow-wrap: anywhere; }
+.kite-alert__action { font-weight: 600; }
+.kite-alert__note { margin: 0; font-size: var(--sdl-type-footnote-size); color: var(--sdl-text-secondary); }
+.kite-alert__note[data-tone="warn"] { color: var(--sdl-status-warn); }
+.kite-alert__note[data-tone="critical"] { color: var(--sdl-status-critical); }
+.kite-alert__ack { align-self: flex-start; }
+
+/* Critical banner: the only full-width alert, on the banner layer. */
+.kite-critical-banner {
+  position: fixed; top: 0; left: 0; right: 0; z-index: var(--sdl-layer-banner);
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sdl-space-4);
+  padding: var(--sdl-space-3) var(--sdl-space-5); background: var(--sdl-status-critical); color: var(--sdl-text-on-accent);
+  font-family: var(--sdl-font-sans); font-size: var(--sdl-type-body-size); box-shadow: var(--sdl-elevation-2);
+}
+.kite-critical-banner__text { flex: 1 1 260px; min-width: 0; }
+.kite-critical-banner__primary { background: var(--sdl-text-on-accent); color: var(--sdl-status-critical); }
+.kite-critical-banner__secondary { color: var(--sdl-text-on-accent); border-color: currentColor; }
