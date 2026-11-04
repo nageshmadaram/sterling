@@ -32,3 +32,28 @@ it('keeps the verified shell usable during media switches but still masks fresh 
  expect(document.documentElement.dataset.startup).toBe('ready');expect(document.getElementById('root')).not.toHaveAttribute('inert');
  ui.rerender(tree(true,true));expect(document.documentElement.dataset.startup).toBe('loading');expect(document.getElementById('root')).toHaveAttribute('inert');
 });
+
+it('on first load also waits for the first data to settle, capped so a stream cannot hold it', async () => {
+  const { QueryClient } = await import('@tanstack/react-query');
+  const client = new QueryClient();
+  document.documentElement.dataset.startup = 'loading'; // as index.html ships
+  let finish!: (v: number) => void;
+  void client.fetchQuery({ queryKey: ['pcr'], queryFn: () => new Promise<number>(r => { finish = r; }) });
+  render(<StartupCurtain queryClient={client} />, { container: document.getElementById('root')! });
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(document.documentElement.dataset.startup).toBe('loading');
+  finish(1);
+  await act(() => vi.advanceTimersByTimeAsync(400));
+  expect(document.documentElement.dataset.startup).toBe('ready');
+});
+it('lifts after the cap even if a query never settles', async () => {
+  const { QueryClient } = await import('@tanstack/react-query');
+  const client = new QueryClient();
+  document.documentElement.dataset.startup = 'loading'; // as index.html ships
+  void client.fetchQuery({ queryKey: ['stream'], queryFn: () => new Promise(() => {}) });
+  render(<StartupCurtain queryClient={client} />, { container: document.getElementById('root')! });
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  expect(document.documentElement.dataset.startup).toBe('loading');
+  await act(() => vi.advanceTimersByTimeAsync(1200));
+  expect(document.documentElement.dataset.startup).toBe('ready');
+});

@@ -4,7 +4,7 @@ import {useAppearance, applyAppearance} from '../appearance/store';
 import {useTheme} from '../store/useStore';
 import '../styles/copilotPolish.css';
 import {MediaDeck} from './MediaDeck';
-import {StartupPending} from '../components/StartupCurtain';
+import {StartupPending,StartupOrLoader} from '../components/StartupCurtain';
 import {Icons8Loader} from '../components/icons8/Icons8Loader';
 import {useMediaBackBoundary} from '../hooks/useRadioBackBoundary';
 import {useMobileBackLayer} from '../hooks/useMobileBackLayer';
@@ -125,7 +125,7 @@ export function WorkspaceRouter() {
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>Administrator access required</h1><button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <MediaDeck current={current} session={session}/>
-        {current === 'home' ? <main className="workspace-launcher">{chooser}</main> : current === 'administration' || current === 'kite' ? <Suspense fallback={<main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : 'administration'}…`} size="large" /></main>}>{current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+        {current === 'home' ? <main className="workspace-launcher">{chooser}</main> : current === 'administration' || current === 'kite' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : 'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above

@@ -6,6 +6,8 @@ import {createReleaseHistory} from './buildChangelog';
 import {committedBackendSourceFingerprint} from './buildBackendFingerprint';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import {LOADER_ANIMATIONS} from './src/components/icons8/loaderLibrary';
+import {LOADER_PHRASES} from './src/components/icons8/loaderPhrases';
 
 function retirePlayerDocuments(req: { url?: string }, res: { writeHead: (status: number, headers: Record<string,string>) => unknown; end: (body?: string) => unknown }, next: () => void) {
   let pathname: string;
@@ -46,6 +48,17 @@ function buildReleaseHistory(buildSha:string,version:string,root:string){
 
 export default defineConfig({
   plugins: [react(), {
+    // The boot screen in index.html is the first-load loader. It reads the same
+    // animation library and words as Icons8Loader, injected here (one source).
+    name: 'boot-loader-data',
+    transformIndexHtml(html){
+      const animations:Record<string,string[]>={};
+      for(const item of LOADER_ANIMATIONS)(animations[item.workspace]??=[]).push(item.id);
+      const phrases=Object.fromEntries(Object.entries(LOADER_PHRASES).map(([ws,set])=>[ws,[...set.verbs,...set.lines].map(p=>p+'…')]));
+      const json=JSON.stringify({animations,phrases}).replace(/</g,'\\u003c');
+      return html.replace('<script type="application/json" id="sterling-boot-loaders">{}</script>',
+        '<script type="application/json" id="sterling-boot-loaders">'+json+'</script>');
+    }},{
     name: 'private-player-document-boundary',
     transformIndexHtml:{order:'post',handler(html,context){
       if(!context.bundle)return html;
