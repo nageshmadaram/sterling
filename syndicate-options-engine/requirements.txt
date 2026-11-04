@@ -1,7 +1,7 @@
-kiteconnect>=5.0.1
-fastapi>=0.115.0
+kiteconnect>=5.2.2
+fastapi>=0.162.0
 uvicorn[standard]>=0.30.0
 pandas>=2.2.0
-requests>=2.32.0
+requests>=2.34.2
 pyotp>=2.9.0
 pydantic>=2.0.0

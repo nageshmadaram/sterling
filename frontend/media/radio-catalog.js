@@ -17,7 +17,9 @@
  let regionNames=null;try{regionNames=new Intl.DisplayNames(['en'],{type:'region'});}catch{}
  const countryName=value=>{const text=String(value||'').trim();if(/^[A-Z]{2}$/.test(text)&&regionNames){try{return regionNames.of(text)||text;}catch{}}return text;};
  function url(value,stream=false){
-  if(typeof value!=='string'||value.length>4096||/[\x00-\x20<>"']/.test(value))return '';
+  if(typeof value!=='string'||value.length>65536)return '';
+  if(value.startsWith('data:image/')&&!/[<>"']/.test(value.slice(0,32)))return value;
+  if(/[\x00-\x20<>"']/.test(value))return '';
   try{const u=new URL(value);return (u.protocol==='https:'||(stream&&u.protocol==='http:'))&&!u.username&&!u.password?u.href:'';}catch{return '';}
  }
  function sources(value){
