@@ -44,6 +44,8 @@
   <script src="/media/nav-stack.js"></script>
   <script src="/media/sheet-swipe.js"></script>
   <script src="/media/radio-home.js"></script>
+  <script src="/media/discovery-data.js"></script>
+  <script src="/media/discovery.js"></script>
 
 
   <style>
@@ -782,6 +784,7 @@ body[data-tv-backdrop="auto"] #tv-now-playing {
   <link rel="stylesheet" href="/media/experience.css">
   <script defer src="/media/comfort.js"></script>
 <link rel="stylesheet" href="/media/color-scheme.css">
+<link rel="stylesheet" href="/media/discovery.css">
 <script src="/media/color-scheme.js"></script>
 </head>
 
@@ -5556,5 +5559,6 @@ window.SterlingStreamHealth.attach({kind:'tv',key:ch=>ch.url,name:ch=>ch.name,co
  catalogue:()=>allChannels,sources:ch=>[ch.url,ch.backupUrl,...(Array.isArray(ch.backupUrls)?ch.backupUrls:[])].filter(Boolean),
  changed:()=>{window.dispatchEvent(new Event('sterling-tv-health'));renderViewport();renderUpNextQueue();}});
 </script>
+<script src="/media/tv-discovery.js"></script>
 </body>
 </html>

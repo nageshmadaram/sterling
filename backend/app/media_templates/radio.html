@@ -318,6 +318,7 @@
 <link rel="stylesheet" href="/media/color-scheme.css">
 <script src="/media/color-scheme.js"></script>
 <link rel="stylesheet" href="/media/radio-tv-layout.css">
+<link rel="stylesheet" href="/media/discovery.css">
 </head>
 
 <body class="mode-spotify select-none overflow-hidden h-[100dvh] w-screen flex flex-col">
@@ -3218,7 +3219,7 @@
       const has=list=>Array.isArray(list)&&activeStream&&list.some(ch=>ch.id===activeStream.id);
       if(has(radioRowQueue))return radioRowQueue;
       if(has(catalogItems))return catalogItems;
-      if(activeStream){radioRowQueue=[activeStream,...radioMoreLike(activeStream).filter(ch=>ch.id!==activeStream.id)];return radioRowQueue;}
+      if(activeStream){const related=window.radioDiscovery?.nextFor(activeStream)||radioMoreLike(activeStream);radioRowQueue=[activeStream,...related.filter(ch=>ch.id!==activeStream.id)];return radioRowQueue;}
       return catalogItems.length?catalogItems:MASTER_POOL;
     }
     const HOME_COLORS=['#8d67ab','#1e3264','#e8115b','#148a08','#bc5900','#509bf5','#af2896','#27856a','#e91429','#477d95'];
@@ -3236,7 +3237,11 @@
       const air=pool.filter(s=>s.category==='akashvani');
       const zoneTiles=Object.entries(zones).map(([id,label])=>{const list=air.filter(s=>zoneOf(s)===id);return list.length?tile('zone:'+id,label,`Akashvani · ${list.length} stations`,list,()=>openRadioSection({zone:id},'akashvani')):null;}).filter(Boolean);
       const bandTiles=(window.SterlingRadioBands?.list()||[]).map(b=>{const list=bandStations(b);return list.length?tile('band:'+b.id,b.label,`${list.length} stations · ${b.short}`,[],()=>loadCategory(b.category),b.short):null;}).filter(Boolean);
-      return [
+      // Personal row from the shared engine: picks related to the last station played.
+      const last=recentsList.find(s=>s.id!==activeStream?.id)||recentsList[0];
+      const because=last&&window.radioDiscovery?shelf('because','Because you played '+last.title,window.radioDiscovery.related(last,{limit:24}).map(r=>r.item),null):null;
+      return dedupeRadioRows([
+        ...(because&&because.items.length>=4?[because]:[]),
         {id:'made',title:'Made for you',size:'large',items:made},
         shelf('telugu','Telugu radio',lang('telugu'),()=>openRadioSection({language:'telugu'})),
         {id:'akashvani',title:'Akashvani across India',items:zoneTiles,open:()=>loadCategory('akashvani')},
@@ -3252,7 +3257,16 @@
         shelf('lofi','Lo-fi & chill',groupList('lofi').sort(byPop),()=>openRadioSection({group:'lofi'})),
         shelf('pop','Pop',tag('pop'),()=>openRadioSection({tag:'pop'})),
         shelf('jazz','Jazz',tag('jazz'),()=>openRadioSection({tag:'jazz'})),
-      ];
+      ]);
+    }
+    // A popular station used to lead Telugu, Top, News and Devotional at once. Each station now
+    // appears in the first row that claims it; a row left with too few stations is dropped.
+    function dedupeRadioRows(rows){
+      const seen=new Set();
+      return rows.map(row=>{if(!row.items.some(item=>item.kind==='station'))return row;
+        const items=row.items.filter(item=>item.kind!=='station'||!seen.has(item.key));
+        for(const item of items.slice(0,12))if(item.kind==='station')seen.add(item.key);
+        return {...row,items};}).filter(row=>row.items.length>=4||(row.items.length>0&&!row.items.some(item=>item.kind==='station')));
     }
     function buildSectionRows(cat){
       const pool=radioDirectoryBase(cat),station=s=>({kind:'station',key:s.id,station:s});
@@ -5019,7 +5033,7 @@
       const next=at<0?queue.slice(0,5):[...queue.slice(at+1),...queue.slice(0,at)].slice(0,5);
       const key=activeStream.id+'|'+next.map(ch=>ch.id).join('|');
       const up=document.getElementById('sheet-up-next');if(up&&rnpQueueKey!==key){rnpQueueKey=key;up.innerHTML=next.map(ch=>rnpRow(ch,'data-rnp-play')).join('');}
-      if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=radioMoreLike(activeStream);rnpShown=0;
+      if(rnpFor===activeStream.id)return;rnpFor=activeStream.id;rnpPool=window.radioDiscovery?.related(activeStream,{limit:60}).map(r=>r.item)||radioMoreLike(activeStream);rnpShown=0;
       document.getElementById('sheet-similar-title').textContent=`More like this · ${rnpPool.length.toLocaleString()} ${rnpPool.length===1?'station':'stations'}`;
       document.getElementById('sheet-similar-list').innerHTML='';appendSheetMore();
     }
@@ -5437,6 +5451,8 @@ window.SterlingStreamHealth.attach({kind:'radio',key:ch=>ch.id,name:ch=>ch.title
  changed:()=>{radioHomeKey='';refreshRadioDirectory();}});
 document.getElementById('audio-engine').addEventListener('playing',()=>{if(activeStream?.kind==='radio')window.SterlingStreamHealth?.report(activeStream,true);});
 </script>
+<script src="/media/discovery-data.js"></script>
+<script src="/media/discovery.js"></script>
 <script src="/media/radio-tv-layout.js"></script>
 </body>
 </html>
