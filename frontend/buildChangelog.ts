@@ -26,7 +26,7 @@ function meta(subject:string):{area:ReleaseArea;category:ReleaseNote['category']
     :/\b(trad|kite|order|signal|risk|snapback|supertrend|gamma|ema|market|backtest|portfolio)\w*/i.test(scope)?'Trading'
     :/\b(auth|account|login|profile|user|security)\w*/i.test(scope)?'Accounts'
     :/\b(deploy|release|host|build|ci|infra|tunnel|database|db)\w*/i.test(scope)?'Infrastructure'
-    :/\b(mobile|theme|nav|layout|ui|workspace|setting|terminal|design)\w*/i.test(scope)?'Workspace':'General';
+    :/\b(mobile|theme|nav|layout|ui|workspace|setting|terminal|design|sdl|menu|loader|refresh|icons8|notification|footer|chrome)\w*/i.test(scope)?'Workspace':'General';
   return {area,category:kind==='feat'?'Feature':kind==='fix'?'Fix':kind==='perf'||kind==='refactor'||kind==='style'?'Improvement':'Maintenance'};
 }
 function releaseFields(body:string) {

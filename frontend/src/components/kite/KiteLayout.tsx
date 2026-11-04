@@ -161,6 +161,7 @@ function titleCase(value: string): string {
   if (value === 'backtest') return 'Backtest';
   if (value === 'astro') return 'Astrology';
   if (value === 'pcr') return 'PCR';
+  if (value === 'changelog') return 'Release notes';
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
