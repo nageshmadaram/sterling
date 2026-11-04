@@ -91,3 +91,18 @@ python3 -m pytest -q scripts/tests/test_frontend_only_promotion.py
 Running the unit tests on a separate checkout does not modify the broker.
 A static frontend update must never be used as evidence of live trading
 authorization, account flatness, or protective-order coverage.
+
+## Further publisher interlocks (4 November 2026)
+
+- A previous publication must be an ancestor of the target `origin/main`.
+  A merely shared merge base is not sufficient; rewinds and divergent
+  replacements remain blocked.
+- A cached release must revalidate both SHA-bound metadata files before
+  promotion, even when its `index.html` exists.
+- `STERLING_PUBLISH_ALLOW_BACKEND_SKEW` cannot bypass the backend proof
+  on the automatic publisher. Keep the backend running, inspect the named
+  compatibility rejection and use the reviewed one-shot recovery process.
+- An existing running manager does not hot-reload its own Python source.
+  Reusing it with `./sterling.sh up` cannot install a new publisher gate.
+  The one-shot reviewed recovery script is the supported presentation-only
+  path; local, dev and Cloudflare SHA parity must still be verified.
