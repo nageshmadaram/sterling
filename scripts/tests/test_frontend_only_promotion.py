@@ -178,6 +178,20 @@ def test_manager_failure_does_not_trigger_backend_restart(history,monkeypatch,tm
     assert result[1]=="BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
     assert called==[]
 
+def test_remote_rewind_with_common_ancestor_is_not_a_frontend_update(history,monkeypatch,tmp_path):
+    repo,old,new=history
+    monkeypatch.setattr(stack,"STATE",tmp_path/"state")
+    publisher=stack.CommittedFrontend("origin/main")
+    publisher.releases.mkdir(parents=True)
+    current=publisher.releases/new
+    current.mkdir()
+    (current/"index.html").write_text("<div id='root'></div>")
+    publisher.pointer.symlink_to(current,target_is_directory=True)
+    monkeypatch.setattr(publisher,"resolve_commit",lambda:old)
+    with pytest.raises(RuntimeError,match="not a descendant"):
+        publisher.publish()
+    assert publisher.current()==new
+
 def test_tracked_runtime_env_is_rejected_without_printing_content(tmp_path):
     repo=tmp_path/"scanned"
     repo.mkdir()
