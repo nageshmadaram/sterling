@@ -129,6 +129,8 @@ def test_publisher_promotes_frontend_only_without_restart(history,monkeypatch,tm
     for sha in (old,new):
         (publisher.releases/sha).mkdir()
         (publisher.releases/sha/"index.html").write_text("<div id='root'></div>")
+        (publisher.releases/sha/"sterling-build.json").write_text('{"sha":"'+sha+'"}')
+        (publisher.releases/sha/"sterling-changelog.json").write_text('{"buildSha":"'+sha+'"}')
     publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
     monkeypatch.setattr(publisher,"resolve_commit",lambda:new)
     monkeypatch.setattr(stack,"backend_runtime_sha",lambda:old)
@@ -150,6 +152,8 @@ def test_publisher_blocks_backend_change_and_keeps_previous_ui(history,monkeypat
     for sha in (old,target):
         (publisher.releases/sha).mkdir()
         (publisher.releases/sha/"index.html").write_text("<div id='root'></div>")
+        (publisher.releases/sha/"sterling-build.json").write_text('{"sha":"'+sha+'"}')
+        (publisher.releases/sha/"sterling-changelog.json").write_text('{"buildSha":"'+sha+'"}')
     publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
     monkeypatch.setattr(publisher,"resolve_commit",lambda:target)
     monkeypatch.setattr(stack,"backend_runtime_sha",lambda:old)
@@ -174,5 +178,22 @@ def test_manager_failure_does_not_trigger_backend_restart(history,monkeypatch,tm
     instance.refresh_committed_release(False)
     result=instance.release_results.get_nowait()
     assert result[0]=="failed"
-    assert result[1]=="BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND"
+    assert result[1]=="BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND"
     assert called==[]
+
+def test_rejects_cached_target_with_wrong_build_identity(history,monkeypatch,tmp_path):
+    repo,old,new=history
+    monkeypatch.setattr(stack,"STATE",tmp_path/"state")
+    publisher=stack.CommittedFrontend("main")
+    publisher.releases.mkdir(parents=True)
+    for sha in (old,new):
+        release=publisher.releases/sha
+        release.mkdir()
+        (release/"index.html").write_text("<div id='root'></div>")
+        (release/"sterling-build.json").write_text('{"sha":"'+old+'"}')
+        (release/"sterling-changelog.json").write_text('{"buildSha":"'+old+'"}')
+    publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
+    monkeypatch.setattr(publisher,"resolve_commit",lambda:new)
+    with pytest.raises(RuntimeError,match="does not match commit"):
+        publisher.publish()
+    assert publisher.current()==old
