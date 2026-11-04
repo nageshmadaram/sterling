@@ -698,6 +698,7 @@ _FRONTEND_CONTRACT_PATHS = (
     'frontend/src/appearance/preferences.ts',
 )
 _NONRUNTIME_RELEASE_FILES = frozenset({
+    '.gitignore',  # Ignore rules affect staging, not the running backend.
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
     'scripts/snapback_secret_scan.sh',
@@ -1293,9 +1294,9 @@ class Stack:
     def report_backend_skew(self):
         backend,skew=self.backend_observation
         if skew=='backend_older' and self.status.get('backend_ui_skew')!='backend_older':
-            print(f'WARNING: backend {backend[:12]} has an older commit identity than UI '
-                  f'{self.publisher.current()[:12]}; preference writes may remain queued. '
-                  'Verify frontend-only compatibility; do not restart trading to publish UI.',
+            print(f'WARNING: backend {backend[:12]} is older than the published UI '
+                  f'{self.publisher.current()[:12]}; settings writes may fail. '
+                  'Verify frontend-only compatibility; do not restart trading for UI.',
                   flush=True)
         self.status['backend_runtime_sha']=backend
         self.status['backend_ui_skew']=skew

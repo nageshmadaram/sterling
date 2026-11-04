@@ -106,3 +106,18 @@ authorization, account flatness, or protective-order coverage.
   Reusing it with `./sterling.sh up` cannot install a new publisher gate.
   The one-shot reviewed recovery script is the supported presentation-only
   path; local, dev and Cloudflare SHA parity must still be verified.
+
+## Presentation-only diagnostics and ancestry hardening (4 November 2026)
+
+An already-running presentation manager retains its Python implementation.
+Reinvoking `./sterling.sh up` may reuse that manager, not install a new
+compatibility check. The reviewed, one-shot recovery above loads the publisher
+from immutable `origin/main` and preserves the broker backend.
+
+The automatic publisher now refuses any `origin/main` target that is not
+a descendant of the active published SHA, including targets with a shared
+Git merge-base. If the reported compatibility code is the historical
+`BACKEND_OLDER_THAN_UI_UPDATE_AND_RESTART_BACKEND`, treat it as a
+compatibility-proof failure, **not** an instruction to restart trading.
+Check the one-shot command's exact proof result and independently verify
+the SHA served by local, dev and Cloudflare URLs.

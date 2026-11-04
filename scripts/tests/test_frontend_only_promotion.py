@@ -59,6 +59,7 @@ def history(tmp_path,monkeypatch):
         write(repo,item,"original-"+item+"\n")
     old=commit(repo,"baseline backend and UI")
     write(repo,"scripts/sterling_stack.py",SOURCE.read_text())
+    write(repo,".gitignore","**/.env.runtime\n")
     write(repo,"frontend/src/styles/workspace.css",".after{}\n")
     write(repo,"docs/release.md","Frontend-only source update.\n")
     write(repo,"scripts/snapback_secret_scan.sh","#!/bin/sh\nexit 1\n")
@@ -197,3 +198,31 @@ def test_rejects_cached_target_with_wrong_build_identity(history,monkeypatch,tmp
     with pytest.raises(RuntimeError,match="does not match commit"):
         publisher.publish()
     assert publisher.current()==old
+
+def test_remote_rewind_with_common_ancestor_is_not_a_frontend_update(history,monkeypatch,tmp_path):
+    repo,old,new=history
+    monkeypatch.setattr(stack,"STATE",tmp_path/"state")
+    publisher=stack.CommittedFrontend("origin/main")
+    publisher.releases.mkdir(parents=True)
+    current=publisher.releases/new
+    current.mkdir()
+    (current/"index.html").write_text("<div id='root'></div>")
+    publisher.pointer.symlink_to(current,target_is_directory=True)
+    monkeypatch.setattr(publisher,"resolve_commit",lambda:old)
+    with pytest.raises(RuntimeError,match="not a descendant"):
+        publisher.publish()
+    assert publisher.current()==new
+
+def test_tracked_runtime_env_is_rejected_without_printing_content(tmp_path):
+    repo=tmp_path/"scanned"
+    repo.mkdir()
+    git(repo,"init","-q")
+    write(repo,"syndicate-options-engine/.env.runtime",
+          "UNIQUE_PRIVATE_FIXTURE_VALUE=NeverEchoFixture00123\\n")
+    git(repo,"add","-f","syndicate-options-engine/.env.runtime")
+    scan=SOURCE.parent/"snapback_secret_scan.sh"
+    result=subprocess.run(["bash",str(scan)],cwd=repo,
+                          capture_output=True,text=True,timeout=20)
+    assert result.returncode!=0
+    assert "tracked runtime environment file" in result.stderr
+    assert "NeverEchoFixture00123" not in (result.stdout+result.stderr)
