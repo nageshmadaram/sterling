@@ -29,7 +29,7 @@ it.each([undefined,'tv','radio'] as const)('offers Magic outside KITE (mediaKind
   expect(useStore.getState().theme).toBe('light');
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.getByRole('button',{name:'Magic'})).toHaveAttribute('aria-pressed','true');
-  expect(screen.getByRole('button',{name:'☀ Light'})).toHaveAttribute('aria-pressed','false');
+  expect(screen.getByRole('button',{name:'Light'})).toHaveAttribute('aria-pressed','false');
 });
 
 it('returns from Magic Dark to classic Dark without leaving the preset selected',()=>{
@@ -37,9 +37,9 @@ it('returns from Magic Dark to classic Dark without leaving the preset selected'
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   fireEvent.click(screen.getByRole('button',{name:'Magic Dark'}));
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
-  fireEvent.click(screen.getByRole('button',{name:'☾ Dark'}));
+  fireEvent.click(screen.getByRole('button',{name:'Dark'}));
   expect(useAppearance.getState().settings.preset).toBe('');
-  expect(screen.getByRole('button',{name:'☾ Dark'})).toHaveAttribute('aria-pressed','true');
+  expect(screen.getByRole('button',{name:'Dark'})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByRole('button',{name:'Magic Dark'})).toHaveAttribute('aria-pressed','false');
 });
 
