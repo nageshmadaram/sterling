@@ -8,14 +8,16 @@ const mocked=vi.hoisted(()=>({
  restore:vi.fn(async()=>{}),
  status:'pending' as 'loading'|'saved'|'pending'|'error',
  error:'',
+ transient:false,
+ since:0,
 }));
 vi.mock('../../../utils/startupPreparation',()=>({prepareStartupPreferences:mocked.prepare}));
 vi.mock('../../../appearance/preferences',()=>({
  flushPreferences:mocked.flush,retryPreferenceRestore:mocked.restore,
- usePreferenceSync:()=>({state:mocked.status,error:mocked.error}),
+ usePreferenceSync:()=>({state:mocked.status,error:mocked.error,transient:mocked.transient,since:mocked.since}),
 }));
 beforeEach(()=>{
- mocked.status='pending';mocked.error='';
+ mocked.status='pending';mocked.error='';mocked.transient=false;mocked.since=0;
  mocked.prepare.mockClear();mocked.flush.mockClear();mocked.restore.mockClear();
 });
 afterEach(cleanup);
@@ -57,4 +59,20 @@ it('never claims a failed remote restore is saved',async()=>{
  await waitFor(()=>expect(mocked.flush).toHaveBeenCalledTimes(1));
  expect(screen.getByRole('alert')).toHaveTextContent('HTTP 503');
  expect(screen.queryByText('Settings saved')).toBeNull();
+});
+
+it('stays quiet while Sterling restarts, then explains calmly without an alert',async()=>{
+ mocked.status='error';mocked.transient=true;mocked.since=Date.now();
+ mocked.error='Sterling could not be reached (HTTP 503), for example while it restarts for an update.';
+ show();
+ await screen.findByText('Owner preferences restored');
+ expect(screen.queryByTestId('sterling-preference-save-error')).toBeNull();
+ cleanup();
+ mocked.since=Date.now()-31_000;
+ show();
+ await screen.findByText('Owner preferences restored');
+ const notice=screen.getByTestId('sterling-preference-save-error');
+ expect(notice).toHaveAttribute('role','status');
+ expect(notice).toHaveTextContent('Settings will sync when Sterling is back');
+ expect(notice).not.toHaveTextContent(/database storage/i);
 });

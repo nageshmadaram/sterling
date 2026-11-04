@@ -561,6 +561,8 @@ dialog[data-sheet-expanded=true]{height:90dvh;}
 .radio-art-identity{position:absolute;inset:auto 0 0;padding:28px 16px 14px;background:linear-gradient(transparent,#000e);color:#fff;display:flex;flex-direction:column;gap:5px;pointer-events:none;text-align:left}
 .radio-art-identity strong{font-size:clamp(15px,4vw,22px);font-weight:750;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .radio-art-identity span{font-size:12px;line-height:1.4;color:#eee}
+/* Generated station cards already print the name and frequency; a second caption overlapped them. */
+.radio-mobile-art[data-generated-art] .radio-art-identity{display:none}
 
 
 /* Stream maintenance: compact native modal with predictable touch targets. */

@@ -955,6 +955,7 @@ ${v}
 (activeStream
 (activeStream)
 (allBtn)
+(an
 (appConfig.activeCategory
 (appConfig.dspPreset
 (appConfig.lastStationSnapshot?.id
@@ -1335,6 +1336,7 @@ ${v}
 ));te.after(chip);}
 ));}
 ));},
+));};
 ))appendSheetMore();});
 ))closeSheet();
 ))closeSheet();else
@@ -1375,6 +1377,7 @@ ${v}
 ),ch}});
 ),embed=document.getElementById(
 ),feat=document.getElementById(prefix+
+),frame=art?.closest(
 ),glyph=currentTheme===
 ),hud=document.getElementById(
 ),miniArt=document.getElementById(
@@ -1957,6 +1960,7 @@ ${v}
 ,setScrollPip);
 ,size:
 ,spotify:
+,src.startsWith(
 ,storageKey:
 ,subtitle:
 ,syncRadioModalState);
@@ -3621,6 +3625,7 @@ ${v}
 ;empty.setAttribute(
 ;expanded=false;
 ;for(let
+;frame.toggleAttribute(
 ;handleCatalogGenreChange(e.target.value);closeSheet();schedule();}});
 ;heading.textContent=next===
 ;if(create.querySelector(
@@ -4836,6 +4841,7 @@ Multiview
 Multiword
 Music
 Music,
+MutationObserver(mark).observe(art,{attributes:true,attributeFilter:[
 MutationObserver(records=
 Mute
 N
@@ -5221,6 +5227,7 @@ SUPPORTS_FINE_HOVER
 SURFACE
 SVBC
 SVG
+SVG)
 SW
 SW/AM
 SWISS
@@ -5760,6 +5767,7 @@ Zoom
 ]];
 ]{width:56px!important;height:56px!important;min-height:56px;}
 ]{width:68px;min-height:68px;}
+]});mark();
 ]};
 ^=
 __liked
@@ -6102,6 +6110,8 @@ arrive
 arrive.
 arrives
 art
+art:
+art=document.getElementById(
 artQuery:
 artUrl,
 arte
@@ -7295,6 +7305,7 @@ data-epg-head-rows
 data-epg-key=
 data-eq
 data-eq=
+data-generated-art
 data-icons8
 data-media-delist-placement
 data-radio-
@@ -7326,6 +7337,7 @@ data.items.map((ep,
 data.value===
 data:
 data:image/
+data:image/svg
 data:image/svg+xml;charset=utf-8,
 data:image/svg+xml;utf8,
 data:image/svg+xml;utf8,${encodeURIComponent(svg)}
@@ -8777,6 +8789,7 @@ if(!activeStream)return;
 if(!activeStream)return;const
 if(!activeTrackArtwork)updateMediaSession(cover,streamObj.title,streamObj.subtitle);
 if(!allowed.has(key))return;
+if(!art||!frame)return;
 if(!band)return
 if(!broadcastTrack)return;
 if(!browse){browse=document.createElement(
@@ -9754,6 +9767,7 @@ margin:
 margin:22px
 margin:4px
 mark
+mark=()=
 markChannelUnavailable(channel)
 markChannelUnavailable(channel);
 markShellNav(){if(!shellPage)return;nav.querySelectorAll(
@@ -11140,6 +11154,7 @@ readyRequests=0;
 readyRetry
 readyRetry;
 readyTimer=setInterval(()=
+real
 rebuild
 rebuildCombinedChannelCatalog()
 rebuildCombinedChannelCatalog();
@@ -12365,6 +12380,7 @@ src.url===
 src:
 src;rejectedArtwork.add(src);}return
 src=
+src=art.getAttribute(
 src=artwork(ch);if(src.startsWith(
 srcId
 srcId,
@@ -12452,6 +12468,7 @@ states
 static
 station
 station!==
+station-name
 station-specific
 station.
 station.artwork;
