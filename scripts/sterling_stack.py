@@ -703,6 +703,7 @@ _FRONTEND_CONTRACT_PATHS = (
     'frontend/src/appearance/preferences.ts',
 )
 _NONRUNTIME_RELEASE_FILES = frozenset({
+    '.gitignore',  # Ignore rules affect staging, not the running backend.
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
     'scripts/snapback_secret_scan.sh',
