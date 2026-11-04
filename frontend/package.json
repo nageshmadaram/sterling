@@ -23,7 +23,8 @@
     "ui:guidelines": "node scripts/audit-web-guidelines.mjs",
     "ui:verify:read-only": "node ../scripts/ui/verify-product.mjs",
     "ui:guidelines:test": "node --test scripts/web-guidelines-rules.node-test.mjs",
-    "drawings:render": "node scripts/render-dimensional-drawing.mjs"
+    "drawings:render": "node scripts/render-dimensional-drawing.mjs",
+    "sdl:tokens": "node scripts/build-sdl-tokens.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans": "^5.2.8",
