@@ -88,7 +88,7 @@ export function KiteCommandPalette({
     { id: 'nav-backtest', category: 'Navigation', title: 'Unified Backtest Engine', subtitle: 'Historical strategy backtester', icon: '🔬', onSelect: () => onNavClick('backtest') },
     { id: 'nav-data', category: 'Navigation', title: 'Data Lake & TrueData', subtitle: 'Data feeds, historical ticks & market storage', icon: '💾', onSelect: () => onNavClick('data') },
     { id: 'nav-help', category: 'Navigation', title: 'Help', subtitle: 'Operator help and guidance', icon: '❔', onSelect: () => onNavClick('help') },
-    { id: 'nav-changelog', category: 'Navigation', title: 'Changelog', subtitle: 'Current build, new features and release history', icon: '📰', onSelect: () => onNavClick('changelog') },
+    { id: 'nav-changelog', category: 'Navigation', title: 'Release notes', subtitle: 'Current build, new features and release history', icon: '📰', onSelect: () => onNavClick('changelog') },
     { id: 'nav-pr-report', category: 'Navigation', title: 'Pull Requests', subtitle: 'Pending PRs, CI workflows and release blockers', icon: '📋', onSelect: () => onNavClick('pr-report') },
 
     // Docks Management

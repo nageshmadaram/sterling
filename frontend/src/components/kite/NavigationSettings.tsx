@@ -18,7 +18,7 @@ export function NavigationSettings() {
   return (
     <section className="appearance-settings sterling-nav-settings" aria-label="Navigation options">
       <h3>Navigation &amp; shortcuts</h3>
-      <p>Choose which destinations appear and their order. Settings, Help, Changelog and Pull Requests remain accessible. Pull Requests always follows Changelog.</p>
+      <p>Choose which destinations appear and their order. Settings, Help, Release notes and Pull Requests remain accessible. Pull Requests always follows Changelog.</p>
       <div className="sterling-nav-settings-list" role="list" aria-label="Navigation destinations">
         {options.navOrder.map((id, index) => (
           <div className="sterling-nav-settings-row" role="listitem" key={id}>

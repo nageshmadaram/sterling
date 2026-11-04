@@ -27,7 +27,7 @@ describe('NavigationSettings accessible redesign', () => {
     render(<NavigationSettings />);
     const list = screen.getByRole('list', { name: 'Navigation destinations' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(NAV_OPTIONS.length);
-    for (const label of ['Settings', 'Help', 'Changelog', 'Pull Requests']) {
+    for (const label of ['Settings', 'Help', 'Release notes', 'Pull Requests']) {
       expect(screen.getByRole('checkbox', { name: new RegExp(label) })).toBeDisabled();
     }
     expect(screen.getByRole('button', { name: 'Move changelog up' })).toBeDisabled();

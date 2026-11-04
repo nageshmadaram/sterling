@@ -20,95 +20,47 @@ const manifest={
 beforeEach(()=>vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>manifest})));
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
-describe('Sterling release center',()=>{
-  it('shows the exact installed build, latest card, PR link and older history',async()=>{
+describe('Release notes',()=>{
+  it('shows the installed build, sentence-case titles and links without a marketing hero',async()=>{
     render(<ChangelogPane/>);
-    expect(screen.getByLabelText('Installed application build')).toHaveTextContent(sha.slice(0,12));
-    expect(await screen.findByRole('heading',{name:'Changelog'})).toBeInTheDocument();
-    expect(await screen.findByRole('heading',{name:/Better Radio controls/})).toBeInTheDocument();
-    expect(screen.getByText('Latest · Current build')).toBeInTheDocument();
-    expect(screen.getByRole('link',{name:'PR #321 ↗'})).toHaveAttribute('href','https://github.com/nageshmadaram/sterling/pull/321');
-    expect(screen.getByText('Delist shortcut')).toBeInTheDocument();
-    expect(screen.getByRole('heading',{name:/Terminal clarity/})).toBeInTheDocument();
+    expect(await screen.findByRole('heading',{name:'Better Radio controls'})).toBeInTheDocument();
+    expect(screen.getByRole('heading',{name:'Release notes'})).toBeInTheDocument();
+    expect(screen.getByLabelText('Installed application build')).toHaveTextContent(sha==='unknown'?'unknown':sha.slice(0,12));
+    expect(screen.getByRole('heading',{name:'Terminal clarity'})).toBeInTheDocument();
+    expect(screen.queryByText(/What's new in Sterling/)).toBeNull();
+    expect(screen.getByText('Installed')).toBeInTheDocument();
+    expect(screen.getByRole('link',{name:'Pull request #321'})).toHaveAttribute('href','https://github.com/nageshmadaram/sterling/pull/321');
     expect(fetch).toHaveBeenCalledWith('/sterling-changelog.json',expect.objectContaining({cache:'no-store'}));
   });
-  it('filters older releases by feature, date and search, while keeping current build visible',async()=>{
+
+  it('groups releases by day',async()=>{
     render(<ChangelogPane/>);
-    await screen.findByRole('heading',{name:/Terminal clarity/});
-    fireEvent.change(screen.getByLabelText('Feature area'),{target:{value:'TV & Radio'}});
-    expect(screen.queryByRole('heading',{name:/Terminal clarity/})).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Feature area'),{target:{value:'All areas'}});
-    fireEvent.change(screen.getByLabelText('Release year'),{target:{value:'2026'}});
-    expect(screen.getByRole('heading',{name:/Terminal clarity/})).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Search releases'),{target:{value:'not-present'}});
-    expect(screen.getByText(/No earlier releases match/)).toBeInTheDocument();
-    expect(screen.getByRole('heading',{name:/Better Radio controls/})).toBeInTheDocument();
+    await screen.findByRole('heading',{name:'Better Radio controls'});
+    const days=document.querySelectorAll('.rn-day');
+    expect(days).toHaveLength(2);
+    expect(days[0]).toHaveTextContent('Better Radio controls');
+    expect(days[1]).toHaveTextContent('Terminal clarity');
   });
-  it('explains current and historical releases in user language and places View source next to Reference',async()=>{
+
+  it('filters by type, area and search, and clears filters',async()=>{
     render(<ChangelogPane/>);
-    await screen.findByRole('heading',{name:/Better Radio controls/});
-    const current=document.querySelector('.release-card-current') as HTMLElement;
-    expect(current).toHaveTextContent('Devices');
-    expect(current).toHaveTextContent('Earlier');
-    expect(current).toHaveTextContent('Now');
-    expect(current).toHaveTextContent('How to check in Sterling');
-    expect(current.querySelector('.release-reference-links')).toHaveTextContent('PR #321');
-    expect(current.querySelector('.release-reference-links a[href$="/commit/'+sha+'"]')).toHaveTextContent('View source');
-    expect(current.querySelector('.release-card-actions')).not.toHaveTextContent('View source');
-    const previousCard=document.querySelector('.release-list .release-card') as HTMLElement;
-    fireEvent.click(previousCard.querySelector('button')!);
-    expect(previousCard).toHaveTextContent('Not described in the available commit history');
-    expect(previousCard).toHaveTextContent('Exact UI verification steps were not recorded');
-    expect(previousCard.querySelector('.release-reference-links')).toHaveTextContent('View source');
+    await screen.findByRole('heading',{name:'Terminal clarity'});
+    fireEvent.click(screen.getByRole('button',{name:'Fixes'}));
+    expect(screen.queryByRole('heading',{name:'Better Radio controls'})).toBeNull();
+    expect(screen.getByRole('heading',{name:'Terminal clarity'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'All'}));
+    fireEvent.change(screen.getByLabelText('Area'),{target:{value:'TV & Radio'}});
+    expect(screen.queryByRole('heading',{name:'Terminal clarity'})).toBeNull();
+    fireEvent.change(screen.getByLabelText('Search release notes'),{target:{value:'not-present'}});
+    expect(screen.getByText('No release notes match.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Show all'}));
+    expect(screen.getByRole('heading',{name:'Terminal clarity'})).toBeInTheDocument();
   });
-  it('filters all historical entries by section and by device evidence',async()=>{
-    const mobile='c'.repeat(40);
-    vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({
-      ...manifest,entries:[...manifest.entries,{
-        ...manifest.entries[1],sha:mobile,
-        title:'fix(mobile): mobile-only player back control (#319)',
-        summary:'mobile-only player back control',pr:319,area:'TV & Radio',
-        changes:['Correct phone back navigation'],
-      }],
-    })}));
+
+  it('refuses notes from another build',async()=>{
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({...manifest,buildSha:'c'.repeat(40)})}));
     render(<ChangelogPane/>);
-    await screen.findByRole('heading',{name:/Terminal clarity/});
-    fireEvent.change(screen.getByLabelText('Section'),{target:{value:'TV & Radio'}});
-    expect(screen.getByRole('heading',{name:/mobile-only player back control/i})).toBeInTheDocument();
-    expect(screen.queryByRole('heading',{name:/Terminal clarity/})).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Section'),{target:{value:'All sections'}});
-    fireEvent.change(screen.getByLabelText('Device'),{target:{value:'Mobile-related'}});
-    expect(screen.getByRole('heading',{name:/mobile-only player back control/i})).toBeInTheDocument();
-    expect(screen.queryByRole('heading',{name:/Terminal clarity/})).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Device'),{target:{value:'Device not specified'}});
-    expect(screen.getByRole('heading',{name:/Terminal clarity/})).toBeInTheDocument();
-    expect(screen.queryByRole('heading',{name:/mobile-only player back control/i})).not.toBeInTheDocument();
-  });
-  it('renders local commit and build times with seconds and timezone across history',async()=>{
-    render(<ChangelogPane/>);
-    await screen.findByRole('heading',{name:/Better Radio controls/});
-    const localTimestamp=(value:string)=>new Date(value).toLocaleString(undefined,{
-      day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',
-      second:'2-digit',hourCycle:'h23',timeZoneName:'short',
-    });
-    expect(document.querySelector('.release-hero-footer')).toHaveTextContent(localTimestamp(manifest.builtAt));
-    expect(document.querySelector('.release-card-current .release-card-date')).toHaveTextContent(localTimestamp(manifest.entries[0].date));
-    expect(document.querySelector('.release-card-current .release-card-meta')).toHaveTextContent(localTimestamp(manifest.entries[0].date));
-    expect(document.querySelector('.release-list .release-card-date')).toHaveTextContent(localTimestamp(manifest.entries[1].date));
-  });
-  it('does not assign an invented commit time when history lacks it',async()=>{
-    vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({
-      ...manifest,entries:[{...manifest.entries[0],date:''}],
-    })}));
-    render(<ChangelogPane/>);
-    await screen.findByRole('heading',{name:/Better Radio controls/});
-    expect(document.querySelector('.release-card-current .release-card-date')).toHaveTextContent('Date unavailable');
-    expect(document.querySelector('.release-card-current .release-card-meta')).not.toHaveTextContent('(commit)');
-  });
-  it('refuses a manifest from another build instead of displaying stale notes',async()=>{
-    vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({...manifest,buildSha:previous})}));
-    render(<ChangelogPane/>);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Build manifest does not match');
-    expect(screen.queryByText('Latest · Current build')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('different version');
+    expect(screen.queryByText('Installed')).toBeNull();
   });
 });
