@@ -71,7 +71,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   useEffect(() => { if (mediaKind || !desktopDrawings) setDrawingOpen(false); }, [mediaKind, desktopDrawings]);
 
   useEffect(() => {
-    if (!open) { initialized.current = false; setCropFile(null); return; }
+    // Reset the section on close, not when profile data arrives: the panel opens
+    // before the query resolves, and a late reset would undo the user's tab choice.
+    if (!open) { initialized.current = false; setCropFile(null); setActiveSection('profile'); return; }
     if (open && q.data && !initialized.current) {
       initialized.current = true;
       setName(q.data.display_name);
@@ -79,7 +81,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       setPendingAvatarId(null);
       setUsername(q.data.username);
       setCurrent(''); setPassword(''); setConfirm(''); setMessage('');
-      setActiveSection('profile');
     }
   }, [open, q.data]);
 
