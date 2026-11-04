@@ -32,6 +32,7 @@ import {
 import { KiteInteractionMotion } from './KiteInteractionMotion';
 import { KitePaneErrorBoundary } from './KitePaneErrorBoundary';
 import { Icons8Loader } from '../icons8/Icons8Loader';
+import { StartupOrLoader } from '../StartupCurtain';
 import { k } from '../../styles/kiteUI';
 import { type SignalChartData } from '../../types/kiteEngine';
 import { hasUnsavedDraft } from './config/unsavedDraftGuard';
@@ -108,7 +109,7 @@ function MorePane({ activeTab, onTabChange }: { activeTab: MoreTab; onTabChange:
         })}
       </div>
       <div style={{ flex: 1, overflow: 'auto' }}>
-        <Suspense fallback={<div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div>}>
+        <Suspense fallback={<StartupOrLoader><div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div></StartupOrLoader>}>
           {activeTab === 'bids' && <BidsPane />}
           {activeTab === 'funds' && <FundsPane />}
           {activeTab === 'mf' && <MutualFundsPane />}
@@ -293,7 +294,7 @@ export function KiteTab() {
             </TickerStartupBoundary></div>
           }
           content={<KitePaneErrorBoundary resetKey={`${nav}|${moreTab}|${instrumentView?.symbol ?? ''}|${setupView?.token ?? ''}|${detailView?.token ?? ''}|${boardDetail?.id ?? ''}`}>
-            <Suspense fallback={<div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div>}>{content}</Suspense>
+            <Suspense fallback={<StartupOrLoader><div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div></StartupOrLoader>}>{content}</Suspense>
           </KitePaneErrorBoundary>}
           onBasketClick={() => setBasketOpen(true)}
           basketCount={basketCount}
@@ -303,7 +304,7 @@ export function KiteTab() {
         <PendingGttProtectionWatcher />
         <KiteSessionGuard onOpenAccountSettings={() => openSettingsSection('account')} />
         <KiteAuthOverlay />
-        <Suspense fallback={<div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div>}>
+        <Suspense fallback={<StartupOrLoader><div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div></StartupOrLoader>}>
         {isOpen && options && <OrderWindow options={options} onClose={closeOrderWindow} />}
         {basketOpen && <BasketPane onClose={() => setBasketOpen(false)} />}
         </Suspense>

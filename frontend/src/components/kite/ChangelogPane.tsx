@@ -3,6 +3,7 @@ import type {ReleaseHistory,ReleaseNote} from '../../../buildChangelog';
 import {explainRelease} from '../../../releaseExplanation';
 import type {ReleaseExplanation} from '../../../releaseExplanation';
 import './ChangelogPane.css';
+import {hasStartupCompleted,useStartupPending} from '../StartupCurtain';
 
 const BUILT_SHA=String(import.meta.env.VITE_BUILD_SHA||'UNKNOWN').toLowerCase();
 const commitUrl=(sha:string)=>`https://github.com/nageshmadaram/sterling/commit/${sha}`;
@@ -98,6 +99,8 @@ export function ChangelogPane(){
   const [history,setHistory]=useState<ReleaseHistory|null>(null);
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(true);
+  // First load: the boot curtain covers this fetch instead of a second loader.
+  useStartupPending(loading,true);
   const [query,setQuery]=useState('');
   const [area,setArea]=useState('All areas');
   const [category,setCategory]=useState('All changes');
@@ -161,7 +164,7 @@ export function ChangelogPane(){
         </div>
       </header>
 
-      {loading&&<div className="release-message" role="status">Loading updates…</div>}
+      {loading&&hasStartupCompleted()&&<div className="release-message" role="status">Loading updates…</div>}
       {error&&<div className="release-message" role="alert">
         <strong>Unable to load updates</strong><p>{error}</p>
         <button type="button" onClick={()=>window.location.reload()}>Reload app</button>
