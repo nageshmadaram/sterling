@@ -349,3 +349,5 @@ body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobil
 }
 :root dialog.sdl-account .account-theme button[aria-pressed]::after { content: none; }
 :root dialog.sdl-account .am-chips .am-chip { flex: 0 0 auto; min-width: 0; }
+:root dialog.sdl-account .am-credit { margin: var(--sdl-space-1) 0 0; color: var(--sdl-text-tertiary); font-size: var(--sdl-type-caption-size); line-height: var(--sdl-type-caption-line); }
+:root dialog.sdl-account .am-credit a { color: var(--sdl-text-secondary); text-decoration: underline; text-underline-offset: 2px; }

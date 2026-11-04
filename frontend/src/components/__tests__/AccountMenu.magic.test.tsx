@@ -88,3 +88,9 @@ it('hides the drawing action on non-desktop devices even outside Radio and TV',(
   expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
   expect(screen.getByRole('button',{name:'Profile & security'})).toBeInTheDocument();
 });
+
+it('credits Icons8 with a link, as the free licence requires', () => {
+  render(<AccountMenu />);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('link',{name:'Icons8'})).toHaveAttribute('href','https://icons8.com');
+});

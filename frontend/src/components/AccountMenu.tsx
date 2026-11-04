@@ -98,6 +98,8 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l2.2 6.8H21l-5.5 4 2.1 6.7L12 16.4 6.4 20.5l2.1-6.7L3 9.8h6.8z"/></svg>
             <span>Icons8 experience</span><span className="am-switch" aria-hidden="true" />
           </button>
+          {/* Free Icons8 licence: a visible, linked credit wherever the app uses their art. */}
+          <p className="am-credit">Icons and illustrations by <a href="https://icons8.com" target="_blank" rel="noopener noreferrer">Icons8</a></p>
         </section>
         <section className="am-section am-rows">
           <Row icon="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3" label="Sign out" danger disabled={busy} onClick={()=>void logout()}/>
