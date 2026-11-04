@@ -139,7 +139,7 @@ export const KITE_BRAND_ICON_OPTIONS: KiteBrandIconOption[] = [
   {
     value: 'phoenix-emblem',
     label: 'Phoenix Emblem',
-    href: '/favicon-phoenix-emblem.svg?v=1',
+    href: '/favicon-phoenix-emblem.svg?v=2',
     category: 'Sterling',
   },
   ...EMOJI_BRAND_ICONS.map((icon) => ({
