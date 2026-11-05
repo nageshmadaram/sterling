@@ -3,13 +3,12 @@ import LoginGate from '../src/components/LoginGate';
 import { BackendSkewNotice } from '../src/components/BackendSkewNotice';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useStore, useTheme, useSetTheme } from '../src/store/useStore';
-import { loadNativeTheme, watchNativeThemeSelections } from '../src/services/themePreference';
+import { useStore, useTheme } from '../src/store/useStore';
+import { loadNativeTheme, restoreNativeThemeIfUntouched, watchNativeThemeSelections } from '../src/services/themePreference';
 import { themeFor } from '../src/styles/theme';
 
 export default function RootLayout() {
   const currentTheme = useTheme();
-  const setTheme = useSetTheme();
   useEffect(() => {
     let active = true;
     // Subscribe before hydration: selections from every control (including
@@ -18,10 +17,10 @@ export default function RootLayout() {
     const initialRevision = useStore.getState().themeRevision;
     void loadNativeTheme().then(saved => {
       // Do not override a deliberate selection made during asynchronous hydration.
-      if (active && saved && useStore.getState().themeRevision === initialRevision) setTheme(saved);
+      if (active) restoreNativeThemeIfUntouched(saved, initialRevision);
     });
     return () => { active = false; stopWatching(); };
-  }, [setTheme]);
+  }, []);
   const palette = themeFor(currentTheme);
   const isLoggedIn = !!useStore(s => s.authToken);
 
