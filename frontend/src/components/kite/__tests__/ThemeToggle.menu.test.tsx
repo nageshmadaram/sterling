@@ -5,10 +5,10 @@ import {ThemeToggle} from '../ThemeToggle';
 import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import {useStore} from '../../../store/useStore';
 afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);});
-it('opens with exactly the five Sterling themes',()=>{
+it('opens with exactly the Sterling themes',()=>{
  render(<ThemeToggle/>);
  fireEvent.click(screen.getByRole('button',{name:'Choose theme'}));
- expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark']);
+ expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark','◈ Stellar','◈ Stellar Dark']);
 });
 
 it('navigates built-in themes by keyboard and restores trigger focus',()=>{
@@ -25,6 +25,10 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  expect(screen.getByRole('menuitemradio',{name:/^Magic$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^Magic Dark$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^◈ Stellar$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^◈ Stellar Dark$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveFocus();
  expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();
@@ -79,7 +83,7 @@ it('has exactly one theme selector with Light, Dark and Europe as checked option
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveAttribute('aria-checked','true');
 });
 
-it.each([['Magic','magic','light'],['Magic Dark','magic-dark','dark']] as const)('applies built-in %s and marks it checked',(label,preset,base)=>{
+it.each([['Magic','magic','light'],['Magic Dark','magic-dark','dark'],['◈ Stellar','stellar','light'],['◈ Stellar Dark','stellar-dark','dark']] as const)('applies built-in %s and marks it checked',(label,preset,base)=>{
  render(<ThemeToggle/>);
  const trigger=screen.getByRole('button',{name:'Choose theme'});
  fireEvent.click(trigger);

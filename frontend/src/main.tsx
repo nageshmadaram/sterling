@@ -11,6 +11,7 @@ import './styles/performanceOverrides.css';
 import './styles/europe.css';
 import './styles/webInterfaceGuidelines.css';
 import './styles/magic.css';
+import './styles/stellar.css';
 import './styles/kiteAnimations.css';
 // SDL chrome last: it must win over legacy and theme stylesheets.
 import './sdl/chrome.css';

@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 
-// Appearance presets: Europe is KITE-only, Magic/Magic Dark are app-wide.
-const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark' };
+// Europe is KITE-only; Magic and Stellar each have app-wide light/dark variants.
+const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark', stellar: 'light', 'stellar-dark': 'dark' };
 
 // TV/Radio iframe content here is a fixture; the real player is separately
 // covered by e2e/media/library.spec.ts and requires actual-media review.
 for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const) {
-  for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark'] as const) {
+  for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark', 'stellar', 'stellar-dark'] as const) {
     for (const width of [390, 1440] as const) {
       test('theme '+mode+' '+width+'px route '+route, async ({page}, info) => {
         const admin = route === '/administration';
@@ -18,8 +18,11 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           background: 'plain', corners: 'preset', accent: '', favorites: []
         }) : null;
         await page.addInitScript(([theme, saved]) => {
-          localStorage.setItem('sterling_theme', theme);
-          if (saved) localStorage.setItem('sterling_appearance_v1', saved);
+          // Seed only once. Reseeding on page.reload() hides persistence
+          // bugs and can overwrite a theme that the user just selected.
+          if (localStorage.getItem('sterling_theme') === null) localStorage.setItem('sterling_theme', theme);
+          if (saved && localStorage.getItem('sterling_appearance_v1') === null)
+            localStorage.setItem('sterling_appearance_v1', saved);
           localStorage.setItem('sterling_theme_default_migrated_v1', 'true');
           sessionStorage.setItem('sterling.auth.access', 'theme-audit-fixture');
         }, [base, appearance] as const);
@@ -60,8 +63,9 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(route);
         const magic = mode === 'magic' || mode === 'magic-dark';
+        const stellar = mode === 'stellar' || mode === 'stellar-dark';
         await expect(page.locator('html')).toHaveAttribute('data-theme',base,{timeout:30000});
-        await expect(page.locator('html')).toHaveAttribute('data-appearance',magic ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
+        await expect(page.locator('html')).toHaveAttribute('data-appearance',magic || stellar ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
         await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
         // Computed style, not merely a saved preference: Europe must be active
         // only on the actual KITE page and absent on media/admin/home routes.
@@ -73,19 +77,25 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             ordersStatus: style.getPropertyValue('--kite-europe-danger-bg').trim(),
           };
         });
-        if (magic) {
-          // Magic supplies the same KITE presentation hooks, on every route.
+        if (magic || stellar) {
+          // Both semantic themes supply neutral KITE presentation hooks on every route.
           expect(euroPresentation.optionSelected).toBeTruthy();
           expect(euroPresentation.shadow).toBeTruthy();
-          expect(euroPresentation.ordersStatus).toBeTruthy();
+          // Stellar deliberately leaves execution/status tint values unchanged.
+          if (magic) expect(euroPresentation.ordersStatus).toBeTruthy();
+          else expect(euroPresentation.ordersStatus).toBe('');
           const magicChrome = await page.evaluate(() => {
             const style = getComputedStyle(document.documentElement);
             return { glow: style.getPropertyValue('--accent-glow').trim(), brand: style.getPropertyValue('--k-brand').trim(), kiteOrange: style.getPropertyValue('--k-kite-orange').trim() };
           });
           expect(magicChrome.glow).toBeTruthy();
-          // KITE keeps its orange identity; other workspaces adopt the Magic accent.
+          // KITE keeps its orange identity; other workspaces adopt the theme action accent.
           if (route === '/kite') expect(magicChrome.brand).toBe(magicChrome.kiteOrange);
-          else expect(magicChrome.brand).not.toBe(magicChrome.kiteOrange);
+          else if (magic || route === '/' || route === '/administration') {
+            // Stellar preserves Echo/Space identity; only shared Home/Admin chrome
+            // receives the new bronze action color.
+            expect(magicChrome.brand).not.toBe(magicChrome.kiteOrange);
+          }
         } else if (mode === 'europe' && route === '/kite') {
           expect(euroPresentation.optionSelected).toBeTruthy();
           expect(euroPresentation.shadow).toBeTruthy();
@@ -94,6 +104,19 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           expect(euroPresentation, 'No Europe style leakage outside selected KITE appearance').toEqual({
             optionSelected: '', shadow: '', ordersStatus: '',
           });
+        }
+        if (stellar && (route === '/kite' || route === '/radio' || route === '/tv')) {
+          // SDL identity is intentionally independent of the Stellar bronze.
+          // Expected values come from the canonical generated SDL tokens.
+          const expected = {
+            '/kite': {light:'#e8590c',dark:'#f47a3a'},
+            '/radio': {light:'#7c4ddb',dark:'#9b74ea'},
+            '/tv': {light:'#0b8cc7',dark:'#38aee3'},
+          }[route][mode === 'stellar' ? 'light' : 'dark'];
+          const actual = await page.evaluate(() =>
+            getComputedStyle(document.documentElement).getPropertyValue('--sdl-accent').trim().toLowerCase()
+          );
+          expect(actual, route+' must keep its own action identity under Stellar').toBe(expected);
         }
         await expect(page.getByRole('heading',{name:'Access could not be verified'})).toHaveCount(0);
         // Prevent screenshotting the initial loading curtain instead of the app.
@@ -151,6 +174,24 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           await expect(page.locator('html')).toHaveAttribute('data-appearance','magic-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
+        }
+        // Stellar is reachable from every workspace and survives a light-to-dark change.
+        if (route === '/' && mode === 'stellar') {
+          await page.getByRole('button',{name:'Menu'}).click();
+          await page.getByRole('button',{name:'Stellar Dark',exact:true}).click();
+          await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');
+          await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+          await expect.poll(() => page.evaluate(() =>
+            JSON.parse(localStorage.getItem('sterling_appearance_v1') || '{}').preset
+          )).toBe('stellar-dark');
+          // Verify the mocked authoritative preference API has acknowledged the
+          // change before reloading; avoid racing an in-flight sync request.
+          await expect.poll(() => preferences.sterling_appearance_v1 ?? '', {timeout:15000})
+            .toContain('"stellar-dark"');
+          await page.reload();
+          await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark',{timeout:30000});
+          await expect(page.locator('html')).toHaveAttribute('data-theme','dark',{timeout:30000});
+          expect(pageErrors,'Stellar transition and reload must not cause runtime errors').toEqual([]);
         }
       });
     }

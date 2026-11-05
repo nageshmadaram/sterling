@@ -9,6 +9,7 @@
 import { themeCss } from './theme';
 import { europeThemeCss } from './europeTheme';
 import { magicThemeCss } from './magicTheme';
+import { stellarThemeCss } from './stellarTheme';
 
 const ELEMENT_ID = 'sterling-theme-tokens';
 
@@ -17,7 +18,7 @@ export function installThemeStylesheet(): void {
   if (document.getElementById(ELEMENT_ID)) return;
   const style = document.createElement('style');
   style.id = ELEMENT_ID;
-  style.textContent = themeCss() + '\n' + europeThemeCss() + '\n' + magicThemeCss();
+  style.textContent = themeCss() + '\n' + europeThemeCss() + '\n' + magicThemeCss() + '\n' + stellarThemeCss();
   // First child of <head> so any stylesheet can still override a token, and so
   // the variables exist before the first rule that reads one.
   document.head.prepend(style);

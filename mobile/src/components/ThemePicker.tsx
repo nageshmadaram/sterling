@@ -10,18 +10,18 @@ export function ThemePicker() {
   const colors = themeFor(selected).colors;
   return <View accessibilityLabel="Appearance" style={{paddingVertical:12}}>
     <Text style={{color:colors.textBright,fontSize:14,fontWeight:'700',marginBottom:10}}>Appearance</Text>
-    <View style={{flexDirection:'row',gap:8}}>
-      {(['light','dark','grey'] as NativeThemeName[]).map(mode =>
+    <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
+      {(['light','dark','grey','stellar','stellar-dark'] as NativeThemeName[]).map(mode =>
         <Pressable key={mode}
           accessibilityRole="button"
           accessibilityLabel={mode+' theme'}
           accessibilityState={{selected:selected===mode}}
           onPress={()=>setTheme(mode)}
-          style={{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:8,borderWidth:1,
+          style={{flexGrow:1,flexBasis:'29%',minWidth:90,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:8,borderWidth:1,
             borderColor:selected===mode?colors.textBright:colors.border,
             backgroundColor:selected===mode?colors.textBright:colors.bgCard}}>
           <Text style={{fontWeight:'700',color:selected===mode?colors.background:colors.textBright}}>
-            {mode==='grey'?'Grey':mode==='light'?'Light':'Dark'}
+            {mode==='grey'?'Grey':mode==='stellar'?'Stellar':mode==='stellar-dark'?'Stellar Dark':mode==='light'?'Light':'Dark'}
           </Text>
         </Pressable>
       )}
