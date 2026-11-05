@@ -127,6 +127,23 @@ function aliases(isDark: boolean): Record<string, string> {
     '--st-ui-ink-muted': 'var(--text-secondary)',
     '--st-ui-shadow': 'var(--shadow-sm)',
     '--st-ui-shadow-overlay': 'var(--shadow-xl)',
+    // SDL chrome must inherit the selected appearance, not its default blue-grey
+    // canvases. Trading/status roles and workspace accent roles are untouched.
+    '--sdl-bg-canvas': 'var(--bg-base)',
+    '--sdl-bg-surface': 'var(--bg-card)',
+    '--sdl-bg-raised': 'var(--bg-floating)',
+    '--sdl-bg-subtle': 'var(--bg-subtle)',
+    '--sdl-border-default': 'var(--border-default)',
+    '--sdl-border-strong': 'var(--border-strong)',
+    '--sdl-text-primary': 'var(--text-primary)',
+    '--sdl-text-secondary': 'var(--text-secondary)',
+    '--sdl-text-tertiary': 'var(--text-tertiary)',
+    '--sdl-text-on-accent': 'var(--text-inverse)',
+    '--sdl-scrim': 'var(--bg-overlay)',
+    '--sdl-font-sans': 'var(--app-font)',
+    '--sdl-elevation-1': 'var(--shadow-xs)',
+    '--sdl-elevation-2': 'var(--shadow-md)',
+    '--sdl-elevation-3': 'var(--shadow-xl)',
     '--kite-europe-option-selected': 'var(--accent-soft)',
     '--kite-europe-option-muted-overlay': isDark ? 'rgba(222,160,115,.08)' : 'rgba(146,80,43,.05)',
     '--kite-europe-option-strike-bg': 'var(--text-secondary)',
@@ -179,6 +196,6 @@ export function stellarThemeCss(): string {
   return [
     variant('stellar', light, false),
     variant('stellar-dark', dark, true),
-    `:is(html:root[data-appearance="stellar"], html:root[data-appearance="stellar-dark"]):not([data-workspace="kite"]) {\n${declarations(STELLAR_CHROME_ACTION)}\n}`,
+    `:is(html:root[data-appearance="stellar"], html:root[data-appearance="stellar-dark"]):not([data-workspace="kite"]):not([data-workspace="tv"]):not([data-workspace="radio"]) {\n${declarations(STELLAR_CHROME_ACTION)}\n  --sdl-accent: var(--accent-primary);\n}`,
   ].join('\n');
 }
