@@ -139,7 +139,8 @@ function aliases(isDark: boolean): Record<string, string> {
     '--sdl-text-primary': 'var(--text-primary)',
     '--sdl-text-secondary': 'var(--text-secondary)',
     '--sdl-text-tertiary': 'var(--text-tertiary)',
-    '--sdl-text-on-accent': 'var(--text-inverse)',
+    // --sdl-text-on-accent belongs to each workspace identity; retain
+    // canonical Kite/Echo/Space foregrounds for its existing action fills.
     '--sdl-scrim': 'var(--bg-overlay)',
     '--sdl-font-sans': 'var(--app-font)',
     '--sdl-elevation-1': 'var(--shadow-xs)',
@@ -174,6 +175,9 @@ export const STELLAR_CHROME_ACTION = {
   '--brand-2': 'var(--accent-secondary)',
   '--brand-3': 'var(--accent-primary)',
   '--brand-grad': 'linear-gradient(95deg, var(--accent-primary), var(--accent-secondary))',
+  // Only Home/Administration use Stellar's bronze action fill, so they need
+  // the paired high-contrast inverse text. Other workspace accents are intact.
+  '--sdl-text-on-accent': 'var(--text-inverse)',
 } as const;
 
 export const STELLAR_CHART_NEUTRALS = {
