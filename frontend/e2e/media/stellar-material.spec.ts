@@ -89,6 +89,7 @@ for (const kind of ['radio','tv'] as const) {
       if (kind === 'radio') {
         await expect(frame.locator('#library-app')).toHaveCSS('background-color',material.bodyColor);
         await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color',material.bodyColor);
+        await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-image','none');
         await expect(frame.locator('#library-app > header:visible').first()).toHaveCSS('background-color',
           material.preset==='stellar' ? 'rgb(255, 254, 250)' : 'rgb(28, 27, 29)');
       } else {
