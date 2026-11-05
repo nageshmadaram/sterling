@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const read=relative=>readFileSync(path.join(root,relative),'utf8');
+const router=read('src/pages/WorkspaceRouter.tsx');
+const home=read('src/components/stellar/StellarHome.tsx');
+const chooser=read('src/components/WorkspaceChooser.tsx');
+const kite=read('src/pages/SimpleTerminal.tsx');
+const media=read('src/pages/MediaWorkspace.tsx');
+const entry=read('src/main.tsx');
+const css=read('src/styles/stellarLayout.css');
+const tests=read('e2e/theme-contrast.spec.ts');
+
+assert.ok(entry.includes("import './styles/stellarLayout.css'"),'Structural stylesheet not installed');
+assert.ok(router.includes("import { StellarHome }") && router.includes('<StellarHome'),
+  'Landing route must compose the actual redesigned hub');
+assert.ok(router.includes('const availableWorkspaces = FEATURES.filter(feature =>'),
+  'Navigation must derive from the authorized feature grants');
+assert.ok(router.includes('session?.features[feature]') &&
+  router.includes('session?.visibility?.[feature] !== false'),
+  'Never expose hidden or ungranted workspace routes in the new header');
+assert.ok(router.includes("isStellarPreset(appearance.preset)") &&
+  router.includes('stellarLayout && session'),
+  'Only the selected Stellar variant may activate the redesign');
+assert.ok(chooser.includes('chooser-card-ordinal') &&
+  chooser.includes('stellar-chooser-card-action'),
+  'Workspace cards must have the new structured content hierarchy');
+for(const marker of ['stellar-home-hero','stellar-home-directory','stellar-home-sidebar',
+  'stellar-home-hero-facts','stellar-guide-steps']){
+  assert.ok(home.includes(marker),'New Home composition missing '+marker);
+  assert.ok(css.includes('.'+marker),'New Home layout CSS missing '+marker);
+}
+assert.ok(kite.indexOf('<SimBanner />') < kite.indexOf('stellar-kite-context'),
+  'Safety and simulation banner must remain above any decorative Kite context');
+assert.ok(media.includes('stellar-media-studio') &&
+  media.includes("feature === 'tv' ? <TvWorkspace") &&
+  media.includes(": <RadioWorkspace"),'Studio must wrap the existing media players');
+for(const name of ['.stellar-header-navigation','.stellar-kite-context','.stellar-media-workspace',
+  '.administration .admin-sections','.administration .directory-layout',
+  '.sterling-profile-modal .profile-panel.profile-panel-redesign','.sterling-profile-modal .profile-tabs',
+  '.workspace-media-deck[data-active="false"]']){
+  assert.ok(css.includes(name),'Structural layout styling missing '+name);
+}
+assert.ok(css.includes('@media(max-width:700px)')&&css.includes('@media(max-width:960px)'),
+  'Responsive stacked layouts not implemented');
+assert.ok(!/@(?:import|font-face)\b|url\s*\(/i.test(css),
+  'Layout must not introduce remote or bundled proprietary font/art assets');
+for(const name of ['stellar-home-hero','stellar-kite-context','stellar-media-studio',
+  'Accessible workspaces','administration .admin-sections']){
+  assert.ok(tests.includes(name),'Rendered route geometry check missing '+name);
+}
+console.log('Stellar structural source contract passed: Home, workspace navigation, Kite, Studio, Admin, profile, breakpoints and isolated player transport.');
