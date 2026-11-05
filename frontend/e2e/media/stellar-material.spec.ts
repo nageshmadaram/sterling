@@ -27,7 +27,7 @@ async function openPlayer(page: Page, kind: 'tv'|'radio') {
                 type:'sterling.${kind}.hydrate',hostHeader:false,
                 values:${JSON.stringify(kind==='radio'
                   ? {omnicast_v11_config:JSON.stringify({bootBehavior:'quiet',activeCategory:'all',catalogSources:[]})}
-                  : {streamos_theme_v14:'spotify'})}
+                  : {streamos_theme_v14:'library'})}
               },'*');
               frame.contentWindow.postMessage({type:'sterling.${kind}.ack'},'*');
             }
@@ -69,20 +69,20 @@ for (const kind of ['radio','tv'] as const) {
         iframe.contentWindow.postMessage({
           type:'sterling.media.material',preset:material.preset,
           tokens:{
-            'hallmark-bg':material.canvas,
-            'hallmark-surface':material.surface,
-            'hallmark-text':material.text,
-            'hallmark-border':material.border,
+            'sm-bg':material.canvas,
+            'sm-surface':material.surface,
+            'sm-text':material.text,
+            'sm-border':material.border,
             'text-muted':material.muted,
           },
-          font:'Inter, system-ui, sans-serif',radius:10,
+          font:'system-ui, sans-serif',radius:10,
         }, '*');
       }, {kind, material});
       await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',material.scheme);
       await expect(frame.locator('html')).toHaveAttribute('data-material',material.preset);
       await expect(frame.locator('body')).toHaveCSS('background-color',material.bodyColor);
       await expect.poll(() => frame.locator('html').evaluate(root =>
-        root.style.getPropertyValue('--hallmark-bg').trim()
+        root.style.getPropertyValue('--sm-bg').trim()
       )).toBe(material.canvas);
       // Material changes are presentation messages, not navigation or playback.
       await expect(player).toBeVisible();
@@ -93,17 +93,17 @@ for (const kind of ['radio','tv'] as const) {
       document.querySelector<HTMLIFrameElement>('#player')?.contentWindow?.postMessage({
         type:'sterling.media.material',preset:'stellar-dark',
         tokens:{
-          'hallmark-bg':'url(https://invalid.example/stolen.png)',
-          'hallmark-surface':'#1c1b1d',
-          'hallmark-text':'#f4f2ef',
-          'hallmark-border':'#484144',
+          'sm-bg':'url(https://invalid.example/stolen.png)',
+          'sm-surface':'#1c1b1d',
+          'sm-text':'#f4f2ef',
+          'sm-border':'#484144',
           'text-muted':'#aaa098',
         },
       }, '*');
     });
     await expect(frame.locator('html')).toHaveAttribute('data-material','stellar-dark');
     await expect.poll(() => frame.locator('html').evaluate(root =>
-      root.style.getPropertyValue('--hallmark-bg').trim()
+      root.style.getPropertyValue('--sm-bg').trim()
     )).toBe('#0c0c0d');
     await page.evaluate(() => {
       document.querySelector<HTMLIFrameElement>('#player')?.contentWindow?.postMessage({
@@ -114,7 +114,7 @@ for (const kind of ['radio','tv'] as const) {
       root.getAttribute('data-material')
     )).toBeNull();
     await expect.poll(() => frame.locator('html').evaluate(root =>
-      root.style.getPropertyValue('--hallmark-bg').trim()
+      root.style.getPropertyValue('--sm-bg').trim()
     )).toBe('');
     await expect(player).toBeVisible();
   });
