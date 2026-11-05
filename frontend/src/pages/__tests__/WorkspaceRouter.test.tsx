@@ -76,6 +76,48 @@ it('opens admin management directly, with no empty-feature message', async () =>
   show({ ...base, role: 'admin', administrator: true }); await screen.findByText('Central administration mounted');
   expect(screen.queryByText('No features enabled')).toBeNull(); expect(screen.queryByText('Kite runtime mounted')).toBeNull();
 });
+it('makes the Stellar hub available to admins without changing their default management landing', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
+  await screen.findByText('Central administration mounted');
+  expect(window.location.pathname).toBe('/');
+  expect(screen.queryByRole('heading',{name:/One workspace/})).toBeNull();
+  const navigation=screen.getByRole('navigation',{name:'Accessible workspaces'});
+  fireEvent.click(navigation.querySelector('button')!);
+  expect(window.location.pathname).toBe('/hub');
+  expect(await screen.findByRole('heading',{name:/One workspace/})).toBeInTheDocument();
+  expect(screen.queryByText('Central administration mounted')).toBeNull();
+  expect(screen.getByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Manage'}));
+  expect(window.location.pathname).toBe('/administration');
+  await screen.findByText('Central administration mounted');
+  expect(screen.queryByRole('heading',{name:/One workspace/})).toBeNull();
+});
+
+it('makes Stellar Home reachable through the chooser even when mobile navigation is hidden',async()=>{
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
+  await screen.findByText('Central administration mounted');
+  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  expect(screen.getByRole('dialog',{name:'Choose your workspace'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link',{name:'Open Stellar Home'}));
+  expect(window.location.pathname).toBe('/hub');
+  expect(await screen.findByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+});
+
+it('reopens the Stellar admin hub from a direct URL after a browser refresh',async()=>{
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  window.history.replaceState({},'', '/hub');
+  show({...base,role:'admin',administrator:true});
+  expect(await screen.findByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
+  expect(screen.queryByText('Central administration mounted')).toBeNull();
+  expect(screen.getByRole('navigation',{name:'Accessible workspaces'})).toHaveTextContent('Manage');
+});
+
 it('uses an overlay to switch and removes the duplicate header in Kite', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
   fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' })); await screen.findByText('Kite runtime mounted');

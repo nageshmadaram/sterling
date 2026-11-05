@@ -25,10 +25,10 @@ import '../styles/copilotSystem.css';
 const KiteRuntime = lazy(() => import('./KiteRuntime'));
 const Administration = lazy(() => import('./Administration'));
 export type Feature = Workspace;
-type Destination = Feature | 'home' | 'administration';
+type Destination = Feature | 'home' | 'hub' | 'administration';
 export type SessionPolicy = { user_id: string; username: string; role: string; administrator: boolean; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
 const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
-function readDestination(): Destination { const path = window.location.pathname; return path === '/administration' ? 'administration' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
+function readDestination(): Destination { const path = window.location.pathname; return path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
   const [radioNavDepth,setRadioNavDepth]=useState(0);
@@ -65,7 +65,11 @@ export function WorkspaceRouter() {
   // Administrators land in management; feature grants never determine management authority.
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
-  const current = destination === 'home' && session?.administrator ? 'administration' : destination;
+  // Preserve the existing administrator default landing on '/', but make the
+  // redesigned hub reachable explicitly. Otherwise admins can never see the
+  // Stellar Home layout even when the theme is selected.
+  const current = destination === 'hub' ? 'home' :
+    destination === 'home' && session?.administrator ? 'administration' : destination;
   useLayoutEffect(() => {
     applyAppearance(appearance, theme, current);
     if (FEATURES.includes(current as Feature)) {
@@ -78,7 +82,7 @@ export function WorkspaceRouter() {
     return () => window.cancelAnimationFrame(frame);
   }, [appearance, theme, current]);
   const navigate = useCallback((next: Destination) => {
-    if (!['home', 'administration', ...FEATURES].includes(next)) return;
+    if (!['home', 'hub', 'administration', ...FEATURES].includes(next)) return;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return;
     window.dispatchEvent(new Event('sterling-home'));
     const url = new URL(window.location.href); url.pathname = next === 'home' ? '/' : '/' + next;
@@ -102,12 +106,15 @@ export function WorkspaceRouter() {
 
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
-  const chooser = session && <WorkspaceChooser features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} />;
+  const stellarLayout = isStellarPreset(appearance.preset) &&
+    (appearance.preset === 'stellar' ? theme === 'light' : theme !== 'light');
+  const onStellarHub = stellarLayout && session?.administrator ? () => navigate('hub') : undefined;
+  const chooser = session && <WorkspaceChooser features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={onStellarHub} />;
   // Modal uses the reference design; keep the full workspace hub on /.
   const dialogChooser = session && <WorkspaceChooser
     features={session.features} visibility={session.visibility}
     administrator={session.administrator} onSelect={navigate}
-    onAdmin={() => navigate('administration')} dialogMode
+    onAdmin={() => navigate('administration')} onHome={onStellarHub} dialogMode
     currentWorkspace={FEATURES.includes(current as Feature) ? current as Feature : undefined}
   />;
   // Both grants and visibility gate mounting a workspace. Visibility is
@@ -116,8 +123,6 @@ export function WorkspaceRouter() {
   const allowed = current === 'home' ||
     (current === 'administration' ? !!session?.administrator :
       !!session?.features[current] && session?.visibility?.[current] !== false);
-  const stellarLayout = isStellarPreset(appearance.preset) &&
-    (appearance.preset === 'stellar' ? theme === 'light' : theme !== 'light');
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
   const showStellarNav = stellarLayout && !!session &&
@@ -133,6 +138,8 @@ export function WorkspaceRouter() {
           current === 'administration' ? 'Administration' : ''}
       </span>
       {showStellarNav && <nav className="stellar-header-navigation" aria-label="Accessible workspaces">
+        <button type="button" aria-current={current==='home'?'page':undefined}
+          onClick={()=>navigate(session.administrator ? 'hub' : 'home')}>Home</button>
         {availableWorkspaces.map(feature => <button key={feature} type="button"
           aria-current={current===feature?'page':undefined}
           onClick={()=>navigate(feature)}>{WORKSPACE_NAMES[feature]}</button>)}

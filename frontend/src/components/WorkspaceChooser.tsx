@@ -56,8 +56,8 @@ function WorkspaceDestination({href,onNavigate,children,className,'aria-label':l
     event.preventDefault(); onNavigate();
   }}>{children}</a> : <button type="button" className={className} aria-label={label} aria-current={current} onClick={onNavigate}>{children}</button>;
 }
-export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, dialogMode = false, currentWorkspace }: {
-  features: Record<Workspace, boolean>; visibility?: Record<Workspace, boolean>; administrator: boolean; onSelect: (id: Workspace) => void; onAdmin: () => void;
+export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, onHome, dialogMode = false, currentWorkspace }: {
+  features: Record<Workspace, boolean>; visibility?: Record<Workspace, boolean>; administrator: boolean; onSelect: (id: Workspace) => void; onAdmin: () => void; onHome?: () => void;
   dialogMode?: boolean; currentWorkspace?: Workspace;
 }) {
   return (
@@ -109,6 +109,16 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
           );
         })}
       </div>
+      {onHome && (
+        <WorkspaceDestination href="/hub" className="chooser-management chooser-hub-link" onNavigate={onHome} aria-label="Open Stellar Home">
+          <div className="chooser-management-content">
+            <span className="chooser-management-icon" aria-hidden="true">
+              <Glyph name="workspace-switch" size={20} />
+            </span>
+            <div><strong>Stellar Home</strong><small>Redesigned workspace overview</small></div>
+          </div>
+        </WorkspaceDestination>
+      )}
       {administrator && (
         <WorkspaceDestination href="/administration" className="chooser-management" onNavigate={onAdmin}>
           <div className="chooser-management-content">
