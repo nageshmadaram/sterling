@@ -91,3 +91,33 @@ A verified release requires:
 
 **Release state: DRAFT / NO-GO.** No merge, deployment, published UI, or live
 trading authorization is asserted.
+
+
+## Additional verified source corrections (14:14 IST follow-up)
+
+The latest changes address four independent source-level defects:
+
+1. The underlying WorkspaceRouter **direct URL authorization** now evaluates
+   both a feature grant and `visibility !== false`. Previously a granted but
+   explicitly hidden feature could still mount when directly addressed. A test
+   verifies that hidden TV does not mount until a fresh policy makes it visible.
+2. Home's bento chooser uses **automatic grid rows**, not a fixed two-row
+   template. Permission-hidden Kite no longer leaves a phantom blank track
+   below Echo and Space. The responsive chooser regression verifies the
+   remaining number of cards.
+3. Kite's `.term-root` previously retained legacy hard-coded dark neutrals
+   even under Stellar Light. Only `--t-bg`, `--t-bg2`, `--t-bg3`,
+   neutral text/border roles and visible header colors now reference the
+   Stellar semantic palette. `--t-green`, `--t-red`, stop/entry
+   indicators and chart study colors are unchanged. Browser assertions verify
+   light/dark canvases and gain/loss roles.
+4. Expo Settings' intended Stellar card rounding was accidentally overwritten
+   by a later Classic `borderRadius` declaration. The style now assigns one
+   conditional radius and padding value. The actual-player Playwright spec
+   also stopped requiring initially hidden TV Now Playing and desktop-only
+   Radio header controls to be visible on a mobile viewport.
+
+**Source consistency audit:** 11 directly affected files checked, no missing
+selector/authorization markers. **Runtime tests remain unexecuted.** CI must
+report assigned runners, executed steps and preserved logs before release.
+
