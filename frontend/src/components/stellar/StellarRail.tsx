@@ -49,7 +49,7 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
 
   const navigate=(dest:Destination)=>{setOpen(false);onNavigate(dest);};
   return <>
-    <button type="button" className="stellar-rail-trigger"
+    <button type="button" className={`stellar-rail-trigger${open ? ' is-open' : ''}`}
       aria-label="Open Stellar navigation" aria-controls="stellar-primary-nav"
       aria-expanded={open} onClick={()=>setOpen(value=>!value)}>
       <Glyph name="menu" size={20}/>
