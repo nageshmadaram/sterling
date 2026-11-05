@@ -36,9 +36,14 @@ it('never auto-focuses watchlist search on mount', () => {
 });
 
 it('keeps Profile & Security visible, scrollable and functional on mobile', () => {
-  expect(profileSource).toContain('Profile &amp; security');
-  expect(profileSource).toContain('profile-security-section');
-  expect(profileSource).toContain('profile-sessions-section');
+  // The tabbed Account settings redesign (55a9bf203) replaced the single
+  // "Profile & security" page and its <details> sections with tab panels.
+  expect(profileSource).toContain('Account settings');
+  expect(profileSource).toContain("['profile', 'appearance', 'security', 'sessions'] as const");
+  expect(profileSource).toContain('id="sterling-profile-panel-security"');
+  expect(profileSource).toContain('id="sterling-profile-panel-sessions"');
+  expect(profileSource).toContain('Username &amp; Password');
+  expect(profileSource).toContain('Sessions &amp; Sign Out');
   expect(profileSource).toContain("'/api/v1/auth/profile/security'");
   expect(profileSource).toContain("'/api/v1/auth/profile/revoke-sessions'");
   expect(profileSource).toContain('ProfilePhotoCropper');

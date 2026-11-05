@@ -45,7 +45,8 @@ function context(): WebGL2RenderingContext | null {
     glCanvas = document.createElement('canvas');
     gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
   } catch { gl = null; }
-  if (!gl || !glCanvas) { gl = null; return null; }
+  // Test doubles and partial canvases can return an object without the WebGL2 API.
+  if (!gl || !glCanvas || typeof gl.createShader !== 'function') { gl = null; return null; }
   glCanvas.addEventListener('webglcontextlost', event => { event.preventDefault(); lost = true; programs.clear(); notifyLost(); });
   glCanvas.addEventListener('webglcontextrestored', () => { lost = false; quad = null; for (const v of views) v.drawn = false; schedule(); });
   return gl;

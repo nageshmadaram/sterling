@@ -51,6 +51,15 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
     asOf: '2026-10-30T15:30:00+05:30', source: 'snapshot', marketOpen: false,
     series,
   });
+  // PCR provenance is published to the shared footer information feed
+  // (4c51f15b1), not rendered as an in-pane status row or button.
+  const statuses: string[] = [];
+  const listener = (event: Event) => {
+    const status = (event as CustomEvent<{ status?: string } | null>).detail?.status;
+    if (status) statuses.push(status);
+  };
+  window.addEventListener('sterling-pcr-information', listener);
+  try {
   render(<PcrPane />);
   const table = await screen.findByRole('table', { name: '15-minute PCR readings' });
   expect(within(table).getAllByRole('columnheader').map(node => node.textContent)).toEqual(['Time', 'Nifty', 'Sensex']);
@@ -63,11 +72,10 @@ it('shows the NIFTY/SENSEX 15-minute PCR values in the redesigned table without 
   expect(second).toHaveTextContent('1.41');
   expect(second).toHaveTextContent('1.68');
   expect(table.querySelectorAll('th[scope="row"]').length).toBeGreaterThanOrEqual(2);
-  await waitFor(() => {
-    const statusEl = screen.queryByRole('status', { name: 'PCR data status' });
-    const statusBtn = screen.queryByRole('button', { name: /PCR data status:/ });
-    expect(statusEl?.textContent || statusBtn?.getAttribute('aria-label') || '').toMatch(/Historical PCR/);
-  });
+  await waitFor(() => expect(statuses.some(status => /Historical PCR.*not current/.test(status))).toBe(true));
+  } finally {
+    window.removeEventListener('sterling-pcr-information', listener);
+  }
 });
 
 it('spreads the PCR table across the dock and separates fixed ratio/action lanes', () => {

@@ -1,7 +1,8 @@
 /**
- * Startup-screen art. index.html's inline script picks the scene (same rules
- * as the in-app loader) and marks #sterling-boot-art with data-scene; this
- * module draws it live until the workspace is ready. Loaded before the app
+ * Startup-screen art. index.html's inline script picks the scene and shows the
+ * pre-rendered loop or, on WebKit, the still frame marked with data-scene;
+ * this module upgrades that still to the live 3D render when WebGL2 exists,
+ * until the workspace is ready. Loaded before the app
  * bundle and sharing its renderer, so there is still only one GL context.
  */
 import { clayScene } from './scenes';
@@ -19,9 +20,11 @@ function mountBootScene() {
   const size = art.clientWidth || 168;
   canvas.width = canvas.height = Math.round(size * Math.min(CLAY_MAX_DPR, window.devicePixelRatio || 1));
   art.appendChild(canvas);
-  const remove = addView({ scene, canvas, phase: 0, still: art.hasAttribute('data-still'), visible: true, drawn: false });
+  const stillImage = art.querySelector<HTMLImageElement>('img.boot-still');
+  const remove = addView({ scene, canvas, phase: 0, still: false, visible: true, drawn: false });
+  stillImage?.remove();
   // The curtain hides when the workspace is ready; stop drawing then.
-  window.addEventListener('sterling-startup-ready', () => { remove(); canvas.remove(); }, { once: true });
+  window.addEventListener('sterling-startup-ready', () => { remove(); }, { once: true });
 }
 
 mountBootScene();

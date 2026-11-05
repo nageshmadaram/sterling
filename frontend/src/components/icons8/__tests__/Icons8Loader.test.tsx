@@ -18,10 +18,11 @@ describe('Icons8Loader component', () => {
     expect(loader.getAttribute('data-mode')).toBe('both');
     expect(loader.getAttribute('data-workspace')).toBe('radio');
     expect(loaderAnimationsFor('radio').map(a => a.id)).toContain(loader.getAttribute('data-scenario'));
-    // Art is drawn live (WebGL2); jsdom has no WebGL, so the spinner fallback stands in. No files load.
+    // jsdom plays no video and has no WebGL2, so the scene's own pre-rendered still stands in.
+    const scene = loader.getAttribute('data-scenario');
     expect(container.querySelector('.i8l-art')).toBeTruthy();
-    expect(container.querySelector('video, img')).toBeNull();
-    expect(container.querySelector('canvas[data-clay-scene], .i8l-art-fallback')).toBeTruthy();
+    expect(container.querySelector('video')).toBeNull();
+    expect(container.querySelector('.i8l-art img.clay-still')?.getAttribute('src')).toBe(`/clay/${scene}-still.webp`);
     expect(phrasesFor('radio')).toContain(container.querySelector('.i8l-phrase-text')?.textContent);
     expect(screen.getByText('Loading Echo…')).toBeTruthy();
   });
@@ -69,7 +70,8 @@ describe('Icons8Loader component', () => {
   it('respects reduced motion with a still frame and a fixed phrase', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     const { container } = render(<Icons8Loader workspace="kite" />);
-    expect(container.querySelector('video, img')).toBeNull();
+    expect(container.querySelector('video, canvas')).toBeNull();
+    expect(container.querySelector('.i8l-art img.clay-still')?.getAttribute('src')).toMatch(/^\/clay\/kite-[a-z-]+-still\.webp$/);
     expect(container.querySelector('.i8l--reduced')).toBeTruthy();
   });
 
