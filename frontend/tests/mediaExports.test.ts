@@ -16,8 +16,9 @@ it('regenerates hosted and standalone media artifacts without accumulating chang
   }
   const snapshot=()=>paths.map(path=>createHash('sha256').update(readFileSync(resolve(root,path))).digest('hex'));
   const regenerate=()=>{for(const script of ['embed_tv_mobile.py','export_sterling_radio.py'])execFileSync('python3',[resolve(root,'scripts',script)],{cwd:root});};
-  const before=snapshot();regenerate();expect(snapshot()).toEqual(before);
-  regenerate();expect(snapshot()).toEqual(before);
+  const stale='TV/Radio exports are stale: run npm --prefix frontend run media:exports (or bash scripts/install_hooks.sh once so pre-commit does it) and commit them';
+  const before=snapshot();regenerate();expect(snapshot(),stale).toEqual(before);
+  regenerate();expect(snapshot(),'export regeneration is not deterministic').toEqual(before);
  } finally {rmSync(root,{recursive:true,force:true});}
 });
 

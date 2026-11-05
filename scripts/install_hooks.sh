@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Git hook installer — sets up post-commit, post-merge, post-rewrite hooks
-# that trigger auto_deploy.sh in the background after any commit/pull/rebase.
+# that trigger auto_deploy.sh in the background after any commit/pull/rebase,
+# and a pre-commit hook that keeps the TV/Radio standalone exports current.
 #
 # Usage: bash scripts/install_hooks.sh
 set -euo pipefail
@@ -37,7 +38,23 @@ install_hook() {
   fi
 }
 
+install_pre_commit() {
+  local file="$HOOKS_DIR/pre-commit"
+  local line='bash "$(git rev-parse --show-toplevel)/scripts/pre_commit_media_exports.sh"'
+  if [[ -f "$file" ]] && grep -q "pre_commit_media_exports" "$file"; then
+    echo "  → pre-commit already keeps media exports in sync"
+  elif [[ -f "$file" ]]; then
+    printf '\n# Sterling: keep TV/Radio exports in sync\n%s\n' "$line" >> "$file"
+    echo "  → Appended media export sync to existing pre-commit"
+  else
+    printf '#!/usr/bin/env bash\n# Auto-installed by scripts/install_hooks.sh\nset -e\n%s\n' "$line" > "$file"
+    chmod +x "$file"
+    echo "  → Installed pre-commit"
+  fi
+}
+
 echo "Installing Sterling git hooks…"
+install_pre_commit                # keep TV/Radio standalone exports current
 install_hook "post-commit"    # local: git commit
 install_hook "post-merge"     # local: git pull (merge)
 install_hook "post-rewrite"   # local: git rebase / git commit --amend
