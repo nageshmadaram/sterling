@@ -150,3 +150,13 @@ npm run e2e:media -- --grep 'Stellar material variants'
 ```
 
 Run the full `npm run e2e:media` before release, not only the Stellar-specific subset. The media preview must be able to read `../backend/app/media_templates/` and the frontend media build dependencies.
+
+### Native mobile theme persistence closure — 2026-11-05
+
+**Defect:** Device-local persistence was previously wired to `ThemePicker` only. Store-level `toggleTheme()` and alternative appearance controls updated the in-memory palette but did not save their new value. After app restart, the previous stored palette could return.
+
+**Fix:** `watchNativeThemeSelections()` now subscribes to `themeRevision` from the native store. The root app installs/removes this observer over its lifecycle; ThemePicker no longer performs a second write. Both `setTheme` and `toggleTheme` are now persisted using the existing serial-write queue. The native store uses `NativeThemeName` from the canonical palette to avoid union-type drift.
+
+**Hydration safety:** `restoreNativeThemeIfUntouched(saved, initialRevision)` is fail-closed. It refuses invalid or null values and ignores asynchronous storage reads once a newer selection occurred. Even reselecting the same visible theme increments `themeRevision` and defeats stale hydration. Native unit tests cover same-theme reselection, delayed initial read, observer unsubscribe, toggles, unrelated state changes and rapid serialized writes.
+
+**Evidence:** Source review and numerical native palette audit found at least **5.49:1** in the nine web-equivalent primary/secondary/muted text × canvas/card/header contrast combinations for Stellar light, and **5.72:1** for Stellar dark. These are static calculations, not a passed Expo build or device screenshot. The GitHub Actions jobs remain failing without test steps, so this is NOT merge/release approval.
