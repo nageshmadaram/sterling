@@ -87,6 +87,24 @@ for (const kind of ['radio','tv'] as const) {
       // Material changes are presentation messages, not navigation or playback.
       await expect(player).toBeVisible();
     }
+    // A malformed CSS value must not inject a background URL or partially
+    // replace a previously valid player material.
+    await page.evaluate(() => {
+      document.querySelector<HTMLIFrameElement>('#player')?.contentWindow?.postMessage({
+        type:'sterling.media.material',preset:'stellar-dark',
+        tokens:{
+          'hallmark-bg':'url(https://invalid.example/stolen.png)',
+          'hallmark-surface':'#1c1b1d',
+          'hallmark-text':'#f4f2ef',
+          'hallmark-border':'#484144',
+          'text-muted':'#aaa098',
+        },
+      }, '*');
+    });
+    await expect(frame.locator('html')).toHaveAttribute('data-material','stellar-dark');
+    await expect.poll(() => frame.locator('html').evaluate(root =>
+      root.style.getPropertyValue('--hallmark-bg').trim()
+    )).toBe('#0c0c0d');
     await page.evaluate(() => {
       document.querySelector<HTMLIFrameElement>('#player')?.contentWindow?.postMessage({
         type:'sterling.media.material',preset:'default',tokens:{},
