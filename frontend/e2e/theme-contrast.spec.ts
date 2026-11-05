@@ -88,7 +88,11 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           expect(magicChrome.glow).toBeTruthy();
           // KITE keeps its orange identity; other workspaces adopt the theme action accent.
           if (route === '/kite') expect(magicChrome.brand).toBe(magicChrome.kiteOrange);
-          else expect(magicChrome.brand).not.toBe(magicChrome.kiteOrange);
+          else if (magic || route === '/' || route === '/administration') {
+            // Stellar preserves Echo/Space identity; only shared Home/Admin chrome
+            // receives the new bronze action color.
+            expect(magicChrome.brand).not.toBe(magicChrome.kiteOrange);
+          }
         } else if (mode === 'europe' && route === '/kite') {
           expect(euroPresentation.optionSelected).toBeTruthy();
           expect(euroPresentation.shadow).toBeTruthy();
