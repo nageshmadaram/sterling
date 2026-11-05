@@ -1,6 +1,6 @@
 # Sterling Design Language (SDL) v1
 
-Status: **proposal, awaiting approval.** Nothing below is implemented yet.
+Status: **historical proposal (4 November 2026).** Several elements have since been implemented. Current flow audit and implementation evidence: [Design-system flow audit](../qa/2026-11-05/DESIGN_SYSTEM_FLOW_AUDIT.md). The inventory below describes the original audit, not the current catalog or release state.
 Evidence: live audit of the signed-in app (desktop 1440×900, phone 375×812)
 plus a code inventory of `frontend/src` and the TV/Radio players, 4 Nov 2026.
 

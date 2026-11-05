@@ -168,7 +168,7 @@
   min-width:0;
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-.stellar-home-hero-copy h2 {
+.stellar-home-hero-copy h1 {
   font-size:clamp(33px,4.1vw,66px);
   letter-spacing:-.065em;
   line-height:1.06;
@@ -177,7 +177,7 @@
   margin:24px 0 18px;
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-.stellar-home-hero-copy h2 em {
+.stellar-home-hero-copy h1 em {
   font-style:normal;
   color:var(--accent-primary);
 }
@@ -1007,7 +1007,7 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-home-hero-copy {padding:28px 25px 20px}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-  .stellar-home-hero-copy h2 {font-size:clamp(34px,8.4vw,47px);margin:17px 0}
+  .stellar-home-hero-copy h1 {font-size:clamp(34px,8.4vw,47px);margin:17px 0}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-home-hero-facts {padding-top:20px}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
@@ -1367,3 +1367,135 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .workspace-shell.stellar-has-rail > .stellar-rail {transition:none}
 }
+
+/* Account completion: clear section hierarchy and explicit draft/save states.
+   These declarations affect only the opt-in Stellar account surface. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-heading { margin:0 0 26px; padding-bottom:22px; border-bottom:1px solid var(--border-subtle); }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-heading h2 { margin:10px 0 8px; color:var(--text-primary); font-size:clamp(24px,3vw,30px); line-height:1.2; font-weight:650; letter-spacing:-.035em; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-heading p { margin:0; max-width:55ch; color:var(--text-secondary); font-size:14px; line-height:1.65; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-save-state { margin:20px 0 10px; color:var(--text-secondary); font-size:13px; line-height:1.5; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-actions { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:16px; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-actions > button { min-height:44px; max-width:100%; margin:0; padding:10px 16px; border:1px solid var(--border-default); border-radius:var(--stellar-radius-control); background:var(--bg-card); color:var(--text-primary); font:600 13px/1.4 var(--stellar-type); cursor:pointer; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-actions > .profile-primary-action { background:var(--accent-primary); color:var(--text-inverse); border-color:var(--accent-primary); }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-actions > button:disabled { opacity:.55; cursor:not-allowed; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-discard { grid-column:1/-1; grid-row:1/-1; width:min(100%,560px); padding:clamp(8px,3vw,28px); margin:auto; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-discard h2 { font-size:26px; line-height:1.25; letter-spacing:-.025em; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-account-discard p { color:var(--text-secondary); font-size:14px; line-height:1.65; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .appearance-heading { display:block; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .appearance-current { display:inline-block; margin-top:12px; white-space:normal; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .appearance-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .appearance-options { grid-template-columns:repeat(2,minmax(0,1fr)); }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body :is(.appearance-options > label,.appearance-transfer,.appearance-classics) { min-width:0; }
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .appearance-classics { flex-wrap:wrap; }
+@media(max-width:700px) {
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .sterling-profile-modal .profile-tabs { flex-wrap:wrap; overflow:visible; }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .sterling-profile-modal .profile-tab { flex:1 1 40%; }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .profile-section-body .appearance-options { grid-template-columns:minmax(0,1fr); }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .stellar-account-heading { margin-bottom:20px; padding-bottom:18px; }
+}
+
+/* The legacy account modal uses content-box widths and an !important 720px
+   cap. Account for padding, and keep the identity rail compact beside a tall
+   appearance gallery rather than stretching every navigation item. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
+  box-sizing:border-box;
+  width:min(980px,calc(100vw - 36px))!important;
+  padding:clamp(18px,2.8vw,34px)!important;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.sterling-profile-modal .profile-panel-redesign *,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.sterling-profile-modal .profile-panel-redesign *::before,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.sterling-profile-modal .profile-panel-redesign *::after {box-sizing:border-box;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.sterling-profile-modal .profile-section-body {width:auto;}
+@media(min-width:701px) {
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .sterling-profile-modal .profile-tabs {align-self:start;}
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .sterling-profile-modal .profile-tab {flex:none;}
+}
+@media(max-width:700px) {
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
+    width:calc(100vw - 24px)!important;
+    padding:14px!important;
+  }
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.sterling-profile-modal .profile-hero-initials {
+  background:var(--accent-primary);
+  color:var(--text-inverse);
+}
+/* Icon preferences contain intrinsic grid/flex items; let labels wrap within
+   the account pane on a phone instead of expanding the scroll container. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .profile-icons8-section,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .profile-icons8-section :is(div,section,label,span) {
+  min-width:0;
+  max-width:100%;
+  overflow-wrap:anywhere;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .profile-icons8-section input[type="checkbox"] {flex:none;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .i8lp-variety {flex-wrap:wrap;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .profile-icons8-section :is(button,h4,small) {
+  min-width:0;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.profile-section-body .i8lp-tabs {flex-wrap:wrap;}
+
+/* Small navigation labels need text-grade contrast on Stellar's warm canvas.
+   Do not remap Kite's market colors, series, P&L or order-direction tokens. */
+:root[data-appearance="stellar"] .term-root :is(.kd-link,.kd-link-button,.kd-view-all) {
+  color:var(--k-blue-strong);
+}
+:root[data-appearance="stellar"] .term-root .kd-calendar-body > small {
+  color:var(--text-secondary);
+}
+:root[data-appearance="stellar"] .term-root .kd-search-icon {
+  color:var(--text-secondary)!important;
+}
+:root[data-appearance="stellar"] .mobile-pane-tabs [role="tab"][aria-selected="true"] > span {
+  color:var(--text-primary);
+}
+
+:root[data-appearance="stellar"] .term-root .view-filter-items .sb-tool[role="switch"][aria-checked="true"] {
+  color:var(--k-blue-strong)!important;
+}
+
+/* A workspace home is a task launcher, not a marketing landing page. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero {min-height:220px;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero-copy h1 {font-size:clamp(28px,3vw,42px);line-height:1.15;letter-spacing:-.035em;max-width:22ch;margin:14px 0;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero-copy {padding:26px 30px;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero-facts {padding-top:16px;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .am-rows .am-row > small {margin-left:auto;color:var(--text-secondary);font-size:12px;}

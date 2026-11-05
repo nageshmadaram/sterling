@@ -82,17 +82,17 @@ it('makes the Stellar hub available to admins without changing their default man
   show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
   await screen.findByText('Central administration mounted');
   expect(window.location.pathname).toBe('/');
-  expect(screen.queryByRole('heading',{name:/One workspace/})).toBeNull();
+  expect(screen.queryByRole('heading',{name:'Choose your workspace'})).toBeNull();
   const navigation=screen.getByRole('navigation',{name:'Accessible workspaces'});
   fireEvent.click(navigation.querySelector('button')!);
   expect(window.location.pathname).toBe('/hub');
-  expect(await screen.findByRole('heading',{name:/One workspace/})).toBeInTheDocument();
+  expect(await screen.findByRole('heading',{name:'Choose your workspace'})).toBeInTheDocument();
   expect(screen.queryByText('Central administration mounted')).toBeNull();
   expect(screen.getByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Manage'}));
   expect(window.location.pathname).toBe('/administration');
   await screen.findByText('Central administration mounted');
-  expect(screen.queryByRole('heading',{name:/One workspace/})).toBeNull();
+  expect(screen.queryByRole('heading',{name:'Choose your workspace'})).toBeNull();
 });
 
 it('makes Stellar Home reachable through the chooser even when mobile navigation is hidden',async()=>{
@@ -310,7 +310,7 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   show(policy);
   await screen.findByRole('heading',{name:'Choose your workspace'});
   expect(document.querySelector('.stellar-home-layout')).not.toBeNull();
-  expect(screen.getByRole('heading',{name:/One workspace/})).toBeInTheDocument();
+  expect(screen.getByRole('heading',{name:'Choose your workspace'})).toBeInTheDocument();
   expect(document.querySelector('.stellar-home-count')).toHaveTextContent('02');
   // Only rendered cards should occupy CSS grid tracks; hidden Kite must not
   // leave a phantom bento card or blank lower row.
@@ -371,7 +371,7 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:false,radio:false,tv:false}});
-  await screen.findByRole('heading',{name:'Choose your workspace'});
+  await screen.findByRole('heading',{name:'Your workspace access'});
   expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
   expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
   expect(document.querySelector('.stellar-home-count')).toHaveTextContent('00');

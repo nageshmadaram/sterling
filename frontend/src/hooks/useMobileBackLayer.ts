@@ -1,5 +1,5 @@
 import {useEffect,useRef} from 'react';
-type Layer={id:string;close:()=>void;previous:unknown};
+type Layer={id:string;close:()=>void|boolean;previous:unknown};
 const layers:Layer[]=[];
 let sequence=0;
 if(typeof window!=='undefined')window.addEventListener('sterling-home',()=>{
@@ -9,10 +9,13 @@ if(typeof window!=='undefined')window.addEventListener('sterling-home',()=>{
 });
 if(typeof window!=='undefined')window.addEventListener('popstate',()=>{
  const layer=layers[layers.length-1];if(!layer||history.state?.sterlingLayer===layer.id)return;
- layers.pop();layer.close();
+ layers.pop();
+ // A guarded form can decline dismissal. Keep its Back layer registered so
+ // a second Back press cannot silently navigate past an unsaved draft.
+ if(layer.close()===false){layers.push(layer);history.pushState({...history.state,sterlingLayer:layer.id},'');}
 });
 /** A mobile Back press dismisses the top UI layer, never submits an action. */
-export function useMobileBackLayer(active:boolean,onClose:()=>void,name:string){
+export function useMobileBackLayer(active:boolean,onClose:()=>void|boolean,name:string){
  const closeRef=useRef(onClose);closeRef.current=onClose;
  useEffect(()=>{
   if(!active||window.innerWidth>900)return;

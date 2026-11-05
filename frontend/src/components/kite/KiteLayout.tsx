@@ -1,4 +1,6 @@
-import {useInterfaceGuidelines} from '../../appearance/store';
+import {isActiveStellarAppearance} from '../../styles/stellarTheme';
+import {useStore} from '../../store/useStore';
+import {useAppearance,useInterfaceGuidelines} from '../../appearance/store';
 import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -249,7 +251,7 @@ function PaneFrame({ pane, slot, locked, focus, compact = false, onMinimize, onF
         {canDrag && <DragDots />}
         <span className="kw-pane-glyph" style={{ color: pane.accent, display: 'inline-flex' }}><PaneGlyph pane={pane.id} size={13} /></span>
         <span className="kw-pane-title" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 11, fontWeight: 650, color: 'var(--k-text)', letterSpacing: '.01em' }}>{pane.title}</span>
-        {!compact && <span className="kw-pane-slot-label" style={{ fontSize: 9, color: 'var(--k-faint)', whiteSpace: 'nowrap' }}>{SLOT_LABEL[slot]}</span>}
+        {!compact && <span className="kw-pane-slot-label" style={{ fontSize: 11, color: 'var(--k-ink-5)', whiteSpace: 'nowrap' }}>{SLOT_LABEL[slot]}</span>}
         <div draggable={false} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 1 }}>
           <PaneFreshness title={pane.title} />
           {focusedHere && (
@@ -301,6 +303,9 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
   const enhanced=useInterfaceGuidelines();
+  const stellarPreset=useAppearance(state=>state.settings.preset);
+  const stellarBase=useStore(state=>state.theme);
+  const stellarNavigation=isActiveStellarAppearance(stellarPreset,stellarBase);
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
   const mobile = phone;
@@ -933,7 +938,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                   const isPane=id==='dashboard'||id==='signals'||id==='watchlist'||id==='terminal';
                   const active=id==='replay' ? useReplayOpenValue :
                     isPane ? mobilePane===id : activeNav===id&&mobilePane==='dashboard';
-                  const label=id==='dashboard'?'Home':id.charAt(0).toUpperCase()+id.slice(1);
+                  const label=id==='dashboard'?(stellarNavigation?'Overview':'Home'):id.charAt(0).toUpperCase()+id.slice(1);
                   const displayLabel=id==='pcr'?'PCR':label;
                   return <button key={id} id={`mobile-pane-tab-${id}`} type="button"
                     role={id==='replay'?'button':'tab'}

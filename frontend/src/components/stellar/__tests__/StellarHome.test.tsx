@@ -11,7 +11,7 @@ describe('Stellar workspace hub composition',()=>{
       <button type="button">Synthetic workspace choice</button>
     </StellarHome>);
     expect(screen.getByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
-    expect(screen.getByRole('heading',{name:/One workspace/})).toBeInTheDocument();
+    expect(screen.getByRole('heading',{name:'Choose your workspace',level:1})).toBeInTheDocument();
     expect(screen.getByRole('region',{name:'Choose a workspace'})).toContainElement(
       screen.getByRole('button',{name:'Synthetic workspace choice'})
     );

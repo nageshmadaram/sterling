@@ -704,6 +704,10 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
 })
+_MEDIA_CSS_MIRRORS = frozenset({
+    'sterling-iptv/sterling-iptv.html',
+    'sterling-radio/sterling-radio.html',
+})
 
 
 @functools.lru_cache(maxsize=64)
@@ -767,9 +771,35 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
         if hashlib.sha256(manager).hexdigest()!=_LOADED_MANAGER_SHA256:
             return reject('LOADED_MANAGER_SOURCE_MISMATCH')
 
+    def css_mirror_proven(path):
+        # The export hook embeds shared CSS into standalone HTML. Admit only
+        # this exact, immutable substitution, never an arbitrary HTML/JS delta.
+        # Full backend/contract identity and loaded-manager proof above remain
+        # mandatory. No working-tree files or generator code are executed.
+        css_path='frontend/public/media/color-scheme.css'
+        old_css=git('show',f'{backend_sha}:{css_path}')
+        new_css=git('show',f'{ui_sha}:{css_path}')
+        old_html=git('show',f'{backend_sha}:{path}')
+        new_html=git('show',f'{ui_sha}:{path}')
+        if any(value is None for value in (old_css,new_css,old_html,new_html)):
+            return False
+        if not old_css or not new_css or old_css==new_css:
+            return False
+        if any(re.search(br'</style|<script',css,re.IGNORECASE) for css in (old_css,new_css)):
+            return False
+        old_block=b'<style>\n'+old_css+b'\n</style>'
+        new_block=b'<style>\n'+new_css+b'\n</style>'
+        if old_html.count(old_block)!=1 or new_html.count(new_block)!=1:
+            return False
+        return old_html.replace(old_block,b'\x00VERIFIED_MEDIA_CSS\x00',1)==new_html.replace(new_block,b'\x00VERIFIED_MEDIA_CSS\x00',1)
+
     for path in paths:
         if not path:
             return reject('EMPTY_CHANGED_PATH')
+        if path in _MEDIA_CSS_MIRRORS:
+            if not css_mirror_proven(path):
+                return reject('UNPROVEN_MEDIA_CSS_MIRROR_'+path)
+            continue
         if not (path.startswith('frontend/') or path.startswith('docs/')
                 or path.startswith('.github/')
                 or path in _NONRUNTIME_RELEASE_FILES):

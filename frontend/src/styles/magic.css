@@ -224,3 +224,12 @@
   :root[data-appearance^="magic"] .chooser-option:hover { transform: none; }
 }
 :root[data-appearance^="magic"][data-appearance-motion="off"] .chooser-option:hover { transform: none; }
+
+/* Keep the active workspace name on a readable solid backing above the
+   decorative header gradient, including compact media-only mobile shells. */
+:root[data-appearance^="magic"] .workspace-header .workspace-current:not(:empty) {
+  background:var(--bg-elevated);
+  color:var(--text-primary);
+  border-radius:var(--radius-sm);
+  padding:6px 10px;
+}

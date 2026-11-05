@@ -1,0 +1,166 @@
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import {ProfileMenu} from '../ProfileMenu';
+import {api} from '../../../utils/api';
+import {useAppearance, DEFAULT_APPEARANCE} from '../../../appearance/store';
+import {useStore} from '../../../store/useStore';
+
+const profile = {username:'operator', display_name:'Operator', photo:'', role:'operator', user_id:'1'};
+vi.mock('../../../utils/api', () => ({api:{get:vi.fn(), patch:vi.fn(), post:vi.fn()}}));
+vi.mock('../../../hooks/useMobileBackLayer', () => ({useMobileBackLayer:() => {}}));
+vi.mock('../PushSettings', () => ({disconnectPushDevice:vi.fn()}));
+vi.mock('../../icons8/Icons8ProfileSection', () => ({Icons8ProfileSection:() => <p>Icon options</p>}));
+
+beforeEach(() => {
+  vi.mocked(api.get).mockResolvedValue(profile);
+  vi.mocked(api.patch).mockReset();
+  useAppearance.setState({settings:{...DEFAULT_APPEARANCE, preset:'stellar'}});
+  useStore.setState({theme:'light'});
+  window.history.replaceState({workspace:'keep'}, '', '/kite?filter=open#watchlist');
+  vi.stubGlobal('matchMedia', vi.fn(() => ({matches:false, addEventListener:vi.fn(), removeEventListener:vi.fn()})));
+});
+afterEach(() => {
+  cleanup(); vi.unstubAllGlobals();
+  useAppearance.setState({settings:{...DEFAULT_APPEARANCE}});
+  window.history.replaceState({}, '', '/');
+});
+async function mount(open = true) {
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
+  if (open) fireEvent.click(screen.getByRole('button', {name:'Sterling account profile'}));
+  await waitFor(() => expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
+}
+
+describe('Stellar account completion', () => {
+  it('shows save state, requires a change, and supports discarding without a request', async () => {
+    await mount();
+    expect(screen.getByRole('heading', {name:'Your profile'})).toBeVisible();
+    expect(screen.getByRole('button', {name:'Save profile'})).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Profile display name'), {target:{value:'New name'}});
+    expect(screen.getByRole('status')).toHaveTextContent('unsaved profile changes');
+    fireEvent.click(screen.getByRole('button', {name:'Discard changes'}));
+    expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator');
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('guards close and Escape, keeps the draft, and only discards explicitly', async () => {
+    await mount();
+    fireEvent.change(screen.getByLabelText('Profile display name'), {target:{value:'Unsaved'}});
+    fireEvent.click(screen.getByRole('button', {name:'Close profile'}));
+    expect(screen.getByRole('dialog', {name:'Unsaved account changes'})).toBeVisible();
+    fireEvent.keyDown(document, {key:'Escape'});
+    expect(screen.getByLabelText('Profile display name')).toHaveValue('Unsaved');
+    fireEvent.click(screen.getByRole('button', {name:'Close profile'}));
+    fireEvent.click(screen.getByRole('button', {name:'Discard and close'}));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.search).toBe('?filter=open');
+    expect(window.location.hash).toBe('#watchlist');
+    expect(window.history.state).toEqual({workspace:'keep'});
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it('retains drafts on rejected saves and prevents dismissal during a pending save', async () => {
+    let rejectSave!: (error: Error) => void;
+    vi.mocked(api.patch).mockReturnValue(new Promise((_, reject) => {rejectSave = reject;}));
+    await mount();
+    fireEvent.change(screen.getByLabelText('Profile display name'), {target:{value:'Pending'}});
+    fireEvent.click(screen.getByRole('button', {name:'Save profile'}));
+    expect(screen.getByRole('button', {name:'Close profile'})).toBeDisabled();
+    expect(screen.getByLabelText('Profile display name')).toBeDisabled();
+    fireEvent.keyDown(document, {key:'Escape'});
+    expect(screen.getByRole('dialog', {name:'Sterling profile'})).toBeVisible();
+    rejectSave(new Error('Connection unavailable'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connection unavailable');
+    expect(screen.getByLabelText('Profile display name')).toHaveValue('Pending');
+    expect(screen.getByRole('button', {name:'Save profile'})).toBeEnabled();
+  });
+
+  it('uses the confirmed server identity as the new saved baseline', async () => {
+    vi.mocked(api.patch).mockResolvedValue({...profile, display_name:'Saved'});
+    await mount();
+    fireEvent.change(screen.getByLabelText('Profile display name'), {target:{value:'Saved'}});
+    fireEvent.click(screen.getByRole('button', {name:'Save profile'}));
+    await waitFor(() => expect(screen.getByRole('button', {name:'Save profile'})).toBeDisabled());
+    fireEvent.click(screen.getByRole('button', {name:'Close profile'}));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('uses vertical desktop navigation and preserves the selected tab in the URL', async () => {
+    await mount();
+    const list = screen.getByRole('tablist');
+    expect(list).toHaveAttribute('aria-orientation', 'vertical');
+    fireEvent.keyDown(screen.getByRole('tab', {name:'Profile'}), {key:'ArrowDown'});
+    expect(screen.getByRole('tab', {name:'Appearance'})).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.search).toBe('?filter=open&account=appearance');
+    expect(await screen.findByRole('region', {name:'Themes and appearance'})).toBeVisible();
+    expect(screen.getByRole('button', {name:'Apply Stellar Dark'})).toBeVisible();
+  });
+
+  it('restores the valid account section on load without writing credentials to the URL', async () => {
+    window.history.replaceState({}, '', '/kite?account=security');
+    const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+    render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
+    expect(await screen.findByRole('heading', {name:'Account security'})).toBeVisible();
+    expect(screen.getByRole('tab', {name:'Security'})).toHaveAttribute('aria-selected', 'true');
+    fireEvent.change(screen.getByLabelText('New Sterling password'), {target:{value:'example-passphrase'}});
+    expect(window.location.search).toBe('?account=security');
+  });
+
+  it('does not activate Stellar content, deep links or discard prompts in Classic', async () => {
+    useAppearance.setState({settings:{...DEFAULT_APPEARANCE}});
+    window.history.replaceState({}, '', '/?account=security');
+    const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+    render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', {name:'Sterling account profile'}));
+    await waitFor(() => expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
+    expect(screen.queryByRole('heading', {name:'Your profile'})).toBeNull();
+    fireEvent.change(screen.getByLabelText('Profile display name'), {target:{value:'Draft'}});
+    fireEvent.click(screen.getByRole('button', {name:'Close profile'}));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.search).toBe('?account=security');
+  });
+});
+
+it('uses horizontal mobile tabs and leaves unrelated arrow keys alone', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({matches:true, addEventListener:vi.fn(), removeEventListener:vi.fn()})));
+  await mount();
+  expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation','horizontal');
+  fireEvent.keyDown(screen.getByRole('tab',{name:'Profile'}),{key:'ArrowDown'});
+  expect(screen.getByRole('tab',{name:'Profile'})).toHaveAttribute('aria-selected','true');
+  fireEvent.keyDown(screen.getByRole('tab',{name:'Profile'}),{key:'ArrowRight'});
+  expect(screen.getByRole('tab',{name:'Appearance'})).toHaveAttribute('aria-selected','true');
+});
+
+it('marks password mismatch with an associated error without sending security changes', async () => {
+  await mount();
+  fireEvent.click(screen.getByRole('tab',{name:'Security'}));
+  fireEvent.change(screen.getByLabelText('New Sterling password'),{target:{value:'a-long-passphrase'}});
+  fireEvent.change(screen.getByLabelText('Confirm Sterling password'),{target:{value:'different'}});
+  const confirm = screen.getByLabelText('Confirm Sterling password');
+  expect(confirm).toHaveAttribute('aria-invalid','true');
+  expect(document.getElementById(confirm.getAttribute('aria-describedby')!)).toHaveTextContent('Passwords do not match');
+  expect(screen.getByRole('button',{name:'Update security'})).toBeDisabled();
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.getByRole('dialog',{name:'Unsaved account changes'})).toBeVisible();
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+it('preserves a draft when the server does not confirm the requested profile fields', async () => {
+  vi.mocked(api.patch).mockResolvedValue({...profile,display_name:'Old server name'});
+  await mount();
+  fireEvent.change(screen.getByLabelText('Profile display name'),{target:{value:'Requested name'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('did not confirm the display name');
+  expect(screen.getByLabelText('Profile display name')).toHaveValue('Requested name');
+  expect(screen.getByRole('button',{name:'Save profile'})).toBeEnabled();
+});
+
+it('opens the requested account destination without a duplicate menu flow',async()=>{
+  await mount();
+  window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}}));
+  expect(await screen.findByRole('heading',{name:'Appearance'})).toBeVisible();
+  expect(window.location.search).toContain('account=appearance');
+});

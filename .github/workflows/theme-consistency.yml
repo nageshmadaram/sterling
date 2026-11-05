@@ -8,6 +8,16 @@ on:
       - 'frontend/src/appearance/**'
       - 'frontend/src/components/AccountMenu.tsx'
       - 'frontend/src/components/kite/ThemeToggle.tsx'
+      - 'frontend/src/components/kite/ProfileMenu.tsx'
+      - 'frontend/src/components/kite/KiteDashboard.tsx'
+      - 'frontend/src/components/kite/dashboardData.ts'
+      - 'frontend/e2e/dashboard-data.spec.ts'
+      - 'frontend/src/hooks/useMobileBackLayer.ts'
+      - 'frontend/src/hooks/__tests__/useMobileBackLayer.test.tsx'
+      - 'frontend/src/components/kite/AppearanceSettings.tsx'
+      - 'frontend/src/components/kite/__tests__/ProfileMenu*.test.tsx'
+      - 'frontend/e2e/stellar-account.spec.ts'
+      - 'frontend/playwright.stellar.config.ts'
       - 'frontend/src/components/kite/InstrumentPane.tsx'
       - 'frontend/src/pages/**'
       - 'frontend/src/components/WorkspaceChooser.tsx'
@@ -35,6 +45,16 @@ on:
       - 'frontend/src/appearance/**'
       - 'frontend/src/components/AccountMenu.tsx'
       - 'frontend/src/components/kite/ThemeToggle.tsx'
+      - 'frontend/src/components/kite/ProfileMenu.tsx'
+      - 'frontend/src/components/kite/KiteDashboard.tsx'
+      - 'frontend/src/components/kite/dashboardData.ts'
+      - 'frontend/e2e/dashboard-data.spec.ts'
+      - 'frontend/src/hooks/useMobileBackLayer.ts'
+      - 'frontend/src/hooks/__tests__/useMobileBackLayer.test.tsx'
+      - 'frontend/src/components/kite/AppearanceSettings.tsx'
+      - 'frontend/src/components/kite/__tests__/ProfileMenu*.test.tsx'
+      - 'frontend/e2e/stellar-account.spec.ts'
+      - 'frontend/playwright.stellar.config.ts'
       - 'frontend/src/components/kite/InstrumentPane.tsx'
       - 'frontend/src/pages/**'
       - 'frontend/src/components/WorkspaceChooser.tsx'
@@ -88,7 +108,7 @@ jobs:
         run: npm ci --silent
       - name: Verify token contrast and media search contracts
         working-directory: frontend
-        run: npx vitest run src/styles/__tests__/theme.test.ts src/styles/__tests__/europeTheme.test.ts src/styles/__tests__/magicTheme.test.ts src/styles/__tests__/stellarTheme.test.ts src/components/stellar/__tests__/StellarHome.test.tsx src/pages/__tests__/WorkspaceRouter.test.tsx src/components/__tests__/AccountMenu.magic.test.tsx src/styles/__tests__/mediaColorScheme.test.ts src/components/media/__tests__/useMediaMaterial.test.tsx src/components/media/__tests__/MediaSearchLightTheme.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/MobileExperienceMenu.test.tsx src/pages/__tests__/SimpleTerminal.tv.test.tsx src/store/__tests__/useKiteNotifications.test.ts
+        run: npx vitest run src/styles/__tests__/theme.test.ts src/styles/__tests__/europeTheme.test.ts src/styles/__tests__/magicTheme.test.ts src/styles/__tests__/stellarTheme.test.ts src/components/kite/__tests__/ProfileMenu.stellar.test.tsx src/hooks/__tests__/useMobileBackLayer.test.tsx src/components/kite/__tests__/dashboardData.test.ts src/components/kite/__tests__/KiteDashboardMargins.test.tsx src/components/kite/__tests__/ProfileMenu.media.test.tsx src/components/stellar/__tests__/StellarHome.test.tsx src/pages/__tests__/WorkspaceRouter.test.tsx src/components/__tests__/AccountMenu.magic.test.tsx src/styles/__tests__/mediaColorScheme.test.ts src/components/media/__tests__/useMediaMaterial.test.tsx src/components/media/__tests__/MediaSearchLightTheme.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/MobileExperienceMenu.test.tsx src/pages/__tests__/SimpleTerminal.tv.test.tsx src/store/__tests__/useKiteNotifications.test.ts
 
       - name: Compile production frontend to verify Europe/Magic chart and notification TypeScript
         working-directory: frontend
@@ -109,9 +129,12 @@ jobs:
       - name: Install Chromium for rendered verification
         working-directory: frontend
         run: npx playwright install --with-deps chromium
-      - name: Capture browser screenshots and measured contrast
+      - name: Build isolated browser fixture
         working-directory: frontend
-        run: npx playwright test e2e/theme-contrast.spec.ts --project=chromium
+        run: npm run build
+      - name: Run isolated theme and account browser matrix
+        working-directory: frontend
+        run: STELLAR_AUDIT_ALL=1 npx playwright test -c playwright.stellar.config.ts
       - name: Upload visual regression evidence, including failures
         if: always()
         uses: actions/upload-artifact@v7

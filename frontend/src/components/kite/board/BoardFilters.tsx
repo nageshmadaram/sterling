@@ -43,7 +43,7 @@ export function FilterToggle({ on, label, hint, onChange }: {
         display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 7px',
         border: 0, borderRadius: 0,
         background: 'transparent',
-        color: on ? 'var(--k-blue-kite-fill)' : k.dim,
+        color: on ? 'var(--k-blue-strong)' : k.dim,
         fontFamily: 'inherit', fontSize: 10, fontWeight: on ? 650 : 500, letterSpacing: 0,
         cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0,
       }}

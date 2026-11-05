@@ -7,7 +7,7 @@ import { FONTS, THEME_PRESETS } from '../../appearance/catalog';
 import { applyAppearance, DEFAULT_APPEARANCE, validateAppearance } from '../../appearance/store';
 import {
   STELLAR_CHART_NEUTRALS, STELLAR_CHROME_ACTION, STELLAR_DARK_TOKENS,
-  STELLAR_LIGHT_TOKENS, isStellarPreset, stellarChartColors, stellarThemeCss,
+  STELLAR_LIGHT_TOKENS, isStellarPreset, isActiveStellarAppearance, stellarChartColors, stellarThemeCss,
 } from '../stellarTheme';
 
 function contrast(a: string, b: string): number {
@@ -185,4 +185,14 @@ describe('Stellar application and restoration', () => {
     expect(mediaCss).toContain('[data-material="stellar"]');
     expect(mediaCss).toContain('[data-material="stellar-dark"]');
   });
+});
+
+
+it('uses one active-appearance rule across light, dark and grey compatible bases',()=>{
+  expect(isActiveStellarAppearance('stellar','light')).toBe(true);
+  expect(isActiveStellarAppearance('stellar-dark','dark')).toBe(true);
+  expect(isActiveStellarAppearance('stellar-dark','grey')).toBe(true);
+  expect(isActiveStellarAppearance('stellar','dark')).toBe(false);
+  expect(isActiveStellarAppearance('stellar-dark','light')).toBe(false);
+  expect(isActiveStellarAppearance('magic','dark')).toBe(false);
 });

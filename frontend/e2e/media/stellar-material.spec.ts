@@ -103,7 +103,7 @@ for (const kind of ['radio','tv'] as const) {
         // The direct Library desktop header is intentionally "hidden lg:flex"
         // at this 393px test viewport. Verify it remains mounted, but never
         // require a desktop-only header to be visible on a phone.
-        await expect(frame.locator('#library-app > header')).toHaveCount(1);
+        await expect(frame.locator('#library-app > header.hidden')).toHaveCount(1);
       } else {
         await expect(frame.locator('#app-workspace #main-scroll')).toHaveCSS('background-color',material.bodyColor);
         // The video element and watch stage retain their ownership and original

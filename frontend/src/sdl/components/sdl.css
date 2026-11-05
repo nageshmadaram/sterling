@@ -206,3 +206,9 @@ button.sdl-row { cursor: pointer; } button.sdl-row:hover { background: var(--sdl
 .sdl-pulse { width: 10px; height: 10px; border-radius: var(--sdl-radius-full); background: var(--_tone); box-shadow: 0 0 0 0 var(--_tone); animation: sdl-pulse 1.6s var(--sdl-motion-standard) infinite; }
 @keyframes sdl-pulse { 70% { box-shadow: 0 0 0 6px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .sdl-toast, .sdl-pulse { animation: none; } }
+
+/* Data-state language: no numbers are inferred from unavailable sources. */
+.sdl-data-state {padding:var(--sdl-space-5);color:var(--k-text,var(--sdl-text-primary));text-align:left;min-width:0;}
+.sdl-data-state strong {display:block;font-size:var(--sdl-type-body-strong-size);font-weight:var(--sdl-type-body-strong-weight);line-height:var(--sdl-type-body-strong-line);}
+.sdl-data-state p {margin:var(--sdl-space-3) 0;color:var(--k-ink-5,var(--sdl-text-secondary));font-size:var(--sdl-type-footnote-size);line-height:var(--sdl-type-body-line);max-width:65ch;overflow-wrap:anywhere;}
+.sdl-data-state button {min-height:var(--sdl-control-default);}

@@ -1,0 +1,32 @@
+export const ACCOUNT_SECTIONS = ['profile', 'appearance', 'security', 'sessions'] as const;
+export type AccountSection = typeof ACCOUNT_SECTIONS[number];
+
+const CONTENT: Record<AccountSection, {title: string; description: string}> = {
+  profile: {title: 'Your profile', description: 'A familiar face across Kite, Echo and Space. Choose how you appear in Sterling.'},
+  appearance: {title: 'Appearance', description: 'Choose your theme, type and motion. Appearance changes save automatically; profile pictures save with your profile.'},
+  security: {title: 'Account security', description: 'Manage your Sterling sign-in. Broker credentials and trading permissions stay separate.'},
+  sessions: {title: 'Where you’re signed in', description: 'Manage access to your Sterling account on this browser and other devices.'},
+};
+
+/** Original Sterling account copy; no external layout, assets or runtime data. */
+export function StellarAccountHeading({section}: {section: AccountSection}) {
+  const content = CONTENT[section];
+  return <header className="stellar-account-heading">
+    <span className="stellar-eyebrow">Sterling / Account</span>
+    <h2>{content.title}</h2>
+    <p>{content.description}</p>
+  </header>;
+}
+
+export function accountSectionFromLocation(): AccountSection | undefined {
+  const value = new URL(window.location.href).searchParams.get('account');
+  return ACCOUNT_SECTIONS.find(section => section === value);
+}
+
+export function setAccountLocation(section?: AccountSection) {
+  const url = new URL(window.location.href);
+  if (section) url.searchParams.set('account', section);
+  else url.searchParams.delete('account');
+  // Keep the current workspace, its query parameters, hash and router state.
+  window.history.replaceState(window.history.state, '', url);
+}

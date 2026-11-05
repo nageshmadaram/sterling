@@ -18,6 +18,7 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           background: 'plain', corners: 'preset', accent: '', favorites: []
         }) : null;
         await page.addInitScript(([theme, saved]) => {
+          if (window.top !== window) return; // Opaque media frames cannot access localStorage.
           // Seed only once. Reseeding on page.reload() hides persistence
           // bugs and can overwrite a theme that the user just selected.
           if (localStorage.getItem('sterling_theme') === null) localStorage.setItem('sterling_theme', theme);
@@ -62,11 +63,14 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const pageErrors: string[] = [];
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(route);
+        await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
+        await expect(page.locator('#sterling-startup')).toBeHidden();
         const magic = mode === 'magic' || mode === 'magic-dark';
         const stellar = mode === 'stellar' || mode === 'stellar-dark';
         await expect(page.locator('html')).toHaveAttribute('data-theme',base,{timeout:30000});
         await expect(page.locator('html')).toHaveAttribute('data-appearance',magic || stellar ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
         await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
+        if (route === '/kite') await expect(page.locator('.kite-dashboard-parity .kd-shell')).toBeVisible();
         // Computed style, not merely a saved preference: Europe must be active
         // only on the actual KITE page and absent on media/admin/home routes.
         const euroPresentation = await page.evaluate(() => {
@@ -160,9 +164,12 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
               return {
                 gain:css.getPropertyValue('--t-green').trim().toLowerCase(),
                 loss:css.getPropertyValue('--t-red').trim().toLowerCase(),
+                canonicalGain:css.getPropertyValue('--k-green').trim().toLowerCase(),
+                canonicalLoss:css.getPropertyValue('--k-red').trim().toLowerCase(),
               };
             });
-            expect(terminalStatus).toEqual({gain:'#1db981',loss:'#f0455a'});
+            expect(terminalStatus.gain).toBe(terminalStatus.canonicalGain);
+            expect(terminalStatus.loss).toBe(terminalStatus.canonicalLoss);
           } else if (route === '/administration') {
             await expect(page.locator('.administration .admin-sections')).toBeVisible();
             await expect(page.locator('.administration .admin-summary')).toBeVisible();
@@ -250,6 +257,9 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           body:Buffer.from(JSON.stringify({route,mode,width,scope:'mocked-auth-and-API-fixture',...timing},null,2)),
           contentType:'application/json',
         });
+        // Wait for visible text after the entry transition; an opacity-zero
+        // frame is not a meaningful contrast sample. No timing-based sleep.
+        await expect.poll(async () => (await page.evaluate(auditVisibleThemeContrast)).checked).toBeGreaterThan(0);
         const report = await page.evaluate(auditVisibleThemeContrast);
         await info.attach('computed-contrast',{body:Buffer.from(JSON.stringify({
           route,mode,width,scope:route==='/tv'||route==='/radio'?'shell-only/fixture-media':'rendered-shell',
@@ -285,7 +295,9 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         // Stellar is reachable from every workspace and survives a light-to-dark change.
         if (route === '/' && mode === 'stellar') {
           await page.getByRole('button',{name:'Menu'}).click();
-          await page.getByRole('button',{name:'Stellar Dark',exact:true}).click();
+          await page.getByRole('button',{name:/^Appearance/}).click();
+          await page.getByRole('button',{name:'Apply Stellar Dark',exact:true}).click();
+          await page.getByRole('button',{name:'Close profile'}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           await expect.poll(() => page.evaluate(() =>

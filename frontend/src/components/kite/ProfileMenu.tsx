@@ -1,4 +1,9 @@
+import {signOutThisBrowser} from '../../utils/signOut';
 import { useModalLayer } from '../../hooks/useModalLayer';
+import { useAppearance } from '../../appearance/store';
+import { useStore } from '../../store/useStore';
+import { isActiveStellarAppearance } from '../../styles/stellarTheme';
+import { ACCOUNT_SECTIONS, StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { ProfilePhotoCropper } from './ProfilePhotoCropper';
 
@@ -14,6 +19,8 @@ import type { List, User } from './SterlingUsersPanel';
 // The 1,393-entry SVG catalog is only needed when Appearance is opened.
 const Icons8ProfileSection = lazy(() =>
   import('../icons8/Icons8ProfileSection').then(module => ({ default: module.Icons8ProfileSection })));
+const AppearanceSettings = lazy(() =>
+  import('./AppearanceSettings').then(module => ({default: module.AppearanceSettings})));
 
 type Profile = { username: string; display_name: string; photo: string; role: string; user_id: string };
 
@@ -43,6 +50,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const q = useSterlingProfile();
   const qc = useQueryClient();
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
+  const preset = useAppearance(state => state.settings.preset);
+  const base = useStore(state => state.theme);
+  const stellar = isActiveStellarAppearance(preset,base);
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
@@ -57,7 +67,11 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const [messageKind, setMessageKind] = useState<'info' | 'error' | 'success'>('info');
   const [busy, setBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
-  const [activeSection, setActiveSection] = useState<'profile' | 'appearance' | 'security' | 'sessions'>('profile');
+  const [activeSection, setActiveSection] = useState<AccountSection>('profile');
+  const [discardPrompt, setDiscardPrompt] = useState(false);
+  // Retain the settings gallery when a user exits Stellar from inside it.
+  const [openedWithStellar, setOpenedWithStellar] = useState(false);
+  const [narrowSettings, setNarrowSettings] = useState(() => window.matchMedia?.('(max-width:700px)').matches ?? false);
 
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -80,16 +94,69 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   }, [open, q.data]);
 
   useEffect(() => {
-    const show = () => setOpen(true);
+    const media = window.matchMedia?.('(max-width:700px)');
+    const update = () => setNarrowSettings(media?.matches ?? false);
+    media?.addEventListener?.('change', update);
+    return () => media?.removeEventListener?.('change', update);
+  }, []);
+
+  useEffect(() => {
+    const show = (event:Event) => {
+      setOpenedWithStellar(stellar);
+      if (stellar) {
+        const requested=(event as CustomEvent<{section?:AccountSection}>).detail?.section;
+        const section=requested && ACCOUNT_SECTIONS.includes(requested) ? requested : accountSectionFromLocation() ?? 'profile';
+        setActiveSection(section); setAccountLocation(section);
+      }
+      setOpen(true);
+    };
     window.addEventListener('sterling-open-profile', show);
     return () => window.removeEventListener('sterling-open-profile', show);
-  }, []);
+  }, [stellar]);
+
+  useEffect(() => {
+    if (!stellar) return;
+    const section = accountSectionFromLocation();
+    if (section) { setActiveSection(section); setOpenedWithStellar(true); setOpen(true); }
+  }, [stellar]);
+
+  const profileDirty = !!q.data && initialized.current && (name !== q.data.display_name || photo !== q.data.photo);
+  const securityDirty = !!q.data && initialized.current && (username !== q.data.username || !!current || !!password || !!confirm);
+  const dirty = profileDirty || securityDirty;
+
+  useEffect(() => {
+    if (!stellar || !open || !dirty) return;
+    const preventLoss = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', preventLoss);
+    return () => window.removeEventListener('beforeunload', preventLoss);
+  }, [stellar, open, dirty]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const close = () => {
-    setCropFile(null); setOpen(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
+    setCropFile(null); setOpen(false); setDiscardPrompt(false); setOpenedWithStellar(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
+    if (openedWithStellar) setAccountLocation();
     if (trigger.current?.getBoundingClientRect().width) trigger.current.focus();
     else document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();
+  };
+
+  const requestClose = () => {
+    if (stellar) setAccountLocation(activeSection);
+    if (cropFile) { setCropFile(null); return stellar ? false : undefined; }
+    if (discardPrompt) { setDiscardPrompt(false); return false; }
+    if (stellar && busy) return false;
+    if (stellar && dirty) { setDiscardPrompt(true); return false; }
+    close();
+  };
+
+  const selectSection = (section: AccountSection) => {
+    setActiveSection(section);
+    if (stellar) setAccountLocation(section);
+  };
+
+  const resetProfile = () => {
+    if (!q.data || busy) return;
+    setName(q.data.display_name); setPhoto(q.data.photo); setPendingAvatarId(null);
+    setMessage('Unsaved profile changes discarded.'); setMessageKind('info');
   };
 
 
@@ -115,14 +182,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     const submittedPhoto = photo;
     const profile = await api.patch<Profile>('/api/v1/auth/profile', { display_name: name, photo: submittedPhoto });
     // A 2xx response alone does not prove an older backend persisted the photo.
-    if (avatarToCommit && profile.photo !== submittedPhoto) {
-      setPendingAvatarId(null);
-      setPhoto(profile.photo);
-      throw new Error('The server did not confirm the selected avatar. Please retry after updating the backend.');
+    if (profile.photo !== submittedPhoto) {
+      throw new Error('The server did not confirm the profile picture. Your picture has not been saved.');
     }
+    if (profile.display_name !== name.trim()) throw new Error('The server did not confirm the display name. Your changes are still unsaved.');
     if (avatarToCommit) setCuratedAvatar(avatarToCommit);
     setPendingAvatarId(null);
-    setName(profile.display_name);
+    setName(profile.display_name); setPhoto(profile.photo);
     qc.setQueryData(['sterling-profile'], profile);
     qc.setQueryData<List>(['sterling-users'], (old?: List) =>
       old ? { ...old, users: old.users.map((u: User) => u.id === profile.user_id ? { ...u, photo: profile.photo } : u) } : old
@@ -134,6 +200,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     const result = await api.post<SterlingTokens & { profile: Profile }>('/api/v1/auth/profile/security', {
       current_password: current, username, new_password: password || null,
     });
+    if (!result.profile || result.profile.user_id !== q.data?.user_id || !result.access_token || !result.refresh_token) throw new Error('The security response could not be confirmed. Sign in again before retrying.');
     setAuthTokens(result);
     qc.setQueryData(['sterling-profile'], result.profile);
     setCurrent(''); setPassword(''); setConfirm('');
@@ -141,11 +208,11 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   });
 
   const label = q.data?.display_name || q.data?.username || 'Sterling account';
-  useMobileBackLayer(open, () => cropFile ? setCropFile(null) : close(), 'profile');
-  useModalLayer(open, panelRef, () => cropFile ? setCropFile(null) : close());
+  useMobileBackLayer(open, requestClose, 'profile');
+  useModalLayer(open, panelRef, requestClose);
 
   // ── Tab security validity ────────────────────────────────────────────────────
-  const secureDisabled = busy || !current || (!password && username === q.data?.username) || password !== confirm || (!!password && password.length < 12);
+  const secureDisabled = busy || (stellar && !q.data) || !current || (!password && username === q.data?.username) || password !== confirm || (!!password && password.length < 12);
 
   // ── Trigger button ───────────────────────────────────────────────────────────
   const triggerBtn = !hiddenTrigger && (
@@ -154,7 +221,12 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       className="sterling-profile"
       aria-label="Sterling account profile"
       aria-expanded={open}
-      onClick={() => setOpen(!open)}
+      onClick={() => {
+        if (open) { requestClose(); return; }
+        setOpenedWithStellar(stellar);
+        if (stellar) setAccountLocation('profile');
+        setOpen(true);
+      }}
       style={{ display: 'flex', alignItems: 'center', gap: 6, border: 0, background: 'transparent', color: 'var(--k-text)', cursor: 'pointer' }}
     >
       {q.data?.photo
@@ -178,13 +250,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
           className="appearance-modal sterling-profile-modal"
           role="dialog"
           aria-modal="true"
-          aria-label={cropFile ? 'Crop profile picture' : 'Sterling profile'}
+          aria-label={cropFile ? 'Crop profile picture' : discardPrompt ? 'Unsaved account changes' : 'Sterling profile'}
           style={{ position: 'fixed', inset: 0, zIndex: 2147483000, pointerEvents: 'auto', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.80)', overscrollBehavior: 'contain', touchAction: 'auto' }}
           onPointerDown={e => e.stopPropagation()}
           onTouchStart={e => e.stopPropagation()}
-          onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) { cropFile ? setCropFile(null) : close(); } }}
+          onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) requestClose(); }}
           onKeyDown={e => {
-            if (e.key === 'Escape') { e.stopPropagation(); cropFile ? setCropFile(null) : close(); }
+            if (e.key === 'Escape') { e.stopPropagation(); requestClose(); }
             if (e.key === 'Tab') {
               const controls = e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]');
               const first = controls[0], last = controls[controls.length - 1];
@@ -203,6 +275,16 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 onCancel={() => setCropFile(null)}
                 onApply={value => { setPhoto(value); setPendingAvatarId(null); setCropFile(null); setMessage('Picture cropped. Save profile to apply.'); setMessageKind('info'); }}
               />
+            ) : discardPrompt ? (
+              <section className="stellar-account-discard" aria-labelledby="stellar-discard-title">
+                <span className="stellar-eyebrow">Unsaved changes</span>
+                <h2 id="stellar-discard-title">Keep editing your account?</h2>
+                <p>Your profile or security changes haven’t been saved. Leaving now will discard them.</p>
+                <div className="stellar-account-actions">
+                  <button type="button" autoFocus className="profile-primary-action" onClick={() => setDiscardPrompt(false)}>Keep editing</button>
+                  <button type="button" onClick={close}>Discard and close</button>
+                </div>
+              </section>
             ) : (
               <>
                 {/* ── Panel header ── */}
@@ -214,7 +296,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <button
                     autoFocus
                     type="button"
-                    onClick={close}
+                    onClick={requestClose}
+                    disabled={stellar && busy}
                     aria-label="Close profile"
                     className="profile-close-btn"
                   >
@@ -255,14 +338,18 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
                 {/* ── Section tabs ── */}
                 <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
+                  aria-orientation={stellar && !narrowSettings ? 'vertical' : 'horizontal'}
                   onKeyDown={event => {
-                    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+                    if (stellar && busy) return;
+                    const previous = stellar && !narrowSettings ? 'ArrowUp' : 'ArrowLeft';
+                    const next = stellar && !narrowSettings ? 'ArrowDown' : 'ArrowRight';
+                    if (![previous, next, 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
                     const sections = ['profile', 'appearance', 'security', 'sessions'] as const;
                     const currentIndex = sections.indexOf(activeSection);
                     const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
-                      : (currentIndex + (event.key === 'ArrowRight' ? 1 : -1) + sections.length) % sections.length;
-                    setActiveSection(sections[nextIndex]);
+                      : (currentIndex + (event.key === next ? 1 : -1) + sections.length) % sections.length;
+                    selectSection(sections[nextIndex]);
                     const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
                     tabs[nextIndex]?.focus();
                   }}>
@@ -275,8 +362,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       aria-controls={`sterling-profile-panel-${s}`}
                       tabIndex={activeSection === s ? 0 : -1}
                       type="button"
+                      disabled={stellar && busy}
                       className={`profile-tab${activeSection === s ? ' is-active' : ''}`}
-                      onClick={() => setActiveSection(s)}
+                      onClick={() => selectSection(s)}
                     >
                       <PI name={s === 'profile' ? 'user' : s === 'appearance' ? 'sparkles' : s === 'security' ? 'shield' : 'lock'} size={13} />
                       {s.charAt(0).toUpperCase() + s.slice(1)}
@@ -303,6 +391,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     ════════════════════════════════ */}
                 {activeSection === 'profile' && (
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-profile" aria-labelledby="sterling-profile-tab-profile">
+                    {stellar && <StellarAccountHeading section="profile"/>}
                     <SectionHeader icon="photo" label="Profile Picture" />
                     <div className="sterling-profile-photo-editor">
                       <div className="sterling-profile-photo-actions">
@@ -332,27 +421,40 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         aria-label="Profile display name"
                         maxLength={80}
                         value={name}
-                        onChange={e => setName(e.target.value)}
+                        onChange={e => {setName(e.target.value);setMessage('');}}
                         className="profile-field-input"
                         placeholder="Your display name"
+                        disabled={stellar && (busy || !q.data)}
+                        aria-describedby={stellar ? 'stellar-profile-save-state' : undefined}
                       />
                     </label>
 
+                    {stellar && <p id="stellar-profile-save-state" role="status" className="stellar-account-save-state">
+                      {!q.data ? q.isError ? 'Profile could not be loaded.' : 'Loading your profile…' : busy ? 'Saving your profile…' : profileDirty ? 'You have unsaved profile changes.' : 'Your profile is up to date.'}
+                    </p>}
+                    <div className={stellar ? 'stellar-account-actions' : undefined}>
                     <button
                       type="button"
                       className="profile-primary-action"
-                      disabled={busy || !q.data}
+                      disabled={busy || !q.data || (stellar && (!profileDirty || !name.trim()))}
                       onClick={saveProfile}
                     >
                       <PI name="check" size={15} />
                       {busy ? 'Saving…' : 'Save profile'}
                     </button>
+                    {stellar && <button type="button" disabled={busy || !profileDirty} onClick={resetProfile}>Discard changes</button>}
+                    </div>
                   </div>
                 )}
 
                 {/* Presentation preferences are separate from personal identity. */}
                 {activeSection === 'appearance' && (
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-appearance" aria-labelledby="sterling-profile-tab-appearance">
+                    {(stellar || openedWithStellar) && <>
+                      {stellar && <StellarAccountHeading section="appearance"/>}
+                      <Suspense fallback={<p role="status">Loading appearance settings…</p>}><AppearanceSettings embedded/></Suspense>
+                      <div className="profile-divider"/>
+                    </>}
                     <SectionHeader icon="sparkles" label="Icons & Presentation" />
                     <p className="profile-section-description">
                       Choose locally available icons, illustrations, profile avatars and optional sounds.
@@ -364,7 +466,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       setPendingAvatarId(avatarId);
                       setMessage('Illustrated avatar ready. Save your profile to apply.');
                       setMessageKind('info');
-                      setActiveSection('profile');
+                      selectSection('profile');
                     }} />
                     </Suspense>
                   </div>
@@ -375,6 +477,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     ════════════════════════════════ */}
                 {activeSection === 'security' && (
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-security" aria-labelledby="sterling-profile-tab-security">
+                    {stellar && <StellarAccountHeading section="security"/>}
                     <SectionHeader icon="shield" label="Username &amp; Password" />
                     <p style={{ fontSize: 12, color: 'var(--k-dim)', margin: '0 0 14px', lineHeight: 1.5 }}>
                       Current password is required to update. Changes sign out your other sessions.
@@ -382,22 +485,22 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
                     <label className="profile-field-label">
                       Username
-                      <input aria-label="New Sterling username" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" className="profile-field-input" />
+                      <input aria-label="New Sterling username" value={username} disabled={stellar && (busy || !q.data)} onChange={e => setUsername(e.target.value)} autoComplete="username" className="profile-field-input" />
                     </label>
                     <label className="profile-field-label">
                       Current password
-                      <input aria-label="Current Sterling password" type="password" autoComplete="current-password" value={current} onChange={e => setCurrent(e.target.value)} className="profile-field-input" />
+                      <input aria-label="Current Sterling password" type="password" autoComplete="current-password" disabled={stellar && (busy || !q.data)} value={current} onChange={e => setCurrent(e.target.value)} className="profile-field-input" />
                     </label>
                     <label className="profile-field-label">
                       New password <small style={{ color: 'var(--k-dim)', fontWeight: 400 }}>(min 12 chars)</small>
-                      <input aria-label="New Sterling password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} className="profile-field-input" />
+                      <input aria-label="New Sterling password" type="password" autoComplete="new-password" disabled={stellar && (busy || !q.data)} value={password} onChange={e => setPassword(e.target.value)} className="profile-field-input" />
                     </label>
                     <label className="profile-field-label">
                       Confirm new password
-                      <input aria-label="Confirm Sterling password" type="password" autoComplete="new-password" value={confirm} onChange={e => setConfirm(e.target.value)} className="profile-field-input" />
+                      <input aria-label="Confirm Sterling password" type="password" autoComplete="new-password" disabled={stellar && (busy || !q.data)} aria-invalid={stellar && !!password && !!confirm && password !== confirm || undefined} aria-describedby={stellar && !!password && !!confirm && password !== confirm ? 'stellar-password-mismatch' : undefined} value={confirm} onChange={e => setConfirm(e.target.value)} className="profile-field-input" />
                     </label>
                     {password && confirm && password !== confirm && (
-                      <p role="alert" style={{ fontSize: 11, color: 'var(--k-red, #ef4444)', margin: '4px 0 8px' }}>Passwords do not match</p>
+                      <p id="stellar-password-mismatch" role="alert" style={{ fontSize: 11, color: 'var(--k-red, #ef4444)', margin: '4px 0 8px' }}>Passwords do not match</p>
                     )}
 
                     <button
@@ -417,6 +520,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     ════════════════════════════════ */}
                 {activeSection === 'sessions' && (
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-sessions" aria-labelledby="sterling-profile-tab-sessions">
+                    {stellar && <StellarAccountHeading section="sessions"/>}
                     <SectionHeader icon="lock" label="Sessions &amp; Sign Out" />
                     <p style={{ fontSize: 12, color: 'var(--k-dim)', margin: '0 0 16px', lineHeight: 1.5 }}>
                       Sign out from this browser or revoke all active sessions everywhere.
@@ -427,7 +531,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         className="profile-session-btn"
                         disabled={busy}
                         onClick={() => void run(async () => {
-                          try { await disconnectPushDevice(); } finally { clearAuthTokens(); window.location.reload(); }
+                          await signOutThisBrowser(disconnectPushDevice); window.location.reload();
                         })}
                       >
                         <PI name="lock" size={14} />
