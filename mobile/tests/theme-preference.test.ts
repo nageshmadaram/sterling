@@ -37,6 +37,20 @@ describe('device-local appearance persistence',()=>{
     await saveNativeTheme('unknown' as NativeThemeName);
     expect(storage.setItem).not.toHaveBeenCalled();
   });
+  it('serializes rapid selections so a slow earlier write cannot win',async()=>{
+    let completeFirst: () => void = () => {};
+    storage.setItem.mockImplementationOnce(() => new Promise<void>(resolve => { completeFirst = resolve; }))
+      .mockResolvedValueOnce(undefined);
+    const first=saveNativeTheme('stellar');
+    const second=saveNativeTheme('stellar-dark');
+    await vi.waitFor(()=>expect(storage.setItem).toHaveBeenCalledTimes(1));
+    completeFirst();
+    await Promise.all([first,second]);
+    expect(storage.setItem.mock.calls).toEqual([
+      [NATIVE_THEME_KEY,'stellar'],
+      [NATIVE_THEME_KEY,'stellar-dark'],
+    ]);
+  });
   it('does not block the interface when persistence fails',async()=>{
     storage.setItem.mockRejectedValue(new Error('full storage'));
     await expect(saveNativeTheme('stellar-dark')).resolves.toBeUndefined();
