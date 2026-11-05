@@ -106,12 +106,15 @@ export function WorkspaceRouter() {
 
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
-  const chooser = session && <WorkspaceChooser features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} />;
+  const stellarLayout = isStellarPreset(appearance.preset) &&
+    (appearance.preset === 'stellar' ? theme === 'light' : theme !== 'light');
+  const onStellarHub = stellarLayout && session?.administrator ? () => navigate('hub') : undefined;
+  const chooser = session && <WorkspaceChooser features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={onStellarHub} />;
   // Modal uses the reference design; keep the full workspace hub on /.
   const dialogChooser = session && <WorkspaceChooser
     features={session.features} visibility={session.visibility}
     administrator={session.administrator} onSelect={navigate}
-    onAdmin={() => navigate('administration')} dialogMode
+    onAdmin={() => navigate('administration')} onHome={onStellarHub} dialogMode
     currentWorkspace={FEATURES.includes(current as Feature) ? current as Feature : undefined}
   />;
   // Both grants and visibility gate mounting a workspace. Visibility is
@@ -120,8 +123,6 @@ export function WorkspaceRouter() {
   const allowed = current === 'home' ||
     (current === 'administration' ? !!session?.administrator :
       !!session?.features[current] && session?.visibility?.[current] !== false);
-  const stellarLayout = isStellarPreset(appearance.preset) &&
-    (appearance.preset === 'stellar' ? theme === 'light' : theme !== 'light');
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
   const showStellarNav = stellarLayout && !!session &&
