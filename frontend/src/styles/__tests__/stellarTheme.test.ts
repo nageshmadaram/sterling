@@ -65,6 +65,7 @@ describe('Stellar registration and licensing isolation', () => {
     const generated = stellarThemeCss();
     // Shared SDL text-on-accent may change only where Home/Admin bronze is used.
     expect(generated).toContain('--sdl-text-on-accent: var(--text-inverse)');
+    expect(generated).toContain('--sdl-accent: var(--k-brand-fill)');
     expect(generated.indexOf('--sdl-text-on-accent: var(--text-inverse)'))
       .toBeGreaterThan(generated.indexOf(':not([data-workspace="kite"])'));
     expect(stellarCss).toContain(':is(.appearance-settings,.account-menu) :is(input[type="checkbox"],input[type="radio"],input[type="range"])');
