@@ -129,7 +129,9 @@ void main(){
       float sh = softShadow(fp + vec3(0.0, 0.002, 0.0), keyDir, 0.02, 8.0);
       float ao = ambientOcclusion(fp, vec3(0.0, 1.0, 0.0));
       float fade = exp(-0.12 * dot(fp.xz, fp.xz));
-      float a = saturate((1.0 - sh) * 0.32 + (1.0 - ao) * 0.55) * fade;
+      // Fade the shadow out before the canvas edge so it never ends in a hard line.
+      float edge = max(abs(uv.x) * uRes.y / uRes.x, abs(uv.y));
+      float a = saturate((1.0 - sh) * 0.32 + (1.0 - ao) * 0.55) * fade * smoothstep(1.0, 0.78, edge);
       vec3 shade = mix(vec3(0.08, 0.09, 0.12), vec3(0.0), uDark);
       fragColor = vec4(shade * a, a);
       return;
