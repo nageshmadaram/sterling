@@ -5,6 +5,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { NativeThemeName } from '../styles/theme';
+import { useStore } from '../store/useStore';
 
 export const NATIVE_THEME_KEY = 'sterling.mobile.appearance.theme.v1';
 const ALLOWED = ['light','dark','grey','stellar','stellar-dark'] as const satisfies readonly NativeThemeName[];
@@ -36,4 +37,22 @@ export async function saveNativeTheme(value: NativeThemeName): Promise<void> {
   });
   lastWrite = write;
   await write;
+}
+
+/**
+ * Observe every deliberate theme selection, regardless of which control
+ * initiated it. Revision changes distinguish theme selections from unrelated
+ * store updates and also capture reselecting an existing theme.
+ *
+ * The caller owns the subscription lifetime. Restored preferences may be
+ * written back unchanged, but an in-flight restore cannot overwrite a later
+ * user selection because RootLayout checks the selection revision.
+ */
+export function watchNativeThemeSelections(): () => void {
+  let lastRevision = useStore.getState().themeRevision;
+  return useStore.subscribe(state => {
+    if (state.themeRevision === lastRevision) return;
+    lastRevision = state.themeRevision;
+    void saveNativeTheme(state.theme);
+  });
 }
