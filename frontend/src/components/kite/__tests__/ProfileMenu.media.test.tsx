@@ -1,5 +1,5 @@
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import {beforeEach,afterEach,describe,expect,it,vi} from 'vitest';
+import {beforeAll,beforeEach,afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ProfileMenu} from '../ProfileMenu';
@@ -11,6 +11,17 @@ vi.mock('../../../utils/api',()=>({api:{get:vi.fn(async()=>({username:'operator'
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../ProfilePhotoCropper',()=>({ProfilePhotoCropper:()=>null}));
 vi.mock('../PushSettings',()=>({disconnectPushDevice:vi.fn()}));
+
+// Only the 2D avatar rasteriser gets a stub; WebGL requests (the Clay loader
+// preview inside Appearance) get null, as on a device without WebGL.
+function stubCanvas2d(){
+  const ctx={drawImage:vi.fn()} as unknown as CanvasRenderingContext2D;
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockImplementation(((type:string)=>type==='2d'?ctx:null) as typeof HTMLCanvasElement.prototype.getContext);
+}
+
+// Appearance is a lazy chunk; load it once up front so the first test's
+// findByRole is not racing a cold import of the glyph/loader modules.
+beforeAll(async()=>{await import('../../icons8/Icons8ProfileSection');});
 
 beforeEach(()=>{
   useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS}});
@@ -57,9 +68,7 @@ describe('profile modal interaction shield',()=>{
       set src(_value:string){this.onload?.();}
     }
     vi.stubGlobal('Image',MockImage);
-    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
-      drawImage:vi.fn(),
-    } as unknown as CanvasRenderingContext2D);
+    stubCanvas2d();
     vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/png;base64,QUJD');
     const avatar=MOOSE_STUDIO_AVATARS[1];
     vi.mocked(api.patch).mockResolvedValue({
@@ -70,7 +79,7 @@ describe('profile modal interaction shield',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
-    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name}));
+    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name},{timeout:5000}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
     await waitFor(()=>expect(screen.getByRole('button',{name:'Save profile'})).not.toBeDisabled());
@@ -87,9 +96,7 @@ describe('profile modal interaction shield',()=>{
       set src(_value:string){this.onload?.();}
     }
     vi.stubGlobal('Image',MockImage);
-    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
-      drawImage:vi.fn(),
-    } as unknown as CanvasRenderingContext2D);
+    stubCanvas2d();
     vi.spyOn(HTMLCanvasElement.prototype,'toDataURL')
       .mockReturnValue('data:image/png;base64,QUJD');
     vi.mocked(api.patch).mockResolvedValue({
@@ -100,7 +107,7 @@ describe('profile modal interaction shield',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
-    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+MOOSE_STUDIO_AVATARS[1].name}));
+    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+MOOSE_STUDIO_AVATARS[1].name},{timeout:5000}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
     fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
     await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('server did not confirm'));
@@ -113,16 +120,14 @@ describe('profile modal interaction shield',()=>{
       set src(_value:string){this.onload?.();}
     }
     vi.stubGlobal('Image',MockImage);
-    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
-      drawImage:vi.fn(),
-    } as unknown as CanvasRenderingContext2D);
+    stubCanvas2d();
     vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/png;base64,QUJD');
     const avatar=MOOSE_STUDIO_AVATARS[1];
     mount();
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
-    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name}));
+    fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name},{timeout:5000}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
     fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);

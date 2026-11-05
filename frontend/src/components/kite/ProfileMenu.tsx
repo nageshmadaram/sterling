@@ -316,7 +316,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                           />
                           <span>{photo ? 'Change picture' : 'Add picture'}</span>
                         </label>
-                        <button type="button" disabled={busy || !q.data || !photo} onClick={removePhoto}>
+                        <button type="button" aria-label="Remove picture" disabled={busy || !q.data || !photo} onClick={removePhoto}>
                           <PI name="trash" size={13} />
                           Remove
                         </button>

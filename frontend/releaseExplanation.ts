@@ -117,6 +117,50 @@ const REVIEWED:Record<number,Omit<ReleaseExplanation,'provenance'>>={
       'The live stream now recovers from a connection that hangs instead of staying offline.',
     ],
   },
+  518:{
+    title:'No false "Settings not saved" alarm while Sterling restarts',
+    summary:'When Sterling is briefly unreachable, for example during a restart or update, saving settings now retries quietly for up to 30 seconds before showing a calm notice. Real save failures still show an alert.',
+    points:[
+      'The Echo player no longer shows the station name twice over generated artwork.',
+    ],
+  },
+  519:{
+    title:'To-do list next to Release notes',
+    summary:'A new To-do pane sits beside Release notes. It groups planned work by topic and status, shows whether you or an AI session made each change, and keeps a full history of every edit.',
+    points:[
+      'Items can be marked next, in progress, done or later, and archived without losing their history.',
+      'AI sessions update the same list through a command-line tool, so their plans appear here too.',
+    ],
+  },
+  520:{
+    title:'Tidier To-do history and add bar',
+    summary:'Times in the To-do history stay on one line, and the add bar\'s details link lines up with the fields.',
+    points:[],
+  },
+  521:{
+    title:'Access Token panel removed from the Kite overlay',
+    summary:'The connected Kite overlay no longer shows the Access Token panel, including revealing, copying and the MFA setup for it. Ordinary Kite login and logout are unchanged.',
+    points:[],
+    significance:'This removes the screen only; it does not change broker sessions or order handling.',
+  },
+  523:{
+    title:'Sterling\'s own art, icons and fonts everywhere',
+    summary:'Everything visual in Sterling is now its own original work; no licensed or third-party art, icon sets, fonts or brand styling ship with it.',
+    points:[
+      'Loading and startup animations are Sterling\'s own 3D scenes.',
+      'Icons across the app, the TV and Radio players and the mobile app are Sterling\'s own set.',
+      'Text uses your device\'s system fonts.',
+      'Themes are Light, Dark, Magic, Magic Dark and Europe; a saved theme that was removed falls back safely, and the players have one Library look each.',
+    ],
+  },
+  524:{
+    title:'Stellar and Stellar Dark themes',
+    summary:'Two new themes, Stellar (warm light) and Stellar Dark (graphite), are available in Appearance and apply across Home, Kite, Administration, Echo and Space.',
+    points:[
+      'Market colours for gains and losses, order sides and risk status keep their usual meaning in both themes.',
+      'The mobile app offers the same two themes.',
+    ],
+  },
 };
 
 const stripPrefix=(value:string)=>value

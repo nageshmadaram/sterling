@@ -2,8 +2,7 @@ import { useState } from 'react';
 import { useIcons8Experience, type LoaderMode } from '../../store/useIcons8Experience';
 import { Icons8Loader } from './Icons8Loader';
 import { loaderAnimationsFor, type LoaderWorkspace } from './loaderLibrary';
-import { ClayView } from '../../art/clay/ClayView';
-import { clayScene } from '../../art/clay/scenes';
+import { clayStill } from '../../art/clay/ClayMedia';
 import './icons8Loader.css';
 
 const MODES: { id: LoaderMode; label: string; art: boolean; words: boolean }[] = [
@@ -22,7 +21,7 @@ const WORKSPACES: { id: LoaderWorkspace; label: string }[] = [
 export function LoaderPreferences() {
   const { options, update } = useIcons8Experience();
   const [tab, setTab] = useState<LoaderWorkspace>('kite');
-  const sample = clayScene(loaderAnimationsFor('radio')[0]?.id ?? '');
+  const sample = loaderAnimationsFor('radio')[0]?.id;
   const library = loaderAnimationsFor(tab);
   const favourite = options.loaderFavourites[tab] || library[0]?.id;
   const usesArt = options.loaderMode === 'both' || options.loaderMode === 'illustration';
@@ -39,7 +38,7 @@ export function LoaderPreferences() {
           <button key={mode.id} type="button" role="radio" aria-checked={options.loaderMode === mode.id}
             className="i8lp-mode" onClick={() => update({ loaderMode: mode.id })}>
             <span className="i8lp-glyph" aria-hidden="true">
-              {mode.art && sample && <ClayView scene={sample} size={28} still />}
+              {mode.art && sample && <img src={clayStill(sample)} alt="" />}
               {mode.words && <i />}
               {!mode.art && !mode.words && <span className="i8l-spinner" style={{ width: 16, height: 16, borderWidth: 2 }} />}
             </span>
@@ -73,7 +72,7 @@ export function LoaderPreferences() {
                 {library.map(item => (
                   <button key={item.id} type="button" role="radio" aria-checked={favourite === item.id} title={item.title} aria-label={item.title}
                     className="i8lp-pick" onClick={() => update({ loaderFavourites: { ...options.loaderFavourites, [tab]: item.id } })}>
-                    {clayScene(item.id) && <ClayView scene={clayScene(item.id)!} still />}
+                    <img src={clayStill(item.id)} alt="" loading="lazy" decoding="async" />
                   </button>
                 ))}
               </div>

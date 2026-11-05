@@ -27,7 +27,7 @@
 @keyframes i8l-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
 @keyframes i8l-spin{to{transform:rotate(360deg)}}
 @media (max-width:640px){.i8l{--i8l-art:104px;padding:20px 12px}.i8l--large{--i8l-art:136px}.i8l--fullscreen{--i8l-art:160px}.i8l--small{--i8l-art:44px}.i8l-phrase{font-size:14px}}
-@media (prefers-reduced-motion:reduce){.i8l-art,.i8l-halo,.i8l-still,.i8l-phrase-text,.i8l-spinner{animation:none}.i8l-phrase-text{color:var(--k-text,inherit);background:none}}
+@media (prefers-reduced-motion:reduce){.i8l-art,.i8l-halo,.i8l-still,.i8l-art .clay-still,.i8l-phrase-text,.i8l-spinner{animation:none}.i8l-phrase-text{color:var(--k-text,inherit);background:none}}
 .i8l--reduced .i8l-art,.i8l--reduced .i8l-halo,.i8l--reduced .i8l-still,.i8l--reduced .i8l-phrase-text{animation:none}
 .i8l--reduced .i8l-phrase-text{color:var(--k-text,inherit);background:none}
 
@@ -53,7 +53,8 @@
 .i8lp-pick[aria-checked=true]{border:2px solid var(--profile-selection-accent,var(--k-brand))}
 .i8lp-preview{display:flex;justify-content:center;border-radius:8px;background:var(--k-bg,transparent);border:1px dashed var(--k-border);min-height:120px}
 @media (max-width:480px){.i8lp-modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.i8l-clay{position:relative}
+.i8l-clay{position:relative;width:100%;height:100%;object-fit:contain;display:block}
+.i8l-art .clay-still{animation:i8l-float 3.4s ease-in-out infinite}
 .i8l-art-fallback{position:absolute;inset:0;margin:auto}
 .i8lp-glyph canvas{height:28px!important;width:28px!important}
 .i8lp-pick canvas{width:100%!important;height:100%!important}

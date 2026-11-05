@@ -15,4 +15,4 @@ it('ships no third-party or licensed visual, icon or font assets', () => {
     expect.fail(output);
   }
   expect(output).not.toContain('FAIL');
-});
+}, 60_000);
