@@ -356,11 +356,10 @@ const makeStyles = (palette: NativeThemePalette, stellar = false) => StyleSheet.
   },
   card: {
     backgroundColor: palette.colors.bgCard,
-    ...(stellar ? { borderRadius:17, borderColor:palette.colors.border } : {}),
     borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: palette.borderRadius.md,
-    padding: palette.spacing.md,
+    borderRadius: stellar ? 17 : palette.borderRadius.md,
+    padding: stellar ? 18 : palette.spacing.md,
   },
   switchRow: {
     flexDirection: 'row',
