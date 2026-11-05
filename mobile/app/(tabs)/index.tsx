@@ -9,7 +9,7 @@ import OrderModal from '../../src/components/OrderModal';
 import { api } from '../../src/services/api';
 import { themeFor, type NativeThemePalette } from '../../src/styles/theme';
 import { useTheme } from '../../src/store/useStore';
-import { Ionicons } from '@expo/vector-icons';
+import { Glyph } from '../../src/art/Glyph';
 
 type SubTab = 'WATCHLIST' | 'POSITIONS' | 'HOLDINGS' | 'ORDERS';
 
@@ -172,7 +172,7 @@ export default function IndianMarketsTerminal() {
           contentContainerStyle={styles.emptyContainer}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          <Ionicons name="briefcase-outline" size={48} color={palette.colors.textMuted} />
+          <Glyph name="holdings" size={48} color={palette.colors.textMuted} />
           <Text style={styles.emptyText}>No Active Positions</Text>
         </ScrollView>
       );
@@ -213,7 +213,7 @@ export default function IndianMarketsTerminal() {
           contentContainerStyle={styles.emptyContainer}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          <Ionicons name="wallet-outline" size={48} color={palette.colors.textMuted} />
+          <Glyph name="wallet" size={48} color={palette.colors.textMuted} />
           <Text style={styles.emptyText}>No Holdings Found</Text>
         </ScrollView>
       );
@@ -256,7 +256,7 @@ export default function IndianMarketsTerminal() {
           contentContainerStyle={styles.emptyContainer}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         >
-          <Ionicons name="receipt-outline" size={48} color={palette.colors.textMuted} />
+          <Glyph name="receipt" size={48} color={palette.colors.textMuted} />
           <Text style={styles.emptyText}>No Placed Orders</Text>
         </ScrollView>
       );

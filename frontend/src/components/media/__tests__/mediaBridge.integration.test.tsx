@@ -36,10 +36,10 @@ it('keeps the TV initialization deadline stable across callback changes and uses
  expect(screen.getByRole('alert')).toBeInTheDocument();
  const frame=screen.getByTitle('Sterling TV player') as HTMLIFrameElement;
  act(()=>{
-  for(const data of [{type:'sterling.tv.ready'},{type:'sterling.tv.painted'},{type:'sterling.tv.state',theme:'spotify',query:'News'}])window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,origin:'null',data}));
+  for(const data of [{type:'sterling.tv.ready'},{type:'sterling.tv.painted'},{type:'sterling.tv.state',theme:'library',query:'News'}])window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,origin:'null',data}));
  });
  expect(screen.queryByRole('alert')).toBeNull();
- expect(first).not.toHaveBeenCalled();expect(latest).toHaveBeenCalledWith({theme:'spotify',query:'News'});
+ expect(first).not.toHaveBeenCalled();expect(latest).toHaveBeenCalledWith({theme:'library',query:'News'});
 });
 
 it.each(['tv','radio'] as const)('same-owner preference retry retains %s iframe; owner change refreshes it',kind=>{

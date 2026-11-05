@@ -1,5 +1,6 @@
 import { useRef, type HTMLAttributes, type ReactNode } from 'react';
 import { IconButton } from './Button';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 export type ToastTone = 'neutral' | 'info' | 'success' | 'warning' | 'critical';
 
@@ -19,20 +20,19 @@ export interface ToastProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'
   icon?: ReactNode;
 }
 
-const PATHS: Record<ToastTone, string> = {
-  neutral: 'M12 8v4M12 16h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-  info: 'M12 11v5M12 8h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-  success: 'M8 12.5l2.5 2.5L16 9.5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
-  warning: 'M12 9v4M12 17h.01M10.3 4.2L2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z',
-  critical: 'M15 9l-6 6M9 9l6 6M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
+const TONE_GLYPHS: Record<ToastTone, string> = {
+  neutral: 'alert-circle',
+  info: 'info',
+  success: 'check-circle',
+  warning: 'alert',
+  critical: 'x-circle',
 };
 
 export function ToneIcon({ tone }: { tone: ToastTone }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
-    strokeLinejoin="round" aria-hidden="true"><path d={PATHS[tone]} /></svg>;
+  return <Glyph name={TONE_GLYPHS[tone]} weight={1.8} />;
 }
 
-const CLOSE = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>;
+const CLOSE = <Glyph name="close" weight={1.8} />;
 
 /**
  * The one notification card: tone icon, sentence-case title, body, actions,

@@ -1,6 +1,5 @@
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
-import { useDesktopDrawingsAvailability } from '../../hooks/useDesktopDrawingsAvailability';
 import { ProfilePhotoCropper } from './ProfilePhotoCropper';
 
 import { Icons8Icon } from '../icons8/Icons8Icon';
@@ -15,7 +14,6 @@ import type { List, User } from './SterlingUsersPanel';
 // The 1,393-entry SVG catalog is only needed when Appearance is opened.
 const Icons8ProfileSection = lazy(() =>
   import('../icons8/Icons8ProfileSection').then(module => ({ default: module.Icons8ProfileSection })));
-const DimensionalDrawingViewer = lazy(() => import('../dimensional/DimensionalDrawingViewer'));
 
 type Profile = { username: string; display_name: string; photo: string; role: string; user_id: string };
 
@@ -59,16 +57,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const [messageKind, setMessageKind] = useState<'info' | 'error' | 'success'>('info');
   const [busy, setBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
-  const [drawingOpen, setDrawingOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'profile' | 'appearance' | 'security' | 'sessions'>('profile');
 
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
-  const desktopDrawings = useDesktopDrawingsAvailability();
 
   // ── Effects ─────────────────────────────────────────────────────────────────
-  useEffect(() => { if (mediaKind || !desktopDrawings) setDrawingOpen(false); }, [mediaKind, desktopDrawings]);
 
   useEffect(() => {
     // Reset the section on close, not when profile data arrives: the panel opens
@@ -97,7 +92,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     else document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();
   };
 
-  const openDrawings = () => { if (!desktopDrawings || mediaKind) return; close(); setDrawingOpen(true); };
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true); setMessage('');
@@ -257,14 +251,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     <span>Profile unavailable.</span>
                     <button type="button" className="sterling-retry-button" onClick={() => void q.refetch()}>Retry</button>
                   </div>
-                )}
-
-                {/* ── Drawings shortcut ── */}
-                {!mediaKind && desktopDrawings && (
-                  <button type="button" className="profile-drawings-btn" onClick={openDrawings}>
-                    <PI name="chart" size={14} />
-                    Open dimensional drawings
-                  </button>
                 )}
 
                 {/* ── Section tabs ── */}
@@ -493,11 +479,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
           </div>
         </div>,
         document.body
-      )}
-      {!mediaKind && desktopDrawings && drawingOpen && (
-        <Suspense fallback={<p role="status">Loading dimensional drawings…</p>}>
-          <DimensionalDrawingViewer onClose={() => setDrawingOpen(false)} />
-        </Suspense>
       )}
     </>
   );

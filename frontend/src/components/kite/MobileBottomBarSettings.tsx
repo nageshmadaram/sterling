@@ -7,12 +7,10 @@ import {
   DEFAULT_EXPERIENCE_OPTIONS,MOBILE_BAR_ITEMS,useExperienceOptions,
   type MobileBarId,
 } from '../../store/useExperienceOptions';
-import {renderIcons8Path} from '../icons8/Icons8Icon';
+import {Glyph} from '../../art/glyphs/Glyph';
 
 function Arrow({up}:{up:boolean}){
-  return <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-    aria-hidden="true">{renderIcons8Path(up?'move-up':'move-down')}</svg>;
+  return <Glyph name={up?'move-up':'move-down'} size={14} weight={2}/>;
 }
 
 export function MobileBottomBarSettings(){
@@ -107,11 +105,7 @@ export function MobileBottomBarSettingsButton(){
       aria-label="Bottom bar settings" title="Bottom bar settings"
       aria-haspopup="dialog" aria-expanded={open}
       onClick={()=>{reset();setOpen(true);}}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
-        strokeLinejoin="round" aria-hidden="true">
-        {renderIcons8Path('settings')}
-      </svg>
+      <Glyph name="settings" size={17} weight={1.8}/>
     </button>
     {open && createPortal(
       <KiteSheetFrame ref={panelRef} title="Bottom bar settings"

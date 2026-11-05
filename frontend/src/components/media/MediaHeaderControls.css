@@ -13,12 +13,10 @@
 .sterling-media-search-back{display:inline-grid;place-items:center;flex:none;min-width:40px;min-height:40px;padding:0!important;background:transparent!important;color:inherit!important;}
 .sterling-media-search-back svg{width:21px;height:21px;}
 .sterling-media-search-back:focus-visible{outline:2px solid currentColor;outline-offset:2px;}
-.sterling-media-quick-actions[data-media-theme=spotify]{--media-search-bg:#181818;--media-search-bar:#282828;--media-search-text:#f7f7f7;--media-search-muted:#b3b3b3;--media-search-focus:#1ed760;--media-search-hover:#262626;}
-.sterling-media-quick-actions[data-media-theme=youtube]{--media-search-bg:#101010;--media-search-bar:#272727;--media-search-text:#f1f1f1;--media-search-muted:#aaa;--media-search-focus:#ff4242;--media-search-hover:#303030;}
-.sterling-media-quick-actions[data-media-theme=netflix]{--media-search-bg:#111;--media-search-bar:#272323;--media-search-text:#fff;--media-search-muted:#bbb;--media-search-focus:#e50914;--media-search-hover:#332428;}
+.sterling-media-quick-actions[data-media-theme=library]{--media-search-bg:#181818;--media-search-bar:#282828;--media-search-text:#f7f7f7;--media-search-muted:#b3b3b3;--media-search-focus:#f47a3a;--media-search-hover:#262626;}
 
 /* The product appearance (html[data-theme]) is independent of the
-   Spotify/YouTube/Netflix player skin. Those skins previously forced charcoal
+   Library/Stream/Cinema player skin. Those skins previously forced charcoal
    search surfaces even in Sterling light mode. This also styles the mobile
    body portal, which carries the same data-media-theme attribute. */
 :root[data-theme="light"] .sterling-media-quick-actions[data-media-theme]{

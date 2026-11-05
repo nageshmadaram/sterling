@@ -26,8 +26,8 @@ it("keeps terminal surfaces opaque and never draws a second blurred layer", () =
   expect(terminalCss).not.toMatch(/--t-bg\d?:\s*rgba\(/);
 });
 
-it("renders native clear text with actual Inter bold weights", () => {
-  expect(globalCss).toContain("Inter:wght@300;400;500;600;700;800");
+it("renders native clear text with the device's own fonts (nothing fetched)", () => {
+  expect(globalCss).not.toMatch(/fonts\.googleapis|@fontsource/);
   expect(globalCss).toContain("-webkit-font-smoothing: auto");
   expect(globalCss).toContain("-moz-osx-font-smoothing: auto");
   expect(globalCss).not.toContain("-webkit-font-smoothing: antialiased");

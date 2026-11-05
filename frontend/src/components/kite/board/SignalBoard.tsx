@@ -34,6 +34,7 @@ import { Tip } from '../InfoTooltip';
 import { InstrumentLabel, parseInstrument } from '../InstrumentLabel';
 import { fmtMoney, fmtPnl, fmtPx } from '../../../lib/format';
 import { EMA_TREND_MODE_LABEL } from '../../../types/emaTrend';
+import { Glyph } from '../../../art/glyphs/Glyph';
 
 /**
  * Determines whether a signal or contract leg belongs to a Weekly option series.
@@ -308,10 +309,8 @@ const hhmm = (ms: number | null) =>
 
 function Chevron({ open }: { open: boolean }) {
   return (
-    <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"
-      aria-hidden style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .14s ease', flexShrink: 0 }}>
-      <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <Glyph name="chevron-right" size={9} weight={3}
+      style={{ transform: open ? 'rotate(90deg)' : 'none', transition: 'transform .14s ease', flexShrink: 0 }} />
   );
 }
 
@@ -1648,24 +1647,17 @@ export function SignalBoard({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <svg
-                  width="10"
-                  height="10"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                <Glyph
+                  name="chevron-down"
+                  size={10}
+                  weight={2.5}
                   style={{
                     transform: expandedDay ? 'rotate(0deg)' : 'rotate(-90deg)',
                     transition: 'transform 0.15s ease',
                     color: k.dim,
                     flexShrink: 0,
                   }}
-                >
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
+                />
                 {dayIsActive && (
                   <span style={{ width: 7, height: 7, borderRadius: 4, background: k.green, flexShrink: 0 }} />
                 )}

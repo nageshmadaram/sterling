@@ -7,8 +7,8 @@ const opened:JSDOM[]=[];
 afterEach(()=>{opened.splice(0).forEach(dom=>{dom.window.dispatchEvent(new dom.window.PageTransitionEvent('pagehide'));dom.window.close();});vi.useRealTimers();});
 function mount(kind:'tv'|'radio'='tv'){
  const player=kind==='tv'
-  ? '<div id="tv-now-playing"><div class="tm-now-controls"><button data-tm-action="previous"><svg viewBox="0 0 24 24"></svg></button></div><div class="tm-now-footer"><div></div></div></div>'
-  : '<div id="mobile-player-sheet"><div class="radio-np-controls"><button data-radio-click="55"><svg viewBox="0 0 24 24"></svg></button></div><div class="radio-np-actions"><div></div></div></div>';
+  ? '<div id="tv-now-playing"><div class="tm-now-controls"><button data-tm-action="previous"><i class="sg sg-skip-previous" aria-hidden="true"></i></button></div><div class="tm-now-footer"><div></div></div></div>'
+  : '<div id="mobile-player-sheet"><div class="radio-np-controls"><button data-radio-click="55"><i class="sg sg-skip-previous" aria-hidden="true"></i></button></div><div class="radio-np-actions"><div></div></div></div>';
  const dom=new JSDOM(player+'<audio></audio>',{runScripts:'outside-only',pretendToBeVisual:true});opened.push(dom);
  const w=dom.window;
  w.matchMedia=(()=>({matches:true})) as any;
@@ -21,15 +21,18 @@ function mount(kind:'tv'|'radio'='tv'){
  return {w,doc:w.document};
 }
 it('uses the same fixed-size Wind down icon for TV and Radio, including active countdowns',()=>{
+ const css=readFileSync('media/experience.css','utf8');
+ expect(css).toMatch(/\.media-timer-trigger \.media-timer-icon \{[^}]*width:20px;height:20px;/);
  for(const kind of ['tv','radio'] as const){
   const {doc}=mount(kind);
   const button=doc.querySelector('.media-timer-trigger') as HTMLButtonElement;
-  const icon=button.querySelector('.media-timer-icon') as SVGElement;
+  const icon=button.querySelector('.media-timer-icon') as HTMLElement;
   const count=button.querySelector('.media-timer-count') as HTMLElement;
-  expect(icon.getAttribute('viewBox')).toBe('0 0 24 24');
-  expect(icon.getAttribute('width')).toBe('20');
-  expect(icon.getAttribute('height')).toBe('20');
+  // One original Sterling Glyph (CSS mask), never a font or third-party path.
+  expect(icon.tagName).toBe('I');
+  expect([...icon.classList]).toEqual(['sg','sg-sleep-timer','media-timer-icon']);
   expect(icon.getAttribute('aria-hidden')).toBe('true');
+  expect(icon.innerHTML).toBe('');
   expect(count.hidden).toBe(true);
   button.click();
   (doc.querySelector('[data-minutes="15"]') as HTMLButtonElement).click();
@@ -42,7 +45,7 @@ it('uses the same fixed-size Wind down icon for TV and Radio, including active c
 it.each(['tv','radio'] as const)('%s Wind down follows previous icon center without countdown drift',async kind=>{
  const {w,doc}=mount(kind);
  const timer=doc.querySelector('.media-timer-trigger') as HTMLButtonElement;
- const previous=doc.querySelector(kind==='tv'?'[data-tm-action="previous"] svg':'[data-radio-click="55"] svg') as SVGElement;
+ const previous=doc.querySelector(kind==='tv'?'[data-tm-action="previous"] .sg':'[data-radio-click="55"] .sg') as HTMLElement;
  const group=timer.parentElement!;
  // Mock viewport geometry: previous icon center is 100px; the footer group
  // begins at 10px, so the timer anchor must be exactly 90px.

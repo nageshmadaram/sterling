@@ -167,7 +167,7 @@ body.kite-motion-enabled .tk-item.kite-tick-down {
   animation: kite-tick-flash-down 0.65s ease-out;
 }
 
-/* ── 2. CHART TOOLBAR & PARITY CONTROLS (ICONS8 UPGRADE) ── */
+/* ── 2. CHART TOOLBAR & PARITY CONTROLS (STERLING GLYPHS) ── */
 .workspace-shell.is-kite .zk-tool,
 body.kite-motion-enabled .zk-tool {
   transition: transform 0.15s cubic-bezier(0.2, 0, 0, 1),

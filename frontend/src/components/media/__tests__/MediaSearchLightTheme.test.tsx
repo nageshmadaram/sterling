@@ -3,16 +3,15 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import searchStyles from '../MediaHeaderControls.css?raw';
-import {MediaHeaderControls, type MediaTheme} from '../MediaHeaderControls';
+import {MediaHeaderControls} from '../MediaHeaderControls';
 
 afterEach(()=>{cleanup();document.documentElement.removeAttribute('data-theme');vi.unstubAllGlobals();});
 
 describe('Sterling light-theme search surfaces',()=>{
-  it('overrides every player skin rather than forcing black in light mode',()=>{
+  it('overrides the Library skin rather than forcing black in light mode',()=>{
     expect(searchStyles).toContain(':root[data-theme="light"] .sterling-media-quick-actions[data-media-theme]');
-    for(const skin of ['spotify','youtube','netflix']){
-      expect(searchStyles).toContain(`.sterling-media-quick-actions[data-media-theme=${skin}]`);
-    }
+    expect(searchStyles).toContain('.sterling-media-quick-actions[data-media-theme=library]');
+    expect(searchStyles).not.toMatch(/data-media-theme=(?!library)[a-z]/);
     for(const token of ['--media-search-bg:var(--k-bg','--media-search-bar:var(--k-surface-4',
       '--media-search-text:var(--k-ink-1','--media-search-hover:var(--k-surface-hover']){
       expect(searchStyles).toContain(token);
@@ -29,8 +28,8 @@ describe('Sterling light-theme search surfaces',()=>{
       matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn()
     })});
     try {
-      for(const theme of ['spotify','youtube','netflix'] as MediaTheme[]){
-        const view=render(<MediaHeaderControls kind={kind} theme={theme} query="" onTheme={()=>{}} onQuery={()=>{}}/>);
+      for(const theme of ['library']){
+        const view=render(<MediaHeaderControls kind={kind} query="" onQuery={()=>{}}/>);
         expect(view.container.querySelector('.sterling-media-quick-actions')).toHaveAttribute('data-media-theme',theme);
         fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'Search TV channels':'Search radio stations'}));
         expect(document.querySelector('.sterling-mobile-search-overlay')).toHaveAttribute('data-media-theme',theme);

@@ -5,7 +5,7 @@ import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark' };
 
 // TV/Radio iframe content here is a fixture; the real player is separately
-// covered by e2e/media/spotify.spec.ts and requires actual-media review.
+// covered by e2e/media/library.spec.ts and requires actual-media review.
 for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const) {
   for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark'] as const) {
     for (const width of [390, 1440] as const) {

@@ -24,12 +24,11 @@ import {
   type ContractSelectionConfig,
 } from './optionContractsMachinery';
 import { k, tint } from '../../../styles/kiteUI';
+import { Glyph } from '../../../art/glyphs/Glyph';
 
 function RefreshGlyph() {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" />
-    </svg>
+    <Glyph name="rotate" size={13} weight={2} />
   );
 }
 

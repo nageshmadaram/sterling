@@ -610,8 +610,8 @@ def create_app() -> FastAPI:
         if request.url.path in {"/tma", "/api/v1/tma", "/tma/operator"}:
             response.headers["Content-Security-Policy"] = (
                 f"default-src 'none'; script-src 'nonce-{nonce}'; "
-                "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-                "font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:; "
+                "style-src 'self' 'unsafe-inline'; "
+                "font-src 'self' data:; connect-src 'self'; img-src 'self' data:; "
                 "base-uri 'none'; form-action 'none'; frame-ancestors 'self' https://*.telegram.org https://telegram.org https://t.me"
             )
         elif request.url.path in ('/api/v1/media/tv/document', '/api/v1/media/radio/document') and response.status_code == 200:

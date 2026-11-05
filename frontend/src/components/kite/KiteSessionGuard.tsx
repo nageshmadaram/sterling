@@ -12,6 +12,7 @@ import { useKiteStatusCardStore } from '../../store/useKiteStatusCardStore';
 import { ensureMacLoadingStyles } from './MacLoadingSurface';
 import { KiteLoader, ButtonLoader } from './KiteLoader';
 import { k } from '../../styles/kiteUI';
+import { Glyph } from '../../art/glyphs/Glyph';
 import { EgressAddressRow } from './EgressAddressRow';
 import { KiteAssistedLogin } from './KiteAssistedLogin';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
@@ -236,7 +237,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
           <div className="kite-session-header-actions">
             {onOpenAccountSettings && (
               <button type="button" className="kite-session-icon-btn" aria-label="Account & API Settings" title="Account & API Settings" onClick={() => { closeCard(); onOpenAccountSettings(); }}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                <Glyph name="settings" size={15} weight={2} />
               </button>
             )}
             <button type="button" className="kite-session-close" aria-label="Close broker status" onClick={handleDismiss}>×</button>

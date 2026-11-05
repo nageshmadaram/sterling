@@ -20,6 +20,7 @@ import { KiteActionButtons } from './KiteActionButtons';
 import { EnginePositionsPane } from './EnginePositionsPane';
 import { KitePortfolioAnalyticsModal } from './KitePortfolioAnalyticsModal';
 import { KiteSettingsPopover } from './KiteSettingsPopover';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 const COLORS = {
   text: 'var(--k-text)',
@@ -61,9 +62,7 @@ const formatMoney = (value: number, withPlus = true) => (withPlus ? fmtPnl(value
 
 function SearchIcon() {
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
+    <Glyph name="search" size={12} weight={2} />
   );
 }
 

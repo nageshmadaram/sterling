@@ -2,7 +2,8 @@ import {createPortal} from 'react-dom';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import React from 'react';
 import { k } from '../../styles/kiteUI';
-import { Icons8Icon } from '../icons8/Icons8Icon';
+import { Icons8Icon, icons8GlyphName } from '../icons8/Icons8Icon';
+import { Glyph } from '../../art/glyphs/Glyph';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 import {
   WorkspaceLayout,
@@ -47,14 +48,12 @@ export function CustomizeLayoutModal({
   useModalLayer(open,modalRef,onClose);
   if (!open) return null;
 
-  // Guarded icon helper — renders Icons8 icon when enabled, or a plain SVG fallback
+  // Sterling glyph in the chosen icon style; the plain glyph when icon extras are off.
   const GIcon = ({ name, size = 16, color = 'currentColor' }: { name: string; size?: number; color?: string }) =>
     icons8.enabled && icons8.icons ? (
       <Icons8Icon name={name} size={size} color={color} />
     ) : (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-      </svg>
+      <Glyph name={icons8GlyphName(name)} size={size} style={{ color }} />
     );
 
   const isPaneVisible = (pane: WorkspacePaneId) => !layout.minimized.includes(pane);

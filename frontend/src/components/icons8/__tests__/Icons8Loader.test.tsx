@@ -12,16 +12,16 @@ describe('Icons8Loader component', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
   beforeEach(() => { localStorage.clear(); sessionStorage.clear(); setOptions(); });
 
-  it('shows a licensed animation and a workspace phrase by default', () => {
+  it('shows an original Clay scene and a workspace phrase by default', () => {
     const { container } = render(<Icons8Loader workspace="radio" text="Loading Echo…" />);
     const loader = container.querySelector('.icons8-animated-loader')!;
     expect(loader.getAttribute('data-mode')).toBe('both');
     expect(loader.getAttribute('data-workspace')).toBe('radio');
     expect(loaderAnimationsFor('radio').map(a => a.id)).toContain(loader.getAttribute('data-scenario'));
-    // Chromium/Firefox play the alpha video; WebKit (jsdom's UA too) gets the still frame.
-    const id = loader.getAttribute('data-scenario');
-    const media = container.querySelector('video, img.i8l-media');
-    expect(media?.getAttribute('src')).toMatch(new RegExp(`^/loaders/${id}\\.(webm|webp)$`));
+    // Art is drawn live (WebGL2); jsdom has no WebGL, so the spinner fallback stands in. No files load.
+    expect(container.querySelector('.i8l-art')).toBeTruthy();
+    expect(container.querySelector('video, img')).toBeNull();
+    expect(container.querySelector('canvas[data-clay-scene], .i8l-art-fallback')).toBeTruthy();
     expect(phrasesFor('radio')).toContain(container.querySelector('.i8l-phrase-text')?.textContent);
     expect(screen.getByText('Loading Echo…')).toBeTruthy();
   });
@@ -69,8 +69,7 @@ describe('Icons8Loader component', () => {
   it('respects reduced motion with a still frame and a fixed phrase', () => {
     vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     const { container } = render(<Icons8Loader workspace="kite" />);
-    expect(container.querySelector('video')).toBeNull();
-    expect(container.querySelector('img.i8l-still')?.getAttribute('src')).toMatch(/\.webp$/);
+    expect(container.querySelector('video, img')).toBeNull();
     expect(container.querySelector('.i8l--reduced')).toBeTruthy();
   });
 

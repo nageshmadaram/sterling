@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'rea
 import { api } from '../services/api';
 import { useStore, useTheme } from '../store/useStore';
 import { themeFor, type NativeThemePalette } from '../styles/theme';
-import { Ionicons } from '@expo/vector-icons';
+import { Glyph } from '../art/Glyph';
 
 export default function Header() {
   const currentTheme = useTheme();
@@ -111,7 +111,7 @@ export default function Header() {
             <ActivityIndicator size="small" color={algoEnabled ? palette.colors.onAccent : palette.colors.textBright} />
           ) : (
             <>
-              <Ionicons 
+              <Glyph 
                 name={algoEnabled ? "play-circle" : "pause-circle"} 
                 size={16} 
                 color={algoEnabled ? palette.colors.onAccent : palette.colors.textBright} 

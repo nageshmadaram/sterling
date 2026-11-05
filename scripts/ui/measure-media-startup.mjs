@@ -27,7 +27,7 @@ try{
    }
    return url.origin===base?route.continue():route.abort();
   });
-  await page.route('**/__timing_host__',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100vw;height:100dvh}</style><iframe id="player" src="/${kind}/index.html" sandbox="allow-scripts allow-forms" allow="autoplay"></iframe><script>const f=document.getElementById('player');addEventListener('message',e=>{if(e.source===f.contentWindow&&e.data?.type==='sterling.${kind}.ready'){f.contentWindow.postMessage({type:'sterling.${kind}.hydrate',hostHeader:true,appearance:'light',values:${JSON.stringify(kind==='radio'?{omnicast_v11_config:JSON.stringify({bootBehavior:'quiet',catalogSources:[]})}:{streamos_theme_v14:'spotify'})}},'*');f.contentWindow.postMessage({type:'sterling.${kind}.ack'},'*');}});</script>`}));
+  await page.route('**/__timing_host__',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100vw;height:100dvh}</style><iframe id="player" src="/${kind}/index.html" sandbox="allow-scripts allow-forms" allow="autoplay"></iframe><script>const f=document.getElementById('player');addEventListener('message',e=>{if(e.source===f.contentWindow&&e.data?.type==='sterling.${kind}.ready'){f.contentWindow.postMessage({type:'sterling.${kind}.hydrate',hostHeader:true,appearance:'light',values:${JSON.stringify(kind==='radio'?{omnicast_v11_config:JSON.stringify({bootBehavior:'quiet',catalogSources:[]})}:{streamos_theme_v14:'library'})}},'*');f.contentWindow.postMessage({type:'sterling.${kind}.ack'},'*');}});</script>`}));
   await page.goto(base+'/__timing_host__');
   const frame=await page.locator('#player').contentFrame();
   await frame.locator(kind==='radio'?'#sp-mchip-all':'#tv-mobile-shell').waitFor();
@@ -49,7 +49,7 @@ try{
    samples.push({kind,switch:i,...await frame.locator('body').evaluate(()=>window.__timing)});
   }
   await frame.locator('#measure-start').evaluate(button=>button.remove());
-  if(kind==='radio')await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  if(kind==='radio')await frame.locator('#library-app .solid-sp-miniplayer').click();
   else await frame.getByRole('button',{name:'Open Now Playing',exact:true}).click();
   for(const scheme of ['light','dark']){
    await page.evaluate(({kind,scheme})=>document.getElementById('player').contentWindow.postMessage({type:`sterling.${kind}.command`,action:'appearance',value:scheme},'*'),{kind,scheme});

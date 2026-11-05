@@ -131,12 +131,17 @@ class FakeApprise:
     class NotifyType:
         INFO, WARNING, FAILURE = "info", "warning", "failure"
 
+    class AppriseAsset:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
     class Apprise:
         @staticmethod
         def instantiate(url):
             return object() if url.startswith("ntfy://") else None
 
-        def __init__(self):
+        def __init__(self, asset=None):
+            self.asset = asset
             self.urls, self.sent = [], []
             FakeApprise.instances.append(self)
 
@@ -157,6 +162,10 @@ async def test_apprise_sends_title_body_and_severity_type():
     assert (await adapter.send(cfg, _n())).ok
     title, body, kind = FakeApprise.instances[-1].sent[0]
     assert title == "[CRITICAL] Kill switch engaged" and kind == "failure"
+    # No third-party icons or logo ride along; the sender is Sterling.
+    asset = FakeApprise.instances[-1].asset.kwargs
+    assert asset["app_id"] == "Sterling"
+    assert asset["image_url_mask"] == asset["image_url_logo"] == asset["image_path_mask"] == ""
     assert "New trading: BLOCKED" in body and "Affected: NIFTY" in body
     bad = _cfg("apprise", channel_id="apprise:y", url="zzz://nope")
     assert adapter.availability(bad, "default")[0] is False

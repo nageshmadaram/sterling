@@ -14,10 +14,13 @@ export function validateAppearance(raw: unknown): Appearance {
     if (!allowed.includes(r[key] as T)) throw new Error(`Invalid ${key}.`);
     return r[key] as T;
   };
-  // A previous build offered "gpt". Retire it without rejecting the entire
-  // saved preference package (fonts, motion, accents, corner settings, etc.).
-  // Unknown other preset IDs still fail validation.
-  const preset = r.preset === 'gpt' ? '' : one('preset', ['', ...THEME_PRESETS.map(p => p.id)], '');
+  // Retired presets (GPT, the Hallmark catalogue and the product-styled
+  // gallery, removed 2026-11-05) fall back to the plain base theme without
+  // rejecting the rest of the saved package (fonts, motion, accents...).
+  // Anything that is not a well-formed preset id still fails validation.
+  const known = ['', ...THEME_PRESETS.map(p => p.id)];
+  const retired = typeof r.preset === 'string' && !known.includes(r.preset) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(r.preset) && r.preset.length <= 48;
+  const preset = retired ? '' : one('preset', known, '');
   const accent = typeof r.accent === 'string' ? r.accent : '';
   if (accent && !/^#[0-9a-f]{6}$/i.test(accent)) throw new Error('Accent must be a six-digit hex colour.');
   return { interfaceGuidelines: r.interfaceGuidelines === true, base: one('base', ['light', 'dark', 'grey'], 'light'), preset, accent, font: one('font', ['preset', ...Object.keys(FONTS)] as Array<FontId | 'preset'>, 'preset'),
@@ -92,55 +95,13 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   const p = candidate && (candidate.dark ? base !== 'light' : base === 'light')
     && (candidate.id !== 'europe' || workspace === 'kite') ? candidate : undefined;
   root.dataset.appearance = p?.id ?? 'default';
-  if (p?.id.startsWith('hallmark-')) root.dataset.hallmarkCategory = p.category ?? 'Modern';
-  else delete root.dataset.hallmarkCategory;
   root.dataset.appearanceMotion = europeOutsideKite ? 'system' : settings.motion;
   root.dataset.appearanceBackground = europeOutsideKite ? 'plain' : settings.background;
-  const secondary = (amount:number) => p?.id.startsWith('hallmark-') ? materialText(p.text,p.surface,p.bg,amount) : blend(p!.text,p!.surface,amount);
   const put = (key: string, value: string) => root.style.setProperty(`--${key}`, value);
   // Europe (europeTheme.ts) and Magic (magicTheme.ts) carry complete semantic
   // dictionaries in the theme stylesheet. Avoid inline values that would
   // defeat their scoped cascade.
   const semantic = p?.id === 'europe' || isMagicPreset(p?.id);
-  if (p && !semantic) {
-    for (const [name] of THEME_TOKENS) {
-      if (name === 'bg') put('k-bg', p.surface);
-      else if (name.startsWith('surface') || name.startsWith('hairline')) put(`k-${name}`, blend(p.surface, p.bg, name.includes('hover') ? .8 : .5));
-      else if (name.startsWith('border')) put(`k-${name}`, blend(p.surface, p.text, .22));
-      else if (/^(ink|text|dim|faint)/.test(name)) put(`k-${name}`, secondary(name.includes('faint') ? .32 : name.includes('dim') ? .24 : .1));
-    }
-    put('bg', p.bg); put('bg-card', p.surface); put('bg-surface', blend(p.surface,p.bg,.5)); put('bg-input',p.surface);
-    put('border',blend(p.surface,p.text,.22)); put('border-light',blend(p.surface,p.text,.3));
-    put('text-primary',p.text); put('text-muted',secondary(.15)); put('text-dim',secondary(.24)); put('text-faint',secondary(.32));
-  }
-  // Hallmark material tokens are app-wide. This does not modify action,
-  // instrument, chart-sign, buy/sell, warning, or broker execution semantics.
-  if (p?.id.startsWith('hallmark-')) {
-    put('hallmark-bg', p.bg);
-    put('hallmark-surface', p.surface);
-    put('hallmark-text', p.text);
-    put('hallmark-border', p.border ?? blend(p.surface, p.text, .22));
-    put('hallmark-accent', p.accent);
-    put('hallmark-emphasis', accentFill(p.accent, base));
-    put('color-bg-body', p.bg);
-    put('color-bg-default', p.surface);
-    put('color-text-default', p.text);
-    // Shared product surfaces use app-wide, non-semantic material roles.
-    put('st-ui-canvas', p.bg);
-    put('st-ui-surface', p.surface);
-    put('st-ui-surface-muted', blend(p.surface,p.bg,.45));
-    put('st-ui-surface-hover', blend(p.surface,p.text,.09));
-    put('st-ui-selected', blend(p.surface,p.accent,.12));
-    put('st-ui-line', p.border ?? blend(p.surface,p.text,.22));
-    put('st-ui-line-strong', blend(p.surface,p.text,.3));
-    put('st-ui-ink', p.text);
-    put('st-ui-ink-muted', secondary(.22));
-    put('st-ui-shadow', p.dark ? '0 3px 12px #0006' : '0 3px 12px #0002');
-    put('st-ui-shadow-overlay', p.dark ? '0 20px 65px #0009' : '0 20px 65px #0003');
-    const corners = settings.corners === 'square' ? 0 : settings.corners === 'soft' ? 18 : p.radius;
-    for (const [name, n] of [['xs',.4],['sm',.7],['md',1],['lg',1.3],['overlay',1.6]] as const) put(`st-ui-radius-${name}`, `${Math.round(corners*n)}px`);
-
-  }
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.
   const accent = europeOutsideKite ? '' : (workspace === 'kite' ? settings.accent : (settings.accent || (semantic ? '' : p?.accent)));

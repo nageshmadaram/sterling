@@ -12,8 +12,9 @@
  const D=window.SterlingDiscoveryData;if(!D)return;
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const idle=fn=>(window.requestIdleCallback||(cb=>setTimeout(cb,30)))(fn,{timeout:600});
- const svgIcon=d=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
- const ICON={atlas:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM2 12h20M12 2c3 3.5 3 16.5 0 20M12 2c-3 3.5-3 16.5 0 20',voices:'M4 5h16v11H9l-5 4zM8 9h8M8 12h5',orbit:'M12 12m-2 0a2 2 0 1 0 4 0 2 2 0 1 0-4 0M3 12a9 4 0 1 0 18 0 9 4 0 1 0-18 0M12 3a4 9 0 1 0 0 18',shuffle:'M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5',play:'M7 4v16l13-8z',close:'m6 6 12 12M6 18 18 6',back:'M15 18l-6-6 6-6'};
+ // Sterling Glyphs (CSS masks from /media/glyphs.css).
+ const svgIcon=name=>`<i class="sg sg-${name}" aria-hidden="true"></i>`;
+ const ICON={atlas:'globe',voices:'chat',orbit:'astro',shuffle:'shuffle',play:'play',close:'close',back:'chevron-left'};
 
  function create(adapter){
   const noun=adapter.noun||'station',nouns=adapter.nouns||noun+'s',uid='sd-'+(adapter.kind||'media');

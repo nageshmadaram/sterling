@@ -1,4 +1,5 @@
 import React,{useRef,useState} from 'react';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 /** Wind Down parity: a keyboard- and touch-adjustable sheet grip (40–95dvh). */
 export function useKiteSheetHeight(initial=72){
@@ -63,7 +64,7 @@ export const KiteSheetFrame=React.forwardRef<HTMLElement,{
           {actions}
           <button type="button" className="sdl-btn sdl-btn--regular sdl-iconbtn kite-sheet-close" aria-label={closeLabel}
             title={closeLabel} onClick={onClose}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            <Glyph name="close" />
           </button>
         </div>
       </header>

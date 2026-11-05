@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 /**
  * The same 22px bordered chip / portalled listbox language as SuperTrend EXIT.
@@ -56,9 +57,8 @@ export function TerminalFilterMenu({label,value,choices,onChange}:{
       title={`${label}: ${selected?.label??value}`} onClick={()=>setOpen(v=>!v)}
       onChange={(e:any)=>{const val=e.target?.value??e.detail?.value;if(val)onChange(val);}}>
       <span className="kt-console-filter-value">{selected?.label??value}</span>
-      <svg aria-hidden="true" width="9" height="9" viewBox="0 0 24 24" fill="none"
-        stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round"
-        style={{transform:open?'rotate(180deg)':undefined}}><path d="M6 9l6 6 6-6"/></svg>
+      <Glyph name="chevron-down" size={9} weight={2.8}
+        style={{transform:open?'rotate(180deg)':undefined}}/>
       <span style={{position:'absolute',width:0,height:0,overflow:'hidden',opacity:0,pointerEvents:'none'}} aria-hidden="false">
         {choices.map(choice=>(
           <span key={choice.value} role="option" aria-selected={choice.value===value} aria-label={choice.label}>

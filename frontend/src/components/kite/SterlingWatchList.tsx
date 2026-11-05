@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { k as t, tint, Icons } from '../../styles/kiteUI';
+import { Glyph } from '../../art/glyphs/Glyph';
 import { useKiteInstrumentSearch, useKiteInstrumentLots, useKiteInstrumentExpiries, useKiteLtp, useKiteQuote, useKiteWatchlist, useSyncKiteWatchlist, useKitePositions, watchLtpSymbols } from '../../hooks/useKite';
 import type { KiteInstrument, WatchItem } from '../../types/kite';
 import { InstrumentLabel, parseInstrument } from './InstrumentLabel';
@@ -333,24 +334,14 @@ export function KiteSearchBar({
                   justifyContent: 'center',
                 }}
               >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
+                <Glyph
+                  name="refresh"
+                  size={14}
+                  weight={2}
                   style={{
                     animation: syncingPositions ? 'kitePositionsSpin 0.8s linear infinite' : undefined,
                   }}
-                >
-                  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
-                  <path d="M8 16H3v5" />
-                  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
-                  <path d="M16 8h5V3" />
-                </svg>
+                />
               </button>
             )}
             {showSettings && (
@@ -403,7 +394,7 @@ export function KiteSearchBar({
               ].map(opt => (
                 <label key={opt.lbl} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: opt.val ? t.text : t.dim }}>
                   <div style={{ width: 14, height: 14, borderRadius: 2, border: `1px solid ${opt.val ? t.blue : 'var(--k-faint-5)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    {opt.val && <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.5 5 l1.5 1.5 l3.5 -3.5" fill="none" stroke={t.blue} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                    {opt.val && <Glyph name="check" size={10} weight={2.5} style={{ color: t.blue }} />}
                   </div>
                   <input type="checkbox" style={{ display: 'none' }} checked={opt.val} onChange={() => opt.set()} /> {opt.lbl}
                 </label>
@@ -1056,14 +1047,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                     onClick={() => toggleExpand(w.symbol)}
                   >
                     <div className="mw-drag-handle" title="Drag to reorder">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="9" cy="5" r="1.5"></circle>
-                        <circle cx="9" cy="12" r="1.5"></circle>
-                        <circle cx="9" cy="19" r="1.5"></circle>
-                        <circle cx="15" cy="5" r="1.5"></circle>
-                        <circle cx="15" cy="12" r="1.5"></circle>
-                        <circle cx="15" cy="19" r="1.5"></circle>
-                      </svg>
+                      <Glyph name="drag-handle" size={12} />
                     </div>
 
                     <div className="mw-symbol" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0, paddingRight: 8 }}>

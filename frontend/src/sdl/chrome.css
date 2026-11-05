@@ -274,13 +274,8 @@ body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobil
 :root dialog.sdl-account .am-chip:hover { background: var(--sdl-bg-subtle); }
 :root dialog.sdl-account .am-chip[aria-pressed="true"] { border-color: var(--sdl-accent); background: var(--sdl-accent-subtle); color: var(--sdl-accent); font-weight: 600; }
 
-/* Hallmark tree as a list row with a disclosure. */
-:root dialog.sdl-account .hallmark-tree { margin: 0; border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-md); }
-:root dialog.sdl-account .hallmark-level summary { min-height: var(--sdl-control-touch); padding: 0 var(--sdl-space-4); font-size: var(--sdl-type-body-size); border-radius: var(--sdl-radius-md); }
-:root dialog.sdl-account .hallmark-menu-count { color: var(--sdl-text-tertiary); font-size: var(--sdl-type-footnote-size); opacity: 1; }
-:root dialog.sdl-account .hallmark-level > .hallmark-submenu { padding-left: var(--sdl-space-4); }
 
-/* Switches (Enhanced interface checkbox and Icons8 row). */
+/* Switches (Enhanced interface checkbox and the icons row). */
 :root dialog.sdl-account .interface-guidelines-setting { padding: 0; }
 :root dialog.sdl-account .interface-guidelines-setting > small { margin-top: calc(-1 * var(--sdl-space-2)); }
 :root .interface-guidelines-setting input[role="switch"],
@@ -349,8 +344,6 @@ body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobil
 }
 :root dialog.sdl-account .account-theme button[aria-pressed]::after { content: none; }
 :root dialog.sdl-account .am-chips .am-chip { flex: 0 0 auto; min-width: 0; }
-:root dialog.sdl-account .am-credit { margin: var(--sdl-space-1) 0 0; color: var(--sdl-text-tertiary); font-size: var(--sdl-type-caption-size); line-height: var(--sdl-type-caption-line); }
-:root dialog.sdl-account .am-credit a { color: var(--sdl-text-secondary); text-decoration: underline; text-underline-offset: 2px; }
 
 /* Release notes page: plain header, day groups, one entry per release. */
 .rn-page { max-width: 760px; margin: 0 auto; padding: var(--sdl-space-7) var(--sdl-space-5) var(--sdl-space-9); font-family: var(--sdl-font-sans); color: var(--sdl-text-primary); box-sizing: border-box; }

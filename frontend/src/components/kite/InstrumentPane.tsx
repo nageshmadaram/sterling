@@ -5,6 +5,7 @@ import { useAppearance } from '../../appearance/store';
 import { EUROPE_CHART_COLOR_OVERRIDES } from '../../styles/europeTheme';
 import { magicChartColors } from '../../styles/magicTheme';
 import { k, Icons, tint } from '../../styles/kiteUI';
+import { Glyph } from '../../art/glyphs/Glyph';
 import { useCandles } from '../../hooks/useCandles';
 import { candlesStaleAsOf } from '../../utils/candlesStale';
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
@@ -919,12 +920,8 @@ const FOOTER_STATS = [
 ];
 
 // Toolbar icons (match Kite's link row)
-const SettingsIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
-);
-const PopoutIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-);
+const SettingsIcon = () => <Glyph name="sliders" size={14} weight={2} />;
+const PopoutIcon = () => <Glyph name="external" size={14} weight={2} />;
 
 function OptionChainView({ symbol }: { symbol: string }) {
   const [viewMode, setViewMode] = useState<ViewMode>('oi');

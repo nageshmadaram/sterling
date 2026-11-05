@@ -15,6 +15,7 @@ import { selectBestLegs, stopDistance } from './impactMath';
 import { AdaptiveEdgePositionCalculator } from './AdaptiveEdgePositionCalculator';
 
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 interface Props {
   token: number;
@@ -470,7 +471,7 @@ export function SignalDetailPane({ token, underlying, timestamp_ms, source, onCl
       `}</style>
       <div className="sd-page-header" style={{ display: 'flex', alignItems: 'center', gap: 14, padding: '12px 16px', borderBottom: `1px solid ${k.border}`, position: 'sticky', top: 0, background: k.bg, zIndex: 1 }}>
         <button aria-label="Close signal detail" onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center', color: k.text }}>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+          <Glyph name="arrow-left" size={24} weight={2} />
         </button>
         
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

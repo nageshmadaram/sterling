@@ -5,7 +5,7 @@ import {useKiteNotifications} from '../../store/useKiteNotifications';
 import {
   recoveryNeedsAttention,safeModeEngaged,useLiveStatus,type LiveStatusResult,
 } from '../../hooks/useLiveStatus';
-import {renderIcons8Path} from '../icons8/Icons8Icon';
+import {Glyph} from '../../art/glyphs/Glyph';
 
 export type FooterHealthTone='success'|'warning'|'error';
 export type FooterHealth={tone:FooterHealthTone;reason:string};
@@ -88,10 +88,7 @@ export function MobileFooterToggle({expanded,onToggle}:{expanded:boolean;onToggl
       title={health.reason} aria-controls="sterling-mobile-footer" aria-expanded={expanded}
       style={{position:'relative',flexShrink:0,color:'var(--k-text)'}}>
       <span aria-hidden="true" style={{display:'inline-flex',transform:expanded?'rotate(180deg)':'none',transition:'transform .16s'}}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          {renderIcons8Path('move-down')}
-        </svg>
+        <Glyph name="arrow-down" size={20} weight={2}/>
       </span>
       <span aria-hidden="true" className="mobile-footer-health-dot"
         style={{position:'absolute',right:13,top:5,width:9,height:9,

@@ -8,6 +8,15 @@ export type MediaCommand = {
 };
 export type MediaSuggestionResponse = {query: string; items: MediaSuggestion[]; requestId?: string};
 const common = new Set(['shortcut','appearance','theme','search','more','startup','sources','suggest','select-suggestion','back']);
+/** Sterling's players have one skin. */
+export type MediaTheme = 'library';
+// Legacy migration: skin ids saved or sent before the single Library skin are
+// accepted and normalised to 'library'; anything else is rejected.
+const LEGACY_MEDIA_THEMES = new Set(['spotify', 'youtube', 'ytmusic', 'netflix']);
+export function normalizeMediaTheme(value: unknown): MediaTheme | null {
+  if (value === 'library') return 'library';
+  return typeof value === 'string' && LEGACY_MEDIA_THEMES.has(value) ? 'library' : null;
+}
 const validRequestId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,64}$/.test(value);
 
 /** Copy only bounded display/player fields across the opaque iframe boundary. */
@@ -21,9 +30,13 @@ export function readMediaCommand(kind: MediaKind, value: unknown): MediaCommand 
     const limit = result.action === 'select-suggestion' ? 4096 : result.action === 'shortcut' ? 20 : 200;
     if (typeof data.value !== 'string' || data.value.length > limit) return null;
     if (result.action === 'appearance' && !['light','dark','grey'].includes(data.value)) return null;
-    if (result.action === 'theme' && !['spotify','youtube','netflix'].includes(data.value)) return null;
     if (result.action === 'select-suggestion' && !data.value.trim()) return null;
     result.value = data.value;
+    if (result.action === 'theme') {
+      const theme = normalizeMediaTheme(data.value);
+      if (!theme) return null;
+      result.value = theme;
+    }
   }
   if (result.action === 'suggest' && data.requestId !== undefined) {
     if (!validRequestId(data.requestId)) return null;

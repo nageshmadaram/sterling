@@ -15,7 +15,7 @@ describe('kiteBrandIcon', () => {
     expect(option).toEqual({
       value: 'phoenix-emblem',
       label: 'Phoenix Emblem',
-      href: '/favicon-phoenix-emblem.svg?v=1',
+      href: '/favicon-phoenix-emblem.svg?v=2',
       category: 'Sterling',
     });
     expect(KITE_BRAND_ICON_GROUPS[0]?.category).toBe('Sterling');
@@ -25,6 +25,6 @@ describe('kiteBrandIcon', () => {
   it('normalizes and resolves the Phoenix emblem as a valid app icon', () => {
     expect(normalizeKiteBrandIcon('phoenix-emblem')).toBe('phoenix-emblem');
     expect(getKiteBrandIconOption('phoenix-emblem').label).toBe('Phoenix Emblem');
-    expect(getKiteBrandIconHref('phoenix-emblem', 'xlarge')).toBe('/favicon-phoenix-emblem.svg?v=1');
+    expect(getKiteBrandIconHref('phoenix-emblem', 'xlarge')).toBe('/favicon-phoenix-emblem.svg?v=2');
   });
 });

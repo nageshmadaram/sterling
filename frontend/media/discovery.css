@@ -1,7 +1,7 @@
 /* SterlingDiscovery: queue rail + Explore canvas, shared by Radio and TV. */
-:root{--sd-bg:#121212;--sd-surface:#1b1b1f;--sd-surface-2:#26262c;--sd-line:rgba(255,255,255,.08);--sd-text:#f5f5f7;--sd-muted:#a1a1aa;--sd-map:#0d1117;--sd-node:rgba(30,215,96,.28)}
+:root{--sd-bg:#121212;--sd-surface:#1b1b1f;--sd-surface-2:#26262c;--sd-line:rgba(255,255,255,.08);--sd-text:#f5f5f7;--sd-muted:#a1a1aa;--sd-map:#0d1117;--sd-node:rgba(244,122,58,.28)}
 html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#eef1f5;--sd-line:rgba(15,23,42,.1);--sd-text:#151b26;--sd-muted:#536176;--sd-map:#e9eef5;--sd-node:rgba(22,163,74,.22)}
-.sd-canvas,.sd-queue{--sd-accent:var(--accent,#1ed760);color:var(--sd-text);font:inherit}
+.sd-canvas,.sd-queue{--sd-accent:var(--accent,#f47a3a);color:var(--sd-text);font:inherit}
 .sd-canvas button,.sd-queue button{font:inherit;color:inherit;cursor:pointer}
 .sd-canvas :focus-visible,.sd-queue :focus-visible{outline:2px solid var(--sd-accent);outline-offset:2px}
 .sd-empty{color:var(--sd-muted);font-size:13px;padding:12px 4px;margin:0}
@@ -18,7 +18,7 @@ html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#
 .sd-row strong{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sd-row small{font-size:11px;color:var(--sd-accent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sd-reshuffle{align-self:center;display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:999px;border:1px solid var(--sd-line);background:var(--sd-surface);font-size:12px;font-weight:600}
-.sd-reshuffle svg,.sd-play-all svg,.sd-trail svg{width:14px;height:14px}
+.sd-reshuffle svg,.sd-play-all svg,.sd-trail svg,.sd-reshuffle .sg,.sd-play-all .sg,.sd-trail .sg{width:14px;height:14px}
 
 /* ── Explore canvas ─────────────────────────────────────────────────────── */
 .sd-canvas{display:block;margin:18px 0 28px;padding:18px;border-radius:20px;background:linear-gradient(160deg,var(--sd-surface),var(--sd-bg));border:1px solid var(--sd-line)}
@@ -27,7 +27,7 @@ html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#
 .sd-head p{margin:2px 0 0;color:var(--sd-muted);font-size:12px}
 .sd-lenses{display:flex;gap:8px;padding:4px;border-radius:16px;background:var(--sd-surface-2)}
 .sd-lenses button{display:flex;align-items:center;gap:8px;padding:8px 14px 8px 10px;border:0;border-radius:12px;background:transparent;text-align:left;transition:background .2s,transform .2s}
-.sd-lenses button svg{width:22px;height:22px;flex:none}
+.sd-lenses button svg,.sd-lenses button .sg{width:22px;height:22px;flex:none}
 .sd-lenses button span{display:flex;flex-direction:column;line-height:1.15}
 .sd-lenses button strong{font-size:13px}
 .sd-lenses button small{font-size:10.5px;color:var(--sd-muted)}

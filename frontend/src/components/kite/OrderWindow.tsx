@@ -3,6 +3,7 @@ import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { k, tint, Icons } from '../../styles/kiteUI';
+import { Glyph } from '../../art/glyphs/Glyph';
 import {
   usePlaceKiteOrder, useKiteOrderMargins, useKiteMargins,
   useKiteInstrumentSearch, useKiteQuote, useKiteOrderCharges, useKiteAccounts,
@@ -65,21 +66,11 @@ const fmtPx = (v: any) => (v != null && !isNaN(Number(v)) ? Number(v).toFixed(2)
 const fmtExpiry = (e?: string) => { if (!e) return ''; const d = new Date(e); return isNaN(d.getTime()) ? e : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }).toUpperCase(); };
 const HATCH = 'repeating-linear-gradient(-45deg,var(--k-surface-7),var(--k-surface-7) 5px,var(--k-surface-2) 5px,var(--k-surface-2) 10px)';
 
-// ── icons ────────────────────────────────────────────────────────────────────
-const Box = () => (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /><polyline points="3.27 6.96 12 12.01 20.73 6.96" /><line x1="12" y1="22.08" x2="12" y2="12" />
-  </svg>
-);
-const XIcon = ({ s = 14 }: { s?: number }) => (
-  <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
-);
-const Refresh = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="23 4 23 10 17 10" /><polyline points="1 20 1 14 7 14" /><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" /></svg>
-);
-const Pencil = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
-);
+// ── icons (Sterling Glyphs) ────────────────────────────────────────────────
+const Box = () => <Glyph name="package" size={17} />;
+const XIcon = ({ s = 14 }: { s?: number }) => <Glyph name="close" size={s} weight={2} />;
+const Refresh = () => <Glyph name="refresh" size={13} weight={2} />;
+const Pencil = () => <Glyph name="pencil" size={14} />;
 
 export function OrderWindow({ options, onClose }: Props) {
   useMobileBackLayer(true,onClose,'order-ticket');

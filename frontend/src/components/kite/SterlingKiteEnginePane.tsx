@@ -28,7 +28,7 @@ import { useKiteQuote } from '../../hooks/useKite';
 import { InstrumentLabel } from './InstrumentLabel';
 import { Tip } from './InfoTooltip';
 import { KiteLoader } from './KiteLoader';
-import { Icons } from '../../styles/kiteUI';
+import { Glyph } from '../../art/glyphs/Glyph';
 import { QuoteDetail, KiteSearchBar } from './SterlingWatchList';
 import { KiteActionButtons } from './KiteActionButtons';
 import { computeGreeksFromLeg } from '../../utils/computeGreeks';
@@ -293,40 +293,12 @@ function universeTip(cfg?: EngineConfigModel | null): string {
  *  SENSEX/BANKEX are BSE, and the index short names are stored under their full
  *  display names. Shared by the row rendering and the board sort so the two
  *  cannot disagree about which quote a row means. */
-function RefreshIcon({ spinning }: { spinning?: boolean }) {
-  return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"
-      className={spinning ? 'st-spin' : undefined}>
-      <polyline points="23 4 23 10 17 10" />
-      <polyline points="1 20 1 14 7 14" />
-      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-    </svg>
-  );
-}
-
 function GridIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3" y="3" width="7" height="7"></rect>
-      <rect x="14" y="3" width="7" height="7"></rect>
-      <rect x="14" y="14" width="7" height="7"></rect>
-      <rect x="3" y="14" width="7" height="7"></rect>
-    </svg>
-  );
+  return <Glyph name="grid" size={15} />;
 }
 
 function ListIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="8" y1="6" x2="21" y2="6"></line>
-      <line x1="8" y1="12" x2="21" y2="12"></line>
-      <line x1="8" y1="18" x2="21" y2="18"></line>
-      <line x1="3" y1="6" x2="3.01" y2="6"></line>
-      <line x1="3" y1="12" x2="3.01" y2="12"></line>
-      <line x1="3" y1="18" x2="3.01" y2="18"></line>
-    </svg>
-  );
+  return <Glyph name="list" size={15} />;
 }
 
 // Three stepped trend strokes — a quiet nod to fast / mid / slow SuperTrend.
@@ -387,10 +359,8 @@ function Collapsible({ label, summary, open, onToggle, children }: {
           <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: 0.5, textTransform: 'uppercase', color: k.text }}>{label}</span>
           {!open && summary && <span style={{ fontSize: 10, color: k.dim, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary}</span>}
         </span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform .2s ease', color: k.dim, flexShrink: 0 }}>
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        <Glyph name="chevron-down" size={12} weight={2}
+          style={{ transform: open ? 'rotate(0deg)' : 'rotate(-90deg)', transition: 'transform .2s ease', color: k.dim, flexShrink: 0 }} />
       </button>
       {open && <div style={{ padding: '11px 12px 13px', borderTop: `1px solid ${k.border}`, display: 'flex', flexDirection: 'column', gap: 11 }}>{children}</div>}
     </div>
@@ -634,9 +604,7 @@ function InlineDropdown<T extends string>({
           <span style={{ color: k.dim, fontWeight: 700 }}>{label}</span>
         )}
         {current?.label ?? value}
-        <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .15s ease' }}>
-          <path d="M6 9l6 6 6-6" />
-        </svg>
+        <Glyph name="chevron-down" size={8} weight={3} style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .15s ease' }} />
       </button>
       {open && createPortal(
         <div ref={menuRef} className="signal-select-menu" role="listbox" aria-label={title} style={{
@@ -1148,11 +1116,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
                       justifyContent: 'center', gap: 20, padding: 32 }}>
           <div style={{ width: 52, height: 52, borderRadius: 26, background: k.border,
                         display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke={k.dim}
-                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="10" />
-              <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
-            </svg>
+            <Glyph name="power" size={24} weight={2} style={{ color: k.dim }} />
           </div>
           <div style={{ textAlign: 'center' }}>
             <div style={{ fontSize: 15, fontWeight: 700, color: k.text, marginBottom: 6 }}>

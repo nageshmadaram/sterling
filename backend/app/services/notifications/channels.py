@@ -287,7 +287,12 @@ class AppriseChannel:
             return DeliveryResult(False, "No URL saved")
 
         def deliver() -> DeliveryResult:
-            client = apprise.Apprise()
+            # Sterling ships no third-party art: no Apprise default icons or logo,
+            # and the sender is named Sterling.
+            asset_cls = getattr(apprise, "AppriseAsset", None)
+            client = apprise.Apprise(asset=asset_cls(app_id="Sterling", app_desc="Sterling", app_url="",
+                                                      image_url_mask="", image_url_logo="", image_path_mask="")) \
+                if asset_cls else apprise.Apprise()
             if not client.add(channel.url):
                 return DeliveryResult(False, "Apprise does not recognise this URL")
             notify_type = {

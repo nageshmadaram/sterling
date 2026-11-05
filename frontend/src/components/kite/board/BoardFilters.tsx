@@ -1,5 +1,6 @@
 import {useMobileBackLayer} from '../../../hooks/useMobileBackLayer';
 import { layoutViewport, toLayoutPx } from '../../../styles/applyViewportScale';
+import { Glyph } from '../../../art/glyphs/Glyph';
 /**
  * The view-filter row: search, then the toggles that have something to act on.
  *
@@ -165,9 +166,7 @@ export function ColumnsMenu({ items: allItems, onShowAll, buttonText = 'Columns'
           fontFamily: 'inherit', fontSize: 10, fontWeight: hiddenCount ? 650 : 500, letterSpacing: 0, cursor: 'pointer',
         }}
       >
-        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
-          <path d="M4 5h16M4 12h16M4 19h16" strokeLinecap="round" />
-        </svg>
+        <Glyph name="menu" size={9} weight={2.4} />
         {buttonText}{hiddenCount ? ` ${items.length - hiddenCount}/${items.length}` : ''}
       </button>
 
@@ -281,9 +280,7 @@ export function BoardFilters({ view, columns, columnLabels, children, hideSearch
         <span className="sr-only" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>
           Filter signals
         </span>
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke={k.dim} strokeWidth="2.4" aria-hidden style={{ flexShrink: 0 }}>
-          <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.6-3.6" strokeLinecap="round" />
-        </svg>
+        <Glyph name="search" size={11} weight={2.4} style={{ color: k.dim, flexShrink: 0 }} />
         <input
           value={view.query}
           onChange={(e) => view.setQuery(e.target.value)}

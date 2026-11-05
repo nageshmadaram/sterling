@@ -2,8 +2,20 @@ import React from 'react';
 import {beforeEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import {WorkspaceChooser} from '../WorkspaceChooser';
+import {WorkspaceChooser,WORKSPACE_GLYPHS} from '../WorkspaceChooser';
 import {DEFAULT_ICONS8_OPTIONS,useIcons8Experience} from '../../store/useIcons8Experience';
+import {GLYPHS} from '../../art/glyphs';
+
+/** The card icon is the workspace's own Sterling glyph, path for path. */
+function expectWorkspaceGlyph(svg:SVGElement|null,glyph:string){
+  expect(svg).not.toBeNull();
+  expect(svg!.getAttribute('viewBox')).toBe('0 0 24 24');
+  expect(svg!).toHaveClass(`sg-glyph--${glyph}`);
+  expect(svg!.getAttribute('aria-hidden')).toBe('true');
+  const def=GLYPHS[glyph];
+  const drawn=Array.from(svg!.querySelectorAll('path')).map(path=>path.getAttribute('d'));
+  expect(drawn).toEqual([...(def.stroke??[]),...(def.fill??[])]);
+}
 
 const grants={kite:false,radio:true,tv:true} as const;
 const callbacks=()=>({onSelect:vi.fn(),onAdmin:vi.fn()});
@@ -54,23 +66,17 @@ describe('Workspace chooser presentation and access cues',()=>{
     expect(actions.onSelect).toHaveBeenCalledWith('kite');
   });
 
-  it('shows trading candles and a broadcast tower in Line Awesome mode, not generic aliases',()=>{
+  it('identifies each workspace card with its own distinct Sterling glyph',()=>{
     const {container}=render(
-      <WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={false}
+      <WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={true}
         onSelect={vi.fn()} onAdmin={vi.fn()}/>
     );
-    const kite=container.querySelector('.chooser-kite .chooser-icon svg') as SVGElement;
-    const echo=container.querySelector('.chooser-radio .chooser-icon svg') as SVGElement;
-    const space=container.querySelector('.chooser-tv .chooser-icon svg') as SVGElement;
-    expect(kite.getAttribute('viewBox')).toBe('0 0 24 24');
-    expect(kite.querySelectorAll('rect')).toHaveLength(3);
-    expect(kite.querySelector('path[d="M3 3.5V21h18"]')).not.toBeNull();
-    expect(kite.querySelector('path[d="M7 9v10M12.5 5.5v11M18 2.5v10"]')).not.toBeNull();
-    expect(kite.querySelector('path[d*="8-6.5"]')).not.toBeNull();
-    expect(echo.getAttribute('viewBox')).toBe('0 0 24 24');
-    expect(echo.querySelector('circle')).not.toBeNull();
-    expect(echo.querySelectorAll('path')).toHaveLength(3);
-    expect(space.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(WORKSPACE_GLYPHS).toEqual({kite:'kite',radio:'radio',tv:'tv'});
+    for(const id of ['kite','radio','tv'] as const){
+      expectWorkspaceGlyph(container.querySelector(`.chooser-${id} .chooser-icon svg`),WORKSPACE_GLYPHS[id]);
+    }
+    expect(new Set(Object.values(WORKSPACE_GLYPHS)).size).toBe(3);
+    expectWorkspaceGlyph(container.querySelector('.chooser-management-icon svg'),'settings');
   });
 
   it('keeps all card icons beside their text using one predictable row structure',()=>{
@@ -97,7 +103,7 @@ describe('Workspace chooser presentation and access cues',()=>{
     );
     expect(container.querySelector('.workspace-chooser-reference')).not.toBeNull();
     expect(container.querySelectorAll('.chooser-option')).toHaveLength(3);
-    expect(container.querySelectorAll('.chooser-arrow svg')).toHaveLength(3);
+    expect(container.querySelectorAll('.chooser-arrow svg.sg-glyph--arrow-up-right')).toHaveLength(3);
     expect(container.querySelectorAll('.chooser-reference-svg')).toHaveLength(3);
     const kite=container.querySelector('.chooser-kite') as HTMLButtonElement;
     const echo=container.querySelector('.chooser-radio') as HTMLButtonElement;
@@ -130,17 +136,15 @@ describe('Workspace chooser presentation and access cues',()=>{
     expect(container.querySelector('.chooser-radio')).toHaveAttribute('aria-current','page');
   });
 
-  it('retains the same branded geometry when enhanced icons are disabled',()=>{
+  it('retains the same workspace glyphs when enhanced icons are disabled',()=>{
     useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS,enabled:false}});
     const {container}=render(
-      <WorkspaceChooser features={{...grants}} administrator={false}
+      <WorkspaceChooser features={{...grants}} administrator={true}
         onSelect={vi.fn()} onAdmin={vi.fn()}/>
     );
-    const kite=container.querySelector('.chooser-kite .chooser-icon svg') as SVGElement;
-    const echo=container.querySelector('.chooser-radio .chooser-icon svg') as SVGElement;
-    expect(kite.getAttribute('viewBox')).toBe('0 0 24 24');
-    expect(kite.querySelectorAll('rect')).toHaveLength(3);
-    expect(echo.querySelector('circle')).not.toBeNull();
-    expect(echo.querySelectorAll('path')).toHaveLength(3);
+    for(const id of ['kite','radio','tv'] as const){
+      expectWorkspaceGlyph(container.querySelector(`.chooser-${id} .chooser-icon svg`),WORKSPACE_GLYPHS[id]);
+    }
+    expectWorkspaceGlyph(container.querySelector('.chooser-management-icon svg'),'settings');
   });
 });

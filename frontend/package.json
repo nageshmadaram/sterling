@@ -27,12 +27,9 @@
     "sdl:tokens": "node scripts/build-sdl-tokens.mjs"
   },
   "dependencies": {
-    "@fontsource/ibm-plex-sans": "^5.2.8",
-    "@fontsource/jetbrains-mono": "^5.0.0",
     "@tanstack/react-query": "^5.100.8",
     "framer-motion": "^12.40.0",
     "lightweight-charts": "^5.2.0",
-    "line-awesome": "^2.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-resizable-panels": "^2.1.0",
@@ -40,9 +37,6 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@fontsource/inter": "^5.2.8",
-    "@fontsource/roboto": "^5.3.0",
-    "@fortawesome/fontawesome-free": "^6.5.1",
     "@playwright/test": "^1.64.1",
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^16.0.0",

@@ -26,10 +26,10 @@ describe('Sterling Spectrum IPTV isolation', () => {
     render(<TvWorkspace />);
     const frame=screen.getByTitle('Sterling TV player') as HTMLIFrameElement;
     const post=vi.spyOn(frame.contentWindow!, 'postMessage');
-    act(()=>window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action:'theme',value:'spotify'}})));
+    act(()=>window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action:'theme',value:'library'}})));
     expect(post).not.toHaveBeenCalled();
     sendFromFrame('sterling.tv.ready');
-    expect(post).toHaveBeenCalledWith({type:'sterling.tv.command',action:'theme',value:'spotify'},'*');
+    expect(post).toHaveBeenCalledWith({type:'sterling.tv.command',action:'theme',value:'library'},'*');
   });
 
   it('fills its workspace without inheriting trading origin, storage or DOM', () => {

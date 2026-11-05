@@ -2,9 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useIcons8Experience, type Icons8Style } from '../../store/useIcons8Experience';
 import { MOOSE_STUDIO_AVATARS, type MooseAvatar } from './icons8Assets';
 import { Icons8Icon } from './Icons8Icon';
-import { LineAwesomeIcon } from './LineAwesomeIcon';
-import { LINE_AWESOME_CATEGORIES } from './lineAwesomeCatalog';
-import { LINE_AWESOME_ALL_NAMES } from './lineAwesomeManifest';
+import { SterlingIconBrowser } from './SterlingIconBrowser';
+import { GLYPH_NAMES } from '../../art/glyphs';
 import { icons8Audio } from '../../services/icons8Audio';
 import { LoaderPreferences } from './LoaderPreferences';
 
@@ -67,9 +66,6 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
     setIsPlayingAmbient(icons8Audio.isPlayingAmbient());
   }, [options.enabled, options.music, options.volume]);
   const [avatarAppliedMessage, setAvatarAppliedMessage] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('popular');
-  const [iconSearch, setIconSearch] = useState('');
-  const [copiedIcon, setCopiedIcon] = useState('');
   const [avatarPending, setAvatarPending] = useState(false);
   const [pendingAvatarId, setPendingAvatarId] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -78,22 +74,6 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
-  const searchQuery = iconSearch.trim().toLocaleLowerCase();
-  const matchedIcons = searchQuery
-    ? LINE_AWESOME_ALL_NAMES.filter(name => name.includes(searchQuery))
-    : LINE_AWESOME_CATEGORIES.find(category => category.id === selectedCategory)?.icons || [];
-  const visibleIcons = matchedIcons.slice(0, 80);
-
-  const copyIcon = async (name: string) => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText('la-' + name);
-      setCopiedIcon('Copied la-' + name + ' to clipboard.');
-    } catch {
-      setCopiedIcon('Clipboard unavailable. Icon name: la-' + name);
-    }
-  };
-
   const handleToggleAmbient = () => {
     const nextState = icons8Audio.toggleAmbient();
     setIsPlayingAmbient(nextState);
@@ -255,24 +235,24 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
 
           <LoaderPreferences />
 
-          {/* Icon Style Family Selector */}
+          {/* Icon style selector */}
           {options.icons && (
             <div style={{ marginTop: 6, padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border)' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--k-text)' }}>
-                  Icon Style Family
+                  Icon style
                 </span>
                 <span style={{ fontSize: 10, color: 'var(--k-brand)', fontWeight: 600 }}>
-                  1,544 local SVG files
+                  {GLYPH_NAMES.length} Sterling glyphs
                 </span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
                 {([
-                  { id: 'line-awesome',    label: 'Line Awesome', count: 'Bundled Icons8 pack', icon: 'bars'      },
-                  { id: 'material-rounded',label: 'Rounded vectors', count: 'Thick local strokes',  icon: 'dashboard' },
-                  { id: 'fluent',          label: 'Square strokes', count: 'Local icon variant',    icon: 'grid'      },
-                  { id: 'ios-glyphs',      label: 'Fine line', count: 'Thin local strokes',   icon: 'settings'  },
-                ] as const).map(style => (
+                  { id: 'standard', label: 'Sterling standard', count: 'Balanced strokes',   icon: 'dashboard' },
+                  { id: 'bold',     label: 'Rounded vectors',   count: 'Thick strokes',      icon: 'bars'      },
+                  { id: 'square',   label: 'Square strokes',    count: 'Crisp square ends',  icon: 'grid'      },
+                  { id: 'fine',     label: 'Fine line',         count: 'Thin strokes',       icon: 'settings'  },
+                ] as const satisfies ReadonlyArray<{ id: Icons8Style; label: string; count: string; icon: string }>).map(style => (
                   <button
                     key={style.id}
                     type="button"
@@ -302,109 +282,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                 ))}
               </div>
 
-              {/* Line Awesome 1,500+ Local Catalog Explorer */}
-              <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--k-border)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
-                  <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)' }}>
-                    Line Awesome Explorer
-                  </div>
-                  <input
-                    type="search"
-                    placeholder="Search 1,393 icon names…"
-                    aria-label="Search bundled icon names"
-                    value={iconSearch}
-                    onChange={e => setIconSearch(e.target.value)}
-                    style={{
-                      padding: '3px 8px',
-                      fontSize: 11,
-                      borderRadius: 4,
-                      background: 'var(--k-bg)',
-                      border: '1px solid var(--k-border)',
-                      color: 'var(--k-text)',
-                      maxWidth: 160,
-                    }}
-                  />
-                </div>
-
-                {/* Category Chips */}
-                {!iconSearch && (
-                  <div style={{ display: 'flex', gap: 4, overflowX: 'auto', paddingBottom: 6, scrollbarWidth: 'none' }}>
-                    {LINE_AWESOME_CATEGORIES.map(cat => (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => setSelectedCategory(cat.id)}
-                        aria-pressed={selectedCategory === cat.id}
-                        style={{
-                          padding: '2px 7px',
-                          borderRadius: 4,
-                          border: '1px solid var(--k-border)',
-                          background: selectedCategory === cat.id ? 'var(--profile-selection-fill, var(--k-brand-fill))' : 'transparent',
-                          color: selectedCategory === cat.id ? 'var(--k-on-accent, #ffffff)' : 'var(--k-dim)',
-                          fontSize: 10.5,
-                          fontWeight: 550,
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        {cat.name}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Icon Grid */}
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(36px, 1fr))',
-                    gap: 4,
-                    maxHeight: 140,
-                    overflowY: 'auto',
-                    padding: 4,
-                    background: 'var(--k-bg)',
-                    borderRadius: 6,
-                    border: '1px solid var(--k-border)',
-                  }}
-                >
-                  {visibleIcons.map(iconName => (
-                    <button
-                      key={iconName}
-                      type="button"
-                      title={`Copy icon name: la-${iconName}`}
-                      aria-label={`Copy icon name la-${iconName}`}
-                      className="profile-icons8-icon-button"
-                      onClick={() => void copyIcon(iconName)}
-                      style={{
-                        display: 'grid',
-                        placeItems: 'center',
-                        aspectRatio: '1 / 1',
-                        padding: 4,
-                        background: 'transparent',
-                        border: '1px solid transparent',
-                        borderRadius: 4,
-                        cursor: 'pointer',
-                        color: 'var(--k-text)',
-                      }}
-                      onMouseEnter={e => {
-                        e.currentTarget.style.borderColor = 'var(--k-brand)';
-                        e.currentTarget.style.background = 'var(--k-surface-2)';
-                      }}
-                      onMouseLeave={e => {
-                        e.currentTarget.style.borderColor = 'transparent';
-                        e.currentTarget.style.background = 'transparent';
-                      }}
-                    >
-                      <LineAwesomeIcon name={iconName} size={18} />
-                    </button>
-                  ))}
-                </div>
-                <div role="status" aria-live="polite" style={{ fontSize: 11, color: 'var(--k-dim)', marginTop: 6 }}>
-                  {copiedIcon || (searchQuery
-                    ? `Showing ${visibleIcons.length} of ${matchedIcons.length} matching icons. Refine your search for more.`
-                    : `Showing ${visibleIcons.length} icons in this category.`)}
-                </div>
-              </div>
+              <SterlingIconBrowser />
             </div>
           )}
 
@@ -466,7 +344,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
             </div>
           )}
 
-          {/* Fugue Ambient Soundscape & Chime Controls */}
+          {/* Locally synthesized ambient soundscape and chime controls */}
           {options.music && (
             <div
               style={{
@@ -483,7 +361,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {/* Ambient play/pause — uses Icons8 icons when enabled */}
+                  {/* Ambient play/pause — Sterling glyphs when icons are on */}
                   <button
                     type="button"
                     onClick={handleToggleAmbient}

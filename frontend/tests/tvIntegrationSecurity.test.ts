@@ -83,19 +83,29 @@ describe('Sterling TV static integration safety', () => {
     expect(radio).toContain("stationBadgeCache[keys[0]]");
     expect(radio).toContain('RADIO_MIRRORS');
   });
-  it('ships local media styles, fonts and icons without runtime Tailwind',()=>{
+  it('ships local media styles and original glyph icons without runtime Tailwind or bundled fonts',()=>{
     const radio=readFileSync(resolve(process.cwd(),'../backend/app/media_templates/radio.html'),'utf8');
     for(const page of [tvPage,radio]) {
       expect(page).toContain('href="/media/interface.css"');
-      expect(page).toContain('href="/media/fonts.css"');
+      // Sterling Glyphs load before the utilities so text-*/w-*/h-* sizing still applies to them.
+      expect(page.indexOf('<link rel="stylesheet" href="/media/glyphs.css">')).toBeGreaterThan(-1);
+      expect(page.indexOf('href="/media/glyphs.css"')).toBeLessThan(page.indexOf('<link rel="stylesheet" href="/media/interface.css">'));
+      // No icon font or bundled typeface: the players use the device's own fonts.
+      expect(page).not.toMatch(/href="\/media\/(fonts|icons)\.css"/);
+      expect(page).not.toMatch(/\bfa-(solid|regular|brands)\b/);
+      expect(page).not.toMatch(/'Inter'|\bfont-family:\s*Inter\b|JetBrains Mono|'Circular'|SF Pro Display/);
       expect(page).not.toContain('src="https://cdn.tailwindcss.com"');
     }
-    expect(radio).toContain('href="/media/icons.css"');
     expect(gateway).toContain("style-src 'self' 'unsafe-inline'");
-    // Vite inlines small @fontsource subsets as data: URLs; nginx already allows them.
-    expect(gateway).toContain("font-src 'self' data: https://fonts.gstatic.com");
+    // No third-party font host: the app uses the device's own fonts.
+    expect(gateway).toContain("font-src 'self' data:;");
+    expect(gateway).not.toMatch(/fonts\.(googleapis|gstatic)\.com/);
     expect(readFileSync(resolve(process.cwd(),'public/media/interface.css'),'utf8')).toContain('.flex');
-    expect(readFileSync(resolve(process.cwd(),'public/media/icons.css'),'utf8')).toContain('data:font/woff2;base64,');
+    const glyphs=readFileSync(resolve(process.cwd(),'public/media/glyphs.css'),'utf8');
+    expect(glyphs).toContain('.sg{display:inline-block;width:1em;height:1em;');
+    for(const name of ['play','pause','skip-next','skip-previous','volume','volume-off','heart','surprise','echo-mark','space-mark'])
+      expect(glyphs).toContain(`.sg-${name}{--sg:url("data:image/svg+xml,`);
+    expect(glyphs).not.toMatch(/@font-face|woff2?|base64/);
   });
   it('embeds the same mobile UI assets in the standalone and published players', () => {
     for (const file of ['mobile.css','mobile.js']) {

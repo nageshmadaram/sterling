@@ -1,4 +1,4 @@
-/* Workspace loaders: Icons8 animated illustration + rotating words. */
+/* Workspace loaders: Sterling Clay scene (original, live 3D) + rotating words. */
 .i8l{--i8l-art:120px;--i8l-accent:var(--profile-selection-accent,var(--k-brand,#f97316));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;width:100%;min-height:100%;flex:1;margin:auto;padding:28px 16px;box-sizing:border-box;text-align:center;color:var(--k-text,inherit)}
 .i8l[data-workspace=radio]{--i8l-accent:#8b5cf6}
 .i8l[data-workspace=tv]{--i8l-accent:#0ea5e9}
@@ -53,3 +53,7 @@
 .i8lp-pick[aria-checked=true]{border:2px solid var(--profile-selection-accent,var(--k-brand))}
 .i8lp-preview{display:flex;justify-content:center;border-radius:8px;background:var(--k-bg,transparent);border:1px dashed var(--k-border);min-height:120px}
 @media (max-width:480px){.i8lp-modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.i8l-clay{position:relative}
+.i8l-art-fallback{position:absolute;inset:0;margin:auto}
+.i8lp-glyph canvas{height:28px!important;width:28px!important}
+.i8lp-pick canvas{width:100%!important;height:100%!important}

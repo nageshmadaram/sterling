@@ -14,6 +14,7 @@ import { useCandles } from '../../hooks/useCandles';
 import { useEngineActivity } from '../../hooks/useSterlingKiteEngine';
 import { MacReveal, MacSkeleton } from './MacLoadingSurface';
 import { k } from '../../styles/kiteUI';
+import { Glyph } from '../../art/glyphs/Glyph';
 import { readThemeHex } from '../../styles/theme';
 import { useTheme } from '../../store/useStore';
 
@@ -65,9 +66,9 @@ export function MarginCard({ title, available, used, opening, loading }: {
     <section className="kd-margin-card">
       <div className="kd-card-title">
         {commodity ? (
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.7 17.7 8.4a8 8 0 1 1-11.4 0L12 2.7Z" /></svg>
+          <Glyph name="droplet" />
         ) : (
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.2 15.9A10 10 0 1 1 8 2.8" /><path d="M22 12A10 10 0 0 0 12 2v10Z" /></svg>
+          <Glyph name="pie" />
         )}
         <span>{title}</span>
       </div>

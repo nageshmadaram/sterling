@@ -25,7 +25,8 @@ interface Icons8IllustrationProps {
 }
 
 /**
- * Icons8 Ouch! Vector Illustration & Animation Engine
+ * Sterling's original empty-state and banner illustrations (authored here,
+ * not taken from any illustration library).
  * Single cohesive art style: 1.5px strokes, geometric radii, dual-tone emerald/slate palette.
  * Fully animates when motion is active, with zero runtime CPU cost.
  */

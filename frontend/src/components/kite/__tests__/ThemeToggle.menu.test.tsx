@@ -5,16 +5,10 @@ import {ThemeToggle} from '../ThemeToggle';
 import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import {useStore} from '../../../store/useStore';
 afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);});
-it('opens theme options and applies a saved favourite',()=>{
- useAppearance.getState().update({favorites:['aubergine']});
+it('opens with exactly the five Sterling themes',()=>{
  render(<ThemeToggle/>);
  fireEvent.click(screen.getByRole('button',{name:'Choose theme'}));
- expect(screen.getByRole('menuitemradio',{name:/^☾ Dark/})).toBeTruthy();
- expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toBeTruthy();
- fireEvent.click(screen.getByRole('menuitemradio',{name:/Aubergine/}));
- expect(useAppearance.getState().settings.preset).toBe('aubergine');
- expect(useStore.getState().theme).toBe('dark');
- expect(screen.queryByRole('menu')).toBeNull();
+ expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark']);
 });
 
 it('navigates built-in themes by keyboard and restores trigger focus',()=>{
@@ -31,8 +25,6 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  expect(screen.getByRole('menuitemradio',{name:/^Magic$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^Magic Dark$/})).toHaveFocus();
- fireEvent.keyDown(document,{key:'ArrowDown'});
- expect(document.activeElement?.textContent).toContain('Hallmark');
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveFocus();
  expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();

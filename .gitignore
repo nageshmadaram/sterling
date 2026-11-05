@@ -203,3 +203,10 @@ frontend/public/media/
 
 # Legacy installer leftover; the standalone Radio export lives in sterling-radio/.
 frontend/public/radio/sterling-radio.html
+
+# Playwright output (never commit)
+frontend/test-results-*/
+
+# local symlinks to a shared node_modules
+mobile/node_modules
+frontend/node_modules

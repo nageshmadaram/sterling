@@ -1,4 +1,3 @@
-import {useMediaMaterial} from '../media/useMediaMaterial';
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
@@ -6,7 +5,7 @@ import { useTheme } from '../../store/useStore';
 import { useProtectedMediaDocument } from '../../hooks/useProtectedMediaDocument';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 import { Icons8Loader } from '../icons8/Icons8Loader';
-import { readMediaCommand, readMediaSuggestionResponse, type MediaCommand } from '../media/mediaBridge';
+import { normalizeMediaTheme, readMediaCommand, readMediaSuggestionResponse, type MediaCommand, type MediaTheme } from '../media/mediaBridge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const RADIO_KEYS = [
@@ -39,14 +38,13 @@ function readRadioPrefs() {
  * inherited access to Sterling's DOM, auth cookies, Kite API or storage.
  * Only four isolated Radio keys are accepted through the message bridge.
  */
-export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(state:{theme:'spotify'|'youtube'|'netflix';query:string})=>void;onPlayerState?:(expanded:boolean)=>void}) {
+export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(state:{theme:MediaTheme;query:string})=>void;onPlayerState?:(expanded:boolean)=>void}) {
   const stateRef = useRef(onState);
   stateRef.current = onState;
   const playerStateRef=useRef(onPlayerState);
   playerStateRef.current=onPlayerState;
   const commandsRef = useRef<MediaCommand[]>([]);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const sendMaterial = useMediaMaterial(frameRef);
   const activeRef=useRef(active);activeRef.current=active;
   useEffect(()=>{frameRef.current?.contentWindow?.postMessage({type:'sterling.radio.activate',active},'*');},[active]);
   const hydratedRef = useRef(false);
@@ -101,8 +99,9 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
         const response=readMediaSuggestionResponse(message);
         if(response)window.dispatchEvent(new CustomEvent('sterling-radio-suggestions',{detail:response}));
       } else if (message.type === 'sterling.radio.state') {
-        if ((message.theme === 'spotify' || message.theme === 'youtube' || message.theme === 'netflix') && typeof message.query === 'string' && message.query.length <= 200)
-          stateRef.current?.({theme:message.theme,query:message.query});
+        const theme = normalizeMediaTheme(message.theme);
+        if (theme && typeof message.query === 'string' && message.query.length <= 200)
+          stateRef.current?.({theme,query:message.query});
       } else if(message.type === 'sterling.radio.nav') {
         // How many in-app steps Back can undo (media/nav-stack.js); the page owns the steps.
         if(Number.isInteger(message.depth)&&message.depth>=0&&message.depth<=50)window.dispatchEvent(new CustomEvent('sterling-radio-nav',{detail:message.depth}));
@@ -161,7 +160,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
       sandbox="allow-scripts allow-forms allow-downloads allow-presentation allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       allow="autoplay; encrypted-media" loading="eager"
-      onLoad={()=>{hydrate();sendMaterial();}}
+      onLoad={()=>{hydrate();}}
       onError={() => setFailed(true)}
       style={{border:0,width:'100%',height:'100%',flex:1,minWidth:0,minHeight:0,background:lightPlayerShell ? '#f7f9fc' : '#101923'}} />}
   </section>;
