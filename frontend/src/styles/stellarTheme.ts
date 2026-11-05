@@ -23,7 +23,7 @@ const light = {
   'text-secondary': '#514a44',
   'text-tertiary': '#625a52',
   'text-muted': '#655d55',
-  'text-disabled': '#736c65',
+  'text-disabled': '#6d655d',
   'text-inverse': '#ffffff',
   'border-subtle': '#e7e0d8',
   'border-default': '#d6ccc0',
