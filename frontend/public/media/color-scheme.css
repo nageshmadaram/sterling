@@ -190,13 +190,9 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
-/* Hallmark overrides the material of the real sandboxed player, retaining
-   media imagery, native video, playback state and the user's player skin. */
-
-/* Stellar media material: standalone neutral shell surface mapping.
-   Unlike Hallmark, do not globally recolor .text-white or artwork captions:
-   play/pause HUDs, video overlays and transport/active-state styling retain
-   their independent high-contrast and playback-significant colors. */
+/* Stellar media material for licence-clean Sterling players.
+   Only neutral shells are themed. Never recolor artwork captions, playback
+   overlays, play/pause HUDs, stream state or transport-significant indicators. */
 html:is([data-material="stellar"],[data-material="stellar-dark"]) {
   --media-canvas:var(--sm-bg);
   --media-muted:var(--text-muted);
