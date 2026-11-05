@@ -68,10 +68,13 @@ describe('Stellar primary rail',()=>{
     const actions=callbacks();
     const {container}=render(<StellarRail current="home" granted={['kite']} administrator={false}
       onNavigate={actions.onNavigate} onOpenChooser={actions.onOpenChooser}/>);
-    fireEvent.click(screen.getByRole('button',{name:'Open Stellar navigation'}));
+    const trigger=screen.getByRole('button',{name:'Open Stellar navigation'});
+    fireEvent.click(trigger);
+    expect(screen.getByRole('button',{name:'Close Stellar navigation'})).toHaveFocus();
     fireEvent.keyDown(document,{key:'Escape'});
     expect(container.querySelector('.stellar-rail')).toHaveAttribute('inert');
-    fireEvent.click(screen.getByRole('button',{name:'Open Stellar navigation'}));
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
     fireEvent.click(screen.getByRole('button',{name:'Dismiss Stellar navigation'}));
     expect(container.querySelector('.stellar-rail')).toHaveAttribute('inert');
     expect(actions.onNavigate).not.toHaveBeenCalled();
