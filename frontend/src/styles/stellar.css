@@ -41,7 +41,8 @@
 :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),textarea,select) {
   background-color: var(--bg-subtle);
   color: var(--text-primary);
-  border-color: var(--border-default);
+  /* Preserve native error/warning/focus borders (aria-invalid, :invalid,
+     broker/replay validation); border tokens are mapped by stellarTheme.ts. */
   caret-color: var(--accent-primary);
   border-radius: var(--radius-sm);
 }
