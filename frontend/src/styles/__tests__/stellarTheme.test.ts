@@ -153,6 +153,16 @@ describe('Stellar application and restoration', () => {
     expect(stellarCss).toContain('data-appearance="stellar"');
     expect(stellarCss).toContain('prefers-reduced-motion');
   });
+  it('does not override existing warning, invalid or broker form borders', () => {
+    // The form surface receives neutral backgrounds, but error borders must
+    // come from the existing validation CSS, including replay inputs.
+    const webFields = stellarCss.split(':is(input:not([type="checkbox"])')[1]?.split('}')[0];
+    expect(webFields).toBeTruthy();
+    expect(webFields).not.toMatch(/\\bborder-color\\s*:/);
+    const mediaFields = mediaCss.split('/* Stellar media material:')[1]?.split(':is(input:not([type="range"])')[1]?.split('}')[0];
+    expect(mediaFields).toBeTruthy();
+    expect(mediaFields).not.toMatch(/\\bborder-color\\s*:/);
+  });
   it('does not repaint native volume/seek tracks or selection controls in the media iframe', () => {
     const stellarMedia = mediaCss.split('/* Stellar media material:')[1];
     expect(stellarMedia).toBeTruthy();
