@@ -66,6 +66,14 @@ assert.ok(store.includes('isStellarPreset(p?.id)'), 'Semantic preset gate missin
 assert.ok(chart.includes('stellarChartColors(preset, isDark)'), 'Chart neutral mapping missing');
 assert.ok(receiver.includes('stellar(?:-dark)?'), 'Media receiver allowlist missing Stellar');
 assert.ok(media.includes('html[data-material^="hallmark-"]'), 'Existing Hallmark material changed');
+const stellarMedia = media.split('/* Stellar media material:')[1];
+assert.ok(stellarMedia, 'Stellar player material CSS scope missing');
+for (const inputType of ['range','checkbox','radio','color','file']) {
+  assert.ok(stellarMedia.includes(':not([type="' + inputType + '"])'),
+    'Stellar styling must exclude native media input type: ' + inputType);
+}
+assert.ok(!stellarMedia.includes(':is(input,select,textarea)'),
+  'Stellar styling must not force blanket styling on media inputs');
 assert.ok(!media.includes('html:is([data-material^="hallmark-"],[data-material="stellar"]'),
   'Stellar must not inherit Hallmark blanket icon and artwork-caption overrides');
 assert.ok(!/@(?:import|font-face)\b|url\s*\(/i.test(css),
