@@ -13,6 +13,16 @@
   background:var(--bg-base);
   color:var(--text-primary);
 }
+/* The retained MediaDeck uses a 56px header by default. Recalculate against
+   the new actual header geometry, including its inactive fixed frame. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-media-deck {
+  height:calc(100dvh - 76px);
+  min-height:0;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-media-deck[data-active="false"] {inset:76px 0 0}
+
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .stellar-eyebrow {
   display:inline-flex;
@@ -803,6 +813,8 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .administration .admin-sections button {width:auto;flex:none;box-shadow:none}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-media-deck {height:calc(100dvh - 64px)}
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .workspace-media-deck[data-active="false"] {inset:64px 0 0}
   .stellar-media-workspace {height:calc(100dvh - 64px)}
 }
 @media(max-width:700px) {
@@ -869,6 +881,8 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .term-root .kite-topnav {display:none}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-media-deck {height:calc(100dvh - 58px)}
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .workspace-media-deck[data-active="false"] {inset:58px 0 0}
   .stellar-media-workspace {height:calc(100dvh - 58px);padding:0;min-height:0}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-media-studio {height:37px;grid-template-columns:minmax(0,1fr) auto;padding:0 12px;gap:8px}
