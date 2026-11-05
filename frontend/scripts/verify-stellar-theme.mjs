@@ -73,6 +73,15 @@ assert.ok(!/\b(?:@import|@font-face)\b|url\(\s*https?:/i.test(css),
 assert.ok(!/investology|mrchartist/i.test(theme + css), 'Proprietary reference brand in Stellar source');
 assert.ok(!/['"]--(?:accent|k-on-accent|k-green|k-red|sdl-market-up|sdl-market-down)['"]\s*:/.test(theme),
   'Protected financial or Kite action tokens must not be aliased');
+const aliasScope = theme.slice(theme.indexOf('function aliases('), theme.indexOf('export const STELLAR_CHROME_ACTION'));
+assert.ok(!aliasScope.includes("'--sdl-text-on-accent':"),
+  'Cross-workspace SDL button foreground must not be overridden by global Stellar roles');
+assert.ok(theme.includes("'--sdl-text-on-accent': 'var(--text-inverse)'"),
+  'Home/Admin bronze action fill must have its paired inverse foreground');
+assert.ok(css.includes(':is(.appearance-settings,.account-menu) :is(input[type="checkbox"],input[type="radio"],input[type="range"])'),
+  'Decorative control accent must be scoped to appearance UI only');
+assert.ok(!css.includes('input[type="range"],progress'),
+  'Financial progress meters and playback controls must retain semantic colors');
 assert.ok(native.includes("mode==='stellar'?stellarColors"), 'Native light variant missing');
 assert.ok(native.includes("mode==='stellar-dark'?stellarDarkColors"), 'Native dark variant missing');
 assert.equal((css.match(/\{/g) || []).length, (css.match(/\}/g) || []).length,
