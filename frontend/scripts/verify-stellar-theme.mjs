@@ -76,7 +76,7 @@ assert.ok(!/['"]--(?:accent|k-on-accent|k-green|k-red|sdl-market-up|sdl-market-d
 const aliasScope = theme.slice(theme.indexOf('function aliases('), theme.indexOf('export const STELLAR_CHROME_ACTION'));
 assert.ok(!aliasScope.includes("'--sdl-text-on-accent':"),
   'Cross-workspace SDL button foreground must not be overridden by global Stellar roles');
-assert.ok(theme.includes("'--sdl-text-on-accent': 'var(--text-inverse)'"),
+assert.ok(theme.includes("'--sdl-text-on-accent': 'var(--k-on-accent)'"),
   'Home/Admin bronze action fill must have its paired inverse foreground');
 assert.ok(css.includes(':is(.appearance-settings,.account-menu) :is(input[type="checkbox"],input[type="radio"],input[type="range"])'),
   'Decorative control accent must be scoped to appearance UI only');
