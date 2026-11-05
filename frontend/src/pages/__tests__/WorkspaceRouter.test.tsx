@@ -292,3 +292,16 @@ it('keeps original Home composition when Stellar is not selected', async () => {
   expect(document.querySelector('.workspace-launcher')).not.toBeNull();
   expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
 });
+
+
+it('collapses Stellar navigation for a zero-grant account without hiding access requests', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,features:{kite:false,radio:false,tv:false}});
+  await screen.findByRole('heading',{name:'Choose your workspace'});
+  expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
+  expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
+  expect(document.querySelector('.stellar-home-count')).toHaveTextContent('00');
+  expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+});
