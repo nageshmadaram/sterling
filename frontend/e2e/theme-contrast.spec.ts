@@ -173,10 +173,30 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             expect(deck!.height).toBeGreaterThan(200);
             expect(deck!.y+deck!.height).toBeLessThanOrEqual(902);
           }
-          if (route !== '/kite') {
-            const links=page.getByRole('navigation',{name:'Accessible workspaces'});
-            if (width === 1440) await expect(links).toBeVisible();
-            else await expect(links).toBeHidden();
+          // The left rail is the primary shell navigation even inside KITE.
+          // The phone layout must offer a usable drawer without stealing the
+          // permanent width required by trading panes and media players.
+          const rail=page.getByTestId('stellar-navigation-rail');
+          const links=page.locator('#stellar-primary-nav');
+          await expect(rail).toHaveCount(1);
+          if (width === 1440) {
+            await expect(links).toBeVisible();
+            const bounds=await rail.boundingBox();
+            expect(bounds).not.toBeNull();
+            expect(bounds!.x).toBe(0);
+            expect(bounds!.width).toBeGreaterThan(200);
+            const content=page.locator(route==='/kite'?'.term-root':'.workspace-header').first();
+            const contentBounds=await content.boundingBox();
+            expect(contentBounds).not.toBeNull();
+            expect(contentBounds!.x).toBeGreaterThanOrEqual(bounds!.width-2);
+          } else {
+            await expect(links).toBeHidden();
+            const toggle=page.getByRole('button',{name:'Open Stellar navigation'});
+            await expect(toggle).toBeVisible();
+            await toggle.click();
+            await expect(links).toBeVisible();
+            await page.keyboard.press('Escape');
+            await expect(links).toBeHidden();
           }
         }
         if (stellar && route === '/' && width === 1440) {
