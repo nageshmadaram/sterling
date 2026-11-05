@@ -3,7 +3,7 @@
  * canvas surfaces; disabled controls should express state without obscuring text.
  * Matches the semantic roles used in the web application's --k-* system.
  */
-export type NativeThemeName = 'light' | 'dark' | 'grey';
+export type NativeThemeName = 'light' | 'dark' | 'grey' | 'stellar' | 'stellar-dark';
 
 const darkColors = {
   background: '#0f1115',
@@ -50,6 +50,20 @@ const greyColors: typeof darkColors = {
   glassBg: 'rgba(40, 41, 43, 0.94)',
   overlayScrim: 'rgba(0, 0, 0, 0.68)',
 };
+// Native Stellar inherits financial, safety and brand semantics from Classic.
+// Only neutral visual surfaces and text roles change; no external fonts/assets.
+const stellarColors: typeof darkColors = {
+  ...lightColors,
+  background:'#f7f5f1',bgCard:'#fffefa',bgHeader:'#f0ece5',
+  border:'#a99b8b',textBright:'#201a16',textDim:'#514a44',textMuted:'#655d55',
+  glassBg:'rgba(255, 253, 250, 0.94)',overlayScrim:'rgba(27, 21, 16, 0.42)',
+};
+const stellarDarkColors: typeof darkColors = {
+  ...darkColors,
+  background:'#0c0c0d',bgCard:'#1c1b1d',bgHeader:'#29282a',
+  border:'#71656a',textBright:'#f4f2ef',textDim:'#d3cdc6',textMuted:'#aaa098',
+  glassBg:'rgba(28, 27, 29, 0.94)',overlayScrim:'rgba(0, 0, 0, 0.68)',
+};
 const spacing = {xs:4, sm:8, md:12, lg:16, xl:24};
 const fonts = {mono:'monospace', sans:'System'};
 const borderRadius = {sm:4, md:8, lg:12};
@@ -57,5 +71,5 @@ const borderRadius = {sm:4, md:8, lg:12};
 export const theme = {colors:darkColors, spacing, fonts, borderRadius};
 export type NativeThemePalette = typeof theme;
 export function themeFor(mode: NativeThemeName): NativeThemePalette {
-  return {...theme, colors:mode==='light'?lightColors:mode==='grey'?greyColors:darkColors};
+  return {...theme, colors:mode==='light'?lightColors:mode==='grey'?greyColors:mode==='stellar'?stellarColors:mode==='stellar-dark'?stellarDarkColors:darkColors};
 }
