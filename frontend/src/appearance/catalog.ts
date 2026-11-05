@@ -5,8 +5,8 @@ import { HALLMARK_C } from './hallmarkCatalogC';
 export const FONTS = {
   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   inter: 'Inter, system-ui, sans-serif',
-  humanist: 'Ubuntu, Cantarell, "Segoe UI", system-ui, sans-serif',
-  rounded: '"SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif',
+  humanist: 'Cantarell, "Segoe UI", system-ui, sans-serif',
+  rounded: 'ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif',
   mono: '"JetBrains Mono", "Cascadia Code", "Liberation Mono", monospace',
   editorial: 'Georgia, "Times New Roman", serif',
 } as const;
@@ -78,7 +78,19 @@ const palettes: Array<[string, string, boolean, string, string, string, string, 
   ["Slate", "Studio", true, "#111827", "#1b2433", "#f0f3f8", "#81a8ff", "system", 8],
   ["Copper", "Studio", false, "#faf6ef", "#ffffff", "#17202e", "#b45309", "system", 8],
 ];
-export const THEME_PRESETS: ThemePreset[] = palettes.map(([name, family, dark, bg, surface, text, accent, font, radius]) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, ""), name, family, dark, bg, surface, text, accent, font, radius }));
+/**
+ * Neutral display names for presets first named after other companies'
+ * products, operating systems and theme projects. Ids still derive from the
+ * original names so every saved preference keeps working.
+ */
+const DISPLAY_NAMES: Record<string, string> = {
+  Cupertino: "Harbor", Sequoia: "Redwood", Sonoma: "Vineyard", Oracular: "Oracle Bay", Jammy: "Jam",
+  GNOME: "Meadow", KDE: "Prism", Elementary: "Primer", "Mint Desktop": "Mint Leaf", Oxygen: "Oxide",
+  Glyph: "Pulse Light", Dracula: "Nocturne", Nord: "Fjord", "Tokyo Night": "Neon City",
+  Gruvbox: "Retro Groove", Catppuccin: "Mocha", "One Dark": "Deep Night",
+};
+const DISPLAY_FAMILIES: Record<string, string> = { Apple: "Soft Glass", Ubuntu: "Warm Desktop", Linux: "Desktop", OnePlus: "Vivid", Nothing: "Dot" };
+export const THEME_PRESETS: ThemePreset[] = palettes.map(([name, family, dark, bg, surface, text, accent, font, radius]) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, ""), name: DISPLAY_NAMES[name] ?? name, family: DISPLAY_FAMILIES[family] ?? family, dark, bg, surface, text, accent, font, radius }));
 // Signature palettes make the desktop-inspired presets recognizable.
 const signatures: Record<string, Partial<ThemePreset>> = {
   cupertino:{bg:'#f5f5f7',surface:'#ffffff',accent:'#0071e3'}, graphite:{bg:'#161617',surface:'#242426',accent:'#a6c8ff'},

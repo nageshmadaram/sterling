@@ -2,13 +2,14 @@ import React from 'react';
 import { useKiteSettings, type LoaderStyle } from '../../store/useKiteSettings';
 import { KiteLoader } from './KiteLoader';
 
+// Neutral names; the stored values stay the same so saved choices keep working.
 const OPTIONS: Array<{ value: LoaderStyle; label: string; desc: string }> = [
-  { value: 'ubuntu', label: 'Ubuntu', desc: 'Crisp, fast and direct' },
-  { value: 'mac', label: 'Mac', desc: 'Soft spring and glass' },
-  { value: 'material', label: 'Material', desc: 'Clean scale and ripple' },
-  { value: 'windows', label: 'Windows', desc: 'Precise fluent motion' },
-  { value: 'gnome', label: 'GNOME', desc: 'Calm ease and fade' },
-  { value: 'kde', label: 'KDE', desc: 'Snappy desktop feedback' },
+  { value: 'ubuntu', label: 'Direct', desc: 'Crisp, fast and direct' },
+  { value: 'mac', label: 'Spring', desc: 'Soft spring and glass' },
+  { value: 'material', label: 'Ripple', desc: 'Clean scale and ripple' },
+  { value: 'windows', label: 'Precise', desc: 'Precise, measured motion' },
+  { value: 'gnome', label: 'Calm', desc: 'Calm ease and fade' },
+  { value: 'kde', label: 'Snappy', desc: 'Snappy desktop feedback' },
   { value: 'minimal', label: 'Minimal', desc: 'Almost instant, no flourish' },
 ];
 
