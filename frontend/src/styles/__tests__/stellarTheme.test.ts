@@ -162,11 +162,15 @@ describe('Stellar application and restoration', () => {
     const mediaFields = mediaCss.split('/* Stellar media material:')[1]?.split(':is(input:not([type="range"])')[1]?.split('}')[0];
     expect(mediaFields).toBeTruthy();
     expect(mediaFields).not.toMatch(/\bborder-color\s*:/);
+    for (const type of ['file','image','submit','button','reset','hidden']) {
+      expect(webFields).toContain(`:not([type="${type}"])`);
+      expect(mediaFields).toContain(`:not([type="${type}"])`);
+    }
   });
   it('does not repaint native volume/seek tracks or selection controls in the media iframe', () => {
     const stellarMedia = mediaCss.split('/* Stellar media material:')[1];
     expect(stellarMedia).toBeTruthy();
-    for (const type of ['range','checkbox','radio','color','file']) {
+    for (const type of ['range','checkbox','radio','color','file','image','submit','button','reset','hidden']) {
       expect(stellarMedia).toContain(`input:not([type="range"])`);
       expect(stellarMedia).toContain(`:not([type="${type}"])`);
     }
