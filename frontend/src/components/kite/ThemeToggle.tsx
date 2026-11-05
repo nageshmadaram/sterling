@@ -1,5 +1,5 @@
 /**
- * One KITE appearance selector with Light, Dark, Europe, Magic and Magic Dark
+ * One KITE appearance selector with Light, Dark, Europe, Magic and Stellar
  * choices. Selected state is explicitly marked in the same popover for all of
  * them, without a redundant standalone control or a second theme menu.
  * The icon stays compact to preserve the existing terminal header layout.
@@ -66,5 +66,7 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='europe'&&theme==='light'} onClick={()=>choose('europe','light')}>◈ Europe <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='europe'&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic'&&theme==='light'} onClick={()=>choose('magic','light')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic'&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic-dark'&&theme!=='light'} onClick={()=>choose('magic-dark','dark')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic-dark'&&theme!=='light'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={settings.preset==='stellar'&&theme==='light'} onClick={()=>choose('stellar','light')}>◈ Stellar <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='stellar'&&theme==='light'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={settings.preset==='stellar-dark'&&theme!=='light'} onClick={()=>choose('stellar-dark','dark')}>◈ Stellar Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='stellar-dark'&&theme!=='light'?'✓':''}</span></button>
     </div>,document.body)}</>;
 }

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { FONTS, THEME_PRESETS, type FontId } from './catalog';
 import { THEME_TOKENS } from '../styles/theme';
 import { isMagicPreset } from '../styles/magicTheme';
+import { isStellarPreset } from '../styles/stellarTheme';
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
 export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[] };
 export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
@@ -88,7 +89,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   const root = document.documentElement;
   // Remove our previous overrides so switching back to stock themes fully restores them.
   for (const [name] of THEME_TOKENS) root.style.removeProperty(`--k-${name}`);
-  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','hallmark-accent','hallmark-emphasis','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay']) root.style.removeProperty(`--${name}`);
+  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','sm-bg','sm-surface','sm-text','sm-border','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay']) root.style.removeProperty(`--${name}`);
   root.dataset.workspace = workspace;
   const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
   const europeOutsideKite = candidate?.id === 'europe' && workspace !== 'kite';
@@ -101,7 +102,16 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   // Europe (europeTheme.ts) and Magic (magicTheme.ts) carry complete semantic
   // dictionaries in the theme stylesheet. Avoid inline values that would
   // defeat their scoped cascade.
-  const semantic = p?.id === 'europe' || isMagicPreset(p?.id);
+  const semantic = p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id);
+  // Stellar shares its surfaces with the TV and Radio players through the
+  // validated media material hand-off (useMediaMaterial).
+  if (p && isStellarPreset(p.id)) {
+    put('sm-bg', p.bg);
+    put('sm-surface', p.surface);
+    put('sm-text', p.text);
+    put('sm-border', p.dark ? '#484144' : '#d6ccc0');
+    put('text-muted', p.dark ? '#aaa098' : '#655d55');
+  }
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.
   const accent = europeOutsideKite ? '' : (workspace === 'kite' ? settings.accent : (settings.accent || (semantic ? '' : p?.accent)));

@@ -8,17 +8,17 @@
   };
   const material = data => {
     const root = document.documentElement;
-    const names = ['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted'];
-    if (typeof data.preset !== 'string' || !/^hallmark-[a-z0-9-]+$/.test(data.preset)) {
+    const names = ['sm-bg','sm-surface','sm-text','sm-border','text-muted'];
+    if (typeof data.preset !== 'string' || !/^stellar(?:-dark)?$/.test(data.preset)) {
       delete root.dataset.material;
-      names.concat(['hallmark-font','hallmark-radius']).forEach(name=>root.style.removeProperty('--'+name));
+      names.concat(['sm-font','sm-radius']).forEach(name=>root.style.removeProperty('--'+name));
       return;
     }
     if (!data.tokens || !names.every(name=>/^#[0-9a-f]{6}$/i.test(data.tokens[name]))) return;
     names.forEach(name=>root.style.setProperty('--'+name,data.tokens[name]));
-    root.style.removeProperty('--hallmark-font');root.style.removeProperty('--hallmark-radius');
-    if(typeof data.font==='string' && data.font.length<=240 && /^[a-z0-9 "',_-]+$/i.test(data.font))root.style.setProperty('--hallmark-font',data.font);
-    if(Number.isFinite(data.radius)&&data.radius>=0&&data.radius<=48)root.style.setProperty('--hallmark-radius',data.radius+'px');
+    root.style.removeProperty('--sm-font');root.style.removeProperty('--sm-radius');
+    if(typeof data.font==='string' && data.font.length<=240 && /^[a-z0-9 "',_-]+$/i.test(data.font))root.style.setProperty('--sm-font',data.font);
+    if(Number.isFinite(data.radius)&&data.radius>=0&&data.radius<=48)root.style.setProperty('--sm-radius',data.radius+'px');
     root.dataset.material=data.preset;
   };
   addEventListener('message',event=>{

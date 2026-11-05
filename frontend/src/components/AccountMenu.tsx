@@ -65,8 +65,8 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
                 {value==='light'?'Light':'Dark'}</button>)}
             </div>
             <div className="am-chips">
-              {/* Magic is app-wide, so it is offered in every workspace's menu. */}
-              {([['magic','light','Magic'],['magic-dark','dark','Magic Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
+              {/* These semantic themes apply in every workspace; Europe remains KITE-only. */}
+              {([['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
               {showEurope && <button type="button" className="am-chip" aria-pressed={theme==='light'&&isPreset('europe')} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>Europe</button>}
             </div>
           </div>
