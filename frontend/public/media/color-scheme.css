@@ -246,7 +246,7 @@ body.mode-library #library-app > header {
   border-bottom:1px solid var(--sm-border);
 }
 html:is([data-material="stellar"],[data-material="stellar-dark"])
-body.mode-library #library-app > div.flex-1 > aside {
+body.mode-library #library-app > div.flex-1 > aside:first-of-type {
   background-color:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   border:1px solid var(--sm-border);
@@ -272,7 +272,7 @@ body #app-workspace #main-scroll {
     padding:12px;
   }
   html:is([data-material="stellar"],[data-material="stellar-dark"])
-  body.mode-library #library-app > div.flex-1 > aside {
+  body.mode-library #library-app > div.flex-1 > aside:first-of-type {
     width:clamp(240px,21vw,310px);
     flex-shrink:0;
   }
@@ -296,7 +296,7 @@ body #app-workspace #main-scroll {
 }
 @media (max-width:1023px) {
   html:is([data-material="stellar"],[data-material="stellar-dark"])
-  body.mode-library #library-app > div.flex-1 > aside {border:0}
+  body.mode-library #library-app > div.flex-1 > aside:first-of-type {border:0}
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body.mode-library #library-app main.sp-canvas-bg {border:0}
 }
