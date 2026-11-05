@@ -329,6 +329,33 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   useStore.getState().setTheme('dark');
 });
 
+it('mounts the Stellar primary left rail inside KITE, preserving its original internal header owner', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,features:{kite:true,radio:true,tv:false}});
+  fireEvent.click(await screen.findByRole('link',{name:'Open Kite'}));
+  await screen.findByText('Kite runtime mounted');
+  expect(document.querySelector('.workspace-header')).toBeNull();
+  expect(document.querySelector('.workspace-shell')).toHaveClass('stellar-has-rail');
+  const sidebar=screen.getByRole('complementary',{name:'Stellar application sidebar'});
+  const navigation=screen.getByRole('navigation',{name:'Accessible workspaces'});
+  expect(sidebar).toContainElement(navigation);
+  expect(screen.getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
+  expect(navigation).not.toHaveTextContent('Space');
+  expect(document.querySelector('.stellar-header-navigation')).toBeNull();
+});
+
+it('does not render the Stellar sidebar when the selected theme returns to classic', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,features:{kite:true,radio:true,tv:true}});
+  await screen.findByRole('navigation',{name:'Accessible workspaces'});
+  expect(document.querySelector('.workspace-shell')).toHaveClass('stellar-has-rail');
+  act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true}));
+  await waitFor(()=>expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull());
+  expect(document.querySelector('.workspace-shell')).not.toHaveClass('stellar-has-rail');
+});
+
 it('keeps original Home composition when Stellar is not selected', async () => {
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');

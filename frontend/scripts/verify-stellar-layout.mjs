@@ -7,6 +7,7 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const read=relative=>readFileSync(path.join(root,relative),'utf8');
 const router=read('src/pages/WorkspaceRouter.tsx');
 const home=read('src/components/stellar/StellarHome.tsx');
+const rail=read('src/components/stellar/StellarRail.tsx');
 const chooser=read('src/components/WorkspaceChooser.tsx');
 const kite=read('src/pages/SimpleTerminal.tsx');
 const media=read('src/pages/MediaWorkspace.tsx');
@@ -30,12 +31,12 @@ assert.ok(router.includes('const availableWorkspaces = FEATURES.filter(feature =
   'Navigation must derive from the authorized feature grants');
 assert.ok(router.includes('session?.features[feature]') &&
   router.includes('session?.visibility?.[feature] !== false'),
-  'Never expose hidden or ungranted workspace routes in the new header');
+  'Never expose hidden or ungranted workspace routes in the primary navigation');
 assert.ok(router.includes("!!session?.features[current] && session?.visibility?.[current] !== false") &&
   router.includes("!allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false"),
   'Direct workspace routes must reject hidden-but-granted workspaces');
 assert.ok(router.includes("isStellarPreset(appearance.preset)") &&
-  router.includes('const showStellarNav = stellarLayout && !!session') &&
+  router.includes('const showStellarRail = stellarLayout && !!session') &&
   router.includes('(availableWorkspaces.length > 0 || session.administrator)'),
   'Only authorized, non-empty Stellar navigation may activate');
 assert.ok(chooser.includes('chooser-card-ordinal') &&
@@ -66,7 +67,7 @@ for(const protectedRole of ['--t-green:','--t-red:','--t-amber:']) {
 assert.ok(media.includes('stellar-media-studio') &&
   media.includes("feature === 'tv' ? <TvWorkspace") &&
   media.includes(": <RadioWorkspace"),'Studio must wrap the existing media players');
-for(const name of ['.stellar-header-navigation','.stellar-kite-context','.stellar-media-workspace',
+for(const name of ['.stellar-rail-nav','.stellar-kite-context','.stellar-media-workspace',
   '.administration .admin-sections','.administration .directory-layout',
   '.sterling-profile-modal .profile-panel.profile-panel-redesign','.sterling-profile-modal .profile-tabs',
   '.workspace-media-deck[data-active="false"]']){
@@ -74,8 +75,16 @@ for(const name of ['.stellar-header-navigation','.stellar-kite-context','.stella
 }
 assert.ok(css.includes('@media(max-width:700px)')&&css.includes('@media(max-width:960px)'),
   'Responsive stacked layouts not implemented');
-assert.ok(css.includes('.workspace-header:not(.has-stellar-nav)') &&
-  router.includes('showStellarNav ?'), 'Empty permissions must not create an empty grid track');
+assert.ok(router.includes('showStellarRail && session && <StellarRail') &&
+  router.includes('granted={availableWorkspaces}') &&
+  css.includes('.workspace-shell.stellar-has-rail'),
+  'Stellar rail must be scoped to an authorized session and resize its app shell');
+assert.ok(rail.includes('granted.map(feature') &&
+  rail.includes('aria-label="Accessible workspaces"') &&
+  rail.includes("navigate(administrator?'hub':'home')") &&
+  rail.includes('inert={isMobile && !open}') &&
+  css.includes('@media(max-width:960px)'),
+  'Stellar rail must enforce permission filtering, admin Home, and a safe mobile drawer');
 assert.ok(css.includes('.profile-panel > .sterling-photo-cropper') &&
   css.includes('grid-row:1/-1'), 'Photo crop must span the entire profile panel');
 assert.ok(tests.includes("page.locator('.sterling-photo-cropper')") &&
@@ -117,4 +126,4 @@ assert.ok(mobileSettings.includes('borderRadius: stellar ? 17 : palette.borderRa
   'Native settings card layout is being overwritten by Classic radius and spacing');
 assert.ok(!playerMaterialTest.includes("kind === 'radio' ? '#mobile-player-sheet' : '#tv-now-playing'"),
   'Real-player tests must not require a hidden Now Playing overlay at boot');
-console.log('Stellar structural source contract passed: Home, navigation, Kite, Studio, Admin, profile, browser breakpoints and native mobile compositions.');
+console.log('Stellar structural source contract passed: Home, left navigation, Kite, Studio, Admin, profile, browser breakpoints and native mobile compositions.');
