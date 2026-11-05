@@ -177,7 +177,7 @@ export const STELLAR_CHROME_ACTION = {
   '--brand-grad': 'linear-gradient(95deg, var(--accent-primary), var(--accent-secondary))',
   // Only Home/Administration use Stellar's bronze action fill, so they need
   // the paired high-contrast inverse text. Other workspace accents are intact.
-  '--sdl-text-on-accent': 'var(--text-inverse)',
+  '--sdl-text-on-accent': 'var(--k-on-accent)',
 } as const;
 
 export const STELLAR_CHART_NEUTRALS = {
