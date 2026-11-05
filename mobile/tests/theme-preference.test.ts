@@ -6,7 +6,8 @@ const storage=vi.hoisted(()=>({
 }));
 vi.mock('@react-native-async-storage/async-storage',()=>({default:storage}));
 
-import {isNativeThemeName,loadNativeTheme,saveNativeTheme,NATIVE_THEME_KEY} from '../src/services/themePreference';
+import {isNativeThemeName,loadNativeTheme,saveNativeTheme,watchNativeThemeSelections,NATIVE_THEME_KEY} from '../src/services/themePreference';
+import {useStore} from '../src/store/useStore';
 import type {NativeThemeName} from '../src/styles/theme';
 
 beforeEach(()=>{storage.getItem.mockReset();storage.setItem.mockReset();});
@@ -50,6 +51,35 @@ describe('device-local appearance persistence',()=>{
       [NATIVE_THEME_KEY,'stellar'],
       [NATIVE_THEME_KEY,'stellar-dark'],
     ]);
+  });
+  it('persists store selections and toggles, but not unrelated account/store state', async () => {
+    storage.setItem.mockResolvedValue(undefined);
+    useStore.setState({theme:'dark',themeRevision:0});
+    const unsubscribe = watchNativeThemeSelections();
+    try {
+      useStore.getState().setTheme('stellar');
+      useStore.getState().setSelectedUnderlying('BANKNIFTY');
+      useStore.getState().toggleTheme();
+      await vi.waitFor(() => expect(storage.setItem).toHaveBeenCalledTimes(2));
+      expect(storage.setItem.mock.calls).toEqual([
+        [NATIVE_THEME_KEY,'stellar'],
+        [NATIVE_THEME_KEY,'stellar-dark'],
+      ]);
+    } finally {
+      unsubscribe();
+      useStore.setState({theme:'dark',themeRevision:0,selectedUnderlying:'NIFTY'});
+    }
+  });
+
+  it('stops persisting changes after the owning layout unmounts', async () => {
+    storage.setItem.mockResolvedValue(undefined);
+    useStore.setState({theme:'dark',themeRevision:0});
+    const unsubscribe = watchNativeThemeSelections();
+    unsubscribe();
+    useStore.getState().setTheme('stellar');
+    await Promise.resolve();
+    expect(storage.setItem).not.toHaveBeenCalled();
+    useStore.setState({theme:'dark',themeRevision:0});
   });
   it('does not block the interface when persistence fails',async()=>{
     storage.setItem.mockRejectedValue(new Error('full storage'));
