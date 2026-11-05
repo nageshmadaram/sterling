@@ -24,7 +24,7 @@ const palettes: Array<[string, string, boolean, string, string, string, string, 
   // Original Sterling editorial surfaces; protected market, status and execution roles remain canonical.
   ["Stellar", "Sterling", false, "#f7f5f1", "#fffefa", "#201a16", "#92502b", "stellar", 10],
   ["Stellar Dark", "Sterling", true, "#0c0c0d", "#1c1b1d", "#f4f2ef", "#dea073", "stellar", 10],
-  // Stella-inspired warmth with original Sterling identity and typography fallback.
+  // Stellar's quiet editorial warmth with original Sterling identity and typography fallback.
   ["Stellar", "Sterling", false, "#f7f5f1", "#fffefa", "#201a16", "#92502b", "stellar", 10],
   ["Stellar Dark", "Sterling", true, "#0c0c0d", "#1c1b1d", "#f4f2ef", "#dea073", "stellar", 10],
   ["Cupertino", "Apple", false, "#f3f6fc", "#ffffff", "#17202e", "#2563eb", "rounded", 16],
