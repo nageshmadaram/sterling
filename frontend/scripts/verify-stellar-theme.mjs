@@ -75,8 +75,8 @@ for (const [id, name] of [['stellar', 'Stellar'], ['stellar-dark', 'Stellar Dark
 assert.ok(store.includes('isStellarPreset(p?.id)'), 'Semantic preset gate missing');
 assert.ok(chart.includes('stellarChartColors(preset, isDark)'), 'Chart neutral mapping missing');
 assert.ok(receiver.includes('stellar(?:-dark)?'), 'Media receiver allowlist missing Stellar');
-assert.ok(media.includes('html[data-material^="hallmark-"]'), 'Existing Hallmark material changed');
-const stellarMedia = media.split('/* Stellar media material:')[1];
+assert.ok(!media.includes('html[data-material^="hallmark-"]'), 'Retired Hallmark material must not return');
+const stellarMedia = media.split('/* Stellar media material')[1];
 assert.ok(stellarMedia, 'Stellar player material CSS scope missing');
 for (const inputType of ['range','checkbox','radio','color','file','image','submit','button','reset','hidden']) {
   assert.ok(stellarMedia.includes(':not([type="' + inputType + '"])'),
