@@ -5,6 +5,7 @@ import { HALLMARK_C } from './hallmarkCatalogC';
 export const FONTS = {
   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   inter: 'Inter, system-ui, sans-serif',
+  stellar: '-apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif',
   humanist: 'Ubuntu, Cantarell, "Segoe UI", system-ui, sans-serif',
   rounded: '"SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif',
   mono: '"JetBrains Mono", "Cascadia Code", "Liberation Mono", monospace',
@@ -19,6 +20,9 @@ const palettes: Array<[string, string, boolean, string, string, string, string, 
   // App-wide Magic token system (magicTheme.ts), Light and Dark variants.
   ["Magic", "Sterling", false, "#f6f3fc", "#ffffff", "#1f1638", "#6a3dc4", "inter", 10],
   ["Magic Dark", "Sterling", true, "#0e0b1a", "#17132d", "#f1ecff", "#b9a0ff", "inter", 10],
+  // Stella-inspired warmth with original Sterling identity and typography fallback.
+  ["Stellar", "Sterling", false, "#f7f5f1", "#fffefa", "#201a16", "#92502b", "stellar", 10],
+  ["Stellar Dark", "Sterling", true, "#0c0c0d", "#1c1b1d", "#f4f2ef", "#dea073", "stellar", 10],
   ["Cupertino", "Apple", false, "#f3f6fc", "#ffffff", "#17202e", "#2563eb", "rounded", 16],
   ["Graphite", "Apple", true, "#19131a", "#2b202b", "#f0f3f8", "#ffb86c", "rounded", 16],
   ["Sequoia", "Apple", true, "#141726", "#24263b", "#f0f3f8", "#c4a5ff", "rounded", 16],
