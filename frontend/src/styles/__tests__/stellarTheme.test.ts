@@ -153,6 +153,15 @@ describe('Stellar application and restoration', () => {
     expect(stellarCss).toContain('data-appearance="stellar"');
     expect(stellarCss).toContain('prefers-reduced-motion');
   });
+  it('does not repaint native volume/seek tracks or selection controls in the media iframe', () => {
+    const stellarMedia = mediaCss.split('/* Stellar media material:')[1];
+    expect(stellarMedia).toBeTruthy();
+    for (const type of ['range','checkbox','radio','color','file']) {
+      expect(stellarMedia).toContain(`input:not([type="range"])`);
+      expect(stellarMedia).toContain(`:not([type="${type}"])`);
+    }
+    expect(stellarMedia).not.toContain(':is(input,select,textarea)');
+  });
   it('keeps the embedded-player protocol allowlisted for both Stellar variants', () => {
     expect(mediaBridge).toContain('stellar(?:-dark)?');
     expect(mediaCss).toContain('[data-material="stellar"]');
