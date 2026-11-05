@@ -2,7 +2,7 @@
 
 Date: 2026-11-05
 Branch: `feature/stellar-structural-redesign-20261105`
-PR: #525 (draft)
+PR: #525 (merged 2026-11-05; pre-merge evidence preserved chronologically below)
 
 ## Scope
 
@@ -145,3 +145,47 @@ The merge retained upstream Clay assets and removed a stale development-only
 installed. Documented release/production NO-GO and the independent broker-live
 execution gate remain **unchanged**. Monitor deployment only after actual
 runtime evidence, and revert the presentation commit if new errors are observed.
+
+## Post-merge acceptance checkpoint — 2026-11-05
+
+**Integrated, not certified.** PR #525 merged into `main` at
+`97a028e5c874f9f2c864b86caa00da96f51508fe`. Subsequent PRs
+#527 (standalone media exports), #528 (pre-commit compatibility), and
+#529 (Stellar WorkspaceChooser syntax fix) advanced `main` to
+`703c842c066f48c1ae93edb44b70615128fce231` when this checkpoint
+was recorded. Earlier 'draft' and 'no merge' statements document the
+historical pre-merge state, not the current GitHub merge status.
+
+The extra closing brace corrected in #529 was a known TypeScript
+compilation blocker in the first merged Stellar revision. The fix is
+present in source, but no successful executable build receipt exists.
+
+On the newer revision, CI run 42002757509, Regression Gate 42002757634,
+and Snapback Release Gate 42002757752 all ended in failure without
+verified application-step execution. A targeted Frontend Type Check rerun
+was accepted and CI reached attempt 2, but the new type-check job
+127202163994 also failed without a recorded step list. The
+runner-entitlement/policy/billing explanation remains unconfirmed.
+
+The theme-consistency workflow was originally PR/manual-only, leaving
+merges and subsequent hotfix pushes without a Stellar-specific post-merge
+receipt. The accompanying follow-up PR adds path-filtered `main` push
+checks, including actual backend media templates and standalone
+Radio/TV exports. **Adding a workflow trigger is not proof it ran.**
+
+Remaining acceptance:
+
+1. Obtain working GitHub Actions runners and immutable-SHA build,
+   theme/unit/browser/media/native and safety-gate job logs.
+2. Verify local `./sterling.sh status` and `./sterling.sh urls`
+   report the successfully built and published SHA rather than merely
+   the desired Git ref; verify Cloudflare content and mobile devices.
+3. Prove frontend build-failure rollback leaves the prior release
+   serving and preserves broker/backend process ownership.
+4. Validate authenticated/unauthorized routes, responsive geometry,
+   profile avatar/crop, Kite terminal panes, Echo/Space player playback,
+   and keyboard/touch/back navigation on representative devices.
+
+**Live trading remains explicitly NO-GO.** No current deployment,
+Cloudflare publication, device functionality, passed regression gate,
+or release certification is asserted.

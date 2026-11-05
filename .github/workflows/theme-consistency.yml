@@ -1,6 +1,33 @@
 name: Theme consistency evidence
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/src/styles/**'
+      - 'frontend/src/appearance/**'
+      - 'frontend/src/components/AccountMenu.tsx'
+      - 'frontend/src/components/kite/ThemeToggle.tsx'
+      - 'frontend/src/components/kite/InstrumentPane.tsx'
+      - 'frontend/src/pages/**'
+      - 'frontend/src/components/WorkspaceChooser.tsx'
+      - 'frontend/src/components/stellar/**'
+      - 'frontend/src/store/useStore.ts'
+      - 'frontend/src/main.tsx'
+      - 'frontend/src/sdl/**'
+      - 'frontend/src/components/media/**'
+      - 'frontend/public/media/**'
+      - 'frontend/e2e/theme-contrast.spec.ts'
+      - 'frontend/e2e/fixtures/themeContrastAudit.ts'
+      - 'frontend/scripts/audit-theme-colors.mjs'
+      - 'frontend/scripts/verify-stellar-theme.mjs'
+      - 'frontend/scripts/verify-stellar-layout.mjs'
+      - 'mobile/**'
+      - 'frontend/e2e/media/**'
+      - 'backend/app/media_templates/**'
+      - 'sterling-radio/**'
+      - 'sterling-iptv/**'
+      - '.github/workflows/theme-consistency.yml'
   pull_request:
     branches: [main]
     paths:
@@ -23,6 +50,10 @@ on:
       - 'frontend/scripts/verify-stellar-theme.mjs'
       - 'frontend/scripts/verify-stellar-layout.mjs'
       - 'mobile/**'
+      - 'frontend/e2e/media/**'
+      - 'backend/app/media_templates/**'
+      - 'sterling-radio/**'
+      - 'sterling-iptv/**'
       - '.github/workflows/theme-consistency.yml'
   workflow_dispatch:
 
