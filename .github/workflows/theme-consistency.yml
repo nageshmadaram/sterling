@@ -5,6 +5,14 @@ on:
     branches: [main]
     paths:
       - 'frontend/src/styles/**'
+      - 'frontend/src/appearance/**'
+      - 'frontend/src/components/AccountMenu.tsx'
+      - 'frontend/src/components/kite/ThemeToggle.tsx'
+      - 'frontend/src/components/kite/InstrumentPane.tsx'
+      - 'frontend/src/pages/WorkspaceRouter.tsx'
+      - 'frontend/src/store/useStore.ts'
+      - 'frontend/src/main.tsx'
+      - 'frontend/src/sdl/**'
       - 'frontend/src/components/media/**'
       - 'frontend/public/media/**'
       - 'frontend/e2e/theme-contrast.spec.ts'
