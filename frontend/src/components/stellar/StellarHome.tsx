@@ -8,9 +8,9 @@ export function StellarHome({children,availableCount,administration}:Props){
   return <main className="workspace-launcher stellar-home-layout" aria-label="Sterling workspace hub">
     <section className="stellar-home-hero" aria-labelledby="stellar-hub-heading">
       <div className="stellar-home-hero-copy">
-        <span className="stellar-eyebrow">STERLING / WORKSPACE HUB</span>
-        <h2 id="stellar-hub-heading">One workspace.<br/><em>All your essentials.</em></h2>
-        <p>Markets, audio and television in a single secure workspace. Choose where you want to begin.</p>
+        <span className="stellar-eyebrow">STERLING / WORKSPACES</span>
+        <h1 id="stellar-hub-heading">{availableCount ? 'Choose your workspace' : 'Your workspace access'}</h1>
+        <p>{availableCount ? 'Open an available workspace to continue. Return here whenever you need to switch.' : 'No workspaces are currently granted. Select a visible workspace below to request access, or contact your administrator.'}</p>
         <div className="stellar-home-hero-facts" aria-label="Available workspaces">
           <span className="stellar-home-count">{String(availableCount).padStart(2,'0')}</span>
           <span>Workspaces available<br/>for your account</span>
@@ -25,19 +25,19 @@ export function StellarHome({children,availableCount,administration}:Props){
     </section>
     <section className="stellar-home-directory" aria-label="Choose a workspace">
       <div className="stellar-section-heading">
-        <div><span className="stellar-eyebrow">YOUR ACCESS</span><h2>Explore workspaces</h2></div>
+        <div><span className="stellar-eyebrow">YOUR ACCESS</span><h2>Workspaces &amp; access</h2></div>
         <span className="stellar-section-index">WORKSPACES</span>
       </div>
       {children}
     </section>
     <aside className="stellar-home-sidebar" aria-label="Workspace guide">
       <span className="stellar-eyebrow">GETTING STARTED</span>
-      <h2>Made for your day.</h2>
-      <p>Open a workspace to continue where you need to work. Your available destinations are determined by your account permissions.</p>
+      <h2>Account &amp; preferences</h2>
+      <p>The account menu keeps personal settings separate from workspace tools and broker controls.</p>
       <div className="stellar-guide-steps">
-        <div><span>01</span><strong>Choose</strong><small>Pick a workspace you can access.</small></div>
-        <div><span>02</span><strong>Focus</strong><small>Keep tasks and media in their own environment.</small></div>
-        <div><span>03</span><strong>Switch</strong><small>Return through the Sterling workspace selector.</small></div>
+        <div><span>01</span><strong>Profile</strong><small>Update your identity without changing your broker account.</small></div>
+        <div><span>02</span><strong>Appearance</strong><small>Choose a reversible theme, type and motion preference.</small></div>
+        <div><span>03</span><strong>Access</strong><small>Workspace permissions remain separate from trading authorization.</small></div>
       </div>
       {administration&&<p className="stellar-guide-admin">Administration is available through the workspace selector.</p>}
     </aside>

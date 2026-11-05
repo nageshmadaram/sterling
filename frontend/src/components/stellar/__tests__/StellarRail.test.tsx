@@ -81,3 +81,14 @@ describe('Stellar primary rail',()=>{
     expect(actions.onNavigate).not.toHaveBeenCalled();
   });
 });
+
+it('isolates background controls and restores their previous accessibility state',()=>{
+  vi.stubGlobal('matchMedia',vi.fn((query:string)=>({matches:true,media:query,addEventListener:vi.fn(),removeEventListener:vi.fn()})));
+  render(<div className="workspace-shell"><StellarRail current="home" granted={['kite']} administrator={false} onNavigate={vi.fn()} onOpenChooser={vi.fn()}/><main data-testid="background"><button>Underlying action</button></main><section data-testid="already-inert" inert>Existing hidden area</section></div>);
+  fireEvent.click(screen.getByRole('button',{name:'Open Stellar navigation'}));
+  expect(screen.getByTestId('background')).toHaveAttribute('inert');
+  expect(document.body.style.overflow).toBe('hidden');
+  fireEvent.click(screen.getByRole('button',{name:'Close Stellar navigation'}));
+  expect(screen.getByTestId('background')).not.toHaveAttribute('inert');
+  expect(screen.getByTestId('already-inert')).toHaveAttribute('inert');
+});

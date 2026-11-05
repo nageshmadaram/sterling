@@ -3133,3 +3133,20 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
   background: color-mix(in srgb, var(--profile-selection-accent) 12%, transparent);
   color: var(--profile-selection-ink);
 }
+
+/* Text-grade contrast for navigation and helper labels. Keep workspace
+   accents on indicators and retain all financial/status color tokens. */
+.workspace-shell .chooser-badge {color:var(--k-text);}
+.workspace-shell .kite-topnav > button[aria-current="page"] > span,
+.workspace-shell .mobile-pane-tabs [role="tab"][aria-selected="true"] > span {color:var(--k-text);}
+.workspace-shell .watchlist-search-toolbar input::placeholder,
+.workspace-shell .directory-search input::placeholder {color:var(--k-ink-5);opacity:1;}
+.kite-dashboard-parity .kd-search-icon {color:var(--k-ink-5)!important;}
+.kite-dashboard-parity .kd-calendar-tabs h3 {margin:0 0 10px;font:inherit;font-weight:600;}
+.kite-dashboard-parity .kd-event-kind {display:block;white-space:normal;}
+.kite-dashboard-parity .kd-source-label {display:block;margin-top:16px;color:var(--k-ink-5);font-size:11px;}
+.kite-dashboard-parity .kd-search-trigger {font:inherit;text-align:left;}
+.kite-dashboard-parity .kd-verified-holdings {width:100%;}
+.kite-dashboard-parity .kd-holdings-summary {margin:auto;}
+.kite-dashboard-parity .kd-position-row {grid-template-columns:minmax(85px,35%) minmax(0,1fr) minmax(65px,auto);}
+.kite-dashboard-parity .kd-position-value {font-size:11px;font-variant-numeric:tabular-nums;text-align:right;}

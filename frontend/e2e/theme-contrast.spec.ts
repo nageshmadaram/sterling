@@ -295,7 +295,9 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         // Stellar is reachable from every workspace and survives a light-to-dark change.
         if (route === '/' && mode === 'stellar') {
           await page.getByRole('button',{name:'Menu'}).click();
-          await page.getByRole('button',{name:'Stellar Dark',exact:true}).click();
+          await page.getByRole('button',{name:/^Appearance/}).click();
+          await page.getByRole('button',{name:'Apply Stellar Dark',exact:true}).click();
+          await page.getByRole('button',{name:'Close profile'}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           await expect.poll(() => page.evaluate(() =>

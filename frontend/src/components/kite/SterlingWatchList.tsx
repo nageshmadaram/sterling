@@ -908,7 +908,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
                     type="button" className="watchlist-sync-positions"
                     style={{
                       marginTop: 24, padding: '8px 16px', background: t.surface,
-                      border: `1px solid ${t.border}`, borderRadius: 4, color: t.blue,
+                      border: `1px solid ${t.border}`, borderRadius: 4, color: 'var(--k-text)',
                       cursor: syncingPositions ? 'wait' : 'pointer', fontSize: 13,
                     }}
                     disabled={syncingPositions}

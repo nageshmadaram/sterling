@@ -35,7 +35,7 @@ assert.ok(router.includes('session?.features[feature]') &&
 assert.ok(router.includes("!!session?.features[current] && session?.visibility?.[current] !== false") &&
   router.includes("!allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false"),
   'Direct workspace routes must reject hidden-but-granted workspaces');
-assert.ok(router.includes("isStellarPreset(appearance.preset)") &&
+assert.ok(router.includes("isActiveStellarAppearance(appearance.preset, theme)") &&
   router.includes('const showStellarRail = stellarLayout && !!session') &&
   router.includes('(availableWorkspaces.length > 0 || session.administrator)'),
   'Only authorized, non-empty Stellar navigation may activate');

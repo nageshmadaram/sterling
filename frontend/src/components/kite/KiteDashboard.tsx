@@ -1,3 +1,6 @@
+import {DataState} from '../../sdl/components/DataState';
+import {dashboardState, finiteValue, holdingTotals, openPosition, positionPnl, quoteChangePercent, type DashboardState} from './dashboardData';
+export {positionPnl} from './dashboardData';
 import { useAppearance } from '../../appearance/store';
 import React, { useEffect, useMemo, useRef } from 'react';
 import { AreaSeries, ColorType, createChart } from 'lightweight-charts';
@@ -20,7 +23,7 @@ import { useTheme } from '../../store/useStore';
 
 // These feed the CSS template below, so they can stay as variables and follow
 // the theme for free.
-const BLUE = 'var(--k-blue-kite-fill)';
+const BLUE = 'var(--k-blue-strong)';
 const GREEN = 'var(--k-green)';
 const RED = 'var(--k-red)';
 const BORDER = 'var(--k-hairline-3)';
@@ -32,16 +35,12 @@ function nav(detail: 'holdings' | 'positions' | 'more') {
 }
 
 function money(value: unknown, digits = 2) {
-  const n = Number(value || 0);
-  if (!Number.isFinite(n)) return '0';
+  const n = finiteValue(value);
+  if (n === null) return '—';
   return n.toLocaleString('en-IN', { maximumFractionDigits: digits });
 }
 
-function pct(value: unknown) {
-  const n = Number(value || 0);
-  if (!Number.isFinite(n)) return 0;
-  return n;
-}
+function pct(value: unknown) { return finiteValue(value) ?? 0; }
 
 function symbolOf(row: any) {
   const exchange = row?.exchange || row?.exchange_segment || 'NSE';
@@ -82,7 +81,7 @@ export function MarginCard({ title, available, used, opening, loading }: {
           <div><span>Opening balance</span>{loading ? <MacSkeleton width={62} height={10} /> : <b>{opening == null ? '—' : money(opening)}</b>}</div>
         </div>
       </div>
-      <a href="#" onClick={(event) => event.preventDefault()} className="kd-link">↗ View statement</a>
+      <small className="kd-source-label">Kite account snapshot</small>
     </section>
   );
 }
@@ -94,21 +93,19 @@ function EmptyHoldings() {
         <rect x="10" y="20" width="44" height="33" rx="4" />
         <path d="M24 53V15a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v38" />
       </svg>
-      <p>You don't have any stocks in your DEMAT yet. Get started<br />with absolutely free equity investments.</p>
-      <button type="button" onClick={() => nav('holdings')}>Start investing</button>
+      <p>No holdings were returned for the connected Kite account.</p>
+      <button type="button" onClick={() => nav('holdings')}>View holdings</button>
     </div>
   );
 }
 
 function HoldingsSummary({ holdings }: { holdings: any[] }) {
-  const investment = holdings.reduce((sum, row) => sum + Number(row.average_price || 0) * Number(row.quantity || 0), 0);
-  const current = holdings.reduce((sum, row) => sum + Number(row.last_price || row.close_price || 0) * Number(row.quantity || 0), 0);
-  const pnl = current - investment;
+  const {investment,current,pnl} = holdingTotals(holdings);
   return (
-    <div className="kd-holdings-summary">
-      <div><span>Current value</span><strong>₹{money(current)}</strong></div>
-      <div><span>Investment</span><strong>₹{money(investment)}</strong></div>
-      <div><span>P&amp;L</span><strong className={pnl >= 0 ? 'positive' : 'negative'}>{pnl >= 0 ? '+' : ''}₹{money(pnl)}</strong></div>
+    <div className="kd-holdings-summary" role="region" aria-label="Holdings summary">
+      <div><span>Current value</span><strong>{current === null ? '—' : `₹${money(current)}`}</strong></div>
+      <div><span>Investment</span><strong>{investment === null ? '—' : `₹${money(investment)}`}</strong></div>
+      <div><span>P&amp;L</span><strong className={pnl === null || pnl === 0 ? undefined : pnl > 0 ? 'positive' : 'negative'}>{pnl === null ? '—' : `${pnl > 0 ? '+' : ''}₹${money(pnl)}`}</strong></div>
       <button type="button" className="kd-link-button" onClick={() => nav('holdings')}>View holdings →</button>
     </div>
   );
@@ -179,10 +176,11 @@ function MarketChart({ symbol, marketOpen }: { symbol: string; marketOpen?: bool
   return <div ref={host} className="kd-market-chart" />;
 }
 
-function Movers({ title, rows, positive, emptyText, closed }: { title: string; rows: any[]; positive: boolean; emptyText: string; closed: boolean }) {
+function Movers({ title, rows, positive, emptyText, closed, stale }: { title: string; rows: any[]; positive: boolean; emptyText: string; closed: boolean; stale: boolean }) {
   return (
     <section className="kd-movers">
-      <header><span>{title}</span><small>{closed ? 'Last session · ' : ''}Holdings &amp; positions</small><button type="button" aria-label="More">⋮</button></header>
+      <header><span>{title}</span><small>{closed ? 'Market closed · ' : ''}Holdings &amp; positions</small></header>
+      {stale && <DataState title="Quote snapshot may be stale" detail="The latest portfolio or quote refresh failed."/>}
       <div className="kd-mover-list">
         {rows.length ? rows.slice(0, 8).map((row) => {
           const change = pct(row.changePct);
@@ -194,50 +192,56 @@ function Movers({ title, rows, positive, emptyText, closed }: { title: string; r
           );
         }) : <div className="kd-empty-mini" role="status">{emptyText}</div>}
       </div>
-      <button className="kd-view-all" type="button" onClick={() => nav('more')}>View all →</button>
+      <button className="kd-view-all" type="button" onClick={() => nav('holdings')}>View holdings →</button>
     </section>
   );
 }
 
-function IpoCalendar({ ipos, corporateActions }: { ipos: any[]; corporateActions: any[] }) {
-  const rows = [...ipos, ...corporateActions].slice(0, 9);
-  return (
-    <section className="kd-calendar">
-      <div className="kd-calendar-tabs" role="group" aria-label="Market calendar sources"><button type="button" className="active" aria-current="page">Upcoming IPOs</button><button type="button" disabled title="Feed unavailable">Economic Calendar</button><button type="button" disabled title="Feed unavailable">Earnings Calendar</button></div>
-      <div className="kd-calendar-body">
-        <small>IPO / CORPORATE ACTION FEED</small>
-        {rows.length ? rows.map((row, index) => (
-          <div className="kd-calendar-row" key={`${row.symbol || row.name || 'event'}-${index}`}>
-            <span>{row.name || row.symbol || row.company || row.tradingsymbol || 'Market event'}</span>
-            <small>{row.dates || row.date || row.endsAt || row.ends_on || row.end_date || 'To be announced'}</small>
-          </div>
-        )) : <div className="kd-empty-mini">Verified calendar feed unavailable. Check exchange announcements.</div>}
-      </div>
-    </section>
-  );
+function IpoCalendar({ipos, corporateActions, state}: {ipos: any[]; corporateActions: any[]; state: DashboardState}) {
+  const rows = [...ipos.map(item => ({item,kind:'IPO'})), ...corporateActions.map(item => ({item,kind:'Corporate action'}))].slice(0,9);
+  return <section className="kd-calendar" aria-label="Market calendar">
+    <header className="kd-calendar-tabs"><h3>Market calendar</h3></header>
+    <div className="kd-calendar-body">
+      <small>IPO &amp; corporate actions</small>
+      {state === 'offline' ? <DataState title="Connect to view calendar data" detail="Calendar availability depends on your Kite connection."/>
+        : state === 'loading' ? <DataState title="Loading calendar" detail="Waiting for the event sources."/>
+        : state === 'unavailable' ? <DataState title="Calendar unavailable" detail="The request could not be confirmed. Check exchange announcements."/>
+        : <>
+          {state === 'stale' && <DataState title="Some calendar data is unavailable" detail="Available events are shown; this may be an incomplete or older snapshot."/>}
+          {rows.length ? rows.map(({item,kind},index) => <div className="kd-calendar-row" key={`${item.symbol || item.name || 'event'}-${index}`}>
+            <span>{item.name || item.symbol || item.company || item.tradingsymbol || 'Market event'}<small className="kd-event-kind">{kind}</small></span>
+            <small>{item.dates || item.date || item.endsAt || item.ends_on || item.end_date || 'Date not supplied'}</small>
+          </div>) : state === 'ready' && <DataState title="No events returned" detail="The calendar source returned an empty result. Check exchange announcements for complete coverage."/>}
+        </>}
+    </div>
+  </section>;
 }
 
-/** A position's P&L. `??`, not `||`: a broker P&L of exactly 0 is a value, not a reason to show M2M. */
-export function positionPnl(row: any): number {
-  const value = Number(row?.pnl ?? row?.m2m ?? row?.unrealised ?? 0);
-  return Number.isFinite(value) ? value : 0;
-}
-
-function PositionsChart({ positions }: { positions: any[] }) {
-  const visible = positions.filter((row) => Number(row.quantity || row.net_quantity || 0) !== 0).slice(0, 12);
-  const max = Math.max(1, ...visible.map((row) => Math.abs(positionPnl(row))));
-  return (
-    <section className="kd-positions-chart">
-      <h3>ⓘ Positions ({visible.length})</h3>
-      <div className="kd-position-bars">
-        {visible.length ? visible.map((row) => {
-          const value = positionPnl(row);
-          const width = Math.max(3, Math.abs(value) / max * 100);
-          return <div className="kd-position-row" key={symbolOf(row)}><span>{labelOf(row)} ({row.product || 'NRML'})</span><i><b className={value >= 0 ? 'positive-bg' : 'negative-bg'} style={{ width: `${width}%` }} /></i></div>;
-        }) : <div className="kd-empty-mini">No open positions.</div>}
-      </div>
-    </section>
-  );
+function PositionsChart({positions, state}: {positions: any[]; state: DashboardState}) {
+  const all = positions.filter(openPosition);
+  const visible = all.slice(0,12);
+  const max = Math.max(1,...visible.map(row => Math.abs(positionPnl(row) ?? 0)));
+  return <section className="kd-positions-chart" aria-label="Position profit and loss">
+    <h3>Positions {state === 'ready' || state === 'stale' ? `(${all.length})` : ''}</h3>
+    {state === 'loading' ? <DataState title="Loading positions" detail="Waiting for the broker snapshot."/>
+      : state === 'offline' ? <DataState title="Connect to view positions" detail="An offline account is not evidence of an empty portfolio."/>
+      : state === 'unavailable' ? <DataState title="Positions unavailable" detail="Open positions could not be confirmed. Use the Positions view to retry."/>
+      : <>
+        {state === 'stale' && <DataState title="Position snapshot may be stale" detail="The latest refresh failed. Confirm positions before acting."/>}
+        <div className="kd-position-bars">
+          {visible.length ? visible.map(row => {
+            const value = positionPnl(row);
+            return <div className="kd-position-row" key={`${symbolOf(row)}:${row.product || ''}`}>
+              <span>{labelOf(row)} ({row.product || 'Product not supplied'})</span>
+              <i aria-hidden="true"><b className={value === null ? undefined : value >= 0 ? 'positive-bg' : 'negative-bg'} style={{width:`${value === null ? 0 : Math.abs(value) / max * 100}%`}}/></i>
+              <output className="kd-position-value">{value === null ? 'Unavailable' : `${value > 0 ? '+' : ''}₹${money(value)}`}</output>
+            </div>;
+          }) : state === 'ready' && <DataState title="No open positions" detail="The connected broker returned no nonzero positions."/>}
+        </div>
+        {all.length > visible.length && <p className="kd-source-label">Showing {visible.length} of {all.length} open positions.</p>}
+      </>}
+    <button type="button" className="kd-link-button" onClick={() => nav('positions')}>View positions →</button>
+  </section>;
 }
 
 export function KiteDashboard() {
@@ -251,24 +255,26 @@ export function KiteDashboard() {
 
   const holdings = holdingsQuery.data || [];
   const positions = positionsQuery.data?.net || [];
+  const holdingsState = dashboardState({connected,loading:statusQuery.isLoading || holdingsQuery.isLoading,error:holdingsQuery.isError,hasData:Array.isArray(holdingsQuery.data)});
+  const positionsState = dashboardState({connected,loading:statusQuery.isLoading || positionsQuery.isLoading,error:positionsQuery.isError,hasData:Array.isArray(positionsQuery.data?.net)});
+  const calendarState = dashboardState({connected,loading:iposQuery.isLoading || actionsQuery.isLoading,error:iposQuery.isError || actionsQuery.isError,hasData:Array.isArray(iposQuery.data) || Array.isArray(actionsQuery.data)});
   const quoteSymbols = useMemo(() => Array.from(new Set([...holdings, ...positions].map(symbolOf).filter(Boolean))).slice(0, 60), [holdings, positions]);
   const quotesQuery = useKiteQuote(quoteSymbols, connected && quoteSymbols.length > 0, 30_000, 'quote');
 
   const movers = useMemo(() => quoteSymbols.map((symbol) => {
     const quote = quotesQuery.data?.[symbol] || {};
-    const last = Number(quote.last_price || 0);
-    const close = Number(quote.ohlc?.close || quote.close || 0);
-    const changePct = Number.isFinite(Number(quote.change)) ? Number(quote.change) : close ? (last - close) / close * 100 : 0;
+    const last = finiteValue(quote.last_price);
+    const changePct = quoteChangePercent(quote);
     return { symbol, name: symbol.split(':').pop() || symbol, exchange: symbol.split(':')[0] || 'NSE', price: last, changePct };
-  }).filter((row) => row.price > 0), [quoteSymbols, quotesQuery.data]);
+  }).filter((row) => row.price !== null && row.price > 0 && row.changePct !== null), [quoteSymbols, quotesQuery.data]);
 
   const { data: activity } = useEngineActivity();
   const marketOpen: boolean | undefined = activity?.market_open;
-  const moversEmpty = moversEmptyText({ hasSymbols: quoteSymbols.length > 0, marketOpen });
-  const gainers = [...movers].filter((row) => row.changePct >= 0).sort((a, b) => b.changePct - a.changePct);
-  const losers = [...movers].filter((row) => row.changePct < 0).sort((a, b) => a.changePct - b.changePct);
+  const moversEmpty = !connected ? 'Connect to Kite to load portfolio quotes.' : holdingsState === 'unavailable' || positionsState === 'unavailable' || quotesQuery.isError ? 'Portfolio quotes are unavailable. No ranking can be confirmed.' : moversEmptyText({ hasSymbols: quoteSymbols.length > 0, marketOpen });
+  const gainers = (connected ? [...movers] : []).filter((row) => row.changePct !== null && row.changePct > 0).sort((a, b) => b.changePct! - a.changePct!);
+  const moversStale = connected && (holdingsState === 'stale' || positionsState === 'stale' || quotesQuery.isError);
+  const losers = (connected ? [...movers] : []).filter((row) => row.changePct !== null && row.changePct < 0).sort((a, b) => a.changePct! - b.changePct!);
   const margins = marginsQuery.data;
-  const name = statusQuery.data?.user_name?.split(' ')[0] || 'Madaram';
   const marginValue = (value: unknown) => connected && !marginsQuery.isError && value != null && Number.isFinite(Number(value)) ? Number(value) : null;
   const eq = marginValue(margins?.equity?.net);
   const eqUsed = marginValue(margins?.equity?.utilised?.debits);
@@ -281,7 +287,7 @@ export function KiteDashboard() {
   return (
     <div className="kite-dashboard-parity" aria-busy={busy}>
       <style>{`
-        .kite-dashboard-parity{--kd-border:${BORDER};--kd-text:${TEXT};--kd-muted:${MUTED};width:100%;min-height:100%;background:var(--k-bg);color:var(--kd-text);font-family:${k.fontFamily};font-size:12px}.kite-dashboard-parity *{box-sizing:border-box}.kd-shell{width:min(1240px,100%);margin:0 auto;padding:24px 28px 54px}.kd-greeting{font-size:21px;font-weight:400;margin:0 0 24px}.kd-margins{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--kd-border);padding-bottom:28px}.kd-margin-card{min-height:160px;padding:0 44px 0 0}.kd-margin-card+ .kd-margin-card{border-left:1px solid var(--kd-border);padding-left:44px;padding-right:0}.kd-card-title{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:20px}.kd-card-title svg{width:15px;height:15px;fill:none;stroke:var(--k-ink-7);stroke-width:1.6}.kd-margin-body{display:flex;justify-content:space-between;gap:32px}.kd-margin-main strong{display:block;font-size:42px;line-height:1.05;font-weight:300;letter-spacing:-1px}.kd-margin-main span,.kd-margin-meta span{color:var(--kd-muted)}.kd-margin-main span{display:block;margin-top:8px}.kd-margin-meta{min-width:180px;padding-top:8px}.kd-margin-meta div{display:flex;justify-content:space-between;gap:22px;margin-bottom:14px}.kd-margin-meta b{font-weight:500}.kd-link,.kd-link-button,.kd-view-all{color:${BLUE};text-decoration:none;border:0;background:none;padding:0;cursor:pointer;font-size:11px}.kd-margin-card>.kd-link{display:inline-block;margin-top:23px}.kd-holdings-zone{min-height:285px;border-bottom:1px solid var(--kd-border);display:flex;align-items:center;justify-content:center;padding:34px 0}.kd-empty-holdings{text-align:center;color:var(--kd-muted)}.kd-empty-holdings svg{width:62px;height:62px;fill:none;stroke:var(--k-faint-4);stroke-width:2}.kd-empty-holdings p{line-height:1.55;margin:18px 0}.kd-empty-holdings button{border:0;border-radius:3px;background:${BLUE};color:var(--k-on-accent);padding:10px 25px;cursor:pointer}.kd-holdings-summary{width:min(720px,100%);display:grid;grid-template-columns:repeat(3,1fr);gap:28px;text-align:center}.kd-holdings-summary div{padding:18px;border-right:1px solid var(--kd-border)}.kd-holdings-summary div:nth-child(3){border-right:0}.kd-holdings-summary span{display:block;color:var(--kd-muted);margin-bottom:8px}.kd-holdings-summary strong{font-size:24px;font-weight:400}.kd-holdings-summary button{grid-column:1/-1;margin:auto}.kd-middle{display:grid;grid-template-columns:1fr 1fr 1.8fr;gap:22px;padding:34px 0;border-bottom:1px solid var(--kd-border)}.kd-movers,.kd-calendar{min-width:0}.kd-movers header{display:flex;align-items:center;gap:8px;margin-bottom:13px;font-size:13px}.kd-movers header small{font-size:9px;color:var(--kd-muted);background:var(--k-surface-4);padding:2px 5px}.kd-movers header button{margin-left:auto;border:0;background:none;color:var(--k-ink-5)}.kd-mover-list{border:1px solid var(--kd-border)}.kd-mover-row{display:flex;justify-content:space-between;gap:12px;padding:9px 10px;border-bottom:1px solid var(--k-hairline)}.kd-mover-row:last-child{border-bottom:0}.kd-mover-row>div{display:flex;flex-direction:column;gap:2px}.kd-mover-row>div:last-child{text-align:right}.kd-mover-row b{font-size:11px;font-weight:500}.kd-mover-row small{font-size:9px;color:var(--kd-muted)}.positive{color:${GREEN}!important}.negative{color:${RED}!important}.kd-view-all{margin-top:11px}.kd-calendar-tabs{display:flex;gap:20px;border-bottom:1px solid var(--kd-border);overflow:auto}.kd-calendar-tabs button{white-space:nowrap;border:0;background:none;padding:0 0 10px;color:var(--kd-muted);font-size:11px}.kd-calendar-tabs button.active{color:var(--kd-text);border-bottom:2px solid var(--k-orange)}.kd-calendar-body{border:1px solid var(--kd-border);border-top:0;padding:11px}.kd-calendar-body>small{font-size:8px;color:var(--k-red-soft)}.kd-calendar-row{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid var(--k-hairline-2);padding:8px 0}.kd-calendar-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kd-calendar-row small{color:var(--kd-muted);white-space:nowrap;font-size:9px}.kd-bottom{display:grid;grid-template-columns:1fr 1fr;gap:46px;padding-top:34px}.kd-market h3,.kd-positions-chart h3{font-size:13px;font-weight:500;margin:0 0 20px}.kd-market-select{display:inline-flex;border:1px solid var(--kd-border);padding:5px 8px;color:var(--kd-muted);margin-bottom:8px}.kd-market-chart{width:100%;height:145px}.kd-position-bars{padding-top:8px}.kd-position-row{display:grid;grid-template-columns:minmax(150px,45%) 1fr;gap:16px;align-items:center;margin-bottom:10px}.kd-position-row>span{color:var(--kd-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}.kd-position-row i{height:7px;background:var(--k-surface-4);display:block}.kd-position-row i b{display:block;height:100%}.positive-bg{background:var(--k-blue-bar)}.negative-bg{background:var(--k-orange-bar)}.kd-empty-mini{padding:18px;color:var(--kd-muted);text-align:center}@media(max-width:1050px){.kd-middle{grid-template-columns:1fr 1fr}.kd-calendar{grid-column:1/-1}.kd-margin-meta{min-width:150px}.kd-margin-card{padding-right:24px}.kd-margin-card+.kd-margin-card{padding-left:24px}}@media(max-width:760px){.kd-shell{padding:20px 16px}.kd-margins,.kd-bottom,.kd-middle{grid-template-columns:1fr}.kd-margin-card+.kd-margin-card{border-left:0;border-top:1px solid var(--kd-border);padding:24px 0 0;margin-top:24px}.kd-margin-card{padding:0}.kd-margin-body{flex-direction:column}.kd-margin-meta{width:100%}.kd-calendar{grid-column:auto}.kd-holdings-summary{grid-template-columns:1fr}.kd-holdings-summary div{border-right:0;border-bottom:1px solid var(--kd-border)}.kd-position-row{grid-template-columns:42% 1fr}}
+        .kite-dashboard-parity{--kd-border:${BORDER};--kd-text:${TEXT};--kd-muted:${MUTED};width:100%;min-height:100%;background:var(--k-bg);color:var(--kd-text);font-family:${k.fontFamily};font-size:12px}.kite-dashboard-parity *{box-sizing:border-box}.kd-shell{width:min(1240px,100%);margin:0 auto;padding:24px 28px 54px}.kd-greeting{font-size:21px;font-weight:400;margin:0 0 24px}.kd-margins{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--kd-border);padding-bottom:28px}.kd-margin-card{min-height:160px;padding:0 44px 0 0}.kd-margin-card+ .kd-margin-card{border-left:1px solid var(--kd-border);padding-left:44px;padding-right:0}.kd-card-title{display:flex;align-items:center;gap:8px;font-size:14px;margin-bottom:20px}.kd-card-title svg{width:15px;height:15px;fill:none;stroke:var(--k-ink-7);stroke-width:1.6}.kd-margin-body{display:flex;justify-content:space-between;gap:32px}.kd-margin-main strong{display:block;font-size:42px;line-height:1.05;font-weight:300;letter-spacing:-1px}.kd-margin-main span,.kd-margin-meta span{color:var(--kd-muted)}.kd-margin-main span{display:block;margin-top:8px}.kd-margin-meta{min-width:180px;padding-top:8px}.kd-margin-meta div{display:flex;justify-content:space-between;gap:22px;margin-bottom:14px}.kd-margin-meta b{font-weight:500}.kd-link,.kd-link-button,.kd-view-all{color:${BLUE};text-decoration:none;border:0;background:none;padding:0;cursor:pointer;font-size:11px}.kd-margin-card>.kd-link{display:inline-block;margin-top:23px}.kd-holdings-zone{min-height:285px;border-bottom:1px solid var(--kd-border);display:flex;align-items:center;justify-content:center;padding:34px 0}.kd-empty-holdings{text-align:center;color:var(--kd-muted)}.kd-empty-holdings svg{width:62px;height:62px;fill:none;stroke:var(--k-faint-4);stroke-width:2}.kd-empty-holdings p{line-height:1.55;margin:18px 0}.kd-empty-holdings button{border:0;border-radius:3px;background:${BLUE};color:var(--k-on-accent);padding:10px 25px;cursor:pointer}.kd-holdings-summary{width:min(720px,100%);display:grid;grid-template-columns:repeat(3,1fr);gap:28px;text-align:center}.kd-holdings-summary div{padding:18px;border-right:1px solid var(--kd-border)}.kd-holdings-summary div:nth-child(3){border-right:0}.kd-holdings-summary span{display:block;color:var(--kd-muted);margin-bottom:8px}.kd-holdings-summary strong{font-size:24px;font-weight:400}.kd-holdings-summary button{grid-column:1/-1;margin:auto}.kd-middle{display:grid;grid-template-columns:1fr 1fr 1.8fr;gap:22px;padding:34px 0;border-bottom:1px solid var(--kd-border)}.kd-movers,.kd-calendar{min-width:0}.kd-movers header{display:flex;align-items:center;gap:8px;margin-bottom:13px;font-size:13px}.kd-movers header small{font-size:9px;color:var(--kd-muted);background:var(--k-surface-4);padding:2px 5px}.kd-movers header button{margin-left:auto;border:0;background:none;color:var(--k-ink-5)}.kd-mover-list{border:1px solid var(--kd-border)}.kd-mover-row{display:flex;justify-content:space-between;gap:12px;padding:9px 10px;border-bottom:1px solid var(--k-hairline)}.kd-mover-row:last-child{border-bottom:0}.kd-mover-row>div{display:flex;flex-direction:column;gap:2px}.kd-mover-row>div:last-child{text-align:right}.kd-mover-row b{font-size:11px;font-weight:500}.kd-mover-row small{font-size:9px;color:var(--kd-muted)}.kite-dashboard-parity .positive{color:${GREEN}!important}.kite-dashboard-parity .negative{color:${RED}!important}.kd-view-all{margin-top:11px}.kd-calendar-tabs{display:flex;gap:20px;border-bottom:1px solid var(--kd-border);overflow:auto}.kd-calendar-tabs button{white-space:nowrap;border:0;background:none;padding:0 0 10px;color:var(--kd-muted);font-size:11px}.kd-calendar-tabs button.active{color:var(--kd-text);border-bottom:2px solid var(--k-orange)}.kd-calendar-body{border:1px solid var(--kd-border);border-top:0;padding:11px}.kd-calendar-body>small{font-size:11px;color:var(--k-ink-5)}.kd-calendar-row{display:flex;justify-content:space-between;gap:14px;border-bottom:1px solid var(--k-hairline-2);padding:8px 0}.kd-calendar-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kd-calendar-row small{color:var(--kd-muted);white-space:nowrap;font-size:9px}.kd-bottom{display:grid;grid-template-columns:1fr 1fr;gap:46px;padding-top:34px}.kd-market h3,.kd-positions-chart h3{font-size:13px;font-weight:500;margin:0 0 20px}.kd-market-select{display:inline-flex;border:1px solid var(--kd-border);padding:5px 8px;color:var(--kd-muted);margin-bottom:8px}.kd-market-chart{width:100%;height:145px}.kd-position-bars{padding-top:8px}.kd-position-row{display:grid;grid-template-columns:minmax(150px,45%) 1fr;gap:16px;align-items:center;margin-bottom:10px}.kd-position-row>span{color:var(--kd-muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}.kd-position-row i{height:7px;background:var(--k-surface-4);display:block}.kd-position-row i b{display:block;height:100%}.kite-dashboard-parity .positive-bg{background:var(--k-blue-bar)}.kite-dashboard-parity .negative-bg{background:var(--k-orange-bar)}.kd-empty-mini{padding:18px;color:var(--kd-muted);text-align:center}@media(max-width:1050px){.kd-middle{grid-template-columns:1fr 1fr}.kd-calendar{grid-column:1/-1}.kd-margin-meta{min-width:150px}.kd-margin-card{padding-right:24px}.kd-margin-card+.kd-margin-card{padding-left:24px}}@media(max-width:760px){.kd-shell{padding:20px 16px}.kd-margins,.kd-bottom,.kd-middle{grid-template-columns:1fr}.kd-margin-card+.kd-margin-card{border-left:0;border-top:1px solid var(--kd-border);padding:24px 0 0;margin-top:24px}.kd-margin-card{padding:0}.kd-margin-body{flex-direction:column}.kd-margin-meta{width:100%}.kd-calendar{grid-column:auto}.kd-holdings-summary{grid-template-columns:1fr}.kd-holdings-summary div{border-right:0;border-bottom:1px solid var(--kd-border)}.kd-position-row{grid-template-columns:42% 1fr}}
         /* A dashboard dock can be narrow even on a wide monitor. */
         .kite-dashboard-parity{container-type:inline-size}
         .kd-margin-card,.kd-margin-main,.kd-margin-meta{min-width:0}
@@ -302,7 +308,7 @@ export function KiteDashboard() {
         <MacReveal>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
             <h1 className="kd-greeting" style={{ margin: 0 }}>Dashboard</h1>
-            <div
+            <button type="button" className="kd-search-trigger" aria-label="Search symbols, contracts and commands"
               onClick={() => window.dispatchEvent(new CustomEvent('kite-open-command-palette'))}
               title="Search symbols, contracts, strategies & layout commands (Ctrl+K)"
               style={{
@@ -327,25 +333,30 @@ export function KiteDashboard() {
               <kbd style={{ fontSize: 9.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: 'var(--k-surface-2)', border: '1px solid var(--k-border)', color: 'var(--k-dim-2)' }}>
                 Ctrl+K
               </kbd>
-            </div>
+            </button>
           </div>
         </MacReveal>
-        {!connected && !statusQuery.isLoading && <p role="status" style={{color:MUTED,marginBottom:16}}>Kite is offline. Reconnect to view current balances.</p>}
+        {!connected && <DataState title={statusQuery.isLoading ? 'Checking broker connection' : statusQuery.isError ? 'Broker connection unavailable' : 'Kite is offline'} detail="Connect your broker to view verified account data." action={<button type="button" className="kd-link-button" onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'connect'}))}>Open broker connection →</button>}/>}
+        {connected && marginsQuery.isError && <DataState title={marginsQuery.data ? 'Balance snapshot may be stale' : 'Balances unavailable'} detail="The latest margin request failed. Missing values are not zero balances." action={<button type="button" className="kd-link-button" onClick={() => void marginsQuery.refetch()}>Retry balances</button>}/>}
+
         <div className="kd-margins">
           <MarginCard title="Equity" available={eq} used={eqUsed} opening={eqOpening} loading={marginsQuery.isLoading && !margins} />
           <MarginCard title="Commodity" available={com} used={comUsed} opening={comOpening} loading={marginsQuery.isLoading && !margins} />
         </div>
         <div className="kd-holdings-zone">
-          {holdingsQuery.isLoading && !holdings.length ? <MacSkeleton width="70%" height={150} radius={5} /> : holdings.length ? <HoldingsSummary holdings={holdings} /> : <EmptyHoldings />}
+          {holdingsState === 'loading' ? <MacSkeleton width="70%" height={150} radius={5}/>
+            : holdingsState === 'offline' ? <DataState title="Connect to view holdings" detail="Portfolio contents have not been confirmed."/>
+            : holdingsState === 'unavailable' ? <DataState title="Holdings unavailable" detail="We could not confirm your holdings. No portfolio value is inferred." action={<button type="button" className="kd-link-button" onClick={() => void holdingsQuery.refetch()}>Retry holdings</button>}/>
+            : <div className="kd-verified-holdings">{holdingsState === 'stale' && <DataState title="Holdings snapshot may be stale" detail="The latest refresh failed; the previous snapshot remains visible."/>}{holdings.length ? <HoldingsSummary holdings={holdings}/> : holdingsState === 'ready' && <EmptyHoldings/>}</div>}
         </div>
         <div className="kd-middle">
-          <Movers title="Top Gainers" rows={gainers} positive emptyText={moversEmpty} closed={marketOpen === false} />
-          <Movers title="Top Losers" rows={losers} positive={false} emptyText={moversEmpty} closed={marketOpen === false} />
-          <IpoCalendar ipos={iposQuery.data || []} corporateActions={actionsQuery.data || []} />
+          <Movers title="Portfolio gainers" rows={gainers} positive emptyText={movers.length ? 'No positive moves in the available portfolio quotes.' : moversEmpty} closed={marketOpen === false} stale={moversStale}/>
+          <Movers title="Portfolio losers" rows={losers} positive={false} emptyText={movers.length ? 'No negative moves in the available portfolio quotes.' : moversEmpty} closed={marketOpen === false} stale={moversStale}/>
+          <IpoCalendar ipos={iposQuery.data || []} corporateActions={actionsQuery.data || []} state={calendarState}/>
         </div>
         <div className="kd-bottom">
           <section className="kd-market"><h3>⌁ Market overview</h3><div className="kd-market-select">NIFTY 50⌄</div><MarketChart symbol="NSE:NIFTY 50" marketOpen={marketOpen} /></section>
-          <PositionsChart positions={positions} />
+          <PositionsChart positions={positions} state={positionsState}/>
         </div>
       </div>
     </div>

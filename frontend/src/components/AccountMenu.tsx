@@ -6,13 +6,23 @@ import { useAppearance } from '../appearance/store';
 import { useIcons8Experience } from '../store/useIcons8Experience';
 import { Glyph } from '../art/glyphs/Glyph';
 import {useAppInstall} from '../store/useAppInstall';
-import { api } from '../utils/api';
-import { clearAuthTokens } from '../utils/auth';
+import {signOutThisBrowser} from '../utils/signOut';
+import {disconnectPushDevice} from './kite/PushSettings';
+import {isActiveStellarAppearance} from '../styles/stellarTheme';
+import type {AccountSection} from './stellar/StellarAccountHeading';
+
+const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string;label:string;onClick:()=>void;danger?:boolean;disabled?:boolean;trailing?:ReactNode})=>
+    <button type="button" className={`am-row${danger?' am-row--danger':''}`} disabled={disabled} onClick={onClick}>
+      <Glyph name={icon} size={18}/>
+      <span>{label}</span>{trailing}
+    </button>;
+
 
 export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
+  const stellar=isActiveStellarAppearance(appearance.settings.preset,theme);
   const install=useAppInstall();
   const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');
@@ -27,15 +37,12 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   };
   useEffect(()=>{const events=['sterling-home','sterling-close-account-menu'];events.forEach(name=>window.addEventListener(name,close));return()=>events.forEach(name=>window.removeEventListener(name,close));},[]);
   const action=(name:string)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event(name)));};
-  async function logout(){setBusy(true);try{await api.post('/api/v1/auth/logout',{});clearAuthTokens();window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
+  const account=(section:AccountSection)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section}})));};
+  async function logout(){setBusy(true);try{await signOutThisBrowser(disconnectPushDevice);window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const name=profile.data?.display_name||profile.data?.username||'Account';
   const initial=name.slice(0,1).toUpperCase();
+  const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'Sterling account':'View profile'}</small></span></>;
   const isPreset=(id:string)=>appearance.settings.preset===id;
-  const Row=({icon,label,onClick,danger,disabled,trailing}:{icon:string;label:string;onClick:()=>void;danger?:boolean;disabled?:boolean;trailing?:ReactNode})=>
-    <button type="button" className={`am-row${danger?' am-row--danger':''}`} disabled={disabled} onClick={onClick}>
-      <Glyph name={icon} size={18}/>
-      <span>{label}</span>{trailing}
-    </button>;
   return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" onClick={()=>{
       const current=dialog.current;
       if(current && typeof current.showModal==='function')current.showModal();
@@ -46,17 +53,14 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       <div className="account-menu-content">
         <span className="am-grab" aria-hidden="true" />
         <header className="am-head">
-          <button type="button" className="account-identity am-identity" onClick={()=>action('sterling-open-profile')}>
-            <span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span>
-            <span className="am-identity__text"><strong>{name}</strong><small>View profile</small></span>
-          </button>
+          {stellar?<div className="account-identity am-identity">{identity}</div>:<button type="button" className="account-identity am-identity" onClick={()=>action('sterling-open-profile')}>{identity}</button>}
           <button type="button" className="am-close" aria-label="Close menu" onClick={close}><Glyph name="close" size={18}/></button>
         </header>
         {mediaKind && <section className="account-media-settings am-section" aria-label={mediaKind==='tv'?'Space player settings':'Echo player settings'}
           onClick={event=>{if((event.target as HTMLElement).closest('button'))close();}}>
           <div id="sterling-media-account-settings" />
         </section>}
-        <section className="am-section" aria-labelledby="am-appearance">
+        {!stellar && <section className="am-section" aria-labelledby="am-appearance">
           <h3 id="am-appearance" className="am-label">Appearance</h3>
           <div className="account-theme am-themes" role="group" aria-label="Appearance">
             <div className="am-seg">
@@ -71,24 +75,31 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
             </div>
           </div>
           <InterfaceGuidelinesToggle/>
-        </section>
+        </section>}
+        {stellar && <section className="am-section am-rows" aria-label="Account settings">
+          <h3 className="am-label">Account settings</h3>
+          <AccountMenuRow icon="user" label="Profile" onClick={()=>account('profile')}/>
+          <AccountMenuRow icon="shield" label="Security & sessions" onClick={()=>account('security')}/>
+          <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')} trailing={<small>{appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
+        </section>}
         {children && <section className="am-section am-workspace" aria-label="Workspace" onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>
           <h3 className="am-label">Workspace</h3>
           {children}
         </section>}
         <section className="am-section am-rows" aria-label="App">
-          <Row icon="workspace-switch" label="Switch workspace" onClick={()=>action('sterling-select-workspace')}/>
-          <Row icon="user" label="Profile & security" onClick={()=>action('sterling-open-profile')}/>
-          {!install.installed&&<Row icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
+          <AccountMenuRow icon="workspace-switch" label="Switch workspace" onClick={()=>action('sterling-select-workspace')}/>
+          {!stellar && <AccountMenuRow icon="user" label="Profile & security" onClick={()=>action('sterling-open-profile')}/>}
+          {!install.installed&&<AccountMenuRow icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
           {installNote&&<p className="am-note" role="status">{installNote}</p>}
-          <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>
+          {!stellar && <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>
             <Glyph name="sparkles" size={18}/>
             <span>Icons &amp; presentation</span><span className="am-switch" aria-hidden="true" />
-          </button>
+          </button>}
           {/* Every icon, illustration and loader is original Sterling art: nothing to credit. */}
         </section>
         <section className="am-section am-rows">
-          <Row icon="logout" label="Sign out" danger disabled={busy} onClick={()=>void logout()}/>
+          <AccountMenuRow icon="logout" label="Sign out" danger disabled={busy} onClick={()=>void logout()}/>
+          {stellar && <p className="am-note">This browser only. Manage all devices in account settings.</p>}
           {error&&<p className="am-note am-note--error" role="alert">{error}</p>}
         </section>
       </div>

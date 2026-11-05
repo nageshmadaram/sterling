@@ -56,16 +56,16 @@ function WorkspaceDestination({href,onNavigate,children,className,'aria-label':l
     event.preventDefault(); onNavigate();
   }}>{children}</a> : <button type="button" className={className} aria-label={label} aria-current={current} onClick={onNavigate}>{children}</button>;
 }
-export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, onHome, dialogMode = false, currentWorkspace }: {
+export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, onHome, dialogMode = false, currentWorkspace, showHeading = true }: {
   features: Record<Workspace, boolean>; visibility?: Record<Workspace, boolean>; administrator: boolean; onSelect: (id: Workspace) => void; onAdmin: () => void; onHome?: () => void;
-  dialogMode?: boolean; currentWorkspace?: Workspace;
+  dialogMode?: boolean; currentWorkspace?: Workspace; showHeading?: boolean;
 }) {
   return (
     <div className={`workspace-chooser${dialogMode ? ' workspace-chooser-reference' : ''}`}>
-      <div className="chooser-intro">
+      {showHeading && <div className="chooser-intro">
         <span className="chooser-badge">WORKSPACE HUB</span>
         <h1>Choose your workspace</h1>
-      </div>
+      </div>}
       <div className="chooser-options">
         {options.filter(option => visibility?.[option.id] !== false).map((option,index) => {
           const isAllowed = !!features[option.id];

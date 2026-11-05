@@ -147,3 +147,20 @@ it('marks password mismatch with an associated error without sending security ch
   expect(screen.getByRole('dialog',{name:'Unsaved account changes'})).toBeVisible();
   expect(api.post).not.toHaveBeenCalled();
 });
+
+it('preserves a draft when the server does not confirm the requested profile fields', async () => {
+  vi.mocked(api.patch).mockResolvedValue({...profile,display_name:'Old server name'});
+  await mount();
+  fireEvent.change(screen.getByLabelText('Profile display name'),{target:{value:'Requested name'}});
+  fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('did not confirm the display name');
+  expect(screen.getByLabelText('Profile display name')).toHaveValue('Requested name');
+  expect(screen.getByRole('button',{name:'Save profile'})).toBeEnabled();
+});
+
+it('opens the requested account destination without a duplicate menu flow',async()=>{
+  await mount();
+  window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'appearance'}}));
+  expect(await screen.findByRole('heading',{name:'Appearance'})).toBeVisible();
+  expect(window.location.search).toContain('account=appearance');
+});

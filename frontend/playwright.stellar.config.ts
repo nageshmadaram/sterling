@@ -3,8 +3,8 @@ import {defineConfig} from '@playwright/test';
 // Isolated static preview + intercepted API fixtures. Never runs broker setup.
 export default defineConfig({
   testDir: './e2e',
-  testMatch: ['theme-contrast.spec.ts', 'stellar-account.spec.ts'],
-  grep: process.env.STELLAR_AUDIT_ALL === '1' ? undefined : /theme stellar|Stellar account/,
+  testMatch: ['theme-contrast.spec.ts', 'stellar-account.spec.ts', 'dashboard-data.spec.ts'],
+  grep: process.env.STELLAR_AUDIT_ALL === '1' ? undefined : /theme stellar|Stellar account|Dashboard data/,
   outputDir: 'test-results/stellar',
   workers: 1,
   timeout: 60_000,

@@ -1,8 +1,9 @@
+import {signOutThisBrowser} from '../../utils/signOut';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
-import { isStellarPreset } from '../../styles/stellarTheme';
-import { StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
+import { isActiveStellarAppearance } from '../../styles/stellarTheme';
+import { ACCOUNT_SECTIONS, StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { ProfilePhotoCropper } from './ProfilePhotoCropper';
 
@@ -51,7 +52,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
   const preset = useAppearance(state => state.settings.preset);
   const base = useStore(state => state.theme);
-  const stellar = isStellarPreset(preset) && (preset === 'stellar' ? base === 'light' : base === 'dark');
+  const stellar = isActiveStellarAppearance(preset,base);
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
@@ -100,9 +101,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   }, []);
 
   useEffect(() => {
-    const show = () => {
+    const show = (event:Event) => {
       setOpenedWithStellar(stellar);
-      if (stellar) { const section = accountSectionFromLocation() ?? 'profile'; setActiveSection(section); setAccountLocation(section); }
+      if (stellar) {
+        const requested=(event as CustomEvent<{section?:AccountSection}>).detail?.section;
+        const section=requested && ACCOUNT_SECTIONS.includes(requested) ? requested : accountSectionFromLocation() ?? 'profile';
+        setActiveSection(section); setAccountLocation(section);
+      }
       setOpen(true);
     };
     window.addEventListener('sterling-open-profile', show);
@@ -177,11 +182,10 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     const submittedPhoto = photo;
     const profile = await api.patch<Profile>('/api/v1/auth/profile', { display_name: name, photo: submittedPhoto });
     // A 2xx response alone does not prove an older backend persisted the photo.
-    if (avatarToCommit && profile.photo !== submittedPhoto) {
-      setPendingAvatarId(null);
-      setPhoto(profile.photo);
-      throw new Error('The server did not confirm the selected avatar. Please retry after updating the backend.');
+    if (profile.photo !== submittedPhoto) {
+      throw new Error('The server did not confirm the profile picture. Your picture has not been saved.');
     }
+    if (profile.display_name !== name.trim()) throw new Error('The server did not confirm the display name. Your changes are still unsaved.');
     if (avatarToCommit) setCuratedAvatar(avatarToCommit);
     setPendingAvatarId(null);
     setName(profile.display_name); setPhoto(profile.photo);
@@ -196,6 +200,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     const result = await api.post<SterlingTokens & { profile: Profile }>('/api/v1/auth/profile/security', {
       current_password: current, username, new_password: password || null,
     });
+    if (!result.profile || result.profile.user_id !== q.data?.user_id || !result.access_token || !result.refresh_token) throw new Error('The security response could not be confirmed. Sign in again before retrying.');
     setAuthTokens(result);
     qc.setQueryData(['sterling-profile'], result.profile);
     setCurrent(''); setPassword(''); setConfirm('');
@@ -335,6 +340,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
                   aria-orientation={stellar && !narrowSettings ? 'vertical' : 'horizontal'}
                   onKeyDown={event => {
+                    if (stellar && busy) return;
                     const previous = stellar && !narrowSettings ? 'ArrowUp' : 'ArrowLeft';
                     const next = stellar && !narrowSettings ? 'ArrowDown' : 'ArrowRight';
                     if (![previous, next, 'Home', 'End'].includes(event.key)) return;
@@ -415,7 +421,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         aria-label="Profile display name"
                         maxLength={80}
                         value={name}
-                        onChange={e => setName(e.target.value)}
+                        onChange={e => {setName(e.target.value);setMessage('');}}
                         className="profile-field-input"
                         placeholder="Your display name"
                         disabled={stellar && (busy || !q.data)}
@@ -430,7 +436,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     <button
                       type="button"
                       className="profile-primary-action"
-                      disabled={busy || !q.data || (stellar && !profileDirty)}
+                      disabled={busy || !q.data || (stellar && (!profileDirty || !name.trim()))}
                       onClick={saveProfile}
                     >
                       <PI name="check" size={15} />
@@ -525,7 +531,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         className="profile-session-btn"
                         disabled={busy}
                         onClick={() => void run(async () => {
-                          try { await disconnectPushDevice(); } finally { clearAuthTokens(); window.location.reload(); }
+                          await signOutThisBrowser(disconnectPushDevice); window.location.reload();
                         })}
                       >
                         <PI name="lock" size={14} />

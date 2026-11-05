@@ -86,3 +86,28 @@ it('offers no dimensional drawings anywhere',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.queryByRole('button',{name:/dimensional/i})).toBeNull();
 });
+
+it('groups Stellar settings once and opens Appearance through the account destination',async()=>{
+  useStore.getState().setTheme('light');
+  useAppearance.getState().update({preset:'stellar',base:'light'});
+  const listener=vi.fn();window.addEventListener('sterling-open-profile',listener);
+  render(<AccountMenu/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.queryByRole('button',{name:'View profile'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Magic Dark'})).toBeNull();
+  expect(screen.queryByRole('switch',{name:'Icons & presentation'})).toBeNull();
+  expect(screen.getByRole('region',{name:'Account settings'})).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:/^Appearance/}));
+  await waitFor(()=>expect(listener).toHaveBeenCalled());
+  expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'appearance'});
+  window.removeEventListener('sterling-open-profile',listener);
+});
+
+it('preserves the focused app action when installation guidance appears',()=>{
+  render(<AccountMenu/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  const install=screen.getByRole('button',{name:'Install app'});
+  install.focus();fireEvent.click(install);
+  expect(screen.getByRole('button',{name:'Install app'})).toBe(install);
+  expect(document.activeElement).toBe(install);
+});

@@ -1,6 +1,6 @@
 /* Section refresh: header freshness stamp and pull-to-refresh. SDL tokens only. */
 .pane-freshness {
-  --_c: var(--sdl-text-tertiary);
+  --_c: var(--sdl-text-secondary);
   display: inline-flex; align-items: center; gap: var(--sdl-space-2);
   height: 22px; padding: 0 var(--sdl-space-3); margin-right: var(--sdl-space-2);
   border: 0; border-radius: var(--sdl-radius-full); background: transparent; cursor: pointer;
@@ -11,7 +11,7 @@
 .pane-freshness:hover { background: var(--sdl-bg-subtle); color: var(--sdl-text-secondary); }
 .pane-freshness:focus-visible { outline: 2px solid var(--sdl-accent); outline-offset: 1px; }
 .pane-freshness__dot { width: 6px; height: 6px; border-radius: var(--sdl-radius-full); background: var(--sdl-status-ok); flex: none; }
-.pane-freshness[data-state="stale"] { --_c: var(--sdl-accent); background: var(--sdl-accent-subtle); font-weight: 600; }
+.pane-freshness[data-state="stale"] { --_c: var(--sdl-text-secondary); background: var(--sdl-accent-subtle); font-weight: 600; }
 .pane-freshness[data-state="stale"] .pane-freshness__dot { background: var(--sdl-status-warn); }
 .pane-freshness[data-state="error"] { --_c: var(--sdl-status-critical); background: color-mix(in srgb, var(--sdl-status-critical) 10%, transparent); font-weight: 600; }
 .pane-freshness[data-state="error"] .pane-freshness__dot { background: var(--sdl-status-critical); }

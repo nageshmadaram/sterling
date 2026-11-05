@@ -11,6 +11,10 @@ export type StellarPreset = (typeof STELLAR_PRESETS)[number];
 export const isStellarPreset = (id: string | undefined): id is StellarPreset =>
   (STELLAR_PRESETS as readonly string[]).includes(id ?? '');
 
+/** Match the catalog's dark-compatible bases; use the same rule in every surface. */
+export const isActiveStellarAppearance = (id: string | undefined, base: string): boolean =>
+  id === 'stellar' ? base === 'light' : id === 'stellar-dark' && (base === 'dark' || base === 'grey');
+
 const light = {
   'bg-base': '#f7f5f1',
   'bg-elevated': '#fffdfa',

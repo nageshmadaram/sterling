@@ -226,3 +226,28 @@ def test_tracked_runtime_env_is_rejected_without_printing_content(tmp_path):
     assert result.returncode!=0
     assert "tracked runtime environment file" in result.stderr
     assert "NeverEchoFixture00123" not in (result.stdout+result.stderr)
+
+@pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
+@pytest.mark.parametrize('mutation',['css-only','script','html','duplicate','missing','same-css','style-breakout'])
+def test_standalone_export_requires_exact_immutable_css_proof(history,path,mutation,capsys):
+    repo,_,_=history
+    css_path='frontend/public/media/color-scheme.css'
+    old_css='/* Material */\n.shell{color:old}\n'
+    new_css='/* Material */\n.shell{color:new}\n'
+    before='<main>Standalone</main>\n<style>\n'+old_css+'\n</style>\n<script>original()</script>'
+    write(repo,css_path,old_css)
+    write(repo,path,before)
+    old=commit(repo,'baseline standalone export')
+    if mutation=='same-css':new_css=old_css
+    if mutation=='style-breakout':new_css+='</style><script>injected()</script>'
+    after=before.replace(old_css,new_css)
+    if mutation=='script':after=after.replace('original()','changed()')
+    if mutation=='html':after=after.replace('Standalone','Changed HTML')
+    if mutation=='duplicate':after+='\n<style>\n'+new_css+'\n</style>'
+    if mutation=='missing':after=after.replace('<style>\n','<style data-changed>\n')
+    if mutation=='same-css':after+='<!-- unexpected delta -->'
+    write(repo,css_path,new_css)
+    write(repo,path,after)
+    target=commit(repo,'candidate export delta')
+    assert stack.frontend_only_release_compatible(target,old) is (mutation=='css-only')
+    if mutation!='css-only':assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out

@@ -3,6 +3,7 @@ import {Glyph} from '../../art/glyphs/Glyph';
 import {SterlingLogo} from '../SterlingLogo';
 import type {Workspace} from '../WorkspaceChooser';
 import {WORKSPACE_NAMES, WORKSPACE_GLYPHS} from '../WorkspaceChooser';
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 
 type Destination = Workspace | 'home' | 'hub' | 'administration';
 type Props = {
@@ -32,6 +33,17 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
   const closeRef=useRef<HTMLButtonElement>(null);
   const railRef=useRef<HTMLElement>(null);
   const openedRef=useRef(false);
+  useMobileBackLayer(isMobile&&open,()=>setOpen(false),'stellar-navigation');
+
+  useEffect(()=>{
+    if(!isMobile||!open)return;
+    const root=railRef.current?.parentElement;
+    const siblings=[...(root?.children??[])].filter((node):node is HTMLElement=>node instanceof HTMLElement && !node.matches('.stellar-rail,.stellar-rail-trigger,.stellar-rail-scrim') && !node.hasAttribute('inert'));
+    siblings.forEach(node=>node.setAttribute('inert',''));
+    const previous=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    return()=>{siblings.forEach(node=>node.removeAttribute('inert'));document.body.style.overflow=previous;};
+  },[isMobile,open]);
 
   useEffect(()=>{
     const media=window.matchMedia?.(NARROW);

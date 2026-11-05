@@ -93,14 +93,14 @@ for (const mode of ['stellar','stellar-dark'] as const) {
 test('Stellar account can exit to Classic and return without closing its gallery', async ({page}) => {
   await accountFixture(page,'stellar');
   await page.goto('/?account=appearance');
-  await expect(page.getByRole('heading',{name:'Make it yours'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Appearance',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'light',exact:true}).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-appearance',/stellar/);
   await expect(page.getByTestId('stellar-navigation-rail')).toHaveCount(0);
   await expect(page.getByRole('dialog',{name:'Sterling profile'})).toBeVisible();
   await page.getByRole('button',{name:'Apply Stellar Dark',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');
-  await expect(page.getByRole('heading',{name:'Make it yours'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Appearance',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Close profile'}).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });

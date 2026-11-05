@@ -168,7 +168,7 @@
   min-width:0;
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-.stellar-home-hero-copy h2 {
+.stellar-home-hero-copy h1 {
   font-size:clamp(33px,4.1vw,66px);
   letter-spacing:-.065em;
   line-height:1.06;
@@ -177,7 +177,7 @@
   margin:24px 0 18px;
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-.stellar-home-hero-copy h2 em {
+.stellar-home-hero-copy h1 em {
   font-style:normal;
   color:var(--accent-primary);
 }
@@ -1007,7 +1007,7 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-home-hero-copy {padding:28px 25px 20px}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-  .stellar-home-hero-copy h2 {font-size:clamp(34px,8.4vw,47px);margin:17px 0}
+  .stellar-home-hero-copy h1 {font-size:clamp(34px,8.4vw,47px);margin:17px 0}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-home-hero-facts {padding-top:20px}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
@@ -1492,3 +1492,10 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
 :root[data-appearance="stellar"] .term-root .view-filter-items .sb-tool[role="switch"][aria-checked="true"] {
   color:var(--k-blue-strong)!important;
 }
+
+/* A workspace home is a task launcher, not a marketing landing page. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero {min-height:220px;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero-copy h1 {font-size:clamp(28px,3vw,42px);line-height:1.15;letter-spacing:-.035em;max-width:22ch;margin:14px 0;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero-copy {padding:26px 30px;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-home-hero-facts {padding-top:16px;}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .am-rows .am-row > small {margin-left:auto;color:var(--text-secondary);font-size:12px;}

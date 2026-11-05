@@ -18,6 +18,6 @@ describe('dashboard position P&L',()=>{
   expect(positionPnl({pnl:0,m2m:250})).toBe(0);
   expect(positionPnl({m2m:250})).toBe(250);
   expect(positionPnl({unrealised:-12})).toBe(-12);
-  expect(positionPnl({})).toBe(0);
+  expect(positionPnl({})).toBeNull();
  });
 });

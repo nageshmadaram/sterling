@@ -4,7 +4,12 @@ Date: 5 November 2026
 Integration baseline: `625512a03874b3e74a34ebab4dd8a517de2402d2`
 Branch: `codex/stellar-completion-20261105`
 
-This extends the already integrated Stellar and Stellar Dark themes. The old
+This extends the already integrated Stellar and Stellar Dark themes.
+
+**Follow-up:** the later [flow and design-system audit](DESIGN_SYSTEM_FLOW_AUDIT.md)
+adds workflow fixes, broader validation and an immutable CSS-mirror proof.
+The original draft/publication blockers below are historical checkpoints;
+consult the latest merge and release receipt for actual disposition. The old
 PR #522 draft narrative predates the merged theme, structural redesign and
 sidebar. It must not be treated as the current deployment state.
 

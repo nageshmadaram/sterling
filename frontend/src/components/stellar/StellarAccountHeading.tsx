@@ -3,7 +3,7 @@ export type AccountSection = typeof ACCOUNT_SECTIONS[number];
 
 const CONTENT: Record<AccountSection, {title: string; description: string}> = {
   profile: {title: 'Your profile', description: 'A familiar face across Kite, Echo and Space. Choose how you appear in Sterling.'},
-  appearance: {title: 'Make it yours', description: 'Choose your theme, type and motion. Appearance changes save automatically; profile pictures save with your profile.'},
+  appearance: {title: 'Appearance', description: 'Choose your theme, type and motion. Appearance changes save automatically; profile pictures save with your profile.'},
   security: {title: 'Account security', description: 'Manage your Sterling sign-in. Broker credentials and trading permissions stay separate.'},
   sessions: {title: 'Where you’re signed in', description: 'Manage access to your Sterling account on this browser and other devices.'},
 };

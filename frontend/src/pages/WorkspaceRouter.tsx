@@ -19,7 +19,7 @@ import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import { StellarHome } from '../components/stellar/StellarHome';
 import { StellarRail } from '../components/stellar/StellarRail';
-import { isStellarPreset } from '../styles/stellarTheme';
+import { isActiveStellarAppearance } from '../styles/stellarTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
 import '../styles/copilotSystem.css';
@@ -107,10 +107,9 @@ export function WorkspaceRouter() {
 
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
-  const stellarLayout = isStellarPreset(appearance.preset) &&
-    (appearance.preset === 'stellar' ? theme === 'light' : theme !== 'light');
+  const stellarLayout = isActiveStellarAppearance(appearance.preset, theme);
   const onStellarHub = stellarLayout && session?.administrator ? () => navigate('hub') : undefined;
-  const chooser = session && <WorkspaceChooser features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={onStellarHub} />;
+  const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={onStellarHub} />;
   // Modal uses the reference design; keep the full workspace hub on /.
   const dialogChooser = session && <WorkspaceChooser
     features={session.features} visibility={session.visibility}
