@@ -305,3 +305,31 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
 });
+
+
+it('refuses granted-but-hidden direct workspace URLs until visibility is restored', async () => {
+  useAppearance.getState().replace({
+    ...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,
+  });
+  useStore.getState().setTheme('light');
+  const restricted = {
+    ...base,
+    features: {kite:true,radio:true,tv:true},
+    visibility: {kite:true,radio:true,tv:false},
+  };
+  window.history.replaceState({}, '', '/tv');
+  const client=show(restricted);
+  await screen.findByRole('heading',{name:'Workspace unavailable'});
+  expect(screen.queryByText('tv runtime mounted')).toBeNull();
+  const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
+  expect(nav).not.toHaveTextContent('Space');
+  expect(nav).toHaveTextContent('Echo');
+  expect(api.post).not.toHaveBeenCalled();
+
+  act(()=>client.setQueryData(['sterling-session-policy'],{
+    ...restricted,visibility:{kite:true,radio:true,tv:true},
+  }));
+  await screen.findByText('tv runtime mounted');
+  expect(nav).toHaveTextContent('Space');
+  expect(api.post).not.toHaveBeenCalled();
+});
