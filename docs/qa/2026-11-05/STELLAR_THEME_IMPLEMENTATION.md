@@ -124,3 +124,9 @@ Source inspection of this feature branch confirmed:
 - Native theme preference hydration uses a selection revision, and concurrent local storage writes are serialized to avoid user-choice rollback.
 
 **Evidence limitation:** these are source and mathematical checks. They are not proof that compiled, network-integrated, responsive or media-player test suites passed. Both this PR and the current main branch show GitHub Actions jobs failing without exposed execution steps; precise account/runner cause remains unknown.
+
+### CI blockage and source-guard strengthening — 2026-11-05
+
+- Refined `frontend/scripts/verify-stellar-theme.mjs` to reject any CSS `@import`, `@font-face` or `url(...)`, not only remote HTTP URL constructs. This closes a regular-expression blind spot in the font/asset source safeguard.
+- Confirmed the current Stellar code imports no Investology branding or remote fonts in its theme source; it continues using Sterling-owned interface assets and installed font stacks.
+- GitHub Actions workflows remain unsuccessful without reliable executed-job evidence. Source inspections and contrast checks **do not** establish build or browser pass status. Leave PR #522 in draft and retain independent broker safety authorization and rollout gates.
