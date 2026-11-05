@@ -48,6 +48,16 @@ for(const marker of ['stellar-home-hero','stellar-home-directory','stellar-home-
 }
 assert.ok(kite.indexOf('<SimBanner />') < kite.indexOf('stellar-kite-context'),
   'Safety and simulation banner must remain above any decorative Kite context');
+const terminalNeutral=css.split('/* The legacy terminal fixes its own --t-* neutrals')[1]?.split('/* Kite resizable dock')[0]??'';
+assert.ok(terminalNeutral.includes('.term-root') &&
+  terminalNeutral.includes('--t-bg:var(--bg-base)') &&
+  terminalNeutral.includes('--t-text:var(--text-secondary)'),
+  'Kite Light/Dark terminal neutral palette remap is missing');
+for(const protectedRole of ['--t-green:','--t-red:','--t-amber:']) {
+  assert.ok(!terminalNeutral.includes(protectedRole),
+    'Stellar terminal must not remap financial semantics: '+protectedRole);
+}
+
 assert.ok(media.includes('stellar-media-studio') &&
   media.includes("feature === 'tv' ? <TvWorkspace") &&
   media.includes(": <RadioWorkspace"),'Studio must wrap the existing media players');
@@ -97,4 +107,9 @@ for(const [name,source] of [
 assert.ok(mobileMarkets.includes('stellarSectionIntro') &&
   mobileSettings.includes('stellarSettingsIntro') &&
   mobileTabs.includes('tabBarStyle'), 'Native layout components incomplete');
+assert.ok(mobileSettings.includes('borderRadius: stellar ? 17 : palette.borderRadius.md') &&
+  mobileSettings.includes('padding: stellar ? 18 : palette.spacing.md'),
+  'Native settings card layout is being overwritten by Classic radius and spacing');
+assert.ok(!playerMaterialTest.includes("kind === 'radio' ? '#mobile-player-sheet' : '#tv-now-playing'"),
+  'Real-player tests must not require a hidden Now Playing overlay at boot');
 console.log('Stellar structural source contract passed: Home, navigation, Kite, Studio, Admin, profile, browser breakpoints and native mobile compositions.');
