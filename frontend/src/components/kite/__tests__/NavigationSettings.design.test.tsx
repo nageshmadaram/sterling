@@ -36,18 +36,18 @@ describe('NavigationSettings accessible redesign', () => {
     expect(screen.getByRole('button', { name: 'Move pr-report down' })).toBeDisabled();
   });
 
-  it('migrates old saved navigation so Pull Requests always follows Changelog', () => {
+  it('migrates old saved navigation so Release notes, To-do and Pull Requests stay together', () => {
     const legacy=normalizeExperienceOptions({
       navOrder:['pr-report','dashboard','changelog','help','connect'],
       navHidden:['pr-report','changelog','astro'],
     });
     const help=legacy.navOrder.indexOf('help');
-    expect(legacy.navOrder.slice(help,help+3)).toEqual(['help','changelog','pr-report']);
+    expect(legacy.navOrder.slice(help,help+4)).toEqual(['help','changelog','todo','pr-report']);
     expect(legacy.navHidden).toEqual(['astro']);
     const ordered=orderedNavigation(
       NAV_OPTIONS.map(([id])=>({id})),legacy
     ).map(item=>item.id);
-    expect(ordered.slice(ordered.indexOf('help'),ordered.indexOf('help')+3)).toEqual(['help','changelog','pr-report']);
+    expect(ordered.slice(ordered.indexOf('help'),ordered.indexOf('help')+4)).toEqual(['help','changelog','todo','pr-report']);
   });
 
   it('keeps toggle/reorder/restore behavior despite changing its UI markup', () => {

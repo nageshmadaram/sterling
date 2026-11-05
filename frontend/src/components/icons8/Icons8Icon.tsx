@@ -22,6 +22,7 @@ export type Icons8Glyph =
   | 'connect'
   | 'help'
   | 'changelog'
+  | 'todo'
   | 'pr-report'
   | 'pull-requests'
   | 'radio'
@@ -226,6 +227,17 @@ export function renderIcons8Path(name: string) {
           <circle cx="12" cy="12" r="9.5" />
           <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
           <circle cx="12" cy="17" r="0.75" fill="currentColor" stroke="none" />
+        </>
+      );
+    case 'todo':
+      // Sterling original: a card with two checked rows.
+      return (
+        <>
+          <rect x="4" y="4" width="16" height="16" rx="2.5" />
+          <path d="M7.5 9l1.5 1.5 3-3" />
+          <path d="M14 9.5h3" />
+          <path d="M7.5 15l1.5 1.5 3-3" />
+          <path d="M14 15.5h3" />
         </>
       );
     case 'changelog':

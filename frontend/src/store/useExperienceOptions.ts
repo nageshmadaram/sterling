@@ -5,7 +5,7 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['pr-report','Pull Requests'],
+  ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'],
 ] as const;
 /** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
 export const MOBILE_BAR_ITEMS = [
@@ -86,13 +86,17 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
   const changelogIndex=navOrder.indexOf('changelog');
   if(changelogIndex>=0)navOrder.splice(changelogIndex,1);
   navOrder.splice(navOrder.indexOf('help')+1,0,'changelog');
+  // To-do sits right after Release notes: what shipped, then what is planned.
+  const todoIndex=navOrder.indexOf('todo');
+  if(todoIndex>=0)navOrder.splice(todoIndex,1);
+  navOrder.splice(navOrder.indexOf('changelog')+1,0,'todo');
   // A saved custom order from an older release must not bury the report.
   const reportIndex=navOrder.indexOf('pr-report');
   if(reportIndex>=0)navOrder.splice(reportIndex,1);
-  navOrder.splice(navOrder.indexOf('changelog')+1,0,'pr-report');
+  navOrder.splice(navOrder.indexOf('todo')+1,0,'pr-report');
   const navHidden: string[] = Array.isArray(raw.navHidden)
     ? [...new Set<string>(raw.navHidden.filter((x: unknown): x is string =>
-      has(x, ids) && !['connect','help','changelog','pr-report'].includes(x)))]
+      has(x, ids) && !['connect','help','changelog','todo','pr-report'].includes(x)))]
     : [];
   const mobileIds=MOBILE_BAR_ITEMS.map(([id])=>id);
   const mobileBarOrder = [
@@ -182,9 +186,15 @@ export function orderedNavigation<T extends {id:string}>(items:T[],options:Exper
     ordered.splice(ordered.indexOf(changelog),1);
     ordered.splice(ordered.findIndex(item=>item.id==='help')+1,0,changelog);
   }
+  const todo=ordered.find(item=>item.id==='todo');
+  if(todo&&ordered.some(item=>item.id==='changelog')){
+    ordered.splice(ordered.indexOf(todo),1);
+    ordered.splice(ordered.findIndex(item=>item.id==='changelog')+1,0,todo);
+  }
   if(report&&ordered.some(item=>item.id==='changelog')){
+    const after=ordered.some(item=>item.id==='todo')?'todo':'changelog';
     ordered.splice(ordered.indexOf(report),1);
-    ordered.splice(ordered.findIndex(item=>item.id==='changelog')+1,0,report);
+    ordered.splice(ordered.findIndex(item=>item.id===after)+1,0,report);
   }
   return ordered;
 }

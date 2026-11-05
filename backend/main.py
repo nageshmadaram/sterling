@@ -682,6 +682,10 @@ def create_app() -> FastAPI:
     from app.api.v1.endpoints.kite_telegram import router as kite_telegram_router
     app.include_router(kite_telegram_router, prefix="/api/v1")
 
+    # Per-user to-do list with history (people and AI sessions plan work here).
+    from app.api.v1.endpoints.todo import router as todo_router
+    app.include_router(todo_router, prefix="/api/v1")
+
     # Sterling Value-Flow Navigator (Kite-only, off by default)
     from app.api.v1.endpoints.navigator import router as navigator_router
     app.include_router(navigator_router, prefix="/api/v1")
