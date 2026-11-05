@@ -6,7 +6,7 @@ const storage=vi.hoisted(()=>({
 }));
 vi.mock('@react-native-async-storage/async-storage',()=>({default:storage}));
 
-import {isNativeThemeName,loadNativeTheme,saveNativeTheme,watchNativeThemeSelections,NATIVE_THEME_KEY} from '../src/services/themePreference';
+import {isNativeThemeName,loadNativeTheme,saveNativeTheme,restoreNativeThemeIfUntouched,watchNativeThemeSelections,NATIVE_THEME_KEY} from '../src/services/themePreference';
 import {useStore} from '../src/store/useStore';
 import type {NativeThemeName} from '../src/styles/theme';
 
@@ -52,6 +52,26 @@ describe('device-local appearance persistence',()=>{
       [NATIVE_THEME_KEY,'stellar-dark'],
     ]);
   });
+  it('ignores an older cold-start read after a user reselects the same theme', () => {
+    useStore.setState({theme:'dark',themeRevision:0});
+    const initialRevision = useStore.getState().themeRevision;
+    useStore.getState().setTheme('dark'); // Deliberate same-theme selection
+    expect(restoreNativeThemeIfUntouched('stellar',initialRevision)).toBe(false);
+    expect(useStore.getState()).toMatchObject({theme:'dark',themeRevision:1});
+    useStore.setState({theme:'dark',themeRevision:0});
+  });
+
+  it('hydrates a valid stored theme only if the selection revision is untouched', () => {
+    useStore.setState({theme:'dark',themeRevision:0});
+    expect(restoreNativeThemeIfUntouched('stellar-dark',0)).toBe(true);
+    expect(useStore.getState()).toMatchObject({theme:'stellar-dark',themeRevision:1});
+    expect(restoreNativeThemeIfUntouched('stellar',0)).toBe(false);
+    expect(restoreNativeThemeIfUntouched('unknown' as NativeThemeName,1)).toBe(false);
+    expect(restoreNativeThemeIfUntouched(null,1)).toBe(false);
+    expect(useStore.getState().theme).toBe('stellar-dark');
+    useStore.setState({theme:'dark',themeRevision:0});
+  });
+
   it('persists store selections and toggles, but not unrelated account/store state', async () => {
     storage.setItem.mockResolvedValue(undefined);
     useStore.setState({theme:'dark',themeRevision:0});
