@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 describe('Stellar workspace hub composition',()=>{
   it('renders its own hero, directory, and guidance regions without navigation side effects',()=>{
-    render(<StellarHome availableCount={2} administration={false}>
+    const view=render(<StellarHome availableCount={2} administration={false}>
       <button type="button">Synthetic workspace choice</button>
     </StellarHome>);
     expect(screen.getByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
@@ -15,7 +15,8 @@ describe('Stellar workspace hub composition',()=>{
     expect(screen.getByRole('region',{name:'Choose a workspace'})).toContainElement(
       screen.getByRole('button',{name:'Synthetic workspace choice'})
     );
-    expect(screen.getByText('02')).toBeInTheDocument();
+    // Guide step "02" also exists; the count is its own element.
+    expect(view.container.querySelector('.stellar-home-count')).toHaveTextContent(/^02$/);
     expect(screen.getByRole('complementary',{name:'Workspace guide'})).toBeInTheDocument();
     expect(screen.queryByText(/Administration is available/)).not.toBeInTheDocument();
   });

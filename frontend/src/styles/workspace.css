@@ -61,6 +61,7 @@
 }
 .chooser-detail{display:block;font-size:12.5px;line-height:1.5;color:var(--k-dim);margin:0;padding:0}
 .chooser-detail--blurred{filter:blur(3px);opacity:.66;user-select:none;-webkit-user-select:none;pointer-events:none}
+.stellar-chooser-card-action{display:none}
 .chooser-status{display:inline-block;margin-top:6px;font-size:11.5px;font-weight:650;color:var(--k-dim)}
 .chooser-status.is-enabled{color:var(--k-brand)}
 /* admin row */

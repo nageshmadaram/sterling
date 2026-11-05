@@ -1,3 +1,8 @@
+/* Stellar's own radius scale (cards and controls); everything else uses --sdl-radius-*. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) {
+  --stellar-radius-card:17px;
+  --stellar-radius-control:10px;
+}
 /**
  * Stellar layout system — structural page redesign, not a theme-only overlay.
  * Permission, navigation, data, chart semantics and media transport remain in
@@ -85,7 +90,7 @@
   gap:3px;
   padding:5px;
   border:1px solid var(--border-subtle);
-  border-radius:14px;
+  border-radius:var(--sdl-radius-lg);
   background:var(--bg-subtle);
   align-items:center;
   justify-content:center;
@@ -337,7 +342,7 @@
   display:grid;
   place-items:center;
   width:64px;height:64px;
-  border-radius:17px;
+  border-radius:var(--stellar-radius-card);
   background:var(--accent-soft);
   color:var(--text-primary);
   margin:0;
@@ -467,7 +472,7 @@
 .term-root .kite-topnav {gap:5px;padding:4px 0}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .term-root .kite-topnav>button {
-  border-radius:10px!important;
+  border-radius:var(--stellar-radius-control)!important;
   padding:0 13px!important;
   height:38px!important;
   border-bottom:0!important;
@@ -515,7 +520,7 @@
 .sterling-workspace-shell[data-mobile="false"] .kw-pane {
   box-sizing:border-box;
   border:1px solid var(--border-default)!important;
-  border-radius:14px;
+  border-radius:var(--sdl-radius-lg);
   background:var(--bg-card)!important;
   box-shadow:var(--shadow-xs)!important;
 }
@@ -672,7 +677,7 @@
   text-align:left;
   gap:12px;
   border:0!important;
-  border-radius:10px;
+  border-radius:var(--stellar-radius-control);
   padding:11px 13px;
   color:var(--text-secondary);
   background:transparent;
@@ -694,7 +699,7 @@
   gap:12px;
   overflow:visible;
   border:0;
-  border-radius:0;
+  border-radius:initial;
   margin:0 0 10px;
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
@@ -735,7 +740,7 @@
   box-shadow:inset 3px 0 var(--accent-primary);
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-.administration .directory-person {border-radius:10px;min-width:0}
+.administration .directory-person {border-radius:var(--stellar-radius-control);min-width:0}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .administration .directory-detail-tabs {
   display:flex;
@@ -750,7 +755,7 @@
 .administration .admin-connection {
   padding:clamp(16px,2vw,24px);
   border:1px solid var(--border-subtle);
-  border-radius:14px;
+  border-radius:var(--sdl-radius-lg);
   background:var(--bg-elevated);
   margin-bottom:12px;
 }
@@ -787,7 +792,7 @@
   gap:18px;
   padding:22px;
   border:1px solid var(--border-subtle);
-  border-radius:17px 17px 0 0;
+  border-radius:var(--stellar-radius-card) var(--stellar-radius-card) 0 0;
   background:var(--bg-elevated);
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
@@ -807,7 +812,7 @@
   gap:5px;
   border:1px solid var(--border-subtle);
   border-top:0;
-  border-radius:0 0 17px 17px;
+  border-radius:0 0 var(--stellar-radius-card) var(--stellar-radius-card);
   background:var(--bg-elevated);
   padding:12px;
   margin:0;
@@ -823,7 +828,7 @@
   gap:11px;
   min-height:45px;
   border:0!important;
-  border-radius:10px;
+  border-radius:var(--stellar-radius-control);
   padding:10px 13px;
   color:var(--text-secondary);
 }
@@ -842,7 +847,7 @@
   align-self:start;
   padding:clamp(20px,2.5vw,32px);
   border:1px solid var(--border-subtle);
-  border-radius:17px;
+  border-radius:var(--stellar-radius-card);
   background:var(--bg-elevated);
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
@@ -1032,7 +1037,7 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-home-directory .chooser-icon,
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-  .stellar-home-directory .chooser-kite .chooser-icon {width:52px;height:52px;border-radius:14px}
+  .stellar-home-directory .chooser-kite .chooser-icon {width:52px;height:52px;border-radius:var(--sdl-radius-lg)}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-home-directory .chooser-copy {grid-column:2;grid-row:1}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
@@ -1062,7 +1067,7 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .stellar-media-studio>span:last-child {font-size:10px}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-  .stellar-media-workspace iframe[data-testid] {border-radius:0!important;border-inline:0!important}
+  .stellar-media-workspace iframe[data-testid] {border-radius:initial!important;border-inline:0!important}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .administration .admin-summary {grid-template-columns:repeat(2,minmax(0,1fr))}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
@@ -1085,7 +1090,7 @@
     padding:18px;
   }
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-  .sterling-profile-modal .profile-hero {flex-direction:row;align-items:center;border-radius:14px;padding:14px;margin:14px 0}
+  .sterling-profile-modal .profile-hero {flex-direction:row;align-items:center;border-radius:var(--sdl-radius-lg);padding:14px;margin:14px 0}
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .sterling-profile-modal .profile-tabs {
     display:flex;flex-direction:row;gap:3px;overflow-x:auto;
