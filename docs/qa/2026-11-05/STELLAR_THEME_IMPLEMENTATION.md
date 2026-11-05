@@ -130,3 +130,23 @@ Source inspection of this feature branch confirmed:
 - Refined `frontend/scripts/verify-stellar-theme.mjs` to reject any CSS `@import`, `@font-face` or `url(...)`, not only remote HTTP URL constructs. This closes a regular-expression blind spot in the font/asset source safeguard.
 - Confirmed the current Stellar code imports no Investology branding or remote fonts in its theme source; it continues using Sterling-owned interface assets and installed font stacks.
 - GitHub Actions workflows remain unsuccessful without reliable executed-job evidence. Source inspections and contrast checks **do not** establish build or browser pass status. Leave PR #522 in draft and retain independent broker safety authorization and rollout gates.
+
+### Media and validation follow-up — 2026-11-05
+
+- Added `frontend/e2e/media/stellar-material.spec.ts`: loads both canonical private TV/Radio player documents through the existing loopback preview and opaque-origin iframe harness. Tests Stellar light/dark material propagation, rendered player-shell colors, restoration to default material, and fail-closed rejection of malformed media CSS token input. External streams are blocked, so this is **not proof of playback continuity**.
+- Fixed `frontend/public/media/color-scheme.css`: the former global material-input rule also forced style onto volume and seek range sliders. Stellar now excludes range, checkbox, radio, color, file, image, submit, button, reset and hidden inputs from neutral text-field styling. Hallmark rules remain untouched.
+- Fixed `frontend/src/styles/stellar.css` and embedded-player CSS: removed blanket input border-color assignment to preserve existing `aria-invalid`/broker/replay validation error borders.
+- Expanded the theme workflow's PR file triggers to include appearance catalog/storage, AccountMenu, Kite ThemeToggle and InstrumentPane, WorkspaceRouter, SDL tokens, main entrypoint, and the core base-theme store. The existing media e2e job discovers the new actual-player spec.
+- Strengthened `frontend/scripts/verify-stellar-theme.mjs` to assert all 44 shared neutral alias mappings resolve to Stellar roles, and that non-text native action controls cannot be swept into generic form styling.
+
+**Static recheck (source inspection, not a test runner):** 21 hex colour roles per variant; 44 shared neutral aliases matched, 30 text/surface contrast pairs at >=4.68:1, six additional native action types excluded from both styling layers. All inspected assertions passed. GitHub Actions still has no passing executed evidence. No merge, deployment, publication, or live execution authorization is asserted.
+
+To execute actual-player UI tests in a fully provisioned isolated checkout (without starting Sterling trading services):
+
+```bash
+cd frontend
+npm ci
+npm run e2e:media -- --grep 'Stellar material variants'
+```
+
+Run the full `npm run e2e:media` before release, not only the Stellar-specific subset. The media preview must be able to read `../backend/app/media_templates/` and the frontend media build dependencies.
