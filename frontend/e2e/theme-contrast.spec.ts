@@ -171,6 +171,10 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           await expect.poll(() => page.evaluate(() =>
             JSON.parse(localStorage.getItem('sterling_appearance_v1') || '{}').preset
           )).toBe('stellar-dark');
+          // Verify the mocked authoritative preference API has acknowledged the
+          // change before reloading; avoid racing an in-flight sync request.
+          await expect.poll(() => preferences.sterling_appearance_v1 ?? '', {timeout:15000})
+            .toContain('"stellar-dark"');
           await page.reload();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark',{timeout:30000});
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark',{timeout:30000});
