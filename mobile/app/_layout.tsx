@@ -12,10 +12,10 @@ export default function RootLayout() {
   const setTheme = useSetTheme();
   useEffect(() => {
     let active = true;
-    const startingTheme = useStore.getState().theme;
+    const initialRevision = useStore.getState().themeRevision;
     void loadNativeTheme().then(saved => {
       // Do not override a deliberate selection made during asynchronous hydration.
-      if (active && saved && useStore.getState().theme === startingTheme) setTheme(saved);
+      if (active && saved && useStore.getState().themeRevision === initialRevision) setTheme(saved);
     });
     return () => { active = false; };
   }, [setTheme]);
