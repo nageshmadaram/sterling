@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useIcons8Experience, type LoaderMode } from '../../store/useIcons8Experience';
 import { loaderAnimationsFor, nextLoaderAnimation, type LoaderAnimation, type LoaderWorkspace } from './loaderLibrary';
-import { ClayView } from '../../art/clay/ClayView';
-import { clayScene } from '../../art/clay/scenes';
+import { ClayMedia } from '../../art/clay/ClayMedia';
 import { LONG_WAIT_LINES, phraseSequence, rememberPhrase, type PhraseWorkspace } from './loaderPhrases';
 import './icons8Loader.css';
 
@@ -119,17 +118,15 @@ export function Icons8Loader({ scenario = 'random', workspace, text, size = 'med
     );
   }
 
-  const scene = clayScene(animation.id);
   return (
     <div role="status" aria-live="polite" aria-label={text || (showWords ? phrase : 'Loading…')}
       data-workspace={ws} data-scenario={animation.id} data-mode={mode}
       className={`i8l i8l--${size} i8l--${mode} icons8-animated-loader${reducedMotion ? ' i8l--reduced' : ''} ${className}`}>
-      {showArt && scene && (
+      {showArt && (
         <div className="i8l-art" aria-hidden="true">
           <span className="i8l-halo" />
-          {/* Live original 3D scene; a still frame when motion is reduced. */}
-          <ClayView scene={scene} still={reducedMotion} className="i8l-media i8l-clay"
-            fallback={<span className="i8l-spinner i8l-art-fallback" />} />
+          {/* Sterling Clay: our own 3D animation; a still frame when motion is reduced. */}
+          <ClayMedia id={animation.id} still={reducedMotion} className="i8l-media i8l-clay" />
         </div>
       )}
       <div className="i8l-copy">

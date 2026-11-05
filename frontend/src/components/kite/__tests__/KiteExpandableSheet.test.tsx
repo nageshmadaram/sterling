@@ -4,6 +4,16 @@ import {expect,it,vi} from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import {KiteSheetFrame,KiteSheetGrip} from '../KiteExpandableSheet';
 
+// jsdom 24 has no PointerEvent, so fireEvent.pointer* would dispatch a plain
+// Event without clientY/pointerId. Browsers provide it; mirror that here.
+if(typeof window.PointerEvent==='undefined'){
+  class TestPointerEvent extends MouseEvent{
+    pointerId:number;pointerType:string;
+    constructor(type:string,init:PointerEventInit={}){super(type,init);this.pointerId=init.pointerId??0;this.pointerType=init.pointerType??'';}
+  }
+  window.PointerEvent=TestPointerEvent as unknown as typeof PointerEvent;
+}
+
 function Adjustable(){
   const [height,setHeight]=useState(72);
   return <KiteSheetFrame title="Test" label="Test sheet" closeLabel="Close sheet"

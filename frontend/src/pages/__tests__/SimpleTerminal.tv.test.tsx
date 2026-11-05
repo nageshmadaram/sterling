@@ -56,6 +56,8 @@ vi.mock('../../store/useKiteSettings', () => {
 import { useExperienceOptions, readExperienceOptions } from '../../store/useExperienceOptions';
 import { useViewStore } from '../../store/useViewStore';
 import { SimpleTerminal } from '../SimpleTerminal';
+// The wordmark typography lives in workspace.css (shared by Kite, Echo and Space), not inline styles.
+import workspaceCss from '../../styles/workspace.css?raw';
 import { resetDraftGuard, setDraftDirty } from '../../components/kite/config/unsavedDraftGuard';
 
 beforeEach(() => {
@@ -77,17 +79,27 @@ describe('Sterling Spectrum navigation and Home', () => {
     const row=document.querySelector<HTMLElement>('.sterling-header-row');
     expect(row).not.toBeNull();
     expect(row).toHaveStyle({height:'56px',minHeight:'56px',padding:'0px 16px'});
-    const title=Array.from(screen.getByRole('button',{name:'Sterling Home'}).querySelectorAll('span'))
-      .find(node=>node.textContent?.trim()==='STERLING');
-    expect(title).toHaveStyle({fontSize:'14px',letterSpacing:'0.12em'});
+    const style=document.createElement('style');style.textContent=workspaceCss;document.head.appendChild(style);
+    try {
+      const home=screen.getByRole('button',{name:'Sterling Home'});
+      expect(home).toHaveClass('sterling-home-button','workspace-wordmark');
+      const title=Array.from(home.querySelectorAll('span'))
+        .find(node=>node.textContent?.trim()==='STERLING');
+      expect(title).toHaveClass('sterling-brand-text');
+      // jsdom keeps the stylesheet's '.12em' spelling, so compare the numeric value.
+      const computed=getComputedStyle(title!);
+      expect(computed.fontSize).toBe('14px');
+      expect(computed.letterSpacing).toMatch(/em$/);
+      expect(parseFloat(computed.letterSpacing)).toBe(0.12);
+    } finally { style.remove(); }
   });
 
   it('starts with one KITE toggle and a clickable Sterling Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByRole('button',{name:'Sterling Home'})).toBeInTheDocument();
-    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('KITE');
+    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Kite');
     expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
-    expect(screen.getByRole('button',{name:'Switch workspace from KITE'})).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Switch workspace from Kite'})).toBeInTheDocument();
     expect(screen.queryByTestId('spectrum-tv-tab')).toBeNull();
     expect(screen.getByRole('button',{name:'Choose theme'})).toBeInTheDocument();
     expect(document.querySelector('.kite-desktop-theme-picker')).toBeInTheDocument();
@@ -149,7 +161,8 @@ describe('Sterling Spectrum navigation and Home', () => {
     render(<SimpleTerminal />);
     const controls=Array.from(document.querySelectorAll('.sterling-header-row > .mobile-view-toggle'))
       .map(node=>node.textContent);
-    expect(controls).toEqual(['TV','KITE','Simulation','Radio']);
+    // Default TV/Radio labels display as Space/Echo; KITE displays as Kite.
+    expect(controls).toEqual(['Space','Kite','Simulation','Echo']);
     const current = (id: string) => {
       const node=screen.getByTestId(`spectrum-${id}-tab`);
       expect(node.tagName).toBe('SPAN');
@@ -208,9 +221,9 @@ describe('Sterling Spectrum navigation and Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
     expect(screen.queryByTestId('spectrum-kite-tab')).toBeNull();
-    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('TV');
+    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Space');
     expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
-    expect(screen.queryByRole('button',{name:'TV'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Space'})).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Sterling Home'}));
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
   });

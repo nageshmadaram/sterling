@@ -33,7 +33,9 @@ FORBIDDEN = [
 ]
 FORBIDDEN_PATHS = [FRONTEND / 'public' / 'vendor' / 'line-awesome', FRONTEND / 'public' / 'loaders']
 FORBIDDEN_PACKAGES = ['line-awesome', '@fortawesome/fontawesome-free', '@fontsource/inter', '@fontsource/roboto',
-                      '@fontsource/ibm-plex-sans', '@fontsource/jetbrains-mono']
+                      '@fontsource/ibm-plex-sans', '@fontsource/jetbrains-mono',
+                      # Source-available (PolyForm Shield) dev overlay, not open source.
+                      'agentation']
 # A line may name a retired value only to migrate saved data; mark it explicitly.
 ALLOW = 'asset-check: allow'
 GLYPH_USE = re.compile(r'<Glyph\b[^>]*\bname="([a-z0-9-]+)"|class(?:Name)?="[^"]*\bsg sg-([a-z0-9-]+)')

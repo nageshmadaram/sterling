@@ -46,7 +46,7 @@ describe('Experience controls',()=>{
   expect(patch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Use picture'}));
   expect(await screen.findByRole('dialog',{name:'Sterling profile'})).toBeInTheDocument();
-  expect(screen.getByRole('img',{name:'Profile picture preview'})).toHaveAttribute('src',encoded);
+  expect(screen.getByRole('img',{name:'Profile picture'})).toHaveAttribute('src',encoded);
   expect(screen.getByLabelText('Choose profile picture')).toBeEnabled();
   expect(screen.getByText('Change picture')).toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe('Experience controls',()=>{
   expect(await screen.findByRole('dialog',{name:'Crop profile picture'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
   expect(await screen.findByRole('dialog',{name:'Sterling profile'})).toBeInTheDocument();
-  expect(screen.getByRole('img',{name:'Profile picture preview'})).toHaveAttribute('src',photo);
+  expect(screen.getByRole('img',{name:'Profile picture'})).toHaveAttribute('src',photo);
   expect(patch).not.toHaveBeenCalled();
  });
  it('removes a saved profile picture only after Save profile',async()=>{
@@ -77,7 +77,7 @@ describe('Experience controls',()=>{
   get.mockResolvedValue(profile);patch.mockResolvedValue({...profile,photo:''});
   wrap(<ProfileMenu/>);await screen.findByText('Operator');
   fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
-  expect(screen.getByRole('img',{name:'Profile picture preview'})).toHaveAttribute('src',photo);
+  expect(screen.getByRole('img',{name:'Profile picture'})).toHaveAttribute('src',photo);
   fireEvent.click(screen.getByRole('button',{name:'Remove picture'}));
   expect(screen.getByRole('img',{name:'No profile picture'})).toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();

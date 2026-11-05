@@ -102,7 +102,8 @@
       .boot-art {position:relative;width:168px;height:168px;animation:boot-enter .5s cubic-bezier(.2,.8,.2,1) both;}
       .boot-art[hidden] {display:none;}
       .boot-halo {position:absolute;inset:12%;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--boot-accent,#e8590c) 38%,transparent),transparent 70%);filter:blur(10px);animation:boot-breathe 3.2s ease-in-out infinite;}
-      .boot-media {position:relative;width:100%;height:100%;display:block;}
+      .boot-media {position:relative;width:100%;height:100%;object-fit:contain;display:block;}
+      img.boot-still {animation:boot-float 3.4s ease-in-out infinite;}
       .boot-phrase {margin:0;min-height:1.4em;font:600 17px/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:var(--text-primary);}
       .boot-phrase span {display:inline-block;animation:boot-phrase .45s cubic-bezier(.2,.8,.2,1) both;}
       html[data-workspace-boot=radio] {--boot-accent:#7c4ddb;}
@@ -112,7 +113,7 @@
       @keyframes boot-float {0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
       @keyframes boot-phrase {from{opacity:0;transform:translateY(60%)}to{opacity:1;transform:none}}
       @media (max-width:640px){.boot-art{width:136px;height:136px}.boot-phrase{font-size:15px}}
-      @media (prefers-reduced-motion:reduce){.boot-art,.boot-halo,.boot-phrase span{animation:none}}
+      @media (prefers-reduced-motion:reduce){.boot-art,.boot-halo,img.boot-still,.boot-phrase span{animation:none}}
       html[data-startup=loading] #root {pointer-events:none;}
       html[data-startup=ready] #sterling-startup {display:none;}
       @keyframes startup-spin {from{transform:rotate(0);opacity:1}to{transform:rotate(360deg);opacity:1}}
@@ -248,9 +249,28 @@
               id = bag.shift();
               try { localStorage.setItem(key, JSON.stringify({ bag: bag, last: id })); } catch (e) {}
             }
-            // The scene is drawn live by /src/art/clay/boot.ts (Sterling Clay, original art).
-            art.setAttribute('data-scene', id);
-            if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) art.setAttribute('data-still', '');
+            // Sterling Clay (original art): the pre-rendered transparent loop where
+            // VP9 alpha plays (Chromium, Firefox); elsewhere the still frame, which
+            // /src/art/clay/boot.ts upgrades to the live 3D render when WebGL2 exists.
+            var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+            var ua = navigator.userAgent || '';
+            var webkit = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua));
+            var vp9 = false;
+            try { vp9 = !webkit && !!document.createElement('video').canPlayType('video/webm; codecs="vp9"'); } catch (e) {}
+            var still = function(){ var img = document.createElement('img'); img.className = 'boot-media boot-still'; img.alt = ''; img.src = '/clay/' + id + '-still.webp'; return img; };
+            var media;
+            if (!reduced && vp9) {
+              media = document.createElement('video');
+              media.className = 'boot-media';
+              media.muted = true; media.loop = true; media.autoplay = true; media.playsInline = true;
+              media.setAttribute('muted', ''); media.setAttribute('playsinline', ''); media.setAttribute('aria-hidden', 'true');
+              media.poster = '/clay/' + id + '-still.webp'; media.src = '/clay/' + id + '.webm';
+              media.onerror = function(){ media.replaceWith(still()); };
+            } else {
+              media = still();
+              if (!reduced) art.setAttribute('data-scene', id);
+            }
+            art.appendChild(media);
           }
           if (mode === 'illustration') return;
           var words = ((data.phrases || {})[ws] || []).slice();
