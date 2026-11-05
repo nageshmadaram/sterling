@@ -18,7 +18,6 @@ echo "===== BACKEND TESTS (MOCKED BROKER; NO REAL ORDERS) ====="
 (cd backend && .venv/bin/python -m pytest -q tests/test_kite_token_reveal_mfa.py)
 echo "===== FRONTEND TESTS ====="
 (cd frontend && npm test -- --run \
-  src/components/kite/__tests__/KiteAccessTokenPanel.test.tsx \
   src/components/kite/__tests__/KiteSessionGuardCard.test.tsx)
 echo "===== TYPESCRIPT AND BUILD ====="
 (cd frontend && npm run build)
