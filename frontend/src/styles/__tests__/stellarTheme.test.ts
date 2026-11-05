@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import stellarCss from '../stellar.css?raw';
+import { MAGIC_NEUTRAL_ROLES } from '../magicTheme';
 import mediaBridge from '../../../public/media/color-scheme.js?raw';
 import mediaCss from '../../../public/media/color-scheme.css?raw';
 import { FONTS, THEME_PRESETS } from '../../appearance/catalog';
@@ -35,6 +36,12 @@ describe('Stellar registration and licensing isolation', () => {
     expect(FONTS.stellar).toContain('-apple-system');
     expect(FONTS.stellar).toContain('Inter');
     expect(stellarCss).not.toMatch(/@font-face|https?:\/\/|url\(/);
+  });
+  it('defines every shared neutral role consumed through Magic compatibility aliases', () => {
+    for (const role of new Set(Object.values(MAGIC_NEUTRAL_ROLES))) {
+      expect(Object.prototype.hasOwnProperty.call(STELLAR_LIGHT_TOKENS, role), role).toBe(true);
+      expect(Object.prototype.hasOwnProperty.call(STELLAR_DARK_TOKENS, role), role).toBe(true);
+    }
   });
   it('has identical token roles in light and dark', () => {
     expect(Object.keys(STELLAR_LIGHT_TOKENS).sort()).toEqual(Object.keys(STELLAR_DARK_TOKENS).sort());
