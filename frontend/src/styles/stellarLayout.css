@@ -728,7 +728,7 @@
 .sterling-profile-modal .profile-panel.profile-panel-redesign {
   display:grid!important;
   grid-template-columns:minmax(190px,250px) minmax(0,1fr);
-  grid-template-rows:auto auto minmax(0,auto) minmax(0,1fr);
+  grid-template-rows:auto auto auto auto minmax(0,1fr);
   column-gap:clamp(18px,2.5vw,32px);
   row-gap:0;
   width:min(980px,calc(100vw - 36px));
@@ -748,7 +748,7 @@
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .sterling-profile-modal .profile-hero {
   grid-column:1;
-  grid-row:3;
+  grid-row:4;
   display:flex;
   flex-direction:column;
   align-items:flex-start;
@@ -769,7 +769,7 @@
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .sterling-profile-modal .profile-tabs {
   grid-column:1;
-  grid-row:4;
+  grid-row:5;
   display:flex;
   flex-direction:column;
   gap:5px;
@@ -804,7 +804,7 @@
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .sterling-profile-modal .profile-section-body {
   grid-column:2;
-  grid-row:3/span 2;
+  grid-row:4/span 2;
   min-width:0;
   min-height:0;
   align-self:start;
@@ -814,9 +814,23 @@
   background:var(--bg-elevated);
 }
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
-.sterling-profile-modal .profile-error-banner,
+.sterling-profile-modal .profile-error-banner {
+  grid-column:1/-1;
+  grid-row:3;
+  margin-bottom:14px;
+}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .sterling-profile-modal .profile-panel>p[role] {grid-column:1/-1}
+/* The cropper replaces all profile sections while editing a picture.
+   It MUST span the full modal, never the narrow identity rail. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.sterling-profile-modal .profile-panel > .sterling-photo-cropper {
+  grid-column:1/-1;
+  grid-row:1/-1;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .sterling-profile-modal .profile-panel .profile-section-body :is(input,select,textarea) {max-width:100%}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
