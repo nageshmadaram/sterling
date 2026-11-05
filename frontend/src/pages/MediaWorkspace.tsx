@@ -4,7 +4,10 @@ import { TvWorkspace } from '../components/tv/TvWorkspace';
 import { RadioWorkspace } from '../components/radio/RadioWorkspace';
 import { MediaHeaderControls } from '../components/media/MediaHeaderControls';
 import { MediaAccountSettings } from '../components/media/MediaAccountSettings';
+import {useAppearance} from '../appearance/store';
+import {isStellarPreset} from '../styles/stellarTheme';
 export default function MediaWorkspace({ feature, active = true }: { feature: 'tv' | 'radio'; active?: boolean }) {
+  const stellarLayout = useAppearance(s => isStellarPreset(s.settings.preset));
   const [state, setState] = useState<{ query: string }>({ query: '' });
   const onState = useCallback((value: { query: string }) => setState({ query: value.query }), []);
   const [toolbar,setToolbar]=useState<HTMLElement|null>(null);
@@ -44,7 +47,12 @@ export default function MediaWorkspace({ feature, active = true }: { feature: 't
     event.preventDefault();if(key==='f'){const frame=document.querySelector<HTMLIFrameElement>(`[data-testid=sterling-${feature}-frame]`);if(document.fullscreenElement)void document.exitFullscreen();else void frame?.requestFullscreen?.();return;}
     window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`,{detail:{action:'shortcut',value:(event.shiftKey&&['n','p'].includes(key)?'shift+':'')+key}}));
   };document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);},[feature,active]);
-  return <main className="workspace-media" aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
+  return <main className={`workspace-media${stellarLayout?' stellar-media-workspace':''}`} aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
+    {stellarLayout && <div className="stellar-media-studio" aria-hidden="true">
+      <span className="stellar-eyebrow">STERLING / {feature === 'tv' ? 'SPACE' : 'ECHO'}</span>
+      <strong>{feature === 'tv' ? 'Watch studio' : 'Listen studio'}</strong>
+      <span>{feature === 'tv' ? 'Live TV & library' : 'Radio & music'}</span>
+    </div>}
     {active && toolbar && createPortal(
       <MediaHeaderControls kind={feature} query={state.query} onQuery={value => command('search', value)} onFeatures={() => command('more')} settingsInAccountMenu={!!menuHost} />,
       toolbar)}
