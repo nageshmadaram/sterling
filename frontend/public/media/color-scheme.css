@@ -248,7 +248,7 @@ body.mode-library #library-app > div.flex-1 > aside:first-of-type {
   border:1px solid var(--sm-border);
   border-radius:17px;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html[data-color-scheme]:is([data-material="stellar"],[data-material="stellar-dark"])
 body.mode-library #library-app main.sp-canvas-bg {
   background-color:var(--sm-bg)!important;
   /* Clear the former Library-gradient layer; it can otherwise remain visible

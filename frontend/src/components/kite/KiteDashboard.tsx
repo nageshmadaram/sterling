@@ -320,7 +320,7 @@ export function KiteDashboard() {
                 userSelect: 'none',
               }}
             >
-              <span style={{ fontSize: 13, color: 'var(--k-brand)' }}>🔍</span>
+              <span className="kd-search-icon" aria-hidden="true" style={{ fontSize: 13, color: 'var(--k-brand)' }}>🔍</span>
               <span style={{ flex: 1, fontSize: 11.5, color: 'var(--k-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 Search symbols, contracts, strategies, commands...
               </span>
