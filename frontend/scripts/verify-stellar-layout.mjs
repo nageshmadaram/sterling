@@ -32,8 +32,9 @@ assert.ok(router.includes('session?.features[feature]') &&
   router.includes('session?.visibility?.[feature] !== false'),
   'Never expose hidden or ungranted workspace routes in the new header');
 assert.ok(router.includes("isStellarPreset(appearance.preset)") &&
-  router.includes('stellarLayout && session'),
-  'Only the selected Stellar variant may activate the redesign');
+  router.includes('const showStellarNav = stellarLayout && !!session') &&
+  router.includes('(availableWorkspaces.length > 0 || session.administrator)'),
+  'Only authorized, non-empty Stellar navigation may activate');
 assert.ok(chooser.includes('chooser-card-ordinal') &&
   chooser.includes('stellar-chooser-card-action'),
   'Workspace cards must have the new structured content hierarchy');
@@ -55,6 +56,14 @@ for(const name of ['.stellar-header-navigation','.stellar-kite-context','.stella
 }
 assert.ok(css.includes('@media(max-width:700px)')&&css.includes('@media(max-width:960px)'),
   'Responsive stacked layouts not implemented');
+assert.ok(css.includes('.workspace-header:not(.has-stellar-nav)') &&
+  router.includes('showStellarNav ?'), 'Empty permissions must not create an empty grid track');
+assert.ok(css.includes('.profile-panel > .sterling-photo-cropper') &&
+  css.includes('grid-row:1/-1'), 'Photo crop must span the entire profile panel');
+assert.ok(tests.includes("page.locator('.sterling-photo-cropper')") &&
+  tests.includes('mobile routes do not overflow horizontally') === false &&
+  tests.includes('document.documentElement.scrollWidth'),
+  'Rendered crop and horizontal-overflow acceptance must be present');
 assert.ok(!/@(?:import|font-face)\b|url\s*\(/i.test(css),
   'Layout must not introduce remote or bundled proprietary font/art assets');
 for(const name of ['stellar-home-hero','stellar-kite-context','stellar-media-studio',
