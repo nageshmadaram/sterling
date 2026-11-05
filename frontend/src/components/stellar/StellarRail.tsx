@@ -60,6 +60,7 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
       const buttons=Array.from(railRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[]);
       if(!buttons.length)return;
       const first=buttons[0],last=buttons[buttons.length-1];
+      if(!first||!last)return;
       if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
       else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
     };
