@@ -68,7 +68,7 @@ assert.ok(receiver.includes('stellar(?:-dark)?'), 'Media receiver allowlist miss
 assert.ok(media.includes('html[data-material^="hallmark-"]'), 'Existing Hallmark material changed');
 assert.ok(!media.includes('html:is([data-material^="hallmark-"],[data-material="stellar"]'),
   'Stellar must not inherit Hallmark blanket icon and artwork-caption overrides');
-assert.ok(!/\b(?:@import|@font-face)\b|url\(\s*https?:/i.test(css),
+assert.ok(!/@(?:import|font-face)\b|url\s*\(/i.test(css),
   'Stellar theme must not load outside branding or font assets');
 assert.ok(!/investology|mrchartist/i.test(theme + css), 'Proprietary reference brand in Stellar source');
 assert.ok(!/['"]--(?:accent|k-on-accent|k-green|k-red|sdl-market-up|sdl-market-down)['"]\s*:/.test(theme),
