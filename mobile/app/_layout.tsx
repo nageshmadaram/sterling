@@ -12,7 +12,7 @@ export default function RootLayout() {
 
   return (
     <>
-      <StatusBar style={currentTheme === 'light' ? 'dark' : 'light'} />
+      <StatusBar style={currentTheme === 'light' || currentTheme === 'stellar' ? 'dark' : 'light'} />
       <LoginGate>
       {/* Show skew notice after login, above the navigation stack */}
       {isLoggedIn && <BackendSkewNotice />}
