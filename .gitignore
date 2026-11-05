@@ -206,3 +206,7 @@ frontend/public/radio/sterling-radio.html
 
 # Playwright output (never commit)
 frontend/test-results-*/
+
+# local symlinks to a shared node_modules
+mobile/node_modules
+frontend/node_modules
