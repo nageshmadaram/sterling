@@ -238,7 +238,7 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) body
 /* Native volume, seek, colour and selection inputs are transport controls,
    not neutral text fields; never force their backgrounds to theme material. */
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body
-:is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),select,textarea) {
+:is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="image"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]),select,textarea) {
   background:var(--hallmark-surface)!important;
   color:var(--hallmark-text)!important;
   /* Border roles already map to --hallmark-border; avoid suppressing
