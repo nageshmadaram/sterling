@@ -2,7 +2,6 @@ import React from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {useSetTheme, useTheme} from '../store/useStore';
 import {themeFor, type NativeThemeName} from '../styles/theme';
-import {saveNativeTheme} from '../services/themePreference';
 
 /** Native appearance selector: same palette governs tabs, forms and modals. */
 export function ThemePicker() {
@@ -17,7 +16,7 @@ export function ThemePicker() {
           accessibilityRole="button"
           accessibilityLabel={mode+' theme'}
           accessibilityState={{selected:selected===mode}}
-          onPress={()=>{setTheme(mode);void saveNativeTheme(mode);}}
+          onPress={()=>setTheme(mode)}
           style={{flexGrow:1,flexBasis:'29%',minWidth:90,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:8,borderWidth:1,
             borderColor:selected===mode?colors.textBright:colors.border,
             backgroundColor:selected===mode?colors.textBright:colors.bgCard}}>
