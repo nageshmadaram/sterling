@@ -14,7 +14,7 @@ const ratio = (a:string,b:string) => {
 };
 
 describe('native appearance palettes',()=>{
-  for(const mode of ['light','dark','grey'] as const){
+  for(const mode of ['light','dark','grey','stellar','stellar-dark'] as const){
     it(mode+' gives all text roles adequate AA contrast on canvas and cards',()=>{
       const {colors}=themeFor(mode);
       for(const text of ['textBright','textDim','textMuted'] as const){
