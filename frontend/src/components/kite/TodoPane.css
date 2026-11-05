@@ -14,7 +14,8 @@ textarea.td-input { padding: var(--sdl-space-3) var(--sdl-space-4); line-height:
 .td-add { display: flex; flex-direction: column; gap: var(--sdl-space-2); margin-top: var(--sdl-space-6); padding: var(--sdl-space-4);
   border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-lg); background: var(--sdl-bg-raised); }
 .td-add__row { display: flex; flex-wrap: wrap; gap: var(--sdl-space-2); }
-.td-add__title { flex: 1 1 260px; }
+.td-add__title { flex: 1 1 200px; }
+.td-add > .td-link { align-self: flex-start; }
 .td-add__topic { flex: 0 1 180px; }
 
 .td-tools { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sdl-space-3);
@@ -68,9 +69,9 @@ textarea.td-input { padding: var(--sdl-space-3) var(--sdl-space-4); line-height:
 .td-history section { margin-top: var(--sdl-space-6); }
 .td-history h3 { margin: 0 0 var(--sdl-space-2); color: var(--sdl-text-secondary); font-size: var(--sdl-type-footnote-size); font-weight: 600; }
 .td-timeline { margin: 0; padding: 0; list-style: none; }
-.td-timeline li { display: grid; grid-template-columns: 52px auto 1fr; align-items: baseline; gap: var(--sdl-space-3);
+.td-timeline li { display: grid; grid-template-columns: 72px auto 1fr; align-items: baseline; gap: var(--sdl-space-3);
   padding: var(--sdl-space-2) 0; border-top: 1px solid var(--sdl-border-default); font-size: var(--sdl-type-footnote-size); }
-.td-timeline time { color: var(--sdl-text-tertiary); font-variant-numeric: tabular-nums; }
+.td-timeline time { color: var(--sdl-text-tertiary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .td-event { color: var(--sdl-text-secondary); overflow-wrap: anywhere; }
 .td-event strong { color: var(--sdl-text-primary); font-weight: 600; }
 .td-history > .sdl-btn { margin-top: var(--sdl-space-5); }
@@ -84,5 +85,5 @@ textarea.td-input { padding: var(--sdl-space-3) var(--sdl-space-4); line-height:
   .td-add__topic, .td-add__row select { flex: 1 1 45%; }
   .td-item { flex-wrap: wrap; }
   .td-item__actions { width: 100%; padding-left: calc(20px + var(--sdl-space-3)); }
-  .td-timeline li { grid-template-columns: 44px auto 1fr; }
+  .td-timeline li { grid-template-columns: 64px auto 1fr; }
 }
