@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../utils/api';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 /** Secrets are fetched only on explicit reveal and removed on hide/unmount. */
 export function SavedKiteCredentials({ accountId, hasCredentials }: { accountId: string; hasCredentials: boolean }) {
@@ -42,10 +43,7 @@ export function SavedKiteCredentials({ accountId, hasCredentials }: { accountId:
         <button type="button" aria-label={`${visible ? 'Hide' : 'Show'} saved ${label}`} aria-pressed={visible}
           disabled={!hasCredentials || busy !== null} onClick={() => void toggle(field)}
           style={{ cursor: 'pointer', padding: 8, background: 'var(--k-bg)', color: 'var(--k-text)', border: '1px solid var(--k-border)', borderRadius: 7 }}>
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
-            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
-            {visible && <path d="m3 3 18 18" />}
-          </svg>
+          <Glyph name={visible ? 'eye-off' : 'eye'} size={18} weight={1.7} />
         </button>
       </div>;
     })}

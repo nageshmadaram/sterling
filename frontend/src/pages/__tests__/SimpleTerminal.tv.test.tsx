@@ -238,15 +238,15 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByRole('button',{name:'Search radio stations'})).toBeInTheDocument();
   });
 
-  it('puts Spotify, YouTube and Netflix in one compact media settings menu',()=>{
+  it('puts Library, Stream and Cinema in one compact media settings menu',()=>{
     useExperienceOptions.getState().update({spectrumHome:'tv',spectrumLayout:'separate'});
     render(<SimpleTerminal />);
     const settings=screen.getByRole('button',{name:'TV display settings'});
     expect(settings).toHaveAttribute('aria-expanded','false');
-    expect(screen.queryByRole('menuitemradio',{name:/Netflix/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio',{name:/Cinema/})).not.toBeInTheDocument();
     fireEvent.click(settings);
-    expect(screen.getByRole('menuitemradio',{name:/Netflix/})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitemradio',{name:/Netflix/}));
+    expect(screen.getByRole('menuitemradio',{name:/Cinema/})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitemradio',{name:/Cinema/}));
     expect(settings).toHaveAttribute('aria-expanded','false');
     fireEvent.click(screen.getByRole('button',{name:'Search TV channels'}));
     const input=screen.getByRole('combobox',{name:'Search TV channels'});

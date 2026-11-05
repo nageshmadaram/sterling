@@ -1,10 +1,10 @@
-/* Spotify and YouTube Music share playback, but keep their own visual rhythm. */
+/* The Library and Stream skins share playback, but keep their own visual rhythm. */
 html,body {width:100%;height:100%;margin:0;overscroll-behavior:none;}
-body.mode-spotify {font-family:Inter,Arial,sans-serif;background:#121212;}
-body.mode-ytmusic {font-family:Roboto,Arial,sans-serif;background:#030303;}
+body.mode-spotify {font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#121212;}
+body.mode-ytmusic {font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#030303;}
 button,input,select {font:inherit;}
 button,[data-radio-click] {touch-action:manipulation;}
-button:focus-visible,[data-radio-click]:focus-visible {outline:2px solid #1ed760;outline-offset:3px;}
+button:focus-visible,[data-radio-click]:focus-visible {outline:2px solid #f47a3a;outline-offset:3px;}
 .mode-ytmusic button:focus-visible {outline-color:white;}
 .radio-hosted #ytmusic-app>header {display:none;}
 .radio-hosted #spotify-app>header:first-child>div:first-child,.radio-hosted #spotify-app>header:first-child>div:last-child {display:none;}
@@ -143,9 +143,10 @@ body.mode-spotify #sp-np-art,body.mode-ytmusic #ytm-stage-art,body.mode-netflix 
 }
 
 /* Desktop header: logo, home and search on the left; icon actions on the right.
-   Category chips sit at the top of the content, as in the Spotify desktop app. */
+   Category chips sit at the top of the content, as in a desktop library app. */
 @media(min-width:1024px) {
   .radio-head-icon {width:40px;height:40px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#1f1f1f;color:#b3b3b3;font-size:15px;transition:background .15s,color .15s,transform .15s;}
+  .radio-head-icon .sg {width:18px;height:18px;}
   .radio-head-icon:hover {background:#2a2a2a;color:#fff;transform:scale(1.04);}
   .radio-head-icon:focus-visible {outline:2px solid #fff;outline-offset:2px;}
   .radio-desktop-chips {position:sticky;top:-12px;z-index:5;margin:-12px -24px 8px;padding:12px 24px 10px;background:linear-gradient(180deg,rgba(var(--ambient-rgb,28,90,56),.55),rgba(18,18,18,.92));backdrop-filter:blur(8px);}
@@ -226,8 +227,6 @@ body.mode-spotify #sp-np-art,body.mode-ytmusic #ytm-stage-art,body.mode-netflix 
   flex-shrink:0;line-height:1!important;
 }
 #mobile-player-sheet #sheet-play {margin:0!important;line-height:1!important;display:block!important;}
-#mobile-player-sheet #sheet-play.fa-play {transform:translateX(1px);}
-#mobile-player-sheet #sheet-play.fa-pause {transform:none;}
 @media(max-width:1023px) and (orientation:portrait) {
   html body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .rnp-main {
     display:flex;flex-direction:column;gap:0;
@@ -259,7 +258,7 @@ body.mode-spotify #sp-np-art,body.mode-ytmusic #ytm-stage-art,body.mode-netflix 
 
 /* The control glyph has its own square box; font baselines never move it. */
 .radio-play-glyph{display:grid;place-items:center;width:28px;height:28px;margin:0;line-height:1;}
-.radio-play-glyph svg{display:block;width:28px;height:28px;fill:currentColor;}
+.radio-play-glyph svg,.radio-play-glyph .sg{display:block;width:28px;height:28px;fill:currentColor;}
 #mobile-player-sheet #sheet-sub{margin-top:6px!important;line-height:1.5;}
 
 /* Only the artwork container clips its image; no halo or backing frame. */

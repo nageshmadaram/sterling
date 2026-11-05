@@ -2998,7 +2998,7 @@ body > .sterling-profile-modal > .profile-panel {
 .profile-session-btn--danger { color: var(--k-red, #ef4444); border-color: rgba(239,68,68,.3); }
 .profile-session-btn--danger:hover:not(:disabled) { background: rgba(239,68,68,.08); }
 
-/* Icons8 section within profile */
+/* Icons and presentation section within profile */
 .profile-icons8-section {
   margin: 14px 0 0;
   padding-top: 14px;

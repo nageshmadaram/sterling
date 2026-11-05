@@ -27,13 +27,13 @@ beforeEach(()=>{
 afterEach(()=>{for(const [name,listener,options] of documentEvents.mock.calls as any)document.removeEventListener(name,listener,options);for(const [name,listener,options] of windowEvents.mock.calls as any)window.removeEventListener(name,listener,options);vi.restoreAllMocks();document.body.innerHTML='';vi.unstubAllGlobals();});
 
 describe('Mobile TV theme interactions',()=>{
-  it('switches to Spotify without replacing or cloning the video',()=>{
+  it('switches to the Library skin without replacing or cloning the video',()=>{
     const video=document.querySelector('video');click('[data-tm-action="spotify"]');
     expect(document.body.classList.contains('theme-spotify')).toBe(true);
     expect(document.querySelectorAll('video')).toHaveLength(1);expect(document.querySelector('video')).toBe(video);
     expect(document.querySelector('#tv-mobile-home')?.textContent).toContain('Jump back in');
   });
-  it('opens saved Spotify channel on first activation but respects a manual collapse',()=>{
+  it('opens the saved Library-skin channel on first activation but respects a manual collapse',()=>{
     click('[data-tm-action="spotify"]');
     window.dispatchEvent(new Event('sterling-media-activated'));
     expect(document.body.classList.contains('tm-now-open')).toBe(true);
@@ -42,7 +42,7 @@ describe('Mobile TV theme interactions',()=>{
     window.dispatchEvent(new Event('sterling-media-activated'));
     expect(document.body.classList.contains('tm-now-open')).toBe(false);
   });
-  it('starts YouTube in watch mode without changing the selected theme',()=>{
+  it('starts the Stream skin in watch mode without changing the selected theme',()=>{
     window.dispatchEvent(new Event('sterling-media-activated'));
     expect(document.body.classList.contains('tm-watch-view')).toBe(true);
     expect(env.currentTheme).toBe('youtube');

@@ -28,6 +28,7 @@ import {
   type ExpiryContractPresentation,
   type ExpirySeriesKind,
 } from '../expiryCalendarPresentation';
+import { Glyph } from '../../../art/glyphs/Glyph';
 
 interface ExpirySeriesOption {
   rank: number;
@@ -67,21 +68,13 @@ export const CONTRACT_PICKER_CSS = `
 
 function CalendarGlyph() {
   return (
-    <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
-      <path d="M8 3.5V7M16 3.5V7M3.5 9.5h17" />
-      <path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01" strokeWidth="2.8" />
-    </svg>
+    <Glyph name="calendar" size={15} weight={1.8} />
   );
 }
 
 function RefreshGlyph() {
   return (
-    <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 7v5h-5" />
-      <path d="M4 17v-5h5" />
-      <path d="M6.1 8.3A7 7 0 0118.7 10M17.9 15.7A7 7 0 015.3 14" />
-    </svg>
+    <Glyph name="refresh" size={12} weight={1.9} />
   );
 }
 

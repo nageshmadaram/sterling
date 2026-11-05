@@ -4,7 +4,7 @@
   <!-- Fetch player dependencies together before parser-blocking scripts. -->
   <link rel="preload" href="/media/mobile-no-zoom.js" as="script">
   <link rel="preload" href="/media/interface.css" as="style">
-  <link rel="preload" href="/media/fonts.css" as="style">
+  <link rel="preload" href="/media/glyphs.css" as="style">
   <link rel="preload" href="/media/hls.min.js" as="script">
   <link rel="preload" href="/media/radio-sources.js" as="script">
   <link rel="preload" href="/media/radio-bands.js" as="script">
@@ -18,7 +18,6 @@
   <link rel="preload" href="/media/stream-health.js" as="script">
   <link rel="preload" href="/media/nav-stack.js" as="script">
   <link rel="preload" href="/media/sheet-swipe.js" as="script">
-  <link rel="preload" href="/media/icons.css" as="style">
   <link rel="preload" href="/radio/appearance.css" as="style">
   <link rel="preload" href="/media/experience.css" as="style">
   <link rel="preload" href="/media/comfort.js" as="script">
@@ -36,8 +35,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Sterling Radio</title>
 
+  <link rel="stylesheet" href="/media/glyphs.css">
   <link rel="stylesheet" href="/media/interface.css">
-  <link rel="stylesheet" href="/media/fonts.css">
   <script src="/media/hls.min.js"></script>
   <script src="/media/radio-sources.js"></script>
   <script src="/media/radio-bands.js"></script>
@@ -51,12 +50,11 @@
 <script src="/media/stream-health.js"></script>
   <script src="/media/nav-stack.js"></script>
   <script src="/media/sheet-swipe.js"></script>
-  <link rel="stylesheet" href="/media/icons.css" />
 
   <style>
 
     :root {
-      --sp-green: #1ed760;
+      --sp-green: #f47a3a;
       --sp-bg: #000000;
       --sp-surface: #121212;
       --sp-card: #181818;
@@ -65,7 +63,7 @@
 
       --ytm-bg: #030303;
       --ytm-player: #212121;
-      --ytm-red: #ff0033;
+      --ytm-red: #2f6fe0;
       --ytm-sub: #aaaaaa;
 
       --ambient-rgb: 28, 90, 56;
@@ -77,7 +75,7 @@
     }
 
     body.mode-spotify {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       letter-spacing: -0.011em;
       background-color: #000000;
       color: #ffffff;
@@ -85,7 +83,7 @@
     }
 
     body.mode-ytmusic {
-      font-family: 'Roboto', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       letter-spacing: 0;
       background-color: #030303;
       color: #ffffff;
@@ -93,7 +91,7 @@
     }
 
     .font-mono-num {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: ui-monospace, Menlo, Consolas, monospace;
       font-variant-numeric: tabular-nums;
     }
 
@@ -227,7 +225,7 @@
       width: 10px;
       height: 10px;
       border-radius: 50%;
-      background: #ff0033;
+      background: #2f6fe0;
       cursor: pointer;
     }
 
@@ -329,13 +327,13 @@
 
   <!-- Subtle Notification Pill -->
   <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-[180] pointer-events-none opacity-0 -translate-y-2 transition-all duration-200 bg-[#282828] border border-[#3e3e3e] px-4 py-2 rounded-full shadow-2xl flex items-center gap-2 text-xs font-medium text-white">
-    <span class="w-1.5 h-1.5 rounded-full bg-[#1ed760]"></span>
+    <span class="w-1.5 h-1.5 rounded-full bg-[#f47a3a]"></span>
     <span id="toast-msg">Ready</span>
   </div>
 
   <!-- Autoplay Handshake Pill (Only shown if browser blocks initial unmuted boot audio) -->
   <div id="boot-resume-banner" data-radio-click="2" class="hidden fixed bottom-32 lg:bottom-28 left-1/2 -translate-x-1/2 z-[165] bg-white text-black font-semibold text-xs px-4 py-2.5 rounded-full shadow-2xl flex items-center gap-2 cursor-pointer">
-    <i class="fa-solid fa-play text-[10px]"></i>
+    <i class="sg sg-play text-[10px]" aria-hidden="true"></i>
     <span id="boot-resume-text">Resume station</span>
   </div>
 
@@ -347,7 +345,7 @@
       <div class="flex items-center justify-between mb-3">
         <h3 class="font-semibold text-[15px] text-white">Startup Playback</h3>
         <button data-radio-click="3" aria-label="Close startup settings" class="w-8 h-8 btn-circle bg-[#282828] text-[#b3b3b3] hover:text-white">
-          <i class="fa-solid fa-xmark text-xs"></i>
+          <i class="sg sg-close text-xs" aria-hidden="true"></i>
         </button>
       </div>
 
@@ -357,7 +355,7 @@
             <div class="text-xs font-semibold text-white">Resume last played station</div>
             <div id="boot-last-station-name" class="text-[11px] text-[#b3b3b3] mt-0.5">Automatically plays your most recent station</div>
           </div>
-          <i class="fa-solid fa-check text-white text-xs"></i>
+          <i class="sg sg-check text-white text-xs" aria-hidden="true"></i>
         </button>
 
         <button data-radio-click="5" id="boot-opt-custom" class="w-full p-3 rounded-lg border border-transparent bg-[#202020] text-left flex items-center justify-between transition">
@@ -365,7 +363,7 @@
             <div class="text-xs font-semibold text-white">Play specific startup station</div>
             <div class="text-[11px] text-[#b3b3b3] mt-0.5">Always start with the channel selected below</div>
           </div>
-          <i class="fa-solid fa-check text-transparent text-xs"></i>
+          <i class="sg sg-check text-transparent text-xs" aria-hidden="true"></i>
         </button>
 
         <button data-radio-click="6" id="boot-opt-quiet" class="w-full p-3 rounded-lg border border-transparent bg-[#202020] text-left flex items-center justify-between transition">
@@ -373,7 +371,7 @@
             <div class="text-xs font-semibold text-white">Do not auto-play on open</div>
             <div class="text-[11px] text-[#b3b3b3] mt-0.5">Loads your last station into the player paused</div>
           </div>
-          <i class="fa-solid fa-check text-transparent text-xs"></i>
+          <i class="sg sg-check text-transparent text-xs" aria-hidden="true"></i>
         </button>
       </div>
 
@@ -399,8 +397,8 @@
       <div class="flex items-center justify-between mb-4">
         <h3 class="font-semibold text-[15px] text-white">Audio Quality & Equalizer</h3>
         <div class="flex items-center gap-2">
-          <button data-radio-click="7" aria-label="Pin playing station as startup" title="Pin as startup station" class="w-10 h-10 btn-circle bg-[#282828] text-white"><i class="fa-solid fa-thumbtack"></i></button>
-          <button data-radio-click="9" aria-label="Close audio settings" class="w-10 h-10 btn-circle bg-[#282828] text-[#b3b3b3] hover:text-white"><i class="fa-solid fa-xmark text-xs"></i></button>
+          <button data-radio-click="7" aria-label="Pin playing station as startup" title="Pin as startup station" class="w-10 h-10 btn-circle bg-[#282828] text-white"><i class="sg sg-pin" aria-hidden="true"></i></button>
+          <button data-radio-click="9" aria-label="Close audio settings" class="w-10 h-10 btn-circle bg-[#282828] text-[#b3b3b3] hover:text-white"><i class="sg sg-close text-xs" aria-hidden="true"></i></button>
         </div>
       </div>
 
@@ -450,49 +448,49 @@
   </dialog>
 
   <!-- =========================================================================
-       1. SPOTIFY REPLICA (DESKTOP 3-PANE + NATIVE SPOTIFY MOBILE APP)
+       1. LIBRARY SKIN (DESKTOP 3-PANE + MOBILE APP LAYOUT)
        ========================================================================= -->
   <div id="spotify-app" class="flex flex-col h-full w-full bg-black overflow-hidden">
 
-    <!-- SPOTIFY DESKTOP HEADER (lg+) -->
+    <!-- LIBRARY DESKTOP HEADER (lg+) -->
     <header class="hidden lg:flex h-16 px-4 items-center justify-between bg-black shrink-0 z-30">
       <div class="flex items-center gap-2.5">
         <button data-radio-click="20" class="w-10 h-10 flex items-center justify-center text-white" title="Sterling Radio" aria-label="Sterling Radio">
-          <i class="fa-brands fa-spotify text-[32px]"></i>
+          <i class="sg sg-echo-mark text-[32px]" aria-hidden="true"></i>
         </button>
         <button data-radio-click="80" class="w-11 h-11 btn-circle bg-[#1f1f1f] hover:bg-[#2a2a2a] text-white transition" title="Home">
-          <i class="fa-solid fa-house text-base"></i>
+          <i class="sg sg-home text-base" aria-hidden="true"></i>
         </button>
 
         <!-- Search Input -->
         <div class="relative w-[min(480px,40vw)]">
-          <i class="fa-solid fa-magnifying-glass absolute left-4 top-3.5 text-[#b3b3b3] text-sm pointer-events-none"></i>
-          <input id="sp-search-desktop" type="text" placeholder="What do you want to play?"
+          <i class="sg sg-search absolute left-4 top-3.5 text-[#b3b3b3] text-sm pointer-events-none" aria-hidden="true"></i>
+          <input id="sp-search-desktop" type="text" placeholder="Search stations, languages and bands"
             data-radio-input="21"
             onkeydown="if(event.key==='Enter') runOmniSearch(this.value)"
             class="w-full bg-[#1f1f1f] hover:bg-[#2a2a2a] focus:bg-[#242424] text-[14px] text-white placeholder-[#b3b3b3] rounded-full pl-11 pr-10 py-2.5 outline-none focus:ring-1 focus:ring-white transition" />
           <button id="sp-clear-desktop" data-radio-click="22" class="hidden absolute right-3.5 top-2.5 w-6 h-6 text-[#b3b3b3] hover:text-white items-center justify-center">
-            <i class="fa-solid fa-xmark"></i>
+            <i class="sg sg-close" aria-hidden="true"></i>
           </button>
         </div>
       </div>
 
       <!-- Right Controls: icon buttons, labels in tooltips -->
       <div class="radio-header-actions flex items-center gap-1.5">
-        <button type="button" id="radio-extras-btn" data-radio-click="82" class="radio-head-icon" title="Settings: station sources, sleep timer, alarm and more" aria-label="Settings"><i class="fa-solid fa-gear"></i></button>
-        <button data-radio-click="28" class="radio-head-icon" title="Startup station" aria-label="Startup station"><i class="fa-solid fa-thumbtack"></i></button>
-        <button data-radio-click="29" class="radio-head-icon" title="Equalizer" aria-label="Equalizer"><i class="fa-solid fa-sliders"></i></button>
-        <button data-radio-click="30" class="radio-head-icon" title="Switch player style" aria-label="Switch player style"><i class="fa-solid fa-palette"></i></button>
+        <button type="button" id="radio-extras-btn" data-radio-click="82" class="radio-head-icon" title="Settings: station sources, sleep timer, alarm and more" aria-label="Settings"><i class="sg sg-settings" aria-hidden="true"></i></button>
+        <button data-radio-click="28" class="radio-head-icon" title="Startup station" aria-label="Startup station"><i class="sg sg-pin" aria-hidden="true"></i></button>
+        <button data-radio-click="29" class="radio-head-icon" title="Equalizer" aria-label="Equalizer"><i class="sg sg-equalizer" aria-hidden="true"></i></button>
+        <button data-radio-click="30" class="radio-head-icon" title="Switch player style" aria-label="Switch player style"><i class="sg sg-palette" aria-hidden="true"></i></button>
       </div>
     </header>
 
-    <!-- SPOTIFY MOBILE NATIVE HEADER (< lg) -->
+    <!-- LIBRARY MOBILE HEADER (< lg) -->
     <header class="lg:hidden flex flex-col gap-2.5 px-4 pt-3 pb-2.5 bg-[#121212] shrink-0 z-30">
       <div class="flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
-          <button data-radio-click="28" class="w-8 h-8 btn-circle bg-[#1ed760] text-black font-bold text-xs" title="Startup Settings">N</button>
+          <button data-radio-click="28" class="w-8 h-8 btn-circle bg-[#f47a3a] text-black font-bold text-xs" title="Startup Settings">N</button>
           <button data-radio-click="80" id="sp-mchip-all" class="radio-all-chip">All</button>
-        <button data-radio-click="20" id="sp-mchip-sw" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#1ed760] text-black shrink-0 transition">SW / AM</button>
+        <button data-radio-click="20" id="sp-mchip-sw" class="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#f47a3a] text-black shrink-0 transition">SW / AM</button>
           <button data-radio-click="23" id="sp-mchip-air" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#2a2a2a] text-white shrink-0 transition">Akashvani</button>
           <button data-radio-click="24" id="sp-mchip-te" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#2a2a2a] text-white shrink-0 transition">Telugu</button>
           <button data-radio-click="25" id="sp-mchip-ta" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#2a2a2a] text-white shrink-0 transition">Tamil</button>
@@ -501,31 +499,31 @@
         </div>
 
         <button data-radio-click="30" class="w-8 h-8 btn-circle bg-[#2a2a2a] text-[#b3b3b3]" title="Switch player style" aria-label="Switch player style">
-          <i class="fa-solid fa-palette text-sm"></i>
+          <i class="sg sg-palette text-sm" aria-hidden="true"></i>
         </button>
       </div>
 
       <!-- Collapsible Mobile Search Input -->
       <div id="sp-mob-search-bar" class="hidden relative">
-        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-2.5 text-[#121212] text-sm pointer-events-none"></i>
-        <input id="sp-search-mobile" type="text" placeholder="What do you want to listen to?"
+        <i class="sg sg-search absolute left-3.5 top-2.5 text-[#121212] text-sm pointer-events-none" aria-hidden="true"></i>
+        <input id="sp-search-mobile" type="text" placeholder="Search stations"
           data-radio-input="31"
           onkeydown="if(event.key==='Enter'){ runOmniSearch(this.value); this.blur(); }"
           class="w-full bg-white text-[#121212] placeholder-[#555] font-medium text-xs rounded-[6px] pl-9 pr-9 py-2.5 outline-none" />
         <button id="sp-clear-mobile" data-radio-click="22" class="hidden absolute right-2.5 top-2 text-neutral-600">
-          <i class="fa-solid fa-circle-xmark"></i>
+          <i class="sg sg-x-circle" aria-hidden="true"></i>
         </button>
       </div>
     </header>
 
-    <!-- SPOTIFY MAIN 3-PANE WORKSPACE -->
+    <!-- LIBRARY MAIN 3-PANE WORKSPACE -->
     <div class="flex-1 flex gap-2 lg:px-2 lg:pb-2 min-h-0 overflow-hidden">
 
       <!-- PANE 1: LEFT SIDEBAR LIBRARY (Desktop lg+) -->
       <aside class="hidden lg:flex w-[280px] bg-[#121212] rounded-lg flex-col min-h-0 shrink-0">
         <div class="px-4 py-3.5 flex items-center justify-between">
           <div class="flex items-center gap-2.5 text-[#b3b3b3] hover:text-white font-semibold text-sm transition cursor-pointer">
-            <i class="fa-solid fa-layer-group text-base"></i>
+            <i class="sg sg-layers text-base" aria-hidden="true"></i>
             <span>Your Library</span>
           </div>
           <span id="sp-lib-counter" class="text-[11px] text-[#b3b3b3]"></span>
@@ -576,15 +574,15 @@
             <!-- Quick Step & Expand Toggle -->
             <div class="flex items-center gap-1.5 shrink-0">
               <button data-radio-click="38" class="w-8 h-8 rounded-md bg-[#242424] hover:bg-[#303030] text-[#b3b3b3] hover:text-white flex items-center justify-center transition" title="Previous Station">
-                <i class="fa-solid fa-chevron-left text-[10px]"></i>
+                <i class="sg sg-chevron-left text-[10px]" aria-hidden="true"></i>
               </button>
               <button data-radio-click="39" class="w-8 h-8 rounded-md bg-[#242424] hover:bg-[#303030] text-[#b3b3b3] hover:text-white flex items-center justify-center transition" title="Next Station">
-                <i class="fa-solid fa-chevron-right text-[10px]"></i>
+                <i class="sg sg-chevron-right text-[10px]" aria-hidden="true"></i>
               </button>
               <button data-radio-click="74" aria-label="Open radio tuner" title="Full-screen tuner" class="h-8 px-3 rounded-md bg-[#242424] text-white text-xs font-semibold">Full tuner</button>
               <button data-radio-click="37" id="sw-expand-btn" class="h-8 px-3 rounded-md bg-[#242424] hover:bg-[#303030] text-xs font-medium text-white flex items-center gap-1.5 transition">
                 <span>Tuner</span>
-                <i id="sw-expand-icon" class="fa-solid fa-chevron-down text-[10px] text-[#b3b3b3] transition-transform duration-200"></i>
+                <i id="sw-expand-icon" class="sg sg-chevron-down text-[10px] text-[#b3b3b3] transition-transform duration-200" aria-hidden="true"></i>
               </button>
             </div>
           </div>
@@ -614,7 +612,7 @@
           </div>
         </section>
 
-        <!-- 1. SPOTIFY 2-COLUMN (MOBILE) / 3-COLUMN (DESKTOP) 56px QUICK-ACCESS GRID -->
+        <!-- 1. LIBRARY 2-COLUMN (MOBILE) / 3-COLUMN (DESKTOP) 56px QUICK-ACCESS GRID -->
         <section id="radio-home-quick" class="mb-6">
           <div id="sp-top-compact-grid" class="grid grid-cols-2 lg:grid-cols-3 gap-2"></div>
         </section>
@@ -630,7 +628,7 @@
               </div>
             </div>
             <button data-radio-click="51" class="w-8 h-8 btn-circle bg-[#282828] text-white">
-              <i class="fa-solid fa-xmark text-xs"></i>
+              <i class="sg sg-close text-xs" aria-hidden="true"></i>
             </button>
           </div>
           <div id="sp-pod-episodes" class="space-y-1.5 max-h-64 overflow-y-auto pr-1"></div>
@@ -694,7 +692,7 @@
             </div>
             <div class="flex items-center gap-2 shrink-0">
               <button data-radio-click="53" id="sp-np-like" class="text-[#b3b3b3] hover:text-white text-base">
-                <i class="fa-regular fa-heart"></i>
+                <i class="sg sg-heart" aria-hidden="true"></i>
               </button>
             </div>
           </div>
@@ -710,7 +708,7 @@
       </aside>
     </div>
 
-    <!-- SPOTIFY DESKTOP SOLID OPAQUE BOTTOM BAR (88px) -->
+    <!-- LIBRARY DESKTOP SOLID OPAQUE BOTTOM BAR (88px) -->
     <footer class="hidden lg:flex h-[88px] solid-sp-footer px-4 items-center justify-between shrink-0 z-[80]">
       <div class="flex items-center gap-3.5 w-[30%] min-w-[220px]">
         <img id="sp-bar-art" src="" class="w-14 h-14 rounded-md object-cover bg-[#181818] shrink-0" alt="" />
@@ -719,36 +717,36 @@
           <div id="sp-bar-sub" class="text-[12px] text-[#b3b3b3] truncate">Select any channel</div>
         </div>
         <button data-radio-click="53" id="sp-bar-like" class="text-[#b3b3b3] hover:text-white ml-2">
-          <i class="fa-regular fa-heart"></i>
+          <i class="sg sg-heart" aria-hidden="true"></i>
         </button>
       </div>
 
       <div class="flex flex-col items-center max-w-xl w-[40%] px-4">
         <div class="flex items-center gap-6 mb-2">
-          <button data-radio-click="54" class="text-[#b3b3b3] hover:text-white text-sm" aria-label="Surprise / Shuffle station" title="Surprise station"><svg class="radio-i8-surprise" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><i class="fa-solid fa-shuffle radio-legacy-shuffle"></i></button>
-          <button data-radio-click="55" class="text-[#b3b3b3] hover:text-white text-lg"><i class="fa-solid fa-backward-step"></i></button>
+          <button data-radio-click="54" class="text-[#b3b3b3] hover:text-white text-sm" aria-label="Surprise / Shuffle station" title="Surprise station"><i class="sg sg-surprise" aria-hidden="true"></i></button>
+          <button data-radio-click="55" class="text-[#b3b3b3] hover:text-white text-lg"><i class="sg sg-skip-previous" aria-hidden="true"></i></button>
           <button data-radio-click="56" class="w-9 h-9 btn-circle bg-white text-black hover:scale-105 transition">
-            <i id="sp-bar-play" class="fa-solid fa-play text-xs ml-0.5"></i>
+            <i id="sp-bar-play" class="sg sg-play text-xs" aria-hidden="true"></i>
           </button>
-          <button data-radio-click="57" class="text-[#b3b3b3] hover:text-white text-lg"><i class="fa-solid fa-forward-step"></i></button>
-          <button data-radio-click="58" class="text-[#b3b3b3] hover:text-white text-sm" title="Switch Backup Stream"><i class="fa-solid fa-rotate"></i></button>
+          <button data-radio-click="57" class="text-[#b3b3b3] hover:text-white text-lg"><i class="sg sg-skip-next" aria-hidden="true"></i></button>
+          <button data-radio-click="58" class="text-[#b3b3b3] hover:text-white text-sm" title="Switch Backup Stream"><i class="sg sg-rotate" aria-hidden="true"></i></button>
         </div>
         <div class="w-full flex items-center gap-2 text-[11px] text-[#b3b3b3]">
           <span id="sp-bar-cur" class="w-8 text-right font-mono-num">LIVE</span>
-          <input id="sp-bar-range" type="range" min="0" max="100" value="100" data-radio-input="59" class="pro-slider flex-1 cursor-pointer accent-[#1ed760]" />
+          <input id="sp-bar-range" type="range" min="0" max="100" value="100" data-radio-input="59" class="pro-slider flex-1 cursor-pointer accent-[#f47a3a]" />
           <span id="sp-bar-dur" class="w-8 font-mono-num">HD</span>
         </div>
       </div>
 
       <div class="flex items-center justify-end gap-3 w-[30%] min-w-[220px]">
         <button data-radio-click="29" class="text-xs font-medium text-[#b3b3b3] hover:text-white px-2 py-1 rounded">EQ</button>
-        <button data-radio-click="60" id="sp-mute-icon" class="text-[#b3b3b3] hover:text-white text-sm"><i class="fa-solid fa-volume-high"></i></button>
-        <input id="sp-vol-slider" type="range" min="0" max="1" step="0.02" value="0.85" data-radio-input="61" class="pro-slider w-24 cursor-pointer accent-[#1ed760]" />
+        <button data-radio-click="60" id="sp-mute-icon" class="text-[#b3b3b3] hover:text-white text-sm"><i class="sg sg-volume" aria-hidden="true"></i></button>
+        <input id="sp-vol-slider" type="range" min="0" max="1" step="0.02" value="0.85" data-radio-input="61" class="pro-slider w-24 cursor-pointer accent-[#f47a3a]" />
       </div>
     </footer>
 
     <!-- =====================================================================
-         FIXED: 100% SOLID OPAQUE SPOTIFY MOBILE MINI-PLAYER + BOTTOM BAR
+         FIXED: 100% SOLID OPAQUE LIBRARY MOBILE MINI-PLAYER + BOTTOM BAR
          Includes solid black underlay mask so background text never mixes!
          ===================================================================== -->
     <div class="lg:hidden fixed inset-x-0 bottom-0 h-[118px] bg-black z-[75] pointer-events-none"></div>
@@ -763,10 +761,10 @@
       </div>
       <div class="flex items-center gap-1" data-radio-click="62">
         <button data-radio-click="53" id="sp-mini-like" class="w-9 h-9 btn-circle text-[#b3b3b3]">
-          <i class="fa-regular fa-heart text-base"></i>
+          <i class="sg sg-heart text-base" aria-hidden="true"></i>
         </button>
         <button data-radio-click="56" class="w-9 h-9 btn-circle text-white">
-          <i id="sp-mini-play" class="fa-solid fa-play text-base"></i>
+          <i id="sp-mini-play" class="sg sg-play text-base" aria-hidden="true"></i>
         </button>
       </div>
       <div class="absolute bottom-0 left-2 right-2 h-[2px] bg-[#383838] overflow-hidden rounded-full">
@@ -776,50 +774,46 @@
 
     <nav class="lg:hidden fixed bottom-0 inset-x-0 h-[58px] solid-sp-mob-nav z-[80] flex items-center justify-around px-2">
       <button data-radio-click="80" class="flex flex-col items-center justify-center gap-1 text-white w-16">
-        <i class="fa-solid fa-house text-[18px]"></i>
+        <i class="sg sg-home text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Home</span>
       </button>
       <button data-radio-click="63" class="flex flex-col items-center justify-center gap-1 text-[#b3b3b3] hover:text-white w-16">
-        <i class="fa-solid fa-magnifying-glass text-[18px]"></i>
+        <i class="sg sg-search text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Search</span>
       </button>
       <button data-radio-click="64" class="flex flex-col items-center justify-center gap-1 text-[#b3b3b3] hover:text-white w-16">
-        <i class="fa-solid fa-layer-group text-[18px]"></i>
+        <i class="sg sg-layers text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Your Library</span>
       </button>
       <button data-radio-click="30" class="flex flex-col items-center justify-center gap-1 text-[#b3b3b3] hover:text-white w-16">
-        <i class="fa-solid fa-circle-play text-[18px] text-[#ff0033]"></i>
-        <span class="text-[10px] font-medium">YT Music</span>
+        <i class="sg sg-play-circle text-[18px] text-[var(--ytm-red)]" aria-hidden="true"></i>
+        <span class="text-[10px] font-medium">Stream</span>
       </button>
     </nav>
   </div>
 
   <!-- =========================================================================
-       2. YOUTUBE MUSIC REPLICA (DESKTOP + AUTHENTIC YTM MOBILE APP)
+       2. STREAM SKIN (DESKTOP + MOBILE APP LAYOUT)
        ========================================================================= -->
   <div id="ytmusic-app" class="hidden flex-col h-full w-full bg-[#030303] overflow-hidden">
 
-    <!-- YOUTUBE MUSIC HEADER -->
+    <!-- STREAM HEADER -->
     <header class="h-14 sm:h-16 px-4 sm:px-6 flex items-center justify-between bg-[#030303] border-b border-[#1f1f1f] shrink-0 z-40 gap-3">
       <div data-radio-click="20" class="flex items-center gap-2 cursor-pointer shrink-0">
-        <div class="w-7 h-7 btn-circle bg-[#ff0033]">
-          <div class="w-3.5 h-3.5 btn-circle border border-white">
-            <i class="fa-solid fa-play text-white text-[6px] ml-0.5"></i>
-          </div>
-        </div>
-        <span class="font-bold text-[19px] tracking-tight text-white">Music</span>
+        <i class="sg sg-echo-mark text-[28px] text-[var(--ytm-red)]" aria-hidden="true"></i>
+        <span class="font-bold text-[19px] tracking-tight text-white">Radio</span>
       </div>
 
       <!-- YTM Search Box -->
       <div class="flex items-center flex-1 max-w-md mx-2">
         <div class="relative flex items-center w-full">
-          <i class="fa-solid fa-magnifying-glass absolute left-3.5 text-[#aaa] text-xs pointer-events-none"></i>
+          <i class="sg sg-search absolute left-3.5 text-[#aaa] text-xs pointer-events-none" aria-hidden="true"></i>
           <input id="ytm-search-input" type="text" placeholder="Search songs, stations, Akashvani, Telugu..."
             data-radio-input="65"
             onkeydown="if(event.key==='Enter'){ runOmniSearch(this.value); this.blur(); }"
             class="w-full bg-[#212121] focus:bg-[#121212] border border-[#303030] rounded-full pl-9 pr-9 py-1.5 sm:py-2 text-xs sm:text-sm text-white placeholder-[#aaa] outline-none" />
           <button id="ytm-clear-btn" data-radio-click="22" class="hidden absolute right-3 text-[#aaa] hover:text-white">
-            <i class="fa-solid fa-xmark text-sm"></i>
+            <i class="sg sg-close text-sm" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -827,43 +821,43 @@
       <div class="flex items-center gap-2 shrink-0">
         <button data-radio-click="28" class="px-3 py-1.5 rounded-full text-xs font-medium bg-[#212121] hover:bg-[#303030] text-[#aaa] hover:text-white">Startup</button>
         <button data-radio-click="29" class="px-3 py-1.5 rounded-full text-xs font-medium bg-[#212121] hover:bg-[#303030] text-[#aaa] hover:text-white">EQ</button>
-        <button data-radio-click="66" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#212121] hover:bg-[#303030] text-[#1ed760] transition">
-          <i class="fa-brands fa-spotify text-sm"></i>
-          <span class="hidden sm:inline">Spotify</span>
+        <button data-radio-click="66" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#212121] hover:bg-[#303030] text-[#f47a3a] transition">
+          <i class="sg sg-layers text-sm" aria-hidden="true"></i>
+          <span class="hidden sm:inline">Library</span>
         </button>
       </div>
     </header>
 
-    <!-- YOUTUBE MUSIC BODY -->
+    <!-- STREAM BODY -->
     <div class="flex-1 flex min-h-0 overflow-hidden relative">
 
       <!-- YTM Left Navigation Rail (Desktop md+) -->
       <aside class="hidden md:flex w-[220px] bg-[#030303] border-r border-[#1f1f1f] px-3 py-3 flex-col gap-1 shrink-0">
         <button data-radio-click="80" class="w-full flex items-center gap-4 px-3.5 py-2.5 rounded-lg bg-[#212121] text-sm font-medium text-white">
-          <i class="fa-solid fa-house w-5"></i> <span>Home</span>
+          <i class="sg sg-home w-5" aria-hidden="true"></i> <span>Home</span>
         </button>
         <button data-radio-click="26" class="w-full flex items-center gap-4 px-3.5 py-2.5 rounded-lg hover:bg-[#181818] text-sm font-medium text-[#aaa] hover:text-white">
-          <i class="fa-regular fa-compass w-5"></i> <span>Explore</span>
+          <i class="sg sg-compass w-5" aria-hidden="true"></i> <span>Explore</span>
         </button>
         <button data-radio-click="64" class="w-full flex items-center gap-4 px-3.5 py-2.5 rounded-lg hover:bg-[#181818] text-sm font-medium text-[#aaa] hover:text-white">
-          <i class="fa-solid fa-bookmark w-5"></i> <span>Library</span>
+          <i class="sg sg-bookmark-filled w-5" aria-hidden="true"></i> <span>Library</span>
         </button>
 
         <div class="pt-3 mt-2 border-t border-[#1f1f1f] space-y-1">
           <button data-radio-click="20" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="fa-solid fa-radio w-4"></i> <span>Shortwave & AM</span>
+            <i class="sg sg-radio w-4" aria-hidden="true"></i> <span>Shortwave & AM</span>
           </button>
           <button data-radio-click="23" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="fa-solid fa-tower-cell w-4"></i> <span>Akashvani</span>
+            <i class="sg sg-radio-tower w-4" aria-hidden="true"></i> <span>Akashvani</span>
           </button>
           <button data-radio-click="24" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="fa-solid fa-music w-4"></i> <span>Telugu</span>
+            <i class="sg sg-music w-4" aria-hidden="true"></i> <span>Telugu</span>
           </button>
           <button data-radio-click="25" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="fa-solid fa-drum w-4"></i> <span>Tamil</span>
+            <i class="sg sg-drum w-4" aria-hidden="true"></i> <span>Tamil</span>
           </button>
           <button data-radio-click="27" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="fa-solid fa-podcast w-4"></i> <span>Podcasts</span>
+            <i class="sg sg-podcast w-4" aria-hidden="true"></i> <span>Podcasts</span>
           </button>
         </div>
       </aside>
@@ -890,11 +884,11 @@
               <span id="ytm-sw-title" class="text-xs font-medium text-white truncate">BBC World Service</span>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
-              <button data-radio-click="38" class="w-8 h-8 rounded bg-[#242424] text-[#aaa] hover:text-white flex items-center justify-center"><i class="fa-solid fa-chevron-left text-[10px]"></i></button>
-              <button data-radio-click="39" class="w-8 h-8 rounded bg-[#242424] text-[#aaa] hover:text-white flex items-center justify-center"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
+              <button data-radio-click="38" class="w-8 h-8 rounded bg-[#242424] text-[#aaa] hover:text-white flex items-center justify-center"><i class="sg sg-chevron-left text-[10px]" aria-hidden="true"></i></button>
+              <button data-radio-click="39" class="w-8 h-8 rounded bg-[#242424] text-[#aaa] hover:text-white flex items-center justify-center"><i class="sg sg-chevron-right text-[10px]" aria-hidden="true"></i></button>
               <button data-radio-click="37" class="h-8 px-3 rounded bg-[#242424] text-xs font-medium text-white flex items-center gap-1.5">
                 <span>Tuner</span>
-                <i id="ytm-sw-expand-icon" class="fa-solid fa-chevron-down text-[10px] text-[#aaa] transition-transform duration-200"></i>
+                <i id="ytm-sw-expand-icon" class="sg sg-chevron-down text-[10px] text-[#aaa] transition-transform duration-200" aria-hidden="true"></i>
               </button>
             </div>
           </div>
@@ -939,7 +933,7 @@
         </section>
       </main>
 
-      <!-- SOLID OPAQUE YOUTUBE MUSIC DESKTOP SPLIT-SCREEN PLAYER OVERLAY -->
+      <!-- SOLID OPAQUE STREAM DESKTOP SPLIT-SCREEN PLAYER OVERLAY -->
       <div id="ytm-queue-drawer" class="drawer-hidden solid-ytm-overlay fixed top-16 bottom-[72px] inset-x-0 z-[70] hidden lg:flex p-8 gap-12 overflow-hidden">
         <div class="flex-1 flex flex-col items-center justify-center">
           <div class="relative w-[360px] h-[360px] rounded-lg overflow-hidden shadow-2xl border border-[#282828] bg-[#121212]">
@@ -958,7 +952,7 @@
               <button data-radio-click="68" id="ytm-dtab-related" class="text-[#aaa] hover:text-white pb-3 -mb-3.5">RELATED</button>
             </div>
             <button data-radio-click="69" class="w-8 h-8 btn-circle bg-[#242424] text-white">
-              <i class="fa-solid fa-chevron-down text-xs"></i>
+              <i class="sg sg-chevron-down text-xs" aria-hidden="true"></i>
             </button>
           </div>
           <div id="ytm-upnext-list" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
@@ -966,16 +960,16 @@
       </div>
     </div>
 
-    <!-- YOUTUBE MUSIC DESKTOP SOLID BOTTOM BAR (72px) -->
+    <!-- STREAM DESKTOP SOLID BOTTOM BAR (72px) -->
     <footer class="hidden lg:flex flex-col h-[72px] solid-ytm-footer shrink-0 z-[80]">
       <input id="ytm-bar-range" type="range" min="0" max="100" value="100" data-radio-input="59" class="ytm-line-slider w-full cursor-pointer" />
       <div class="flex-1 px-4 flex items-center justify-between">
         <div class="flex items-center gap-5 w-[28%]">
-          <button data-radio-click="55" class="text-white hover:text-neutral-300 text-lg"><i class="fa-solid fa-backward-step"></i></button>
+          <button data-radio-click="55" class="text-white hover:text-neutral-300 text-lg"><i class="sg sg-skip-previous" aria-hidden="true"></i></button>
           <button data-radio-click="56" class="w-10 h-10 btn-circle bg-white text-black hover:scale-105 transition">
-            <i id="ytm-bar-play" class="fa-solid fa-play text-sm ml-0.5"></i>
+            <i id="ytm-bar-play" class="sg sg-play text-sm" aria-hidden="true"></i>
           </button>
-          <button data-radio-click="57" class="text-white hover:text-neutral-300 text-lg"><i class="fa-solid fa-forward-step"></i></button>
+          <button data-radio-click="57" class="text-white hover:text-neutral-300 text-lg"><i class="sg sg-skip-next" aria-hidden="true"></i></button>
           <span id="ytm-bar-time" class="text-xs text-[#aaa] font-mono-num">LIVE</span>
         </div>
 
@@ -983,59 +977,59 @@
           <img data-radio-click="69" id="ytm-bar-art" src="" class="w-10 h-10 rounded-[4px] object-cover cursor-pointer shrink-0" alt="" />
           <div data-radio-click="69" class="min-w-0 cursor-pointer">
             <div id="ytm-bar-title" class="text-sm font-medium text-white truncate">Select a Station</div>
-            <div id="ytm-bar-sub" class="text-xs text-[#aaa] truncate">YouTube Music</div>
+            <div id="ytm-bar-sub" class="text-xs text-[#aaa] truncate">Sterling Radio</div>
           </div>
           <button data-radio-click="53" id="ytm-bar-like" class="text-[#aaa] hover:text-white ml-2">
-            <i class="fa-regular fa-thumbs-up text-sm"></i>
+            <i class="sg sg-thumbs-up text-sm" aria-hidden="true"></i>
           </button>
         </div>
 
         <div class="flex items-center justify-end gap-3 w-[28%]">
           <input id="ytm-vol-slider" type="range" min="0" max="1" step="0.02" value="0.85" data-radio-input="61" class="pro-slider w-24 accent-white cursor-pointer" />
           <button data-radio-click="69" class="w-9 h-9 btn-circle hover:bg-white/10 text-white">
-            <i class="fa-solid fa-caret-up"></i>
+            <i class="sg sg-caret-up" aria-hidden="true"></i>
           </button>
         </div>
       </div>
     </footer>
 
-    <!-- YOUTUBE MUSIC MOBILE SOLID DOCKED MINI-PLAYER + 4-TAB BAR (< lg) -->
+    <!-- STREAM MOBILE SOLID DOCKED MINI-PLAYER + 4-TAB BAR (< lg) -->
     <div data-radio-click="0" class="lg:hidden fixed inset-x-0 bottom-[56px] h-[58px] solid-ytm-footer z-[80] flex items-center justify-between px-3 cursor-pointer border-t border-[#303030]">
       <div class="absolute top-0 inset-x-0 h-[2px] bg-[#383838]">
-        <div id="ytm-mini-prog" class="h-full bg-[#ff0033] w-full"></div>
+        <div id="ytm-mini-prog" class="h-full bg-[#2f6fe0] w-full"></div>
       </div>
       <div class="flex items-center gap-3 min-w-0 flex-1">
         <img id="ytm-mini-art" src="" class="w-10 h-10 rounded-[4px] object-cover bg-[#121212] shrink-0" alt="" />
         <div class="min-w-0 flex-1">
           <div id="ytm-mini-title" class="text-[13px] font-medium text-white truncate">Select a Station</div>
-          <div id="ytm-mini-sub" class="text-[11px] text-[#aaa] truncate">YouTube Music</div>
+          <div id="ytm-mini-sub" class="text-[11px] text-[#aaa] truncate">Sterling Radio</div>
         </div>
       </div>
       <div class="flex items-center gap-1" data-radio-click="62">
         <button data-radio-click="56" class="w-9 h-9 btn-circle text-white">
-          <i id="ytm-mini-play" class="fa-solid fa-play text-base"></i>
+          <i id="ytm-mini-play" class="sg sg-play text-base" aria-hidden="true"></i>
         </button>
         <button data-radio-click="57" class="w-9 h-9 btn-circle text-white">
-          <i class="fa-solid fa-forward-step text-base"></i>
+          <i class="sg sg-skip-next text-base" aria-hidden="true"></i>
         </button>
       </div>
     </div>
 
     <nav class="lg:hidden fixed bottom-0 inset-x-0 h-[56px] solid-ytm-mob-nav z-[80] flex items-center justify-around px-2">
       <button data-radio-click="80" class="flex flex-col items-center justify-center gap-1 text-white w-16">
-        <i class="fa-solid fa-house text-[18px]"></i>
+        <i class="sg sg-home text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Home</span>
       </button>
       <button data-radio-click="23" class="flex flex-col items-center justify-center gap-1 text-[#aaa] hover:text-white w-16">
-        <i class="fa-solid fa-bolt text-[18px]"></i>
+        <i class="sg sg-bolt text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Live Radio</span>
       </button>
       <button data-radio-click="24" class="flex flex-col items-center justify-center gap-1 text-[#aaa] hover:text-white w-16">
-        <i class="fa-regular fa-compass text-[18px]"></i>
+        <i class="sg sg-compass text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Explore</span>
       </button>
       <button data-radio-click="64" class="flex flex-col items-center justify-center gap-1 text-[#aaa] hover:text-white w-16">
-        <i class="fa-solid fa-bookmark text-[18px]"></i>
+        <i class="sg sg-bookmark-filled text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Library</span>
       </button>
     </nav>
@@ -1045,16 +1039,16 @@
        SOLID OPAQUE MOBILE FULL-SCREEN PLAYER SHEET (PERFECT CIRCULAR PLAY BUTTON)
        ========================================================================= -->
   <div id="mobile-player-sheet" class="drawer-hidden lg:hidden fixed inset-0 z-[90] solid-mobile-sheet flex flex-col justify-between p-5 overflow-y-auto">
-    <div class="media-scroll-strip" id="radio-scroll-strip" data-visible="false"><div><button type="button" data-radio-scroll-top class="media-scroll-copy"><strong id="radio-scroll-title"></strong><small id="radio-scroll-sub"></small></button><button type="button" data-radio-click="56" aria-label="Play radio"><span id="sheet-scroll-play" class="radio-play-glyph" aria-hidden="true"></span></button></div></div>
+    <div class="media-scroll-strip" id="radio-scroll-strip" data-visible="false"><div><button type="button" data-radio-scroll-top class="media-scroll-copy"><strong id="radio-scroll-title"></strong><small id="radio-scroll-sub"></small></button><button type="button" data-radio-click="56" aria-label="Play radio"><span id="sheet-scroll-play" class="radio-play-glyph" data-state="play" aria-hidden="true"><i class="sg sg-play" aria-hidden="true"></i></span></button></div></div>
     <div class="rnp-main">
     <!-- Same layout as TV's Now Playing: header, artwork, title, live timeline, five controls, footer. -->
     <div class="radio-np-head flex items-center justify-between shrink-0">
       <button data-radio-click="70" class="w-10 h-10 btn-circle text-white" aria-label="Close Now Playing">
-        <i class="fa-solid fa-chevron-down text-lg"></i>
+        <i class="sg sg-chevron-down text-lg" aria-hidden="true"></i>
       </button>
       <span class="radio-playing-context"><small>PLAYING FROM</small><strong id="sheet-context">Your station</strong></span>
       <button type="button" data-radio-click="82" class="w-10 h-10 btn-circle text-white" title="Radio options" aria-label="Radio options">
-        <i class="fa-solid fa-ellipsis text-lg"></i>
+        <i class="sg sg-ellipsis text-lg" aria-hidden="true"></i>
       </button>
     </div>
 
@@ -1070,7 +1064,7 @@
           <p id="sheet-sub" class="text-sm text-[#b3b3b3] truncate mt-0.5">Live Broadcast</p>
         </div>
         <button data-radio-click="53" id="sheet-like" class="w-10 h-10 btn-circle text-white text-xl" aria-label="Save station to your library">
-          <i class="fa-regular fa-heart"></i>
+          <i class="sg sg-heart" aria-hidden="true"></i>
         </button>
       </div>
     </div>
@@ -1085,20 +1079,20 @@
       </div>
 
       <div class="radio-np-controls flex items-center justify-between">
-        <button data-radio-click="83" id="sheet-mini" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Mini player" title="Mini player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></svg></button>
-        <button data-radio-click="55" class="w-11 h-11 btn-circle text-white text-2xl" aria-label="Previous station"><i class="fa-solid fa-backward-step"></i></button>
+        <button data-radio-click="83" id="sheet-mini" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Mini player" title="Mini player"><i class="sg sg-pip" aria-hidden="true"></i></button>
+        <button data-radio-click="55" class="w-11 h-11 btn-circle text-white text-2xl" aria-label="Previous station"><i class="sg sg-skip-previous" aria-hidden="true"></i></button>
         <button data-radio-click="56" class="w-16 h-16 btn-circle bg-white text-black text-2xl shadow-xl active:scale-95 transition" aria-label="Play or pause radio">
-          <span id="sheet-play" class="radio-play-glyph" aria-hidden="true"></span>
+          <span id="sheet-play" class="radio-play-glyph" data-state="play" aria-hidden="true"><i class="sg sg-play" aria-hidden="true"></i></span>
         </button>
-        <button data-radio-click="57" class="w-11 h-11 btn-circle text-white text-2xl" aria-label="Next station"><i class="fa-solid fa-forward-step"></i></button>
-        <button data-radio-click="84" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Liked Stations" title="Liked Stations"><i class="fa-regular fa-heart" aria-hidden="true"></i></button>
+        <button data-radio-click="57" class="w-11 h-11 btn-circle text-white text-2xl" aria-label="Next station"><i class="sg sg-skip-next" aria-hidden="true"></i></button>
+        <button data-radio-click="84" class="w-11 h-11 btn-circle text-white text-xl" aria-label="Liked Stations" title="Liked Stations"><i class="sg sg-heart" aria-hidden="true"></i></button>
       </div>
 
       <div class="radio-np-actions flex items-center justify-between">
-        <div class="flex items-center gap-2"><button type="button" id="sheet-surprise" class="w-11 h-11 btn-circle text-white text-lg" aria-label="Surprise station" title="Surprise station"><svg class="radio-i8-surprise" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg><i class="fa-solid fa-shuffle radio-legacy-shuffle" aria-hidden="true"></i></button></div>
+        <div class="flex items-center gap-2"><button type="button" id="sheet-surprise" class="w-11 h-11 btn-circle text-white text-lg" aria-label="Surprise station" title="Surprise station"><i class="sg sg-surprise" aria-hidden="true"></i></button></div>
         <div class="flex items-center gap-3">
           
-          <button type="button" id="sheet-queue" class="w-10 h-10 btn-circle text-white text-lg" aria-label="Open the queue" title="Queue"><i class="fa-solid fa-bars-staggered"></i></button>
+          <button type="button" id="sheet-queue" class="w-10 h-10 btn-circle text-white text-lg" aria-label="Open the queue" title="Queue"><i class="sg sg-queue" aria-hidden="true"></i></button>
         </div>
       </div>
 
@@ -1163,7 +1157,7 @@
 
     // =========================================================================
     // 2. CLEAN MINIMALIST STUDIO STATION ARTWORK GENERATOR (NO AI CLUTTER)
-    //    Editorial Apple Music / Spotify Radio style typographic station covers
+    //    Editorial typographic station covers
     // =========================================================================
     const STUDIO_THEMES = [
       { bgTop: '#16222f', bgBot: '#0c1218', accent: '#60a5fa' },
@@ -3087,7 +3081,7 @@
           ? 'w-full p-3 rounded-lg border border-white/25 bg-[#282828] text-left flex items-center justify-between transition'
           : 'w-full p-3 rounded-lg border border-transparent bg-[#202020] text-left flex items-center justify-between transition';
         const icon = btn.querySelector('i');
-        if (icon) icon.className = active ? 'fa-solid fa-check text-white text-xs' : 'fa-solid fa-check text-transparent text-xs';
+        if (icon) icon.className = active ? 'sg sg-check text-white text-xs' : 'sg sg-check text-transparent text-xs';
       });
     }
 
@@ -3194,7 +3188,7 @@
         appConfig.catalogSourcesVersion=presets.version;saveAppConfig();
       }
     }
-    // One chip per band next to Shortwave, in each chip bar (desktop, phone, YouTube-style theme).
+    // One chip per band next to Shortwave, in each chip bar (desktop, phone, Stream skin).
     function mountBandChips(){
       // Chip order in every bar: All, Telugu, Akashvani, World FM, then the rest.
       for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){const all=document.getElementById(prefix+'all'),te=document.getElementById(prefix+'te'),air=document.getElementById(prefix+'air'),feat=document.getElementById(prefix+'feat');if(all&&te){all.after(te);let last=te;if(air){te.after(air);last=air;}if(feat)last.after(feat);}}
@@ -3209,9 +3203,9 @@
         }
       }
     }
-    /* Spotify-style home (media/radio-home.js): playlists, languages, Akashvani zones, bands and genres
+    /* Library home (media/radio-home.js): playlists, languages, Akashvani zones, bands and genres
        as horizontal rows. The long grid only appears inside a section. */
-    // The row a station was played from becomes the queue (Next, Previous, Up next), like Spotify.
+    // The row a station was played from becomes the queue (Next, Previous, Up next).
     let radioHome=null,radioHomeKey='',radioHomeAt=0,radioListView=false,radioRowQueue=null;
     // The list the station was picked from is the queue. A station from outside the visible list
     // (search, More like this, history) queues its similar stations after it, never "item 1".
@@ -3223,7 +3217,7 @@
       return catalogItems.length?catalogItems:MASTER_POOL;
     }
     const HOME_COLORS=['#8d67ab','#1e3264','#e8115b','#148a08','#bc5900','#509bf5','#af2896','#27856a','#e91429','#477d95'];
-    // Rows (Spotify style) on Home and in every section; the vertical list only for Show all, filters and search.
+    // Rows on Home and in every section; the vertical list only for Show all, filters and search.
     function radioIsHome(){const f=appConfig.catalogFilters||{};return !radioListView&&appConfig.activeCategory!=='podcasts'&&!radioSearchQuery.trim()&&!Object.values(f).some(v=>Array.isArray(v)?v.length:Boolean(v))&&['home','collection'].includes(document.documentElement.dataset.radioView);}
     function openRadioSection(filters,cat=appConfig.activeCategory||'all'){rememberRadioPlace();appConfig.catalogFilters=filters;radioListView=true;saveAppConfig();loadCategory(cat,true);document.documentElement.dataset.radioView='collection';refreshRadioDirectory();document.getElementById('sp-grid-heading')?.scrollIntoView({block:'start'});}
     function buildRadioHome(){
@@ -3272,8 +3266,8 @@
       const pool=radioDirectoryBase(cat),station=s=>({kind:'station',key:s.id,station:s});
       if(cat==='music-mixes')return [
         ...MUSIC_MIX_GROUPS.map(group=>({id:group,title:window.SterlingRadioPresets.groupLabel(group),items:pool.filter(s=>(s.groups||[]).includes(group)).sort((a,b)=>(b.pop||0)-(a.pop||0)).map(station),open:()=>openRadioSection({group},cat)})),
-        {id:'telugu-youtube-lofi',title:'Telugu Lo-Fi & Chill · YouTube',items:(window.SterlingRadioPresets.youtubeMixes||[]).map(mix=>({kind:'external',key:mix.url,title:mix.title,url:mix.url,badge:'▶',subtitle:'Open on YouTube ↗'}))},
-        {id:'telugu-youtube-discovery',title:'Artist & Mood Discovery · YouTube',items:(window.SterlingRadioPresets.youtubeSearches||[]).map(mix=>({kind:'external',key:mix.url,title:mix.title,url:mix.url,badge:'♫',subtitle:'Find mixes on YouTube ↗'}))},
+        {id:'telugu-youtube-lofi',title:'Telugu Lo-Fi & Chill · Video mixes',items:(window.SterlingRadioPresets.youtubeMixes||[]).map(mix=>({kind:'external',key:mix.url,title:mix.title,url:mix.url,badge:'▶',subtitle:'Opens in a new tab ↗'}))},
+        {id:'telugu-youtube-discovery',title:'Artist & Mood Discovery · Video search',items:(window.SterlingRadioPresets.youtubeSearches||[]).map(mix=>({kind:'external',key:mix.url,title:mix.title,url:mix.url,badge:'♫',subtitle:'Find mixes online ↗'}))},
       ];
       // In Telugu, Hyderabad stations lead every row; otherwise rows are by popularity.
       const hyd=cat==='telugu'?s=>isHyderabadStation(s)?1:0:()=>0,byPop=(a,b)=>hyd(b)-hyd(a)||(b.pop||0)-(a.pop||0);
@@ -3340,7 +3334,7 @@
       }, 900);
     }
     function openRadioSources(){if(!radioDirectoryUi)initRadioDirectory();radioDirectoryUi?.openSources();}
-    /* Spotify-style Search / Recents / Your Library, shared with TV (media/spotify-shell.js). */
+    /* Library shell: Search / Recents / Your Library, shared with TV (media/spotify-shell.js). */
     let spotifyShell=null,shellCategoryCache={size:-1,list:[]};
     const SHELL_TAGS=[['news','News & talk'],['pop','Pop'],['bollywood','Bollywood'],['rock','Rock'],['jazz','Jazz'],['classical','Classical'],['dance','Dance'],['talk','Talk'],['devotional','Devotional'],['oldies','Oldies'],['hits','Hits'],['folk','Folk'],['sports','Sports']];
     const SHELL_LANGS=[['telugu','Telugu'],['tamil','Tamil'],['hindi','Hindi'],['malayalam','Malayalam'],['kannada','Kannada'],['marathi','Marathi'],['bengali','Bengali'],['punjabi','Punjabi'],['urdu','Urdu'],['gujarati','Gujarati'],['odia','Odia'],['english','English']];
@@ -3408,7 +3402,7 @@
         renderPersonalizedShelves?.();loadCategory(appConfig.activeCategory,true);showToast?.('Refreshing stations…');
       });
       document.getElementById('sheet-queue')?.addEventListener('click',()=>document.querySelector('#mobile-player-sheet .rnp-more')?.scrollIntoView({behavior:'smooth',block:'start'}));
-      spotifyShell=window.SterlingSpotifyShell.mount({kind:'radio',noun:'stations',itemType:'Station',likedTitle:'Liked Stations',placeholder:'What do you want to listen to?',
+      spotifyShell=window.SterlingSpotifyShell.mount({kind:'radio',noun:'stations',itemType:'Station',likedTitle:'Liked Stations',placeholder:'Search stations',
         delistedTitle:'Delisted Stations',openDelisted:()=>window.SterlingStreamHealth?.open(),
         avatar:()=>(document.querySelector('[data-radio-avatar],#sp-avatar')?.textContent||'N').trim().slice(0,1)||'N',
         items:()=>MASTER_POOL.map(shellItem),
@@ -3430,7 +3424,7 @@
       const nav=document.querySelector('nav.solid-sp-mob-nav');
       if(nav){
         const create=nav.querySelector('[data-radio-click="30"]');
-        if(create){create.dataset.spsCreate='1';if(create.querySelector('i'))create.querySelector('i').className='fa-solid fa-plus text-[18px]';create.querySelector('span').textContent='Create';}
+        if(create){create.dataset.spsCreate='1';if(create.querySelector('i'))create.querySelector('i').className='sg sg-plus text-[18px]';create.querySelector('span').textContent='Create';}
         nav.addEventListener('click',e=>{
           const b=e.target.closest('[data-radio-click]');if(!b||!shellActive())return;
           const code=b.dataset.radioClick;
@@ -3552,11 +3546,9 @@
       }
       if (event.data?.type === 'sterling.radio.command' && radioHosted) {
         const {action,value} = event.data;
-        if (action === 'icons8') {
-          const opt = event.data.options;
-          document.documentElement.setAttribute('data-icons8', String(opt?.enabled !== false && opt?.icons !== false));
-          return;
-        }
+        // The host's animation preference carries no icon choice: the player
+        // always draws Sterling Glyphs, so this message is accepted and ignored.
+        if (action === 'icons8') return;
         if (action === 'theme' && ['spotify','youtube','netflix'].includes(value)) switchAppMode(value === 'spotify' ? 'spotify' : value === 'netflix' ? 'netflix' : 'ytmusic');
         if (action === 'search' && typeof value === 'string' && value.length <= 200) onSearchInput(value);
         if(action==='suggest'&&typeof value==='string')publishRadioSuggestions(value.slice(0,200),event.data.requestId);
@@ -3579,9 +3571,6 @@
         return;
       }
       if (event.data?.type !== 'sterling.radio.hydrate') return;
-      if (event.data.icons8) {
-        document.documentElement.setAttribute('data-icons8', String(event.data.icons8.enabled !== false && event.data.icons8.icons !== false));
-      }
       radioHostActive=event.data.active!==false;
       radioHosted = event.data.hostHeader === true;
       document.documentElement.classList.toggle('radio-hosted',radioHosted);
@@ -3883,8 +3872,8 @@
                 <div class="text-[11px] text-[#b3b3b3] truncate">${escapeRadioText(ch.freqLabel || ch.subtitle)}</div>
               </div>
             </div>
-            <div class="w-8 h-8 btn-circle bg-[#1ed760] text-black shadow-lg opacity-0 group-hover:opacity-100 transition">
-              <i class="fa-solid fa-play text-[10px] ml-0.5"></i>
+            <div class="w-8 h-8 btn-circle bg-[#f47a3a] text-black shadow-lg opacity-0 group-hover:opacity-100 transition">
+              <i class="sg sg-play text-[10px]" aria-hidden="true"></i>
             </div>
           </div>
         `;
@@ -3897,8 +3886,8 @@
           <div data-radio-click="71" data-radio-arg="${escapeRadioText(ch.id)}" class="snap-card w-[144px] sm:w-[158px] shrink-0 group bg-[#181818] hover:bg-[#242424] p-2.5 rounded-[6px] transition cursor-pointer flex flex-col">
             <div class="relative aspect-square w-full mb-2 rounded-[4px] overflow-hidden bg-[#121212]">
               <img data-radio-station="${escapeRadioText(ch.id)}" src="${emblem}" loading="lazy" class="w-full h-full object-cover" alt="" />
-              <button class="w-10 h-10 btn-circle bg-[#1ed760] text-black shadow-xl absolute bottom-2 right-2 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition duration-200">
-                <i class="fa-solid fa-play text-xs ml-0.5"></i>
+              <button class="w-10 h-10 btn-circle bg-[#f47a3a] text-black shadow-xl absolute bottom-2 right-2 opacity-0 translate-y-1 group-hover:opacity-100 group-hover:translate-y-0 transition duration-200">
+                <i class="sg sg-play text-xs" aria-hidden="true"></i>
               </button>
             </div>
             <div class="font-semibold text-[13px] text-white truncate">${escapeRadioText(ch.title)}</div>
@@ -4104,7 +4093,7 @@
 
         const spMob = document.getElementById(`sp-mchip-${suffix}`);
         if (spMob) spMob.className = (k === cat)
-          ? 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#1ed760] text-black shrink-0 transition'
+          ? 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#f47a3a] text-black shrink-0 transition'
           : 'px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#2a2a2a] text-white shrink-0 transition';
 
         const ytmEl = document.getElementById(`ytm-chip-${suffix}`);
@@ -4232,8 +4221,8 @@
           <div data-radio-click="72" data-radio-arg="${idx}" class="group bg-[#181818] hover:bg-[#242424] p-3 rounded-[6px] transition cursor-pointer flex flex-col">
             <div class="relative aspect-square w-full mb-2.5 rounded-[4px] overflow-hidden bg-[#121212]">
               <img data-radio-station="${escapeRadioText(ch.id)}" src="${emblem}" loading="lazy" class="w-full h-full object-cover" alt="" />
-              <button class="w-11 h-11 btn-circle bg-[#1ed760] text-black shadow-xl absolute bottom-2 right-2 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition duration-200">
-                <i class="fa-solid fa-play text-sm ml-0.5"></i>
+              <button class="w-11 h-11 btn-circle bg-[#f47a3a] text-black shadow-xl absolute bottom-2 right-2 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition duration-200">
+                <i class="sg sg-play text-sm" aria-hidden="true"></i>
               </button>
             </div>
             <div class="font-semibold text-[13px] text-white truncate">${escapeRadioText(ch.title)}</div>
@@ -4293,7 +4282,7 @@
                 <div class="text-[12px] text-[#aaa] truncate">${escapeRadioText(ch.subtitle)}</div>
               </div>
             </div>
-            <i class="fa-solid fa-play text-xs text-white opacity-0 group-hover:opacity-100 px-2"></i>
+            <i class="sg sg-play text-xs text-white opacity-0 group-hover:opacity-100 px-2" aria-hidden="true"></i>
           </div>
         `;
       }).join('');
@@ -4655,7 +4644,7 @@
       const frequency = activeStream.freqLabel || String(activeStream.subtitle || '').match(/\b\d+(?:\.\d+)?\s*(?:MHz|kHz|FM|AM)\b(?:\s*(?:FM|AM|SW))?/i)?.[0];
       document.getElementById('sheet-art-frequency').textContent = frequency || 'Internet radio';
       const paused = audio.paused || audio.ended;
-      const icon = paused ? 'fa-solid fa-play' : 'fa-solid fa-pause';
+      const icon = paused ? 'sg sg-play' : 'sg sg-pause';
       for(const id of ['sp-bar-play','sp-mini-play','ytm-bar-play','ytm-mini-play','sheet-play','sheet-scroll-play']) {
         const button=document.getElementById(id)?.closest('button');
         button?.setAttribute('aria-label',paused?'Play radio':'Pause radio');
@@ -4688,8 +4677,8 @@
       document.getElementById('ytm-bar-play').className = `${icon} text-sm`;
       document.getElementById('ytm-mini-play').className = `${icon} text-base`;
       for(const id of ['sheet-play','sheet-scroll-play']){const sheetIcon=document.getElementById(id);
-      sheetIcon.className='radio-play-glyph';
-      sheetIcon.innerHTML=paused?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>';
+      sheetIcon.className='radio-play-glyph';sheetIcon.dataset.state=paused?'play':'pause';
+      sheetIcon.innerHTML=`<i class="sg sg-${paused?'play':'pause'}" aria-hidden="true"></i>`;
       }
       document.getElementById('radio-scroll-title').textContent=activeStream.title;
       document.getElementById('radio-scroll-sub').textContent=activeStream.subtitle||'Live radio';
@@ -4947,7 +4936,7 @@
           document.getElementById('sp-pod-episodes').innerHTML = episodeList.map((ep, i) => `
             <div data-radio-click="73" data-radio-arg="${i}" class="flex items-center justify-between gap-3 p-2 rounded-md hover:bg-white/10 cursor-pointer">
               <span class="text-xs font-medium text-white truncate">${escapeRadioText(ep.title)}</span>
-              <i class="fa-solid fa-play text-xs text-[#1ed760]"></i>
+              <i class="sg sg-play text-xs text-[#f47a3a]" aria-hidden="true"></i>
             </div>
           `).join('');
           if (episodeList.length) startPlayback(episodeList[0]);
@@ -5102,12 +5091,12 @@
       }
       const mainIcon=document.getElementById('sp-mute-icon');
       if(mainIcon)mainIcon.innerHTML=audio.muted
-        ? '<i class="fa-solid fa-volume-xmark text-red-400"></i>'
-        : '<i class="fa-solid fa-volume-high"></i>';
+        ? '<i class="sg sg-volume-off text-red-400" aria-hidden="true"></i>'
+        : '<i class="sg sg-volume" aria-hidden="true"></i>';
       const sheetIcon=document.getElementById('sheet-mute');
       if(sheetIcon)sheetIcon.innerHTML=audio.muted
-        ? '<i class="fa-solid fa-volume-xmark"></i>'
-        : '<i class="fa-solid fa-volume-high"></i>';
+        ? '<i class="sg sg-volume-off" aria-hidden="true"></i>'
+        : '<i class="sg sg-volume" aria-hidden="true"></i>';
     }
 
     function toggleMute() {
@@ -5115,10 +5104,10 @@
       appConfig.muted = audio.muted;
       saveAppConfig();
       document.getElementById('sp-mute-icon').innerHTML = audio.muted
-        ? '<i class="fa-solid fa-volume-xmark text-red-400"></i>'
-        : '<i class="fa-solid fa-volume-high"></i>';
+        ? '<i class="sg sg-volume-off text-red-400" aria-hidden="true"></i>'
+        : '<i class="sg sg-volume" aria-hidden="true"></i>';
       const sheetMute=document.getElementById('sheet-mute');
-      if(sheetMute)sheetMute.innerHTML=audio.muted?'<i class="fa-solid fa-volume-xmark"></i>':'<i class="fa-solid fa-volume-high"></i>';
+      if(sheetMute)sheetMute.innerHTML=audio.muted?'<i class="sg sg-volume-off" aria-hidden="true"></i>':'<i class="sg sg-volume" aria-hidden="true"></i>';
     }
 
     function toggleLikeCurrent() {
@@ -5136,14 +5125,14 @@
     function syncLikeIcons() {
       if (!activeStream) return;
       const liked = likedStations.some(s => s.id === activeStream.id);
-      // Spotify's saved state: green check when saved, outlined plus when not.
-      const html = liked ? '<i class="fa-solid fa-circle-check text-[#1ed760]"></i>' : '<i class="fa-solid fa-circle-plus" style="opacity:.85"></i>';
+      // Saved state: accent check when saved, outlined plus when not.
+      const html = liked ? '<i class="sg sg-check-circle text-[var(--sp-green)]" aria-hidden="true"></i>' : '<i class="sg sg-plus-circle" style="opacity:.85" aria-hidden="true"></i>';
       ['sp-np-like', 'sp-bar-like', 'sp-mini-like', 'sheet-like'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.innerHTML = html;
       });
       const ytmLike = document.getElementById('ytm-bar-like');
-      if (ytmLike) ytmLike.innerHTML = liked ? '<i class="fa-solid fa-thumbs-up text-white"></i>' : '<i class="fa-regular fa-thumbs-up"></i>';
+      if (ytmLike) ytmLike.innerHTML = liked ? '<i class="sg sg-thumbs-up-filled text-white" aria-hidden="true"></i>' : '<i class="sg sg-thumbs-up" aria-hidden="true"></i>';
     }
 
     function showLikedLibrary() {
@@ -5259,7 +5248,7 @@
       const range=panel.querySelector('input[type=range]');if(radioBand){range.min=radioBand.min;range.max=radioBand.max;range.step=radioBand.step;}range.value=station.freqKhz||radioBand?.start||9410;
       panel.querySelector('.sw-player-art').src=getStationIdentityThumbnail(station);
       panel.querySelector('.sw-main-play').setAttribute('aria-label',playing?'Pause radio':'Play radio');
-      panel.querySelector('.sw-main-play').innerHTML='<i class="fa-solid fa-'+(playing?'pause':'play')+'"></i>';
+      panel.querySelector('.sw-main-play').innerHTML='<i class="sg sg-'+(playing?'pause':'play')+'" aria-hidden="true"></i>';
     }
     function openMobileTuner() {
       rememberPlayerOpen();
@@ -5268,7 +5257,7 @@
       let panel=document.getElementById('sw-player-window');
       if(!panel){
         panel=document.createElement('section');panel.id='sw-player-window';panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','Shortwave and AM player');
-        panel.innerHTML=`<header><button type="button" data-radio-click="81" aria-label="Close shortwave player"><i class="fa-solid fa-chevron-down"></i></button><div><small data-band-title>WORLD BAND RECEIVER</small><strong data-band-label>Shortwave</strong></div><button type="button" data-radio-click="29" aria-label="Radio audio settings"><i class="fa-solid fa-sliders"></i></button></header><img class="sw-player-art" alt="Station artwork"/><div class="sw-receiver"><span>ON AIR · LIVE BROADCAST</span><div class="sw-player-frequency"></div><div class="sw-dial-marks" aria-hidden="true"></div><label>Tune frequency<input type="range" min="530" max="26000" step="1" aria-label="Shortwave frequency in kilohertz"/></label></div><h2 class="sw-player-title"></h2><p class="sw-player-sub"></p><div class="sw-player-controls"><button type="button" data-radio-click="38" aria-label="Previous shortwave station"><i class="fa-solid fa-backward-step"></i></button><button type="button" class="sw-main-play" aria-label="Play radio"></button><button type="button" data-radio-click="39" aria-label="Next shortwave station"><i class="fa-solid fa-forward-step"></i></button></div><h3 class="sw-player-list-title">Stations</h3><div class="sw-player-presets"></div><button type="button" class="sw-player-more" hidden>Show more</button>`;
+        panel.innerHTML=`<header><button type="button" data-radio-click="81" aria-label="Close shortwave player"><i class="sg sg-chevron-down" aria-hidden="true"></i></button><div><small data-band-title>WORLD BAND RECEIVER</small><strong data-band-label>Shortwave</strong></div><button type="button" data-radio-click="29" aria-label="Radio audio settings"><i class="sg sg-sliders" aria-hidden="true"></i></button></header><img class="sw-player-art" alt="Station artwork"/><div class="sw-receiver"><span>ON AIR · LIVE BROADCAST</span><div class="sw-player-frequency"></div><div class="sw-dial-marks" aria-hidden="true"></div><label>Tune frequency<input type="range" min="530" max="26000" step="1" aria-label="Shortwave frequency in kilohertz"/></label></div><h2 class="sw-player-title"></h2><p class="sw-player-sub"></p><div class="sw-player-controls"><button type="button" data-radio-click="38" aria-label="Previous shortwave station"><i class="sg sg-skip-previous" aria-hidden="true"></i></button><button type="button" class="sw-main-play" aria-label="Play radio"></button><button type="button" data-radio-click="39" aria-label="Next shortwave station"><i class="sg sg-skip-next" aria-hidden="true"></i></button></div><h3 class="sw-player-list-title">Stations</h3><div class="sw-player-presets"></div><button type="button" class="sw-player-more" hidden>Show more</button>`;
         panel.querySelector('.sw-main-play').addEventListener('click',()=>{const station=findStationById(panel.dataset.stationId);if(station&&activeStream?.id!==station.id)startPlayback(station);else togglePlayPause();});
         const slider=panel.querySelector('input');slider.addEventListener('input',()=>{panel.querySelector('.sw-player-frequency').textContent=slider.value+' kHz';previewSwDial(slider.value);});slider.addEventListener('change',()=>commitSwTune(slider.value));
         panel.querySelector('.sw-player-more').addEventListener('click',()=>{bandListShown+=80;renderBandList(false);});

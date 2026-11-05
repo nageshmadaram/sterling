@@ -1,4 +1,4 @@
-/* Radio home, Spotify style: rows of horizontal shelves instead of one long grid. Each row renders 12
+/* Radio home, Library skin: rows of horizontal shelves instead of one long grid. Each row renders 12
    cards and adds 12 more only when scrolled near its right edge, so the page never builds thousands of
    cards. A row is rebuilt only when its content changes. */
 (()=>{

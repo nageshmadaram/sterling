@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Glyph } from '../../art/glyphs/Glyph';
 import {InitialAccessFields,newAccess,type InitialAccess} from '../admin/InitialAccess';
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -25,26 +26,13 @@ export function explainSterlingUserError(message: string): string {
 }
 
 function EyeIcon() {
-  return (
-    <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
-    </svg>
-  );
+  return <Glyph name="eye" size={14} weight={1.8} />;
 }
 function EyeOffIcon() {
-  return (
-    <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>
-      <line x1="3" y1="3" x2="21" y2="21"/>
-    </svg>
-  );
+  return <Glyph name="eye-off" size={14} weight={1.8} />;
 }
 function ShieldIcon() {
-  return (
-    <svg aria-hidden width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-      <path d="M12 2 3 7v5c0 5.25 3.75 10.15 9 11.35C17.25 22.15 21 17.25 21 12V7l-9-5Z"/>
-    </svg>
-  );
+  return <Glyph name="shield" size={11} weight={2.2} />;
 }
 
 /** Single expandable user card — same pattern as AccountCard */
@@ -94,10 +82,8 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
           </div>
         </div>
 
-        <svg className="bac-chevron" style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }}
-          aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-          <path d="m6 9 6 6 6-6"/>
-        </svg>
+        <Glyph name="chevron-down" className="bac-chevron" size={12} weight={2.5}
+          style={{ transform: expanded ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
       </div>
 
       {/* ── Expanded body ── */}

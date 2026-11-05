@@ -16,7 +16,7 @@ export function MediaAccountSettings({kind,theme,onTheme,onFeatures}:{
     <div className="media-account-appearance" role="group" aria-label="Player interface">
       {(['spotify','youtube','netflix'] as const).map(mode=><button key={mode}
         type="button" aria-pressed={theme===mode} onClick={()=>launch(()=>onTheme(mode))}>
-        {mode==='youtube'?(kind==='radio'?'YouTube Music':'YouTube'):mode==='netflix'?'Netflix':'Spotify'}
+        {mode==='youtube'?'Stream':mode==='netflix'?'Cinema':'Library'}
       </button>)}
     </div>
     <div className="media-account-actions">

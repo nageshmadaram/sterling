@@ -50,11 +50,11 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     const {selected}=mount('tv');
     expect(screen.getByRole('button',{name:'Search TV channels'})).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'TV display settings'})).toBeInTheDocument();
-    expect(screen.queryByRole('menuitemradio',{name:/Netflix/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio',{name:/Cinema/})).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button',{name:'TV display settings'}));
-    fireEvent.click(screen.getByRole('menuitemradio',{name:/Netflix/}));
+    fireEvent.click(screen.getByRole('menuitemradio',{name:/Cinema/}));
     expect(selected).toHaveBeenCalledWith('netflix');
-    expect(screen.queryByRole('menuitemradio',{name:/Netflix/})).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio',{name:/Cinema/})).not.toBeInTheDocument();
   });
 
   it('opens a focused search field and clears/collapses it',()=>{
@@ -88,7 +88,7 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     fireEvent.change(screen.getByRole('combobox',{name:'Search TV channels'}),{target:{value:'Sports'}});
     fireEvent.click(screen.getByRole('button',{name:'TV display settings'}));
     expect(searched).toHaveBeenLastCalledWith('');
-    expect(screen.getByRole('menuitemradio',{name:/Netflix/})).toBeInTheDocument();
+    expect(screen.getByRole('menuitemradio',{name:/Cinema/})).toBeInTheDocument();
     expect(screen.queryByRole('combobox',{name:'Search TV channels'})).not.toBeInTheDocument();
   });
 
@@ -138,9 +138,11 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     mount('radio');
     const toggle=screen.getByRole('button',{name:'Radio display settings'});
     fireEvent.click(toggle);
-    expect(screen.getByRole('menuitemradio',{name:/Spotify/})).toHaveFocus();
+    expect(screen.getByRole('menuitemradio',{name:/Library/})).toHaveFocus();
+    // Skins carry Sterling's own names; stored ids stay spotify/youtube/netflix.
+    expect(screen.getAllByRole('menuitemradio').map(item=>item.querySelector('strong')?.textContent)).toEqual(['Library','Stream','Cinema']);
     fireEvent.keyDown(document.activeElement!,{key:'ArrowDown'});
-    expect(screen.getByRole('menuitemradio',{name:/YouTube Music/})).toHaveFocus();
+    expect(screen.getByRole('menuitemradio',{name:/Stream/})).toHaveFocus();
     fireEvent.keyDown(document.activeElement!,{key:'End'});
     expect(screen.getByRole('menuitem',{name:/Player tools/})).toHaveFocus();
     fireEvent.keyDown(document.activeElement!,{key:'Home'});
@@ -178,7 +180,7 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
   it('dismisses the appearance menu when keyboard focus leaves the header',()=>{
     mount('tv');
     fireEvent.click(screen.getByRole('button',{name:'TV display settings'}));
-    fireEvent.blur(screen.getByRole('menuitemradio',{name:/Spotify/}),{relatedTarget:document.body});
+    fireEvent.blur(screen.getByRole('menuitemradio',{name:/Library/}),{relatedTarget:document.body});
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
   it.each(['tv','radio'] as const)('retries %s suggestions and rejects an older reply for the same query',kind=>{

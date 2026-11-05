@@ -46,8 +46,8 @@ import { CustomizeLayoutModal } from './CustomizeLayoutModal';
 import { paneActionsSlotId } from './PaneHeaderActions';
 import { useMobileExperience } from '../../store/useMobileExperience';
 import { SimFullscreenTag } from '../sim/SimFullscreenTag';
-import { useIcons8Experience } from '../../store/useIcons8Experience';
-import { renderIcons8Path } from '../icons8/Icons8Icon';
+import { Glyph } from '../../art/glyphs/Glyph';
+import { icons8GlyphName } from '../icons8/Icons8Icon';
 import { NavigationIcon } from './NavigationIcon';
 import { MobileFooterToggle } from './MobileFooterToggle';
 import { MobileBottomBarSettingsButton } from './MobileBottomBarSettings';
@@ -170,28 +170,7 @@ function sameSizes(a: { left: number; right: number; bottom: number }, b: { left
 }
 
 function PaneGlyph({ pane, size = 14 }: { pane: WorkspacePaneId; size?: number }) {
-  const icons8 = useIcons8Experience((s) => s.options);
-  if (icons8.enabled && icons8.icons) {
-    const iconName = pane === 'dashboard' ? 'home' : pane;
-    const path = renderIcons8Path(iconName);
-    if (path) {
-      return (
-        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          {path}
-        </svg>
-      );
-    }
-  }
-  if (pane === 'watchlist') {
-    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M5 6h14M5 12h14M5 18h9"/><circle cx="3" cy="6" r=".8" fill="currentColor" stroke="none"/><circle cx="3" cy="12" r=".8" fill="currentColor" stroke="none"/><circle cx="3" cy="18" r=".8" fill="currentColor" stroke="none"/></svg>;
-  }
-  if (pane === 'dashboard') {
-    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="15" width="7" height="6" rx="1.5"/></svg>;
-  }
-  if (pane === 'signals') {
-    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 17l5-5 4 3 7-9"/><path d="M16 6h4v4"/></svg>;
-  }
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></svg>;
+  return <Glyph name={pane === 'dashboard' ? 'home' : icons8GlyphName(pane)} size={size} weight={1.8} />;
 }
 
 function DragDots() {
@@ -203,22 +182,7 @@ function DragDots() {
 }
 
 function ControlIcon({ kind }: { kind: 'minimize' | 'half' | 'maximize' | 'fullscreen' | 'restore' }) {
-  const icons8 = useIcons8Experience((s) => s.options);
-  if (icons8.enabled && icons8.icons) {
-    const path = renderIcons8Path(kind);
-    if (path) {
-      return (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          {path}
-        </svg>
-      );
-    }
-  }
-  if (kind === 'minimize') return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 18h14"/></svg>;
-  if (kind === 'half') return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/><path d="M3 4h9v16H3z" fill="currentColor" opacity=".14" stroke="none"/></svg>;
-  if (kind === 'maximize') return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>;
-  if (kind === 'restore') return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="5" y="8" width="12" height="11" rx="1.5"/><path d="M8 8V5h11v11h-2"/></svg>;
-  return <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg>;
+  return <Glyph name={kind} size={13} weight={1.8} />;
 }
 
 interface PaneWindowProps {
@@ -336,7 +300,6 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
   const enhanced=useInterfaceGuidelines();
-  const icons8 = useIcons8Experience(s => s.options);
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
   const mobile = phone;
@@ -1002,11 +965,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                         onNavClick(id as NavItem);
                       }
                     }} style={{textDecoration:'none',borderBottom:'none'}}>
-                    {isPane?<PaneGlyph pane={id as WorkspacePaneId} size={20}/>:
-                      id==='replay'?(icons8.enabled&&icons8.icons?
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{renderIcons8Path('replay')}</svg>:
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M8 5l11 7-11 7V5Z"/></svg>):
-                        <NavigationIcon id={id} size={20}/>}
+                    {isPane?<PaneGlyph pane={id as WorkspacePaneId} size={20}/>:<NavigationIcon id={id} size={20}/>}
                     <span>{displayLabel}</span>
                   </button>;
                 })}
@@ -1068,9 +1027,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             <NotificationBell />
             <button type="button" className="kw-pane-control" title="Data and strategy information"
               aria-label="Data and strategy information" aria-haspopup="dialog" onClick={()=>openWorkspaceInformation({section:'today'})}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"/><path d="M12 10v7"/><circle cx="12" cy="7" r=".7" fill="currentColor"/>
-              </svg>
+              <Glyph name="info" size={16} weight={1.8} />
             </button>
           </div>
 
@@ -1105,7 +1062,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                 <button type="button" className="kw-dock-chip" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} title="Open workspace layouts">
                   <PaneGlyph pane="dashboard" size={13} />
                   Layout
-                  <svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M4 6l4 4 4-4"/></svg>
+                  <Glyph name="chevron-down" size={9} weight={2.4} />
                 </button>
 
                 {menuOpen && (
@@ -1146,7 +1103,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                     <button type="button" className="kw-menu-button" onClick={resetArrangement}><ControlIcon kind="restore" /><span style={{ fontSize: 11.5 }}>Reset dock positions</span></button>
                     <button type="button" className="kw-menu-button" onClick={restoreAll}><PaneGlyph pane="dashboard" /><span style={{ fontSize: 11.5 }}>Restore all minimized docks</span></button>
                     <button type="button" className="kw-menu-button" aria-pressed={layout.locked} onClick={() => setLayout((current) => ({ ...current, locked: !current.locked }))}>
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d={layout.locked ? 'M8 10V7a4 4 0 018 0v3' : 'M8 10V7a4 4 0 017.5-2'} /></svg>
+                      <Glyph name={layout.locked ? 'lock' : 'unlock'} size={14} weight={1.8} />
                       <span style={{ fontSize: 11.5 }}>{layout.locked ? 'Unlock pane movement' : 'Lock pane movement'}</span>
                       <span style={{ marginLeft: 'auto', width: 28, height: 16, padding: 2, borderRadius: 10, background: layout.locked ? 'var(--k-brand)' : 'var(--k-border-strong-3)', display: 'flex', justifyContent: layout.locked ? 'flex-end' : 'flex-start' }}><i style={{ width: 12, height: 12, borderRadius: '50%', background: 'var(--k-bg)' }} /></span>
                     </button>

@@ -1,8 +1,7 @@
 /**
- * Icons8 Design Asset Suite for Sterling
- * Unlimited Plan Integration: Icons, Illustrations (Ouch!), Photos (Moose Studio), Music (Fugue)
- *
- * Built with high-precision vector SVG tokens matching Sterling's dynamic theme palette.
+ * Sterling's illustrated profile avatars: original SVG artwork authored in
+ * this repository (no third-party illustration or photo library), drawn with
+ * tokens matching Sterling's theme palette.
  */
 
 export interface MooseAvatar {

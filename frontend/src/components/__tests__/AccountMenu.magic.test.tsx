@@ -89,8 +89,19 @@ it('hides the drawing action on non-desktop devices even outside Radio and TV',(
   expect(screen.getByRole('button',{name:'Profile & security'})).toBeInTheDocument();
 });
 
-it('credits Icons8 with a link, as the free licence requires', () => {
-  render(<AccountMenu />);
+it('draws its rows with Sterling glyphs and credits no third-party art', () => {
+  const {container}=render(<AccountMenu />);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
-  expect(screen.getByRole('link',{name:'Icons8'})).toHaveAttribute('href','https://icons8.com');
+  const icons=screen.getByRole('switch',{name:'Icons & presentation'});
+  expect(icons).toHaveAttribute('aria-checked','true');
+  expect(icons.querySelector('svg.sg-glyph--sparkles')).not.toBeNull();
+  expect(screen.getByRole('button',{name:'Profile & security'}).querySelector('svg.sg-glyph--user')).not.toBeNull();
+  expect(screen.getByRole('button',{name:'Sign out'}).querySelector('svg.sg-glyph--logout')).not.toBeNull();
+  expect(screen.getByRole('button',{name:'Close menu'}).querySelector('svg.sg-glyph--close')).not.toBeNull();
+  expect(container.ownerDocument.querySelector('a[href*="icons8"]')).toBeNull();
+  expect(screen.queryByText(/Icons8/)).toBeNull();
+  fireEvent.click(icons);
+  expect(icons).toHaveAttribute('aria-checked','false');
+  fireEvent.click(icons);
+  expect(icons).toHaveAttribute('aria-checked','true');
 });

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './Button';
 import './sdl.css';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 /**
  * One overlay engine (spec §6):
@@ -78,7 +79,7 @@ function Overlay({ kind, open, onClose, title, children, actions, footer, wide, 
           <div className="sdl-surface__actions">
             {actions}
             <IconButton label="Close" onClick={onClose}
-              icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>} />
+              icon={<Glyph name="close" />} />
           </div>
         </header>
         <div className="sdl-surface__body">{children}</div>

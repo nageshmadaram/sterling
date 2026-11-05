@@ -21,8 +21,10 @@ describe('mobile media appearance moved to the hamburger',()=>{
     try{
       render(<MediaAccountSettings kind={kind} theme="spotify" onTheme={change} onFeatures={features}/>);
       expect(screen.getByRole('group',{name:'Player interface'})).toBeInTheDocument();
-      expect(screen.getByRole('button',{name:'Spotify'})).toHaveAttribute('aria-pressed','true');
-      fireEvent.click(screen.getByRole('button',{name:kind==='radio'?'YouTube Music':'YouTube'}));
+      expect(screen.getByRole('button',{name:'Library'})).toHaveAttribute('aria-pressed','true');
+      // Sterling's own skin names only; no third-party product names in the player chrome.
+      expect(screen.getByRole('group',{name:'Player interface'}).textContent).not.toMatch(/Spotify|YouTube|Netflix/);
+      fireEvent.click(screen.getByRole('button',{name:'Stream'}));
       await waitFor(()=>expect(change).toHaveBeenCalledWith('youtube'));
       fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'Default channel':'Default station'}));
       fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'Channel sources':'Station sources'}));

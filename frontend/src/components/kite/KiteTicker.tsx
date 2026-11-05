@@ -7,6 +7,7 @@ import { useTickerPins } from '../../store/useTickerPins';
 import { TickerTile } from './ticker/TickerTile';
 import { type TickerTileStyle } from '../../utils/tickerTileStyles';
 import { parseInstrument } from './InstrumentLabel';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 // Keep the older compact Kite tile footprint while still honoring the app font picker.
 const TILE_FONT = "var(--app-font, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif)";
@@ -175,7 +176,7 @@ function KiteCard({ sym, q, tileScale, tileStyle, compact = false, onOpenChart }
 }
 
 function TickerAddButton() {
-  return <button type="button" className="ticker-add-instrument" aria-label="Add ticker instrument" title="Search and add an instrument" onClick={e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent('kite-open-watchlist-search'));}}><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>;
+  return <button type="button" className="ticker-add-instrument" aria-label="Add ticker instrument" title="Search and add an instrument" onClick={e=>{e.stopPropagation();window.dispatchEvent(new CustomEvent('kite-open-watchlist-search'));}}><Glyph name="plus" size={12} weight={2.25} /></button>;
 }
 
 export function KiteTicker({ onOpenChart, compact = false }: { onOpenChart?: (symbol: string) => void; compact?: boolean }) {

@@ -3,8 +3,9 @@
 (()=>{
   const root=document.documentElement;root.classList.add('radio-tv-layout');
   const $=id=>document.getElementById(id);
-  const paths={home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',library:'M4 3v18M9 3v18M14 4l5-1 3 17-5 1z',plus:'M12 4v16M4 12h16',check:'m5 12 4 4L20 5',down:'m5 9 7 7 7-7',close:'m6 6 12 12M6 18 18 6',more:'M5 12h.01M12 12h.01M19 12h.01',previous:'M5 4v16M19 4 7 12l12 8z',next:'M19 4v16M5 4l12 8-12 8z',heart:'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z',queue:'M3 5h18M3 10h18M3 15h10m3 0 5 4-5 4z',settings:'M4 7h16M4 17h16M8 3v8M16 13v8',clock:'M12 7v5l3 2M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',screen:'M3 4h18v16H3zM8 8h10v7H8z',surprise:'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',volume:'M11 4 5 9H2v6h3l6 5zM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14'};
-  const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]||paths.settings}"/></svg>`;
+  // Sterling Glyphs (CSS masks from /media/glyphs.css) for the TV-style radio chrome.
+  const glyphs={home:'home',search:'search',library:'layers',plus:'plus',check:'check',down:'chevron-down',close:'close',more:'ellipsis',previous:'skip-previous',next:'skip-next',heart:'heart',queue:'queue',settings:'sliders',clock:'sleep-timer',screen:'tv',surprise:'surprise',volume:'volume'};
+  const icon=name=>`<i class="sg sg-${glyphs[name]||glyphs.settings} rtv-glyph" aria-hidden="true"></i>`;
   const glyph=(node,name)=>{if(node)node.innerHTML=icon(name);};
   const app=$('spotify-app'),canvas=app.querySelector('main.sp-canvas-bg'),workspace=canvas.parentElement;
   workspace.classList.add('radio-watch-workspace');canvas.classList.add('radio-watch-scroll');

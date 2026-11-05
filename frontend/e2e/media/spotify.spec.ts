@@ -147,7 +147,7 @@ test('Radio standalone suggestions select a station and restore its collection',
   await expect(frame.locator('.radio-search-suggestions')).toHaveCount(0);
 });
 
-test('Spotify TV categories and mobile widths keep the home experience separate',async({page})=>{
+test('Library-skin TV categories and mobile widths keep the home experience separate',async({page})=>{
   const frame=await openPlayer(page,'tv');
   await expect(frame.locator('.tm-quick button')).toHaveCount(8);
   await frame.locator('#tv-mobile-home .media-browse-grid [data-tm-category="News"]').click();
@@ -188,16 +188,16 @@ test('Radio plays a controlled audio stream and preserves user pause',async({pag
   await frame.locator('#spotify-app .solid-sp-miniplayer').click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
   const sheetPlay=frame.locator('#sheet-play');
-  await expect(sheetPlay.locator('svg path')).toHaveAttribute('d','M6 5h4v14H6zm8 0h4v14h-4z');
+  await expect(sheetPlay).toHaveAttribute('data-state','pause');await expect(sheetPlay.locator('.sg')).toHaveClass(/\bsg-pause\b/);
   await expect(sheetPlay.locator('..')).toHaveAttribute('aria-label','Pause radio');
   const contrast=await sheetPlay.evaluate(el=>{const luminance=(color:string)=>{const values=color.match(/[\d.]+/g)!.slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});return .2126*values[0]+.7152*values[1]+.0722*values[2];};const a=luminance(getComputedStyle(el).color),b=luminance(getComputedStyle(el.closest('button')!).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});
   expect(contrast).toBeGreaterThanOrEqual(4.5);
   await sheetPlay.locator('..').click();
-  await expect(sheetPlay.locator('svg path')).toHaveAttribute('d','M8 5v14l11-7z');
+  await expect(sheetPlay).toHaveAttribute('data-state','play');await expect(sheetPlay.locator('.sg')).toHaveClass(/\bsg-play\b/);
   await expect(sheetPlay.locator('..')).toHaveAttribute('aria-label','Play radio');
   await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
   await sheetPlay.locator('..').click();
-  await expect(sheetPlay.locator('svg path')).toHaveAttribute('d','M6 5h4v14H6zm8 0h4v14h-4z');
+  await expect(sheetPlay).toHaveAttribute('data-state','pause');await expect(sheetPlay.locator('.sg')).toHaveClass(/\bsg-pause\b/);
   await page.clock.install();
   await frame.getByRole('button',{name:'Set sleep timer',exact:true}).first().click();
   await frame.getByRole('dialog',{name:'Wind down'}).getByRole('button',{name:'15 minutes',exact:true}).click();
@@ -735,7 +735,7 @@ test('Radio source manager adds, edits, disables and deletes URL feeds without c
  await expect.poll(()=>frame.locator('body').evaluate(()=>eval('MASTER_POOL.length'))).toBe(baseline+1050);
 });
 
-test('Spotify TV browse tiles use channel artwork and exact category counts',async({page})=>{
+test('Library-skin TV browse tiles use channel artwork and exact category counts',async({page})=>{
  const frame=await seededTv(page);
  await frame.locator('#tv-mobile-nav [data-tm-action="home"]').click();
  const tile=frame.locator('#tv-mobile-home .media-browse-grid [data-tm-category="News"]');
@@ -1172,7 +1172,7 @@ test('radio player removes information button and matches TV PiP icon shape',asy
  const frame=await openPlayer(page,'radio');
  await frame.locator('#spotify-app .solid-sp-miniplayer').click();
  await expect(frame.locator('#mobile-player-sheet .radio-np-actions [data-radio-click="75"]')).toHaveCount(0);
- await expect(frame.locator('#sheet-mini svg path')).toHaveAttribute('d',/M8 3h11/);
+ await expect(frame.locator('#sheet-mini .sg')).toHaveClass(/\bsg-pip\b/);
 });
 
 test('Radio first visible frame is Home even with a saved SW/AM section',async({page})=>{
@@ -1270,7 +1270,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded recommendations
   else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
   const positions=await frame.locator('body').evaluate((_,kind)=>{
     const first=document.querySelector(kind==='radio'?'.rnp-more':'.tm-now-more')!.getBoundingClientRect();
-    const play=document.querySelector(kind==='radio'?'#sheet-play':'.tm-big-play svg')!,button=play.closest('button')!;
+    const play=document.querySelector(kind==='radio'?'#sheet-play':'.tm-big-play .sg')!,button=play.closest('button')!;
     const a=play.getBoundingClientRect(),b=button.getBoundingClientRect();
     return {nextTop:first.top,height:innerHeight,dx:(a.left+a.width/2)-(b.left+b.width/2),dy:(a.top+a.height/2)-(b.top+b.height/2)};
   },kind);

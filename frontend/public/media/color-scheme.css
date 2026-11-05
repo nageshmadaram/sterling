@@ -23,7 +23,7 @@ html[data-color-scheme=light] body.mode-spotify #spotify-app main.sp-canvas-bg{b
 html[data-color-scheme=light] body :is(#spotify-app,#ytmusic-app)>header{background:var(--media-canvas)!important;color:var(--text-primary)!important;border-color:var(--border)!important}
 html[data-color-scheme=light] body :is(.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav){background:#edf1f6!important;color:var(--text-primary)!important;border-color:var(--border)!important}
 html[data-color-scheme=light] body :is(.tm-context button,.tm-tabs button){background:#dce4ee;color:var(--text-primary)}
-html[data-color-scheme=light] body :is(.tm-context,.tm-tabs) button[aria-pressed=true]{background:#1ed760;color:#071b0f}
+html[data-color-scheme=light] body :is(.tm-context,.tm-tabs) button[aria-pressed=true]{background:#f47a3a;color:#1c0c03}
 html[data-color-scheme=light] body :is(.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#tv-mobile-nav button[aria-current=page]){color:var(--text-primary)!important}
 html[data-color-scheme=light] body :is(.tm-album small,.tm-section-title button,.sps-root small,[class*="text-[#b3"],[class*="text-[#aaa"]){color:var(--media-muted)!important}
 html[data-color-scheme=light] body :is(#tv-mobile-mini,.solid-sp-miniplayer){background:#e2ece6!important;color:#14231c!important;box-shadow:0 4px 14px #0002!important;border-color:#c4d6c9!important}
@@ -171,7 +171,7 @@ html[data-color-scheme=light] body #tv-mobile-sheet :is(h2,strong,label,button,s
 html[data-color-scheme=light] body #tv-mobile-sheet :is(.tm-feature-note,small){color:var(--media-muted)!important;}
 html[data-color-scheme=light] body #tv-mobile-sheet .tm-sheet-handle::after{background:#81919f;}
 html[data-color-scheme=light] body :is([class*="text-white/"],[class*="text-[#b3"],[class*="text-[#a7"],[class*="text-[#aaa"]){color:var(--media-muted)!important;}
-html[data-color-scheme=light] body [class*="text-[#1ed760]"]{color:#126139!important;}
+html[data-color-scheme=light] body [class*="text-[#f47a3a]"],html[data-color-scheme=light] body [class*="text-[var(--sp-green)]"]{color:#a8430f!important;}
 /* Playback controls remain legible over the unchanged native picture. */
 html[data-color-scheme=light] body #video-surface-card #custom-video-hud,
 html[data-color-scheme=light] body #video-surface-card #custom-video-hud :is(button,svg,span,div,i){color:var(--media-transport-ink)!important;}

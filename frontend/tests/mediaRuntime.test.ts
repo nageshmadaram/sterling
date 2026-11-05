@@ -384,7 +384,7 @@ it.each(['radio','tv'] as const)('opens the %s URL source manager through its ho
  expect(errors).toEqual([]);
 });
 
-it('Music Mixes chips open categorized stations and safe YouTube links across all headers',async()=>{
+it('Music Mixes chips open categorized stations and safe external video links across all headers',async()=>{
  const {w,errors,flush}=boot('radio');
  (w as any).IntersectionObserver=class {observe(){} unobserve(){} disconnect(){}};
  new Script(readFileSync('media/radio-home.js','utf8')).runInContext(opened.at(-1)!.getInternalVMContext());

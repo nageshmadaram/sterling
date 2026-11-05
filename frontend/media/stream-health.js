@@ -439,10 +439,10 @@
       const oldPip=controls?.querySelector('[data-tm-action="pip"]');
       if(oldMute&&oldPip){
         oldMute.dataset.tmAction='pip';
-        oldMute.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></svg>';
+        oldMute.innerHTML='<i class="sg sg-pip" aria-hidden="true"></i>';
         oldMute.setAttribute('aria-label','Picture in picture');oldMute.title='Picture in picture';
         oldPip.dataset.tmAction='subscribed-list';
-        oldPip.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z"/></svg>';
+        oldPip.innerHTML='<i class="sg sg-heart" aria-hidden="true"></i>';
         oldPip.setAttribute('aria-label','Subscribed Channels');oldPip.title='Subscribed Channels';
         // Backend code before the frontend rollout has no subscribed-list case.
         // Capture just this legacy control; current templates own their actions.
@@ -466,13 +466,13 @@
     if(first?.getAttribute('data-radio-click')==='60'){
       first.removeAttribute('data-radio-click');first.removeAttribute('id');
       first.id='sheet-mini';first.setAttribute('aria-label','Mini player');first.title='Mini player';
-      first.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/></svg>';
+      first.innerHTML='<i class="sg sg-pip" aria-hidden="true"></i>';
       first.addEventListener('click',()=>document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click());
     }
     if(last?.getAttribute('data-radio-click')==='29'){
       last.removeAttribute('data-radio-click');
       last.setAttribute('aria-label','Liked Stations');last.title='Liked Stations';
-      last.innerHTML='<i class="fa-regular fa-heart" aria-hidden="true"></i>';
+      last.innerHTML='<i class="sg sg-heart" aria-hidden="true"></i>';
       last.addEventListener('click',()=>{
         document.querySelector('#mobile-player-sheet [data-radio-click="70"]')?.click();
         const library=document.querySelector('nav.solid-sp-mob-nav [data-radio-click="64"]');

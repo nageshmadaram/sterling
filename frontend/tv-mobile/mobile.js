@@ -1,27 +1,18 @@
 // Mobile UI adapter: share the existing player, settings, catalog and history.
 (() => {
   const mobile = matchMedia('(max-width:767px), (max-width:1024px) and (max-height:600px)');
+  // Sterling Glyphs (CSS masks from /media/glyphs.css): 1em, currentColor.
   const icons = {
-    home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z', search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0',
-    library:'M4 3v18M9 3v18M15 3l6 17M13 3h3', play:'m9 5 11 7-11 7z', pause:'M6 5h4v14H6zM14 5h4v14h-4z',
-    surprise:'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',
-    delist:'M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5',
-    next:'m5 5 11 7-11 7zM19 5v14', prev:'m19 5-11 7 11 7zM5 5v14', plus:'M12 5v14M5 12h14',
-    check:'m5 12 4 4L19 6', down:'m6 9 6 6 6-6', close:'m6 6 12 12M6 18 18 6', more:'M5 12h.01M12 12h.01M19 12h.01',
-    heart:'M12 21s-8-4.5-9.3-9.6C1.1 6.9 4.1 3.5 8 4.2c1.7.3 3.1 1.3 4 2.5 1-1.2 2.4-2.2 4-2.5 3.9-.7 6.9 2.7 5.3 7.2C20 16.5 12 21 12 21z',pip:'M8 3h11a2 2 0 0 1 2 2v11M5 7h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z',info:'M12 8h.01M11 11h1v6m0-15a10 10 0 1 0 0 20 10 10 0 0 0 0-20',
-    queue:'M4 5h16M4 11h16M4 17h9m4-2 4 3-4 3z', screen:'M3 4h18v13H3zM8 21h8M12 17v4',
-    settings:'M4 7h16M4 17h16M8 4v6M16 14v6', share:'m14 3 7 7-7 7M21 10H10a7 7 0 0 0-7 7v4',
-    globe:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18',
-    volume:'M11 5 6 9H3v6h3l5 4zM15 8c3 2 3 6 0 8M18 5c5 4 5 10 0 14', muted:'M11 5 6 9H3v6h3l5 4zM16 9l6 6M16 15l6-6',
-    clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2', bell:'M18 8a6 6 0 0 0-12 0c0 8-3 8-3 10h18c0-2-3-2-3-10M10 21h4',
-    youtube:'M22 8c0-3-1-4-4-4H6C3 4 2 5 2 8v8c0 3 1 4 4 4h12c3 0 4-1 4-4zM10 8l6 4-6 4z',
-    spotify:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M6 9c4-2 9-1 12 1M7 12c4-1 7-1 10 1M8 15c3-1 5-1 8 1'
+    home:'home', search:'search', library:'layers', play:'play', pause:'pause', surprise:'surprise', delist:'delisted',
+    next:'skip-next', prev:'skip-previous', plus:'plus', check:'check', down:'chevron-down', close:'close', more:'ellipsis',
+    heart:'heart', pip:'pip', info:'info', queue:'queue', screen:'tv', settings:'sliders', share:'share', globe:'globe',
+    volume:'volume', muted:'volume-off', clock:'clock', bell:'bell', stream:'play-circle'
   };
-  const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="${['play','pause'].includes(name)?'currentColor':'none'}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[name] || icons.screen}"/></svg>`;
+  const icon = name => `<i class="sg sg-${icons[name] || icons.screen}" aria-hidden="true"></i>`;
   const action = (name,label,glyph,cls='tm-icon') => `<button type="button" class="${cls}" data-tm-action="${name}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
   const shell = document.createElement('div');
   shell.id='tv-mobile-shell';
-  shell.innerHTML=`<div class="tm-top"><button class="tm-avatar" data-tm-action="more" aria-label="TV settings and features">S</button><div class="tm-brand"><span>Sterling</span></div><div class="tm-tabs"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="telugu">Telugu</button><button data-tm-action="live">Browse</button><button data-tm-action="library">Following</button></div><div class="tm-theme" aria-label="TV appearance"><button data-tm-action="youtube" aria-label="YouTube theme"><span>YT</span></button><button data-tm-action="spotify" aria-label="Spotify theme">${icon('spotify')}</button></div>${action('search','Search channels','search','tm-icon tm-search-open')}${action('more','More TV features','more')}</div><div class="tm-search" hidden><input id="tm-search-input" type="search" placeholder="What do you want to watch?" aria-label="Search all TV channels" autocomplete="off"/>${action('close-search','Close search','close')}</div><div class="tm-context"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="live">Live</button><button data-tm-action="indian">Indian TV</button><button data-tm-action="news">News</button><button data-tm-action="sports">Sports</button><button data-tm-action="history">Recently watched</button></div>`;
+  shell.innerHTML=`<div class="tm-top"><button class="tm-avatar" data-tm-action="more" aria-label="TV settings and features">S</button><div class="tm-brand"><i class="sg sg-space-mark" aria-hidden="true"></i><span>Sterling</span></div><div class="tm-tabs"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="telugu">Telugu</button><button data-tm-action="live">Browse</button><button data-tm-action="library">Following</button></div><div class="tm-theme" aria-label="TV appearance"><button data-tm-action="youtube" aria-label="Stream theme" title="Stream">${icon('stream')}</button><button data-tm-action="spotify" aria-label="Library theme" title="Library">${icon('library')}</button></div>${action('search','Search channels','search','tm-icon tm-search-open')}${action('more','More TV features','more')}</div><div class="tm-search" hidden><input id="tm-search-input" type="search" placeholder="Search channels" aria-label="Search all TV channels" autocomplete="off"/>${action('close-search','Close search','close')}</div><div class="tm-context"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="live">Live</button><button data-tm-action="indian">Indian TV</button><button data-tm-action="news">News</button><button data-tm-action="sports">Sports</button><button data-tm-action="history">Recently watched</button></div>`;
   document.getElementById('app-workspace').before(shell);
   const home=document.createElement('section'); home.id='tv-mobile-home'; home.setAttribute('aria-label','TV home');
   document.getElementById('main-scroll').prepend(home);
@@ -50,7 +41,7 @@
     const hue=[...ch.name].reduce((n,c)=>n+c.charCodeAt(0)*7,0)%360;
     const initials=ch.name.split(/\s+/).slice(0,2).map(w=>w[0]).join('');
     const pattern=hue%3===0?'<circle cx="265" cy="70" r="135" stroke-width="45"/><circle cx="265" cy="70" r="190" stroke-width="2"/>':hue%3===1?'<path d="M30 90v140m44-90v140m44-160v180m44-220v190m44-100v140m44-180v150m44-100v120" stroke-width="22"/>':'<path d="m200 30 150 100-100 160-150-100z" fill="#fff" stroke-width="0"/><path d="M0 260 320 90M0 290 320 120" stroke-width="3"/>';
-    const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="hsl(${hue},55%,48%)"/><stop offset="1" stop-color="hsl(${hue},60%,17%)"/></linearGradient></defs><path fill="url(#a)" d="M0 0h320v320H0z"/><g fill="none" stroke="#ffffff" opacity=".12">${pattern}</g><text x="22" y="38" fill="white" font-family="Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="2">${escapeHtml((ch.group||'LIVE TV').toUpperCase().slice(0,24))}</text><text x="18" y="207" fill="white" font-family="Arial,sans-serif" font-size="112" font-weight="900" letter-spacing="-9">${escapeHtml(initials)}</text><rect x="22" y="248" width="36" height="5" fill="#1ed760"/><text x="22" y="284" fill="white" font-family="Arial,sans-serif" font-size="19" font-weight="700">${escapeHtml(ch.name.slice(0,24))}</text></svg>`;
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="hsl(${hue},55%,48%)"/><stop offset="1" stop-color="hsl(${hue},60%,17%)"/></linearGradient></defs><path fill="url(#a)" d="M0 0h320v320H0z"/><g fill="none" stroke="#ffffff" opacity=".12">${pattern}</g><text x="22" y="38" fill="white" font-family="Arial,sans-serif" font-size="13" font-weight="700" letter-spacing="2">${escapeHtml((ch.group||'LIVE TV').toUpperCase().slice(0,24))}</text><text x="18" y="207" fill="white" font-family="Arial,sans-serif" font-size="112" font-weight="900" letter-spacing="-9">${escapeHtml(initials)}</text><rect x="22" y="248" width="36" height="5" fill="#f47a3a"/><text x="22" y="284" fill="white" font-family="Arial,sans-serif" font-size="19" font-weight="700">${escapeHtml(ch.name.slice(0,24))}</text></svg>`;
     const uri='data:image/svg+xml;utf8,'+encodeURIComponent(svg);artworkCache.set(ch.url,uri);if(artworkCache.size>128)artworkCache.delete(artworkCache.keys().next().value);return uri;
   }
   function applyBackdrop() {
@@ -142,13 +133,13 @@
     }
     nav.querySelector('[data-tm-action="library"] span').textContent=currentTheme==='youtube'?'Subscriptions':'Your Library';
     nav.querySelector('[data-tm-action="more"] span').textContent=currentTheme==='youtube'?'You':currentTheme==='spotify'?'Create':'More';
-    {const more=nav.querySelector('[data-tm-action="more"]'),glyph=currentTheme==='spotify'?'plus':'more';if(more.dataset.glyph!==glyph){more.querySelector('svg')?.remove();more.insertAdjacentHTML('afterbegin',icon(glyph));more.dataset.glyph=glyph;more.setAttribute('aria-label',currentTheme==='spotify'?'Create: add a playlist source':'More');}}
+    {const more=nav.querySelector('[data-tm-action="more"]'),glyph=currentTheme==='spotify'?'plus':'more';if(more.dataset.glyph!==glyph){more.querySelector('svg,.sg')?.remove();more.insertAdjacentHTML('afterbegin',icon(glyph));more.dataset.glyph=glyph;more.setAttribute('aria-label',currentTheme==='spotify'?'Create: add a playlist source':'More');}}
     const player=document.getElementById('video-player');
     const paused=player.classList.contains('hidden')?tvUserPaused:player.paused;
     [mini,now].forEach(el=>el.querySelectorAll('[data-tm-action="play"]').forEach(b=>{setPlayerGlyph(b,paused?'play':'pause');b.setAttribute('aria-label',paused?'Play live TV':'Pause live TV');b.setAttribute('aria-pressed',String(!paused));}));
     if(typeof renderTvRows==='function')renderTvRows();
   }
-  // Below the player, like Spotify: the next few queued channels, then every channel in the same category
+  // Below the player: the next few queued channels, then every channel in the same category
   // (same language first). Picking one plays that category in order, so Next keeps following it.
   let relatedFor='',relatedPool=[],relatedShown=0,nextKey='';
   const relatedRow=(ch,attr)=>`<button data-tm-channel="${escapeAttr(ch.url)}" ${attr}><img src="${escapeAttr(artwork(ch))}" alt="" loading="lazy" decoding="async"><span><strong>${escapeHtml(ch.name)}</strong><small>${escapeHtml(ch.group||'Channel')} · ${escapeHtml(ch.lang||'Global')}</small></span></button>`;
@@ -242,7 +233,7 @@
   }
   // Filter icon at the end of the category chips, as in Radio; it opens TV's filters sheet.
   {const pills=document.getElementById('dynamic-category-pills-row');if(pills&&!document.getElementById('tm-filter-btn')){const b=document.createElement('button');b.id='tm-filter-btn';b.type='button';b.className='radio-filter-btn tm-filter-btn';b.dataset.tmAction='filters';b.setAttribute('aria-label','Filter channels');b.title='Filter channels';b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8.2V19l-4 2v-7.8z"/></svg>';pills.after(b);}}
-  // Browse opens as Spotify rows, like Radio's sections (media/radio-home.js): Popular, Telugu, then a row
+  // Browse opens as Library rows, like Radio's sections (media/radio-home.js): Popular, Telugu, then a row
   // per category (or per language inside a category) and All channels. Show all, search and Following use the grid.
   const TV_CATEGORIES=['News','Movies','Entertainment','Music','Sports','Kids & Anime','Documentary','Devotional','Comedy','Business','Lifestyle & Food','Education & Public'];
   function tvRowsMode(){return isMobile()&&currentTheme==='spotify'&&view==='live'&&!tvListView&&!searchInputEl.value.trim()&&!['favs','recently_played'].includes(catalogScope);}
@@ -346,7 +337,7 @@
       case 'epg': closeSheet();window.SterlingStreamHealth?.refreshProgrammeGuide();document.querySelector('#tv-now-playing .media-programme-section')?.scrollIntoView({behavior:'smooth',block:'start'});break;
     }
   }
-  /* Spotify-style Search / Recents / Your Library shared with Radio (media/spotify-shell.js). */
+  /* Library shell: Search / Recents / Your Library shared with Radio (media/spotify-shell.js). */
   const SHELL_GROUPS=['News','Sports','Movies','Music','Entertainment','Documentary','Kids & Anime','Devotional','Lifestyle','Business','Religious','Comedy'];
   const shellItem=ch=>({id:ch.url,title:ch.name,subtitle:[ch.group,ch.lang].filter(Boolean).join(' · '),art:artwork(ch),type:'Channel'});
   const findChannel=url=>allChannels.find(c=>c.url===url)||recentHistory.find(c=>c.url===url)||favorites.find(c=>c.url===url);
@@ -374,7 +365,7 @@
       if(Array.isArray(data.sources)&&data.sources.length){iptvSources=data.sources.filter(s=>s&&typeof s.url==='string').slice(0,40);count+=iptvSources.length;saveSourcesState();if(typeof syncAllActivePlaylists==='function')syncAllActivePlaylists(false);}
       if(typeof updateSubscribeLikeUI==='function')updateSubscribeLikeUI();lastHomeKey='';renderHome();return count;}
   });
-  const tvShell=window.SterlingSpotifyShell?.mount({kind:'tv',noun:'channels',itemType:'Channel',likedTitle:'Subscribed Channels',placeholder:'What do you want to watch?',
+  const tvShell=window.SterlingSpotifyShell?.mount({kind:'tv',noun:'channels',itemType:'Channel',likedTitle:'Subscribed Channels',placeholder:'Search channels',
     avatar:()=>'S',openSettings:()=>showSheet('more'),openExtras:()=>window.tvExtras?.open(),
     delistedTitle:'Delisted Channels',openDelisted:()=>window.SterlingStreamHealth?.open(),
     items:()=>allChannels.filter(isChannelVisible).map(shellItem),

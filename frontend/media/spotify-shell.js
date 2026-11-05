@@ -1,42 +1,15 @@
-/* Spotify-style Search, Recents and Your Library pages shared by Radio and TV.
+/* Library shell: Search, Recents and Your Library pages shared by Radio and TV.
    Each app passes an adapter; the shell owns layout only and never touches
    playback, storage or the network itself. */
 (()=>{
- const ICON={
-  spark:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2Zm7 12 .9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9L19 14Z"/></svg>',
-  search:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 1 0 4.7 13.35l4.72 4.72 1.41-1.41-4.72-4.72A7.5 7.5 0 0 0 10.5 3Zm0 2a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z"/></svg>',
-  back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2Z"/></svg>',
-  plus:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7V4Z"/></svg>',
-  add:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16Zm-1 3v4H7v2h4v4h2v-4h4v-2h-4V7h-2Z"/></svg>',
-  added:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1ed760"/><path d="m10.4 15.6-3.5-3.5 1.4-1.4 2.1 2.1 5-5 1.4 1.4-6.4 6.4Z" fill="#000"/></svg>',
-  close:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6 10.6 12 5 6.4 6.4 5Z"/></svg>',
-  sort:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 4 4H9v8H7V8H4l4-4Zm8 16-4-4h3V8h2v8h3l-4 4Z"/></svg>',
-  grid:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4V4Zm9 0h7v7h-7V4ZM4 13h7v7H4v-7Zm9 0h7v7h-7v-7Z"/></svg>',
-  list:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4V5Zm0 6h16v2H4v-2Zm0 6h16v2H4v-2Z"/></svg>',
-  delisted:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  pin:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3 21 8l-2 1-3 3 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 3-3 1-2Z" fill="#1ed760"/></svg>',
-  heart:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3.1 4.5 6.9 4.5c2 0 3.6 1.1 5.1 2.9 1.5-1.8 3.1-2.9 5.1-2.9 3.8 0 6 3.9 4.5 7.3C19.5 16.4 12 21 12 21Z" fill="#fff"/></svg>',
-  clock:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm1 5v5.4l4 2.4-1 1.7-5-3V7h2Z" fill="#fff"/></svg>',
- };
- const ICON_ICONS8={
-  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>',
-  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>',
-  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
-  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
-  add:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/></svg>',
-  added:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1ed760" stroke="none"/><path d="m9 12 2 2 4-4" stroke="#000" stroke-width="2.2"/></svg>',
-  close:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>',
-  sort:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 4l-4 4M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>',
-  grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>',
-  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
-  delisted:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6M17 14l5 5m0-5-5 5"/></svg>',
-  pin:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l5 5-2 1-3 3 1 5-2 2-4-4-5 5-1-1 5-5-4-4 2-2 5 1 3-3 1-2z" fill="#1ed760"/></svg>',
-  heart:'<svg viewBox="0 0 24 24" fill="#fff" stroke="none" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
-  clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>',
- };
- const isI8=()=>document.documentElement.getAttribute('data-icons8')==='true';
- const getIcon=name=>(isI8()&&ICON_ICONS8[name])||ICON[name]||ICON.spark;
- const PALETTE=['#e13300','#1e3264','#8400e7','#148a08','#dc148c','#e8115b','#477d95','#7358ff','#ba5d07','#509bf5','#af2896','#27856a','#e91429','#8d67ab','#0d73ec','#d84000'];
+ // Sterling Glyphs (CSS masks from /media/glyphs.css): 1em, currentColor.
+ const ICON={spark:'sparkles',search:'search',back:'arrow-left',plus:'plus',add:'plus-circle',added:'check-circle',close:'close',
+  sort:'sort',grid:'grid',list:'list',delisted:'delisted',pin:'pin',heart:'heart-filled',clock:'clock'};
+ // Saved and pinned states carry the player accent; everything else follows the text colour.
+ const ACCENT=new Set(['added','pin']);
+ const getIcon=name=>{const glyph=ICON[name]||ICON.spark;return `<i class="sg sg-${glyph}${ACCENT.has(name)?' sps-green':''}" aria-hidden="true"></i>`;};
+ // Sterling browse-tile colours: deep, readable under white text.
+ const PALETTE=['#b4532a','#2b4c7e','#6a3fb5','#2f7d5b','#a8326e','#c2413b','#4d6f86','#5a4fcf','#9a6324','#3f7fbf','#8e3b8f','#2e7a72','#b83a4b','#7a5c9e','#2563a8','#c05621'];
  function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;return node;}
  function iconButton(name,label,cls='sps-icon'){const b=el('button',cls);b.type='button';b.innerHTML=getIcon(name);b.setAttribute('aria-label',label);b.title=label;return b;}
  function art(src,cls='sps-art',fallback){const img=el('img',cls);img.alt='';img.loading='lazy';img.decoding='async';if(src)img.src=src;else if(fallback)img.src=fallback()||'';
@@ -44,7 +17,7 @@
   img.addEventListener('error',()=>{const next=fallback?.();if(next&&next!==img.src){img.src=next;fallback=null;}else img.style.visibility='hidden';});return img;}
 
  function mount(adapter){
-  const a={noun:'stations',placeholder:'What do you want to listen to?',libraryChips:[],...adapter};
+  const a={noun:'stations',placeholder:'Search',libraryChips:[],...adapter};
   // Backward compatibility: the frontend can update before the protected
   // backend-served radio document is restarted.
   if(!a.openDelisted&&['radio','tv'].includes(a.kind)){
@@ -171,7 +144,7 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&page&&!focus)hide();});
   return Object.freeze({show,hide,refresh:()=>{if(page&&!(page==='search'&&focus))render();},state});
  }
- /** Dominant colour of an image, darkened for a Spotify-style backdrop. Null when unreadable. */
+ /** Dominant colour of an image, darkened for a Now Playing backdrop. Null when unreadable. */
  function tint(img){
   try{
    if(!img||!img.complete||!img.naturalWidth)return null;
@@ -190,7 +163,7 @@
    el.style.setProperty('--sps-artwork-backdrop',kind==='mini'?col:`linear-gradient(180deg,${col} 0%,${col} 22%,#121212 82%)`);}};
   img.addEventListener('load',apply);if(img.complete)apply();
  }
- // Pull down at the top of a scrolling page to refresh, like the Spotify app. The page scrolls inside its
+ // Pull down at the top of a scrolling page to refresh, like a native app. The page scrolls inside its
  // own element, so the browser's built-in pull-to-refresh never fires there.
  function pullToRefresh(scroller,onRefresh,threshold=64){
   if(!scroller||scroller.dataset.spsPull)return;scroller.dataset.spsPull='1';

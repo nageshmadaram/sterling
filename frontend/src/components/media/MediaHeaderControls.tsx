@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, useId } from 'react';
 import { createPortal } from 'react-dom';
 import type { MediaSuggestion } from './mediaSuggestions';
 import { useMediaSuggestions } from './useMediaSuggestions';
+import { Glyph } from '../../art/glyphs/Glyph';
 import './MediaHeaderControls.css';
 
 export type MediaTheme = 'spotify' | 'youtube' | 'netflix';
@@ -119,9 +120,10 @@ export function MediaHeaderControls({ kind, theme, query, onTheme, onQuery, onEn
     requestAnimationFrame(() => searchInput.current?.focus());
   };
   const themes: { id: MediaTheme; label: string; note: string }[] = [
-    { id: 'spotify', label: 'Spotify', note: 'Library and music-style player' },
-    { id: 'youtube', label: kind === 'radio' ? 'YouTube Music' : 'YouTube', note: 'Video-style feed and discovery' },
-    { id: 'netflix', label: 'Netflix', note: 'Cinematic collections' },
+    // Sterling's own skin names; ids stay as stored preference values so saved choices keep working.
+    { id: 'spotify', label: 'Library', note: 'Library and music-style player' },
+    { id: 'youtube', label: 'Stream', note: 'Video-style feed and discovery' },
+    { id: 'netflix', label: 'Cinema', note: 'Cinematic collections' },
   ];
   useEffect(() => {
     const open = searchOpen && !desktopSearch;
@@ -129,11 +131,11 @@ export function MediaHeaderControls({ kind, theme, query, onTheme, onQuery, onEn
     return () => document.body.classList.remove('sterling-media-search-open');
   }, [searchOpen,desktopSearch]);
   const searchForm = (searchOpen||desktopSearch) ? <form data-search-active={searchOpen ? "true" : "false"} className="sterling-media-expanded-search" role="search" onSubmit={event => { event.preventDefault(); if(composingRef.current)return; if(activeSuggestion>=0&&suggestions[activeSuggestion])selectSuggestion(suggestions[activeSuggestion]);else { if (draft !== query) commitQuery(draft); onEnter?.(); } }}>
-        {searchOpen && !desktopSearch && <button type="button" className="sterling-media-search-back" aria-label="Back from search" onClick={() => {composingRef.current=false;setComposing(false);setDraft('');commitQuery('');closeSearch();}}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m15 18-6-6 6-6"/></svg></button>}
-        <svg aria-hidden="true" className="sterling-media-search-magnifier" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>
+        {searchOpen && !desktopSearch && <button type="button" className="sterling-media-search-back" aria-label="Back from search" onClick={() => {composingRef.current=false;setComposing(false);setDraft('');commitQuery('');closeSearch();}}><Glyph name="chevron-left" size={21} /></button>}
+        <Glyph name="search" size={20} className="sterling-media-search-magnifier" />
         <input onFocus={()=>setSearchOpen(true)} role="combobox" aria-autocomplete="list" aria-expanded={suggestions.length>0} aria-controls={suggestionId} aria-activedescendant={activeSuggestion>=0?`${suggestionId}-${activeSuggestion}`:undefined} onKeyDown={event=>{if(event.nativeEvent.isComposing||composingRef.current)return;if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setActiveSuggestion(index=>suggestions.length?(index<0?(event.key==='ArrowDown'?0:suggestions.length-1):(index+(event.key==='ArrowDown'?1:-1)+suggestions.length)%suggestions.length):-1);}if(event.key==='Escape'){event.preventDefault();closeSearch();commitQuery('');}}} ref={searchInput} type="search" maxLength={200} value={draft} onCompositionStart={() => {composingRef.current=true;setComposing(true);setActiveSuggestion(-1);}} onCompositionEnd={event => {composingRef.current=false;setComposing(false);setDraft(event.currentTarget.value);commitQuery(event.currentTarget.value);}} onChange={event => {setDraft(event.currentTarget.value);if(!composingRef.current)pushQuery(event.currentTarget.value);}}
           aria-label={kind === 'tv' ? 'Search TV channels' : 'Search radio stations'}
-          placeholder={kind === 'tv' ? 'What do you want to watch?' : 'What do you want to listen to?'} />
+          placeholder={kind === 'tv' ? 'Search channels' : 'Search stations'} />
         {searchOpen && !desktopSearch && <button type="button" className="sterling-media-search-close" aria-label="Close search panel" onClick={() => {setDraft('');commitQuery('');closeSearch();}}>×</button>}
         {draft && <button type="button" aria-label="Clear search" onClick={() => { keepSearchOpen.current=true;composingRef.current=false;setComposing(false);setDraft('');commitQuery(''); searchInput.current?.focus(); }}>×</button>}
         <div className="sterling-media-suggestions"><p>{draft.trim()?'Suggestions':'Recently played & picks'}</p><div role="listbox" aria-busy={pending} id={suggestionId} aria-label="Search suggestions">{suggestions.map((item,index)=><button type="button" tabIndex={-1} role="option" aria-selected={activeSuggestion===index} id={`${suggestionId}-${index}`} key={item.id} onMouseDown={event=>event.preventDefault()} onClick={()=>selectSuggestion(item)}>{item.artwork?<img src={item.artwork} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event=>{event.currentTarget.style.visibility='hidden';}}/>:<span className="sterling-suggestion-art" aria-hidden="true">{item.label.slice(0,1)}</span>}<span><strong>{item.label}</strong><small>{item.subtitle}</small></span><span aria-hidden="true">↗</span></button>)}</div>{!suggestions.length&&<small role="status">{composing?'Finish typing to search.':pending?'Finding channels and stations…':suggestionError?'Suggestions are taking longer. You can retry without changing your search.':query?'No matches. Try a name, language or category.':'Choose a station or channel to get started.'}</small>}{suggestionError&&<button type="button" className="sterling-media-suggestions-retry" onClick={()=>{retrySuggestions();searchInput.current?.focus();}}>Retry suggestions</button>}</div>
@@ -142,12 +144,11 @@ export function MediaHeaderControls({ kind, theme, query, onTheme, onQuery, onEn
     <div ref={root} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setSettingsOpen(false);}} className="sterling-media-quick-actions" data-media-kind={kind} data-media-theme={theme}>
       <button type="button" ref={searchToggle} className="sterling-media-icon-button" aria-label={searchOpen ? 'Close search' : `Search ${kind === 'tv' ? 'TV channels' : 'radio stations'}`} aria-expanded={searchOpen}
         onClick={toggleSearch}>
-        {searchOpen ? <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-          : <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg>}
+        {searchOpen ? <Glyph name="close" size={21} /> : <Glyph name="search" size={21} />}
       </button>
       {!settingsInAccountMenu && <button type="button" ref={settingsToggle} className="sterling-media-icon-button" aria-label={kind === 'tv' ? 'TV display settings' : 'Radio display settings'} aria-haspopup="menu" aria-expanded={settingsOpen}
         onClick={() => { if (searchOpen && (query || draft)) commitQuery(''); else window.clearTimeout(queryTimer.current); setSearchOpen(false); setSettingsOpen(o => !o); }}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2.75v2.1m0 14.3v2.1M4.4 4.4l1.5 1.5m12.2 12.2 1.5 1.5M2.75 12h2.1m14.3 0h2.1M4.4 19.6l1.5-1.5M18.1 5.9l1.5-1.5"/><circle cx="12" cy="12" r="4"/></svg>
+        <Glyph name="sun" size={21} />
       </button>}
       {settingsOpen && <div ref={menu} className="sterling-media-settings-popover" onKeyDown={event => {
         if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;

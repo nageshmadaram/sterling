@@ -12,21 +12,17 @@ import {THEME_PRESETS} from '../../appearance/catalog';
 import {HallmarkThemeMenu} from '../HallmarkThemeMenu';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {toLayoutPx} from '../../styles/applyViewportScale';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 function SunIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <circle cx="12" cy="12" r="4.2" />
-      <path d="M12 2.4v2.4M12 19.2v2.4M4.2 4.2l1.7 1.7M18.1 18.1l1.7 1.7M2.4 12h2.4M19.2 12h2.4M4.2 19.8l1.7-1.7M18.1 5.9l1.7-1.7" />
-    </svg>
+    <Glyph name="sun" size={15} weight={2} />
   );
 }
 
 function MoonIcon() {
   return (
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z" />
-    </svg>
+    <Glyph name="moon" size={15} weight={2} />
   );
 }
 

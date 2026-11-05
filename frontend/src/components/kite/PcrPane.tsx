@@ -41,6 +41,7 @@ import {
   type DeskRow, type FlowTapeItem, type TileField, type SectionId, type ColId, type Prefs,
   SECTIONS, TABLE_COLS, loadPrefs, savePrefs, expiryLong, shouldMergePcrTimeTables,
 } from "./pcrWidgets";
+import { Glyph } from '../../art/glyphs/Glyph';
 
 export function PcrPane() {
   const [payload, setPayload] = useState<PcrDeskPayload | null>(null);
@@ -376,14 +377,7 @@ export function PcrPane() {
             </div>
             <div className="kp-tools" ref={prefsRef}>
               <button type="button" className="kp-gear" data-on={prefsOpen} aria-expanded={prefsOpen} aria-label="Settings" onClick={() => setPrefsOpen((v) => !v)}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-                  <path d="M4 7h10" />
-                  <circle cx="16.5" cy="7" r="2.2" />
-                  <path d="M20 12H10" />
-                  <circle cx="7.5" cy="12" r="2.2" />
-                  <path d="M4 17h10" />
-                  <circle cx="16.5" cy="17" r="2.2" />
-                </svg>
+                <Glyph name="sliders" size={16} weight={1.8} />
               </button>
               {prefsOpen ? (
                 <div className="kp-prefs" role="dialog" aria-label="Settings">

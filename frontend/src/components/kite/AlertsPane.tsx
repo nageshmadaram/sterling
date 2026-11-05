@@ -3,6 +3,7 @@ import { useKiteAlerts, useKiteAlertHistory } from '../../hooks/useKite';
 import type { KiteAlert } from '../../types/kite';
 import { CreateAlertModal } from './CreateAlertModal';
 import { EditAlertModal } from './EditAlertModal';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 const S: Record<string, React.CSSProperties> = {
   header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 16px', borderBottom: '1px solid var(--k-surface-hover)' },
@@ -57,17 +58,11 @@ export function AlertsPane() {
         <div style={S.title}>Alerts ({alerts?.length || 0})</div>
         <div style={S.actions}>
           <button style={S.primaryBtn} onClick={() => setCreateOpen(true)}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
+            <Glyph name="plus" size={14} weight={2} />
             New alert
           </button>
           <div style={S.searchInputWrapper}>
-            <svg style={S.searchIcon} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
+            <Glyph name="search" style={S.searchIcon} size={14} weight={2} />
             <input style={S.searchInput} placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
         </div>

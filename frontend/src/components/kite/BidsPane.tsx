@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useKiteAuctions, useKiteIPOs, useKiteCorporateActions } from '../../hooks/useKite';
 import { InstrumentLabel } from './InstrumentLabel';
 import { k } from '../../styles/kiteUI';
+import { Glyph } from '../../art/glyphs/Glyph';
 
 const S: Record<string, React.CSSProperties> = {
   container: { padding: '24px 32px', width: '100%', height: '100%', display: 'flex', flexDirection: 'column' as const, fontFamily: k.fontFamily },
@@ -109,7 +110,7 @@ export function BidsPane() {
               <div style={{ color: 'var(--k-dim)', fontSize: 14 }}>IPOs ({ipos.length})</div>
               <div style={{ position: 'relative' }}>
                 <span style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--k-dim)', fontSize: 12 }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                  <Glyph name="search" size={12} weight={2} />
                 </span>
                 <input type="text" placeholder="Search" style={{ padding: '6px 8px 6px 28px', border: `1px solid var(--k-surface-hover)`, borderRadius: 3, background: 'transparent', color: 'var(--k-text)', fontSize: 12, width: 150, outline: 'none' }} />
               </div>
