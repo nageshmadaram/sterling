@@ -270,6 +270,10 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   expect(document.querySelector('.stellar-home-layout')).not.toBeNull();
   expect(screen.getByRole('heading',{name:/One workspace/})).toBeInTheDocument();
   expect(document.querySelector('.stellar-home-count')).toHaveTextContent('02');
+  // Only rendered cards should occupy CSS grid tracks; hidden Kite must not
+  // leave a phantom bento card or blank lower row.
+  expect(document.querySelectorAll('.stellar-home-directory .chooser-option')).toHaveLength(2);
+  expect(document.querySelector('.stellar-home-directory .chooser-kite')).toBeNull();
   expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
   const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
   expect(nav).not.toHaveTextContent('Kite');
