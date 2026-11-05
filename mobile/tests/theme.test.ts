@@ -14,7 +14,7 @@ const ratio = (a:string,b:string) => {
 };
 
 describe('native appearance palettes',()=>{
-  for(const mode of ['light','dark','grey'] as const){
+  for(const mode of ['light','dark','grey','stellar','stellar-dark'] as const){
     it(mode+' gives all text roles adequate AA contrast on canvas and cards',()=>{
       const {colors}=themeFor(mode);
       for(const text of ['textBright','textDim','textMuted'] as const){
@@ -30,6 +30,32 @@ describe('native appearance palettes',()=>{
       }
     });
   }
+  for (const mode of ['stellar','stellar-dark'] as const) {
+    it(mode+' keeps AA text contrast on canvas, cards and headers',()=>{
+      const {colors}=themeFor(mode);
+      for (const text of ['textBright','textDim','textMuted'] as const) {
+        for (const surface of ['background','bgCard','bgHeader'] as const) {
+          expect(ratio(colors[text],colors[surface]),mode+'/'+text+'/'+surface).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+    it(mode+' preserves original buy/sell and status semantics',()=>{
+      const color=themeFor(mode).colors;
+      const stock=themeFor(mode==='stellar'?'light':'dark').colors;
+      for (const semantic of ['green','red','amber','blue','orange','onAccent'] as const) {
+        expect(color[semantic]).toBe(stock[semantic]);
+      }
+    });
+  }
+  it('Stellar preserves operational, financial and broker-facing colors',()=>{
+    for(const [variant,base] of [['stellar','light'],['stellar-dark','dark']] as const){
+      const stellar=themeFor(variant).colors,original=themeFor(base).colors;
+      for(const key of ['green','red','amber','blue','orange','onAccent'] as const)
+        expect(stellar[key],variant+'/'+key).toBe(original[key]);
+      expect(stellar.background).not.toBe(original.background);
+      expect(stellar.bgCard).not.toBe(original.bgCard);
+    }
+  });
   it('switching modes changes surface and text colors without affecting spacing',()=>{
     const light=themeFor('light'),dark=themeFor('dark'),grey=themeFor('grey');
     expect(light.colors.background).not.toBe(dark.colors.background);

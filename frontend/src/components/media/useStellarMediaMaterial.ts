@@ -1,4 +1,5 @@
 import {useCallback,useEffect,useRef,type RefObject} from 'react';
+import { STELLAR_DARK_TOKENS, STELLAR_LIGHT_TOKENS } from '../../styles/stellarTheme';
 
 /**
  * First-party, presentation-only material bridge into the opaque-origin
@@ -16,19 +17,19 @@ export function useStellarMediaMaterial(frame: RefObject<HTMLIFrameElement | nul
 
     const tokens:Record<string,string>={};
     if(stellar){
-      const css=getComputedStyle(root);
-      const mappings={
-        'stellar-bg':'--bg-base',
-        'stellar-surface':'--bg-card',
-        'stellar-text':'--text-primary',
-        'stellar-border':'--border-default',
-        'stellar-muted':'--text-muted',
-      } as const;
-      for(const [target,source] of Object.entries(mappings)){
-        const color=css.getPropertyValue(source).trim();
-        // Fail closed if a token is absent or not a literal six-digit colour.
+      // Use the exact first-party token dictionary: no dependency on CSSOM
+      // initialization timing during iframe boot, hydration, or hot reload.
+      const palette=preset==='stellar'?STELLAR_LIGHT_TOKENS:STELLAR_DARK_TOKENS;
+      const mapped={
+        'stellar-bg':palette['bg-base'],
+        'stellar-surface':palette['bg-card'],
+        'stellar-text':palette['text-primary'],
+        'stellar-border':palette['border-default'],
+        'stellar-muted':palette['text-muted'],
+      };
+      for(const [name,color] of Object.entries(mapped)){
         if(!/^#[0-9a-f]{6}$/i.test(color))return;
-        tokens[target]=color;
+        tokens[name]=color;
       }
     }
 

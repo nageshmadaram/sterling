@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import type { NativeThemeName } from '../styles/theme';
 
-type Theme = 'dark' | 'grey' | 'light';
+// A single canonical allowlisted theme union for the palette and native store.
+type Theme = NativeThemeName;
 export type TabId = 'sterlingEngine' | 'grok' | 'sterling_v2' | 'positions' | 'backtest' | 'paper' | 'kite';
 
 interface StoreState {
@@ -11,6 +13,8 @@ interface StoreState {
   routerMode: 'paper' | 'shadow' | 'live';
   setRouterMode: (mode: 'paper' | 'shadow' | 'live') => void;
   theme: Theme;
+  /** Monotone selection revision; increments even when reselecting the same theme. */
+  themeRevision: number;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
   appMode: 'basic' | 'pro';
@@ -35,11 +39,15 @@ export const useStore = create<StoreState>((set) => ({
   routerMode: 'paper',
   setRouterMode: (mode) => set({ routerMode: mode }),
   theme: 'dark',
-  setTheme: (t) => set({ theme: t }),
+  themeRevision: 0,
+  setTheme: (t) => set(state => ({ theme: t, themeRevision: state.themeRevision + 1 })),
   toggleTheme: () => set((state) => {
+    // Keep a selected Stellar material within its light/dark family.
+    if (state.theme === 'stellar') return { theme: 'stellar-dark', themeRevision: state.themeRevision + 1 };
+    if (state.theme === 'stellar-dark') return { theme: 'stellar', themeRevision: state.themeRevision + 1 };
     const cycle: Theme[] = ['dark', 'grey', 'light'];
     const nextIdx = (cycle.indexOf(state.theme) + 1) % cycle.length;
-    return { theme: cycle[nextIdx] };
+    return { theme: cycle[nextIdx], themeRevision: state.themeRevision + 1 };
   }),
   appMode: 'basic',
   setAppMode: (m) => set({ appMode: m }),
