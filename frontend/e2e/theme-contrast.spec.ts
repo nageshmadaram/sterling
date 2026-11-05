@@ -124,6 +124,50 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         else if (route === '/administration') await expect(page.locator('main.administration.admin-directory')).toBeVisible({timeout:30000});
         else if (route === '/kite') await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
         else await expect(page.locator('.workspace-media-layer[data-active="true"]')).toBeVisible({timeout:30000});
+        if (stellar) {
+          // A preset is not a complete redesign unless the actual route has
+          // different structural elements and desktop/mobile geometry.
+          if (route === '/') {
+            await expect(page.locator('.stellar-home-hero')).toBeVisible();
+            await expect(page.locator('.stellar-home-directory')).toBeVisible();
+            await expect(page.locator('.stellar-home-sidebar')).toBeVisible();
+            await expect(page.locator('.stellar-home-directory .chooser-option')).toHaveCount(3);
+            const geometry = await page.evaluate(() => {
+              const rect = (selector:string) => document.querySelector(selector)?.getBoundingClientRect();
+              const directory=rect('.stellar-home-directory'), side=rect('.stellar-home-sidebar');
+              const hero=rect('.stellar-home-hero');
+              return {
+                directory:{x:directory?.x,y:directory?.y,bottom:directory?.bottom},
+                side:{x:side?.x,y:side?.y},
+                heroWidth:hero?.width,
+              };
+            });
+            expect(geometry.heroWidth).toBeGreaterThan(250);
+            if (width === 1440) {
+              expect(geometry.side.x).toBeGreaterThan(geometry.directory.x!);
+              expect(Math.abs(geometry.side.y!-geometry.directory.y!)).toBeLessThan(24);
+            } else {
+              expect(geometry.side.y).toBeGreaterThan(geometry.directory.bottom!);
+            }
+          } else if (route === '/kite') {
+            await expect(page.locator('.stellar-kite-context')).toBeVisible();
+            await expect(page.locator('.term-root .kite-topnav')).toHaveCount(1);
+          } else if (route === '/administration') {
+            await expect(page.locator('.administration .admin-sections')).toBeVisible();
+            await expect(page.locator('.administration .admin-summary')).toBeVisible();
+          } else {
+            await expect(page.locator('.stellar-media-studio')).toBeVisible();
+            const deck = await page.locator('.workspace-media-deck').boundingBox();
+            expect(deck).not.toBeNull();
+            expect(deck!.height).toBeGreaterThan(200);
+            expect(deck!.y+deck!.height).toBeLessThanOrEqual(902);
+          }
+          if (route !== '/kite') {
+            const links=page.getByRole('navigation',{name:'Accessible workspaces'});
+            if (width === 1440) await expect(links).toBeVisible();
+            else await expect(links).toBeHidden();
+          }
+        }
         const screenshot = info.outputPath('theme-'+(route==='/'?'home':route.slice(1))+'-'+mode+'-'+width+'.png');
         await page.screenshot({path:screenshot,fullPage:true});
         await info.attach('rendered-screenshot',{path:screenshot,contentType:'image/png'});
