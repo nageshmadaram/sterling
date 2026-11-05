@@ -126,7 +126,7 @@ export function WorkspaceRouter() {
       !!session?.features[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
-  const showStellarRail = stellarLayout && !!session && allowed &&
+  const showStellarRail = stellarLayout && !!session &&
     (availableWorkspaces.length > 0 || session.administrator);
   return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}${showStellarRail ? ' stellar-has-rail' : ''}`}>
     {showStellarRail && session && <StellarRail current={current}
