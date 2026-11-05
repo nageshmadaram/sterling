@@ -4,7 +4,7 @@ import { BackendSkewNotice } from '../src/components/BackendSkewNotice';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useStore, useTheme, useSetTheme } from '../src/store/useStore';
-import { loadNativeTheme } from '../src/services/themePreference';
+import { loadNativeTheme, watchNativeThemeSelections } from '../src/services/themePreference';
 import { themeFor } from '../src/styles/theme';
 
 export default function RootLayout() {
@@ -12,12 +12,15 @@ export default function RootLayout() {
   const setTheme = useSetTheme();
   useEffect(() => {
     let active = true;
+    // Subscribe before hydration: selections from every control (including
+    // toggleTheme) must persist, not just ThemePicker presses.
+    const stopWatching = watchNativeThemeSelections();
     const initialRevision = useStore.getState().themeRevision;
     void loadNativeTheme().then(saved => {
       // Do not override a deliberate selection made during asynchronous hydration.
       if (active && saved && useStore.getState().themeRevision === initialRevision) setTheme(saved);
     });
-    return () => { active = false; };
+    return () => { active = false; stopWatching(); };
   }, [setTheme]);
   const palette = themeFor(currentTheme);
   const isLoggedIn = !!useStore(s => s.authToken);
