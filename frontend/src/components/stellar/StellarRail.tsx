@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {SterlingLogo} from '../SterlingLogo';
 import type {Workspace} from '../WorkspaceChooser';
@@ -28,6 +28,10 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
     () => typeof window !== 'undefined' && Boolean(window.matchMedia?.(NARROW).matches)
   );
   const [open,setOpen] = useState(false);
+  const triggerRef=useRef<HTMLButtonElement>(null);
+  const closeRef=useRef<HTMLButtonElement>(null);
+  const railRef=useRef<HTMLElement>(null);
+  const openedRef=useRef(false);
 
   useEffect(()=>{
     const media=window.matchMedia?.(NARROW);
@@ -39,30 +43,46 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
   },[]);
   useEffect(()=>setOpen(false),[current]);
   useEffect(()=>{
+    if(!isMobile)return;
+    if(open){
+      openedRef.current=true;
+      closeRef.current?.focus();
+    }else if(openedRef.current){
+      openedRef.current=false;
+      triggerRef.current?.focus();
+    }
+  },[open,isMobile]);
+  useEffect(()=>{
     if(!open || !isMobile)return;
-    const escape=(event:KeyboardEvent)=>{
-      if(event.key==='Escape'){event.preventDefault();setOpen(false);}
+    const keyboard=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){event.preventDefault();setOpen(false);return;}
+      if(event.key!=='Tab')return;
+      const buttons=Array.from(railRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[]);
+      if(!buttons.length)return;
+      const first=buttons[0],last=buttons[buttons.length-1];
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+      else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
     };
-    document.addEventListener('keydown',escape);
-    return()=>document.removeEventListener('keydown',escape);
+    document.addEventListener('keydown',keyboard);
+    return()=>document.removeEventListener('keydown',keyboard);
   },[open,isMobile]);
 
   const navigate=(dest:Destination)=>{setOpen(false);onNavigate(dest);};
   return <>
-    <button type="button" className={`stellar-rail-trigger${open ? ' is-open' : ''}`}
+    <button ref={triggerRef} type="button" className={`stellar-rail-trigger${open ? ' is-open' : ''}`}
       aria-label="Open Stellar navigation" aria-controls="stellar-primary-nav"
       aria-expanded={open} onClick={()=>setOpen(value=>!value)}>
       <Glyph name="menu" size={20}/>
     </button>
     {isMobile && open && <button type="button" className="stellar-rail-scrim"
       aria-label="Dismiss Stellar navigation" onClick={()=>setOpen(false)}/>}
-    <aside className={`stellar-rail${open?' is-open':''}`}
+    <aside ref={railRef} className={`stellar-rail${open?' is-open':''}`}
       data-testid="stellar-navigation-rail" aria-label="Stellar application sidebar"
       aria-hidden={isMobile && !open} inert={isMobile && !open}>
       <div className="stellar-rail-brand">
         <span className="stellar-rail-logo"><SterlingLogo size={29}/></span>
         <div><strong>STERLING</strong><small>STELLAR WORKSPACE</small></div>
-        <button type="button" className="stellar-rail-close"
+        <button ref={closeRef} type="button" className="stellar-rail-close"
           aria-label="Close Stellar navigation" onClick={()=>setOpen(false)}>
           <Glyph name="close" size={18}/>
         </button>
