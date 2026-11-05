@@ -112,10 +112,11 @@ function aliases(isDark: boolean): Record<string, string> {
     '--color-bg-body': 'var(--bg-base)',
     '--color-bg-default': 'var(--bg-card)',
     '--color-text-default': 'var(--text-primary)',
-    '--accent': 'var(--accent-primary)',
+    // Do NOT alias --accent. Sterling uses that token for BUY/profit green
+    // and as a fallback for terminal green indicators. Its meaning is immutable.
     ...neutral,
     '--k-border-focus': 'var(--border-focus)',
-    '--k-on-accent': 'var(--text-inverse)',
+    // Preserve --k-on-accent; it is paired with canonical Kite filled buttons.
     '--st-ui-canvas': 'var(--bg-base)',
     '--st-ui-surface': 'var(--bg-card)',
     '--st-ui-surface-muted': 'var(--bg-subtle)',
