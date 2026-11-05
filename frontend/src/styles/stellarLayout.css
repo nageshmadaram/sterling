@@ -482,6 +482,30 @@
 .term-root .kite-topnav>button:hover:not([aria-current="page"]) {
   background:var(--bg-subtle)!important;
 }
+/* The legacy terminal fixes its own --t-* neutrals at .term-root, which
+ * otherwise keeps dark chrome even under Stellar Light. Rebind only neutral
+ * tokens. Preserve --t-green/--t-red, indicator studies, chart candle and
+ * entry/exit status semantics untouched. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.term-root {
+  --t-bg:var(--bg-base);
+  --t-bg2:var(--bg-elevated);
+  --t-bg3:var(--bg-card);
+  --t-border:var(--border-default);
+  --t-br2:var(--border-strong);
+  --t-text:var(--text-secondary);
+  --t-bright:var(--text-primary);
+  --t-dim:var(--text-secondary);
+  --t-muted:var(--text-muted);
+  background:var(--t-bg);
+  color:var(--t-text);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.term-root .sterling-header {
+  background:var(--t-bg2)!important;
+  color:var(--t-bright);
+  border-bottom-color:var(--t-border)!important;
+}
 /* Kite resizable dock: rebuild each pane's visible frame and header without
  * touching the grid tracks, drag handles, order controls, chart candles,
  * data admission, signal states or window focus mechanics. */
