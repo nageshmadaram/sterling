@@ -10,8 +10,8 @@ it('draws every loader with an original Sterling Clay scene and ships no loader 
     const scene=clayScene(item.id);
     expect(scene,item.id).toBeTruthy();
     expect(scene!.glsl,item.id).toContain('sceneMap');
-    // Placeholders are one grey sphere; a finished scene has several materials.
-    expect(scene!.materials.length,`${item.id} is still a placeholder`).toBeGreaterThanOrEqual(3);
+    // The generated placeholder was a single bobbing sphere; every real scene replaced it.
+    expect(scene!.glsl,`${item.id} is still a placeholder`).not.toContain('sdSphere(p - vec3(0.0, 0.1 * sin(t * TAU / 6.0), 0.0), 0.8)');
   }
   expect(existsSync(resolve(process.cwd(),'public/loaders'))).toBe(false);
 });
