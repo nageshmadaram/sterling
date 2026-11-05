@@ -1,4 +1,4 @@
-// Counts raw design literals in app code (tests and the SDL source excluded).
+// Counts raw design literals in app code (tests, the SDL source and the art palettes excluded).
 import {readdirSync,readFileSync,statSync} from 'node:fs';
 import path from 'node:path';
 export const RULES={
@@ -11,7 +11,7 @@ export const RULES={
 export function countLiterals(srcDir){
   const totals=Object.fromEntries(Object.keys(RULES).map(k=>[k,0]));
   const walk=dir=>{for(const name of readdirSync(dir)){const file=path.join(dir,name);
-    if(statSync(file).isDirectory()){if(!['__tests__','test','sdl'].includes(name))walk(file);continue;}
+    if(statSync(file).isDirectory()){if(!['__tests__','test','sdl','art'].includes(name))walk(file);continue;}
     if(!/\.(tsx?|css)$/.test(name)||/\.test\./.test(name))continue;
     const text=readFileSync(file,'utf8');for(const [k,re] of Object.entries(RULES))totals[k]+=(text.match(re)||[]).length;}};
   walk(srcDir);return totals;
