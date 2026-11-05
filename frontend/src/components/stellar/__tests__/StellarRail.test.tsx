@@ -53,6 +53,7 @@ describe('Stellar primary rail',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Open Stellar navigation'}));
     expect(drawer).not.toHaveAttribute('aria-hidden','true');
     expect(drawer).not.toHaveAttribute('inert');
+    expect(screen.getByRole('dialog',{name:'Stellar application sidebar'})).toHaveAttribute('aria-modal','true');
     expect(screen.getByRole('navigation',{name:'Accessible workspaces'})).toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'Kite'})).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Space'}));
