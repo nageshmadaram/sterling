@@ -143,7 +143,7 @@ const makeStyles = (palette: NativeThemePalette, stellar = false) => StyleSheet.
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: stellar ? 17 : palette.spacing.sm,
-    ...(stellar ? {flexWrap:'wrap',gap:10} : {}),
+    ...(stellar ? {flexWrap:'wrap' as const,gap:10} : {}),
   },
   titleContainer: {
     flexDirection: 'column',

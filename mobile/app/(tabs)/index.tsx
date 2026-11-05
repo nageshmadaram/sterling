@@ -354,7 +354,7 @@ const makeStyles = (palette: NativeThemePalette, stellar = false) => StyleSheet.
     alignItems: 'center',
     borderBottomWidth: stellar ? 0 : 2,
     borderBottomColor: 'transparent',
-    ...(stellar ? {borderRadius:10,minHeight:44,justifyContent:'center'} : {}),
+    ...(stellar ? {borderRadius:10,minHeight:44,justifyContent:'center' as const} : {}),
   },
   subTabActive: {
     borderBottomColor: stellar ? 'transparent' : palette.colors.orange,

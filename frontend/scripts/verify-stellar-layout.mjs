@@ -13,6 +13,11 @@ const media=read('src/pages/MediaWorkspace.tsx');
 const entry=read('src/main.tsx');
 const css=read('src/styles/stellarLayout.css');
 const tests=read('e2e/theme-contrast.spec.ts');
+const mobilePalette=read('../mobile/src/styles/theme.ts');
+const mobileTabs=read('../mobile/app/(tabs)/_layout.tsx');
+const mobileMarkets=read('../mobile/app/(tabs)/index.tsx');
+const mobileSettings=read('../mobile/app/(tabs)/settings.tsx');
+const mobileHeader=read('../mobile/src/components/Header.tsx');
 
 assert.ok(entry.includes("import './styles/stellarLayout.css'"),'Structural stylesheet not installed');
 assert.ok(router.includes("import { StellarHome }") && router.includes('<StellarHome'),
@@ -52,4 +57,15 @@ for(const name of ['stellar-home-hero','stellar-kite-context','stellar-media-stu
   'Accessible workspaces','administration .admin-sections']){
   assert.ok(tests.includes(name),'Rendered route geometry check missing '+name);
 }
-console.log('Stellar structural source contract passed: Home, workspace navigation, Kite, Studio, Admin, profile, breakpoints and isolated player transport.');
+assert.ok(mobilePalette.includes('export const isStellarNativeTheme'),
+  'Native palette must own the layout activation allowlist');
+for(const [name,source] of [
+  ['tabs',mobileTabs],['markets',mobileMarkets],['settings',mobileSettings],['header',mobileHeader],
+]){
+  assert.ok(source.includes('isStellarNativeTheme(currentTheme)'),
+    'Native '+name+' layout is not scoped to Stellar variants');
+}
+assert.ok(mobileMarkets.includes('stellarSectionIntro') &&
+  mobileSettings.includes('stellarSettingsIntro') &&
+  mobileTabs.includes('tabBarStyle'), 'Native layout components incomplete');
+console.log('Stellar structural source contract passed: Home, navigation, Kite, Studio, Admin, profile, browser breakpoints and native mobile compositions.');
