@@ -26,3 +26,27 @@ it('accepts readiness only from its own frame',()=>{
   fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,data:{type:'sterling.radio.ready'}}));
   expect(post).toHaveBeenCalledTimes(1);
 });
+
+it('Stellar media materials propagate across variants and clear without affecting playback commands',()=>{
+  const view=render(<Frame/>);
+  const frame=view.getByTitle('fixture') as HTMLIFrameElement;
+  const post=vi.spyOn(frame.contentWindow!,'postMessage');
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'stellar'},'light','radio');
+  expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
+    type:'sterling.media.material',
+    preset:'stellar',
+    tokens:expect.objectContaining({'hallmark-bg':'#f7f5f1','hallmark-surface':'#fffefa'}),
+  }),'*');
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'stellar-dark'},'dark','radio');
+  expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
+    type:'sterling.media.material',
+    preset:'stellar-dark',
+    tokens:expect.objectContaining({'hallmark-bg':'#0c0c0d','hallmark-surface':'#1c1b1d'}),
+  }),'*');
+  post.mockClear();
+  applyAppearance(DEFAULT_APPEARANCE,'dark','radio');
+  expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
+    type:'sterling.media.material',preset:'default',tokens:{},
+  }),'*');
+  expect(post.mock.calls.every(call => (call[0] as {type:string}).type==='sterling.media.material')).toBe(true);
+});
