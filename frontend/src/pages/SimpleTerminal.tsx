@@ -1,5 +1,6 @@
 import {useInterfaceGuidelines,useAppearance} from '../appearance/store';
 import {isStellarPreset} from '../styles/stellarTheme';
+import {useTheme} from '../store/useStore';
 import { useViewStore, type AppView } from '../store/useViewStore';
 import { useSterlingProfile } from '../components/kite/ProfileMenu';
 import { useExperienceOptions, orderedNavigation, NAV_OPTIONS } from '../store/useExperienceOptions';
@@ -33,7 +34,9 @@ import { notificationDestination } from '../lib/notificationDestination';
 export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}) {
   const enhanced=useInterfaceGuidelines();
   const stellarAppearance=useAppearance(s=>s.settings.preset);
-  const stellarLayout=isStellarPreset(stellarAppearance);
+  const selectedTheme=useTheme();
+  const stellarLayout=isStellarPreset(stellarAppearance) &&
+    (stellarAppearance==='stellar' ? selectedTheme==='light' : selectedTheme!=='light');
   const { options: icons8 } = useIcons8Experience();
   const mobileStyle = useMobileExperience(s => s.style);
   useEffect(() => { document.body.dataset.mobileStyle = mobileStyle; return () => { delete document.body.dataset.mobileStyle; }; }, [mobileStyle]);

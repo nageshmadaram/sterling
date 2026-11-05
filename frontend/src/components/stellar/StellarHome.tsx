@@ -26,7 +26,7 @@ export function StellarHome({children,availableCount,administration}:Props){
     <section className="stellar-home-directory" aria-label="Choose a workspace">
       <div className="stellar-section-heading">
         <div><span className="stellar-eyebrow">YOUR ACCESS</span><h2>Explore workspaces</h2></div>
-        <span className="stellar-section-index">01 — 03</span>
+        <span className="stellar-section-index">WORKSPACES</span>
       </div>
       {children}
     </section>

@@ -6,8 +6,12 @@ import { MediaHeaderControls } from '../components/media/MediaHeaderControls';
 import { MediaAccountSettings } from '../components/media/MediaAccountSettings';
 import {useAppearance} from '../appearance/store';
 import {isStellarPreset} from '../styles/stellarTheme';
+import {useTheme} from '../store/useStore';
 export default function MediaWorkspace({ feature, active = true }: { feature: 'tv' | 'radio'; active?: boolean }) {
-  const stellarLayout = useAppearance(s => isStellarPreset(s.settings.preset));
+  const stellarPreset = useAppearance(s => s.settings.preset);
+  const selectedTheme = useTheme();
+  const stellarLayout = isStellarPreset(stellarPreset) &&
+    (stellarPreset==='stellar' ? selectedTheme==='light' : selectedTheme!=='light');
   const [state, setState] = useState<{ query: string }>({ query: '' });
   const onState = useCallback((value: { query: string }) => setState({ query: value.query }), []);
   const [toolbar,setToolbar]=useState<HTMLElement|null>(null);

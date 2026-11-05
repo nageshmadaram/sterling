@@ -79,7 +79,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
               aria-current={dialogMode && currentWorkspace === option.id ? 'page' : undefined}
             >
               <div className="chooser-card-top">
-                {!dialogMode && <span className="chooser-card-ordinal" aria-hidden="true">0{index+1} / 03</span>}
+                {!dialogMode && <span className="chooser-card-ordinal" aria-hidden="true">0{index+1}</span>}
                 <span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true">
                   {dialogMode ? (
                     <WorkspaceDialogIcon workspace={option.id} />
