@@ -831,6 +831,75 @@
   border-color:var(--border-default)!important;
   color:var(--text-primary)!important;
 }
+/* Workspace chooser: a genuine desktop switcher with three balanced
+ * destinations, returning to stacked, scroll-safe cards on narrow screens. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog.workspace-dialog-reference {
+  width:min(940px,calc(100vw - 32px));
+  max-height:min(88dvh,780px);
+  padding:clamp(22px,3vw,40px);
+  border-radius:22px;
+  overflow-y:auto;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog .workspace-chooser-reference .chooser-intro {
+  margin:0 40px 22px 0;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog .workspace-chooser-reference .chooser-intro h1 {
+  font-size:clamp(24px,3vw,37px);
+  letter-spacing:-.05em;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog .workspace-chooser-reference .chooser-options {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:13px;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog .workspace-chooser-reference .chooser-option {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:18px;
+  min-height:185px;
+  border-radius:15px;
+  padding:22px;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog .workspace-chooser-reference .chooser-card-top,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog .workspace-chooser-reference .chooser-icon {flex:none}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-dialog .workspace-chooser-reference .chooser-arrow {
+  align-self:flex-end;
+  margin-top:auto;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-header-navigation {
+  flex-wrap:nowrap!important;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+@media(max-width:740px){
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-dialog .workspace-chooser-reference .chooser-options {
+    grid-template-columns:1fr;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-dialog .workspace-chooser-reference .chooser-option {
+    display:grid;
+    grid-template-columns:52px minmax(0,1fr) 20px;
+    align-items:center;
+    min-height:92px;
+    gap:13px;
+    padding:15px;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-dialog .workspace-chooser-reference .chooser-arrow {margin:0}
+}
+
 /* Responsive: retain the player viewport and the application's mobile Back,
  * safety banners, hidden permissions, and fixed bottom navigation. */
 @media(max-width:1200px) {
