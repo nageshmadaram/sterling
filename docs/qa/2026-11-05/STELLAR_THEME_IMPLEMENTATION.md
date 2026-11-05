@@ -69,3 +69,30 @@ Typography uses system SF on installed Apple platforms through `-apple-system`; 
 ### Acceptance policy
 
 A successful source change is **not** proof of complete end-to-end UI coverage or deployment. The branch remains in review until build, automated results and rendered-device evidence are actually observed.
+
+## 2026-11-05 follow-up: source safety fixes
+
+- **Financial accent isolation:** Stellar's semantic role aliases no longer remap the legacy `--accent`. Existing `globals.css` defines it as BUY/profit green, and `terminalUI.ts` uses it as the green fallback. Recoloring this role bronze would have violated financial semantics. The global `--k-on-accent` alias is also removed to keep canonical Kite filled-control inverse text unchanged.
+- **Contrast correction:** light `text-disabled` is `#6d655d`, replacing `#736c65`, which measured only approximately 4.39:1 against the light inset background. The new pair exceeds 4.8:1.
+- **Media isolation:** Stellar uses a dedicated allowlisted embedded-player material scope instead of inheriting all Hallmark-wide overrides. It avoids globally forcing image-overlay `.text-white` labels or native transport/control colors, while retaining neutral shell/panel matching. The material bridge continues clearing presentation variables on theme exit.
+- **Regression tests:** Added complete text-role/surface AA comparisons, protected market token assertions, and iframe material propagation/reset tests. Added `frontend/scripts/verify-stellar-theme.mjs` for dependency-free static verification.
+- **Source audit:** light/dark dictionaries have matching token roles, catalog IDs are unique, styling is scoped, no third-party brand assets or external font downloads are introduced.
+- **CI evidence:** GitHub Actions workflows on the Stellar PR and the current `main` head both fail within seconds; inspected jobs do not expose executed test steps. The precise account/runner failure reason is **unverified**. Do not interpret these statuses as passing tests or as code-specific failures.
+
+### Local verification commands (not yet executed in a working checkout)
+
+```bash
+cd ~/Sterling
+git fetch origin feature/stellar-theme-20261105
+# Use a separate clean worktree to avoid disrupting the running backend:
+git worktree add --detach ../Sterling-stellar-QA origin/feature/stellar-theme-20261105
+cd ../Sterling-stellar-QA
+node frontend/scripts/verify-stellar-theme.mjs
+cd frontend
+npm ci
+npm run build
+npx vitest run src/styles/__tests__/stellarTheme.test.ts src/components/media/__tests__/useMediaMaterial.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx
+npx playwright test e2e/theme-contrast.spec.ts --project=chromium
+```
+
+Do not start or restart Sterling services from this worktree. Full acceptance requires actual native, TV/Radio playback, browser visual and release-gate evidence.
