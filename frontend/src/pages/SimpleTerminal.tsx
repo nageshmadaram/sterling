@@ -1,4 +1,6 @@
-import {useInterfaceGuidelines} from '../appearance/store';
+import {useInterfaceGuidelines,useAppearance} from '../appearance/store';
+import {isStellarPreset} from '../styles/stellarTheme';
+import {useTheme} from '../store/useStore';
 import { useViewStore, type AppView } from '../store/useViewStore';
 import { useSterlingProfile } from '../components/kite/ProfileMenu';
 import { useExperienceOptions, orderedNavigation, NAV_OPTIONS } from '../store/useExperienceOptions';
@@ -31,6 +33,10 @@ import { notificationDestination } from '../lib/notificationDestination';
 
 export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}) {
   const enhanced=useInterfaceGuidelines();
+  const stellarAppearance=useAppearance(s=>s.settings.preset);
+  const selectedTheme=useTheme();
+  const stellarLayout=isStellarPreset(stellarAppearance) &&
+    (stellarAppearance==='stellar' ? selectedTheme==='light' : selectedTheme!=='light');
   const { options: icons8 } = useIcons8Experience();
   const mobileStyle = useMobileExperience(s => s.style);
   useEffect(() => { document.body.dataset.mobileStyle = mobileStyle; return () => { delete document.body.dataset.mobileStyle; }; }, [mobileStyle]);
@@ -464,6 +470,11 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           }
         }} />}
       {spectrum === 'kite' && <SimBanner />}
+      {spectrum === 'kite' && stellarLayout && <section className="stellar-kite-context" aria-label="Current Kite section">
+        <span className="stellar-eyebrow">KITE / WORKSPACE</span>
+        <strong>{navigation.find(item=>item.id===kiteNav)?.label || mobilePaneTitle || 'Overview'}</strong>
+        <span className="stellar-kite-context-note">Trading tools and portfolio</span>
+      </section>}
 
       {/* ── Content ──────────────────────────────────────────────── */}
       {spectrum === 'kite' && <div id={enhanced ? "sterling-main" : "sterling-kite-surface"} role={enhanced ? "main" : "tabpanel"} aria-label="KITE workspace"
