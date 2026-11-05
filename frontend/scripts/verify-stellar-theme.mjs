@@ -78,12 +78,18 @@ assert.ok(receiver.includes('stellar(?:-dark)?'), 'Media receiver allowlist miss
 assert.ok(media.includes('html[data-material^="hallmark-"]'), 'Existing Hallmark material changed');
 const stellarMedia = media.split('/* Stellar media material:')[1];
 assert.ok(stellarMedia, 'Stellar player material CSS scope missing');
-for (const inputType of ['range','checkbox','radio','color','file']) {
+for (const inputType of ['range','checkbox','radio','color','file','image','submit','button','reset','hidden']) {
   assert.ok(stellarMedia.includes(':not([type="' + inputType + '"])'),
     'Stellar styling must exclude native media input type: ' + inputType);
 }
 assert.ok(!stellarMedia.includes(':is(input,select,textarea)'),
   'Stellar styling must not force blanket styling on media inputs');
+const webInputs = css.split(':is(input:not([type="checkbox"])')[1]?.split('}')[0];
+assert.ok(webInputs, 'Stellar web text-field selector missing');
+for (const inputType of ['file','image','submit','button','reset','hidden']) {
+  assert.ok(webInputs.includes(':not([type="' + inputType + '"])'),
+    'Stellar web styles must exclude native action input type: ' + inputType);
+}
 assert.ok(!media.includes('html:is([data-material^="hallmark-"],[data-material="stellar"]'),
   'Stellar must not inherit Hallmark blanket icon and artwork-caption overrides');
 assert.ok(!/@(?:import|font-face)\b|url\s*\(/i.test(css),
