@@ -1,6 +1,8 @@
 import { create } from 'zustand';
+import type { NativeThemeName } from '../styles/theme';
 
-type Theme = 'dark' | 'grey' | 'light' | 'stellar' | 'stellar-dark';
+// A single canonical allowlisted theme union for the palette and native store.
+type Theme = NativeThemeName;
 export type TabId = 'sterlingEngine' | 'grok' | 'sterling_v2' | 'positions' | 'backtest' | 'paper' | 'kite';
 
 interface StoreState {
