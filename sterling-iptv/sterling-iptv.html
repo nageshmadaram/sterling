@@ -4948,13 +4948,9 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
-/* Hallmark overrides the material of the real sandboxed player, retaining
-   media imagery, native video, playback state and the user's player skin. */
-
-/* Stellar media material: standalone neutral shell surface mapping.
-   Unlike Hallmark, do not globally recolor .text-white or artwork captions:
-   play/pause HUDs, video overlays and transport/active-state styling retain
-   their independent high-contrast and playback-significant colors. */
+/* Stellar media material for licence-clean Sterling players.
+   Only neutral shells are themed. Never recolor artwork captions, playback
+   overlays, play/pause HUDs, stream state or transport-significant indicators. */
 html:is([data-material="stellar"],[data-material="stellar-dark"]) {
   --media-canvas:var(--sm-bg);
   --media-muted:var(--text-muted);
@@ -4964,13 +4960,13 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) {
 }
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body,
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body
-:is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,#ytmusic-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg) {
+:is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg) {
   background:var(--sm-bg)!important;
   color:var(--sm-text)!important;
 }
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body
-:is(.sp-sidebar,.sp-topbar,.sp-main,.ytm-sidebar,.ytm-main,.tm-context,.tm-top,
-    .solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav,
+:is(.sp-sidebar,.sp-topbar,.sp-main,.tm-context,.tm-top,
+    .solid-sp-footer,.solid-sp-mob-nav,#tv-mobile-nav,
     #mobile-player-sheet,#tv-now-playing) {
   background-color:var(--sm-surface)!important;
   color:var(--sm-text)!important;
@@ -4991,6 +4987,75 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) body {
 html:is([data-material="stellar"],[data-material="stellar-dark"])
 :is(.sps-card,.sp-card,.tm-album) {
   border-radius:var(--sm-radius,8px);
+}
+
+
+/* Stellar studio layout for the first-party Library skin.
+   Operates on the actual current player DOM; never touch artwork, album/video
+   overlays, HLS controls, stream elements or radio/tv transport state. */
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body.mode-library #library-app > header {
+  background-color:var(--sm-surface)!important;
+  color:var(--sm-text)!important;
+  border-bottom:1px solid var(--sm-border);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body.mode-library #library-app > div.flex-1 > aside:first-of-type {
+  background-color:var(--sm-surface)!important;
+  color:var(--sm-text)!important;
+  border:1px solid var(--sm-border);
+  border-radius:17px;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body.mode-library #library-app main.sp-canvas-bg {
+  background-color:var(--sm-bg)!important;
+  /* Clear the former Library-gradient layer; it can otherwise remain visible
+     despite the neutral canvas background-color override. */
+  background-image:none!important;
+  color:var(--sm-text)!important;
+  border:1px solid var(--sm-border);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body #app-workspace #main-scroll {
+  background-color:var(--sm-bg)!important;
+  color:var(--sm-text)!important;
+}
+/* Desktop-only spacing. Players on phones retain their original usable
+   viewport, scroll mechanics, PiP, fullscreen and reachability. */
+@media (min-width:1024px) {
+  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  body.mode-library #library-app > div.flex-1 {
+    gap:14px;
+    padding:12px;
+  }
+  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  body.mode-library #library-app > div.flex-1 > aside:first-of-type {
+    width:clamp(240px,21vw,310px);
+    flex-shrink:0;
+  }
+  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  body.mode-library #library-app main.sp-canvas-bg {
+    padding:24px 26px 34px;
+    border-radius:18px;
+  }
+  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  body #app-workspace #main-scroll #player-stage {
+    padding-inline:clamp(20px,3vw,44px);
+    padding-top:16px;
+  }
+  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  body #app-workspace #main-scroll #watch-up-next-rail {
+    border:1px solid var(--sm-border);
+    border-radius:18px;
+    background-color:var(--sm-surface)!important;
+    color:var(--sm-text)!important;
+  }
+}
+@media (max-width:1023px) {
+  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  body.mode-library #library-app > div.flex-1 > aside:first-of-type {border:0}
+  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  body.mode-library #library-app main.sp-canvas-bg {border:0}
 }
 
 </style>
