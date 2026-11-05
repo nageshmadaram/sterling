@@ -235,8 +235,10 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) body
   color:var(--hallmark-text)!important;
   border-color:var(--hallmark-border)!important;
 }
+/* Native volume, seek, colour and selection inputs are transport controls,
+   not neutral text fields; never force their backgrounds to theme material. */
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body
-:is(input,select,textarea) {
+:is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),select,textarea) {
   background:var(--hallmark-surface)!important;
   color:var(--hallmark-text)!important;
   border-color:var(--hallmark-border)!important;
