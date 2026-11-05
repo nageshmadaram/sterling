@@ -78,6 +78,7 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
       aria-label="Dismiss Stellar navigation" onClick={()=>setOpen(false)}/>}
     <aside ref={railRef} className={`stellar-rail${open?' is-open':''}`}
       data-testid="stellar-navigation-rail" aria-label="Stellar application sidebar"
+      role={isMobile?'dialog':undefined} aria-modal={isMobile&&open?true:undefined}
       aria-hidden={isMobile && !open} inert={isMobile && !open}>
       <div className="stellar-rail-brand">
         <span className="stellar-rail-logo"><SterlingLogo size={29}/></span>
