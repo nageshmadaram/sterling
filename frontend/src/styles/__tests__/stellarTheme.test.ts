@@ -61,6 +61,15 @@ describe('Stellar registration and licensing isolation', () => {
       }
     }
   });
+  it('pairs custom dark accents with the same foreground used by the accessible fill algorithm', () => {
+    applyAppearance({ ...DEFAULT_APPEARANCE, preset: 'stellar-dark', accent: '#7c7c7c' }, 'dark', 'home');
+    const fill = document.documentElement.style.getPropertyValue('--k-brand-fill');
+    expect(fill).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(contrast(fill, '#0f1115')).toBeGreaterThanOrEqual(4.5);
+    const generated = stellarThemeCss();
+    expect(generated).toContain('--sdl-accent: var(--k-brand-fill)');
+    expect(generated).toContain('--sdl-text-on-accent: var(--k-on-accent)');
+  });
   it('keeps native financial, status and media controls out of theme-wide recoloring', () => {
     const generated = stellarThemeCss();
     // Shared SDL text-on-accent may change only where Home/Admin bronze is used.
