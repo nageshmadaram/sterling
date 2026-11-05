@@ -50,8 +50,13 @@
   color: var(--text-muted);
   opacity: 1;
 }
+/* Only appearance controls receive decorative bronze accent. Order sizing,
+   risk thresholds, progress/status meters and playback sliders preserve
+   their own semantic and native control colours. */
 :is(:root[data-appearance="stellar"],:root[data-appearance="stellar-dark"])
-:is(input[type="checkbox"],input[type="radio"],input[type="range"],progress) { accent-color: var(--accent-primary); }
+:is(.appearance-settings,.account-menu) :is(input[type="checkbox"],input[type="radio"],input[type="range"]) {
+  accent-color: var(--accent-primary);
+}
 :is(:root[data-appearance="stellar"],:root[data-appearance="stellar-dark"])
 :is(button,[role="button"]):disabled { cursor: not-allowed; }
 
