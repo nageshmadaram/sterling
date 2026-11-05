@@ -85,7 +85,7 @@ describe('Stellar application and restoration', () => {
     for (const token of ['--k-brand', '--k-kite-orange', '--k-blue-kite', '--k-green', '--k-red']) {
       expect(root.style.getPropertyValue(token)).toBe('');
     }
-    expect(root.style.getPropertyValue('--hallmark-bg')).toBe(STELLAR_LIGHT_TOKENS['bg-base'] === '#f7f5f1' ? '#f7f5f1' : '');
+    expect(root.style.getPropertyValue('--hallmark-bg')).toBe('#f7f5f1');
   });
   it('clears embedded media tokens and restores classic styles on theme exit', () => {
     applyAppearance({ ...DEFAULT_APPEARANCE, preset: 'stellar-dark' }, 'dark', 'radio');
