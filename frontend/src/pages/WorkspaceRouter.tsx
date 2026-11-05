@@ -115,8 +115,10 @@ export function WorkspaceRouter() {
     (appearance.preset === 'stellar' ? theme === 'light' : theme !== 'light');
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
+  const showStellarNav = stellarLayout && !!session &&
+    (availableWorkspaces.length > 0 || session.administrator);
   return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}`}>
-    {(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span className="sterling-brand-text">STERLING</span></button>
+    {(current !== 'kite' || !allowed) && <header className={`workspace-header${showStellarNav ? ' has-stellar-nav' : ''}`}><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span className="sterling-brand-text">STERLING</span></button>
       {/* The active workspace is a location indicator, not a navigation action.
           Space used to remain rendered as a prominent button after switching
           from Kite or Echo. The wordmark and account menu still open the
@@ -125,7 +127,7 @@ export function WorkspaceRouter() {
         {FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] :
           current === 'administration' ? 'Administration' : ''}
       </span>
-      {stellarLayout && session && <nav className="stellar-header-navigation" aria-label="Accessible workspaces">
+      {showStellarNav && <nav className="stellar-header-navigation" aria-label="Accessible workspaces">
         {availableWorkspaces.map(feature => <button key={feature} type="button"
           aria-current={current===feature?'page':undefined}
           onClick={()=>navigate(feature)}>{WORKSPACE_NAMES[feature]}</button>)}
