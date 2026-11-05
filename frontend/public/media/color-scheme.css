@@ -241,7 +241,8 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) body
 :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]),select,textarea) {
   background:var(--hallmark-surface)!important;
   color:var(--hallmark-text)!important;
-  border-color:var(--hallmark-border)!important;
+  /* Border roles already map to --hallmark-border; avoid suppressing
+     validation/error indicators on media configuration fields. */
 }
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body {
   font-family:var(--hallmark-font,system-ui)!important;
