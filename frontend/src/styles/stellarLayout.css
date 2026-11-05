@@ -1116,3 +1116,250 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   :is(.chooser-option,.stellar-header-navigation button) {transition:none!important}
 }
+
+/* Stellar primary navigation: a persistent left rail, not another theme tint.
+ * Own only app-level layout; terminal orders and iframe players keep their
+ * dedicated navigation, data, fullscreen and media controls. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail {
+  --stellar-sidebar-width: 232px;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  padding-inline-start:var(--stellar-sidebar-width);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail > .stellar-rail {
+  box-sizing:border-box;
+  position:fixed;
+  inset:0 auto 0 0;
+  width:var(--stellar-sidebar-width);
+  min-width:0;
+  height:100dvh;
+  padding:22px 13px 16px;
+  background:var(--bg-elevated);
+  color:var(--text-primary);
+  border-right:1px solid var(--border-subtle);
+  box-shadow:var(--shadow-xs);
+  display:flex;
+  flex-direction:column;
+  gap:24px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  z-index:1200;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-brand {
+  min-width:0;
+  display:flex;
+  gap:11px;
+  align-items:center;
+  padding:6px 10px 20px;
+  border-bottom:1px solid var(--border-subtle);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-brand > div {min-width:0;display:flex;flex-direction:column;gap:4px}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-brand strong {
+  font-size:14px;
+  letter-spacing:.13em;
+  font-weight:750;
+  line-height:1.1;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-brand small {
+  font-size:9px;
+  font-weight:650;
+  letter-spacing:.08em;
+  color:var(--text-muted);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-logo {flex:none;display:inline-flex;align-items:center}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-group-label {
+  padding:0 12px;
+  color:var(--text-muted);
+  font-size:10px;
+  font-weight:750;
+  letter-spacing:.13em;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-nav {display:flex;flex-direction:column;gap:5px;min-width:0;margin-top:-13px}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-nav button,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-switch {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  width:100%;
+  min-height:44px;
+  padding:11px 13px;
+  border:1px solid transparent;
+  border-radius:var(--stellar-radius-control);
+  text-align:left;
+  color:var(--text-secondary);
+  background:transparent;
+  font:600 13px/1.25 var(--app-font,system-ui);
+  cursor:pointer;
+  touch-action:manipulation;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-nav button > svg,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-switch > svg {flex:none}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-nav button[aria-current="page"] {
+  background:var(--accent-soft);
+  border-color:var(--border-subtle);
+  color:var(--text-primary);
+  box-shadow:inset 3px 0 var(--accent-primary);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+:is(.stellar-rail-nav button,.stellar-rail-switch):hover:not(:disabled) {
+  color:var(--text-primary);
+  background:var(--bg-subtle);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail :is(button:focus-visible) {
+  outline:2px solid var(--border-focus);
+  outline-offset:2px;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-bottom {
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+  margin-top:auto;
+  padding-top:16px;
+  border-top:1px solid var(--border-subtle);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-switch {font-size:12px;background:var(--bg-subtle)}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-switch svg:last-child {margin-left:auto}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-bottom p {
+  padding:0 12px;
+  margin:0;
+  font-size:10px;
+  color:var(--text-muted);
+  line-height:1.5;
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-trigger,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-close,
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.stellar-rail-scrim {display:none}
+
+/* With the global app rail, Admin's own sections become horizontal subtabs
+ * rather than a second competing left rail. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail .administration .admin-workspace {display:block}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail .administration .admin-sections {
+  position:static;
+  width:100%;
+  flex-direction:row;
+  gap:5px;
+  padding:7px;
+  margin:0 0 20px;
+  overflow-x:auto;
+  white-space:nowrap;
+  border-radius:var(--stellar-radius-card);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail .administration .admin-sections button {
+  flex:none;
+  width:auto;
+  min-height:42px;
+  padding:10px 14px;
+}
+
+/* Inactive desktop media are fixed outside the page-flow. Keep their hidden
+ * origin aligned with the resized application content, not over the rail. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail > .workspace-media-deck[data-active="false"] {
+  left:var(--stellar-sidebar-width);
+}
+@media(max-width:960px) {
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-shell.stellar-has-rail {padding-inline-start:0}
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-shell.stellar-has-rail > .stellar-rail {
+    width:min(282px,88vw);
+    transform:translateX(-105%);
+    visibility:hidden;
+    pointer-events:none;
+    transition:transform 190ms ease, visibility 190ms ease;
+    z-index:1303;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-shell.stellar-has-rail > .stellar-rail.is-open {
+    transform:none;
+    visibility:visible;
+    pointer-events:auto;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .stellar-rail-trigger {
+    position:fixed;
+    top:max(10px,env(safe-area-inset-top));
+    left:max(9px,env(safe-area-inset-left));
+    width:42px;
+    height:42px;
+    display:inline-flex;
+    justify-content:center;
+    align-items:center;
+    padding:0;
+    border:1px solid var(--border-default);
+    border-radius:var(--stellar-radius-control);
+    background:var(--bg-card);
+    color:var(--text-primary);
+    box-shadow:var(--shadow-sm);
+    cursor:pointer;
+    z-index:1304;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .stellar-rail-trigger.is-open {display:none}
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .stellar-rail-scrim {
+    position:fixed;
+    inset:0;
+    display:block;
+    width:100vw;
+    height:100dvh;
+    padding:0;
+    border:0;
+    background:var(--bg-overlay);
+    cursor:pointer;
+    z-index:1302;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .stellar-rail-close {
+    display:inline-flex;
+    justify-content:center;
+    align-items:center;
+    flex:none;
+    width:36px;
+    height:36px;
+    margin-left:auto;
+    border:1px solid var(--border-subtle);
+    border-radius:var(--stellar-radius-control);
+    background:transparent;
+    color:var(--text-primary);
+    cursor:pointer;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-shell.stellar-has-rail > .workspace-header {padding-left:64px}
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-shell.stellar-has-rail.is-kite .term-root .sterling-header-row {
+    padding-left:58px!important;
+  }
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-shell.stellar-has-rail > .workspace-media-deck[data-active="false"] {left:0}
+}
+@media(prefers-reduced-motion:reduce) {
+  :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+  .workspace-shell.stellar-has-rail > .stellar-rail {transition:none}
+}
