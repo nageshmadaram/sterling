@@ -40,7 +40,8 @@ install_hook() {
 
 install_pre_commit() {
   local file="$HOOKS_DIR/pre-commit"
-  local line='bash "$(git rev-parse --show-toplevel)/scripts/pre_commit_media_exports.sh"'
+  # Hooks are shared by every worktree; branches older than the script skip it.
+  local line='sync="$(git rev-parse --show-toplevel)/scripts/pre_commit_media_exports.sh"; [ ! -f "$sync" ] || bash "$sync"'
   if [[ -f "$file" ]] && grep -q "pre_commit_media_exports" "$file"; then
     echo "  → pre-commit already keeps media exports in sync"
   elif [[ -f "$file" ]]; then
