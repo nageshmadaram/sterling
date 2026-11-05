@@ -95,6 +95,19 @@ it('makes the Stellar hub available to admins without changing their default man
   expect(screen.queryByRole('heading',{name:/One workspace/})).toBeNull();
 });
 
+it('makes Stellar Home reachable through the chooser even when mobile navigation is hidden',async()=>{
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
+  await screen.findByText('Central administration mounted');
+  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  expect(screen.getByRole('dialog',{name:'Choose your workspace'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('link',{name:'Open Stellar Home'}));
+  expect(window.location.pathname).toBe('/hub');
+  expect(await screen.findByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+});
+
 it('reopens the Stellar admin hub from a direct URL after a browser refresh',async()=>{
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
