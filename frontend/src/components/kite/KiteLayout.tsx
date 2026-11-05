@@ -55,7 +55,7 @@ import { RefreshScope } from '../../refresh/RefreshScope';
 import { PaneFreshness, PullToRefresh, usePaneRefreshKey } from '../../refresh/PaneFreshness';
 import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
 
-export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'pr-report';
+export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
 
 interface KiteLayoutProps {
@@ -162,6 +162,7 @@ function titleCase(value: string): string {
   if (value === 'astro') return 'Astrology';
   if (value === 'pcr') return 'PCR';
   if (value === 'changelog') return 'Release notes';
+  if (value === 'todo') return 'To-do';
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 

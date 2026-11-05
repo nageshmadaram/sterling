@@ -14,6 +14,7 @@ const paths:Record<string,string>={
   connect:'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6',
   help:'M9 9a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 18h.01 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
   changelog:'M5 3h14v18H5z M9 7h6 M9 11h6 M9 15h3 M16 15h1',
+  todo:'M5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13A1.5 1.5 0 0 1 5.5 4z M7.5 9l1.5 1.5 3-3 M14 9.5h3 M7.5 15l1.5 1.5 3-3 M14 15.5h3',
   'pr-report':'M4 5h16v14H4z M8 9h3 M13 9h4 M8 13h3 M13 13h4 M8 17h9',
   settings:'M4 6h16 M4 12h16 M4 18h16 M7 3v6 M17 9v6 M11 15v6',
   account:'M19 20a7 7 0 0 0-14 0 M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10 M3 20h18',
