@@ -52,6 +52,12 @@
   background:var(--bg-elevated);
   box-shadow:var(--shadow-xs);
 }
+/* Anonymous/auth-failure sessions can have zero grants: no empty nav rail or
+   vacant grid track should push the account button out of reach. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-header:not(.has-stellar-nav) {
+  grid-template-columns:auto minmax(0,auto) minmax(0,1fr) auto;
+}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
 .workspace-header .workspace-wordmark {
   gap:12px;
