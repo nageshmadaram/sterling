@@ -1,4 +1,5 @@
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
+import {useStellarMediaMaterial} from '../media/useStellarMediaMaterial';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
 import { useTheme } from '../../store/useStore';
@@ -52,6 +53,7 @@ function readTvPreferences(): Partial<Record<TvKey, string>> {
 export type TvHeaderState = {theme:MediaTheme;query:string};
 export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(value:TvHeaderState)=>void;onPlayerState?:(expanded:boolean)=>void} = {}) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const sendStellarMaterial=useStellarMediaMaterial(ref);
   const activeRef=useRef(active);activeRef.current=active;
   useEffect(()=>{ref.current?.contentWindow?.postMessage({type:'sterling.tv.activate',active},'*');},[active]);
   const stateCallback = useRef(onState); stateCallback.current = onState;
@@ -198,7 +200,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
         allowFullScreen
         sandbox="allow-scripts allow-forms allow-downloads allow-presentation"
         referrerPolicy="no-referrer"
-        onLoad={onLoad}
+        onLoad={()=>{onLoad();sendStellarMaterial();}}
         onError={() => setFailed(true)}
         style={{ display: 'block', border: 0, width: '100%', height: '100%',
           flex: 1, minWidth: 0, minHeight: 0, background: lightPlayerShell ? '#f7f9fc' : '#0f0f0f' }}

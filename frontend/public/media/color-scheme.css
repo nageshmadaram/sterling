@@ -209,3 +209,41 @@ html[data-material^="hallmark-"] body :is(.text-gray-400,.text-gray-500,.text-zi
 html[data-material^="hallmark-"] body :is(input,select,textarea) {background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important}
 html[data-material^="hallmark-"] body {font-family:var(--hallmark-font,system-ui)!important}
 html[data-material^="hallmark-"] :is(.tm-quick button,.sps-card,.sp-card,.tm-album) {border-radius:var(--hallmark-radius,8px)}
+
+
+/* First-party Stellar material in the actual opaque-origin Space/Echo players.
+   All artwork, player transport/HUD, stream state, financial status colors and
+   the new Sterling Glyph assets remain untouched. */
+html:is([data-material="stellar"],[data-material="stellar-dark"]) {
+  --media-canvas:var(--stellar-bg);
+  --media-muted:var(--stellar-muted);
+  --text-primary:var(--stellar-text);
+  --border:var(--stellar-border);
+  --sp-surface:var(--stellar-surface);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body,
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+:is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg) {
+  background:var(--stellar-bg)!important;
+  color:var(--stellar-text)!important;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+:is(.sp-sidebar,.sp-topbar,.sp-main,.tm-context,.tm-top,
+    .solid-sp-footer,.solid-sp-mob-nav,#tv-mobile-nav,#mobile-player-sheet,#tv-now-playing) {
+  background-color:var(--stellar-surface)!important;
+  color:var(--stellar-text)!important;
+  /* Do not recolor warning/success or input-validation borders. */
+}
+/* Volume, seek, radio controls and form actions retain their native appearance. */
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+:is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="image"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]),select,textarea) {
+  background:var(--stellar-surface)!important;
+  color:var(--stellar-text)!important;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body {
+  font-family:var(--stellar-font,system-ui)!important;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+:is(.sps-card,.sp-card,.tm-album) {
+  border-radius:var(--stellar-radius,8px);
+}

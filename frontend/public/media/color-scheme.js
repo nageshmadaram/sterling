@@ -8,17 +8,26 @@
   };
   const material = data => {
     const root = document.documentElement;
-    const names = ['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted'];
-    if (typeof data.preset !== 'string' || !/^hallmark-[a-z0-9-]+$/.test(data.preset)) {
+    const hallmarkNames=['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted'];
+    const stellarNames=['stellar-bg','stellar-surface','stellar-text','stellar-border','stellar-muted'];
+    const stellar=/^stellar(?:-dark)?$/.test(data.preset);
+    const names=stellar?stellarNames:hallmarkNames;
+    const allNames=[...new Set([...hallmarkNames,...stellarNames])];
+    if (typeof data.preset !== 'string' || !(/^(?:hallmark-[a-z0-9-]+|stellar(?:-dark)?)$/.test(data.preset))) {
       delete root.dataset.material;
-      names.concat(['hallmark-font','hallmark-radius']).forEach(name=>root.style.removeProperty('--'+name));
+      allNames.concat(['hallmark-font','hallmark-radius','stellar-font','stellar-radius']).forEach(name=>root.style.removeProperty('--'+name));
       return;
     }
     if (!data.tokens || !names.every(name=>/^#[0-9a-f]{6}$/i.test(data.tokens[name]))) return;
+    // Clear the previous protocol family, so switching materials cannot leave
+    // stale inline values even if a future preset uses different token names.
+    allNames.forEach(name=>root.style.removeProperty('--'+name));
     names.forEach(name=>root.style.setProperty('--'+name,data.tokens[name]));
-    root.style.removeProperty('--hallmark-font');root.style.removeProperty('--hallmark-radius');
-    if(typeof data.font==='string' && data.font.length<=240 && /^[a-z0-9 "',_-]+$/i.test(data.font))root.style.setProperty('--hallmark-font',data.font);
-    if(Number.isFinite(data.radius)&&data.radius>=0&&data.radius<=48)root.style.setProperty('--hallmark-radius',data.radius+'px');
+    for(const name of ['hallmark-font','hallmark-radius','stellar-font','stellar-radius'])root.style.removeProperty('--'+name);
+    const fontName=stellar?'--stellar-font':'--hallmark-font';
+    const radiusName=stellar?'--stellar-radius':'--hallmark-radius';
+    if(typeof data.font==='string' && data.font.length<=240 && /^[a-z0-9 "',_-]+$/i.test(data.font))root.style.setProperty(fontName,data.font);
+    if(Number.isFinite(data.radius)&&data.radius>=0&&data.radius<=48)root.style.setProperty(radiusName,data.radius+'px');
     root.dataset.material=data.preset;
   };
   addEventListener('message',event=>{

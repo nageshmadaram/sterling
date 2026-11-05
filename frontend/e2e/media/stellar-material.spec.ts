@@ -1,0 +1,121 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/**
+ * Real Space/Echo player material contract. This is NOT an actual stream test:
+ * native player documents run in opaque-origin sandbox frames, with external
+ * requests blocked. A separate supervised playback test remains mandatory.
+ */
+async function openPlayer(page: Page, kind: 'tv'|'radio') {
+  await page.setViewportSize({width: 393, height: 844});
+  await page.route('**/*', route => {
+    const host = new URL(route.request().url()).hostname;
+    return host === '127.0.0.1' || host === 'localhost' ? route.continue() : route.abort();
+  });
+  await page.route('**/__stellar_material_test_host__', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>body{margin:0}iframe{border:0;width:100vw;height:100dvh}</style>
+        <iframe id="player" src="/${kind}/index.html"
+          sandbox="allow-scripts allow-forms" allow="autoplay; fullscreen" allowfullscreen></iframe>
+        <script>
+          const frame=document.getElementById('player');
+          addEventListener('message',event=>{
+            if(event.source!==frame.contentWindow||event.origin!=='null')return;
+            if(event.data?.type==='sterling.${kind}.ready'){
+              frame.contentWindow.postMessage({
+                type:'sterling.${kind}.hydrate',hostHeader:false,
+                values:${JSON.stringify(kind==='radio'
+                  ? {omnicast_v11_config:JSON.stringify({bootBehavior:'quiet',activeCategory:'all',catalogSources:[]})}
+                  : {streamos_theme_v14:'spotify'})}
+              },'*');
+              frame.contentWindow.postMessage({type:'sterling.${kind}.ack'},'*');
+            }
+          });
+        </script>`,
+    })
+  );
+  await page.goto('/__stellar_material_test_host__');
+  const frame = page.frameLocator('#player');
+  await expect(frame.locator(kind === 'radio'
+    ? 'html[data-radio-ready="true"] #sp-mchip-all'
+    : '#tv-mobile-shell')).toBeVisible();
+  return frame;
+}
+
+for (const kind of ['radio','tv'] as const) {
+  test(`${kind}: Stellar material variants affect shell only and restore on exit`, async ({page}) => {
+    const frame = await openPlayer(page, kind);
+    const player = frame.locator(kind === 'radio' ? '#mobile-player-sheet' : '#tv-now-playing');
+    await expect(player).toBeVisible();
+    for (const material of [
+      {
+        preset:'stellar', scheme:'light', canvas:'#f7f5f1', surface:'#fffefa',
+        text:'#201a16', border:'#d6ccc0', muted:'#655d55',
+        bodyColor:'rgb(247, 245, 241)',
+      },
+      {
+        preset:'stellar-dark', scheme:'dark', canvas:'#0c0c0d', surface:'#1c1b1d',
+        text:'#f4f2ef', border:'#484144', muted:'#aaa098',
+        bodyColor:'rgb(12, 12, 13)',
+      },
+    ] as const) {
+      await page.evaluate(({kind, material}) => {
+        const iframe = document.querySelector<HTMLIFrameElement>('#player');
+        if (!iframe?.contentWindow) throw new Error('Media sandbox not mounted');
+        iframe.contentWindow.postMessage({
+          type:`sterling.${kind}.command`,action:'appearance',value:material.scheme,
+        }, '*');
+        iframe.contentWindow.postMessage({
+          type:'sterling.media.material',preset:material.preset,
+          tokens:{
+            'stellar-bg':material.canvas,
+            'stellar-surface':material.surface,
+            'stellar-text':material.text,
+            'stellar-border':material.border,
+            'stellar-muted':material.muted,
+          },
+          font:'Inter, system-ui, sans-serif',radius:10,
+        }, '*');
+      }, {kind, material});
+      await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',material.scheme);
+      await expect(frame.locator('html')).toHaveAttribute('data-material',material.preset);
+      await expect(frame.locator('body')).toHaveCSS('background-color',material.bodyColor);
+      await expect.poll(() => frame.locator('html').evaluate(root =>
+        root.style.getPropertyValue('--stellar-bg').trim()
+      )).toBe(material.canvas);
+      // Material changes are presentation messages, not navigation or playback.
+      await expect(player).toBeVisible();
+    }
+    // A malformed CSS value must not inject a background URL or partially
+    // replace a previously valid player material.
+    await page.evaluate(() => {
+      document.querySelector<HTMLIFrameElement>('#player')?.contentWindow?.postMessage({
+        type:'sterling.media.material',preset:'stellar-dark',
+        tokens:{
+          'stellar-bg':'url(https://invalid.example/stolen.png)',
+          'stellar-surface':'#1c1b1d',
+          'stellar-text':'#f4f2ef',
+          'stellar-border':'#484144',
+          'stellar-muted':'#aaa098',
+        },
+      }, '*');
+    });
+    await expect(frame.locator('html')).toHaveAttribute('data-material','stellar-dark');
+    await expect.poll(() => frame.locator('html').evaluate(root =>
+      root.style.getPropertyValue('--stellar-bg').trim()
+    )).toBe('#0c0c0d');
+    await page.evaluate(() => {
+      document.querySelector<HTMLIFrameElement>('#player')?.contentWindow?.postMessage({
+        type:'sterling.media.material',preset:'default',tokens:{},
+      }, '*');
+    });
+    await expect.poll(() => frame.locator('html').evaluate(root =>
+      root.getAttribute('data-material')
+    )).toBeNull();
+    await expect.poll(() => frame.locator('html').evaluate(root =>
+      root.style.getPropertyValue('--stellar-bg').trim()
+    )).toBe('');
+    await expect(player).toBeVisible();
+  });
+}
