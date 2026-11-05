@@ -105,6 +105,19 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             optionSelected: '', shadow: '', ordersStatus: '',
           });
         }
+        if (stellar && (route === '/kite' || route === '/radio' || route === '/tv')) {
+          // SDL identity is intentionally independent of the Stellar bronze.
+          // Expected values come from the canonical generated SDL tokens.
+          const expected = {
+            '/kite': {light:'#e8590c',dark:'#f47a3a'},
+            '/radio': {light:'#7c4ddb',dark:'#9b74ea'},
+            '/tv': {light:'#0b8cc7',dark:'#38aee3'},
+          }[route][mode === 'stellar' ? 'light' : 'dark'];
+          const actual = await page.evaluate(() =>
+            getComputedStyle(document.documentElement).getPropertyValue('--sdl-accent').trim().toLowerCase()
+          );
+          expect(actual, route+' must keep its own action identity under Stellar').toBe(expected);
+        }
         await expect(page.getByRole('heading',{name:'Access could not be verified'})).toHaveCount(0);
         // Prevent screenshotting the initial loading curtain instead of the app.
         if (route === '/') await expect(page.locator('main.workspace-launcher')).toBeVisible({timeout:30000});
