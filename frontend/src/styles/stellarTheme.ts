@@ -201,6 +201,6 @@ export function stellarThemeCss(): string {
   return [
     variant('stellar', light, false),
     variant('stellar-dark', dark, true),
-    `:is(html:root[data-appearance="stellar"], html:root[data-appearance="stellar-dark"]):not([data-workspace="kite"]):not([data-workspace="tv"]):not([data-workspace="radio"]) {\n${declarations(STELLAR_CHROME_ACTION)}\n  --sdl-accent: var(--accent-primary);\n}`,
+    `:is(html:root[data-appearance="stellar"], html:root[data-appearance="stellar-dark"]):not([data-workspace="kite"]):not([data-workspace="tv"]):not([data-workspace="radio"]) {\n${declarations(STELLAR_CHROME_ACTION)}\n  --sdl-accent: var(--k-brand-fill);\n}`,
   ].join('\n');
 }
