@@ -1,11 +1,12 @@
 import { Tabs } from 'expo-router';
 import { Glyph } from '../../src/art/Glyph';
-import { themeFor } from '../../src/styles/theme';
+import { themeFor,isStellarNativeTheme } from '../../src/styles/theme';
 import { useTheme } from '../../src/store/useStore';
 
 export default function TabsLayout() {
   const currentTheme = useTheme();
   const palette = themeFor(currentTheme);
+  const stellar = isStellarNativeTheme(currentTheme);
   return (
     <Tabs
       screenOptions={{
@@ -14,9 +15,17 @@ export default function TabsLayout() {
           backgroundColor: palette.colors.bgHeader,
           borderTopColor: palette.colors.border,
           borderTopWidth: 1,
-          height: 60,
-          paddingBottom: 8,
-          paddingTop: 8,
+          height: stellar ? 76 : 60,
+          paddingBottom: stellar ? 14 : 8,
+          paddingTop: stellar ? 10 : 8,
+          ...(stellar ? {
+            borderRadius: 18,
+            borderWidth: 1,
+            borderColor: palette.colors.border,
+            marginHorizontal: 12,
+            marginBottom: 8,
+            elevation: 2,
+          } : {}),
         },
         tabBarActiveTintColor: palette.colors.textBright,
         tabBarInactiveTintColor: palette.colors.textMuted,

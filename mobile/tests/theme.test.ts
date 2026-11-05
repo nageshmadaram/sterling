@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {themeFor} from '../src/styles/theme';
+import {themeFor,isStellarNativeTheme} from '../src/styles/theme';
 
 const rgb = (hex:string) => {
   let h=hex.replace('#','');
@@ -62,5 +62,14 @@ describe('native appearance palettes',()=>{
     expect(grey.colors.background).not.toBe(dark.colors.background);
     expect(light.colors.textBright).not.toBe(dark.colors.textBright);
     expect(light.spacing).toEqual(dark.spacing);
+  });
+});
+
+describe('native structural Stellar variants',()=>{
+  it('enables the redesigned navigation and cards only for Stellar variants',()=>{
+    expect(isStellarNativeTheme('stellar')).toBe(true);
+    expect(isStellarNativeTheme('stellar-dark')).toBe(true);
+    for(const classic of ['light','dark','grey'] as const)
+      expect(isStellarNativeTheme(classic)).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setDraftDirty, resetDraftGuard } from '../../components/kite/config/unsavedDraftGuard';
 import { WorkspaceRouter, type SessionPolicy } from '../WorkspaceRouter';
+import { useStore } from '../../store/useStore';
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../utils/api', () => ({ api }));
 vi.mock('../KiteRuntime', () => ({ default: () => <div>Kite runtime mounted</div> }));
@@ -257,4 +258,82 @@ it('keeps native workspace links for modified clicks without routing the current
   fireEvent.click(link,{ctrlKey:true});
   expect(window.location.pathname).toBe('/');
   expect(screen.queryByText('Kite runtime mounted')).toBeNull();
+});
+
+
+it('renders the structurally redesigned Stellar hub with permission-filtered navigation', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  const policy={...base,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}};
+  show(policy);
+  await screen.findByRole('heading',{name:'Choose your workspace'});
+  expect(document.querySelector('.stellar-home-layout')).not.toBeNull();
+  expect(screen.getByRole('heading',{name:/One workspace/})).toBeInTheDocument();
+  expect(document.querySelector('.stellar-home-count')).toHaveTextContent('02');
+  // Only rendered cards should occupy CSS grid tracks; hidden Kite must not
+  // leave a phantom bento card or blank lower row.
+  expect(document.querySelectorAll('.stellar-home-directory .chooser-option')).toHaveLength(2);
+  expect(document.querySelector('.stellar-home-directory .chooser-kite')).toBeNull();
+  expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
+  const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
+  expect(nav).not.toHaveTextContent('Kite');
+  expect(nav).toHaveTextContent('Echo');
+  expect(nav).toHaveTextContent('Space');
+  fireEvent.click(screen.getByRole('button',{name:'Space'}));
+  await screen.findByText('tv runtime mounted');
+  expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
+  expect(nav).toHaveTextContent('Space');
+  expect(api.post).not.toHaveBeenCalled();
+  useStore.getState().setTheme('dark');
+});
+
+it('keeps original Home composition when Stellar is not selected', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,features:{kite:true,radio:true,tv:true}});
+  await screen.findByRole('heading',{name:'Choose your workspace'});
+  expect(document.querySelector('.stellar-home-layout')).toBeNull();
+  expect(document.querySelector('.workspace-launcher')).not.toBeNull();
+  expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
+});
+
+
+it('collapses Stellar navigation for a zero-grant account without hiding access requests', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,features:{kite:false,radio:false,tv:false}});
+  await screen.findByRole('heading',{name:'Choose your workspace'});
+  expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
+  expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
+  expect(document.querySelector('.stellar-home-count')).toHaveTextContent('00');
+  expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
+  expect(api.post).not.toHaveBeenCalled();
+});
+
+
+it('refuses granted-but-hidden direct workspace URLs until visibility is restored', async () => {
+  useAppearance.getState().replace({
+    ...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,
+  });
+  useStore.getState().setTheme('light');
+  const restricted = {
+    ...base,
+    features: {kite:true,radio:true,tv:true},
+    visibility: {kite:true,radio:true,tv:false},
+  };
+  window.history.replaceState({}, '', '/tv');
+  const client=show(restricted);
+  await screen.findByRole('heading',{name:'Workspace unavailable'});
+  expect(screen.queryByText('tv runtime mounted')).toBeNull();
+  const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
+  expect(nav).not.toHaveTextContent('Space');
+  expect(nav).toHaveTextContent('Echo');
+  expect(api.post).not.toHaveBeenCalled();
+
+  act(()=>client.setQueryData(['sterling-session-policy'],{
+    ...restricted,visibility:{kite:true,radio:true,tv:true},
+  }));
+  await screen.findByText('tv runtime mounted');
+  expect(nav).toHaveTextContent('Space');
+  expect(api.post).not.toHaveBeenCalled();
 });

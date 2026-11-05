@@ -124,6 +124,93 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         else if (route === '/administration') await expect(page.locator('main.administration.admin-directory')).toBeVisible({timeout:30000});
         else if (route === '/kite') await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
         else await expect(page.locator('.workspace-media-layer[data-active="true"]')).toBeVisible({timeout:30000});
+        if (stellar) {
+          // A preset is not a complete redesign unless the actual route has
+          // different structural elements and desktop/mobile geometry.
+          if (route === '/') {
+            await expect(page.locator('.stellar-home-hero')).toBeVisible();
+            await expect(page.locator('.stellar-home-directory')).toBeVisible();
+            await expect(page.locator('.stellar-home-sidebar')).toBeVisible();
+            await expect(page.locator('.stellar-home-directory .chooser-option')).toHaveCount(3);
+            const geometry = await page.evaluate(() => {
+              const rect = (selector:string) => document.querySelector(selector)?.getBoundingClientRect();
+              const directory=rect('.stellar-home-directory'), side=rect('.stellar-home-sidebar');
+              const hero=rect('.stellar-home-hero');
+              return {
+                directory:{x:directory?.x,y:directory?.y,bottom:directory?.bottom},
+                side:{x:side?.x,y:side?.y},
+                heroWidth:hero?.width,
+              };
+            });
+            expect(geometry.heroWidth).toBeGreaterThan(250);
+            if (width === 1440) {
+              expect(geometry.side.x).toBeGreaterThan(geometry.directory.x!);
+              expect(Math.abs(geometry.side.y!-geometry.directory.y!)).toBeLessThan(24);
+            } else {
+              expect(geometry.side.y).toBeGreaterThan(geometry.directory.bottom!);
+            }
+          } else if (route === '/kite') {
+            await expect(page.locator('.stellar-kite-context')).toBeVisible();
+            await expect(page.locator('.term-root .kite-topnav')).toHaveCount(1);
+            await expect(page.locator('.term-root')).toHaveCSS('background-color',
+              mode === 'stellar' ? 'rgb(247, 245, 241)' : 'rgb(12, 12, 13)');
+            // Theme neutrals may change. Terminal market-direction semantics may not.
+            const terminalStatus = await page.locator('.term-root').evaluate(el => {
+              const css=getComputedStyle(el);
+              return {
+                gain:css.getPropertyValue('--t-green').trim().toLowerCase(),
+                loss:css.getPropertyValue('--t-red').trim().toLowerCase(),
+              };
+            });
+            expect(terminalStatus).toEqual({gain:'#1db981',loss:'#f0455a'});
+          } else if (route === '/administration') {
+            await expect(page.locator('.administration .admin-sections')).toBeVisible();
+            await expect(page.locator('.administration .admin-summary')).toBeVisible();
+          } else {
+            await expect(page.locator('.stellar-media-studio')).toBeVisible();
+            const deck = await page.locator('.workspace-media-deck').boundingBox();
+            expect(deck).not.toBeNull();
+            expect(deck!.height).toBeGreaterThan(200);
+            expect(deck!.y+deck!.height).toBeLessThanOrEqual(902);
+          }
+          if (route !== '/kite') {
+            const links=page.getByRole('navigation',{name:'Accessible workspaces'});
+            if (width === 1440) await expect(links).toBeVisible();
+            else await expect(links).toBeHidden();
+          }
+        }
+        if (stellar && route === '/' && width === 1440) {
+          // The crop screen replaces the two-column profile settings content.
+          // Previously CSS grid auto-placement trapped it in the 250px rail.
+          await page.evaluate(() => window.dispatchEvent(new Event('sterling-open-profile')));
+          const photoInput = page.getByLabel('Choose profile picture');
+          await expect(photoInput).toBeEnabled();
+          await photoInput.setInputFiles({
+            name: 'fixture.png', mimeType: 'image/png',
+            buffer: Buffer.from(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLCsAAAAASUVORK5CYII=',
+              'base64',
+            ),
+          });
+          await expect(page.locator('.sterling-photo-cropper')).toBeVisible();
+          const crop = await page.evaluate(() => {
+            const modal = document.querySelector<HTMLElement>('.profile-panel-redesign');
+            const cropper = document.querySelector<HTMLElement>('.sterling-photo-cropper');
+            const parent = modal?.getBoundingClientRect();
+            const child = cropper?.getBoundingClientRect();
+            return {parentWidth:parent?.width??0,cropWidth:child?.width??0,
+              overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1};
+          });
+          expect(crop.cropWidth).toBeGreaterThan(crop.parentWidth*0.6);
+          expect(crop.overflow).toBe(false);
+          await page.getByRole('button',{name:'Cancel'}).click();
+          await page.getByRole('button',{name:'Close profile'}).click();
+        }
+        if (stellar && width === 390) {
+          const overflow = await page.evaluate(() =>
+            document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          expect(overflow,'Stellar responsive layout must not create horizontal document scroll').toBeLessThanOrEqual(1);
+        }
         const screenshot = info.outputPath('theme-'+(route==='/'?'home':route.slice(1))+'-'+mode+'-'+width+'.png');
         await page.screenshot({path:screenshot,fullPage:true});
         await info.attach('rendered-screenshot',{path:screenshot,contentType:'image/png'});

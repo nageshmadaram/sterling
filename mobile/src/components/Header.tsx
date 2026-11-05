@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { api } from '../services/api';
 import { useStore, useTheme } from '../store/useStore';
-import { themeFor, type NativeThemePalette } from '../styles/theme';
+import { themeFor,isStellarNativeTheme,type NativeThemePalette } from '../styles/theme';
 import { Glyph } from '../art/Glyph';
 
 export default function Header() {
   const currentTheme = useTheme();
   const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
-  const styles = React.useMemo(() => makeStyles(palette), [palette]);
+  const stellar = isStellarNativeTheme(currentTheme);
+  const styles = React.useMemo(() => makeStyles(palette,stellar), [palette,stellar]);
   const { routerMode, setRouterMode } = useStore();
   const [algoEnabled, setAlgoEnabled] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -128,12 +129,12 @@ export default function Header() {
   );
 }
 
-const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette, stellar = false) => StyleSheet.create({
   container: {
     backgroundColor: palette.colors.bgHeader,
-    paddingTop: 45, // Account for status bar spacing
-    paddingHorizontal: palette.spacing.md,
-    paddingBottom: palette.spacing.md,
+    paddingTop: 45, // Preserve OS status bar clearance.
+    paddingHorizontal: stellar ? 20 : palette.spacing.md,
+    paddingBottom: stellar ? 18 : palette.spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: palette.colors.border,
   },
@@ -141,16 +142,17 @@ const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: palette.spacing.sm,
+    marginBottom: stellar ? 17 : palette.spacing.sm,
+    ...(stellar ? {flexWrap:'wrap' as const,gap:10} : {}),
   },
   titleContainer: {
     flexDirection: 'column',
   },
   titleText: {
     color: palette.colors.textBright,
-    fontSize: 18,
+    fontSize: stellar ? 22 : 18,
     fontWeight: '800',
-    letterSpacing: 1.5,
+    letterSpacing: stellar ? 1 : 1.5,
     fontFamily: palette.fonts.sans,
   },
   subText: {
@@ -166,7 +168,7 @@ const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   badge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 4,
+    borderRadius: stellar ? 10 : 4,
     marginRight: 8,
   },
   badgeText: {
@@ -184,7 +186,9 @@ const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: stellar ? 8 : 4,
+    ...(stellar ? {padding:12,borderRadius:14,borderWidth:1,borderColor:palette.colors.border,
+      backgroundColor:palette.colors.bgCard,gap:10} : {}),
   },
   statsContainer: {
     flexDirection: 'row',

@@ -9,7 +9,9 @@ on:
       - 'frontend/src/components/AccountMenu.tsx'
       - 'frontend/src/components/kite/ThemeToggle.tsx'
       - 'frontend/src/components/kite/InstrumentPane.tsx'
-      - 'frontend/src/pages/WorkspaceRouter.tsx'
+      - 'frontend/src/pages/**'
+      - 'frontend/src/components/WorkspaceChooser.tsx'
+      - 'frontend/src/components/stellar/**'
       - 'frontend/src/store/useStore.ts'
       - 'frontend/src/main.tsx'
       - 'frontend/src/sdl/**'
@@ -19,6 +21,7 @@ on:
       - 'frontend/e2e/fixtures/themeContrastAudit.ts'
       - 'frontend/scripts/audit-theme-colors.mjs'
       - 'frontend/scripts/verify-stellar-theme.mjs'
+      - 'frontend/scripts/verify-stellar-layout.mjs'
       - 'mobile/**'
       - '.github/workflows/theme-consistency.yml'
   workflow_dispatch:
@@ -38,6 +41,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Verify Stellar source roles and protected financial semantics
         run: node frontend/scripts/verify-stellar-theme.mjs
+      - name: Verify Stellar structural layout and permission-bound navigation
+        run: node frontend/scripts/verify-stellar-layout.mjs
       - name: Inventory theme literals across web, media and native mobile
         run: node frontend/scripts/audit-theme-colors.mjs
       - name: Upload exact source-line candidate inventory
@@ -52,7 +57,7 @@ jobs:
         run: npm ci --silent
       - name: Verify token contrast and media search contracts
         working-directory: frontend
-        run: npx vitest run src/styles/__tests__/theme.test.ts src/styles/__tests__/europeTheme.test.ts src/styles/__tests__/magicTheme.test.ts src/styles/__tests__/stellarTheme.test.ts src/components/__tests__/AccountMenu.magic.test.tsx src/styles/__tests__/mediaColorScheme.test.ts src/components/media/__tests__/useMediaMaterial.test.tsx src/components/media/__tests__/MediaSearchLightTheme.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/MobileExperienceMenu.test.tsx src/pages/__tests__/SimpleTerminal.tv.test.tsx src/store/__tests__/useKiteNotifications.test.ts
+        run: npx vitest run src/styles/__tests__/theme.test.ts src/styles/__tests__/europeTheme.test.ts src/styles/__tests__/magicTheme.test.ts src/styles/__tests__/stellarTheme.test.ts src/components/stellar/__tests__/StellarHome.test.tsx src/pages/__tests__/WorkspaceRouter.test.tsx src/components/__tests__/AccountMenu.magic.test.tsx src/styles/__tests__/mediaColorScheme.test.ts src/components/media/__tests__/useMediaMaterial.test.tsx src/components/media/__tests__/MediaSearchLightTheme.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx src/components/kite/__tests__/MobileExperienceMenu.test.tsx src/pages/__tests__/SimpleTerminal.tv.test.tsx src/store/__tests__/useKiteNotifications.test.ts
 
       - name: Compile production frontend to verify Europe/Magic chart and notification TypeScript
         working-directory: frontend
