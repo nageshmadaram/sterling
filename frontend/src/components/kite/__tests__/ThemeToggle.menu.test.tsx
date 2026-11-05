@@ -32,6 +32,10 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^Magic Dark$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^◈ Stellar$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^◈ Stellar Dark$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(document.activeElement?.textContent).toContain('Hallmark');
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveFocus();
@@ -87,7 +91,7 @@ it('has exactly one theme selector with Light, Dark and Europe as checked option
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveAttribute('aria-checked','true');
 });
 
-it.each([['Magic','magic','light'],['Magic Dark','magic-dark','dark']] as const)('applies built-in %s and marks it checked',(label,preset,base)=>{
+it.each([['Magic','magic','light'],['Magic Dark','magic-dark','dark'],['◈ Stellar','stellar','light'],['◈ Stellar Dark','stellar-dark','dark']] as const)('applies built-in %s and marks it checked',(label,preset,base)=>{
  render(<ThemeToggle/>);
  const trigger=screen.getByRole('button',{name:'Choose theme'});
  fireEvent.click(trigger);
