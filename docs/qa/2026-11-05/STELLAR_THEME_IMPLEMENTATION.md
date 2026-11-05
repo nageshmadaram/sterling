@@ -102,3 +102,12 @@ Do not start or restart Sterling services from this worktree. Full acceptance re
 The native application now keeps the selected theme in device-local AsyncStorage through `mobile/src/services/themePreference.ts`, hydrates it in `mobile/app/_layout.tsx`, and saves selections from `mobile/src/components/ThemePicker.tsx`. Stored IDs are validated; corrupt or inaccessible storage safely falls back to the standard existing theme. Hydration does not overwrite a change made after initialization begins.
 
 Only the appearance identifier is persisted. Broker credentials, trading mode, orders and backend preferences are never included. `mobile/tests/theme-preference.test.ts` covers allowed IDs, cold-start restoration, corrupt values, and storage failures. Native rendered-device validation remains outstanding.
+
+### Native theme race and operational-color hardening
+
+- Theme hydration now captures `themeRevision` before asynchronous device storage reads and applies the saved value only if that revision is unchanged. Reselecting the current visible mode still increments the revision, preventing a late storage read from undoing deliberate user input.
+- Device-local writes are serialized so rapid user choices persist in click order. `mobile/tests/theme-preference.test.ts` covers a deferred prior write, while `mobile/tests/theme-selection.test.ts` covers revision semantics and the Classic Light/Dark/Grey cycle.
+- Global `--sdl-text-on-accent` is not changed. The paired inverse text for the bronze action background is scoped to Stellar's Home/Administration chrome, while KITE, Echo and Space retain the same workspace-specific action/transport colors.
+- Bronze CSS `accent-color` now applies only to appearance settings/account controls. Market- or risk-significant progress indicators, order inputs and playback range controls are not force-colored by the theme. `frontend/scripts/verify-stellar-theme.mjs` and unit assertions guard against regression.
+
+**Static/source verification does not prove all rendered components satisfy contrast or safe focus/keyboard behavior.** Run compiled/unit/native/browser/media acceptance before merge; never treat the failing GitHub Actions status as a green CI result.
