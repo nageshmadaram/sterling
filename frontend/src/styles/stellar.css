@@ -38,7 +38,7 @@
   outline-offset: 2px !important;
 }
 :is(:root[data-appearance="stellar"],:root[data-appearance="stellar-dark"])
-:is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),textarea,select) {
+:is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="image"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]),textarea,select) {
   background-color: var(--bg-subtle);
   color: var(--text-primary);
   /* Preserve native error/warning/focus borders (aria-invalid, :invalid,
