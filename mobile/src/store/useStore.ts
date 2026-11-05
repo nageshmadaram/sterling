@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-type Theme = 'dark' | 'grey' | 'light';
+type Theme = 'dark' | 'grey' | 'light' | 'stellar' | 'stellar-dark';
 export type TabId = 'sterlingEngine' | 'grok' | 'sterling_v2' | 'positions' | 'backtest' | 'paper' | 'kite';
 
 interface StoreState {
@@ -37,6 +37,9 @@ export const useStore = create<StoreState>((set) => ({
   theme: 'dark',
   setTheme: (t) => set({ theme: t }),
   toggleTheme: () => set((state) => {
+    // Keep a selected Stellar material within its light/dark family.
+    if (state.theme === 'stellar') return { theme: 'stellar-dark' };
+    if (state.theme === 'stellar-dark') return { theme: 'stellar' };
     const cycle: Theme[] = ['dark', 'grey', 'light'];
     const nextIdx = (cycle.indexOf(state.theme) + 1) % cycle.length;
     return { theme: cycle[nextIdx] };
