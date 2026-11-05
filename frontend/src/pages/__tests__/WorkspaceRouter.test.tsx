@@ -269,7 +269,7 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   await screen.findByRole('heading',{name:'Choose your workspace'});
   expect(document.querySelector('.stellar-home-layout')).not.toBeNull();
   expect(screen.getByRole('heading',{name:/One workspace/})).toBeInTheDocument();
-  expect(screen.getByText('02')).toBeInTheDocument();
+  expect(document.querySelector('.stellar-home-count')).toHaveTextContent('02');
   expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
   const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
   expect(nav).not.toHaveTextContent('Kite');
