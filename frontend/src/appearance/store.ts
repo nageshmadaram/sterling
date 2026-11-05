@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { FONTS, THEME_PRESETS, type FontId } from './catalog';
 import { THEME_TOKENS } from '../styles/theme';
 import { isMagicPreset } from '../styles/magicTheme';
+import { isStellarPreset } from '../styles/stellarTheme';
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
 export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[] };
 export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
@@ -101,7 +102,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   // Europe (europeTheme.ts) and Magic (magicTheme.ts) carry complete semantic
   // dictionaries in the theme stylesheet. Avoid inline values that would
   // defeat their scoped cascade.
-  const semantic = p?.id === 'europe' || isMagicPreset(p?.id);
+  const semantic = p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id);
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.
   const accent = europeOutsideKite ? '' : (workspace === 'kite' ? settings.accent : (settings.accent || (semantic ? '' : p?.accent)));
