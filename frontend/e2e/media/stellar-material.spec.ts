@@ -84,6 +84,19 @@ for (const kind of ['radio','tv'] as const) {
       await expect.poll(() => frame.locator('html').evaluate(root =>
         root.style.getPropertyValue('--sm-bg').trim()
       )).toBe(material.canvas);
+      // Assert a real current player subtree receives the material, not
+      // merely a data-material attribute on the parent iframe.
+      if (kind === 'radio') {
+        await expect(frame.locator('#library-app')).toHaveCSS('background-color',material.bodyColor);
+        await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color',material.bodyColor);
+        await expect(frame.locator('#library-app > header:visible').first()).toHaveCSS('background-color',
+          material.preset==='stellar' ? 'rgb(255, 254, 250)' : 'rgb(28, 27, 29)');
+      } else {
+        await expect(frame.locator('#app-workspace #main-scroll')).toHaveCSS('background-color',material.bodyColor);
+        // The video element and watch stage retain their ownership and original
+        // playback/fullscreen interfaces while the surrounding canvas changes.
+        await expect(frame.locator('#video-player')).toHaveCount(1);
+      }
       // Material changes are presentation messages, not navigation or playback.
       await expect(player).toBeVisible();
     }
