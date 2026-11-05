@@ -40,6 +40,22 @@ export async function saveNativeTheme(value: NativeThemeName): Promise<void> {
 }
 
 /**
+ * Commit a completed cold-start read only when no selection has occurred.
+ * Comparing the visible theme is insufficient: reselecting that same theme
+ * must still defeat an older asynchronous storage read.
+ */
+export function restoreNativeThemeIfUntouched(
+  saved: NativeThemeName | null,
+  initialRevision: number,
+): boolean {
+  if (!saved || !isNativeThemeName(saved)) return false;
+  const state = useStore.getState();
+  if (state.themeRevision !== initialRevision) return false;
+  state.setTheme(saved);
+  return true;
+}
+
+/**
  * Observe every deliberate theme selection, regardless of which control
  * initiated it. Revision changes distinguish theme selections from unrelated
  * store updates and also capture reselecting an existing theme.
