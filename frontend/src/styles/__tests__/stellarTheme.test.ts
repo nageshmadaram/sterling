@@ -52,6 +52,15 @@ describe('Stellar registration and licensing isolation', () => {
   ])('%s foreground pair meets WCAG AA normal text', (_, text, background) => {
     expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
   });
+  it('meets AA contrast for every text role on canvas, card and inset surfaces', () => {
+    for (const tokens of [STELLAR_LIGHT_TOKENS, STELLAR_DARK_TOKENS]) {
+      for (const role of ['text-primary','text-secondary','text-tertiary','text-muted','text-disabled'] as const) {
+        for (const surface of ['bg-base','bg-card','bg-subtle'] as const) {
+          expect(contrast(tokens[role], tokens[surface]), role+'/'+surface).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
   it('only overrides neutral chart channels, not financial signal or study colors', () => {
     const allowed = ['bg', 'surface', 'surfaceHover', 'border', 'text', 'dim'];
     expect(Object.keys(STELLAR_CHART_NEUTRALS.stellar).sort()).toEqual(allowed.sort());
