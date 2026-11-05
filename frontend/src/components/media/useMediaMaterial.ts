@@ -6,10 +6,11 @@ export function useMediaMaterial(frame: RefObject<HTMLIFrameElement | null>) {
   const send = useCallback(() => {
       const root = document.documentElement;
       const preset = root.dataset.appearance || '';
-      if (!preset.startsWith('hallmark-') && !hasMaterial.current) return;
-      hasMaterial.current = preset.startsWith('hallmark-');
+      const activeMaterial = preset.startsWith('hallmark-') || preset === 'stellar' || preset === 'stellar-dark';
+      if (!activeMaterial && !hasMaterial.current) return;
+      hasMaterial.current = activeMaterial;
       const tokens: Record<string,string> = {};
-      if (preset.startsWith('hallmark-')) {
+      if (activeMaterial) {
         for (const name of ['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted']) {
           const value = root.style.getPropertyValue(`--${name}`).trim();
           if (/^#[0-9a-f]{6}$/i.test(value)) tokens[name] = value;
