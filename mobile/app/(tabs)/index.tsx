@@ -7,7 +7,7 @@ import { useFocusEffect } from 'expo-router';
 import Header from '../../src/components/Header';
 import OrderModal from '../../src/components/OrderModal';
 import { api } from '../../src/services/api';
-import { themeFor, type NativeThemePalette } from '../../src/styles/theme';
+import { themeFor, isStellarNativeTheme, type NativeThemePalette } from '../../src/styles/theme';
 import { useTheme } from '../../src/store/useStore';
 import { Glyph } from '../../src/art/Glyph';
 
@@ -25,7 +25,8 @@ type WatchRow = { symbol: string; name: string; price: number | null; change: nu
 export default function IndianMarketsTerminal() {
   const currentTheme = useTheme();
   const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
-  const styles = React.useMemo(() => makeStyles(palette), [palette]);
+  const stellar = isStellarNativeTheme(currentTheme);
+  const styles = React.useMemo(() => makeStyles(palette,stellar), [palette,stellar]);
   const [activeTab, setActiveTab] = useState<SubTab>('WATCHLIST');
   const [watchlist, setWatchlist] = useState<WatchRow[]>([]);
   const [positions, setPositions] = useState<any[]>([]);
@@ -291,6 +292,11 @@ export default function IndianMarketsTerminal() {
   return (
     <View style={styles.container}>
       <Header />
+      {stellar && <View style={styles.stellarSectionIntro}>
+        <Text style={styles.stellarSectionEyebrow}>KITE / MOBILE WORKSPACE</Text>
+        <Text style={styles.stellarSectionTitle}>Markets & portfolio</Text>
+        <Text style={styles.stellarSectionDescription}>Watchlist, positions, holdings and orders from your connected account.</Text>
+      </View>}
       {error ? <Text accessibilityRole="alert" style={{ color: palette.colors.red, padding: 12 }}>{error} Displayed values may be out of date.</Text> : null}
       {renderSubTabs()}
 
@@ -310,26 +316,49 @@ export default function IndianMarketsTerminal() {
   );
 }
 
-const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette, stellar = false) => StyleSheet.create({
+  stellarSectionIntro: {
+    backgroundColor: palette.colors.bgHeader,
+    marginHorizontal: 14,
+    marginTop: 14,
+    marginBottom: 4,
+    padding: 19,
+    borderRadius: 19,
+    borderWidth: 1,
+    borderColor: palette.colors.border,
+    gap: 6,
+  },
+  stellarSectionEyebrow: {
+    fontSize: 10, fontWeight: '800', letterSpacing: 1.4, color: palette.colors.orange,
+  },
+  stellarSectionTitle: {
+    fontSize: 25, fontWeight: '700', letterSpacing: -0.6, color: palette.colors.textBright,
+  },
+  stellarSectionDescription: {
+    fontSize: 11, lineHeight: 17, color: palette.colors.textDim,
+  },
   container: {
     flex: 1,
     backgroundColor: palette.colors.background,
   },
   subTabContainer: {
     flexDirection: 'row',
-    backgroundColor: palette.colors.bgHeader,
-    borderBottomWidth: 1,
+    backgroundColor: stellar ? palette.colors.bgCard : palette.colors.bgHeader,
+    borderBottomWidth: stellar ? 0 : 1,
     borderBottomColor: palette.colors.border,
+    ...(stellar ? { marginHorizontal:14, marginTop:12, padding:5, borderRadius:14, borderWidth:1, borderColor:palette.colors.border } : {}),
   },
   subTabButton: {
     flex: 1,
     paddingVertical: 12,
     alignItems: 'center',
-    borderBottomWidth: 2,
+    borderBottomWidth: stellar ? 0 : 2,
     borderBottomColor: 'transparent',
+    ...(stellar ? {borderRadius:10,minHeight:44,justifyContent:'center'} : {}),
   },
   subTabActive: {
-    borderBottomColor: palette.colors.orange,
+    borderBottomColor: stellar ? 'transparent' : palette.colors.orange,
+    ...(stellar ? {backgroundColor:palette.colors.bgHeader} : {}),
   },
   subTabText: {
     color: palette.colors.textMuted,
@@ -342,15 +371,15 @@ const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   },
   contentContainer: {
     flex: 1,
-    padding: palette.spacing.sm,
+    padding: stellar ? 14 : palette.spacing.sm,
   },
   cardRow: {
     backgroundColor: palette.colors.bgCard,
     borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: palette.borderRadius.md,
-    padding: palette.spacing.md,
-    marginBottom: palette.spacing.sm,
+    borderRadius: stellar ? 18 : palette.borderRadius.md,
+    padding: stellar ? 17 : palette.spacing.md,
+    marginBottom: stellar ? 12 : palette.spacing.sm,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',

@@ -7,14 +7,15 @@ import Header from '../../src/components/Header';
 import { ThemePicker } from '../../src/components/ThemePicker';
 import { api } from '../../src/services/api';
 import { stopRetryLoop } from '../../src/services/preferences';
-import { themeFor, type NativeThemePalette } from '../../src/styles/theme';
+import { themeFor,isStellarNativeTheme,type NativeThemePalette } from '../../src/styles/theme';
 import { useStore, useTheme } from '../../src/store/useStore';
 
 
 export default function SettingsDashboard() {
   const currentTheme = useTheme();
   const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
-  const styles = React.useMemo(() => makeStyles(palette), [palette]);
+  const stellar = isStellarNativeTheme(currentTheme);
+  const styles = React.useMemo(() => makeStyles(palette,stellar), [palette,stellar]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   
@@ -146,6 +147,11 @@ export default function SettingsDashboard() {
     <View style={styles.container}>
       <Header />
       <ScrollView contentContainerStyle={styles.scrollContainer}>
+        {stellar && <View style={styles.stellarSettingsIntro}>
+          <Text style={styles.stellarSettingsEyebrow}>STERLING / PREFERENCES</Text>
+          <Text style={styles.stellarSettingsTitle}>Settings & safeguards</Text>
+          <Text style={styles.stellarSettingsDescription}>Manage appearance, connected services and trading safety in one place.</Text>
+        </View>}
         <ThemePicker />
         
         {loadError ? <View style={styles.card}><Text accessibilityRole="alert" style={{ color: palette.colors.red }}>{loadError}</Text><TouchableOpacity onPress={fetchSettings}><Text style={{ color: palette.colors.blue, paddingVertical: 12 }}>Refresh safety settings</Text></TouchableOpacity></View> : null}
@@ -299,7 +305,14 @@ export default function SettingsDashboard() {
   );
 }
 
-const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette, stellar = false) => StyleSheet.create({
+  stellarSettingsIntro: {
+    borderWidth: 1, borderColor: palette.colors.border, borderRadius: 19,
+    padding: 20, backgroundColor: palette.colors.bgHeader, marginBottom: 16, gap: 6,
+  },
+  stellarSettingsEyebrow: {color:palette.colors.orange,fontSize:10,fontWeight:'800',letterSpacing:1.3},
+  stellarSettingsTitle: {color:palette.colors.textBright,fontSize:24,fontWeight:'700',letterSpacing:-0.5},
+  stellarSettingsDescription: {color:palette.colors.textDim,fontSize:11,lineHeight:17},
   container: {
     flex: 1,
     backgroundColor: palette.colors.background,
@@ -309,11 +322,11 @@ const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
     alignItems: 'center',
   },
   scrollContainer: {
-    padding: palette.spacing.md,
-    paddingBottom: 40,
+    padding: stellar ? 16 : palette.spacing.md,
+    paddingBottom: stellar ? 55 : 40,
   },
   section: {
-    marginBottom: palette.spacing.lg,
+    marginBottom: stellar ? 22 : palette.spacing.lg,
   },
   sectionTitle: {
     color: palette.colors.textMuted,
@@ -343,6 +356,7 @@ const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
   },
   card: {
     backgroundColor: palette.colors.bgCard,
+    ...(stellar ? { borderRadius:17, borderColor:palette.colors.border } : {}),
     borderColor: palette.colors.border,
     borderWidth: 1,
     borderRadius: palette.borderRadius.md,

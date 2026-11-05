@@ -4,6 +4,9 @@
  * Matches the semantic roles used in the web application's --k-* system.
  */
 export type NativeThemeName = 'light' | 'dark' | 'grey' | 'stellar' | 'stellar-dark';
+/** Pure presentation flag: never changes execution or financial color semantics. */
+export const isStellarNativeTheme = (mode:NativeThemeName):boolean =>
+  mode === 'stellar' || mode === 'stellar-dark';
 
 const darkColors = {
   background: '#0f1115',

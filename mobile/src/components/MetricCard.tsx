@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { themeFor, type NativeThemePalette } from '../styles/theme';
+import { themeFor,isStellarNativeTheme,type NativeThemePalette } from '../styles/theme';
 import { useTheme } from '../store/useStore';
 
 interface MetricCardProps {
@@ -13,7 +13,8 @@ interface MetricCardProps {
 export default function MetricCard({ label, value, subValue, type = 'neutral' }: MetricCardProps) {
   const currentTheme = useTheme();
   const palette = React.useMemo(() => themeFor(currentTheme), [currentTheme]);
-  const styles = React.useMemo(() => makeStyles(palette), [palette]);
+  const stellar = isStellarNativeTheme(currentTheme);
+  const styles = React.useMemo(() => makeStyles(palette,stellar), [palette,stellar]);
   const getValueColor = () => {
     switch (type) {
       case 'green':
@@ -38,13 +39,13 @@ export default function MetricCard({ label, value, subValue, type = 'neutral' }:
   );
 }
 
-const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
+const makeStyles = (palette: NativeThemePalette, stellar = false) => StyleSheet.create({
   card: {
     backgroundColor: palette.colors.bgCard,
     borderColor: palette.colors.border,
     borderWidth: 1,
-    borderRadius: palette.borderRadius.md,
-    padding: palette.spacing.md,
+    borderRadius: stellar ? 17 : palette.borderRadius.md,
+    padding: stellar ? 16 : palette.spacing.md,
     flex: 1,
     marginHorizontal: 4,
     minWidth: 100,
@@ -57,7 +58,7 @@ const makeStyles = (palette: NativeThemePalette) => StyleSheet.create({
     marginBottom: 4,
   },
   value: {
-    fontSize: 16,
+    fontSize: stellar ? 20 : 16,
     fontWeight: '800',
     fontFamily: palette.fonts.mono,
   },
