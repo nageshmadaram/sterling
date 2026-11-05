@@ -2,23 +2,21 @@ import {useState} from 'react';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {act,cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import {MediaHeaderControls,type MediaTheme} from '../MediaHeaderControls';
+import {MediaHeaderControls} from '../MediaHeaderControls';
 
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.useRealTimers();});
 
 describe('shared IPTV/Radio mobile and desktop media header',()=>{
   function mount(kind:'tv'|'radio'='tv'){
-    const selected=vi.fn(),searched=vi.fn(),tools=vi.fn(),entered=vi.fn();
+    const searched=vi.fn(),tools=vi.fn(),entered=vi.fn();
     function Harness(){
-      const [theme,setTheme]=useState<MediaTheme>('spotify');
       const [query,setQuery]=useState('');
-      return <MediaHeaderControls kind={kind} theme={theme} query={query}
-        onTheme={next=>{setTheme(next);selected(next);}}
+      return <MediaHeaderControls kind={kind} query={query}
         onQuery={next=>{setQuery(next);searched(next);}}
         onEnter={entered} onFeatures={tools}/>;
     }
     render(<Harness/>);
-    return {selected,searched,tools,entered};
+    return {searched,tools,entered};
   }
 
   it.each(['tv','radio'] as const)('opens default settings directly for %s',kind=>{
@@ -46,15 +44,14 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     window.removeEventListener('sterling-radio-command',command);
   });
 
-  it('starts as two accessible icons with themes hidden inside settings',()=>{
-    const {selected}=mount('tv');
+  it('starts as two accessible icons and settings offer no skin switcher',()=>{
+    mount('tv');
     expect(screen.getByRole('button',{name:'Search TV channels'})).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'TV display settings'})).toBeInTheDocument();
-    expect(screen.queryByRole('menuitemradio',{name:/Cinema/})).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button',{name:'TV display settings'}));
-    fireEvent.click(screen.getByRole('menuitemradio',{name:/Cinema/}));
-    expect(selected).toHaveBeenCalledWith('netflix');
-    expect(screen.queryByRole('menuitemradio',{name:/Cinema/})).not.toBeInTheDocument();
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0);
+    expect(screen.getByRole('menu').textContent).not.toMatch(/Appearance|Stream|Cinema/);
   });
 
   it('opens a focused search field and clears/collapses it',()=>{
@@ -82,13 +79,13 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     expect(screen.queryByRole('combobox',{name:'Search radio stations'})).not.toBeInTheDocument();
   });
 
-  it('does not leave search applied when switching into appearance settings',()=>{
+  it('does not leave search applied when switching into settings',()=>{
     const {searched}=mount('tv');
     fireEvent.click(screen.getByRole('button',{name:'Search TV channels'}));
     fireEvent.change(screen.getByRole('combobox',{name:'Search TV channels'}),{target:{value:'Sports'}});
     fireEvent.click(screen.getByRole('button',{name:'TV display settings'}));
     expect(searched).toHaveBeenLastCalledWith('');
-    expect(screen.getByRole('menuitemradio',{name:/Cinema/})).toBeInTheDocument();
+    expect(screen.getByRole('menuitem',{name:/Default channel/})).toBeInTheDocument();
     expect(screen.queryByRole('combobox',{name:'Search TV channels'})).not.toBeInTheDocument();
   });
 
@@ -138,11 +135,9 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     mount('radio');
     const toggle=screen.getByRole('button',{name:'Radio display settings'});
     fireEvent.click(toggle);
-    expect(screen.getByRole('menuitemradio',{name:/Library/})).toHaveFocus();
-    // Skins carry Sterling's own names; stored ids stay spotify/youtube/netflix.
-    expect(screen.getAllByRole('menuitemradio').map(item=>item.querySelector('strong')?.textContent)).toEqual(['Library','Stream','Cinema']);
+    expect(screen.getByRole('menuitem',{name:'Switch workspace'})).toHaveFocus();
     fireEvent.keyDown(document.activeElement!,{key:'ArrowDown'});
-    expect(screen.getByRole('menuitemradio',{name:/Stream/})).toHaveFocus();
+    expect(screen.getByRole('menuitem',{name:/Default station/})).toHaveFocus();
     fireEvent.keyDown(document.activeElement!,{key:'End'});
     expect(screen.getByRole('menuitem',{name:/Player tools/})).toHaveFocus();
     fireEvent.keyDown(document.activeElement!,{key:'Home'});
@@ -177,10 +172,10 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     expect(searched).toHaveBeenLastCalledWith('BBC');
   });
 
-  it('dismisses the appearance menu when keyboard focus leaves the header',()=>{
+  it('dismisses the settings menu when keyboard focus leaves the header',()=>{
     mount('tv');
     fireEvent.click(screen.getByRole('button',{name:'TV display settings'}));
-    fireEvent.blur(screen.getByRole('menuitemradio',{name:/Library/}),{relatedTarget:document.body});
+    fireEvent.blur(screen.getByRole('menuitem',{name:'Switch workspace'}),{relatedTarget:document.body});
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
   it.each(['tv','radio'] as const)('retries %s suggestions and rejects an older reply for the same query',kind=>{
@@ -208,7 +203,7 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
 it.each(['radio','tv'] as const)('opens the %s source manager from the shared header',kind=>{
  const command=vi.fn();window.addEventListener(`sterling-${kind}-command`,command);
  try{
-  render(<MediaHeaderControls kind={kind} theme="spotify" query="" onTheme={()=>{}} onQuery={()=>{}}/>);
+  render(<MediaHeaderControls kind={kind} query="" onQuery={()=>{}}/>);
   fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'TV display settings':'Radio display settings'}));
   fireEvent.click(screen.getByRole('menuitem',{name:kind==='tv'?/Channel sources/:/Station sources/}));
   expect(command.mock.calls[0][0].detail).toEqual({action:'sources'});
@@ -219,7 +214,7 @@ it.each(['tv','radio'] as const)('returns %s settings to the workspace chooser',
   const navigate = vi.fn();
   window.addEventListener('sterling-select-workspace', navigate);
   try {
-    render(<MediaHeaderControls kind={kind} theme="youtube" query="" onTheme={() => {}} onQuery={() => {}} />);
+    render(<MediaHeaderControls kind={kind} query="" onQuery={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: kind === 'tv' ? 'TV display settings' : 'Radio display settings' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Switch workspace' }));
     expect(navigate).toHaveBeenCalledOnce();
@@ -233,7 +228,7 @@ it.each(['tv','radio'] as const)('releases %s touch access after the mobile sear
     matches:false,media:query,addEventListener:vi.fn(),removeEventListener:vi.fn()
   }))});
   try {
-    const view=render(<MediaHeaderControls kind={kind} theme="spotify" query="" onTheme={()=>{}} onQuery={()=>{}}/>);
+    const view=render(<MediaHeaderControls kind={kind} query="" onQuery={()=>{}}/>);
     expect(document.body).not.toHaveClass('sterling-media-search-open');
     fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'Search TV channels':'Search radio stations'}));
     expect(document.body).toHaveClass('sterling-media-search-open');

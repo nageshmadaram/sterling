@@ -13,15 +13,15 @@ html[data-color-scheme=light] :is(.bg-black,.bg-zinc-900,.bg-neutral-900,[class*
 html[data-color-scheme=light] :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100){color:var(--text-primary)!important}
 html[data-color-scheme=light] :is(.text-gray-400,.text-gray-500,.text-zinc-400,.text-neutral-400){color:var(--media-muted)!important}
 html[data-color-scheme=light] :is(input,select,textarea){color:var(--text-primary);background-color:#fff;border-color:#c9d1dd}
-html[data-color-scheme=light] :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player){background-color:var(--sp-surface)!important;color:var(--text-primary)!important}
+html[data-color-scheme=light] :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player){background-color:var(--sp-surface)!important;color:var(--text-primary)!important}
 /* Native video and artwork retain their original colors. */
 html.radio-hosted body>div>header.hidden.lg\:flex{display:none!important}
 html.radio-hosted :is(.sps-avatar,[data-radio-avatar],#sp-avatar){display:none!important}
 html.radio-hosted header>div>div>button[data-radio-click="28"]{display:none!important}
-html[data-color-scheme=light] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg){background:var(--media-canvas)!important;color:var(--text-primary)!important}
-html[data-color-scheme=light] body.mode-spotify #spotify-app main.sp-canvas-bg{background:var(--media-canvas)!important}
-html[data-color-scheme=light] body :is(#spotify-app,#ytmusic-app)>header{background:var(--media-canvas)!important;color:var(--text-primary)!important;border-color:var(--border)!important}
-html[data-color-scheme=light] body :is(.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav){background:#edf1f6!important;color:var(--text-primary)!important;border-color:var(--border)!important}
+html[data-color-scheme=light] body :is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg){background:var(--media-canvas)!important;color:var(--text-primary)!important}
+html[data-color-scheme=light] body.mode-library #library-app main.sp-canvas-bg{background:var(--media-canvas)!important}
+html[data-color-scheme=light] body #library-app>header{background:var(--media-canvas)!important;color:var(--text-primary)!important;border-color:var(--border)!important}
+html[data-color-scheme=light] body :is(.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,#tv-mobile-nav){background:#edf1f6!important;color:var(--text-primary)!important;border-color:var(--border)!important}
 html[data-color-scheme=light] body :is(.tm-context button,.tm-tabs button){background:#dce4ee;color:var(--text-primary)}
 html[data-color-scheme=light] body :is(.tm-context,.tm-tabs) button[aria-pressed=true]{background:#f47a3a;color:#1c0c03}
 html[data-color-scheme=light] body :is(.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#tv-mobile-nav button[aria-current=page]){color:var(--text-primary)!important}
@@ -90,7 +90,7 @@ html[data-color-scheme="light"] body :is(#mobile-player-sheet,#tv-now-playing)
   button:focus-visible { outline:2px solid #234c7f!important; outline-offset:2px; }
 
 /* Discovery shelves and category pills use the same light surfaces as Recents. */
-html[data-color-scheme="light"] body #spotify-app :is(.rh-row,.radio-collection-shelf,.radio-world-shelf)>header {
+html[data-color-scheme="light"] body #library-app :is(.rh-row,.radio-collection-shelf,.radio-world-shelf)>header {
   background:transparent!important;
   color:var(--text-primary)!important;
 }
@@ -158,7 +158,7 @@ html[data-color-scheme=light] body{
  --text-main:#151b26;--text-dim:#526074;--text-sub:#526074;--border:#ccd5df;
 }
 html[data-color-scheme=light] body :is(#player-stage,#watch-columns,#left-watch-column,#mobile-sticky-player-wrap){background:transparent!important;box-shadow:none!important;}
-html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below,#spotify-app aside,#ytmusic-app aside){background:#f4f6f9!important;background-image:none!important;color:var(--text-primary)!important;}
+html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below,#library-app aside){background:#f4f6f9!important;background-image:none!important;color:var(--text-primary)!important;}
 html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below) :is(h1,h2,h3,h4,button,strong){color:var(--text-primary)!important;}
 html[data-color-scheme=light] body :is(#watch-up-next-rail,#yt-metadata-below) :is(p,small){color:var(--media-muted)!important;}
 html[data-color-scheme=light] body dialog:is(.media-comfort,.media-settings-dialog,.radio-source-dialog,.mx-dialog){background:#f8fafc!important;background-image:none!important;color:#152130!important;border-color:#c9d4df!important;color-scheme:light;}
@@ -181,8 +181,8 @@ html[data-color-scheme=light] body :is(.radio-play-glyph,.tm-big-play svg){color
 
 /* Match the home-canvas selector, including its search state, and switch instantly to avoid dark-to-light interpolation beneath
    already-dark text when the host changes appearance. */
-html[data-color-scheme=light]:not(.radio-searching) body.mode-spotify #spotify-app main.sp-canvas-bg,
-html[data-color-scheme=light].radio-searching body.mode-spotify #spotify-app main.sp-canvas-bg{background:var(--media-canvas)!important;background-image:none!important;color:var(--text-primary)!important;transition:none!important;}
+html[data-color-scheme=light]:not(.radio-searching) body.mode-library #library-app main.sp-canvas-bg,
+html[data-color-scheme=light].radio-searching body.mode-library #library-app main.sp-canvas-bg{background:var(--media-canvas)!important;background-image:none!important;color:var(--text-primary)!important;transition:none!important;}
 
 /* Artwork captions sit over the image, in either application theme. */
 html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(strong,span){color:var(--media-transport-ink)!important;}
@@ -198,10 +198,10 @@ html[data-material^="hallmark-"] {
   --sp-surface:var(--hallmark-surface);
 }
 html[data-material^="hallmark-"] body,
-html[data-material^="hallmark-"] body :is(#app-workspace,#main-scroll,#spotify-app,#youtube-app,#ytmusic-app,.sps-root,.sp-canvas-bg,.ytm-canvas-bg) {
+html[data-material^="hallmark-"] body :is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg) {
   background:var(--hallmark-bg)!important;color:var(--hallmark-text)!important;
 }
-html[data-material^="hallmark-"] body :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.ytm-sidebar,.ytm-main,.ytm-player,.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,.solid-ytm-footer,#tv-mobile-nav,#mobile-player-sheet,#tv-now-playing,#tv-mobile-mini,.solid-sp-miniplayer) {
+html[data-material^="hallmark-"] body :is(.sp-sidebar,.sp-topbar,.sp-main,.sp-player,.tm-context,.tm-top,.tm-quick button,.solid-sp-footer,.solid-sp-mob-nav,#tv-mobile-nav,#mobile-player-sheet,#tv-now-playing,#tv-mobile-mini,.solid-sp-miniplayer) {
   background:var(--hallmark-surface)!important;color:var(--hallmark-text)!important;border-color:var(--hallmark-border)!important;
 }
 html[data-material^="hallmark-"] body :is(.text-white,.text-gray-100,.text-gray-200,.text-zinc-100,.tm-section-title,.tm-album,.tm-quick,.tm-feed-heading,.sps-header,.sps-icon,.sps-root h2,#sheet-title,#sheet-sub) {color:var(--hallmark-text)!important}

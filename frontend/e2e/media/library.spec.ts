@@ -10,7 +10,7 @@ async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,
   });
   await page.route('**/__media_test_host__',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}iframe{border:0;width:100vw;height:100dvh}</style><iframe id="player" src="/${kind}/index.html" sandbox="allow-scripts allow-forms" allow="autoplay; fullscreen" allowfullscreen></iframe><script>
     const frame=document.getElementById('player');
-    addEventListener('message',event=>{if(event.source!==frame.contentWindow||event.origin!=='null')return;if(event.data?.type==='sterling.${kind}.ready'){frame.contentWindow.postMessage({type:'sterling.${kind}.hydrate',hostHeader:false,values:${JSON.stringify(kind==='radio'?{omnicast_v11_config:JSON.stringify({bootBehavior:'quiet',activeCategory:'all',catalogSources:[],...radioConfig})}:{streamos_theme_v14:'spotify'})}},'*');frame.contentWindow.postMessage({type:'sterling.${kind}.ack'},'*');}});
+    addEventListener('message',event=>{if(event.source!==frame.contentWindow||event.origin!=='null')return;if(event.data?.type==='sterling.${kind}.ready'){frame.contentWindow.postMessage({type:'sterling.${kind}.hydrate',hostHeader:false,values:${JSON.stringify(kind==='radio'?{omnicast_v11_config:JSON.stringify({bootBehavior:'quiet',activeCategory:'all',catalogSources:[],...radioConfig})}:{streamos_theme_v14:'library'})}},'*');frame.contentWindow.postMessage({type:'sterling.${kind}.ack'},'*');}});
   </script>`}));
   await page.goto('/__media_test_host__');
   const frame=page.frameLocator('#player');
@@ -133,7 +133,7 @@ test('Radio categories suppress home shelves and SW/AM is a separate shared play
 
 test('Radio standalone suggestions select a station and restore its collection',async({page})=>{
   const frame=await openPlayer(page,'radio');
-  await frame.locator('#spotify-app nav [data-radio-click="63"]').click();
+  await frame.locator('#library-app nav [data-radio-click="63"]').click();
   await frame.locator('.sps-search-box').click();
   const input=frame.locator('.sps-search-field:visible').first();await input.fill('BBC');
   const suggestion=frame.locator('.sps-row').filter({hasText:'BBC World Service'}).first();await expect(suggestion).toBeVisible();
@@ -174,18 +174,18 @@ test('Radio plays a controlled audio stream and preserves user pause',async({pag
   });
   await frame.getByRole('button',{name:'Play controlled station'}).click();
   await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>!el.paused&&el.readyState>=2&&!el.muted)).toBe(true);
-  await frame.locator('#spotify-app .solid-sp-miniplayer [data-radio-click="56"]').click();
+  await frame.locator('#library-app .solid-sp-miniplayer [data-radio-click="56"]').click();
   await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
   await page.waitForTimeout(3800); // Cross the background-resume guard interval.
   expect(await frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
-  await frame.locator('#spotify-app .solid-sp-miniplayer [data-radio-click="56"]').click();
+  await frame.locator('#library-app .solid-sp-miniplayer [data-radio-click="56"]').click();
   await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>!el.paused)).toBe(true);
   // Real native audio state verifies capture-phase shortcuts and pause recovery guard.
   await frame.locator('body').evaluate(()=>{(document.activeElement as HTMLElement)?.blur();document.body.tabIndex=-1;document.body.focus();});
   await frame.locator('body').press('k');await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
   await page.waitForTimeout(3800);expect(await frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>el.paused)).toBe(true);
   await frame.locator('body').press('Space');await expect.poll(()=>frame.locator('#audio-engine').evaluate((el:HTMLAudioElement)=>!el.paused)).toBe(true);
-  await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  await frame.locator('#library-app .solid-sp-miniplayer').click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
   const sheetPlay=frame.locator('#sheet-play');
   await expect(sheetPlay).toHaveAttribute('data-state','pause');await expect(sheetPlay.locator('.sg')).toHaveClass(/\bsg-pause\b/);
@@ -210,7 +210,7 @@ test('Radio plays a controlled audio stream and preserves user pause',async({pag
 for(const kind of ['radio','tv'] as const){
  test(`${kind} sleep timer is accessible, cancellable and pauses on expiry`,async({page},testInfo)=>{
   const frame=await openPlayer(page,kind);
-  if(kind==='radio')await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  if(kind==='radio')await frame.locator('#library-app .solid-sp-miniplayer').click();
   else {
    await frame.locator('.tm-quick button').first().click();
   }
@@ -513,10 +513,10 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  await expect(frame.locator('#custom-video-hud')).not.toHaveClass(/mobile-hud-hidden/);
 });
 
-for(const theme of ['spotify','youtube','netflix']){
+for(const theme of ['library']){
  test(`${theme} bottom scrolling keeps filter rows stable and preserves loaded cards`,async({page})=>{
   const frame=await seededTv(page);
-  await frame.locator('body').evaluate((theme)=>{(window as any).eval(`switchTheme(${JSON.stringify(theme)});renderViewport();`);},theme);
+  await frame.locator('body').evaluate(()=>{(window as any).eval('applyLibrarySkin();renderViewport();');});
   const before=await frame.locator('body').evaluate(()=>{
    const row=document.getElementById('sticky-chip-bar')!;
    const first=document.querySelector('#yt-studio-grid .channel-grid-card')!;
@@ -576,8 +576,7 @@ test('portrait TV has no video overlay controls while landscape keeps them',asyn
 
 test('desktop TV discovery begins after the first watch viewport',async({page})=>{
  const frame=await seededTv(page);await page.setViewportSize({width:1440,height:900});
- await frame.locator('body').evaluate(()=>(window as any).switchTheme('youtube'));
- await expect(frame.locator('body')).toHaveClass(/theme-youtube/);const bounds=await frame.locator('#catalog-section').boundingBox();expect(bounds!.y).toBeGreaterThanOrEqual(900);
+ await expect(frame.locator('body')).toHaveClass(/theme-library/);const bounds=await frame.locator('#catalog-section').boundingBox();expect(bounds!.y).toBeGreaterThanOrEqual(900);
  await expect(frame.locator('#catalog-availability-select')).toHaveCount(0);await expect(frame.getByRole('button',{name:'Retry unavailable channels now'})).toHaveCount(0);
 });
 
@@ -619,7 +618,8 @@ test('standalone TV boots without a host, persists settings and tolerates damage
  const html=readFileSync(resolve(process.cwd(),'../sterling-iptv/sterling-iptv.html'),'utf8');
  await page.route('**/__standalone_tv__',route=>route.fulfill({contentType:'text/html',body:html}));
  await page.addInitScript(()=>{
-  localStorage.setItem('sterling.tv.streamos_theme_v14','spotify');
+  // Legacy migration: a retired skin id saved by an older build must open as Library.
+  localStorage.setItem('sterling.tv.streamos_theme_v14','netflix');
   localStorage.setItem('sterling.tv.streamos_startup_channel_v14',JSON.stringify({name:'Audit standalone',url:'https://fixture.test/live.m3u8'}));
   localStorage.setItem('sterling.tv.streamos_favs_v14','[null,5,{}]');
   localStorage.setItem('sterling.tv.streamos_stats_v14','broken JSON');
@@ -629,7 +629,8 @@ test('standalone TV boots without a host, persists settings and tolerates damage
  await expect(page.locator('#tm-now-title')).toHaveText('Audit standalone');
  await expect(page.locator('#catalog-availability-select')).toHaveCount(0);
 
- await page.reload();await expect(page.locator('body')).toHaveClass(/theme-spotify/);
+ await page.reload();await expect(page.locator('body')).toHaveClass(/theme-library/);
+ expect(await page.evaluate(()=>localStorage.getItem('sterling.tv.streamos_theme_v14'))).toBe('library');
  expect(errors).toEqual([]);
 });
 
@@ -686,7 +687,7 @@ test('Radio exposes all loaded stations, matching category counts and append-onl
  const {frame,baseline}=await loadRadioDirectoryFixture(page);
  await expect(frame.locator('#sp-grid-count')).toHaveText(`${(baseline+1050).toLocaleString()} stations`);
  await expect(frame.locator('#sp-mchip-all')).toHaveText(`All ${(baseline+1050).toLocaleString()}`);
- await page.screenshot({path:'/tmp/sterling-radio-spotify-home.png'});
+ await page.screenshot({path:'/tmp/sterling-radio-library-home.png'});
  const expected=await frame.locator('body').evaluate(()=>eval('radioDirectoryBase("telugu").length'));
  await frame.locator('#sp-mchip-te').click();
  await expect(frame.locator('#sp-grid-count')).toHaveText(`${expected.toLocaleString()} stations`);
@@ -695,7 +696,7 @@ test('Radio exposes all loaded stations, matching category counts and append-onl
  await frame.locator('#sp-mchip-feat').click();
  const categoryTotal=await frame.locator('#sp-mchip-feat').innerText();
  await frame.locator('#radio-home-shelves [data-row=everything]').getByRole('button',{name:'Show all',exact:true}).click();
- await frame.locator('#spotify-app').getByRole('button',{name:'Filter stations',exact:true}).click();
+ await frame.locator('#library-app').getByRole('button',{name:'Filter stations',exact:true}).click();
  await frame.getByRole('combobox',{name:'Radio country',exact:true}).selectOption('France');
  await expect(frame.locator('#sp-grid-count')).toHaveText('525 stations');
  expect(await frame.locator('#sp-cards-grid>[data-radio-click]').count()).toBeLessThanOrEqual(60);
@@ -742,7 +743,7 @@ test('Library-skin TV browse tiles use channel artwork and exact category counts
  const expected=await frame.locator('body').evaluate(()=>eval('allChannels.filter(channel=>channel.group==="News"&&isChannelVisible(channel)).length'));
  await expect(tile.locator('small')).toHaveText(`${expected.toLocaleString()} channels`);
  await expect(tile.locator('img')).toHaveCount(expected?1:0);
- await page.screenshot({path:'/tmp/sterling-tv-spotify-browse.png'});
+ await page.screenshot({path:'/tmp/sterling-tv-library-browse.png'});
  await tile.click();await expect(frame.locator('#tv-mobile-home')).toBeHidden();
  await expect(frame.locator('.tm-feed-heading')).toHaveText('News');
  await frame.locator('#tv-mobile-nav [data-tm-action="home"]').click();
@@ -756,7 +757,7 @@ test('standalone Radio keeps edited source URLs across a reload',async({page})=>
  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  const html=readFileSync(resolve(process.cwd(),'../sterling-radio/sterling-radio.html'),'utf8');
  await page.route('**/__standalone_radio__',route=>route.fulfill({contentType:'text/html',body:html}));
- await page.addInitScript(()=>{if(!localStorage.getItem('omnicast_v11_config'))localStorage.setItem('omnicast_v11_config',JSON.stringify({bootBehavior:'quiet',appMode:'spotify',catalogSources:[]}));});
+ await page.addInitScript(()=>{if(!localStorage.getItem('omnicast_v11_config'))localStorage.setItem('omnicast_v11_config',JSON.stringify({bootBehavior:'quiet',appMode:'library',catalogSources:[]}));});
  await page.goto('/__standalone_radio__');
  await page.locator('html[data-radio-ready="true"]').waitFor();
  await page.locator('nav.solid-sp-mob-nav [data-sps-create]').click();
@@ -787,9 +788,9 @@ test('Radio light discovery has transparent shelf headings and distinct selected
   `));
   await expect(frame.locator('#sp-mchip-all')).toHaveText('All 46');
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
-  await expect(frame.locator('#spotify-app main.sp-canvas-bg')).toHaveCSS('background-color','rgb(247, 249, 252)');
-  await expect(frame.locator('#spotify-app main.sp-canvas-bg')).toHaveCSS('background-image','none');
-  await expect(frame.locator('#spotify-app main.sp-canvas-bg')).toHaveCSS('transition-duration','0s');
+  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color','rgb(247, 249, 252)');
+  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-image','none');
+  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('transition-duration','0s');
   const all=frame.locator('#sp-mchip-all'),telugu=frame.locator('#sp-mchip-te');
   await expect(all).toHaveAttribute('aria-pressed','true');
   await expect(telugu).toHaveAttribute('aria-pressed','false');
@@ -842,7 +843,7 @@ test('TV expanded video shares its clipped corners and Surprise changes channel'
 
 test('Radio expanded player replaces device copy with Surprise station',async({page})=>{
   const frame=await openPlayer(page,'radio');
-  await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  await frame.locator('#library-app .solid-sp-miniplayer').click();
   await expect(frame.locator('#mobile-player-sheet')).toBeVisible();
   await expect(frame.getByText('Listening on this device',{exact:true})).toHaveCount(0);
   const before=await frame.locator('#sheet-title').innerText();
@@ -884,7 +885,7 @@ test('Radio Surprise escapes Akashvani and respects a globally loaded directory'
     };
     return target.title;
   })()`));
-  await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  await frame.locator('#library-app .solid-sp-miniplayer').click();
   await frame.getByRole('button',{name:'Surprise station',exact:true}).click();
   await expect(frame.locator('#sheet-title')).toHaveText(expected);
   await expect(frame.locator('html')).toHaveAttribute('data-radio-category','akashvani');
@@ -915,7 +916,7 @@ test('frontend media compatibility updates old TV control markup without backend
 
 test('frontend media compatibility updates old Radio player buttons',async({page})=>{
  const frame=await openPlayer(page,'radio');
- await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+ await frame.locator('#library-app .solid-sp-miniplayer').click();
  await frame.locator('.radio-np-controls').evaluate(root=>{
    const buttons=root.querySelectorAll('button');
    buttons[0].id='sheet-mute';buttons[0].setAttribute('data-radio-click','60');
@@ -1066,7 +1067,7 @@ test('TV now playing has PiP, saved-heart, and no Volume or Delisted shortcut',a
 
 test('Radio now playing uses mini-player and saved-heart, with Delisted in Library',async({page})=>{
  const frame=await openPlayer(page,'radio');
- await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+ await frame.locator('#library-app .solid-sp-miniplayer').click();
  const controls=frame.locator('.radio-np-controls');
  await expect(controls.locator('button').first()).toHaveAttribute('id','sheet-mini');
  await expect(controls.locator('button').last()).toHaveAttribute('data-radio-click','84');
@@ -1155,9 +1156,9 @@ test('TV never creates floating video when scrolling down and back on mobile',as
  const frame=await seededTv(page);
  await page.locator('#player').evaluate((el:HTMLIFrameElement)=>{
    el.contentWindow!.postMessage({type:'sterling.tv.hydrate',hostHeader:true,values:{}},'*');
-   el.contentWindow!.postMessage({type:'sterling.tv.command',action:'theme',value:'youtube'},'*');
+   el.contentWindow!.postMessage({type:'sterling.tv.command',action:'theme',value:'library'},'*');
  });
- await expect(frame.locator('body')).toHaveClass(/theme-youtube/);
+ await expect(frame.locator('body')).toHaveClass(/theme-library/);
  const main=frame.locator('#main-scroll');
  for(const top of [300,650,1200,0]){
    await main.evaluate((el,value)=>{el.scrollTop=value;el.dispatchEvent(new Event('scroll'));},top);
@@ -1170,7 +1171,7 @@ test('TV never creates floating video when scrolling down and back on mobile',as
 
 test('radio player removes information button and matches TV PiP icon shape',async({page})=>{
  const frame=await openPlayer(page,'radio');
- await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+ await frame.locator('#library-app .solid-sp-miniplayer').click();
  await expect(frame.locator('#mobile-player-sheet .radio-np-actions [data-radio-click="75"]')).toHaveCount(0);
  await expect(frame.locator('#sheet-mini .sg')).toHaveClass(/\bsg-pip\b/);
 });
@@ -1193,7 +1194,7 @@ test('Radio first visible frame is Home even with a saved SW/AM section',async({
 for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows portrait reference proportions`,async({page})=>{
   const frame=kind==='tv'?await seededTv(page):await openPlayer(page,'radio');
   if(kind==='tv')await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
-  else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  else await frame.locator('#library-app .solid-sp-miniplayer').click();
   for(const [width,height] of [[320,568],[320,844],[393,844],[600,844]]){
     await page.setViewportSize({width,height});
     if(kind==='radio')await expect(frame.locator('#mobile-player-sheet')).toHaveCSS('transform','matrix(1, 0, 0, 1, 0, 0)');
@@ -1239,7 +1240,7 @@ async function dragSheet(page:Page,handle:any,dy:number){
 }
 for(const kind of ['radio','tv'] as const)test(`${kind} Wind down follows Light theme and touch drag expands then dismisses`,async({page})=>{
   const frame=await openPlayer(page,kind);
-  if(kind==='radio')await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  if(kind==='radio')await frame.locator('#library-app .solid-sp-miniplayer').click();
   else await frame.locator('.tm-quick button').first().click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
   await frame.getByRole('button',{name:'Set sleep timer',exact:true}).first().click();
@@ -1252,7 +1253,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} Wind down follows Light 
 });
 
 test('Radio equalizer is a stable native sheet and swipes closed',async({page})=>{
-  const frame=await openPlayer(page,'radio');await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  const frame=await openPlayer(page,'radio');await frame.locator('#library-app .solid-sp-miniplayer').click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
   await frame.getByRole('button',{name:'Radio options',exact:true}).click();
   await frame.getByRole('dialog',{name:'Your Radio, your way'}).getByRole('button',{name:'Sound equalizer & audio quality'}).click();
@@ -1267,7 +1268,7 @@ test('Radio equalizer is a stable native sheet and swipes closed',async({page})=
 for(const kind of ['radio','tv'] as const)test(`${kind} expanded recommendations require scrolling and glyph stays centered`,async({page})=>{
   const frame=kind==='tv'?await seededTv(page):await openPlayer(page,'radio');
   if(kind==='tv')await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
-  else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+  else await frame.locator('#library-app .solid-sp-miniplayer').click();
   const positions=await frame.locator('body').evaluate((_,kind)=>{
     const first=document.querySelector(kind==='radio'?'.rnp-more':'.tm-now-more')!.getBoundingClientRect();
     const play=document.querySelector(kind==='radio'?'#sheet-play':'.tm-big-play .sg')!,button=play.closest('button')!;
@@ -1282,7 +1283,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} mobile Now Playing scrol
  await page.setViewportSize({width:390,height:844});
  const frame=kind==='tv'?await seededTv(page):await openPlayer(page,'radio');
  if(kind==='tv')await frame.getByRole('button',{name:'Play Channel 02',exact:true}).first().click();
- else await frame.locator('#spotify-app .solid-sp-miniplayer').click();
+ else await frame.locator('#library-app .solid-sp-miniplayer').click();
  const surface=frame.locator(kind==='radio'?'#mobile-player-sheet':'#tv-now-playing');
  await expect(frame.getByRole('region',{name:kind==='radio'?'About this station':'About this channel'})).toBeAttached();
  const bar=frame.locator(kind==='radio'?'#radio-scroll-strip':'#tv-scroll-strip');
@@ -1296,7 +1297,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} mobile Now Playing scrol
 
 test('TV playback shortcuts use native fullscreen and respect a focused search field',async({page})=>{
  const frame=await seededTv(page);await page.setViewportSize({width:1440,height:900});
- await frame.locator('body').evaluate(()=>{(window as any).switchTheme('youtube');document.body.tabIndex=-1;document.body.focus();});
+ await frame.locator('body').evaluate(()=>{document.body.tabIndex=-1;document.body.focus();});
  await frame.locator('body').press('f');
  await expect.poll(()=>frame.locator('body').evaluate(()=>Boolean(document.fullscreenElement))).toBe(true);
  await frame.locator('body').press('f');
@@ -1341,11 +1342,12 @@ for(const kind of ['radio','tv'] as const)test(`${kind} pauses hidden catalogue 
  if(kind==='radio')expect(await player.evaluate(()=>radioCatalog.snapshot().stations.length)).toBe(3);
 });
 
-for(const mode of ['spotify','ytmusic','netflix'])test(`Radio follows the TV watch layout in ${mode} without losing queue playback`,async({page})=>{
+// Legacy migration: any saved appMode (retired skin ids included) opens the single Library skin.
+for(const mode of ['library','ytmusic'])test(`Radio follows the TV watch layout from saved appMode ${mode} without losing queue playback`,async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   const frame=await openPlayer(page,'radio',{appMode:mode});
-  await expect(frame.locator('#spotify-app')).toBeVisible();
-  await expect(frame.locator('#ytmusic-app')).toBeHidden();
+  await expect(frame.locator('#library-app')).toBeVisible();
+  await expect(frame.locator('body')).toHaveClass(/mode-library/);
   await expect(frame.locator('.solid-sp-mob-nav button:visible')).toHaveCount(4);
   await page.setViewportSize({width:1440,height:900});
   await expect(frame.locator('#radio-watch-scene')).toBeVisible();

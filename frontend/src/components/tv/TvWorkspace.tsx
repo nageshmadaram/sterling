@@ -5,7 +5,7 @@ import { useTheme } from '../../store/useStore';
 import { useProtectedMediaDocument } from '../../hooks/useProtectedMediaDocument';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 import { Icons8Loader } from '../icons8/Icons8Loader';
-import { readMediaCommand, readMediaSuggestionResponse } from '../media/mediaBridge';
+import { normalizeMediaTheme, readMediaCommand, readMediaSuggestionResponse, type MediaTheme } from '../media/mediaBridge';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
@@ -49,7 +49,7 @@ function readTvPreferences(): Partial<Record<TvKey, string>> {
   return values;
 }
 
-export type TvHeaderState = {theme:'youtube'|'spotify'|'netflix';query:string};
+export type TvHeaderState = {theme:MediaTheme;query:string};
 export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(value:TvHeaderState)=>void;onPlayerState?:(expanded:boolean)=>void} = {}) {
   const ref = useRef<HTMLIFrameElement>(null);
   const activeRef=useRef(active);activeRef.current=active;
@@ -116,7 +116,8 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
         const response=readMediaSuggestionResponse(data);
         if(response)window.dispatchEvent(new CustomEvent('sterling-tv-suggestions',{detail:response}));
       } else if(data.type === 'sterling.tv.state') {
-        if(['youtube','spotify','netflix'].includes(data.theme) && typeof data.query==='string' && data.query.length<=200)stateCallback.current?.({theme:data.theme,query:data.query});
+        const theme=normalizeMediaTheme(data.theme);
+        if(theme && typeof data.query==='string' && data.query.length<=200)stateCallback.current?.({theme,query:data.query});
       } else if(data.type === 'sterling.tv.nav') {
         // How many in-app steps Back can undo (media/nav-stack.js); the page owns the steps.
         if(Number.isInteger(data.depth)&&data.depth>=0&&data.depth<=50)window.dispatchEvent(new CustomEvent('sterling-tv-nav',{detail:data.depth}));

@@ -63,13 +63,14 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
     const home = useExperienceOptions.getState().options.spectrumHome;
     return home === 'tv' || home === 'radio' ? home : 'kite';
   });
-  const [tvState,setTvState]=useState<{theme:'youtube'|'spotify'|'netflix';query:string}>(()=>{let theme='youtube';try{theme=localStorage.getItem('sterling.tv.streamos_theme_v14')||theme;}catch{}return {theme:theme==='spotify'||theme==='netflix'?theme:'youtube',query:''};});
-  const [radioState,setRadioState]=useState<{theme:MediaTheme;query:string}>({theme:'spotify',query:''});
+  // One player skin (Library); the header only mirrors each player's search query.
+  const [tvState,setTvState]=useState<{theme:MediaTheme;query:string}>({theme:'library',query:''});
+  const [radioState,setRadioState]=useState<{theme:MediaTheme;query:string}>({theme:'library',query:''});
   const [tvPlayerExpanded,setTvPlayerExpanded]=useState(false);
   const [radioPlayerExpanded,setRadioPlayerExpanded]=useState(false);
-  const onRadioState=useCallback((state:{theme:MediaTheme;query:string})=>setRadioState(state),[]);
+  const onRadioState=useCallback((state:{query:string})=>setRadioState(s=>({...s,query:state.query})),[]);
   const radioCommand=(action:string,value?:string)=>window.dispatchEvent(new CustomEvent('sterling-radio-command',{detail:{action,value}}));
-  const onTvState=useCallback((state:{theme:'youtube'|'spotify'|'netflix';query:string})=>setTvState(state),[]);
+  const onTvState=useCallback((state:{query:string})=>setTvState(s=>({...s,query:state.query})),[]);
   const tvCommand=(action:string,value?:string)=>window.dispatchEvent(new CustomEvent('sterling-tv-command',{detail:{action,value}}));
   // In-app steps inside TV and Radio (a category, Search, a sheet): one phone Back undoes one step.
   // The layer name carries the depth, so each step registers its own history entry.
@@ -419,14 +420,12 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           </div>}
 
           {spectrum==='tv' && <MediaHeaderControls
-            kind="tv" theme={tvState.theme} query={tvState.query}
-            onTheme={theme=>{setTvState(s=>({...s,theme}));tvCommand('theme',theme);}}
+            kind="tv" query={tvState.query}
             onQuery={query=>{setTvState(s=>({...s,query}));tvCommand('search',query);}}
             onEnter={()=>tvCommand('play-search')} onFeatures={()=>tvCommand('more')}
           />}
           {spectrum === 'radio' && <MediaHeaderControls
-            kind="radio" theme={radioState.theme} query={radioState.query}
-            onTheme={theme=>{setRadioState(s=>({...s,theme}));radioCommand('theme',theme);}}
+            kind="radio" query={radioState.query}
             onQuery={query=>{setRadioState(s=>({...s,query}));radioCommand('search',query);}}
             onFeatures={()=>radioCommand('more')}
           />}

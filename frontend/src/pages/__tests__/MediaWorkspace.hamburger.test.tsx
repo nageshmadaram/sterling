@@ -35,7 +35,9 @@ describe('media hamburger appearance host', () => {
       document.body.appendChild(dialog);
       act(() => window.dispatchEvent(new Event('sterling-media-menu-open')));
       await waitFor(() => expect(portal.querySelector('.media-account-settings')).not.toBeNull());
-      expect(screen.getByRole('group', { name: 'Player interface' })).toBeInTheDocument();
+      // One player skin: the hamburger carries player actions, not a skin picker.
+      expect(screen.queryByRole('group', { name: 'Player interface' })).toBeNull();
+      expect(screen.getByRole('button', { name: feature === 'tv' ? 'Default channel' : 'Default station' })).toBeInTheDocument();
       expect(screen.getByRole('button', {
         name: feature === 'tv' ? 'Search TV channels' : 'Search radio stations',
       })).toBeInTheDocument();

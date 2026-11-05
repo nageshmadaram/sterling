@@ -5,7 +5,7 @@ import { useTheme } from '../../store/useStore';
 import { useProtectedMediaDocument } from '../../hooks/useProtectedMediaDocument';
 import { useIcons8Experience } from '../../store/useIcons8Experience';
 import { Icons8Loader } from '../icons8/Icons8Loader';
-import { readMediaCommand, readMediaSuggestionResponse, type MediaCommand } from '../media/mediaBridge';
+import { normalizeMediaTheme, readMediaCommand, readMediaSuggestionResponse, type MediaCommand, type MediaTheme } from '../media/mediaBridge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const RADIO_KEYS = [
@@ -38,7 +38,7 @@ function readRadioPrefs() {
  * inherited access to Sterling's DOM, auth cookies, Kite API or storage.
  * Only four isolated Radio keys are accepted through the message bridge.
  */
-export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(state:{theme:'spotify'|'youtube'|'netflix';query:string})=>void;onPlayerState?:(expanded:boolean)=>void}) {
+export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(state:{theme:MediaTheme;query:string})=>void;onPlayerState?:(expanded:boolean)=>void}) {
   const stateRef = useRef(onState);
   stateRef.current = onState;
   const playerStateRef=useRef(onPlayerState);
@@ -99,8 +99,9 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
         const response=readMediaSuggestionResponse(message);
         if(response)window.dispatchEvent(new CustomEvent('sterling-radio-suggestions',{detail:response}));
       } else if (message.type === 'sterling.radio.state') {
-        if ((message.theme === 'spotify' || message.theme === 'youtube' || message.theme === 'netflix') && typeof message.query === 'string' && message.query.length <= 200)
-          stateRef.current?.({theme:message.theme,query:message.query});
+        const theme = normalizeMediaTheme(message.theme);
+        if (theme && typeof message.query === 'string' && message.query.length <= 200)
+          stateRef.current?.({theme,query:message.query});
       } else if(message.type === 'sterling.radio.nav') {
         // How many in-app steps Back can undo (media/nav-stack.js); the page owns the steps.
         if(Number.isInteger(message.depth)&&message.depth>=0&&message.depth<=50)window.dispatchEvent(new CustomEvent('sterling-radio-nav',{detail:message.depth}));

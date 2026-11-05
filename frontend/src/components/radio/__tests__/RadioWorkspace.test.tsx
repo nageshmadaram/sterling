@@ -57,18 +57,21 @@ describe('Radio workspace isolation', () => {
     expect(post).toHaveBeenCalledWith({type:'sterling.radio.ack'},'*');
     vi.useRealTimers();
   });
-  it('queues theme changes until ready and accepts validated player state',()=>{
+  it('queues commands until ready and migrates a legacy skin id in player state to library',()=>{
     const state=vi.fn();render(<RadioWorkspace onState={state} />);
     const frame=screen.getByTitle('Sterling Radio player') as HTMLIFrameElement;
     const post=vi.spyOn(frame.contentWindow!,'postMessage');
-    fireEvent(window,new CustomEvent('sterling-radio-command',{detail:{action:'theme',value:'youtube'}}));
+    // A legacy skin id from an older host is normalised to the single Library skin.
+    fireEvent(window,new CustomEvent('sterling-radio-command',{detail:{action:'theme',value:'ytmusic'}}));
     expect(post).not.toHaveBeenCalled();
     fromFrame('sterling.radio.ready');
-    expect(post).toHaveBeenCalledWith({type:'sterling.radio.command',action:'theme',value:'youtube'},'*');
-    fromFrame('sterling.radio.state',{theme:'youtube',query:'BBC'});
-    expect(state).toHaveBeenCalledWith({theme:'youtube',query:'BBC'});
+    expect(post).toHaveBeenCalledWith({type:'sterling.radio.command',action:'theme',value:'library'},'*');
+    fromFrame('sterling.radio.state',{theme:'library',query:'BBC'});
+    expect(state).toHaveBeenCalledWith({theme:'library',query:'BBC'});
+    fromFrame('sterling.radio.state',{theme:'netflix',query:'News'}); // legacy migration
+    expect(state).toHaveBeenLastCalledWith({theme:'library',query:'News'});
     fromFrame('sterling.radio.state',{theme:'bogus',query:'BBC'});
-    expect(state).toHaveBeenCalledTimes(1);
+    expect(state).toHaveBeenCalledTimes(2);
   });
   it('reloads from Radio header command',()=>{
     render(<RadioWorkspace />);

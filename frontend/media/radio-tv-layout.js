@@ -7,7 +7,7 @@
   const glyphs={home:'home',search:'search',library:'layers',plus:'plus',check:'check',down:'chevron-down',close:'close',more:'ellipsis',previous:'skip-previous',next:'skip-next',heart:'heart',queue:'queue',settings:'sliders',clock:'sleep-timer',screen:'tv',surprise:'surprise',volume:'volume'};
   const icon=name=>`<i class="sg sg-${glyphs[name]||glyphs.settings} rtv-glyph" aria-hidden="true"></i>`;
   const glyph=(node,name)=>{if(node)node.innerHTML=icon(name);};
-  const app=$('spotify-app'),canvas=app.querySelector('main.sp-canvas-bg'),workspace=canvas.parentElement;
+  const app=$('library-app'),canvas=app.querySelector('main.sp-canvas-bg'),workspace=canvas.parentElement;
   workspace.classList.add('radio-watch-workspace');canvas.classList.add('radio-watch-scroll');
   const library=workspace.querySelector('aside'),rail=$('sp-np-art').closest('aside'),footer=app.querySelector('.solid-sp-footer');
   const scene=document.createElement('section');scene.id='radio-watch-scene';scene.setAttribute('aria-label','Radio player');

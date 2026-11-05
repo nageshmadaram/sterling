@@ -1,17 +1,16 @@
 /* Final media surfaces. Loaded after the player engine's structural styles. */
-body.theme-youtube {--bg-outer:#0f0f0f;--bg-canvas:#0f0f0f;--surface:#181818;--elevated:#272727;--accent:#2f6fe0;--text-main:#f1f1f1;--text-dim:#aaa;--border:#ffffff14;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
-body.theme-spotify {--bg-outer:#000;--bg-canvas:#121212;--surface:#181818;--elevated:#282828;--accent:#f47a3a;--text-main:#fff;--text-dim:#b3b3b3;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
+body.theme-library {--bg-outer:#000;--bg-canvas:#121212;--surface:#181818;--elevated:#282828;--accent:#f47a3a;--text-main:#fff;--text-dim:#b3b3b3;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;}
 button,input,select {font:inherit;}
 button:focus-visible,a:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
 button {touch-action:manipulation;}
 @media(max-width:767px),(max-width:1024px) and (max-height:600px) {
   html,body {height:100%;width:100%;margin:0;overscroll-behavior:none;}
   #app-workspace,#main-scroll {min-height:0;min-width:0;}
-  .theme-spotify #main-scroll {background:linear-gradient(180deg,#214135 0,#17251d 135px,#121212 330px);}
-  .theme-spotify #tv-mobile-home {padding:12px 16px 28px;}
-  .theme-spotify .tm-context {padding:8px 16px 12px;gap:8px;background:#1b3025;}
-  .theme-spotify .tm-context button {border-radius:999px;font-size:13px;font-weight:500;min-height:36px;padding:8px 15px;background:#ffffff15;}
-  .theme-spotify .tm-context button[aria-pressed=true] {background:#f47a3a;color:#000;}
+  .theme-library #main-scroll {background:linear-gradient(180deg,#214135 0,#17251d 135px,#121212 330px);}
+  .theme-library #tv-mobile-home {padding:12px 16px 28px;}
+  .theme-library .tm-context {padding:8px 16px 12px;gap:8px;background:#1b3025;}
+  .theme-library .tm-context button {border-radius:999px;font-size:13px;font-weight:500;min-height:36px;padding:8px 15px;background:#ffffff15;}
+  .theme-library .tm-context button[aria-pressed=true] {background:#f47a3a;color:#000;}
   .tm-quick {gap:8px;margin-bottom:28px;}
   .tm-quick button {height:58px;border-radius:4px;background:#ffffff14;}
   .tm-quick button:active {background:#ffffff25;}
@@ -27,8 +26,8 @@ button {touch-action:manipulation;}
   .tm-live {font-size:8px;letter-spacing:.6px;border-radius:2px;background:#000b;}
   #tv-mobile-nav {padding-top:7px;}
   #tv-mobile-nav button {font-size:11px;min-height:48px;gap:5px;}
-  .theme-spotify #tv-mobile-nav {background:linear-gradient(0deg,#121212 65%,#121212ef);}
-  .theme-spotify #tv-mobile-mini {background:#28463a;border-radius:7px;height:60px;box-shadow:none;}
+  .theme-library #tv-mobile-nav {background:linear-gradient(0deg,#121212 65%,#121212ef);}
+  .theme-library #tv-mobile-mini {background:#28463a;border-radius:7px;height:60px;box-shadow:none;}
   .tm-mini-copy strong {font-size:13px;font-weight:600;}
   .tm-mini-copy small {font-size:11px;}
   #tv-mobile-mini .tm-icon {width:44px;min-height:44px;}
@@ -39,53 +38,25 @@ button {touch-action:manipulation;}
   .tm-now-copy h2 {font-size:25px;letter-spacing:-.8px;}
   .tm-now-copy p {font-size:13px;}
   .tm-now-footer {font-size:11px;}
-  .theme-youtube #tv-mobile-shell,.theme-youtube #main-scroll {background:#0f0f0f;}
-  .theme-youtube .tm-context {padding:8px 12px 12px;gap:8px;}
-  .theme-youtube .tm-context button {font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:14px;font-weight:500;min-height:34px;padding:7px 12px;border-radius:8px;background:#ffffff16;}
-  .theme-youtube .tm-context button[aria-pressed=true] {background:#f1f1f1;color:#0f0f0f;}
-  .theme-youtube:not(.tm-watch-view) #player-stage {display:none!important;}
-  .theme-youtube.tm-watch-view #player-stage {display:block!important;}
-  .theme-youtube #sticky-chip-bar {display:none;}
-  .theme-youtube #yt-studio-grid {gap:24px;}
-  .theme-youtube .channel-grid-card {background:transparent;box-shadow:none;border:0;}
-  .theme-youtube .channel-grid-card .preview-thumb-box {aspect-ratio:16/9!important;border-radius:0!important;}
-  .theme-youtube .channel-grid-card>div:last-child:not(.preview-thumb-box) {padding:12px 14px 0!important;}
-  .theme-youtube .channel-grid-card h4 {font-size:15px;font-weight:500;line-height:1.4;letter-spacing:0;}
-  .theme-youtube .channel-grid-card p {font-size:12px;line-height:1.4;color:#aaa;}
-  .theme-youtube #tv-mobile-nav {background:#0f0f0f;border-top:1px solid #ffffff12;}
-  .theme-youtube #tv-mobile-nav button {font-size:10px;color:#f1f1f1;}
-  .theme-youtube #tv-mobile-nav button[aria-current=page] svg {background:#ffffff20;border-radius:12px;}
   /* Glyph masks paint their own box, so the soft round backdrop is a second, faint mask layer. */
-  .theme-youtube #tv-mobile-nav button[aria-current=page] .sg {border-radius:12px;-webkit-mask:var(--sg) center/contain no-repeat,linear-gradient(#0002,#0002);mask:var(--sg) center/contain no-repeat,linear-gradient(#0002,#0002);}
-  .theme-youtube #tv-mobile-mini {display:none;}
-  .theme-youtube.tm-watch-view #watch-up-next-rail {display:none;}
-  .theme-youtube #yt-metadata-below {border:0;background:#0f0f0f;}
-  .theme-youtube #active-title {font-size:19px;font-weight:600;line-height:1.3;}
-  .theme-youtube #yt-metadata-below button {min-height:40px;}
   #tv-mobile-sheet .tm-sheet-content {padding-left:20px;padding-right:20px;border-radius:20px 20px 0 0;}
   .tm-sheet-content>button {font-size:14px;min-height:54px;}
   .tm-sheet-title {min-height:44px;}
   .tm-sheet-title .tm-icon {width:44px;height:44px;}
 }
 @media(max-width:1024px) and (max-height:600px) and (orientation:landscape) {
-  .theme-spotify #tv-mobile-home {padding-top:10px;}
+  .theme-library #tv-mobile-home {padding-top:10px;}
   .tm-quick {grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:20px;}
   .tm-quick button {height:48px;}.tm-quick img {width:48px;height:48px;}
-  .theme-spotify .tm-context,.theme-youtube .tm-context {padding-top:5px;padding-bottom:7px;}
+  .theme-library .tm-context {padding-top:5px;padding-bottom:7px;}
   .tm-section-title h2 {font-size:21px;}
-  .theme-youtube #yt-studio-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px;}
-  .theme-youtube #catalog-section {padding:0 14px!important;}
-  .theme-youtube .channel-grid-card .preview-thumb-box {border-radius:10px!important;}
-  .theme-youtube .channel-grid-card>div:last-child:not(.preview-thumb-box) {padding-left:0!important;}
-  .theme-youtube.tm-watch-view #left-watch-column {display:grid;grid-template-columns:56% 44%;}
-  .theme-youtube.tm-watch-view #video-surface-card {max-height:calc(100dvh - 85px)!important;}
   /* Same player as portrait, laid out side by side: the video is portrait's rounded 16:9 card,
      centred on the player gradient on the left (no letterbox bars); header, title, timeline,
      controls and footer sit on the right at portrait's type scale. */
-  .theme-spotify.tm-now-open #player-stage {top:0;left:0;width:56vw;height:100dvh;padding:16px calc(12px + env(safe-area-inset-left,0px))!important;display:flex!important;align-items:center;justify-content:center;background:none!important;box-shadow:none!important;backdrop-filter:none!important;}
-  .theme-spotify.tm-now-open :is(#watch-columns,#left-watch-column,#mobile-sticky-player-wrap) {width:100%!important;height:auto!important;}
-  .theme-spotify.tm-now-open #video-surface-card {width:100%!important;height:auto!important;max-height:calc(100dvh - 32px)!important;aspect-ratio:16/9!important;border-radius:8px!important;box-shadow:0 18px 45px #0006!important;background:#000;}
-  .theme-spotify.tm-now-open #video-surface-card video {object-fit:contain;}
+  .theme-library.tm-now-open #player-stage {top:0;left:0;width:56vw;height:100dvh;padding:16px calc(12px + env(safe-area-inset-left,0px))!important;display:flex!important;align-items:center;justify-content:center;background:none!important;box-shadow:none!important;backdrop-filter:none!important;}
+  .theme-library.tm-now-open :is(#watch-columns,#left-watch-column,#mobile-sticky-player-wrap) {width:100%!important;height:auto!important;}
+  .theme-library.tm-now-open #video-surface-card {width:100%!important;height:auto!important;max-height:calc(100dvh - 32px)!important;aspect-ratio:16/9!important;border-radius:8px!important;box-shadow:0 18px 45px #0006!important;background:#000;}
+  .theme-library.tm-now-open #video-surface-card video {object-fit:contain;}
   .tm-now-main {justify-content:center;}
   .tm-now-head,.tm-now-copy,.tm-timeline,.tm-now-controls,.tm-now-footer {margin-left:calc(56vw - 8px);}
   .tm-now-head {min-height:52px;}
@@ -100,19 +71,13 @@ button {touch-action:manipulation;}
   .tm-now-footer>span {white-space:nowrap;max-width:none;}
 }
 @media(prefers-reduced-motion:reduce) {*,*::before,*::after {scroll-behavior:auto!important;animation:none!important;transition:none!important;}}
-.theme-youtube .preview-thumb-box>span:nth-of-type(2) {display:none;}
 @media(min-width:1025px) {
-  body.theme-youtube,body.theme-spotify {--card-radius:10px;}
-  .theme-youtube #video-surface-card,.theme-youtube #watch-up-next-rail {box-shadow:none!important;backdrop-filter:none;}
-  .theme-youtube .channel-grid-card {background:transparent;border:0;box-shadow:none;}
-  .theme-youtube .channel-grid-card .preview-thumb-box {border-radius:12px!important;}
-  .theme-youtube .channel-grid-card h4 {font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:1.4;font-weight:500;}
-  .theme-youtube .channel-grid-card p {font-size:13px;color:#aaa;}
-  .theme-spotify #yt-studio-grid {grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:24px 20px;}
-  .theme-spotify .channel-grid-card {background:transparent;border:0;box-shadow:none;padding:10px;border-radius:8px;}
-  .theme-spotify .channel-grid-card:hover {background:#ffffff0a;}
-  .theme-spotify .channel-grid-card .preview-thumb-box {aspect-ratio:1!important;border-radius:6px!important;}
-  .theme-spotify .channel-grid-card h4 {font-size:15px;font-weight:600;}
+  body.theme-library {--card-radius:10px;}
+  .theme-library #yt-studio-grid {grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:24px 20px;}
+  .theme-library .channel-grid-card {background:transparent;border:0;box-shadow:none;padding:10px;border-radius:8px;}
+  .theme-library .channel-grid-card:hover {background:#ffffff0a;}
+  .theme-library .channel-grid-card .preview-thumb-box {aspect-ratio:1!important;border-radius:6px!important;}
+  .theme-library .channel-grid-card h4 {font-size:15px;font-weight:600;}
 }
 /* Keep mobile tap targets stable while cards enter the viewport. Deferred
    painting plus smooth container scrolling can move a card between pointer
@@ -124,17 +89,10 @@ button {touch-action:manipulation;}
 
 
 /* Cohesive Spectrum media surfaces: station-driven motion-free colors. */
-html:not([data-color-scheme="light"]) body.theme-spotify[data-tv-backdrop="auto"] #tv-now-playing,
-html:not([data-color-scheme="light"]) body.theme-spotify[data-tv-backdrop="auto"] #tv-mobile-mini,
-html:not([data-color-scheme="light"]) body.theme-spotify[data-tv-backdrop="auto"] #main-scroll {
+html:not([data-color-scheme="light"]) body.theme-library[data-tv-backdrop="auto"] #tv-now-playing,
+html:not([data-color-scheme="light"]) body.theme-library[data-tv-backdrop="auto"] #tv-mobile-mini,
+html:not([data-color-scheme="light"]) body.theme-library[data-tv-backdrop="auto"] #main-scroll {
   background:linear-gradient(165deg,hsl(var(--tv-channel-hue,155) 42% 25%),#141b17 48%,#101010 95%)!important;
-}
-html:not([data-color-scheme="light"]) body.theme-netflix[data-tv-backdrop="auto"] #tv-now-playing,
-html:not([data-color-scheme="light"]) body.theme-netflix[data-tv-backdrop="auto"] #player-stage {
-  background:linear-gradient(155deg,hsl(var(--tv-channel-hue,5) 42% 21%),#161010 54%,#090909)!important;
-}
-html:not([data-color-scheme="light"]) body.theme-youtube[data-tv-backdrop="auto"] #player-stage {
-  background:linear-gradient(170deg,hsl(var(--tv-channel-hue,5) 25% 19%),#0f0f0f 68%)!important;
 }
 html:not([data-color-scheme="light"]) body[data-tv-backdrop="black"] #tv-now-playing,
 html:not([data-color-scheme="light"]) body[data-tv-backdrop="black"] #tv-mobile-mini,

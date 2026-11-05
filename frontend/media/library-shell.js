@@ -178,5 +178,5 @@
    try{await Promise.all([Promise.resolve(onRefresh()),new Promise(r=>setTimeout(r,700))]);}catch(_){}
    ring.classList.remove('sps-pull-busy','sps-pull-ready');place(0,true);busy=false;});
  }
- window.SterlingSpotifyShell=Object.freeze({mount,palette:PALETTE,tint,bindTint,pullToRefresh});
+ window.SterlingLibraryShell=Object.freeze({mount,palette:PALETTE,tint,bindTint,pullToRefresh});
 })();

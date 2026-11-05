@@ -2,11 +2,11 @@ import { createPortal } from 'react-dom';
 import { useCallback, useState, useLayoutEffect, useEffect } from 'react';
 import { TvWorkspace } from '../components/tv/TvWorkspace';
 import { RadioWorkspace } from '../components/radio/RadioWorkspace';
-import { MediaHeaderControls, type MediaTheme } from '../components/media/MediaHeaderControls';
+import { MediaHeaderControls } from '../components/media/MediaHeaderControls';
 import { MediaAccountSettings } from '../components/media/MediaAccountSettings';
 export default function MediaWorkspace({ feature, active = true }: { feature: 'tv' | 'radio'; active?: boolean }) {
-  const [state, setState] = useState<{ theme: MediaTheme; query: string }>({ theme: feature === 'tv' ? 'youtube' : 'spotify', query: '' });
-  const onState = useCallback((value: { theme: MediaTheme; query: string }) => setState(value), []);
+  const [state, setState] = useState<{ query: string }>({ query: '' });
+  const onState = useCallback((value: { query: string }) => setState({ query: value.query }), []);
   const [toolbar,setToolbar]=useState<HTMLElement|null>(null);
   const [menuHost,setMenuHost]=useState<HTMLElement|null>(null);
   useLayoutEffect(() => {
@@ -46,9 +46,9 @@ export default function MediaWorkspace({ feature, active = true }: { feature: 't
   };document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);},[feature,active]);
   return <main className="workspace-media" aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
     {active && toolbar && createPortal(
-      <MediaHeaderControls kind={feature} theme={state.theme} query={state.query} onTheme={value => command('theme', value)} onQuery={value => command('search', value)} onFeatures={() => command('more')} settingsInAccountMenu={!!menuHost} />,
+      <MediaHeaderControls kind={feature} query={state.query} onQuery={value => command('search', value)} onFeatures={() => command('more')} settingsInAccountMenu={!!menuHost} />,
       toolbar)}
-    {active && menuHost && createPortal(<MediaAccountSettings kind={feature} theme={state.theme} onTheme={value => command('theme', value)}
+    {active && menuHost && createPortal(<MediaAccountSettings kind={feature}
       onFeatures={() => command('more')} />, menuHost)}
     {feature === 'tv' ? <TvWorkspace active={active} onState={onState} /> : <RadioWorkspace active={active} onState={onState} />}
   </main>;

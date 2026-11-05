@@ -11,7 +11,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
 .radio-tv-layout .radio-menu-grip {height:24px;position:relative;touch-action:none;cursor:ns-resize;}
 .radio-tv-layout .radio-menu-grip:after {content:'';position:absolute;top:8px;left:calc(50% - 20px);width:40px;height:4px;border-radius:4px;background:currentColor;opacity:.35;}
 @media(min-width:1024px){
- .radio-tv-layout #spotify-app {background:var(--bg,#121212);}
+ .radio-tv-layout #library-app {background:var(--bg,#121212);}
  .radio-tv-layout .radio-watch-workspace {display:block!important;padding:0!important;overflow:hidden;}
  .radio-tv-layout .radio-watch-scroll {height:100%;border-radius:0!important;padding:12px 24px 36px!important;}
  .radio-tv-layout #radio-watch-scene {display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,29%);gap:24px;min-height:calc(100dvh - 24px);padding-bottom:24px;}
@@ -59,11 +59,11 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
  .radio-tv-layout #sp-top-compact-grid>[data-radio-click]>div:last-child {display:none;}
  .radio-tv-layout #sp-top-compact-grid img {width:56px!important;height:56px!important;}
  .radio-tv-layout #sp-top-compact-grid .text-\[11px\] {display:none;}
- .radio-tv-layout #spotify-app h2,.radio-tv-layout #radio-home-shelves h2 {font-size:22px!important;font-weight:800!important;letter-spacing:-.7px;line-height:1.25;}
- .radio-tv-layout #spotify-app .snap-card {width:148px!important;min-width:148px!important;padding:0!important;background:transparent!important;}
- .radio-tv-layout #spotify-app .snap-card>div:first-child {width:148px;height:148px;margin-bottom:8px;border-radius:6px;}
- .radio-tv-layout #spotify-app .snap-card>.font-semibold {font-size:13px!important;line-height:1.35;}
- .radio-tv-layout #spotify-app .snap-card>.text-\[11px\] {font-size:12px!important;line-height:1.4;}
+ .radio-tv-layout #library-app h2,.radio-tv-layout #radio-home-shelves h2 {font-size:22px!important;font-weight:800!important;letter-spacing:-.7px;line-height:1.25;}
+ .radio-tv-layout #library-app .snap-card {width:148px!important;min-width:148px!important;padding:0!important;background:transparent!important;}
+ .radio-tv-layout #library-app .snap-card>div:first-child {width:148px;height:148px;margin-bottom:8px;border-radius:6px;}
+ .radio-tv-layout #library-app .snap-card>.font-semibold {font-size:13px!important;line-height:1.35;}
+ .radio-tv-layout #library-app .snap-card>.text-\[11px\] {font-size:12px!important;line-height:1.4;}
  .radio-tv-layout #radio-home-shelves .rh-card {width:148px;min-width:148px;}
  .radio-tv-layout #radio-home-shelves .rh-card img,.radio-tv-layout #radio-home-shelves .rh-mosaic {width:148px;height:148px;}
  .radio-tv-layout .solid-sp-miniplayer {height:59px!important;left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px))!important;border-radius:8px!important;}
@@ -72,12 +72,12 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
  .radio-tv-layout .solid-sp-mob-nav button {width:100%;min-height:48px;gap:4px;}
  .radio-tv-layout .solid-sp-mob-nav svg,.radio-tv-layout .solid-sp-mob-nav .sg {width:24px;height:24px;}
  .radio-tv-layout #mobile-player-sheet .rnp-main {display:flex!important;flex-direction:column;min-height:calc(100dvh - 10px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))!important;padding:0!important;gap:0!important;}
- .radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet {padding:10px 16px 24px!important;}
- .radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-np-head {height:40px;min-height:40px;padding:0!important;}
- .radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-np-feature {display:flex!important;flex:1;flex-direction:column;width:100%;padding:0!important;margin:0!important;}
+ .radio-tv-layout body.mode-library #mobile-player-sheet {padding:10px 16px 24px!important;}
+ .radio-tv-layout body.mode-library #mobile-player-sheet .radio-np-head {height:40px;min-height:40px;padding:0!important;}
+ .radio-tv-layout body.mode-library #mobile-player-sheet .radio-np-feature {display:flex!important;flex:1;flex-direction:column;width:100%;padding:0!important;margin:0!important;}
  .radio-tv-layout .radio-now-stage {flex:1;min-height:200px;width:100%;display:grid;place-items:center;padding:16px 0 20px;}
- .radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {width:min(100%,calc(100dvh - 430px),360px)!important;height:auto!important;max-height:none!important;aspect-ratio:1!important;margin:0!important;border-radius:8px!important;box-shadow:none!important;}
- .radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-np-copy {margin:0 0 24px!important;padding:0!important;}
+ .radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {width:min(100%,calc(100dvh - 430px),360px)!important;height:auto!important;max-height:none!important;aspect-ratio:1!important;margin:0!important;border-radius:8px!important;box-shadow:none!important;}
+ .radio-tv-layout body.mode-library #mobile-player-sheet .radio-np-copy {margin:0 0 24px!important;padding:0!important;}
  .radio-tv-layout #sheet-title {font-size:clamp(17px,5vw,25px)!important;letter-spacing:-.9px;line-height:1.2!important;font-weight:800!important;}
  .radio-tv-layout #sheet-sub {font-size:13px!important;margin-top:7px!important;}
  .radio-tv-layout #mobile-player-sheet .radio-np-playback {padding:0!important;margin:0!important;}
@@ -93,9 +93,9 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
 @media(max-width:1023px) and (orientation:landscape) and (max-height:600px){
  .radio-tv-layout #mobile-player-sheet .rnp-main {display:grid!important;grid-template-columns:56% 44%;grid-template-rows:auto 1fr;min-height:calc(100dvh - 20px)!important;}
  .radio-tv-layout #mobile-player-sheet .radio-np-head {grid-column:2;grid-row:1;}
- .radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-np-feature {display:contents!important;}
+ .radio-tv-layout body.mode-library #mobile-player-sheet .radio-np-feature {display:contents!important;}
  .radio-tv-layout .radio-now-stage {grid-column:1;grid-row:1/4;min-height:0;padding:8px 24px 8px 0;}
- .radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {width:min(100%,calc(100dvh - 40px))!important;}
+ .radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {width:min(100%,calc(100dvh - 40px))!important;}
  .radio-tv-layout #mobile-player-sheet .radio-np-copy {grid-column:2;grid-row:2;align-self:end;}
  .radio-tv-layout #mobile-player-sheet .radio-np-playback {grid-column:2;grid-row:3;}
  .radio-tv-layout #mobile-player-sheet .radio-np-controls [data-radio-click="56"] {width:52px!important;height:52px!important;}
@@ -103,13 +103,13 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
 
 /* Override the legacy three-destination nav and outlined category pills. */
 @media(max-width:1023px){
- html.radio-tv-layout body #spotify-app>nav.solid-sp-mob-nav {grid-template-columns:repeat(4,minmax(0,1fr))!important;}
- html.radio-tv-layout body #spotify-app header button[id^="sp-mchip"] {border:0!important;border-radius:8px!important;background:var(--radio-chip)!important;color:var(--radio-text)!important;padding:8px 13px!important;min-height:32px!important;font-size:12px!important;}
- html.radio-tv-layout body #spotify-app header button[id^="sp-mchip"][aria-pressed="true"] {background:#f47a3a!important;color:#1c0c03!important;}
- html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .rnp-main {justify-content:flex-start!important;}
- html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-np-feature {flex:0 0 auto!important;}
+ html.radio-tv-layout body #library-app>nav.solid-sp-mob-nav {grid-template-columns:repeat(4,minmax(0,1fr))!important;}
+ html.radio-tv-layout body #library-app header button[id^="sp-mchip"] {border:0!important;border-radius:8px!important;background:var(--radio-chip)!important;color:var(--radio-text)!important;padding:8px 13px!important;min-height:32px!important;font-size:12px!important;}
+ html.radio-tv-layout body #library-app header button[id^="sp-mchip"][aria-pressed="true"] {background:#f47a3a!important;color:#1c0c03!important;}
+ html.radio-tv-layout body.mode-library #mobile-player-sheet .rnp-main {justify-content:flex-start!important;}
+ html.radio-tv-layout body.mode-library #mobile-player-sheet .radio-np-feature {flex:0 0 auto!important;}
  html.radio-tv-layout .radio-now-stage {height:clamp(220px,calc(100dvh - 383px),520px);min-height:0;flex:none;}
- html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {width:min(calc(100vw - 80px),calc(100dvh - 430px),360px)!important;}
+ html.radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {width:min(calc(100vw - 80px),calc(100dvh - 430px),360px)!important;}
 }
 @media(min-width:1024px){
  html.radio-tv-layout .radio-watch-queue>div:nth-child(2),html.radio-tv-layout #sp-library-list {display:none!important;}
@@ -130,7 +130,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
 }
 @media(max-width:1023px) and (orientation:landscape) and (max-height:600px){
  html.radio-tv-layout .radio-now-stage {height:auto;}
- html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {width:min(100%,calc(100dvh - 40px))!important;}
+ html.radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {width:min(100%,calc(100dvh - 40px))!important;}
 }
 
 @media(min-width:1024px){
@@ -140,7 +140,7 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
 }
 @media(max-width:1023px) and (orientation:portrait){
  html.radio-tv-layout .radio-now-stage {align-items:end;}
- html.radio-tv-layout body:is(.mode-spotify,.mode-ytmusic,.mode-netflix) #mobile-player-sheet .radio-mobile-art {width:min(78vw,max(60vw,calc(100dvh - 430px)),360px)!important;}
+ html.radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {width:min(78vw,max(60vw,calc(100dvh - 430px)),360px)!important;}
 }
 
 /* Radio artwork and its stage are sized together by the existing 100dvh

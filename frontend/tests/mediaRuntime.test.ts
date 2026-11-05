@@ -87,8 +87,10 @@ describe('Actual sandboxed media documents on mobile',()=>{
   it('boots TV with a matching engine and makes theme, channel, and search controls actionable',()=>{
     const {w,errors,flush}=boot('tv');
     expect(errors).toEqual([]);
-    w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.command',action:'theme',value:'spotify'}}));flush();
-    expect(w.document.body.classList.contains('theme-spotify')).toBe(true);
+    w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.command',action:'theme',value:'library'}}));flush();
+    expect(w.document.body.classList.contains('theme-library')).toBe(true);
+    // One skin: no skin switcher is rendered anywhere in the TV document.
+    expect(w.document.querySelector('.tm-theme,[data-tm-action=youtube],[onclick*=switchTheme],[onclick*=cycleThemeMobile]')).toBeNull();
     const card=w.document.querySelector('.tm-quick [data-tm-channel]') as HTMLButtonElement;expect(card).not.toBeNull();
     const touch=(type:string,y:number)=>{const event=new w.Event(type,{bubbles:true,cancelable:true});Object.defineProperty(event,'touches',{value:[{clientX:30,clientY:y}]});Object.defineProperty(event,'changedTouches',{value:[{clientX:30,clientY:y}]});card.dispatchEvent(event);return event;};
     touch('touchstart',100);expect(touch('touchmove',106).defaultPrevented).toBe(false);touch('touchend',106);
@@ -97,12 +99,12 @@ describe('Actual sandboxed media documents on mobile',()=>{
     w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.command',action:'search',value:'Red Bull'}}));flush();
     expect(w.document.body.classList.contains('tm-catalog-view')).toBe(true);
     expect(w.document.querySelector('#yt-studio-grid')?.textContent).toContain('Red Bull');
-    w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.command',action:'theme',value:'youtube'}}));flush();
     (w.document.querySelector('#yt-studio-grid .channel-grid-card h4') as HTMLElement).click();flush();
     expect(w.document.getElementById('active-title')?.textContent).toBe('Red Bull TV Global Sports');
     expect((w.document.getElementById('search-input') as HTMLInputElement)?.value).toBe('');
     expect((w.document.getElementById('tm-search-input') as HTMLInputElement)?.value).toBe('');
-    expect(w.document.body.classList.contains('tm-watch-view')).toBe(true);
+    expect(w.document.body.classList.contains('tm-now-open')).toBe(true);
+    expect(w.document.body.classList.contains('theme-library')).toBe(true);
     expect(errors).toEqual([]);
   });
   it('separates Radio home discovery, categories and the dedicated SW player',()=>{
@@ -169,7 +171,7 @@ describe('Actual sandboxed media documents on mobile',()=>{
     expect(station).not.toBeNull();
     (station as HTMLElement).click();
     expect(w.document.getElementById('sheet-title')?.textContent).not.toBe('Select a Station');
-    const mini=w.document.querySelector('#spotify-app .solid-sp-miniplayer') as HTMLElement;mini.click();
+    const mini=w.document.querySelector('#library-app .solid-sp-miniplayer') as HTMLElement;mini.click();
     const sheet=w.document.getElementById('mobile-player-sheet')!;
     expect(sheet.classList.contains('drawer-visible')).toBe(true);
     const touch=(target:Element,type:string,y:number)=>{const event=new w.Event(type,{bubbles:true});Object.defineProperty(event,'touches',{value:[{clientX:20,clientY:y}]});Object.defineProperty(event,'changedTouches',{value:[{clientX:20,clientY:y}]});target.dispatchEvent(event);};
@@ -198,14 +200,15 @@ describe('Actual sandboxed media documents on mobile',()=>{
     (w as any).onSearchInput('');
     expect(w.document.documentElement.classList.contains('radio-searching')).toBe(false);
     expect(w.document.querySelector('#sp-grid-heading')?.textContent).toContain('Explore all');
-    w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.radio.command',action:'theme',value:'youtube'}}));
-    expect(w.document.body.classList.contains('mode-ytmusic')).toBe(true);
+    w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.radio.command',action:'theme',value:'library'}}));
+    expect(w.document.body.classList.contains('mode-library')).toBe(true);
+    expect(w.document.getElementById('library-app')?.classList.contains('hidden')).toBe(false);
+    expect(w.document.querySelector('[data-radio-click="30"],[title="Switch player style"]')).toBeNull();
     expect(errors).toEqual([]);
   });
 
   it('closes TV full-player on host Back without ending playback',()=>{
     const {w,errors,flush}=boot('tv');
-    w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.command',action:'theme',value:'spotify'}}));flush();
     const channel=w.document.querySelector('.tm-quick [data-tm-channel]') as HTMLButtonElement;
     channel.click();flush();
     expect(w.document.body.classList.contains('tm-now-open')).toBe(true);
@@ -218,7 +221,7 @@ describe('Actual sandboxed media documents on mobile',()=>{
 
   it('keeps Radio mobile settings interactive and minimizes on host Back',()=>{
     const {w,errors}=boot('radio');
-    (w.document.querySelector('#spotify-app .solid-sp-miniplayer') as HTMLElement).click();
+    (w.document.querySelector('#library-app .solid-sp-miniplayer') as HTMLElement).click();
     const sheet=w.document.getElementById('mobile-player-sheet')!;
     expect(sheet.classList.contains('drawer-visible')).toBe(true);
     (sheet.querySelector('[data-radio-click="82"]') as HTMLElement).click();
@@ -384,13 +387,13 @@ it.each(['radio','tv'] as const)('opens the %s URL source manager through its ho
  expect(errors).toEqual([]);
 });
 
-it('Music Mixes chips open categorized stations and safe external video links across all headers',async()=>{
+it('Music Mixes chips open categorized stations, with no external video-site links, across both headers',async()=>{
  const {w,errors,flush}=boot('radio');
  (w as any).IntersectionObserver=class {observe(){} unobserve(){} disconnect(){}};
  new Script(readFileSync('media/radio-home.js','utf8')).runInContext(opened.at(-1)!.getInternalVMContext());
  w.eval("if(!radioCatalog)initRadioDirectory()");
  await w.eval("radioCatalog.reload(window.SterlingRadioPresets.sources().filter(s=>s.kind==='builtin'&&MUSIC_MIX_GROUPS.includes(s.group)))");
- for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){
+ for(const prefix of ['sp-chip-','sp-mchip-']){
   (w.document.getElementById(prefix+'mix') as HTMLElement).click();flush();
   expect(w.document.documentElement.dataset.radioCategory).toBe('music-mixes');
   const home=w.document.getElementById('radio-home-shelves')!;
@@ -398,8 +401,7 @@ it('Music Mixes chips open categorized stations and safe external video links ac
   expect(home.textContent).toContain('Andhra Pradesh · Akashvani');
   expect(home.textContent).toContain('Telugu Web & NRI Radio');
   expect(home.textContent).toContain('Telugu Devotional & Classical');
-  const links=home.querySelectorAll('a[target="_blank"]');expect(links).toHaveLength(10);
-  for(const link of links){expect(link.getAttribute('rel')).toBe('noopener noreferrer');expect(link.getAttribute('href')).toMatch(/^https:\/\/www\.youtube\.com\//);}
+  expect(home.querySelectorAll('a[target="_blank"]')).toHaveLength(0);
  }
  const all=w.document.getElementById('sp-mchip-all') as HTMLElement;all.click();
  expect(w.document.documentElement.dataset.radioCategory).toBe('all');
@@ -681,9 +683,8 @@ describe('Expanded media player on initial mobile entry',()=>{
  it('Space displays the startup channel immediately and does not reopen after minimize',()=>{
   const {w,errors,flush}=boot('tv');
   expect(w.eval('Boolean(activeChannel?.url)')).toBe(true);
-  const theme=w.eval('currentTheme');
-  if(theme==='spotify')expect(w.document.body.classList.contains('tm-now-open')).toBe(true);
-  else expect(w.document.body.classList.contains('tm-watch-view')).toBe(true);
+  expect(w.eval('currentTheme')).toBe('library');
+  expect(w.document.body.classList.contains('tm-now-open')).toBe(true);
   w.dispatchEvent(new w.MessageEvent('message',{source:w.parent,data:{type:'sterling.tv.command',action:'collapse'}}));
   flush();
   expect(w.document.body.classList.contains('tm-now-open')).toBe(false);

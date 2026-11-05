@@ -11,7 +11,7 @@
   <link rel="preload" href="/media/radio-catalog.js" as="script">
   <link rel="preload" href="/media/radio-directory.js" as="script">
   <link rel="preload" href="/media/radio-home.js" as="script">
-  <link rel="preload" href="/media/spotify-shell.js" as="script">
+  <link rel="preload" href="/media/library-shell.js" as="script">
   <link rel="preload" href="/media/extras.js" as="script">
   <link rel="preload" href="/media/keyboard.js" as="script">
   <link rel="preload" href="/media/release-activity.js" as="script">
@@ -43,7 +43,7 @@
   <script src="/media/radio-catalog.js"></script>
   <script src="/media/radio-directory.js"></script>
   <script src="/media/radio-home.js"></script>
-  <script src="/media/spotify-shell.js"></script>
+  <script src="/media/library-shell.js"></script>
   <script src="/media/extras.js"></script>
 <script src="/media/keyboard.js"></script>
 <script src="/media/release-activity.js"></script>
@@ -61,11 +61,6 @@
       --sp-card-hover: #282828;
       --sp-sub: #b3b3b3;
 
-      --ytm-bg: #030303;
-      --ytm-player: #212121;
-      --ytm-red: #2f6fe0;
-      --ytm-sub: #aaaaaa;
-
       --ambient-rgb: 28, 90, 56;
     }
 
@@ -74,7 +69,7 @@
       box-sizing: border-box;
     }
 
-    body.mode-spotify {
+    body.mode-library {
       font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
       letter-spacing: -0.011em;
       background-color: #000000;
@@ -82,13 +77,6 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    body.mode-ytmusic {
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-      letter-spacing: 0;
-      background-color: #030303;
-      color: #ffffff;
-      -webkit-font-smoothing: antialiased;
-    }
 
     .font-mono-num {
       font-family: ui-monospace, Menlo, Consolas, monospace;
@@ -142,10 +130,6 @@
       background: linear-gradient(180deg, rgba(var(--ambient-rgb), 0.28) 0%, #121212 220px, #121212 100%);
       transition: background 0.6s ease;
     }
-    .ytm-canvas-bg {
-      background: radial-gradient(ellipse 90% 260px at 20% 0%, rgba(var(--ambient-rgb), 0.22) 0%, #030303 75%), #030303;
-      transition: background 0.6s ease;
-    }
 
     /* 100% SOLID OPAQUE PLAYER BARS & OVERLAYS (Zero Transparency / Zero Text Bleed) */
     .solid-sp-footer {
@@ -160,16 +144,6 @@
     .solid-sp-mob-nav {
       background-color: #000000 !important;
       border-top: 1px solid #1f1f1f !important;
-    }
-    .solid-ytm-footer {
-      background-color: #212121 !important;
-    }
-    .solid-ytm-mob-nav {
-      background-color: #030303 !important;
-      border-top: 1px solid #1f1f1f !important;
-    }
-    .solid-ytm-overlay {
-      background-color: #030303 !important;
     }
     .solid-mobile-sheet {
       background-color: #121212 !important;
@@ -212,22 +186,6 @@
       box-shadow: 0 1px 4px rgba(0,0,0,0.6);
     }
 
-    input[type="range"].ytm-line-slider {
-      -webkit-appearance: none;
-      appearance: none;
-      background: #383838;
-      height: 2px;
-      outline: none;
-      margin: 0;
-    }
-    input[type="range"].ytm-line-slider::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: #2f6fe0;
-      cursor: pointer;
-    }
 
     /* Braun / Teenage Engineering Precision Hardware Tuner Slider */
     input[type="range"].tuner-ruler-slider {
@@ -257,7 +215,7 @@
         repeating-linear-gradient(90deg, rgba(255,255,255,0.08) 0px, rgba(255,255,255,0.08) 1px, transparent 1px, transparent 2%);
     }
 
-    #mobile-player-sheet, #ytm-queue-drawer {
+    #mobile-player-sheet {
       transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1);
       will-change: transform;
     }
@@ -271,9 +229,9 @@
       button.btn-circle,nav button {min-width:44px;min-height:44px;}
       header button[id^="sp-mchip"] {min-height:40px;}
       input[type="text"],input[type="search"] {font-size:16px!important;min-height:44px;}
-      #spotify-app>nav,#ytmusic-app>nav {height:calc(58px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);}
+      #library-app>nav {height:calc(58px + env(safe-area-inset-bottom,0px));padding-bottom:env(safe-area-inset-bottom,0px);}
       [data-radio-click="0"] {bottom:calc(60px + env(safe-area-inset-bottom,0px))!important;}
-      #spotify-app main,#ytmusic-app main {padding-bottom:calc(148px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain;}
+      #library-app main {padding-bottom:calc(148px + env(safe-area-inset-bottom,0px));overscroll-behavior:contain;}
       #mobile-player-sheet {padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));}
       #mobile-player-sheet.drawer-hidden {visibility:hidden;}
       #mobile-player-sheet.drawer-visible {visibility:visible;}
@@ -319,7 +277,7 @@
 <link rel="stylesheet" href="/media/discovery.css">
 </head>
 
-<body class="mode-spotify select-none overflow-hidden h-[100dvh] w-screen flex flex-col">
+<body class="mode-library select-none overflow-hidden h-[100dvh] w-screen flex flex-col">
 
   <!-- Audio Engine + M3U Import -->
   <audio id="audio-engine" playsinline webkit-playsinline preload="none"></audio>
@@ -450,7 +408,7 @@
   <!-- =========================================================================
        1. LIBRARY SKIN (DESKTOP 3-PANE + MOBILE APP LAYOUT)
        ========================================================================= -->
-  <div id="spotify-app" class="flex flex-col h-full w-full bg-black overflow-hidden">
+  <div id="library-app" class="flex flex-col h-full w-full bg-black overflow-hidden">
 
     <!-- LIBRARY DESKTOP HEADER (lg+) -->
     <header class="hidden lg:flex h-16 px-4 items-center justify-between bg-black shrink-0 z-30">
@@ -480,7 +438,6 @@
         <button type="button" id="radio-extras-btn" data-radio-click="82" class="radio-head-icon" title="Settings: station sources, sleep timer, alarm and more" aria-label="Settings"><i class="sg sg-settings" aria-hidden="true"></i></button>
         <button data-radio-click="28" class="radio-head-icon" title="Startup station" aria-label="Startup station"><i class="sg sg-pin" aria-hidden="true"></i></button>
         <button data-radio-click="29" class="radio-head-icon" title="Equalizer" aria-label="Equalizer"><i class="sg sg-equalizer" aria-hidden="true"></i></button>
-        <button data-radio-click="30" class="radio-head-icon" title="Switch player style" aria-label="Switch player style"><i class="sg sg-palette" aria-hidden="true"></i></button>
       </div>
     </header>
 
@@ -497,10 +454,6 @@
           <button data-radio-click="26" id="sp-mchip-feat" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#2a2a2a] text-white shrink-0 transition">Global FM</button>
           <button data-radio-click="27" id="sp-mchip-pod" class="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#2a2a2a] text-white shrink-0 transition">Podcasts</button>
         </div>
-
-        <button data-radio-click="30" class="w-8 h-8 btn-circle bg-[#2a2a2a] text-[#b3b3b3]" title="Switch player style" aria-label="Switch player style">
-          <i class="sg sg-palette text-sm" aria-hidden="true"></i>
-        </button>
       </div>
 
       <!-- Collapsible Mobile Search Input -->
@@ -785,252 +738,9 @@
         <i class="sg sg-layers text-[18px]" aria-hidden="true"></i>
         <span class="text-[10px] font-medium">Your Library</span>
       </button>
-      <button data-radio-click="30" class="flex flex-col items-center justify-center gap-1 text-[#b3b3b3] hover:text-white w-16">
-        <i class="sg sg-play-circle text-[18px] text-[var(--ytm-red)]" aria-hidden="true"></i>
-        <span class="text-[10px] font-medium">Stream</span>
-      </button>
-    </nav>
-  </div>
-
-  <!-- =========================================================================
-       2. STREAM SKIN (DESKTOP + MOBILE APP LAYOUT)
-       ========================================================================= -->
-  <div id="ytmusic-app" class="hidden flex-col h-full w-full bg-[#030303] overflow-hidden">
-
-    <!-- STREAM HEADER -->
-    <header class="h-14 sm:h-16 px-4 sm:px-6 flex items-center justify-between bg-[#030303] border-b border-[#1f1f1f] shrink-0 z-40 gap-3">
-      <div data-radio-click="20" class="flex items-center gap-2 cursor-pointer shrink-0">
-        <i class="sg sg-echo-mark text-[28px] text-[var(--ytm-red)]" aria-hidden="true"></i>
-        <span class="font-bold text-[19px] tracking-tight text-white">Radio</span>
-      </div>
-
-      <!-- YTM Search Box -->
-      <div class="flex items-center flex-1 max-w-md mx-2">
-        <div class="relative flex items-center w-full">
-          <i class="sg sg-search absolute left-3.5 text-[#aaa] text-xs pointer-events-none" aria-hidden="true"></i>
-          <input id="ytm-search-input" type="text" placeholder="Search songs, stations, Akashvani, Telugu..."
-            data-radio-input="65"
-            onkeydown="if(event.key==='Enter'){ runOmniSearch(this.value); this.blur(); }"
-            class="w-full bg-[#212121] focus:bg-[#121212] border border-[#303030] rounded-full pl-9 pr-9 py-1.5 sm:py-2 text-xs sm:text-sm text-white placeholder-[#aaa] outline-none" />
-          <button id="ytm-clear-btn" data-radio-click="22" class="hidden absolute right-3 text-[#aaa] hover:text-white">
-            <i class="sg sg-close text-sm" aria-hidden="true"></i>
-          </button>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-2 shrink-0">
-        <button data-radio-click="28" class="px-3 py-1.5 rounded-full text-xs font-medium bg-[#212121] hover:bg-[#303030] text-[#aaa] hover:text-white">Startup</button>
-        <button data-radio-click="29" class="px-3 py-1.5 rounded-full text-xs font-medium bg-[#212121] hover:bg-[#303030] text-[#aaa] hover:text-white">EQ</button>
-        <button data-radio-click="66" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#212121] hover:bg-[#303030] text-[#f47a3a] transition">
-          <i class="sg sg-layers text-sm" aria-hidden="true"></i>
-          <span class="hidden sm:inline">Library</span>
-        </button>
-      </div>
-    </header>
-
-    <!-- STREAM BODY -->
-    <div class="flex-1 flex min-h-0 overflow-hidden relative">
-
-      <!-- YTM Left Navigation Rail (Desktop md+) -->
-      <aside class="hidden md:flex w-[220px] bg-[#030303] border-r border-[#1f1f1f] px-3 py-3 flex-col gap-1 shrink-0">
-        <button data-radio-click="80" class="w-full flex items-center gap-4 px-3.5 py-2.5 rounded-lg bg-[#212121] text-sm font-medium text-white">
-          <i class="sg sg-home w-5" aria-hidden="true"></i> <span>Home</span>
-        </button>
-        <button data-radio-click="26" class="w-full flex items-center gap-4 px-3.5 py-2.5 rounded-lg hover:bg-[#181818] text-sm font-medium text-[#aaa] hover:text-white">
-          <i class="sg sg-compass w-5" aria-hidden="true"></i> <span>Explore</span>
-        </button>
-        <button data-radio-click="64" class="w-full flex items-center gap-4 px-3.5 py-2.5 rounded-lg hover:bg-[#181818] text-sm font-medium text-[#aaa] hover:text-white">
-          <i class="sg sg-bookmark-filled w-5" aria-hidden="true"></i> <span>Library</span>
-        </button>
-
-        <div class="pt-3 mt-2 border-t border-[#1f1f1f] space-y-1">
-          <button data-radio-click="20" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="sg sg-radio w-4" aria-hidden="true"></i> <span>Shortwave & AM</span>
-          </button>
-          <button data-radio-click="23" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="sg sg-radio-tower w-4" aria-hidden="true"></i> <span>Akashvani</span>
-          </button>
-          <button data-radio-click="24" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="sg sg-music w-4" aria-hidden="true"></i> <span>Telugu</span>
-          </button>
-          <button data-radio-click="25" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="sg sg-drum w-4" aria-hidden="true"></i> <span>Tamil</span>
-          </button>
-          <button data-radio-click="27" class="w-full flex items-center gap-3.5 px-3.5 py-2 rounded-lg hover:bg-[#181818] text-xs font-medium text-[#aaa] hover:text-white">
-            <i class="sg sg-podcast w-4" aria-hidden="true"></i> <span>Podcasts</span>
-          </button>
-        </div>
-      </aside>
-
-      <!-- YTM Main Content Scroll -->
-      <main class="flex-1 ytm-canvas-bg overflow-y-auto px-4 sm:px-8 pt-4 pb-36 lg:pb-24 min-h-0">
-
-        <!-- YTM Filter Chips -->
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-5">
-          <button data-radio-click="80" id="ytm-chip-all" class="radio-all-chip">All</button>
-        <button data-radio-click="20" id="ytm-chip-sw" class="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-white text-black shrink-0 transition">Shortwave & AM</button>
-          <button data-radio-click="23" id="ytm-chip-air" class="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#212121] text-white hover:bg-[#303030] shrink-0 transition">Akashvani</button>
-          <button data-radio-click="24" id="ytm-chip-te" class="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#212121] text-white hover:bg-[#303030] shrink-0 transition">Telugu</button>
-          <button data-radio-click="25" id="ytm-chip-ta" class="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#212121] text-white hover:bg-[#303030] shrink-0 transition">Tamil</button>
-          <button data-radio-click="26" id="ytm-chip-feat" class="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#212121] text-white hover:bg-[#303030] shrink-0 transition">Global FM</button>
-          <button data-radio-click="27" id="ytm-chip-pod" class="px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#212121] text-white hover:bg-[#303030] shrink-0 transition">Podcasts</button>
-        </div>
-
-        <!-- YTM Collapsible SW / AM Tuner Bar -->
-        <section id="ytm-sw-deck" class="mb-6 bg-[#141414] border border-[#262626] rounded-lg overflow-hidden">
-          <div class="h-12 px-3.5 flex items-center justify-between gap-3">
-            <div data-radio-click="37" class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
-              <span id="ytm-sw-freq" class="font-mono-num text-xs font-semibold px-2.5 py-1 rounded bg-[#262626] text-white shrink-0">9410 kHz</span>
-              <span id="ytm-sw-title" class="text-xs font-medium text-white truncate">BBC World Service</span>
-            </div>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <button data-radio-click="38" class="w-8 h-8 rounded bg-[#242424] text-[#aaa] hover:text-white flex items-center justify-center"><i class="sg sg-chevron-left text-[10px]" aria-hidden="true"></i></button>
-              <button data-radio-click="39" class="w-8 h-8 rounded bg-[#242424] text-[#aaa] hover:text-white flex items-center justify-center"><i class="sg sg-chevron-right text-[10px]" aria-hidden="true"></i></button>
-              <button data-radio-click="37" class="h-8 px-3 rounded bg-[#242424] text-xs font-medium text-white flex items-center gap-1.5">
-                <span>Tuner</span>
-                <i id="ytm-sw-expand-icon" class="sg sg-chevron-down text-[10px] text-[#aaa] transition-transform duration-200" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-          <div id="ytm-sw-drawer" class="hidden border-t border-[#262626] bg-[#101010] px-3.5 py-3">
-            <div class="relative h-9 tuner-ruler-ticks flex items-center">
-              <input id="ytm-sw-slider" type="range" min="530" max="18000" step="5" value="9410"
-                data-radio-input="49"
-                data-radio-change="50"
-                class="tuner-ruler-slider" />
-            </div>
-          </div>
-        </section>
-
-        <!-- 1. YTM "Listen again" -->
-        <section id="ytm-recents-section" class="mb-7">
-          <h2 class="text-[19px] sm:text-[21px] font-bold tracking-tight text-white mb-3">Listen again</h2>
-          <div id="ytm-recents-carousel" class="flex gap-4 overflow-x-auto no-scrollbar snap-carousel pb-1"></div>
-        </section>
-
-        <!-- 2. YTM Signature "Quick picks" -->
-        <section class="mb-8">
-          <h2 class="text-[19px] sm:text-[21px] font-bold tracking-tight text-white mb-3">Quick picks</h2>
-          <div id="ytm-quick-picks" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-1"></div>
-        </section>
-
-        <!-- 3. YTM "Similar to..." -->
-        <section class="mb-7">
-          <h2 id="ytm-suggested-heading" class="text-[19px] sm:text-[21px] font-bold tracking-tight text-white mb-3">Suggested channels</h2>
-          <div id="ytm-suggested-carousel" class="flex gap-4 overflow-x-auto no-scrollbar snap-carousel pb-1"></div>
-        </section>
-
-        <!-- 4. YTM "Most played" -->
-        <section class="mb-7">
-          <h2 class="text-[19px] sm:text-[21px] font-bold tracking-tight text-white mb-3">Most played</h2>
-          <div id="ytm-mostplayed-carousel" class="flex gap-4 overflow-x-auto no-scrollbar snap-carousel pb-1"></div>
-        </section>
-
-        <!-- 5. YTM All Channels Shelf -->
-        <section>
-          <h2 id="ytm-grid-heading" class="text-[19px] sm:text-[21px] font-bold tracking-tight text-white mb-3.5">Featured Channels</h2>
-          <div id="ytm-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4"></div>
-        </section>
-      </main>
-
-      <!-- SOLID OPAQUE STREAM DESKTOP SPLIT-SCREEN PLAYER OVERLAY -->
-      <div id="ytm-queue-drawer" class="drawer-hidden solid-ytm-overlay fixed top-16 bottom-[72px] inset-x-0 z-[70] hidden lg:flex p-8 gap-12 overflow-hidden">
-        <div class="flex-1 flex flex-col items-center justify-center">
-          <div class="relative w-[360px] h-[360px] rounded-lg overflow-hidden shadow-2xl border border-[#282828] bg-[#121212]">
-            <img id="ytm-stage-art" src="" class="w-full h-full object-cover" alt="" />
-          </div>
-          <div class="mt-4 text-center">
-            <h3 id="ytm-stage-title" class="text-lg font-bold text-white">Select a Station</h3>
-            <p id="ytm-stage-sub" class="text-xs text-[#aaa] mt-0.5">Live Broadcast</p>
-          </div>
-        </div>
-
-        <div class="w-[440px] flex flex-col h-full bg-[#121212] rounded-xl p-4 border border-[#242424]">
-          <div class="flex items-center justify-between border-b border-[#282828] pb-3 mb-3">
-            <div class="flex gap-6 text-xs font-bold uppercase tracking-wider">
-              <button data-radio-click="67" id="ytm-dtab-upnext" class="text-white border-b-2 border-white pb-3 -mb-3.5">UP NEXT</button>
-              <button data-radio-click="68" id="ytm-dtab-related" class="text-[#aaa] hover:text-white pb-3 -mb-3.5">RELATED</button>
-            </div>
-            <button data-radio-click="69" class="w-8 h-8 btn-circle bg-[#242424] text-white">
-              <i class="sg sg-chevron-down text-xs" aria-hidden="true"></i>
-            </button>
-          </div>
-          <div id="ytm-upnext-list" class="flex-1 overflow-y-auto space-y-1 pr-1"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- STREAM DESKTOP SOLID BOTTOM BAR (72px) -->
-    <footer class="hidden lg:flex flex-col h-[72px] solid-ytm-footer shrink-0 z-[80]">
-      <input id="ytm-bar-range" type="range" min="0" max="100" value="100" data-radio-input="59" class="ytm-line-slider w-full cursor-pointer" />
-      <div class="flex-1 px-4 flex items-center justify-between">
-        <div class="flex items-center gap-5 w-[28%]">
-          <button data-radio-click="55" class="text-white hover:text-neutral-300 text-lg"><i class="sg sg-skip-previous" aria-hidden="true"></i></button>
-          <button data-radio-click="56" class="w-10 h-10 btn-circle bg-white text-black hover:scale-105 transition">
-            <i id="ytm-bar-play" class="sg sg-play text-sm" aria-hidden="true"></i>
-          </button>
-          <button data-radio-click="57" class="text-white hover:text-neutral-300 text-lg"><i class="sg sg-skip-next" aria-hidden="true"></i></button>
-          <span id="ytm-bar-time" class="text-xs text-[#aaa] font-mono-num">LIVE</span>
-        </div>
-
-        <div class="flex items-center justify-center gap-3.5 w-[44%] min-w-0">
-          <img data-radio-click="69" id="ytm-bar-art" src="" class="w-10 h-10 rounded-[4px] object-cover cursor-pointer shrink-0" alt="" />
-          <div data-radio-click="69" class="min-w-0 cursor-pointer">
-            <div id="ytm-bar-title" class="text-sm font-medium text-white truncate">Select a Station</div>
-            <div id="ytm-bar-sub" class="text-xs text-[#aaa] truncate">Sterling Radio</div>
-          </div>
-          <button data-radio-click="53" id="ytm-bar-like" class="text-[#aaa] hover:text-white ml-2">
-            <i class="sg sg-thumbs-up text-sm" aria-hidden="true"></i>
-          </button>
-        </div>
-
-        <div class="flex items-center justify-end gap-3 w-[28%]">
-          <input id="ytm-vol-slider" type="range" min="0" max="1" step="0.02" value="0.85" data-radio-input="61" class="pro-slider w-24 accent-white cursor-pointer" />
-          <button data-radio-click="69" class="w-9 h-9 btn-circle hover:bg-white/10 text-white">
-            <i class="sg sg-caret-up" aria-hidden="true"></i>
-          </button>
-        </div>
-      </div>
-    </footer>
-
-    <!-- STREAM MOBILE SOLID DOCKED MINI-PLAYER + 4-TAB BAR (< lg) -->
-    <div data-radio-click="0" class="lg:hidden fixed inset-x-0 bottom-[56px] h-[58px] solid-ytm-footer z-[80] flex items-center justify-between px-3 cursor-pointer border-t border-[#303030]">
-      <div class="absolute top-0 inset-x-0 h-[2px] bg-[#383838]">
-        <div id="ytm-mini-prog" class="h-full bg-[#2f6fe0] w-full"></div>
-      </div>
-      <div class="flex items-center gap-3 min-w-0 flex-1">
-        <img id="ytm-mini-art" src="" class="w-10 h-10 rounded-[4px] object-cover bg-[#121212] shrink-0" alt="" />
-        <div class="min-w-0 flex-1">
-          <div id="ytm-mini-title" class="text-[13px] font-medium text-white truncate">Select a Station</div>
-          <div id="ytm-mini-sub" class="text-[11px] text-[#aaa] truncate">Sterling Radio</div>
-        </div>
-      </div>
-      <div class="flex items-center gap-1" data-radio-click="62">
-        <button data-radio-click="56" class="w-9 h-9 btn-circle text-white">
-          <i id="ytm-mini-play" class="sg sg-play text-base" aria-hidden="true"></i>
-        </button>
-        <button data-radio-click="57" class="w-9 h-9 btn-circle text-white">
-          <i class="sg sg-skip-next text-base" aria-hidden="true"></i>
-        </button>
-      </div>
-    </div>
-
-    <nav class="lg:hidden fixed bottom-0 inset-x-0 h-[56px] solid-ytm-mob-nav z-[80] flex items-center justify-around px-2">
-      <button data-radio-click="80" class="flex flex-col items-center justify-center gap-1 text-white w-16">
-        <i class="sg sg-home text-[18px]" aria-hidden="true"></i>
-        <span class="text-[10px] font-medium">Home</span>
-      </button>
-      <button data-radio-click="23" class="flex flex-col items-center justify-center gap-1 text-[#aaa] hover:text-white w-16">
-        <i class="sg sg-bolt text-[18px]" aria-hidden="true"></i>
-        <span class="text-[10px] font-medium">Live Radio</span>
-      </button>
-      <button data-radio-click="24" class="flex flex-col items-center justify-center gap-1 text-[#aaa] hover:text-white w-16">
-        <i class="sg sg-compass text-[18px]" aria-hidden="true"></i>
-        <span class="text-[10px] font-medium">Explore</span>
-      </button>
-      <button data-radio-click="64" class="flex flex-col items-center justify-center gap-1 text-[#aaa] hover:text-white w-16">
-        <i class="sg sg-bookmark-filled text-[18px]" aria-hidden="true"></i>
-        <span class="text-[10px] font-medium">Library</span>
+      <button data-radio-click="85" data-sps-create="1" class="flex flex-col items-center justify-center gap-1 text-[#b3b3b3] hover:text-white w-16" aria-label="Create: add a radio source">
+        <i class="sg sg-plus text-[18px]" aria-hidden="true"></i>
+        <span class="text-[10px] font-medium">Create</span>
       </button>
     </nav>
   </div>
@@ -2900,7 +2610,8 @@
           for(const field of ['volume','bass','mid','treble'])if(!Number.isFinite(clean[field]))delete clean[field];
           if(Number.isFinite(clean.volume))clean.volume=Math.max(0,Math.min(1,clean.volume));
           if(typeof clean.muted!=='boolean')delete clean.muted;
-          if(!['spotify','ytmusic','netflix'].includes(clean.appMode))delete clean.appMode;
+          // Legacy migration: Radio has one skin, so any saved player skin reopens as Library.
+          clean.appMode='library';
           if(!['all','shortwave','mediumwave','longwave','ham','akashvani','telugu','music-mixes','tamil','featured','podcasts'].includes(clean.activeCategory))delete clean.activeCategory;
           if(!['last','custom','quiet'].includes(clean.bootBehavior))delete clean.bootBehavior;
           if(clean.lastStationSnapshot&&!station(clean.lastStationSnapshot))delete clean.lastStationSnapshot;
@@ -2912,7 +2623,7 @@
     }
 
     const DEFAULT_CONFIG = {
-      appMode: 'spotify',
+      appMode: 'library',
       activeCategory: 'all',
       swDrawerExpanded: false,
       volume: 0.85,
@@ -2996,14 +2707,10 @@
 
     function syncSwDrawerUI() {
       const spDrawer = document.getElementById('sw-tuner-drawer');
-      const ytmDrawer = document.getElementById('ytm-sw-drawer');
       const spIcon = document.getElementById('sw-expand-icon');
-      const ytmIcon = document.getElementById('ytm-sw-expand-icon');
 
       if (spDrawer) spDrawer.classList.toggle('hidden', !appConfig.swDrawerExpanded);
-      if (ytmDrawer) ytmDrawer.classList.toggle('hidden', !appConfig.swDrawerExpanded);
       if (spIcon) spIcon.style.transform = appConfig.swDrawerExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
-      if (ytmIcon) ytmIcon.style.transform = appConfig.swDrawerExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
     }
 
     // --- Startup Modal ---
@@ -3096,7 +2803,6 @@
 
     // --- 5. Runtime State ---
     let sidebarFilter = 'recents';
-    let ytmDrawerTab = 'upnext';
     let catalogItems = [];
     let episodeList = [];
     let podcastRevision=0,podcastAbort=null;
@@ -3105,7 +2811,6 @@
     let backupCursor = 0;
     let isPlaying = false;
     let userPaused = true;
-    let ytmQueueOpen = false;
     let searchTimer = null;
     let searchRevision = 0;
     let searchAbort = null;
@@ -3145,7 +2850,7 @@
     function radioDirectoryFiltered(pool){pool=pool.filter(station=>window.SterlingStreamHealth?.isAvailable(station)!==false);return window.SterlingRadioDirectory?pool.filter(station=>window.SterlingRadioDirectory.match(station,appConfig.catalogFilters||{})):pool;}
     function updateRadioDirectoryCounts(){
       const keys={all:['all','All'],shortwave:['sw','Shortwave'],mediumwave:['mw','AM / MW'],longwave:['lw','Longwave'],ham:['ham','Ham'],akashvani:['air','Akashvani'],telugu:['te','Telugu'],'music-mixes':['mix','Music Mixes'],tamil:['ta','Tamil'],featured:['feat','World FM']};
-      for(const [cat,[suffix,label]] of Object.entries(keys)){const count=radioDirectoryBase(cat).length;for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){
+      for(const [cat,[suffix,label]] of Object.entries(keys)){const count=radioDirectoryBase(cat).length;for(const prefix of ['sp-chip-','sp-mchip-']){
         const button=document.getElementById(prefix+suffix);if(!button)continue;
         // Each chip shows its category's total; filters belong to the section being viewed, not to every chip.
         const caption=`${label} ${count.toLocaleString()}`;
@@ -3191,8 +2896,8 @@
     // One chip per band next to Shortwave, in each chip bar (desktop, phone, Stream skin).
     function mountBandChips(){
       // Chip order in every bar: All, Telugu, Akashvani, World FM, then the rest.
-      for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){const all=document.getElementById(prefix+'all'),te=document.getElementById(prefix+'te'),air=document.getElementById(prefix+'air'),feat=document.getElementById(prefix+'feat');if(all&&te){all.after(te);let last=te;if(air){te.after(air);last=air;}if(feat)last.after(feat);}}
-      for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){
+      for(const prefix of ['sp-chip-','sp-mchip-']){const all=document.getElementById(prefix+'all'),te=document.getElementById(prefix+'te'),air=document.getElementById(prefix+'air'),feat=document.getElementById(prefix+'feat');if(all&&te){all.after(te);let last=te;if(air){te.after(air);last=air;}if(feat)last.after(feat);}}
+      for(const prefix of ['sp-chip-','sp-mchip-']){
         const te=document.getElementById(prefix+'te');
         if(te&&!document.getElementById(prefix+'mix')){const chip=document.createElement('button');chip.type='button';chip.id=prefix+'mix';chip.className=te.className;chip.textContent='Music Mixes';chip.addEventListener('click',()=>loadCategory('music-mixes'));te.after(chip);}
         const sw=document.getElementById(prefix+'sw');if(!sw||document.getElementById(prefix+'mw'))continue;
@@ -3266,8 +2971,6 @@
       const pool=radioDirectoryBase(cat),station=s=>({kind:'station',key:s.id,station:s});
       if(cat==='music-mixes')return [
         ...MUSIC_MIX_GROUPS.map(group=>({id:group,title:window.SterlingRadioPresets.groupLabel(group),items:pool.filter(s=>(s.groups||[]).includes(group)).sort((a,b)=>(b.pop||0)-(a.pop||0)).map(station),open:()=>openRadioSection({group},cat)})),
-        {id:'telugu-youtube-lofi',title:'Telugu Lo-Fi & Chill · Video mixes',items:(window.SterlingRadioPresets.youtubeMixes||[]).map(mix=>({kind:'external',key:mix.url,title:mix.title,url:mix.url,badge:'▶',subtitle:'Opens in a new tab ↗'}))},
-        {id:'telugu-youtube-discovery',title:'Artist & Mood Discovery · Video search',items:(window.SterlingRadioPresets.youtubeSearches||[]).map(mix=>({kind:'external',key:mix.url,title:mix.title,url:mix.url,badge:'♫',subtitle:'Find mixes online ↗'}))},
       ];
       // In Telugu, Hyderabad stations lead every row; otherwise rows are by popularity.
       const hyd=cat==='telugu'?s=>isHyderabadStation(s)?1:0:()=>0,byPop=(a,b)=>hyd(b)-hyd(a)||(b.pop||0)-(a.pop||0);
@@ -3334,8 +3037,8 @@
       }, 900);
     }
     function openRadioSources(){if(!radioDirectoryUi)initRadioDirectory();radioDirectoryUi?.openSources();}
-    /* Library shell: Search / Recents / Your Library, shared with TV (media/spotify-shell.js). */
-    let spotifyShell=null,shellCategoryCache={size:-1,list:[]};
+    /* Library shell: Search / Recents / Your Library, shared with TV (media/library-shell.js). */
+    let libraryShell=null,shellCategoryCache={size:-1,list:[]};
     const SHELL_TAGS=[['news','News & talk'],['pop','Pop'],['bollywood','Bollywood'],['rock','Rock'],['jazz','Jazz'],['classical','Classical'],['dance','Dance'],['talk','Talk'],['devotional','Devotional'],['oldies','Oldies'],['hits','Hits'],['folk','Folk'],['sports','Sports']];
     const SHELL_LANGS=[['telugu','Telugu'],['tamil','Tamil'],['hindi','Hindi'],['malayalam','Malayalam'],['kannada','Kannada'],['marathi','Marathi'],['bengali','Bengali'],['punjabi','Punjabi'],['urdu','Urdu'],['gujarati','Gujarati'],['odia','Odia'],['english','English']];
     function shellItem(s){return {id:s.id,title:s.title,subtitle:s.subtitle,art:getStationIdentityThumbnail(s),type:'Station'};}
@@ -3375,7 +3078,7 @@
         settings:[['Station sources','Turn sources on or off, add, edit or delete them',()=>openRadioSources()],['Equalizer','Bass, mid and treble',()=>openDspModal()],['Startup station','What plays when Radio opens',()=>openStartupModal()]],
         isPlaying:()=>isPlaying,toggle:()=>togglePlayPause(),next:()=>playNextChannel(),prev:()=>playPrevChannel(),
         mute:()=>toggleMute(),like:()=>{toggleLikeCurrent();showToast?.(likedStations.some(s=>s.id===activeStream?.id)?'Added to Liked Stations':'Removed from Liked Stations');},
-        focusSearch:()=>{if(shellActive()&&spotifyShell)spotifyShell.show('search');else document.getElementById('sp-search-desktop')?.focus();},
+        focusSearch:()=>{if(shellActive()&&libraryShell)libraryShell.show('search');else document.getElementById('sp-search-desktop')?.focus();},
         getVolume:()=>audio.volume,getMuted:()=>audio.muted,setVolume:value=>setAudioVolume(Math.max(0,Math.min(1,value))),
         current:()=>activeStream?{id:activeStream.id,title:activeStream.title,subtitle:activeStream.subtitle,art:getStationIdentityThumbnail(activeStream)}:null,
         surprisePool:()=>MASTER_POOL.filter(s=>s.kind==='radio'&&s.id&&s.streamUrl&&window.SterlingStreamHealth?.isAvailable(s)!==false).map(s=>({id:s.id,title:s.title})),
@@ -3387,22 +3090,22 @@
           syncLikeIcons?.();renderPersonalizedShelves?.();return count;}
       });
     }
-    function initSpotifyShell(){
-      if(spotifyShell||!window.SterlingSpotifyShell)return;
+    function initLibraryShell(){
+      if(libraryShell||!window.SterlingLibraryShell)return;
       // Now Playing and the mini player take their colour from the station artwork.
       const sheetArt=document.getElementById('sheet-art'),miniArt=document.getElementById('sp-mini-art');
-      if(sheetArt)window.SterlingSpotifyShell.bindTint(sheetArt,[[document.getElementById('mobile-player-sheet'),'sheet']]);
-      if(miniArt)window.SterlingSpotifyShell.bindTint(miniArt,[[miniArt.closest('.solid-sp-miniplayer'),'mini']]);
+      if(sheetArt)window.SterlingLibraryShell.bindTint(sheetArt,[[document.getElementById('mobile-player-sheet'),'sheet']]);
+      if(miniArt)window.SterlingLibraryShell.bindTint(miniArt,[[miniArt.closest('.solid-sp-miniplayer'),'mini']]);
       document.getElementById('sheet-share')?.addEventListener('click',async()=>{
         if(!activeStream)return;const text=`${activeStream.title} · Sterling Radio`;
         try{if(navigator.share){await navigator.share({title:activeStream.title,text});return;}await navigator.clipboard?.writeText(`${text}\n${activeStream.streamUrl||''}`);showToast?.('Station details copied');}catch(_){}
       });
-      window.SterlingSpotifyShell.pullToRefresh?.(document.querySelector('main.sp-canvas-bg'),()=>{
+      window.SterlingLibraryShell.pullToRefresh?.(document.querySelector('main.sp-canvas-bg'),()=>{
         if(radioCatalog)void radioCatalog.reload(appConfig.catalogSources);
         renderPersonalizedShelves?.();loadCategory(appConfig.activeCategory,true);showToast?.('Refreshing stations…');
       });
       document.getElementById('sheet-queue')?.addEventListener('click',()=>document.querySelector('#mobile-player-sheet .rnp-more')?.scrollIntoView({behavior:'smooth',block:'start'}));
-      spotifyShell=window.SterlingSpotifyShell.mount({kind:'radio',noun:'stations',itemType:'Station',likedTitle:'Liked Stations',placeholder:'Search stations',
+      libraryShell=window.SterlingLibraryShell.mount({kind:'radio',noun:'stations',itemType:'Station',likedTitle:'Liked Stations',placeholder:'Search stations',
         delistedTitle:'Delisted Stations',openDelisted:()=>window.SterlingStreamHealth?.open(),
         avatar:()=>(document.querySelector('[data-radio-avatar],#sp-avatar')?.textContent||'N').trim().slice(0,1)||'N',
         items:()=>MASTER_POOL.map(shellItem),
@@ -3423,15 +3126,13 @@
       });
       const nav=document.querySelector('nav.solid-sp-mob-nav');
       if(nav){
-        const create=nav.querySelector('[data-radio-click="30"]');
-        if(create){create.dataset.spsCreate='1';if(create.querySelector('i'))create.querySelector('i').className='sg sg-plus text-[18px]';create.querySelector('span').textContent='Create';}
         nav.addEventListener('click',e=>{
           const b=e.target.closest('[data-radio-click]');if(!b||!shellActive())return;
           const code=b.dataset.radioClick;
-          if(code==='63'){e.preventDefault();e.stopImmediatePropagation();if(spotifyShell.state().page!=='search')rememberRadioPlace();spotifyShell.show('search');}
-          else if(code==='64'){e.preventDefault();e.stopImmediatePropagation();if(spotifyShell.state().page!=='library')rememberRadioPlace();spotifyShell.show('library');}
-          else if(code==='30'){e.preventDefault();e.stopImmediatePropagation();openRadioSources();}
-          else spotifyShell.hide();
+          if(code==='63'){e.preventDefault();e.stopImmediatePropagation();if(libraryShell.state().page!=='search')rememberRadioPlace();libraryShell.show('search');}
+          else if(code==='64'){e.preventDefault();e.stopImmediatePropagation();if(libraryShell.state().page!=='library')rememberRadioPlace();libraryShell.show('library');}
+          else if(code==='85'){e.preventDefault();e.stopImmediatePropagation();openRadioSources();}
+          else libraryShell.hide();
         },true);
       }
     }
@@ -3465,7 +3166,7 @@
     }
     let radioSearchQuery = '',radioSearchShown='';
     function publishRadioState() {
-      if (window.parent !== window) window.parent.postMessage({type:'sterling.radio.state',theme:appConfig.appMode === 'spotify' ? 'spotify' : appConfig.appMode === 'netflix' ? 'netflix' : 'youtube',query:radioSearchQuery}, '*');
+      if (window.parent !== window) window.parent.postMessage({type:'sterling.radio.state',theme:'library',query:radioSearchQuery}, '*');
     }
     let radioBooted = false;
     let hostAcknowledged = false;
@@ -3484,7 +3185,6 @@
       audio.volume = appConfig.volume;
       audio.muted = false;
       document.getElementById('sp-vol-slider').value = audio.volume;
-      document.getElementById('ytm-vol-slider').value = audio.volume;
 
       document.getElementById('eq-bass').value = appConfig.bass ?? 2;
       document.getElementById('eq-mid').value = appConfig.mid ?? 1;
@@ -3494,14 +3194,14 @@
 
       // Set the first published host state before switching/rendering the app.
       appConfig.activeCategory = 'all';
-      switchAppMode(appConfig.appMode || 'spotify', true);
+      applyLibrarySkin();
       loadCategory('all', true);
       renderPersonalizedShelves();
       renderSidebarList();
       // Station catalog source hydration is independent of the first sound.
       // Schedule its expensive creation after the selected audio request, not
       // on the critical user-tap/startup path.
-      initSpotifyShell();
+      initLibraryShell();
       initRadioExtras();
       document.documentElement.dataset.radioReady='true';
       requestAnimationFrame(()=>requestAnimationFrame(()=>{if(window.parent!==window)window.parent.postMessage({type:'sterling.radio.painted'},'*');}));
@@ -3549,7 +3249,7 @@
         // The host's animation preference carries no icon choice: the player
         // always draws Sterling Glyphs, so this message is accepted and ignored.
         if (action === 'icons8') return;
-        if (action === 'theme' && ['spotify','youtube','netflix'].includes(value)) switchAppMode(value === 'spotify' ? 'spotify' : value === 'netflix' ? 'netflix' : 'ytmusic');
+        if (action === 'theme' && value === 'library') applyLibrarySkin();
         if (action === 'search' && typeof value === 'string' && value.length <= 200) onSearchInput(value);
         if(action==='suggest'&&typeof value==='string')publishRadioSuggestions(value.slice(0,200),event.data.requestId);
         if(action==='select-suggestion'&&typeof value==='string'){const ch=findStationById(value);if(ch){startPlayback(ch);clearAllSearches();}}
@@ -3563,7 +3263,7 @@
             // Return to Echo's own home instead of browser/workspace history.
             closeMobileSheet();
             clearAllSearches();
-            if(shellActive()&&spotifyShell)spotifyShell.show('home');
+            if(shellActive()&&libraryShell)libraryShell.show('home');
             else {radioListView=false;loadCategory('all',true);}
             document.querySelector('main.sp-canvas-bg')?.scrollTo({top:0,behavior:'auto'});
           }
@@ -3588,11 +3288,11 @@
         // or restarting an already-playing station.
         appConfig.muted=audio.muted;if(!(appConfig.volume>0))appConfig.volume=0.85;
         applyAcousticContourToAudio();
-        ['sp-vol-slider','ytm-vol-slider'].forEach(id=>{
+        ['sp-vol-slider'].forEach(id=>{
           const slider=document.getElementById(id);
           if(slider)slider.value=appConfig.volume ?? 0.85;
         });
-        switchAppMode(appConfig.appMode||'spotify',true);
+        applyLibrarySkin();
         loadCategory(appConfig.activeCategory||'all',true);
         renderPersonalizedShelves();
         renderSidebarList();
@@ -3664,13 +3364,6 @@
       document.getElementById('sw-band-badge').textContent = band;
       document.getElementById('sw-freq-slider').value = khz;
       document.getElementById('sw-nearest-title').textContent = closest?.title || 'No station with a known frequency';
-
-      const ytmFreq = document.getElementById('ytm-sw-freq');
-      const ytmSlider = document.getElementById('ytm-sw-slider');
-      const ytmTitle = document.getElementById('ytm-sw-title');
-      if (ytmFreq) ytmFreq.textContent = `${khz} kHz`;
-      if (ytmSlider) ytmSlider.value = khz;
-      if (ytmTitle) ytmTitle.textContent = closest?.title || '';
     }
 
     function commitSwTune(val) {
@@ -3709,8 +3402,8 @@
     // Shape the tuner for the chosen band: range, step, markers and colour (data-band on the deck).
     function configureBandTuner(cat){
       if(!RADIO_BANDS){renderBandList();return;}radioBand=RADIO_BANDS.BY_CATEGORY[cat]||radioBand||RADIO_BANDS.BANDS.sw;const band=radioBand;
-      for(const id of ['sw-tuner-deck','ytm-sw-deck','sw-player-window']){const el=document.getElementById(id);if(el)el.dataset.band=band.id;}
-      for(const id of ['sw-freq-slider','ytm-sw-slider']){const slider=document.getElementById(id);if(!slider)continue;slider.min=band.min;slider.max=band.max;slider.step=band.step;slider.setAttribute('aria-label',`${band.label} frequency in kilohertz`);}
+      for(const id of ['sw-tuner-deck','sw-player-window']){const el=document.getElementById(id);if(el)el.dataset.band=band.id;}
+      for(const id of ['sw-freq-slider']){const slider=document.getElementById(id);if(!slider)continue;slider.min=band.min;slider.max=band.max;slider.step=band.step;slider.setAttribute('aria-label',`${band.label} frequency in kilohertz`);}
       const marks=document.getElementById('sw-band-marks');
       if(marks){marks.replaceChildren(...band.marks.map(([label,from,to])=>{const b=document.createElement('button');b.type='button';b.className='radio-band-mark';b.textContent=label;b.title=`${from}–${to} kHz`;b.addEventListener('click',()=>jumpAndPlaySw(Math.round((from+to)/2)));return b;}));}
       // Dots on the dial where stations sit, so the dial shows where to stop.
@@ -3852,11 +3545,9 @@
       const mostPlayedList = getMostPlayedList();
 
       document.getElementById('sp-suggested-heading').textContent = `More like ${anchor.title}`;
-      document.getElementById('ytm-suggested-heading').textContent = `Similar to ${anchor.title}`;
 
       const recentShelf=recentsList.length ? recentsList : starterStations;
       document.querySelector('#sp-recents-section h2').textContent=recentsList.length ? 'Recently played' : 'Start listening';
-      document.getElementById('ytm-recents-section').querySelector('h2').textContent=recentsList.length ? 'Listen again' : 'Start listening';
       document.getElementById('sp-mostplayed-section').classList.toggle('hidden',!mostPlayedList.length);
       const topSix=[],quickSeen=new Set();
       for(const station of [...recentsList.slice(0,4),...mostPlayedList.slice(0,4),...starterStations,...CURATED_RADIO_POOL]){if(!station||quickSeen.has(station.id))continue;quickSeen.add(station.id);topSix.push(station);if(topSix.length===8)break;}
@@ -3904,25 +3595,6 @@
       let collections=document.getElementById('sp-collections');
       if(!collections){collections=document.createElement('div');collections.id='sp-collections';document.getElementById('sp-mostplayed-section').after(collections);collections.addEventListener('click',event=>{const cat=event.target.closest('[data-radio-category]')?.dataset.radioCategory;if(cat)loadCategory(cat);});}
       collections.innerHTML=[['shortwave','Shortwave & AM',SHORTWAVE_AM_STATIONS],['akashvani','Akashvani',AKASHVANI_NATIONAL],['telugu','Telugu favourites',TELUGU_STATIONS]].map(([cat,label,pool])=>`<section class="radio-collection-shelf"><header><h2>${label}</h2><button type="button" data-radio-category="${cat}">Show all</button></header><div class="radio-collection-cards">${renderCarouselCards(pool.slice(0,8))}</div></section>`).join('');
-      const renderYtmCarousel = (list, showPlayCount = false) => list.map(ch => {
-        const emblem = getStationIdentityThumbnail(ch);
-        const subText = showPlayCount && ch.playCount ? `${ch.playCount} ${ch.playCount === 1 ? 'play' : 'plays'} • ${ch.subtitle}` : ch.subtitle;
-        return `
-          <div data-radio-click="71" data-radio-arg="${escapeRadioText(ch.id)}" class="snap-card w-[142px] sm:w-[156px] shrink-0 group cursor-pointer flex flex-col">
-            <div class="relative aspect-square w-full mb-2 rounded-[6px] overflow-hidden bg-[#121212]">
-              <img data-radio-station="${escapeRadioText(ch.id)}" src="${emblem}" loading="lazy" class="w-full h-full object-cover" alt="" />
-            </div>
-            <div class="font-medium text-[13px] text-white truncate">${escapeRadioText(ch.title)}</div>
-            <div class="text-[11px] text-[#aaa] truncate mt-0.5">${escapeRadioText(subText)}</div>
-          </div>
-        `;
-      }).join('');
-
-      document.getElementById('ytm-recents-section').classList.remove('hidden');
-      document.getElementById('ytm-recents-carousel').innerHTML = renderYtmCarousel(recentShelf);
-      document.getElementById('ytm-suggested-carousel').innerHTML = renderYtmCarousel(similarList);
-      document.getElementById('ytm-mostplayed-carousel').innerHTML = renderYtmCarousel(mostPlayedList, true);
-
       const railSim = document.getElementById('sp-rail-similar');
       if (railSim) {
         railSim.innerHTML = similarList.slice(0, 4).map(ch => {
@@ -3974,64 +3646,15 @@
       }
     }
 
-    // --- 10. App Mode Switcher & YTM Opaque Split-Screen Drawer ---
-    function switchAppMode(mode, skipSave = false) {
-      if (!skipSave) safeHaptic(10);
-      appConfig.appMode = mode;
-      if (!skipSave) saveAppConfig();
-
-      const spApp = document.getElementById('spotify-app');
-      const ytmApp = document.getElementById('ytmusic-app');
-
-      // Appearance changes colour/type, never the navigation or player layout.
-      const modeClass=mode==='spotify'?'mode-spotify':mode==='netflix'?'mode-netflix':'mode-ytmusic';
-      document.body.className=modeClass+' select-none overflow-hidden h-[100dvh] w-screen flex flex-col';
-      spApp.classList.remove('hidden');spApp.classList.add('flex');
-      ytmApp.classList.add('hidden');ytmApp.classList.remove('flex');
+    // --- 10. The single Library skin ---
+    function applyLibrarySkin() {
+      appConfig.appMode = 'library';
+      document.body.className='mode-library select-none overflow-hidden h-[100dvh] w-screen flex flex-col';
+      const app = document.getElementById('library-app');
+      app.classList.remove('hidden');app.classList.add('flex');
       publishRadioState();
     }
 
-    function toggleYtmQueue() {
-      const drawer = document.getElementById('ytm-queue-drawer');
-      ytmQueueOpen = !ytmQueueOpen;
-      drawer.classList.toggle('drawer-hidden', !ytmQueueOpen);
-      drawer.classList.toggle('drawer-visible', ytmQueueOpen);
-      if (ytmQueueOpen) renderYtmDrawerList();
-    }
-
-    function switchYtmDrawerTab(tab) {
-      ytmDrawerTab = tab;
-      document.getElementById('ytm-dtab-upnext').className = tab === 'upnext'
-        ? 'text-white border-b-2 border-white pb-3 -mb-3.5'
-        : 'text-[#aaa] hover:text-white pb-3 -mb-3.5';
-      document.getElementById('ytm-dtab-related').className = tab === 'related'
-        ? 'text-white border-b-2 border-white pb-3 -mb-3.5'
-        : 'text-[#aaa] hover:text-white pb-3 -mb-3.5';
-      renderYtmDrawerList();
-    }
-
-    let radioQueueCount=100;
-    function renderYtmDrawerList() {
-      const box = document.getElementById('ytm-upnext-list');
-      const list = ytmDrawerTab === 'related' ? computeSimilarChannels(activeStream) : catalogItems;
-      const start=ytmDrawerTab==='related'?0:Math.max(0,list.findIndex(station=>station.id===activeStream?.id)-5);
-      box.innerHTML = list.slice(start,start+radioQueueCount).map(ch => {
-        const emblem = getStationIdentityThumbnail(ch);
-        return `
-          <div data-radio-click="71" data-radio-arg="${escapeRadioText(ch.id)}" class="flex items-center justify-between gap-3 p-2 rounded-md hover:bg-white/10 cursor-pointer">
-            <div class="flex items-center gap-3 min-w-0">
-              <img data-radio-station="${escapeRadioText(ch.id)}" src="${emblem}" class="w-10 h-10 rounded-[4px] object-cover shrink-0" alt="" />
-              <div class="min-w-0">
-                <div class="text-xs font-medium text-white truncate">${escapeRadioText(ch.title)}</div>
-                <div class="text-[11px] text-[#aaa] truncate">${escapeRadioText(ch.subtitle)}</div>
-              </div>
-            </div>
-            <span class="text-[10px] font-mono-num text-[#aaa] shrink-0">${escapeRadioText(ch.freqLabel || 'LIVE')}</span>
-          </div>
-        `;
-      }).join('');
-      if(start+radioQueueCount<list.length){const more=document.createElement('button');more.type='button';more.className='radio-load-more';more.textContent=`Show more in queue · ${Math.min(radioQueueCount,list.length-start)} of ${list.length-start}`;more.onclick=()=>{radioQueueCount+=100;renderYtmDrawerList();};box.append(more);}
-    }
 
     function toggleMobileSearch() {
       if (radioHosted) {window.parent.postMessage({type:'sterling.radio.focus-search'},'*');return;}
@@ -4044,12 +3667,12 @@
     // --- 11. Category Loader ---
     // Back (media/nav-stack.js): user-opened categories, filters and pages record how to return.
     let radioNav=null;
-    function radioPlace(){return {list:radioListView,cat:appConfig.activeCategory,filters:{...(appConfig.catalogFilters||{})},view:document.documentElement.dataset.radioView,shell:spotifyShell?.state().page||null,scroll:document.querySelector('main.sp-canvas-bg')?.scrollTop||0};}
+    function radioPlace(){return {list:radioListView,cat:appConfig.activeCategory,filters:{...(appConfig.catalogFilters||{})},view:document.documentElement.dataset.radioView,shell:libraryShell?.state().page||null,scroll:document.querySelector('main.sp-canvas-bg')?.scrollTop||0};}
     function rememberRadioPlace(){
       if(!radioNav||radioNav.isRestoring())return;const place=radioPlace();
       radioNav.push(()=>{
         appConfig.catalogFilters=place.filters;radioListView=Boolean(place.list);radioHomeKey='';loadCategory(place.cat,true);document.documentElement.dataset.radioView=place.view;
-        if(place.shell)spotifyShell?.show(place.shell);else spotifyShell?.hide();
+        if(place.shell)libraryShell?.show(place.shell);else libraryShell?.hide();
         refreshRadioDirectory();requestAnimationFrame(()=>document.querySelector('main.sp-canvas-bg')?.scrollTo({top:place.scroll,behavior:'instant'}));
       });
     }
@@ -4070,20 +3693,18 @@
       publishRadioState();
       document.querySelectorAll('.radio-search-suggestions').forEach(el=>el.remove());
       clearTimeout(searchTimer);
-      ['sp-search-desktop','sp-search-mobile','ytm-search-input'].forEach(id=>{const input=document.getElementById(id);if(input)input.value='';});
+      ['sp-search-desktop','sp-search-mobile'].forEach(id=>{const input=document.getElementById(id);if(input)input.value='';});
       if (!skipSave) saveAppConfig();
       closePodcastBox();
 
       const swDeck = document.getElementById('sw-tuner-deck');
-      const ytmSwDeck = document.getElementById('ytm-sw-deck');
       const bandView = BAND_CATEGORIES.includes(cat);
       if (swDeck) swDeck.classList.toggle('hidden', !bandView);
-      if (ytmSwDeck) ytmSwDeck.classList.toggle('hidden', !bandView);
       if (bandView) configureBandTuner(cat);
 
       const chipKeys = { all:'all', shortwave: 'sw', mediumwave: 'mw', longwave: 'lw', ham: 'ham', akashvani: 'air', telugu: 'te', 'music-mixes':'mix', tamil: 'ta', featured: 'feat', podcasts: 'pod' };
       Object.entries(chipKeys).forEach(([k, suffix]) => {
-        for (const prefix of ['sp-chip-', 'sp-mchip-', 'ytm-chip-']) {
+        for (const prefix of ['sp-chip-', 'sp-mchip-']) {
           document.getElementById(prefix + suffix)?.setAttribute('aria-pressed', String(k === cat));
         }
         const spEl = document.getElementById(`sp-chip-${suffix}`);
@@ -4095,11 +3716,6 @@
         if (spMob) spMob.className = (k === cat)
           ? 'px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#f47a3a] text-black shrink-0 transition'
           : 'px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#2a2a2a] text-white shrink-0 transition';
-
-        const ytmEl = document.getElementById(`ytm-chip-${suffix}`);
-        if (ytmEl) ytmEl.className = (k === cat)
-          ? 'px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-white text-black shrink-0 transition'
-          : 'px-3.5 py-1.5 rounded-[8px] text-xs font-medium bg-[#212121] text-white hover:bg-[#303030] shrink-0 transition';
       });
 
       if (cat === 'all') {
@@ -4138,7 +3754,6 @@
 
     function setHeadings(title) {
       document.getElementById('sp-grid-heading').textContent = title;
-      document.getElementById('ytm-grid-heading').textContent = title;
     }
 
     async function appendLiveLanguageStations(lang) {
@@ -4199,7 +3814,7 @@
     document.addEventListener('keydown',event=>{if(['PageDown','End','ArrowDown',' '].includes(event.key))radioAutoLoadArmed=true;});
     const radioCatalogObserver=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{if(!radioAutoLoadArmed||radioAppendPending||!entries.some(entry=>entry.isIntersecting&&!entry.target.hidden&&document.activeElement!==entry.target))return;radioAppendPending=true;radioAutoLoadArmed=false;const view=radioGridView;requestAnimationFrame(()=>{radioAppendPending=false;if(view===radioGridView)appendRadioCatalogBatch();});},{rootMargin:'120px'}):null;
     function syncRadioLoadMore(){
-      for(const id of ['sp-cards-grid','ytm-cards-grid']){
+      for(const id of ['sp-cards-grid']){
         const grid=document.getElementById(id);let button=grid.parentElement.querySelector('.radio-load-more');
         if(!button){button=document.createElement('button');button.type='button';button.className='radio-load-more';button.addEventListener('click',appendRadioCatalogBatch);grid.after(button);radioCatalogObserver?.observe(button);}
         button.hidden=radioGridRendered>=catalogItems.length;button.textContent=`Show more stations · ${radioGridRendered.toLocaleString()} of ${catalogItems.length.toLocaleString()}`;
@@ -4208,13 +3823,12 @@
     function appendRadioCatalogBatch(){
       if(radioGridRendered>=catalogItems.length)return;
       const offset=radioGridRendered,next=catalogItems.slice(offset,offset+60);
-      document.getElementById('sp-cards-grid').insertAdjacentHTML('beforeend',radioGridMarkup(next,offset,true));
-      document.getElementById('ytm-cards-grid').insertAdjacentHTML('beforeend',radioGridMarkup(next,offset,false));
+      document.getElementById('sp-cards-grid').insertAdjacentHTML('beforeend',radioGridMarkup(next,offset));
       radioGridRows.push(...next);radioGridRendered+=next.length;syncRadioLoadMore();
     }
 
-    function radioGridMarkup(items,offset,spotify){
-      if(spotify){return items.map((ch, localIndex) => {
+    function radioGridMarkup(items,offset){
+      return items.map((ch, localIndex) => {
         const idx=offset+localIndex;
         const emblem = getStationIdentityThumbnail(ch);
         return `
@@ -4229,28 +3843,13 @@
             <div class="text-[12px] text-[#b3b3b3] truncate mt-0.5">${escapeRadioText(ch.subtitle)}</div>
           </div>
         `;
-      }).join('');}
-      return items.map((ch, localIndex) => {
-        const idx=offset+localIndex;
-        const emblem = getStationIdentityThumbnail(ch);
-        return `
-          <div data-radio-click="72" data-radio-arg="${idx}" class="group cursor-pointer flex flex-col">
-            <div class="relative aspect-square w-full mb-2 rounded-[6px] overflow-hidden bg-[#121212]">
-              <img data-radio-station="${escapeRadioText(ch.id)}" src="${emblem}" loading="lazy" class="w-full h-full object-cover" alt="" />
-            </div>
-            <div class="font-medium text-[14px] text-white truncate">${escapeRadioText(ch.title)}</div>
-            <div class="text-[12px] text-[#aaa] truncate mt-0.5">${escapeRadioText(ch.subtitle)}</div>
-          </div>
-        `;
       }).join('');
     }
 
     function renderCategoryGrids() {
       const spCards = document.getElementById('sp-cards-grid');
-      const ytmQuick = document.getElementById('ytm-quick-picks');
-      const ytmCards = document.getElementById('ytm-cards-grid');
       document.getElementById('sp-grid-count').textContent = `${catalogItems.length.toLocaleString()} ${catalogItems.length===1?'station':'stations'}`;
-      if(appConfig.activeCategory==='podcasts')for(const prefix of ['sp-chip-','sp-mchip-','ytm-chip-']){const button=document.getElementById(prefix+'pod');if(button)button.textContent=`Podcasts ${catalogItems.length.toLocaleString()}`;}
+      if(appConfig.activeCategory==='podcasts')for(const prefix of ['sp-chip-','sp-mchip-']){const button=document.getElementById(prefix+'pod');if(button)button.textContent=`Podcasts ${catalogItems.length.toLocaleString()}`;}
       // Home and section pages show rows (media/radio-home.js); the grid under them is hidden,
       // so building it there cost a third of a second per chip tap for nothing.
       if(radioIsHome()){radioGridView='';return;}
@@ -4259,7 +3858,7 @@
       radioGridView=viewKey;
       if(!preserveGrid){radioGridRendered=Math.min(60,catalogItems.length);radioGridRows=catalogItems.slice(0,radioGridRendered);}
       const visible=radioGridRows;
-      ['sp-cards-grid','ytm-cards-grid'].forEach(id => {
+      ['sp-cards-grid'].forEach(id => {
         const grid=document.getElementById(id);
         grid.parentElement.querySelector('.radio-empty-state')?.remove();
         if(!catalogItems.length) {
@@ -4269,30 +3868,12 @@
         }
       });
 
-      if(!preserveGrid)spCards.innerHTML=radioGridMarkup(visible,0,true);
+      if(!preserveGrid)spCards.innerHTML=radioGridMarkup(visible,0);
 
-      if(!preserveGrid)ytmQuick.innerHTML = catalogItems.slice(0, 12).map((ch, idx) => {
-        const emblem = getStationIdentityThumbnail(ch);
-        return `
-          <div data-radio-click="72" data-radio-arg="${idx}" class="flex items-center justify-between gap-3 p-2 rounded-md hover:bg-white/10 cursor-pointer group transition">
-            <div class="flex items-center gap-3 min-w-0 flex-1">
-              <img data-radio-station="${escapeRadioText(ch.id)}" src="${emblem}" class="w-12 h-12 rounded-[4px] object-cover shrink-0" alt="" />
-              <div class="min-w-0 flex-1">
-                <div class="text-[14px] font-medium text-white truncate">${escapeRadioText(ch.title)}</div>
-                <div class="text-[12px] text-[#aaa] truncate">${escapeRadioText(ch.subtitle)}</div>
-              </div>
-            </div>
-            <i class="sg sg-play text-xs text-white opacity-0 group-hover:opacity-100 px-2" aria-hidden="true"></i>
-          </div>
-        `;
-      }).join('');
-
-      if(!preserveGrid)ytmCards.innerHTML=radioGridMarkup(visible,0,false);
       // A short result list that grows (remote or background matches) fills in by appending, not by redrawing.
-      else if(radioGridRendered<Math.min(60,catalogItems.length)){const offset=radioGridRendered,next=catalogItems.slice(offset,60);spCards.insertAdjacentHTML('beforeend',radioGridMarkup(next,offset,true));ytmCards.insertAdjacentHTML('beforeend',radioGridMarkup(next,offset,false));radioGridRows.push(...next);radioGridRendered+=next.length;}
+      if(preserveGrid&&radioGridRendered<Math.min(60,catalogItems.length)){const offset=radioGridRendered,next=catalogItems.slice(offset,60);spCards.insertAdjacentHTML('beforeend',radioGridMarkup(next,offset));radioGridRows.push(...next);radioGridRendered+=next.length;}
       syncRadioLoadMore();
 
-      if (ytmQueueOpen) renderYtmDrawerList();
       enrichVisibleStationArtwork();
     }
 
@@ -4528,7 +4109,7 @@
       updateAmbientColorFromId(streamObj.id+'|'+trackLabel);
       // Station-provided song metadata is authoritative. Show it immediately,
       // even when an album-art service has no reliable match.
-      ['sp-np-sub','sp-bar-sub','sp-mini-sub','ytm-bar-sub','ytm-mini-sub','ytm-stage-sub','sheet-sub'].forEach(id=>{
+      ['sp-np-sub','sp-bar-sub','sp-mini-sub','sheet-sub'].forEach(id=>{
         const el=document.getElementById(id);
         if(el)el.textContent=trackLabel;
       });
@@ -4552,7 +4133,7 @@
 
       activeTrackArtwork=validUrl;
       // Update only active player surfaces; keep channel cards station-specific
-      ['sp-np-art', 'sp-bar-art', 'sp-mini-art', 'ytm-bar-art', 'ytm-mini-art', 'ytm-stage-art', 'sheet-art'].forEach(id => {
+      ['sp-np-art', 'sp-bar-art', 'sp-mini-art', 'sheet-art'].forEach(id => {
         const el = document.getElementById(id);
         if (el) { delete el.dataset.radioFallbackApplied; el.src = validUrl; }
       });
@@ -4599,16 +4180,14 @@
         const isLive = activeStream.kind === 'radio' || !isFinite(audio.duration) || audio.duration <= 0;
         if (!isLive) {
           const pct = (audio.currentTime / audio.duration) * 100;
-          ['sp-bar-range', 'ytm-bar-range', 'sheet-range'].forEach(id => document.getElementById(id).value = pct);
+          ['sp-bar-range', 'sheet-range'].forEach(id => document.getElementById(id).value = pct);
           document.getElementById('sp-mini-prog').style.width = `${pct}%`;
-          document.getElementById('ytm-mini-prog').style.width = `${pct}%`;
           const cur = formatSec(audio.currentTime);
           const dur = formatSec(audio.duration);
           document.getElementById('sp-bar-cur').textContent = cur;
           document.getElementById('sp-bar-dur').textContent = dur;
           document.getElementById('sheet-cur').textContent = cur;
           document.getElementById('sheet-dur').textContent = dur;
-          document.getElementById('ytm-bar-time').textContent = `${cur} / ${dur}`;
         }
       });
     }
@@ -4645,14 +4224,14 @@
       document.getElementById('sheet-art-frequency').textContent = frequency || 'Internet radio';
       const paused = audio.paused || audio.ended;
       const icon = paused ? 'sg sg-play' : 'sg sg-pause';
-      for(const id of ['sp-bar-play','sp-mini-play','ytm-bar-play','ytm-mini-play','sheet-play','sheet-scroll-play']) {
+      for(const id of ['sp-bar-play','sp-mini-play','sheet-play','sheet-scroll-play']) {
         const button=document.getElementById(id)?.closest('button');
         button?.setAttribute('aria-label',paused?'Play radio':'Pause radio');
         button?.setAttribute('aria-pressed',String(!paused));
       }
 
       const effectiveArt = overrideArt || activeTrackArtwork || getStationIdentityThumbnail(activeStream);
-      ['sp-np-art', 'sp-bar-art', 'sp-mini-art', 'ytm-bar-art', 'ytm-mini-art', 'ytm-stage-art', 'sheet-art'].forEach(id => {
+      ['sp-np-art', 'sp-bar-art', 'sp-mini-art', 'sheet-art'].forEach(id => {
         const el = document.getElementById(id);
         if (el && (overrideArt || !el.src || el.src === 'about:blank' || el.src === window.location.href || el.src.endsWith('/'))) {
           delete el.dataset.radioFallbackApplied;
@@ -4660,13 +4239,13 @@
         }
       });
 
-      ['sp-np-title', 'sp-bar-title', 'sp-mini-title', 'ytm-bar-title', 'ytm-mini-title', 'ytm-stage-title', 'sheet-title'].forEach(id => {
+      ['sp-np-title', 'sp-bar-title', 'sp-mini-title', 'sheet-title'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.textContent = activeStream.title;
       });
 
       if (resetStationMetadata || !isPlaying) {
-        ['sp-np-sub', 'sp-bar-sub', 'sp-mini-sub', 'ytm-bar-sub', 'ytm-mini-sub', 'ytm-stage-sub', 'sheet-sub'].forEach(id => {
+        ['sp-np-sub', 'sp-bar-sub', 'sp-mini-sub', 'sheet-sub'].forEach(id => {
           const el = document.getElementById(id);
           if (el) el.textContent = activeStream.subtitle;
         });
@@ -4674,8 +4253,6 @@
 
       document.getElementById('sp-bar-play').className = `${icon} text-xs`;
       document.getElementById('sp-mini-play').className = `${icon} text-base`;
-      document.getElementById('ytm-bar-play').className = `${icon} text-sm`;
-      document.getElementById('ytm-mini-play').className = `${icon} text-base`;
       for(const id of ['sheet-play','sheet-scroll-play']){const sheetIcon=document.getElementById(id);
       sheetIcon.className='radio-play-glyph';sheetIcon.dataset.state=paused?'play':'pause';
       sheetIcon.innerHTML=`<i class="sg sg-${paused?'play':'pause'}" aria-hidden="true"></i>`;
@@ -4790,7 +4367,7 @@
         }
       }
       if(radioHosted)return;
-      for(const id of ['sp-search-desktop','sp-search-mobile','ytm-search-input']){
+      for(const id of ['sp-search-desktop','sp-search-mobile']){
         const input=document.getElementById(id);if(document.activeElement!==input)continue;
         const signature=items.map(ch=>ch.id).join('|');let list=input.parentElement.querySelector(':scope > .radio-search-suggestions');
         if(list){list.dataset.query=query;list.setAttribute('aria-label',query?'Station suggestions':'Recently played stations');if(list.dataset.signature===signature)continue;list.replaceChildren();list.dataset.signature=signature;list.hidden=!items.length;
@@ -4807,10 +4384,10 @@
       // Clearing the text returns to where you were; only opening Search shows the Browse page.
       publishRadioSuggestions(query,undefined,false);
       // Synchronize embedded desktop and mobile inputs, and host search.
-      ['sp-search-desktop','sp-search-mobile','ytm-search-input'].forEach(id=>{
+      ['sp-search-desktop','sp-search-mobile'].forEach(id=>{
         const el=document.getElementById(id);if(el&&el.value!==query)el.value=query;
       });
-      ['sp-clear-desktop','sp-clear-mobile','ytm-clear-btn'].forEach(id=>{
+      ['sp-clear-desktop','sp-clear-mobile'].forEach(id=>{
         const btn=document.getElementById(id);
         if(btn){btn.classList.toggle('hidden',!query.trim());btn.classList.toggle('flex',!!query.trim());}
       });
@@ -4825,14 +4402,14 @@
       // Invalidate asynchronous remote results before restoring the browse grid.
       searchRevision++;searchAbort?.abort();searchAbort=null;
       document.documentElement.classList.remove('radio-searching');
-      document.querySelectorAll('#sp-cards-grid,#ytm-cards-grid').forEach(el=>el.setAttribute('aria-busy','false'));
+      document.querySelectorAll('#sp-cards-grid').forEach(el=>el.setAttribute('aria-busy','false'));
       radioSearchQuery='';publishRadioState();
       document.querySelectorAll('.radio-search-suggestions').forEach(el=>el.remove());
-      ['sp-search-desktop', 'sp-search-mobile', 'ytm-search-input'].forEach(id => {
+      ['sp-search-desktop', 'sp-search-mobile'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = '';
       });
-      ['sp-clear-desktop', 'sp-clear-mobile', 'ytm-clear-btn'].forEach(id => {
+      ['sp-clear-desktop', 'sp-clear-mobile'].forEach(id => {
         const el = document.getElementById(id);
         if (el) { el.classList.add('hidden'); el.classList.remove('flex'); }
       });
@@ -4844,7 +4421,7 @@
       if (!q) {clearAllSearches();return;}
       radioSearchQuery=query;
       const revision=++searchRevision;
-      document.querySelectorAll('#sp-cards-grid,#ytm-cards-grid').forEach(el=>el.setAttribute('aria-busy','true'));
+      document.querySelectorAll('#sp-cards-grid').forEach(el=>el.setAttribute('aria-busy','true'));
       searchAbort?.abort();
       searchAbort=new AbortController();
       const abort=searchAbort;
@@ -4902,7 +4479,7 @@
       } catch (_) {
         if(revision !== searchRevision) return;
         catalogItems = localMatches;
-      } finally {clearTimeout(timeout);if(revision===searchRevision)document.querySelectorAll('#sp-cards-grid,#ytm-cards-grid').forEach(el=>el.setAttribute('aria-busy','false'));}
+      } finally {clearTimeout(timeout);if(revision===searchRevision)document.querySelectorAll('#sp-cards-grid').forEach(el=>el.setAttribute('aria-busy','false'));}
       if(revision !== searchRevision) return;
       renderCategoryGrids();
       publishRadioSuggestions(query);
@@ -5085,7 +4662,7 @@
       audio.muted = appConfig.muted;
       saveAppConfig();
       // Keep desktop sliders and mute icons consistent with the Extras bar.
-      for(const id of ['sp-vol-slider','ytm-vol-slider']){
+      for(const id of ['sp-vol-slider']){
         const slider=document.getElementById(id);
         if(slider)slider.value=String(appConfig.volume);
       }
@@ -5131,14 +4708,12 @@
         const el = document.getElementById(id);
         if (el) el.innerHTML = html;
       });
-      const ytmLike = document.getElementById('ytm-bar-like');
-      if (ytmLike) ytmLike.innerHTML = liked ? '<i class="sg sg-thumbs-up-filled text-white" aria-hidden="true"></i>' : '<i class="sg sg-thumbs-up" aria-hidden="true"></i>';
     }
 
     function showLikedLibrary() {
       document.documentElement.dataset.radioView='library';
       document.documentElement.dataset.radioCategory='library';
-      searchRevision++;searchAbort?.abort();document.querySelectorAll('#sp-cards-grid,#ytm-cards-grid').forEach(el=>el.setAttribute('aria-busy','false'));
+      searchRevision++;searchAbort?.abort();document.querySelectorAll('#sp-cards-grid').forEach(el=>el.setAttribute('aria-busy','false'));
       radioSearchQuery='';publishRadioState();
       document.querySelectorAll('.radio-search-suggestions').forEach(el=>el.remove());
       document.documentElement.classList.add('radio-searching');
@@ -5186,7 +4761,7 @@
       reader.readAsText(file);
     }
 
-    document.querySelectorAll('#sp-search-desktop,#sp-search-mobile,#ytm-search-input').forEach(input=>{
+    document.querySelectorAll('#sp-search-desktop,#sp-search-mobile').forEach(input=>{
       input.addEventListener('focus',()=>publishRadioSuggestions(input.value));
       input.addEventListener('keydown',event=>{if(event.key==='Escape')document.querySelectorAll('.radio-search-suggestions').forEach(el=>el.remove());if(event.key==='ArrowDown'){event.preventDefault();input.parentElement.querySelector('.radio-search-suggestions button')?.focus();}});
     });
@@ -5264,13 +4839,13 @@
         panel.addEventListener('keydown',event=>{if(event.key==='Escape'){closeSwPlayer();return;}if(event.key==='Tab'){const items=[...panel.querySelectorAll('button,input')],first=items[0],last=items[items.length-1];if(event.shiftKey&&document.activeElement===first){last.focus();event.preventDefault();}else if(!event.shiftKey&&document.activeElement===last){first.focus();event.preventDefault();}}});
         document.body.append(panel);
       }
-      panel.classList.remove('hidden');document.querySelectorAll('#spotify-app,#ytmusic-app').forEach(app=>app.inert=true);configureBandTuner(appConfig.activeCategory);syncSwPlayer();panel.querySelector('button').focus();
+      panel.classList.remove('hidden');document.getElementById('library-app').inert=true;configureBandTuner(appConfig.activeCategory);syncSwPlayer();panel.querySelector('button').focus();
       if(window.parent!==window)window.parent.postMessage({type:'sterling.radio.player-state',expanded:true},'*');
     }
     function closeSwPlayer() {
       forgetPlayerOpen();
       document.getElementById('sw-player-window')?.classList.add('hidden');
-      document.querySelectorAll('#spotify-app,#ytmusic-app').forEach(app=>app.inert=false);
+      document.getElementById('library-app').inert=false;
       radioSheetReturnFocus?.focus();
       if(window.parent!==window)window.parent.postMessage({type:'sterling.radio.player-state',expanded:false},'*');
     }
@@ -5382,7 +4957,6 @@
       "27": function(event) { loadCategory('podcasts'); },
       "28": function(event) { openStartupModal(); },
       "29": function(event) { openDspModal(); },
-      "30": function(event) { switchAppMode('ytmusic'); },
       "31": function(event) { onSearchInput(this.value, 'sp-clear-mobile'); },
       "32": function(event) { setSidebarFilter('recents'); },
       "33": function(event) { setSidebarFilter('mostplayed'); },
@@ -5417,11 +4991,6 @@
       "62": function(event) { event.stopPropagation(); },
       "63": function(event) { toggleMobileSearch(); },
       "64": function(event) { showLikedLibrary(); },
-      "65": function(event) { onSearchInput(this.value, 'ytm-clear-btn'); },
-      "66": function(event) { switchAppMode('spotify'); },
-      "67": function(event) { switchYtmDrawerTab('upnext'); },
-      "68": function(event) { switchYtmDrawerTab('related'); },
-      "69": function(event) { toggleYtmQueue(); },
       "70": function(event) { closeMobileSheet(); },
       "71": function(event) { queueFromList(this); playStationById(this.dataset.radioArg); },
       "72": function(event) { radioRowQueue=null; selectChannel(Number(this.dataset.radioArg)); },
@@ -5429,7 +4998,8 @@
       "74": function(event) { openMobileTuner(); },
       "75": function(event) { refreshNowPlayingArtwork(); },
       "83": function(event) { closeMobileSheet(); },
-      "84": function(event) { closeMobileSheet();if(spotifyShell&&shellActive())spotifyShell.show("library",{collection:"__liked"});else showLikedLibrary(); }
+      "85": function(event) { openRadioSources(); },
+      "84": function(event) { closeMobileSheet();if(libraryShell&&shellActive())libraryShell.show("library",{collection:"__liked"});else showLikedLibrary(); }
     };
     for (const eventType of ['click','input','change']) {
       document.addEventListener(eventType, event => {

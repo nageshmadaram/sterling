@@ -12,7 +12,7 @@
   const action = (name,label,glyph,cls='tm-icon') => `<button type="button" class="${cls}" data-tm-action="${name}" aria-label="${label}" title="${label}">${icon(glyph)}</button>`;
   const shell = document.createElement('div');
   shell.id='tv-mobile-shell';
-  shell.innerHTML=`<div class="tm-top"><button class="tm-avatar" data-tm-action="more" aria-label="TV settings and features">S</button><div class="tm-brand"><i class="sg sg-space-mark" aria-hidden="true"></i><span>Sterling</span></div><div class="tm-tabs"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="telugu">Telugu</button><button data-tm-action="live">Browse</button><button data-tm-action="library">Following</button></div><div class="tm-theme" aria-label="TV appearance"><button data-tm-action="youtube" aria-label="Stream theme" title="Stream">${icon('stream')}</button><button data-tm-action="spotify" aria-label="Library theme" title="Library">${icon('library')}</button></div>${action('search','Search channels','search','tm-icon tm-search-open')}${action('more','More TV features','more')}</div><div class="tm-search" hidden><input id="tm-search-input" type="search" placeholder="Search channels" aria-label="Search all TV channels" autocomplete="off"/>${action('close-search','Close search','close')}</div><div class="tm-context"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="live">Live</button><button data-tm-action="indian">Indian TV</button><button data-tm-action="news">News</button><button data-tm-action="sports">Sports</button><button data-tm-action="history">Recently watched</button></div>`;
+  shell.innerHTML=`<div class="tm-top"><button class="tm-avatar" data-tm-action="more" aria-label="TV settings and features">S</button><div class="tm-brand"><i class="sg sg-space-mark" aria-hidden="true"></i><span>Sterling</span></div><div class="tm-tabs"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="telugu">Telugu</button><button data-tm-action="live">Browse</button><button data-tm-action="library">Following</button></div>${action('search','Search channels','search','tm-icon tm-search-open')}${action('more','More TV features','more')}</div><div class="tm-search" hidden><input id="tm-search-input" type="search" placeholder="Search channels" aria-label="Search all TV channels" autocomplete="off"/>${action('close-search','Close search','close')}</div><div class="tm-context"><button data-tm-action="home" aria-pressed="true">All</button><button data-tm-action="live">Live</button><button data-tm-action="indian">Indian TV</button><button data-tm-action="news">News</button><button data-tm-action="sports">Sports</button><button data-tm-action="history">Recently watched</button></div>`;
   document.getElementById('app-workspace').before(shell);
   const home=document.createElement('section'); home.id='tv-mobile-home'; home.setAttribute('aria-label','TV home');
   document.getElementById('main-scroll').prepend(home);
@@ -29,8 +29,7 @@
   document.body.append(nav,mini,now,sheet);
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
   let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null;
-  const activeTheme=()=>['spotify','youtube','netflix'].includes(currentTheme);
-  const isMobile=()=>mobile.matches && activeTheme();
+  const isMobile=()=>mobile.matches;
   const artworkCache=new Map();
   const rejectedArtwork=new Set();
   function artwork(ch) {
@@ -102,18 +101,17 @@
     publishState();
     saveUi();
     const stage=document.getElementById('player-stage');
-    if(stage)stage.inert=enabled&&currentTheme==='spotify'&&!expanded;
-    home.inert=shell.inert=enabled&&expanded&&currentTheme==='spotify';
+    if(stage)stage.inert=enabled&&!expanded;
+    home.inert=shell.inert=enabled&&expanded;
     if(lastLandscape!==(innerWidth>innerHeight)){lastLandscape=innerWidth>innerHeight;renderHome();}
     document.body.classList.toggle('tm-catalog-view',enabled&&view!=='home'&&view!=='watch');
-    document.body.classList.toggle('tm-browse-search',enabled&&currentTheme==='spotify'&&view==='search'&&!searchInputEl.value.trim());
+    document.body.classList.toggle('tm-browse-search',enabled&&view==='search'&&!searchInputEl.value.trim());
     document.body.classList.toggle('tm-search-active',Boolean(searchInputEl.value.trim()));
     document.body.classList.toggle('tm-watch-view',enabled&&view==='watch');
-    document.body.classList.toggle('tm-now-open',enabled&&expanded&&currentTheme==='spotify');
-    now.hidden=!(enabled&&expanded&&currentTheme==='spotify');
+    document.body.classList.toggle('tm-now-open',enabled&&expanded);
+    now.hidden=!(enabled&&expanded);
     if(!now.hidden)window.SterlingStreamHealth?.refreshProgrammeGuide();
     if(!enabled) { now.hidden=true; return; }
-    shell.querySelectorAll('.tm-theme button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tmAction===currentTheme)));
     nav.querySelectorAll('button').forEach(b=>{const selected=b.dataset.tmAction===view;b.toggleAttribute('aria-current',selected);if(selected)b.setAttribute('aria-current','page');});markShellNav();
     shell.querySelectorAll('.tm-tabs button,.tm-context button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tmAction===view)));
     if(activeChannel) {
@@ -131,9 +129,9 @@
       const saved=favorites.some(c=>c.url===activeChannel.url);
       [mini,now].forEach(el=>{const b=el.querySelector('[data-tm-action="save"]');setPlayerGlyph(b,saved?'check':'plus');b.setAttribute('aria-label',saved?'Remove channel from your library':'Save channel to your library');b.setAttribute('aria-pressed',String(saved));});
     }
-    nav.querySelector('[data-tm-action="library"] span').textContent=currentTheme==='youtube'?'Subscriptions':'Your Library';
-    nav.querySelector('[data-tm-action="more"] span').textContent=currentTheme==='youtube'?'You':currentTheme==='spotify'?'Create':'More';
-    {const more=nav.querySelector('[data-tm-action="more"]'),glyph=currentTheme==='spotify'?'plus':'more';if(more.dataset.glyph!==glyph){more.querySelector('svg,.sg')?.remove();more.insertAdjacentHTML('afterbegin',icon(glyph));more.dataset.glyph=glyph;more.setAttribute('aria-label',currentTheme==='spotify'?'Create: add a playlist source':'More');}}
+    nav.querySelector('[data-tm-action="library"] span').textContent='Your Library';
+    nav.querySelector('[data-tm-action="more"] span').textContent='Create';
+    {const more=nav.querySelector('[data-tm-action="more"]'),glyph='plus';if(more.dataset.glyph!==glyph){more.querySelector('svg,.sg')?.remove();more.insertAdjacentHTML('afterbegin',icon(glyph));more.dataset.glyph=glyph;more.setAttribute('aria-label','Create: add a playlist source');}}
     const player=document.getElementById('video-player');
     const paused=player.classList.contains('hidden')?tvUserPaused:player.paused;
     [mini,now].forEach(el=>el.querySelectorAll('[data-tm-action="play"]').forEach(b=>{setPlayerGlyph(b,paused?'play':'pause');b.setAttribute('aria-label',paused?'Play live TV':'Pause live TV');b.setAttribute('aria-pressed',String(!paused));}));
@@ -236,7 +234,7 @@
   // Browse opens as Library rows, like Radio's sections (media/radio-home.js): Popular, Telugu, then a row
   // per category (or per language inside a category) and All channels. Show all, search and Following use the grid.
   const TV_CATEGORIES=['News','Movies','Entertainment','Music','Sports','Kids & Anime','Documentary','Devotional','Comedy','Business','Lifestyle & Food','Education & Public'];
-  function tvRowsMode(){return isMobile()&&currentTheme==='spotify'&&view==='live'&&!tvListView&&!searchInputEl.value.trim()&&!['favs','recently_played'].includes(catalogScope);}
+  function tvRowsMode(){return isMobile()&&view==='live'&&!tvListView&&!searchInputEl.value.trim()&&!['favs','recently_played'].includes(catalogScope);}
   function openTvList(apply){rememberTvPlace();apply?.();tvListView=true;renderCatalogControls();renderViewport();sync();document.getElementById('main-scroll').scrollTo({top:0,behavior:'instant'});}
   function buildTvRows(pool){
     const item=ch=>({kind:'station',key:ch.url,station:{id:ch.url,title:ch.name,country:[ch.group,ch.lang].filter(Boolean).join(' · '),ch}});
@@ -257,7 +255,7 @@
       tvRows=window.SterlingRadioHome.mount({container:holder,artwork:s=>artwork(s.ch),fallback:s=>{rejectedArtwork.add(artwork(s.ch));return artwork(s.ch);},onPlay:(url,stations)=>{const ch=findChannel(url);if(!ch)return;
         // Up next follows the row the channel was picked from (e.g. Browse › Movies queues every Movies channel).
         const row=(stations||[]).map(s=>s.ch).filter(Boolean);if(row.length){playbackQueue=row;playQueuedChannel(ch);}else playStream(ch,0);
-        if(currentTheme==='spotify')setExpanded(true);}});}
+        setExpanded(true);}});}
     if(key===tvRowsKey)return;tvRowsKey=key;tvRows.render(buildTvRows(pool));
   }
   // Back: every place opened from here records how to return (media/nav-stack.js).
@@ -280,14 +278,13 @@
     searchInputEl.value='';document.getElementById('tm-search-input').value='';
     renderCatalogControls();renderViewport();sync();
     const heading=document.createElement('h2');heading.className='tm-feed-heading';heading.textContent=next==='library'?'Your Library':next==='search'?'Search':next==='history'?'Recently watched':category!=='All'?category:'Browse';
-    document.querySelector('.tm-feed-heading')?.remove();if(currentTheme==='spotify'&&next!=='home')document.getElementById('catalog-section').prepend(heading);
+    document.querySelector('.tm-feed-heading')?.remove();if(next!=='home')document.getElementById('catalog-section').prepend(heading);
     document.getElementById('main-scroll').scrollTo({top:0,behavior:'instant'});
   }
   function run(name) {
     switch(name) {
       case 'pip-return': pipDismissed=false;document.getElementById('main-scroll').scrollTo({top:0,behavior:'smooth'});break;
       case 'pip-dismiss': pipDismissed=true;setScrollPip(false);break;
-      case 'netflix': case 'spotify': case 'youtube': expanded=false;switchTheme(name);renderHome();sync();break;
       case 'home': catalog('home');shell.querySelector('.tm-search').hidden=true;renderHome();break;
       case 'live': catalog('live','all');break;
       case 'telugu': catalog('live','all');catalogLanguage='Telugu';renderCatalogControls();renderViewport();sync();break;
@@ -332,18 +329,18 @@
       case 'fit': cycleVideoFitMode();break;
       case 'pip': closeSheet();requestNativeBrowserPip();break;
       case 'subscribed-list': closeSheet();if(expanded)setExpanded(false);tvShell?.show('library',{collection:'__liked'});break;
-      case 'multiview': closeSheet();if(currentTheme==='spotify')setExpanded(true);toggleMultiviewQuad();break;
+      case 'multiview': closeSheet();setExpanded(true);toggleMultiviewQuad();break;
       case 'filters': showSheet('filters');break;
       case 'epg': closeSheet();window.SterlingStreamHealth?.refreshProgrammeGuide();document.querySelector('#tv-now-playing .media-programme-section')?.scrollIntoView({behavior:'smooth',block:'start'});break;
     }
   }
-  /* Library shell: Search / Recents / Your Library shared with Radio (media/spotify-shell.js). */
+  /* Library shell: Search / Recents / Your Library shared with Radio (media/library-shell.js). */
   const SHELL_GROUPS=['News','Sports','Movies','Music','Entertainment','Documentary','Kids & Anime','Devotional','Lifestyle','Business','Religious','Comedy'];
   const shellItem=ch=>({id:ch.url,title:ch.name,subtitle:[ch.group,ch.lang].filter(Boolean).join(' · '),art:artwork(ch),type:'Channel'});
   const findChannel=url=>allChannels.find(c=>c.url===url)||recentHistory.find(c=>c.url===url)||favorites.find(c=>c.url===url);
   let shellCats={size:-1,list:[]};
   function markShellNav(){if(!shellPage)return;nav.querySelectorAll('button').forEach(b=>{const on=b.dataset.tmAction===shellPage;b.toggleAttribute('aria-current',on);if(on)b.setAttribute('aria-current','page');});}
-  window.SterlingSpotifyShell?.pullToRefresh?.(document.getElementById('main-scroll'),()=>{
+  window.SterlingLibraryShell?.pullToRefresh?.(document.getElementById('main-scroll'),()=>{
     if(!isMobile())return;lastHomeKey='';renderHome();if(typeof syncAllActivePlaylists==='function')return syncAllActivePlaylists(false);
   });
   /* Extras (media/extras.js): Surprise me, backup, keyboard help, screen wake lock, lock-screen controls. */
@@ -365,7 +362,7 @@
       if(Array.isArray(data.sources)&&data.sources.length){iptvSources=data.sources.filter(s=>s&&typeof s.url==='string').slice(0,40);count+=iptvSources.length;saveSourcesState();if(typeof syncAllActivePlaylists==='function')syncAllActivePlaylists(false);}
       if(typeof updateSubscribeLikeUI==='function')updateSubscribeLikeUI();lastHomeKey='';renderHome();return count;}
   });
-  const tvShell=window.SterlingSpotifyShell?.mount({kind:'tv',noun:'channels',itemType:'Channel',likedTitle:'Subscribed Channels',placeholder:'Search channels',
+  const tvShell=window.SterlingLibraryShell?.mount({kind:'tv',noun:'channels',itemType:'Channel',likedTitle:'Subscribed Channels',placeholder:'Search channels',
     avatar:()=>'S',openSettings:()=>showSheet('more'),openExtras:()=>window.tvExtras?.open(),
     delistedTitle:'Delisted Channels',openDelisted:()=>window.SterlingStreamHealth?.open(),
     items:()=>allChannels.filter(isChannelVisible).map(shellItem),
@@ -378,7 +375,7 @@
     toggleFavorite:url=>{const ch=findChannel(url);if(!ch)return;const i=favorites.findIndex(c=>c.url===url);if(i>-1)favorites.splice(i,1);else favorites.unshift(ch);
       try{tvStorage.setItem('streamos_favs_v14',JSON.stringify(favorites));}catch(_){}if(typeof updateSubscribeLikeUI==='function')updateSubscribeLikeUI();},
     // The Search/Library list a channel was picked from becomes the queue, in the order shown.
-    play:(url,urls)=>{const ch=findChannel(url);if(!ch)return;tvShell.hide();const list=(urls||[]).map(findChannel).filter(Boolean);if(list.length>1){playbackQueue=list;playQueuedChannel(ch);}else playStream(ch,0);view='home';if(currentTheme==='spotify')setExpanded(true);sync();},
+    play:(url,urls)=>{const ch=findChannel(url);if(!ch)return;tvShell.hide();const list=(urls||[]).map(findChannel).filter(Boolean);if(list.length>1){playbackQueue=list;playQueuedChannel(ch);}else playStream(ch,0);view='home';setExpanded(true);sync();},
     categories:()=>{if(shellCats.size===allChannels.length)return shellCats.list;const by=new Map();for(const ch of allChannels){if(!isChannelVisible(ch)||!ch.group)continue;const g=by.get(ch.group)||{count:0,mosaic:[]};g.count++;if(g.mosaic.length<4)g.mosaic.push(artwork(ch));by.set(ch.group,g);}
       const names=[...SHELL_GROUPS.filter(n=>by.has(n)),...[...by.keys()].filter(n=>!SHELL_GROUPS.includes(n)).sort((x,y)=>by.get(y).count-by.get(x).count).slice(0,8)];
       shellCats={size:allChannels.length,list:names.map(n=>({key:n,label:n,count:by.get(n).count,art:by.get(n).mosaic[0],mosaic:by.get(n).mosaic,chip:'categories'}))};return shellCats.list;},
@@ -389,7 +386,7 @@
     onShow:page=>{shellPage=page;markShellNav();}
   });
   nav.addEventListener('click',event=>{
-    const b=event.target.closest('[data-tm-action]');if(!b||!tvShell||currentTheme!=='spotify'||!isMobile())return;
+    const b=event.target.closest('[data-tm-action]');if(!b||!tvShell||!isMobile())return;
     const name=b.dataset.tmAction;
     if(name==='search'||name==='library'){event.preventDefault();event.stopImmediatePropagation();if(shellPage!==name)rememberTvPlace();tvShell.show(name);}
     else if(name==='more'&&event.target.closest('#tv-mobile-nav')){event.preventDefault();event.stopImmediatePropagation();openSourceManagerModal();}
@@ -397,11 +394,11 @@
   },true);
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-tm-action],[data-tm-channel],[data-tm-category],[data-tm-eq],[data-tm-quality]');
-    if(!button){if(isMobile()&&event.target.closest('.channel-grid-card')){if(currentTheme==='spotify')setExpanded(true);else{view='watch';sync();document.getElementById('main-scroll').scrollTo({top:0,behavior:'smooth'});}}return;}
+    if(!button){if(isMobile()&&event.target.closest('.channel-grid-card')){setExpanded(true);}return;}
     if(button.dataset.tmEq){applyAudioPreset(button.dataset.tmEq);closeSheet();return;}
     if(button.dataset.tmQuality){setHlsQualityLevel(Number(button.dataset.tmQuality));closeSheet();return;}
     if(button.dataset.tmChannel){const ch=allChannels.find(c=>c.url===button.dataset.tmChannel)||recentHistory.find(c=>c.url===button.dataset.tmChannel)||favorites.find(c=>c.url===button.dataset.tmChannel);const shelfPool=shelfPools.get(button.closest('[data-tm-shelf]')?.dataset.tmShelf);
-      if(ch){if(shelfPool?.length){playbackQueue=[...shelfPool];playQueuedChannel(ch);}else if(button.dataset.tmRelated){playbackQueue=[...relatedPool];playQueuedChannel(ch);}else if(button.dataset.tmQueued)playQueuedChannel(ch);else playStream(ch,0);if(button.closest('#tv-now-playing'))now.scrollTo({top:0,behavior:'smooth'});clearSelectionSearch();closeSheet();if(currentTheme==='spotify')setExpanded(true);else{view='watch';sync();document.getElementById('main-scroll').scrollTo({top:0,behavior:'smooth'});}}return;}
+      if(ch){if(shelfPool?.length){playbackQueue=[...shelfPool];playQueuedChannel(ch);}else if(button.dataset.tmRelated){playbackQueue=[...relatedPool];playQueuedChannel(ch);}else if(button.dataset.tmQueued)playQueuedChannel(ch);else playStream(ch,0);if(button.closest('#tv-now-playing'))now.scrollTo({top:0,behavior:'smooth'});clearSelectionSearch();closeSheet();setExpanded(true);}return;}
     if(button.dataset.tmCategory){const cat=button.dataset.tmCategory;if(cat==='recent')run('history');else if(cat==='verified')catalog('live','verified');else if(cat==='all')catalog('live','all');else if(cat==='indian')run('indian');else if(cat==='favs')run('library');else catalog('live','all',cat);return;}
     run(button.dataset.tmAction);
   });
@@ -420,11 +417,11 @@
 
   document.getElementById('tm-search-input').addEventListener('focus',()=>publishSuggestions(searchInputEl.value));
   document.getElementById('tm-search-input').addEventListener('input',e=>applySearch(e.target.value));
-  document.getElementById('tm-search-input').addEventListener('keydown',e=>{if(e.key==='Enter'){const hasMatch=getRankedSearchMatches(searchInputEl.value).length>0;triggerSearchNow();if(hasMatch){clearSelectionSearch();if(currentTheme==='spotify')setExpanded(true);}e.target.blur();}});
+  document.getElementById('tm-search-input').addEventListener('keydown',e=>{if(e.key==='Enter'){const hasMatch=getRankedSearchMatches(searchInputEl.value).length>0;triggerSearchNow();if(hasMatch){clearSelectionSearch();setExpanded(true);}e.target.blur();}});
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){if(sheet.classList.contains('tm-sheet-open'))closeSheet();else if(expanded)setExpanded(false);}
     if(e.key==='Tab' && isMobile()){
-      const scope=sheet.classList.contains('tm-sheet-open')?sheet:expanded&&currentTheme==='spotify'?now:null;
+      const scope=sheet.classList.contains('tm-sheet-open')?sheet:expanded?now:null;
       if(!scope)return;const focusable=[...scope.querySelectorAll('button,input')].filter(el=>el.getClientRects().length);const first=focusable[0],last=focusable[focusable.length-1];if(e.shiftKey&&document.activeElement===first){last.focus();e.preventDefault();}else if(!e.shiftKey&&document.activeElement===last){first.focus();e.preventDefault();}
     }
   });
@@ -523,16 +520,15 @@
       schedule();return;
     }
     if(data?.type!=='sterling.tv.command'||!hosted)return;
-    if(data.action==='theme'&&['youtube','spotify','netflix'].includes(data.value))run(data.value);
     if(data.action==='search'&&typeof data.value==='string'&&data.value.length<=200)applySearch(data.value);
     if(data.action==='suggest'&&typeof data.value==='string')publishSuggestions(data.value.slice(0,200),data.requestId);
-    if(data.action==='select-suggestion'&&typeof data.value==='string'){const ch=allChannels.find(ch=>ch.url===data.value)||tvSuggestions('').find(ch=>ch.url===data.value);if(ch){playStream(ch,0);clearSelectionSearch();view=currentTheme==='youtube'?'watch':'home';if(currentTheme==='spotify')setExpanded(true);sync();}}
+    if(data.action==='select-suggestion'&&typeof data.value==='string'){const ch=allChannels.find(ch=>ch.url===data.value)||tvSuggestions('').find(ch=>ch.url===data.value);if(ch){playStream(ch,0);clearSelectionSearch();view='home';setExpanded(true);sync();}}
     if(data.action==='back'&&!tvNav?.back()){
       // Root Back stays in Space, even when the browser previously visited
       // Echo. Only explicit workspace navigation can switch media modes.
       closeSheet();
       if(expanded)setExpanded(false);
-      if(currentTheme==='spotify'&&tvShell)tvShell.show('home');
+      if(tvShell)tvShell.show('home');
       else run('home');
       document.getElementById('main-scroll')?.scrollTo({top:0,behavior:'auto'});
     }
@@ -540,7 +536,7 @@
     if(data.action==='sources')openSourceManagerModal();
     if(data.action==='play-search'){
       const match=getRankedSearchMatches(searchInputEl.value)[0];
-      if(match){playStream(match,0);clearSelectionSearch();view=currentTheme==='youtube'?'watch':'home';if(currentTheme==='spotify')setExpanded(true);sync();document.getElementById('main-scroll').scrollTo({top:0,behavior:'smooth'});}
+      if(match){playStream(match,0);clearSelectionSearch();view='home';setExpanded(true);sync();document.getElementById('main-scroll').scrollTo({top:0,behavior:'smooth'});}
     }
     if(data.action==='collapse'){
       if(sheet.classList.contains('tm-sheet-open'))closeSheet();
@@ -574,7 +570,7 @@
     video.addEventListener('volumechange',schedule);
   }
   if(typeof openRightRailEpg==='function'){const originalGuide=openRightRailEpg;openRightRailEpg=function(){if(isMobile())showSheet('epg');else originalGuide();};}
-  const originalTheme=switchTheme;switchTheme=function(...args){originalTheme(...args);schedule();};
+  const originalSkin=applyLibrarySkin;applyLibrarySkin=function(...args){originalSkin(...args);schedule();};
   const originalPlay=playStream;playStream=function(...args){
     pipDismissed=false;
     originalPlay(...args);
@@ -594,7 +590,7 @@
     for(let i=firstNew;i<cards.length;i++){
       const card=cards[i],ch=filteredChannels[i];if(!ch)continue;
       card.dataset.tmChannel=ch.url;card.onclick=null;
-      if(isMobile()&&currentTheme==='spotify')card.querySelectorAll('img').forEach(img=>{
+      if(isMobile())card.querySelectorAll('img').forEach(img=>{
         const source=artwork(ch);if(img.getAttribute('src')!==source)img.src=source;
         img.onerror=()=>{img.onerror=null;img.src=artwork({...ch,logo:''});};
       });
@@ -621,8 +617,7 @@
   function expandStartupPlayer(){
     if(startupPlayerOpened||!isMobile()||!activeChannel||!tvHostActive)return;
     startupPlayerOpened=true;
-    if(currentTheme==='spotify')setExpanded(true);
-    else {view='watch';renderHome();sync();}
+    setExpanded(true);
   }
   window.addEventListener('sterling-media-activated',()=>{
     renderHome();expandStartupPlayer();schedule();

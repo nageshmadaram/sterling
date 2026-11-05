@@ -110,7 +110,7 @@ it('integrates the five requested feeds as distinct playable home playlists',asy
  expect(state.stations[0].groups).toEqual(feeds.map(feed=>feed[2]));
  expect(state.stations[0].streamUrl).toBe('https://stream.fixture/1.mp3');
 });
-it('imports all supplied direct stations in five Music Mixes groups and keeps YouTube out of audio',async()=>{
+it('imports all supplied direct stations in five Music Mixes groups and ships no external video-site shortcuts',async()=>{
  const serviceApi=withPresets(),presets=(opened.at(-1)!.window as any).SterlingRadioPresets;
  const counts={'telugu-247':4,'telugu-nri':6,'telangana-air':7,'andhra-air':10,'telugu-devotional':4};
  const sources=serviceApi.defaults().filter((s:any)=>s.kind==='builtin'&&s.group in counts);
@@ -122,9 +122,9 @@ it('imports all supplied direct stations in five Music Mixes groups and keeps Yo
   expect(state.stations.filter((s:any)=>s.groups.includes(group))).toHaveLength(count);
   expect(presets.musicMixGroups).toContain(group);
  }
- expect(state.stations.some((s:any)=>s.streamUrl.includes('youtube.com'))).toBe(false);
- expect(presets.youtubeMixes).toHaveLength(7);
- expect(presets.youtubeMixes.filter((s:any)=>s.url.includes('/playlist?'))).toHaveLength(1);
+ expect(state.stations.every((s:any)=>/^https?:\/\//.test(s.streamUrl))).toBe(true);
+ // The removed video-site mix and search shortcuts must not come back as presets.
+ expect(Object.keys(presets).filter(key=>/mixes$|searches$/i.test(key))).toEqual([]);
  for(const artist of ['chithra','janaki','ghantasala']){
   expect(serviceApi.defaults().find((s:any)=>s.id===`rb-${artist}`)).toMatchObject({enabled:true,group:artist,url:`https://de1.api.radio-browser.info/m3u/stations/byname/${artist}?hidebroken=true`});
  }

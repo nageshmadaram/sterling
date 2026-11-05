@@ -238,15 +238,15 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByRole('button',{name:'Search radio stations'})).toBeInTheDocument();
   });
 
-  it('puts Library, Stream and Cinema in one compact media settings menu',()=>{
+  it('keeps one compact media settings menu with the single Library skin',()=>{
     useExperienceOptions.getState().update({spectrumHome:'tv',spectrumLayout:'separate'});
-    render(<SimpleTerminal />);
+    const {container}=render(<SimpleTerminal />);
+    expect(container.querySelector('[data-tv-theme]')).toHaveAttribute('data-tv-theme','library');
     const settings=screen.getByRole('button',{name:'TV display settings'});
     expect(settings).toHaveAttribute('aria-expanded','false');
-    expect(screen.queryByRole('menuitemradio',{name:/Cinema/})).not.toBeInTheDocument();
     fireEvent.click(settings);
-    expect(screen.getByRole('menuitemradio',{name:/Cinema/})).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitemradio',{name:/Cinema/}));
+    expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('menuitem',{name:/Default channel/}));
     expect(settings).toHaveAttribute('aria-expanded','false');
     fireEvent.click(screen.getByRole('button',{name:'Search TV channels'}));
     const input=screen.getByRole('combobox',{name:'Search TV channels'});
