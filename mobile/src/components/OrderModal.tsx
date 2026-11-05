@@ -6,7 +6,7 @@ import {
 import { api } from '../services/api';
 import { themeFor, type NativeThemePalette } from '../styles/theme';
 import { useTheme } from '../store/useStore';
-import { Ionicons } from '@expo/vector-icons';
+import { Glyph } from '../art/Glyph';
 
 interface OrderModalProps {
   visible: boolean;
@@ -90,7 +90,7 @@ export default function OrderModal({ visible, onClose, symbol }: OrderModalProps
                   <Text style={styles.subtitle}>{symbol} • KITE</Text>
                 </View>
                 <TouchableOpacity onPress={onClose}>
-                  <Ionicons name="close" size={24} color={palette.colors.textDim} />
+                  <Glyph name="close" size={24} color={palette.colors.textDim} />
                 </TouchableOpacity>
               </View>
 

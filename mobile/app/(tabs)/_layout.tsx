@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Glyph } from '../../src/art/Glyph';
 import { themeFor } from '../../src/styles/theme';
 import { useTheme } from '../../src/store/useStore';
 
@@ -32,7 +32,7 @@ export default function TabsLayout() {
         options={{
           title: 'Markets',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="stats-chart" size={size} color={typeof color === 'string' ? color : palette.colors.textMuted} />
+            <Glyph name="bars" size={size} color={typeof color === 'string' ? color : palette.colors.textMuted} />
           ),
         }}
       />
@@ -41,7 +41,7 @@ export default function TabsLayout() {
         options={{
           title: 'Settings',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-sharp" size={size} color={typeof color === 'string' ? color : palette.colors.textMuted} />
+            <Glyph name="settings" size={size} color={typeof color === 'string' ? color : palette.colors.textMuted} />
           ),
         }}
       />
