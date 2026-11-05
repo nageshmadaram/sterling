@@ -41,6 +41,11 @@ assert.ok(router.includes("isStellarPreset(appearance.preset)") &&
 assert.ok(chooser.includes('chooser-card-ordinal') &&
   chooser.includes('stellar-chooser-card-action'),
   'Workspace cards must have the new structured content hierarchy');
+const homeGrid=css.split('.stellar-home-directory .chooser-options {')[1]?.split('}')[0]??'';
+assert.ok(homeGrid.includes('grid-auto-rows:minmax(190px,auto)') &&
+  !homeGrid.includes('grid-template-rows:repeat(2'),
+  'Home grid must not reserve a phantom row when Kite is hidden');
+
 for(const marker of ['stellar-home-hero','stellar-home-directory','stellar-home-sidebar',
   'stellar-home-hero-facts','stellar-guide-steps']){
   assert.ok(home.includes(marker),'New Home composition missing '+marker);
