@@ -132,3 +132,30 @@ flowchart TD
 Workspace access, account identity and broker authorization are separate
 boundaries. A theme selection changes none of them. The navigation labels and
 UI events above reuse their existing route/endpoint owners.
+
+## Verified local disposition
+
+Audited implementation commit: `1cb76cee56730d43dc9693eb8d217276e1c007bf`.
+The subsequent documentation commit changes no product or publisher code.
+
+- Full frontend suite: **3,059 passed in 350 files**.
+- Complete browser matrix: **83 passed**, covering every existing tested theme,
+  desktop/mobile routes, Stellar account flows at 320/390/1440px and five broker
+  data-state/recovery scenarios. Prior non-Stellar contrast failures are fixed;
+  the matrix has not been narrowed or exempted.
+- Immutable-source publisher proof: **32 passed**. Both standalone export paths
+  admit only exact reviewed CSS substitutions and reject arbitrary HTML/JS changes.
+- Production frontend build/TypeScript and both Stellar source guards: **passed**.
+- Existing unchanged native source evidence: **43 tests and TypeScript passed**.
+- Player-document material/reset evidence for the unchanged material bridge:
+  **2 passed**. External streams remain blocked in this harness.
+- The actual immutable branch commit passed the revised compatibility proof
+  against running backend `ecab0f10fd1e3f454a097b3eca2a4f48207b9cee`.
+- Complete backend source and protected frontend contracts: **unchanged**.
+
+The local fixes cover the concrete findings recorded above. They are not a
+claim that an entire trading application has no remaining bugs, or that fixture
+coverage replaces real-device, playback and operational acceptance. GitHub's
+zero-step failures remain a separate CI infrastructure/evidence limitation;
+merge is explicitly authorized by the user, not justified by calling CI green.
+Actual merged and published identities are recorded in the release receipt.
