@@ -47,6 +47,15 @@ describe('native appearance palettes',()=>{
       }
     });
   }
+  it('Stellar preserves operational, financial and broker-facing colors',()=>{
+    for(const [variant,base] of [['stellar','light'],['stellar-dark','dark']] as const){
+      const stellar=themeFor(variant).colors,original=themeFor(base).colors;
+      for(const key of ['green','red','amber','blue','orange','onAccent'] as const)
+        expect(stellar[key],variant+'/'+key).toBe(original[key]);
+      expect(stellar.background).not.toBe(original.background);
+      expect(stellar.bgCard).not.toBe(original.bgCard);
+    }
+  });
   it('switching modes changes surface and text colors without affecting spacing',()=>{
     const light=themeFor('light'),dark=themeFor('dark'),grey=themeFor('grey');
     expect(light.colors.background).not.toBe(dark.colors.background);
