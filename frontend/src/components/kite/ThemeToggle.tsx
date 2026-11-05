@@ -9,7 +9,6 @@ import { useTheme, useSetTheme } from '../../store/useStore';
 import {createPortal} from 'react-dom';
 import {useAppearance} from '../../appearance/store';
 import {THEME_PRESETS} from '../../appearance/catalog';
-import {HallmarkThemeMenu} from '../HallmarkThemeMenu';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {toLayoutPx} from '../../styles/applyViewportScale';
 import { Glyph } from '../../art/glyphs/Glyph';
@@ -67,9 +66,5 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='europe'&&theme==='light'} onClick={()=>choose('europe','light')}>◈ Europe <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='europe'&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic'&&theme==='light'} onClick={()=>choose('magic','light')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic'&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic-dark'&&theme!=='light'} onClick={()=>choose('magic-dark','dark')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic-dark'&&theme!=='light'?'✓':''}</span></button>
-      <HallmarkThemeMenu selectedId={settings.preset} onChoose={p=>choose(p.id,p.dark?'dark':'light')} />
-      <small>Favourites</small>
-      {THEME_PRESETS.filter(p=>settings.favorites.includes(p.id)).map(p=><button key={p.id} role="menuitemradio" aria-checked={settings.preset===p.id} onClick={()=>choose(p.id,p.dark?'dark':'light')}><span style={{color:p.accent}}>●</span> {p.name}</button>)}
-      {!settings.favorites.length&&<p>Save favourite themes in Config → Experience.</p>}
     </div>,document.body)}</>;
 }

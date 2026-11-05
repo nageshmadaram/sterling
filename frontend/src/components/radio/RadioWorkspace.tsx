@@ -1,4 +1,3 @@
-import {useMediaMaterial} from '../media/useMediaMaterial';
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
@@ -46,7 +45,6 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   playerStateRef.current=onPlayerState;
   const commandsRef = useRef<MediaCommand[]>([]);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const sendMaterial = useMediaMaterial(frameRef);
   const activeRef=useRef(active);activeRef.current=active;
   useEffect(()=>{frameRef.current?.contentWindow?.postMessage({type:'sterling.radio.activate',active},'*');},[active]);
   const hydratedRef = useRef(false);
@@ -161,7 +159,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
       sandbox="allow-scripts allow-forms allow-downloads allow-presentation allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       allow="autoplay; encrypted-media" loading="eager"
-      onLoad={()=>{hydrate();sendMaterial();}}
+      onLoad={()=>{hydrate();}}
       onError={() => setFailed(true)}
       style={{border:0,width:'100%',height:'100%',flex:1,minWidth:0,minHeight:0,background:lightPlayerShell ? '#f7f9fc' : '#101923'}} />}
   </section>;

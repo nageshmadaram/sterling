@@ -11,7 +11,6 @@ vi.mock('../../../utils/api',()=>({api:{get:vi.fn(async()=>({username:'operator'
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../ProfilePhotoCropper',()=>({ProfilePhotoCropper:()=>null}));
 vi.mock('../PushSettings',()=>({disconnectPushDevice:vi.fn()}));
-vi.mock('../../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
 
 beforeEach(()=>{
   useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS}});
@@ -39,34 +38,13 @@ describe('profile modal interaction shield',()=>{
     expect(screen.queryByRole('dialog',{name:'Sterling profile'})).not.toBeInTheDocument();
     expect(document.querySelector('.term-root')).not.toHaveAttribute('inert');
   });
-  it('launches dimensional drawings from profile without keeping nested modal layers',async()=>{
-    mount();
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
-    fireEvent.click(screen.getByRole('button',{name:'Open dimensional drawings'}));
-    expect(screen.queryByRole('dialog',{name:'Sterling profile'})).not.toBeInTheDocument();
-    await waitFor(()=>expect(screen.getByRole('dialog',{name:'Dimensional drawings'})).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button',{name:'Close dimensional drawings'}));
-    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).not.toBeInTheDocument());
-  });
-  it.each(['tv','radio'] as const)('does not offer dimensional drawing from %s profile security',mediaKind=>{
+  it.each(['tv','radio'] as const)('opens profile security from %s',mediaKind=>{
     mount(mediaKind);
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
     expect(screen.getByRole('dialog',{name:'Sterling profile'})).toBeInTheDocument();
-    expect(screen.queryByRole('button',{name:'Open dimensional drawings'})).toBeNull();
-    expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
     expect(screen.getByRole('button',{name:'Close profile'})).toBeInTheDocument();
   });
 
-  it('hides dimensional drawings in profile security on non-desktop devices',()=>{
-    vi.stubGlobal('matchMedia',vi.fn(()=>({
-      matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn(),
-    })));
-    mount();
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
-    expect(screen.queryByRole('button',{name:'Open dimensional drawings'})).toBeNull();
-    expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
-    expect(screen.getByRole('button',{name:'Close profile'})).toBeInTheDocument();
-  });
   it('keeps the backdrop from capturing panel taps and has working close button',()=>{
     mount();
     fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));

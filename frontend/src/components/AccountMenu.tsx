@@ -1,16 +1,13 @@
 import {InterfaceGuidelinesToggle} from './InterfaceGuidelinesToggle';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSterlingProfile } from './kite/ProfileMenu';
 import { useTheme, useSetTheme } from '../store/useStore';
 import { useAppearance } from '../appearance/store';
-import { HallmarkThemeMenu } from './HallmarkThemeMenu';
 import { useIcons8Experience } from '../store/useIcons8Experience';
 import { Glyph } from '../art/glyphs/Glyph';
 import {useAppInstall} from '../store/useAppInstall';
-import {useDesktopDrawingsAvailability} from '../hooks/useDesktopDrawingsAvailability';
 import { api } from '../utils/api';
 import { clearAuthTokens } from '../utils/auth';
-const DimensionalDrawingViewer=lazy(()=>import('./dimensional/DimensionalDrawingViewer'));
 
 export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
@@ -19,9 +16,6 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const install=useAppInstall();
   const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');
-  const [drawingOpen,setDrawingOpen]=useState(false);
-  const desktopDrawings=useDesktopDrawingsAvailability();
-  useEffect(()=>{if(!desktopDrawings||mediaKind)setDrawingOpen(false);},[desktopDrawings,mediaKind]);
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
   // jsdom and older embedded browsers may not implement dialog.close().
   // A no-op is incorrect: clear the open state for that fallback as well.
@@ -33,7 +27,6 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   };
   useEffect(()=>{const events=['sterling-home','sterling-close-account-menu'];events.forEach(name=>window.addEventListener(name,close));return()=>events.forEach(name=>window.removeEventListener(name,close));},[]);
   const action=(name:string)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event(name)));};
-  const openDrawings=()=>{if(!desktopDrawings||mediaKind)return;close();setDrawingOpen(true);};
   async function logout(){setBusy(true);try{await api.post('/api/v1/auth/logout',{});clearAuthTokens();window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const name=profile.data?.display_name||profile.data?.username||'Account';
   const initial=name.slice(0,1).toUpperCase();
@@ -77,12 +70,6 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
               {showEurope && <button type="button" className="am-chip" aria-pressed={theme==='light'&&isPreset('europe')} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>Europe</button>}
             </div>
           </div>
-          <HallmarkThemeMenu selectedId={appearance.settings.preset} onChoose={p=>{
-            const base = p.dark ? 'dark' : 'light';
-            appearance.update({preset:p.id,base,accent:''});
-            setTheme(base);
-            close();
-          }} />
           <InterfaceGuidelinesToggle/>
         </section>
         {children && <section className="am-section am-workspace" aria-label="Workspace" onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>
@@ -92,7 +79,6 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         <section className="am-section am-rows" aria-label="App">
           <Row icon="workspace-switch" label="Switch workspace" onClick={()=>action('sterling-select-workspace')}/>
           <Row icon="user" label="Profile & security" onClick={()=>action('sterling-open-profile')}/>
-          {!mediaKind&&desktopDrawings&&<Row icon="ruler" label="Open dimensional drawings" onClick={openDrawings}/>}
           {!install.installed&&<Row icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
           {installNote&&<p className="am-note" role="status">{installNote}</p>}
           <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>
@@ -107,6 +93,5 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         </section>
       </div>
     </dialog>
-    {!mediaKind&&desktopDrawings&&drawingOpen&&<Suspense fallback={<p role="status">Loading dimensional drawings…</p>}><DimensionalDrawingViewer onClose={()=>setDrawingOpen(false)}/></Suspense>}
   </>;
 }

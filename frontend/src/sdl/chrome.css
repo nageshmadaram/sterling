@@ -274,11 +274,6 @@ body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobil
 :root dialog.sdl-account .am-chip:hover { background: var(--sdl-bg-subtle); }
 :root dialog.sdl-account .am-chip[aria-pressed="true"] { border-color: var(--sdl-accent); background: var(--sdl-accent-subtle); color: var(--sdl-accent); font-weight: 600; }
 
-/* Hallmark tree as a list row with a disclosure. */
-:root dialog.sdl-account .hallmark-tree { margin: 0; border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-md); }
-:root dialog.sdl-account .hallmark-level summary { min-height: var(--sdl-control-touch); padding: 0 var(--sdl-space-4); font-size: var(--sdl-type-body-size); border-radius: var(--sdl-radius-md); }
-:root dialog.sdl-account .hallmark-menu-count { color: var(--sdl-text-tertiary); font-size: var(--sdl-type-footnote-size); opacity: 1; }
-:root dialog.sdl-account .hallmark-level > .hallmark-submenu { padding-left: var(--sdl-space-4); }
 
 /* Switches (Enhanced interface checkbox and the icons row). */
 :root dialog.sdl-account .interface-guidelines-setting { padding: 0; }

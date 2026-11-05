@@ -7,12 +7,12 @@ import { AppearanceSettings } from '../components/kite/AppearanceSettings';
 import { useStore } from '../store/useStore';
 beforeEach(()=>{cleanup();localStorage.clear();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
 describe('Appearance packages',()=>{
- it('provides more than 50 unique complete themes',()=>{expect(THEME_PRESETS.length).toBeGreaterThan(50);expect(new Set(THEME_PRESETS.map(p=>p.id)).size).toBe(THEME_PRESETS.length);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
- it('rejects injected import values',()=>{for(const v of [{accent:'url(https://example.com)'},{preset:'unknown'},{motion:'spin'},null])expect(()=>validateAppearance(v)).toThrow();});
- it('restores stock tokens and preserves trading semantic colours',()=>{const root=document.documentElement;applyAppearance({...DEFAULT_APPEARANCE,preset:'matrix'},'dark');expect(root.style.getPropertyValue('--k-bg')).toBe(THEME_PRESETS.find(p=>p.id==='matrix')!.surface);expect(root.style.getPropertyValue('--k-green')).toBe('');expect(root.style.getPropertyValue('--k-red')).toBe('');applyAppearance(DEFAULT_APPEARANCE,'light');expect(root.style.getPropertyValue('--k-bg')).toBe('');});
+ it('offers exactly the Sterling themes: Europe, Magic and Magic Dark (plus plain Light and Dark)',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['europe','magic','magic-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
+ it('rejects injected import values',()=>{for(const v of [{accent:'url(https://example.com)'},{preset:'url(x)'},{preset:'Bad Id'},{motion:'spin'},null])expect(()=>validateAppearance(v)).toThrow();});
+ it('restores stock tokens and preserves trading semantic colours',()=>{const root=document.documentElement;applyAppearance({...DEFAULT_APPEARANCE,preset:'magic-dark'},'dark');expect(root.style.getPropertyValue('--k-green')).toBe('');expect(root.style.getPropertyValue('--k-red')).toBe('');applyAppearance(DEFAULT_APPEARANCE,'light');expect(root.style.getPropertyValue('--k-bg')).toBe('');});
  it('does not silently recolor original Kite blue and orange when a preset is selected',()=>{
   const root=document.documentElement;
-  applyAppearance({...DEFAULT_APPEARANCE,preset:'matrix'},'dark','kite');
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'magic-dark'},'dark','kite');
   expect(root.style.getPropertyValue('--k-brand')).toBe('');
   expect(root.style.getPropertyValue('--k-blue-kite')).toBe('');
   expect(root.style.getPropertyValue('--k-kite-orange')).toBe('');
@@ -66,9 +66,8 @@ describe('Appearance packages',()=>{
   }
   applyAppearance(DEFAULT_APPEARANCE,'light','kite');
  });
- it('preview does not apply; Apply persists',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByRole('button',{name:'Preview Matrix'}));expect(screen.getByRole('dialog',{name:'Matrix preview'})).toBeInTheDocument();expect(useAppearance.getState().settings.preset).toBe('');fireEvent.click(screen.getByRole('button',{name:'Cancel'}));fireEvent.click(screen.getByRole('button',{name:'Apply Matrix'}));expect(useStore.getState().theme).toBe('dark');expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).preset).toBe('matrix');});
- it('searches families and saves favourites',()=>{render(<AppearanceSettings/>);fireEvent.change(screen.getByRole('textbox',{name:'Search themes'}),{target:{value:'Warm Desktop'}});expect(screen.queryByRole('button',{name:'Apply Matrix'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'Favourite Aubergine'}));expect(useAppearance.getState().settings.favorites).toEqual(['aubergine']);});
- it('imports a valid package and restores defaults',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByText('Save, share & restore appearance'));fireEvent.change(screen.getByRole('textbox',{name:'Appearance package'}),{target:{value:JSON.stringify({...DEFAULT_APPEARANCE,preset:'matrix',base:'dark',motion:'off'})}});fireEvent.click(screen.getByRole('button',{name:'Import package'}));expect(useAppearance.getState().settings.motion).toBe('off');fireEvent.click(screen.getByRole('button',{name:'Restore defaults'}));expect(useStore.getState().theme).toBe('light');expect(useAppearance.getState().settings.preset).toBe('');});
+ it('preview does not apply; Apply persists',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByRole('button',{name:'Preview Magic Dark'}));expect(screen.getByRole('dialog',{name:'Magic Dark preview'})).toBeInTheDocument();expect(useAppearance.getState().settings.preset).toBe('');fireEvent.click(screen.getByRole('button',{name:'Cancel'}));fireEvent.click(screen.getByRole('button',{name:'Apply Magic Dark'}));expect(useStore.getState().theme).toBe('dark');expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).preset).toBe('magic-dark');});
+ it('imports a valid package and restores defaults',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByText('Save, share & restore appearance'));fireEvent.change(screen.getByRole('textbox',{name:'Appearance package'}),{target:{value:JSON.stringify({...DEFAULT_APPEARANCE,preset:'magic-dark',base:'dark',motion:'off'})}});fireEvent.click(screen.getByRole('button',{name:'Import package'}));expect(useAppearance.getState().settings.motion).toBe('off');fireEvent.click(screen.getByRole('button',{name:'Restore defaults'}));expect(useStore.getState().theme).toBe('light');expect(useAppearance.getState().settings.preset).toBe('');});
 });
 
 describe('retired appearance preset migration',()=>{
@@ -76,20 +75,21 @@ describe('retired appearance preset migration',()=>{
   expect(THEME_PRESETS.some(p=>p.id==='gpt')).toBe(false);
   render(<AppearanceSettings/>);
   expect(screen.queryByRole('button',{name:'Apply GPT'})).toBeNull();
-  expect(screen.getByRole('button',{name:'Apply Matrix'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Apply Magic Dark'})).toBeInTheDocument();
  });
  it('migrates saved GPT to Classic without losing unrelated preferences',()=>{
   const saved=validateAppearance({...DEFAULT_APPEARANCE,preset:'gpt',base:'dark',
    motion:'off',background:'dots',corners:'soft',accent:'#123456',
-   favorites:['gpt','matrix','aubergine']});
+   favorites:['gpt','magic','aubergine']});
   expect(saved.preset).toBe('');
   expect(saved.base).toBe('dark');
   expect(saved.motion).toBe('off');
   expect(saved.background).toBe('dots');
   expect(saved.corners).toBe('soft');
   expect(saved.accent).toBe('#123456');
-  expect(saved.favorites).toEqual(['matrix','aubergine']);
-  expect(()=>validateAppearance({...DEFAULT_APPEARANCE,preset:'unknown'})).toThrow();
+  expect(saved.favorites).toEqual(['magic']);
+  // Retired gallery and Hallmark presets fall back to the base theme too.
+  for(const preset of ['matrix','cupertino','hallmark-almanac','unknown'])expect(validateAppearance({...DEFAULT_APPEARANCE,preset}).preset).toBe('');
  });
  it('does not activate GPT style overrides on any workspace',()=>{
   const root=document.documentElement;

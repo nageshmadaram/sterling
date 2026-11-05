@@ -5,7 +5,6 @@ import {useAppearance,DEFAULT_APPEARANCE} from '../../appearance/store';
 import {useStore} from '../../store/useStore';
 const profileFixture=vi.hoisted(()=>({photo:''}));
 vi.mock('../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:profileFixture.photo}})}));
-vi.mock('../dimensional/DimensionalDrawingViewer',()=>({default:({onClose}:{onClose:()=>void})=><div role="dialog" aria-label="Dimensional drawings"><button onClick={onClose}>Close dimensional drawings</button></div>}));
 beforeEach(()=>{
   profileFixture.photo='';
   HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
@@ -56,38 +55,14 @@ it.each([undefined,'tv','radio'] as const)('applies circular picture styling to 
   expect(identity.querySelector('img')).toBeNull();
 });
 
-it('keeps dimensional drawings available outside Radio and TV',async()=>{
-  render(<AccountMenu/>);
-  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
-  fireEvent.click(screen.getByRole('button',{name:'Open dimensional drawings'}));
-  const menu=document.querySelector<HTMLDialogElement>('dialog.account-menu');
-  expect(menu).not.toBeNull();
-  expect(menu).toHaveAttribute('aria-label','Account and navigation');
-  expect(menu).not.toHaveAttribute('open');
-  await waitFor(()=>expect(screen.getByRole('dialog',{name:'Dimensional drawings'})).toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button',{name:'Close dimensional drawings'}));
-  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull());
-});
 
-it.each(['tv','radio'] as const)('hides the dimensional drawing action from %s account menu', mediaKind=>{
+it.each(['tv','radio'] as const)('keeps profile and workspace actions in the %s account menu', mediaKind=>{
   render(<AccountMenu mediaKind={mediaKind}/>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
-  expect(screen.queryByRole('button',{name:'Open dimensional drawings'})).toBeNull();
   expect(screen.getByRole('button',{name:'Profile & security'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Switch workspace'})).toBeInTheDocument();
-  expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
 });
 
-it('hides the drawing action on non-desktop devices even outside Radio and TV',()=>{
-  vi.stubGlobal('matchMedia',vi.fn(()=>({
-    matches:false,addEventListener:vi.fn(),removeEventListener:vi.fn(),
-  })));
-  render(<AccountMenu/>);
-  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
-  expect(screen.queryByRole('button',{name:'Open dimensional drawings'})).toBeNull();
-  expect(screen.queryByRole('dialog',{name:'Dimensional drawings'})).toBeNull();
-  expect(screen.getByRole('button',{name:'Profile & security'})).toBeInTheDocument();
-});
 
 it('draws its rows with Sterling glyphs and credits no third-party art', () => {
   const {container}=render(<AccountMenu />);
@@ -104,4 +79,10 @@ it('draws its rows with Sterling glyphs and credits no third-party art', () => {
   expect(icons).toHaveAttribute('aria-checked','false');
   fireEvent.click(icons);
   expect(icons).toHaveAttribute('aria-checked','true');
+});
+
+it('offers no dimensional drawings anywhere',()=>{
+  render(<AccountMenu/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.queryByRole('button',{name:/dimensional/i})).toBeNull();
 });

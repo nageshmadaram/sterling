@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mockGuidelinesApp, type GuidelineTheme } from './fixtures/guidelinesApp';
 
-for (const theme of ['light', 'dark', 'europe', 'graphite'] as GuidelineTheme[]) {
+for (const theme of ['light', 'dark', 'europe', 'magic-dark'] as GuidelineTheme[]) {
   for (const route of ['/', '/kite', '/administration', '/tv', '/radio', '/?sterling_login=1']) {
     test(`${theme} ${route}: real app landmarks, keyboard, chrome and accessibility`, async ({page}, info) => {
       const login = route.includes('sterling_login');
@@ -34,7 +34,7 @@ for (const theme of ['light', 'dark', 'europe', 'graphite'] as GuidelineTheme[])
         scheme: getComputedStyle(document.documentElement).colorScheme,
         background: getComputedStyle(document.querySelector('.workspace-shell, .sterling-signin')!).backgroundColor,
       }));
-      expect(chrome.scheme).toBe(theme === 'dark' || theme === 'graphite' ? 'dark' : 'light');
+      expect(chrome.scheme).toBe(theme === 'dark' || theme === 'magic-dark' ? 'dark' : 'light');
       expect(chrome.meta).toBe(chrome.background);
       if (login && info.project.name === 'mobile-chromium') {
         const size = await page.getByLabel('Username', {exact:true}).evaluate(el => parseFloat(getComputedStyle(el).fontSize));

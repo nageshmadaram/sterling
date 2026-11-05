@@ -2864,22 +2864,6 @@ body > .sterling-profile-modal > .profile-panel {
 }
 
 /* Drawings shortcut */
-.profile-drawings-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: inherit;
-  font-size: 12px;
-  padding: 6px 10px;
-  border: 1px solid var(--k-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--k-text);
-  cursor: pointer;
-  margin: 0 0 12px;
-  transition: background .15s;
-}
-.profile-drawings-btn:hover { background: var(--k-surface-2); }
 
 /* Section tabs */
 .profile-tabs {
