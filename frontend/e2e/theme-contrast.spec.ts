@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 
-// Appearance presets: Europe is KITE-only, Magic/Magic Dark are app-wide.
-const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark' };
+// Europe is KITE-only; Magic and Stellar each have app-wide light/dark variants.
+const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark', stellar: 'light', 'stellar-dark': 'dark' };
 
 // TV/Radio iframe content here is a fixture; the real player is separately
 // covered by e2e/media/spotify.spec.ts and requires actual-media review.
 for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const) {
-  for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark'] as const) {
+  for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark', 'stellar', 'stellar-dark'] as const) {
     for (const width of [390, 1440] as const) {
       test('theme '+mode+' '+width+'px route '+route, async ({page}, info) => {
         const admin = route === '/administration';
@@ -60,8 +60,9 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(route);
         const magic = mode === 'magic' || mode === 'magic-dark';
+        const stellar = mode === 'stellar' || mode === 'stellar-dark';
         await expect(page.locator('html')).toHaveAttribute('data-theme',base,{timeout:30000});
-        await expect(page.locator('html')).toHaveAttribute('data-appearance',magic ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
+        await expect(page.locator('html')).toHaveAttribute('data-appearance',magic || stellar ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
         await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
         // Computed style, not merely a saved preference: Europe must be active
         // only on the actual KITE page and absent on media/admin/home routes.
@@ -73,17 +74,19 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             ordersStatus: style.getPropertyValue('--kite-europe-danger-bg').trim(),
           };
         });
-        if (magic) {
-          // Magic supplies the same KITE presentation hooks, on every route.
+        if (magic || stellar) {
+          // Both semantic themes supply neutral KITE presentation hooks on every route.
           expect(euroPresentation.optionSelected).toBeTruthy();
           expect(euroPresentation.shadow).toBeTruthy();
-          expect(euroPresentation.ordersStatus).toBeTruthy();
+          // Stellar deliberately leaves execution/status tint values unchanged.
+          if (magic) expect(euroPresentation.ordersStatus).toBeTruthy();
+          else expect(euroPresentation.ordersStatus).toBe('');
           const magicChrome = await page.evaluate(() => {
             const style = getComputedStyle(document.documentElement);
             return { glow: style.getPropertyValue('--accent-glow').trim(), brand: style.getPropertyValue('--k-brand').trim(), kiteOrange: style.getPropertyValue('--k-kite-orange').trim() };
           });
           expect(magicChrome.glow).toBeTruthy();
-          // KITE keeps its orange identity; other workspaces adopt the Magic accent.
+          // KITE keeps its orange identity; other workspaces adopt the theme action accent.
           if (route === '/kite') expect(magicChrome.brand).toBe(magicChrome.kiteOrange);
           else expect(magicChrome.brand).not.toBe(magicChrome.kiteOrange);
         } else if (mode === 'europe' && route === '/kite') {
@@ -151,6 +154,14 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           await expect(page.locator('html')).toHaveAttribute('data-appearance','magic-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
+        }
+        // Stellar is reachable from every workspace and survives a light-to-dark change.
+        if (route === '/' && mode === 'stellar') {
+          await page.getByRole('button',{name:'Menu'}).click();
+          await page.getByRole('button',{name:'Stellar Dark',exact:true}).click();
+          await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');
+          await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
+          expect(pageErrors,'Stellar transition must not cause runtime errors').toEqual([]);
         }
       });
     }
