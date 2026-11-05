@@ -30,6 +30,23 @@ describe('native appearance palettes',()=>{
       }
     });
   }
+  for (const mode of ['stellar','stellar-dark'] as const) {
+    it(mode+' keeps AA text contrast on canvas, cards and headers',()=>{
+      const {colors}=themeFor(mode);
+      for (const text of ['textBright','textDim','textMuted'] as const) {
+        for (const surface of ['background','bgCard','bgHeader'] as const) {
+          expect(ratio(colors[text],colors[surface]),mode+'/'+text+'/'+surface).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+    it(mode+' preserves original buy/sell and status semantics',()=>{
+      const color=themeFor(mode).colors;
+      const stock=themeFor(mode==='stellar'?'light':'dark').colors;
+      for (const semantic of ['green','red','amber','blue','orange','onAccent'] as const) {
+        expect(color[semantic]).toBe(stock[semantic]);
+      }
+    });
+  }
   it('switching modes changes surface and text colors without affecting spacing',()=>{
     const light=themeFor('light'),dark=themeFor('dark'),grey=themeFor('grey');
     expect(light.colors.background).not.toBe(dark.colors.background);
