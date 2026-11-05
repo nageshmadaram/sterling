@@ -40,6 +40,35 @@ checks computed background on the Library and Space player canvases.
   structural activation tests; these tests must actually run before approval.
 - The design loads no external CSS, fonts or images.
 
+## Additional review fixes, 5 November
+
+- Profile cropper was incorrectly auto-placed into the 190–250px identity
+  rail. It now spans the full modal grid; an actual browser geometry check
+  was added for both Stellar modes.
+- The profile fetch failure banner was auto-positioned below the content.
+  Its grid row is now explicitly ahead of identity/settings content.
+- Zero-permission user policy previously left an empty navigation landmark
+  and a vacant header grid track. The rail now appears only with granted,
+  visible destinations or administration authority; request-access cards
+  remain independently available. A unit regression covers this.
+- Real Echo Library canvas background image is removed only from the neutral
+  page surface, retaining album artwork and media transport surfaces.
+  The embedded-player test checks computed background image and fill.
+
+## CI blockage evidence
+
+For PR #525 head `77c86fe0e0ef77713cc99c815fa08eb708d32ff5`,
+the GitHub Actions run `41987142830` reported failure, but all four theme
+jobs had **empty step lists**. Job log download returned GitHub storage
+`BlobNotFound`. Mainline failures showed the same early termination pattern.
+This does **not** prove whether the source compiles or works. Repo Actions
+settings and billing/runner entitlement could not be inspected via the
+available integration; their status and the precise cause remain unknown.
+
+The isolated verification environment also cannot resolve `github.com`,
+so it cannot independently clone and execute this repository. Testing on the
+actual Sterling host or a working CI runner remains mandatory.
+
 ## Current evidence limits
 
 Source-level inspection and selector checks have been performed. **No passing
