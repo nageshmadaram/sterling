@@ -152,6 +152,17 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           } else if (route === '/kite') {
             await expect(page.locator('.stellar-kite-context')).toBeVisible();
             await expect(page.locator('.term-root .kite-topnav')).toHaveCount(1);
+            await expect(page.locator('.term-root')).toHaveCSS('background-color',
+              mode === 'stellar' ? 'rgb(247, 245, 241)' : 'rgb(12, 12, 13)');
+            // Theme neutrals may change. Terminal market-direction semantics may not.
+            const terminalStatus = await page.locator('.term-root').evaluate(el => {
+              const css=getComputedStyle(el);
+              return {
+                gain:css.getPropertyValue('--t-green').trim().toLowerCase(),
+                loss:css.getPropertyValue('--t-red').trim().toLowerCase(),
+              };
+            });
+            expect(terminalStatus).toEqual({gain:'#1db981',loss:'#f0455a'});
           } else if (route === '/administration') {
             await expect(page.locator('.administration .admin-sections')).toBeVisible();
             await expect(page.locator('.administration .admin-summary')).toBeVisible();
