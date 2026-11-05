@@ -111,3 +111,16 @@ Only the appearance identifier is persisted. Broker credentials, trading mode, o
 - Bronze CSS `accent-color` now applies only to appearance settings/account controls. Market- or risk-significant progress indicators, order inputs and playback range controls are not force-colored by the theme. `frontend/scripts/verify-stellar-theme.mjs` and unit assertions guard against regression.
 
 **Static/source verification does not prove all rendered components satisfy contrast or safe focus/keyboard behavior.** Run compiled/unit/native/browser/media acceptance before merge; never treat the failing GitHub Actions status as a green CI result.
+
+### Static follow-up audit — 2026-11-05
+
+Source inspection of this feature branch confirmed:
+- Light/dark token schemas match; **44 inherited neutral mappings** point to defined roles.
+- **30** primary/secondary/tertiary/muted/disabled text × canvas/card/inset pairs achieve at least **4.68:1** static WCAG contrast.
+- Catalog IDs are unique; the checked Stellar CSS has no external fonts/images/brand references.
+- Financial/status roles are not remapped to bronze.
+- Home/Administration's `--sdl-accent` uses the contrast-validated `--k-brand-fill`, and its foreground uses the same `--k-on-accent` passed to the fill algorithm. Custom dark grays near `#7c7c7c` are a counterexample to using a different warmer foreground.
+- KITE/Echo/Space retain their native SDL accents (explicit Playwright assertions). Browser fixture no longer reseeds preferences on reload and waits for a server-acknowledged selected theme.
+- Native theme preference hydration uses a selection revision, and concurrent local storage writes are serialized to avoid user-choice rollback.
+
+**Evidence limitation:** these are source and mathematical checks. They are not proof that compiled, network-integrated, responsive or media-player test suites passed. Both this PR and the current main branch show GitHub Actions jobs failing without exposed execution steps; precise account/runner cause remains unknown.
