@@ -103,7 +103,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
                 : <span className="stellar-chooser-card-action" aria-hidden="true">
                     <span>{isAllowed?'Enter workspace':administrator?'Manage access':'Request access'}</span>
                     <WorkspaceArrow />
-                  </span>}}
+                  </span>}
             </WorkspaceDestination>
           );
         })}
