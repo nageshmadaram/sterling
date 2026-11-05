@@ -110,7 +110,12 @@ export function WorkspaceRouter() {
     onAdmin={() => navigate('administration')} dialogMode
     currentWorkspace={FEATURES.includes(current as Feature) ? current as Feature : undefined}
   />;
-  const allowed = current === 'home' || (current === 'administration' ? session?.administrator : session?.features[current]);
+  // Both grants and visibility gate mounting a workspace. Visibility is
+  // not just a chooser/navigation filter: a hidden, otherwise-granted route
+  // must fail closed even when entered directly or via browser history.
+  const allowed = current === 'home' ||
+    (current === 'administration' ? !!session?.administrator :
+      !!session?.features[current] && session?.visibility?.[current] !== false);
   const stellarLayout = isStellarPreset(appearance.preset) &&
     (appearance.preset === 'stellar' ? theme === 'light' : theme !== 'light');
   const availableWorkspaces = FEATURES.filter(feature =>
