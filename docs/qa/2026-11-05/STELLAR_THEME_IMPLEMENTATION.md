@@ -96,3 +96,9 @@ npx playwright test e2e/theme-contrast.spec.ts --project=chromium
 ```
 
 Do not start or restart Sterling services from this worktree. Full acceptance requires actual native, TV/Radio playback, browser visual and release-gate evidence.
+
+### Native appearance restoration
+
+The native application now keeps the selected theme in device-local AsyncStorage through `mobile/src/services/themePreference.ts`, hydrates it in `mobile/app/_layout.tsx`, and saves selections from `mobile/src/components/ThemePicker.tsx`. Stored IDs are validated; corrupt or inaccessible storage safely falls back to the standard existing theme. Hydration does not overwrite a change made after initialization begins.
+
+Only the appearance identifier is persisted. Broker credentials, trading mode, orders and backend preferences are never included. `mobile/tests/theme-preference.test.ts` covers allowed IDs, cold-start restoration, corrupt values, and storage failures. Native rendered-device validation remains outstanding.
