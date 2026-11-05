@@ -82,7 +82,7 @@ describe('Stellar application and restoration', () => {
   it('never implicitly mutates original KITE action, financial or broker color tokens', () => {
     applyAppearance({ ...DEFAULT_APPEARANCE, preset: 'stellar' }, 'light', 'kite');
     const root = document.documentElement;
-    for (const token of ['--k-brand', '--k-kite-orange', '--k-blue-kite', '--k-green', '--k-red']) {
+    for (const token of ['--accent', '--k-on-accent', '--k-brand', '--k-kite-orange', '--k-blue-kite', '--k-green', '--k-red']) {
       expect(root.style.getPropertyValue(token)).toBe('');
     }
     expect(root.style.getPropertyValue('--hallmark-bg')).toBe('#f7f5f1');
@@ -107,6 +107,10 @@ describe('Stellar application and restoration', () => {
     expect(css).toContain('data-appearance="stellar-dark"');
     expect(css).toContain(':not([data-workspace="kite"])');
     expect(css).toContain('--k-surface: var(--bg-panel)');
+    // --accent is the legacy BUY/profit-green fallback, NOT a generic
+    // decorative color. --k-on-accent is paired to canonical Kite fills.
+    expect(css).not.toContain('--accent:');
+    expect(css).not.toContain('--k-on-accent:');
     expect(css).not.toContain('--k-green:');
     expect(css).not.toContain('--k-red:');
     expect(css).not.toContain('--k-kite-orange:');
