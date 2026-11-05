@@ -61,7 +61,6 @@ assert.ok(css.includes('.workspace-header:not(.has-stellar-nav)') &&
 assert.ok(css.includes('.profile-panel > .sterling-photo-cropper') &&
   css.includes('grid-row:1/-1'), 'Photo crop must span the entire profile panel');
 assert.ok(tests.includes("page.locator('.sterling-photo-cropper')") &&
-  tests.includes('mobile routes do not overflow horizontally') === false &&
   tests.includes('document.documentElement.scrollWidth'),
   'Rendered crop and horizontal-overflow acceptance must be present');
 assert.ok(!/@(?:import|font-face)\b|url\s*\(/i.test(css),
