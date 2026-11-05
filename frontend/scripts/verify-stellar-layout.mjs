@@ -13,6 +13,10 @@ const media=read('src/pages/MediaWorkspace.tsx');
 const entry=read('src/main.tsx');
 const css=read('src/styles/stellarLayout.css');
 const tests=read('e2e/theme-contrast.spec.ts');
+const playerMaterialCss=read('public/media/color-scheme.css');
+const playerMaterialTest=read('e2e/media/stellar-material.spec.ts');
+const radioTemplate=read('../backend/app/media_templates/radio.html');
+const tvTemplate=read('../backend/app/media_templates/tv.html');
 const mobilePalette=read('../mobile/src/styles/theme.ts');
 const mobileTabs=read('../mobile/app/(tabs)/_layout.tsx');
 const mobileMarkets=read('../mobile/app/(tabs)/index.tsx');
@@ -57,6 +61,20 @@ for(const name of ['stellar-home-hero','stellar-kite-context','stellar-media-stu
   'Accessible workspaces','administration .admin-sections']){
   assert.ok(tests.includes(name),'Rendered route geometry check missing '+name);
 }
+assert.ok(radioTemplate.includes('id="library-app"') &&
+  tvTemplate.includes('id="app-workspace"'),'Player documents no longer match known studio shells');
+assert.ok(playerMaterialCss.includes('body.mode-library #library-app') &&
+  playerMaterialCss.includes('#watch-up-next-rail'),
+  'Stellar must style the actual Library and Space media layout, not retired shells');
+assert.ok(!playerMaterialCss.split('/* Stellar media material for licence-clean Sterling players.')[1]?.includes('#spotify-app'),
+  'Stellar media shell includes retired Spotify selector');
+for(const token of ["'sm-bg'","'sm-surface'","'sm-text'","'sm-border'"]){
+  assert.ok(playerMaterialTest.includes(token),
+    'Player visual acceptance must use the current sm-* material protocol: '+token);
+}
+assert.ok(playerMaterialTest.includes("frame.locator('#library-app')") &&
+  playerMaterialTest.includes("frame.locator('#video-player')"),
+  'Media visual regression must inspect real Library and TV player surfaces');
 assert.ok(mobilePalette.includes('export const isStellarNativeTheme'),
   'Native palette must own the layout activation allowlist');
 for(const [name,source] of [
