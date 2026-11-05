@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const theme = read('src/styles/stellarTheme.ts');
 const css = read('src/styles/stellar.css');
+const magic = read('src/styles/magicTheme.ts');
 const catalog = read('src/appearance/catalog.ts');
 const store = read('src/appearance/store.ts');
 const media = read('public/media/color-scheme.css');
@@ -30,6 +31,15 @@ const light = extract(/const light\s*=\s*\{([\s\S]*?)\}\s+as const;/, 'light');
 const dark = extract(/const dark:\s*StellarTokens\s*=\s*\{([\s\S]*?)\};/, 'dark');
 assert.ok(Object.keys(light).length >= 20, 'Light dictionary is incomplete');
 assert.deepEqual(Object.keys(light).sort(), Object.keys(dark).sort(), 'Light/dark role mismatch');
+// Stellar imports the neutral KITE aliases from Magic. A change to that shared
+// dictionary must never introduce an undefined or non-neutral Stellar role.
+const neutralRoles = magic.match(/export const MAGIC_NEUTRAL_ROLES:[\\s\\S]*?=\\s*\\{([\\s\\S]*?)\\};/);
+assert.ok(neutralRoles, 'Shared neutral role mapping missing');
+const roleValues = [...neutralRoles[1].matchAll(/:\\s*'([a-z0-9-]+)'/g)].map(match => match[1]);
+assert.ok(roleValues.length >= 30, 'Shared neutral role mapping unexpectedly shrank');
+for (const role of roleValues) {
+  assert.ok(light[role] && dark[role], 'Undefined Stellar neutral role: ' + role);
+}
 
 const luminance = (color) => {
   const ch = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255)
