@@ -21,11 +21,19 @@ export async function loadNativeTheme(): Promise<NativeThemeName | null> {
   }
 }
 
+// Serializing writes prevents a slow prior selection from overwriting
+// the user's most recent theme when native storage resolves out of order.
+let lastWrite: Promise<void> = Promise.resolve();
+
 export async function saveNativeTheme(value: NativeThemeName): Promise<void> {
   if (!isNativeThemeName(value)) return;
-  try {
-    await AsyncStorage.setItem(NATIVE_THEME_KEY, value);
-  } catch {
-    // Storage failures must not block theme switching or navigation.
-  }
+  const write = lastWrite.then(async () => {
+    try {
+      await AsyncStorage.setItem(NATIVE_THEME_KEY, value);
+    } catch {
+      // Storage failures must not block theme switching or navigation.
+    }
+  });
+  lastWrite = write;
+  await write;
 }
