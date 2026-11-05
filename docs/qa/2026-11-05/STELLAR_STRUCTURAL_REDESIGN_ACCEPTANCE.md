@@ -121,3 +121,27 @@ The latest changes address four independent source-level defects:
 selector/authorization markers. **Runtime tests remain unexecuted.** CI must
 report assigned runners, executed steps and preserved logs before release.
 
+
+
+## Merge / integration disposition (2026-11-05)
+
+The repository owner explicitly requested the PR to be merged after the
+structural changes were rebased onto current main. The integration contains
+**opt-in presentation code** and does not modify broker order routing,
+credentials, execution authorization, or global new-entry safety gates.
+
+The GitHub Actions runners remain unavailable (failed jobs have zero executed
+steps and no assigned runners). Any merge performed under this condition is an
+**unverified code integration**, not a passed build or independent certification.
+Do not mark UI, mobile, playback, operations, or trading execution as verified
+on the basis of GitHub mergeability. The automated publisher's actual runtime
+SHA, successful build, and Cloudflare URL must be verified separately on the
+actual host before claiming a published release.
+
+Integration baseline: upstream main `053520324bd9a509e2931a7f52f4455050e8bebc`;
+feature integration commit `202f70a8ea5e08ee696a52607cf497ecc8c12e29`.
+The merge retained upstream Clay assets and removed a stale development-only
+`agentation` import from `frontend/src/main.tsx`; Stellar stylesheet remains
+installed. Documented release/production NO-GO and the independent broker-live
+execution gate remain **unchanged**. Monitor deployment only after actual
+runtime evidence, and revert the presentation commit if new errors are observed.
