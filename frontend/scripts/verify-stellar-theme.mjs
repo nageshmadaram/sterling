@@ -64,7 +64,7 @@ for (const [id, name] of [['stellar', 'Stellar'], ['stellar-dark', 'Stellar Dark
 }
 assert.ok(store.includes('isStellarPreset(p?.id)'), 'Semantic preset gate missing');
 assert.ok(chart.includes('stellarChartColors(preset, isDark)'), 'Chart neutral mapping missing');
-assert.ok(/stellar(?:-dark)\?/.test(receiver), 'Media receiver allowlist missing Stellar');
+assert.ok(receiver.includes('stellar(?:-dark)?'), 'Media receiver allowlist missing Stellar');
 assert.ok(media.includes('html[data-material^="hallmark-"]'), 'Existing Hallmark material changed');
 assert.ok(!media.includes('html:is([data-material^="hallmark-"],[data-material="stellar"]'),
   'Stellar must not inherit Hallmark blanket icon and artwork-caption overrides');
