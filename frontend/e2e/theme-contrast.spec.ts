@@ -168,6 +168,38 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             else await expect(links).toBeHidden();
           }
         }
+        if (stellar && route === '/' && width === 1440) {
+          // The crop screen replaces the two-column profile settings content.
+          // Previously CSS grid auto-placement trapped it in the 250px rail.
+          await page.evaluate(() => window.dispatchEvent(new Event('sterling-open-profile')));
+          const photoInput = page.getByLabel('Choose profile picture');
+          await expect(photoInput).toBeEnabled();
+          await photoInput.setInputFiles({
+            name: 'fixture.png', mimeType: 'image/png',
+            buffer: Buffer.from(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jLCsAAAAASUVORK5CYII=',
+              'base64',
+            ),
+          });
+          await expect(page.locator('.sterling-photo-cropper')).toBeVisible();
+          const crop = await page.evaluate(() => {
+            const modal = document.querySelector<HTMLElement>('.profile-panel-redesign');
+            const cropper = document.querySelector<HTMLElement>('.sterling-photo-cropper');
+            const parent = modal?.getBoundingClientRect();
+            const child = cropper?.getBoundingClientRect();
+            return {parentWidth:parent?.width??0,cropWidth:child?.width??0,
+              overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1};
+          });
+          expect(crop.cropWidth).toBeGreaterThan(crop.parentWidth*0.6);
+          expect(crop.overflow).toBe(false);
+          await page.getByRole('button',{name:'Cancel'}).click();
+          await page.getByRole('button',{name:'Close profile'}).click();
+        }
+        if (stellar && width === 390) {
+          const overflow = await page.evaluate(() =>
+            document.documentElement.scrollWidth - document.documentElement.clientWidth);
+          expect(overflow,'Stellar responsive layout must not create horizontal document scroll').toBeLessThanOrEqual(1);
+        }
         const screenshot = info.outputPath('theme-'+(route==='/'?'home':route.slice(1))+'-'+mode+'-'+width+'.png');
         await page.screenshot({path:screenshot,fullPage:true});
         await info.attach('rendered-screenshot',{path:screenshot,contentType:'image/png'});
