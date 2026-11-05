@@ -251,6 +251,9 @@ body.mode-library #library-app > div.flex-1 > aside:first-of-type {
 html:is([data-material="stellar"],[data-material="stellar-dark"])
 body.mode-library #library-app main.sp-canvas-bg {
   background-color:var(--sm-bg)!important;
+  /* Clear the former Library-gradient layer; it can otherwise remain visible
+     despite the neutral canvas background-color override. */
+  background-image:none!important;
   color:var(--sm-text)!important;
   border:1px solid var(--sm-border);
 }
