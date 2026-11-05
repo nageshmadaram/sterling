@@ -18,6 +18,7 @@ import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import { StellarHome } from '../components/stellar/StellarHome';
+import { StellarRail } from '../components/stellar/StellarRail';
 import { isStellarPreset } from '../styles/stellarTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
@@ -125,10 +126,13 @@ export function WorkspaceRouter() {
       !!session?.features[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
-  const showStellarNav = stellarLayout && !!session &&
+  const showStellarRail = stellarLayout && !!session && allowed &&
     (availableWorkspaces.length > 0 || session.administrator);
-  return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}`}>
-    {(current !== 'kite' || !allowed) && <header className={`workspace-header${showStellarNav ? ' has-stellar-nav' : ''}`}><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span className="sterling-brand-text">STERLING</span></button>
+  return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}${showStellarRail ? ' stellar-has-rail' : ''}`}>
+    {showStellarRail && session && <StellarRail current={current}
+      granted={availableWorkspaces} administrator={session.administrator}
+      onNavigate={navigate} onOpenChooser={()=>setChooserOpen(true)}/>} 
+    {(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span className="sterling-brand-text">STERLING</span></button>
       {/* The active workspace is a location indicator, not a navigation action.
           Space used to remain rendered as a prominent button after switching
           from Kite or Echo. The wordmark and account menu still open the
@@ -137,15 +141,7 @@ export function WorkspaceRouter() {
         {FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] :
           current === 'administration' ? 'Administration' : ''}
       </span>
-      {showStellarNav && <nav className="stellar-header-navigation" aria-label="Accessible workspaces">
-        <button type="button" aria-current={current==='home'?'page':undefined}
-          onClick={()=>navigate(session.administrator ? 'hub' : 'home')}>Home</button>
-        {availableWorkspaces.map(feature => <button key={feature} type="button"
-          aria-current={current===feature?'page':undefined}
-          onClick={()=>navigate(feature)}>{WORKSPACE_NAMES[feature]}</button>)}
-        {session.administrator && <button type="button" aria-current={current==='administration'?'page':undefined}
-          onClick={()=>navigate('administration')}>Manage</button>}
-      </nav>}
+
       <div id="workspace-toolbar" className="workspace-personal" /><AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/></header>}
     {policy.isLoading ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
