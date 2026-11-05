@@ -9,7 +9,7 @@ import { GLYPHS, hasGlyph } from '../../art/glyphs';
 export type Icons8Glyph =
   | 'home' | 'dashboard' | 'signals' | 'watchlist' | 'terminal' | 'replay' | 'astro' | 'pcr'
   | 'orders' | 'holdings' | 'positions' | 'markets' | 'more' | 'data' | 'backtest' | 'settings'
-  | 'connect' | 'help' | 'changelog' | 'pr-report' | 'pull-requests'
+  | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report' | 'pull-requests'
   | 'radio' | 'echo' | 'antenna' | 'tv' | 'space' | 'kite' | 'trading'
   | 'play' | 'pause' | 'forward' | 'backward' | 'shuffle' | 'surprise' | 'repeat'
   | 'volume' | 'volume-mute' | 'timer' | 'wind-down' | 'search' | 'heart' | 'basket' | 'bell'

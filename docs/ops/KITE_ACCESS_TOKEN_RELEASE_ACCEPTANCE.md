@@ -1,5 +1,7 @@
 # KITE access-token reveal: release acceptance (NO-GO until verified)
 
+> **SUPERSEDED — 5 November 2026.** The access-token disclosure UI has been removed from the Kite session overlay in PR #521. The acceptance plan below is retained only as historical context and MUST NOT be used to claim that a Reveal/Copy UI is available or should be deployed. The underlying backend token-disclosure endpoints remain, unchanged, and require a separate review if retirement is desired. See [`KITE_ACCESS_TOKEN_UI_REMOVAL_TODO.md`](KITE_ACCESS_TOKEN_UI_REMOVAL_TODO.md) for the current release task.
+
 **Feature:** Masked, explicit Reveal / Show / Copy of the *current* Zerodha Kite access token in the `Zerodha Kite Active` overlay. This is not the single-use request token or the API secret.
 
 **Scope:** `nageshmadaram/sterling`; currently tracked in draft PR #444. Broker execution authorization is **never** inferred from this feature, successful MFA, green HTTP health, or a matching frontend SHA.
