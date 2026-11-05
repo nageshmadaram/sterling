@@ -200,9 +200,21 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             await expect(links).toBeHidden();
             const toggle=page.getByRole('button',{name:'Open Stellar navigation'});
             await expect(toggle).toBeVisible();
+            expect(await toggle.evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
             await toggle.click();
             await expect(links).toBeVisible();
+            const close=page.getByRole('button',{name:'Close Stellar navigation'});
+            expect(await close.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
             await page.keyboard.press('Escape');
+            await expect(links).toBeHidden();
+            await expect(toggle).toBeFocused();
+            // Rotating/resizing with a drawer open must not leave a hidden
+            // modal armed, or reopen it when returning to a phone width.
+            await toggle.click();
+            await page.setViewportSize({width:1440,height:900});
+            await expect(page.getByRole('dialog',{name:'Stellar application sidebar'})).toHaveCount(0);
+            await page.setViewportSize({width,height:900});
+            await expect(toggle).toHaveAttribute('aria-expanded','false');
             await expect(links).toBeHidden();
           }
         }

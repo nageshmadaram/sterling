@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import {readFileSync} from 'node:fs';
 
 /**
- * Real Space/Echo player material contract. This is NOT an actual stream test:
- * native player documents run in opaque-origin sandbox frames, with external
- * requests blocked. A separate supervised playback test remains mandatory.
+ * Real Space/Echo documents with a local, muted, generated media fixture.
+ * External broadcasts, network recovery and audible output need separate QA.
  */
 async function openPlayer(page: Page, kind: 'tv'|'radio') {
   await page.setViewportSize({width: 393, height: 844});
@@ -45,7 +45,11 @@ async function openPlayer(page: Page, kind: 'tv'|'radio') {
 
 for (const kind of ['radio','tv'] as const) {
   test(`${kind}: Stellar material variants affect shell only and restore on exit`, async ({page}) => {
+    const clip=readFileSync(new URL('./fixtures/continuity.webm',import.meta.url));
     const frame = await openPlayer(page, kind);
+    await page.route('**/__stellar_continuity.webm',route=>route.fulfill({
+      contentType:'video/webm',headers:{'access-control-allow-origin':'*'},body:clip,
+    }));
     // The TV Now Playing overlay starts hidden; requiring it to be visible
     // would reject a healthy startup. Check the persistent player workspace
     // and presence (not forced visibility) of optional overlay controls.
@@ -58,6 +62,20 @@ for (const kind of ['radio','tv'] as const) {
       await expect(frame.locator('#tv-now-playing')).toHaveCount(1);
       await expect(frame.locator('#video-player')).toHaveCount(1);
     }
+    const media=frame.locator(kind==='radio'?'#audio-engine':'#video-player');
+    await media.evaluate(async (element:HTMLMediaElement)=>{
+      element.muted=true;
+      element.src='/__stellar_continuity.webm';
+      await element.play();
+    });
+    await expect.poll(()=>media.evaluate((element:HTMLMediaElement)=>element.currentTime)).toBeGreaterThan(.1);
+    const initial=await media.evaluate((element:HTMLMediaElement)=>{
+      const events:string[]=[];
+      (element as any).__stellarContinuity=events;
+      for(const name of ['loadstart','emptied','abort','pause','waiting','stalled'])
+        element.addEventListener(name,()=>events.push(name));
+      return {src:element.currentSrc,time:element.currentTime};
+    });
     for (const material of [
       {
         preset:'stellar', scheme:'light', canvas:'#f7f5f1', surface:'#fffefa',
@@ -112,6 +130,12 @@ for (const kind of ['radio','tv'] as const) {
       }
       // Material changes are presentation messages, not navigation or playback.
       await expect(player).toBeVisible();
+      await expect.poll(()=>media.evaluate((element:HTMLMediaElement)=>element.currentTime)).toBeGreaterThan(initial.time);
+      expect(await media.evaluate((element:HTMLMediaElement)=>({
+        src:element.currentSrc,paused:element.paused,
+        // A remounted media node also fails: the sentinel would be absent.
+        events:(element as any).__stellarContinuity,
+      }))).toEqual({src:initial.src,paused:false,events:[]});
     }
     // A malformed CSS value must not inject a background URL or partially
     // replace a previously valid player material.
@@ -143,5 +167,7 @@ for (const kind of ['radio','tv'] as const) {
       root.style.getPropertyValue('--sm-bg').trim()
     )).toBe('');
     await expect(player).toBeVisible();
+    expect(await media.evaluate((element:HTMLMediaElement)=>({paused:element.paused,events:(element as any).__stellarContinuity})))
+      .toEqual({paused:false,events:[]});
   });
 }

@@ -16,6 +16,7 @@ import {
   IconRect, IconPitchfork, IconText, IconPencil, IconFullscreen, IconClose, IconMore, IconGear,
 } from './ChartIcons';
 import { MiniGridPane } from './MiniGridPane';
+import {applyChartChrome, type ChartChrome} from './chartChrome';
 import { freshTripleAlignmentIndex, nearestTimeIndex } from './signalMarkerLogic';
 import {
   anchorMarkers, bandSeries, decisionMarkers, flowHistogram, gammaSeries,
@@ -64,6 +65,7 @@ interface TradingViewKiteChartProps {
   isLogScale?: boolean;
   isDark?: boolean;
   theme: any;
+  neutralTheme?: ChartChrome;
   activeIndicators: Set<string>;
   params: any;
   drawings?: Drawing[];
@@ -104,6 +106,7 @@ export function TradingViewKiteChart({
   isLogScale = false,
   isDark = false,
   theme,
+  neutralTheme,
   activeIndicators,
   params,
   drawings: externalDrawings,
@@ -575,6 +578,11 @@ export function TradingViewKiteChart({
     red: theme.red || '#f23645',
   }), [isDark, theme]);
 
+  // Keep neutral appearance separate from the series palette. Stellar Dark
+  // must reach the canvas even though legacy dark series have a fixed palette.
+  // Only the series palette is a structural chart dependency.
+  const chrome = useMemo(() => ({...tv, ...neutralTheme}), [tv, neutralTheme]);
+
   const indicatorStyle = (key: string, fallback: IndicatorStyle): IndicatorStyle => ({
     ...fallback,
     ...(workspace.styles[key] || {}),
@@ -828,18 +836,18 @@ export function TradingViewKiteChart({
 
     const chart = createChart(mainRef.current, {
       layout: {
-        background: { type: ColorType.Solid, color: tv.bg },
-        textColor: tv.dim,
-        fontFamily: tv.fontFamily,
+        background: { type: ColorType.Solid, color: chrome.bg },
+        textColor: chrome.dim,
+        fontFamily: chrome.fontFamily,
       },
       grid: {
-        vertLines: { visible: workspace.appearance.gridVisible, color: tv.border + '66' },
-        horzLines: { visible: workspace.appearance.gridVisible, color: tv.border + '66' },
+        vertLines: { visible: workspace.appearance.gridVisible, color: chrome.border + '66' },
+        horzLines: { visible: workspace.appearance.gridVisible, color: chrome.border + '66' },
       },
       crosshair: {
         mode: workspace.appearance.magnetCrosshair ? CrosshairMode.Magnet : CrosshairMode.Normal,
-        vertLine: { width: 1, color: '#758696', style: LineStyle.Solid, labelBackgroundColor: tv.surface, labelVisible: true },
-        horzLine: { width: 1, color: '#758696', style: LineStyle.Solid, labelBackgroundColor: tv.surface, labelVisible: true },
+        vertLine: { width: 1, color: '#758696', style: LineStyle.Solid, labelBackgroundColor: chrome.surface, labelVisible: true },
+        horzLine: { width: 1, color: '#758696', style: LineStyle.Solid, labelBackgroundColor: chrome.surface, labelVisible: true },
       },
       rightPriceScale: {
         borderVisible: false,
@@ -1502,7 +1510,7 @@ export function TradingViewKiteChart({
       return;
     }
     const rChart = createChart(el, {
-      layout: { background: { type: ColorType.Solid, color: tv.bg }, textColor: tv.dim, fontFamily: tv.fontFamily },
+      layout: { background: { type: ColorType.Solid, color: chrome.bg }, textColor: chrome.dim, fontFamily: chrome.fontFamily },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderVisible: false },
@@ -1563,7 +1571,7 @@ export function TradingViewKiteChart({
       return;
     }
     const mChart = createChart(el, {
-      layout: { background: { type: ColorType.Solid, color: tv.bg }, textColor: tv.dim, fontFamily: tv.fontFamily },
+      layout: { background: { type: ColorType.Solid, color: chrome.bg }, textColor: chrome.dim, fontFamily: chrome.fontFamily },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderVisible: false },
@@ -1607,6 +1615,12 @@ export function TradingViewKiteChart({
     // (minus baseCandles/snapToOHLC) — see the RSI pane above for why.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbol, tf, activeIndicators, params, tv, drawings, isLogScale, isDark, persistedZoom, onZoomChange, showVP, chartType, layoutMode, hasCandles, workspace.styles, replayIndex]);
+
+  useEffect(() => {
+    if (mainChartRef.current) applyChartChrome(mainChartRef.current, chrome);
+    if (subChartsRef.current.rsi) applyChartChrome(subChartsRef.current.rsi, chrome);
+    if (subChartsRef.current.macd) applyChartChrome(subChartsRef.current.macd, chrome);
+  }, [chrome]);
 
   // Live data-only sync: pushes fresh candle data onto the ALREADY-BUILT chart(s)
   // via setData() whenever only the candle data changed (the common idle-poll
@@ -2432,8 +2446,8 @@ export function TradingViewKiteChart({
     alignItems: 'center',
     gap: 1,
     padding: '4px 1px',
-    background: tv.surface,
-    borderRight: `1px solid ${tv.border}`,
+    background: chrome.surface,
+    borderRight: `1px solid ${chrome.border}`,
     flexShrink: 0,
     fontSize: 11,
   };
@@ -2444,9 +2458,9 @@ export function TradingViewKiteChart({
       className="tv-ctrl"
       style={{
         width: 22, height: 20, padding: 0, margin: 0,
-        border: `1px solid ${active ? accent : tv.border}`,
+        border: `1px solid ${active ? accent : chrome.border}`,
         background: active ? accent + '33' : 'transparent',
-        color: active ? accent : tv.dim,
+        color: active ? accent : chrome.dim,
         borderRadius: 2,
         cursor: 'pointer',
         display: 'flex',
@@ -2465,15 +2479,15 @@ export function TradingViewKiteChart({
       display: 'flex', 
       flexDirection: 'column', 
       height: isFullscreen ? '100vh' : (height || '100%'), 
-      background: tv.bg, 
+      background: chrome.bg,
       position: isFullscreen ? 'fixed' : 'relative', 
       top: isFullscreen ? 0 : 'auto',
       left: isFullscreen ? 0 : 'auto',
       right: isFullscreen ? 0 : 'auto',
       bottom: isFullscreen ? 0 : 'auto',
       zIndex: isFullscreen ? 9999 : 'auto',
-      fontFamily: tv.fontFamily,
-      color: tv.text
+      fontFamily: chrome.fontFamily,
+      color: chrome.text
     }}>
       <style>{`
         .tv-ctrl { transition: filter 0.12s cubic-bezier(0.4,0,0.2,1), transform 0.08s ease, box-shadow 0.12s ease; cursor: pointer; }
@@ -2496,8 +2510,8 @@ export function TradingViewKiteChart({
         alignItems: 'center',
         gap: 8,
         padding: '4px 8px',
-        borderBottom: `1px solid ${tv.border}`,
-        background: tv.surface,
+        borderBottom: `1px solid ${chrome.border}`,
+        background: chrome.surface,
         fontSize: 12,
         flexWrap: 'wrap',
         minHeight: 32,
@@ -2511,24 +2525,24 @@ export function TradingViewKiteChart({
             title="Search symbol"
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
-              padding: '2px 6px', border: `1px solid ${tv.border}`, borderRadius: 3,
-              background: tv.surface, cursor: 'pointer', minWidth: 140
+              padding: '2px 6px', border: `1px solid ${chrome.border}`, borderRadius: 3,
+              background: chrome.surface, cursor: 'pointer', minWidth: 140
             }}
           >
-            <span style={{ fontWeight: 600, fontSize: 13, color: tv.text }}><InstrumentLabel symbol={symbol} /></span>
+            <span style={{ fontWeight: 600, fontSize: 13, color: chrome.text }}><InstrumentLabel symbol={symbol} /></span>
             {baseCandles.length > 0 && (
-              <span style={{ fontSize: 11, fontFamily: 'monospace', color: tv.text }}>
+              <span style={{ fontSize: 11, fontFamily: 'monospace', color: chrome.text }}>
                 {baseCandles[baseCandles.length-1].close.toFixed(2)}
               </span>
             )}
-            <span style={{ fontSize: 10, color: tv.dim }}>▼</span>
+            <span style={{ fontSize: 10, color: chrome.dim }}>▼</span>
           </button>
           {showSymbolSearch && (
             <>
             <div onClick={() => setShowSymbolSearch(false)} style={{ position: 'fixed', inset: 0, zIndex: 99 }} />
             <div className="tv-menu-anim" style={{
               position: 'absolute', top: '100%', left: 0, zIndex: 100,
-              background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 4,
+              background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 4,
               width: 220, maxHeight: 220, overflow: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.3)'
             }}>
               <input 
@@ -2536,7 +2550,7 @@ export function TradingViewKiteChart({
                 placeholder="Search symbol..." 
                 value={symbolSearch} 
                 onChange={(e) => setSymbolSearch(e.target.value)}
-                style={{ width: '100%', padding: 6, border: 'none', borderBottom: `1px solid ${tv.border}`, background: tv.bg, color: tv.text, fontSize: 11 }}
+                style={{ width: '100%', padding: 6, border: 'none', borderBottom: `1px solid ${chrome.border}`, background: chrome.bg, color: chrome.text, fontSize: 11 }}
                 autoFocus
               />
               {filteredSymbols.length > 0 ? filteredSymbols.map(s => (
@@ -2547,24 +2561,24 @@ export function TradingViewKiteChart({
                     setSymbolSearch('');
                     setShowSymbolSearch(false);
                   }}
-                  style={{ padding: '4px 8px', cursor: 'pointer', fontSize: 11, borderBottom: `1px solid ${tv.border}` }}
+                  style={{ padding: '4px 8px', cursor: 'pointer', fontSize: 11, borderBottom: `1px solid ${chrome.border}` }}
                 >
                   {s}
                 </div>
-              )) : <div style={{ padding: 6, fontSize: 10, color: tv.dim }}>No matches</div>}
+              )) : <div style={{ padding: 6, fontSize: 10, color: chrome.dim }}>No matches</div>}
             </div>
             </>
           )}
         </div>
 
         {/* TV-style interval bar + dropdown for more */}
-        <div style={{ display: 'flex', gap: 1, marginRight: 8, background: tv.bg, border: `1px solid ${tv.border}`, borderRadius: 2, padding: 1, position: 'relative' }}>
+        <div style={{ display: 'flex', gap: 1, marginRight: 8, background: chrome.bg, border: `1px solid ${chrome.border}`, borderRadius: 2, padding: 1, position: 'relative' }}>
           {PRIMARY_TFS.map((t) => (
             <button key={t} className="tv-ctrl" onClick={() => {
               if (onTfChange) onTfChange(t);
             }} style={{
               background: tf === t ? tv.blue : 'transparent',
-              color: tf === t ? '#fff' : tv.dim,
+              color: tf === t ? '#fff' : chrome.dim,
               border: 'none',
               padding: '1px 5px',
               fontSize: 10,
@@ -2577,12 +2591,12 @@ export function TradingViewKiteChart({
             onClick={() => setShowTfDropdown(!showTfDropdown)}
             className="tv-ctrl"
             title="More timeframes"
-            style={{ padding: '1px 4px', fontSize: 9, color: tv.dim, background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            style={{ padding: '1px 4px', fontSize: 9, color: chrome.dim, background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           ><IconMore /></button>
           {showTfDropdown && (
             <>
             <div onClick={() => setShowTfDropdown(false)} style={{ position: 'fixed', inset: 0, zIndex: 99 }} />
-            <div className="tv-menu-anim" style={{ position: 'absolute', top: '100%', left: 0, zIndex: 100, background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 3, padding: 4, minWidth: 120, boxShadow: '0 4px 12px rgba(0,0,0,0.3)' }}>
+            <div className="tv-menu-anim" style={{ position: 'absolute', top: '100%', left: 0, zIndex: 100, background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 3, padding: 4, minWidth: 120, boxShadow: '0 4px 12px rgba(0,0,0,0.3)' }}>
               {ALL_TFS.map(t => (
                 <div key={t} onClick={() => { if (onTfChange) onTfChange(t); setShowTfDropdown(false); }} style={{ padding: '3px 6px', cursor: 'pointer', fontSize: 10 }}>{t}</div>
               ))}
@@ -2596,29 +2610,29 @@ export function TradingViewKiteChart({
           value={chartType}
           onChange={(e) => setChartType(e.target.value as any)}
           className="tv-ctrl"
-          style={{ fontSize: 10, background: tv.surface, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 2, padding: '1px 4px' }}
+          style={{ fontSize: 10, background: chrome.surface, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 2, padding: '1px 4px' }}
         >
           <option value="candles">Candles</option>
           <option value="bars">Bars</option>
           <option value="line">Line</option>
           <option value="area">Area</option>
         </select>
-        <button className="tv-ctrl" onClick={() => { const next = !isHA; if (onIsHAChange) onIsHAChange(next); }} style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${isHA ? tv.green : tv.border}`, background: isHA ? tv.green+'22' : 'transparent', color: isHA ? tv.green : tv.dim, borderRadius: 2 }}>HA</button>
+        <button className="tv-ctrl" onClick={() => { const next = !isHA; if (onIsHAChange) onIsHAChange(next); }} style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${isHA ? tv.green : chrome.border}`, background: isHA ? tv.green+'22' : 'transparent', color: isHA ? tv.green : chrome.dim, borderRadius: 2 }}>HA</button>
 
         {/* Multi-chart layout switcher (TV 1/2/4/8) */}
-        <div style={{ display: 'flex', gap: 2, marginLeft: 4, border: `1px solid ${tv.border}`, borderRadius: 2, padding: 1 }}>
+        <div style={{ display: 'flex', gap: 2, marginLeft: 4, border: `1px solid ${chrome.border}`, borderRadius: 2, padding: 1 }}>
           {(['1','2','4'] as const).map(m => (
             <button key={m} className="tv-ctrl" onClick={() => setLayoutMode(m)} style={{
               fontSize: 8, padding: '1px 3px', background: layoutMode === m ? tv.blue : 'transparent',
-              color: layoutMode === m ? '#fff' : tv.dim, border: 'none', cursor: 'pointer'
+              color: layoutMode === m ? '#fff' : chrome.dim, border: 'none', cursor: 'pointer'
             }}>{m}</button>
           ))}
         </div>
 
         {/* Main chart actions */}
         {/* Indicators - TV style button opening real dialog */}
-        <button className="tv-ctrl" onClick={() => setShowStudies(!showStudies)} style={{ fontSize: 10, padding: '1px 6px', border: `1px solid ${tv.border}`, background: showStudies ? tv.blue + '22' : 'transparent', color: showStudies ? tv.blue : tv.dim, borderRadius: 2 }}>fx Indicators</button>
-        <button className="tv-ctrl" onClick={() => { /* drawings in left */ }} style={{ fontSize: 10, padding: '1px 6px', border: `1px solid ${tv.border}`, background: 'transparent', color: tv.dim, borderRadius: 2, display: 'flex', alignItems: 'center', gap: 4 }}><IconPencil /> Draw</button>
+        <button className="tv-ctrl" onClick={() => setShowStudies(!showStudies)} style={{ fontSize: 10, padding: '1px 6px', border: `1px solid ${chrome.border}`, background: showStudies ? tv.blue + '22' : 'transparent', color: showStudies ? tv.blue : chrome.dim, borderRadius: 2 }}>fx Indicators</button>
+        <button className="tv-ctrl" onClick={() => { /* drawings in left */ }} style={{ fontSize: 10, padding: '1px 6px', border: `1px solid ${chrome.border}`, background: 'transparent', color: chrome.dim, borderRadius: 2, display: 'flex', alignItems: 'center', gap: 4 }}><IconPencil /> Draw</button>
         <button className="tv-ctrl" onClick={() => setShowCompare(true)} title="Compare another symbol" style={toolBtnStyle(workspace.comparisons.length > 0, tv, tv.blue)}>
           Compare{workspace.comparisons.length ? ` (${workspace.comparisons.length})` : ''}
         </button>
@@ -2627,7 +2641,7 @@ export function TradingViewKiteChart({
         <button className="tv-ctrl" onClick={() => setShowGoToDate(true)} title="Go to date or start bar replay" style={toolBtnStyle(replayIndex != null, tv, tv.purple)}>Replay</button>
 
         {replayIndex != null && (
-          <div style={{ display: 'flex', gap: 3, alignItems: 'center', padding: 1, border: `1px solid ${tv.border}`, borderRadius: 2 }}>
+          <div style={{ display: 'flex', gap: 3, alignItems: 'center', padding: 1, border: `1px solid ${chrome.border}`, borderRadius: 2 }}>
             <button className="tv-ctrl" onClick={() => setReplayIndex((index) => stepReplayIndex(index, fullBaseCandles.length - 1, -1))} title="Previous bar" style={toolBtnStyle(false, tv, tv.blue)}>Back</button>
             <button className="tv-ctrl" onClick={() => setReplayPlaying((playing) => !playing)} title={replayPlaying ? 'Pause replay' : 'Play replay'} style={toolBtnStyle(replayPlaying, tv, tv.green)}>{replayPlaying ? 'Pause' : 'Play'}</button>
             <button className="tv-ctrl" onClick={() => setReplayIndex((index) => stepReplayIndex(index, fullBaseCandles.length - 1, 1))} title="Next bar" style={toolBtnStyle(false, tv, tv.blue)}>Next</button>
@@ -2644,7 +2658,7 @@ export function TradingViewKiteChart({
               aria-label="Replay speed"
               value={replaySpeed}
               onChange={(event) => setReplaySpeed(Number(event.target.value))}
-              style={{ height: 22, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, fontSize: 10 }}
+              style={{ height: 22, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, fontSize: 10 }}
             >
               {REPLAY_SPEEDS.map((speed) => <option key={speed} value={speed}>{speed}x</option>)}
             </select>
@@ -2652,21 +2666,21 @@ export function TradingViewKiteChart({
           </div>
         )}
 
-        <span style={{ color: tv.dim, margin: '0 4px' }}>|</span>
+        <span style={{ color: chrome.dim, margin: '0 4px' }}>|</span>
 
-        <button className="tv-ctrl" onClick={() => { if (onIsLogScaleChange) onIsLogScaleChange(!isLogScale); }} style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${isLogScale ? tv.blue : tv.border}`, background: isLogScale ? tv.blue+'22' : 'transparent', color: isLogScale ? tv.blue : tv.dim }}>Log</button>
+        <button className="tv-ctrl" onClick={() => { if (onIsLogScaleChange) onIsLogScaleChange(!isLogScale); }} style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${isLogScale ? tv.blue : chrome.border}`, background: isLogScale ? tv.blue+'22' : 'transparent', color: isLogScale ? tv.blue : chrome.dim }}>Log</button>
         <button className="tv-ctrl" onClick={() => onShowVPChange?.(!showVP)} style={toolBtnStyle(showVP, tv, tv.amber)}>VP</button>
         <button className="tv-ctrl" onClick={downloadChartImage} title="Download chart image" style={toolBtnStyle(false, tv, tv.blue)}>PNG</button>
-        <button className="tv-ctrl" onClick={() => setIsFullscreen(!isFullscreen)} title="Fullscreen" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${tv.border}`, background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconFullscreen /></button>
-        <button className="tv-ctrl" onClick={undoDrawing} title="Undo" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${tv.border}`, background: 'transparent', color: tv.dim, borderRadius: 2 }}>Undo</button>
-        <button className="tv-ctrl" onClick={redoDrawing} title="Redo" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${tv.border}`, background: 'transparent', color: tv.dim, borderRadius: 2 }}>Redo</button>
-        <button className="tv-ctrl" onClick={() => setShowChartSettings(true)} title="Chart settings" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${tv.border}`, background: 'transparent', color: tv.dim, borderRadius: 2 }}>Settings</button>
+        <button className="tv-ctrl" onClick={() => setIsFullscreen(!isFullscreen)} title="Fullscreen" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${chrome.border}`, background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconFullscreen /></button>
+        <button className="tv-ctrl" onClick={undoDrawing} title="Undo" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${chrome.border}`, background: 'transparent', color: chrome.dim, borderRadius: 2 }}>Undo</button>
+        <button className="tv-ctrl" onClick={redoDrawing} title="Redo" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${chrome.border}`, background: 'transparent', color: chrome.dim, borderRadius: 2 }}>Redo</button>
+        <button className="tv-ctrl" onClick={() => setShowChartSettings(true)} title="Chart settings" style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${chrome.border}`, background: 'transparent', color: chrome.dim, borderRadius: 2 }}>Settings</button>
 
         <span style={{ flex: 1 }} />
 
-        <span style={{ fontSize: 9, color: tv.dim }}>{baseCandles.length} bars</span>
+        <span style={{ fontSize: 9, color: chrome.dim }}>{baseCandles.length} bars</span>
 
-        <button className="tv-ctrl" onClick={() => { clearDrawings(); }} style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${tv.border}`, background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Clear drawings"><IconClose /></button>
+        <button className="tv-ctrl" onClick={() => { clearDrawings(); }} style={{ fontSize: 9, padding: '1px 4px', border: `1px solid ${chrome.border}`, background: 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Clear drawings"><IconClose /></button>
       </div>
 
       {layoutMode === '1' ? (
@@ -2686,12 +2700,12 @@ export function TradingViewKiteChart({
           <div style={{ height: 3 }} />
           {vBtn('rect', drawMode === 'rect', tv.red, 'Rectangle', <IconRect />)}
           {vBtn('pitchfork', drawMode === 'pitchfork', '#ff9800', "Andrew's Pitchfork", <IconPitchfork />)}
-          {vBtn('text', drawMode === 'text', tv.text, 'Text Annotation', <IconText />)}
+          {vBtn('text', drawMode === 'text', chrome.text, 'Text Annotation', <IconText />)}
         </div>
 
         {/* Chart container + overlays */}
         <div
-          style={{ flex: 1, position: 'relative', background: tv.bg }}
+          style={{ flex: 1, position: 'relative', background: chrome.bg }}
           onMouseEnter={() => { isHoveringChartRef.current = true; }}
           onMouseLeave={() => { isHoveringChartRef.current = false; }}
           onMouseMove={(e) => {
@@ -2764,7 +2778,7 @@ export function TradingViewKiteChart({
                 left: Math.max(4, Math.min(toLayoutPx(priceScaleMenu.x), layoutViewport().width - 148)),
                 top: Math.max(4, Math.min(toLayoutPx(priceScaleMenu.y), layoutViewport().height - 108)),
                 zIndex: 200,
-                background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 4,
+                background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 4,
                 minWidth: 140, boxShadow: '0 4px 12px rgba(0,0,0,0.3)', fontSize: 11, overflow: 'hidden',
               }}>
                 {[
@@ -2776,7 +2790,7 @@ export function TradingViewKiteChart({
                     key={opt.label}
                     className="tv-ctrl"
                     onClick={() => applyPriceScaleMode(opt.mode)}
-                    style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}
+                    style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}
                   >
                     {opt.label}
                   </div>
@@ -2795,7 +2809,7 @@ export function TradingViewKiteChart({
                 left: Math.max(4, Math.min(toLayoutPx(chartContextMenu.x), layoutViewport().width - 228)),
                 top: Math.max(4, Math.min(toLayoutPx(chartContextMenu.y), layoutViewport().height - 388)),
                 zIndex: 200,
-                background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 4,
+                background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 4,
                 minWidth: 220, boxShadow: '0 4px 12px rgba(0,0,0,0.3)', fontSize: 11, overflow: 'hidden',
               }}>
                 <div
@@ -2805,31 +2819,31 @@ export function TradingViewKiteChart({
                     recordDrawingsChange([...drawings, newDrawing]);
                     setChartContextMenu(null);
                   }}
-                  style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}
+                  style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}
                 >Add horizontal line here</div>
-                <div className="tv-ctrl" onClick={() => { setDrawMode('trend'); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Draw trend line</div>
-                <div className="tv-ctrl" onClick={() => { setDrawMode('fib'); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Draw Fibonacci retracement</div>
-                <div className="tv-ctrl" onClick={() => { setShowStudies(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text, borderTop: `1px solid ${tv.border}` }}>Add indicator...</div>
-                <div className="tv-ctrl" onClick={() => beginAlertDraft(chartContextMenu.price)} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Create alert at {chartContextMenu.price.toFixed(2)}</div>
-                <div className="tv-ctrl" onClick={() => { setShowCompare(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Compare symbol...</div>
-                <div className="tv-ctrl" onClick={() => { setShowGoToDate(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Go to date...</div>
-                <div className="tv-ctrl" onClick={() => { setShowTemplates(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Chart templates...</div>
-                <div className="tv-ctrl" onClick={() => { setShowChartSettings(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Chart settings...</div>
-                <div className="tv-ctrl" onClick={() => { downloadChartImage(); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text }}>Save chart image</div>
+                <div className="tv-ctrl" onClick={() => { setDrawMode('trend'); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Draw trend line</div>
+                <div className="tv-ctrl" onClick={() => { setDrawMode('fib'); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Draw Fibonacci retracement</div>
+                <div className="tv-ctrl" onClick={() => { setShowStudies(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text, borderTop: `1px solid ${chrome.border}` }}>Add indicator...</div>
+                <div className="tv-ctrl" onClick={() => beginAlertDraft(chartContextMenu.price)} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Create alert at {chartContextMenu.price.toFixed(2)}</div>
+                <div className="tv-ctrl" onClick={() => { setShowCompare(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Compare symbol...</div>
+                <div className="tv-ctrl" onClick={() => { setShowGoToDate(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Go to date...</div>
+                <div className="tv-ctrl" onClick={() => { setShowTemplates(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Chart templates...</div>
+                <div className="tv-ctrl" onClick={() => { setShowChartSettings(true); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Chart settings...</div>
+                <div className="tv-ctrl" onClick={() => { downloadChartImage(); setChartContextMenu(null); }} style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text }}>Save chart image</div>
                 <div
                   className="tv-ctrl"
                   onClick={() => { clearDrawings(); setChartContextMenu(null); }}
-                  style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text, borderTop: `1px solid ${tv.border}` }}
+                  style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text, borderTop: `1px solid ${chrome.border}` }}
                 >Remove all drawings</div>
                 <div
                   className="tv-ctrl"
                   onClick={() => { try { mainChartRef.current?.timeScale().fitContent(); } catch {} setChartContextMenu(null); }}
-                  style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text, borderTop: `1px solid ${tv.border}` }}
+                  style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text, borderTop: `1px solid ${chrome.border}` }}
                 >Reset view</div>
                 <div
                   className="tv-ctrl"
                   onClick={() => { if (onIsLogScaleChange) onIsLogScaleChange(!isLogScale); setChartContextMenu(null); }}
-                  style={{ padding: '6px 10px', cursor: 'pointer', color: tv.text, borderTop: `1px solid ${tv.border}` }}
+                  style={{ padding: '6px 10px', cursor: 'pointer', color: chrome.text, borderTop: `1px solid ${chrome.border}` }}
                 >Toggle log scale</div>
               </div>
             </>
@@ -2861,9 +2875,9 @@ export function TradingViewKiteChart({
                 top: priceBadge.y - 8,
                 zIndex: 6,
                 pointerEvents: 'none',
-                background: priceFlashDir === 'up' ? tv.green + '33' : priceFlashDir === 'down' ? tv.red + '33' : tv.surface,
-                color: tv.text,
-                border: `1px solid ${priceFlashDir === 'up' ? tv.green : priceFlashDir === 'down' ? tv.red : tv.border}`,
+                background: priceFlashDir === 'up' ? tv.green + '33' : priceFlashDir === 'down' ? tv.red + '33' : chrome.surface,
+                color: chrome.text,
+                border: `1px solid ${priceFlashDir === 'up' ? tv.green : priceFlashDir === 'down' ? tv.red : chrome.border}`,
                 borderRadius: 3,
                 padding: '1px 5px',
                 fontSize: 10,
@@ -2880,12 +2894,12 @@ export function TradingViewKiteChart({
 
           {/* Inline text editor for selected text annotation */}
           {editingTextId != null && (
-            <div style={{ position: 'absolute', zIndex: 10, left: 60, top: 60, background: tv.surface, border: `1px solid ${tv.border}`, padding: 4, borderRadius: 3 }}>
+            <div style={{ position: 'absolute', zIndex: 10, left: 60, top: 60, background: chrome.surface, border: `1px solid ${chrome.border}`, padding: 4, borderRadius: 3 }}>
               <input
                 value={editTextValue}
                 onChange={e => setEditTextValue(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') commitEditText(); if (e.key === 'Escape') setEditingTextId(null); }}
-                style={{ fontSize: 11, background: 'transparent', color: tv.text, border: 'none', outline: 'none', width: 160 }}
+                style={{ fontSize: 11, background: 'transparent', color: chrome.text, border: 'none', outline: 'none', width: 160 }}
                 autoFocus
               />
               <button onClick={commitEditText} style={{ fontSize: 9, marginLeft: 4 }}>ok</button>
@@ -2899,17 +2913,17 @@ export function TradingViewKiteChart({
                 position: 'fixed',
                 left: Math.max(4, Math.min(toLayoutPx(drawingPopoverPos.x) + 10, layoutViewport().width - 190)),
                 top: Math.max(4, Math.min(toLayoutPx(drawingPopoverPos.y) + 10, layoutViewport().height - 160)),
-                zIndex: 20, background: tv.surface, border: `1px solid ${tv.border}`, padding: 8,
+                zIndex: 20, background: chrome.surface, border: `1px solid ${chrome.border}`, padding: 8,
                 borderRadius: 4, fontSize: 11, boxShadow: '0 4px 12px rgba(0,0,0,0.3)', minWidth: 180
               }}
               onClick={e => e.stopPropagation()}
             >
               <div style={{ marginBottom: 6, fontWeight: 600 }}>Drawing Properties</div>
               <label style={{ display: 'block', fontSize: 9 }}>Color
-                <input type="text" value={drawingEditProps.color || '#fff'} onChange={e => setDrawingEditProps({...drawingEditProps, color: e.target.value})} style={{ width: '100%', background: tv.bg, color: tv.text, border: `1px solid ${tv.border}` }} />
+                <input type="text" value={drawingEditProps.color || '#fff'} onChange={e => setDrawingEditProps({...drawingEditProps, color: e.target.value})} style={{ width: '100%', background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
               </label>
               <label style={{ display: 'block', fontSize: 9, marginTop: 4 }}>Width
-                <input type="number" value={drawingEditProps.lineWidth || 1} onChange={e => setDrawingEditProps({...drawingEditProps, lineWidth: parseFloat(e.target.value)})} style={{ width: '100%', background: tv.bg, color: tv.text, border: `1px solid ${tv.border}` }} />
+                <input type="number" value={drawingEditProps.lineWidth || 1} onChange={e => setDrawingEditProps({...drawingEditProps, lineWidth: parseFloat(e.target.value)})} style={{ width: '100%', background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
               </label>
               <div style={{ marginTop: 4 }}>
                 <button onClick={() => {
@@ -2924,7 +2938,7 @@ export function TradingViewKiteChart({
                 }} style={{ fontSize: 9, padding: '2px 6px' }}>Delete</button>
                 <button onClick={() => { setEditingDrawingId(null); setDrawingPopoverPos(null); setDrawingEditProps(null); }} style={{ fontSize: 9, padding: '2px 6px', float: 'right' }}>Close</button>
               </div>
-              <div style={{ fontSize: 8, color: tv.dim, marginTop: 4 }}>Right-click drawings for props (TV popover)</div>
+              <div style={{ fontSize: 8, color: chrome.dim, marginTop: 4 }}>Right-click drawings for props (TV popover)</div>
             </div>
           )}
         </div>
@@ -2932,16 +2946,16 @@ export function TradingViewKiteChart({
 
       {/* Sub indicator panes (RSI/MACD) synced */}
       {(activeIndicators.has('rsi') || activeIndicators.has('macd')) && (
-        <div style={{ borderTop: `1px solid ${tv.border}`, background: tv.bg }}>
+        <div style={{ borderTop: `1px solid ${chrome.border}`, background: chrome.bg }}>
           {activeIndicators.has('rsi') && (
             <div style={{ height: 112 }}>
-              <div style={{ padding: '1px 6px', fontSize: 9, color: tv.dim }}>RSI ({params.rsiPeriod || 14})</div>
+              <div style={{ padding: '1px 6px', fontSize: 9, color: chrome.dim }}>RSI ({params.rsiPeriod || 14})</div>
               <div ref={rsiRef} style={{ width: '100%', height: 96 }} />
             </div>
           )}
           {activeIndicators.has('macd') && (
             <div style={{ height: 112 }}>
-              <div style={{ padding: '1px 6px', fontSize: 9, color: tv.dim }}>MACD</div>
+              <div style={{ padding: '1px 6px', fontSize: 9, color: chrome.dim }}>MACD</div>
               <div ref={macdRef} style={{ width: '100%', height: 96 }} />
             </div>
           )}
@@ -2956,20 +2970,21 @@ export function TradingViewKiteChart({
            panes stay in lockstep via the same subscribeVisibleTimeRangeChange
            sync pattern already used for the RSI/MACD sub-panes above. */
         <div style={{
-          flex: 1, minHeight: 180, overflow: 'hidden', background: tv.bg,
+          flex: 1, minHeight: 180, overflow: 'hidden', background: chrome.bg,
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
           gridTemplateRows: layoutMode === '4' ? '1fr 1fr' : '1fr',
           gap: 1,
         }}>
           {Array.from({ length: layoutMode === '4' ? 4 : 2 }).map((_, i) => (
-            <div key={i} style={{ position: 'relative', overflow: 'hidden', border: `1px solid ${tv.border}` }}>
+            <div key={i} style={{ position: 'relative', overflow: 'hidden', border: `1px solid ${chrome.border}` }}>
               <MiniGridPane
                 paneIndex={i}
                 baseCandles={baseCandles}
                 activeIndicators={activeIndicators}
                 params={params}
                 tv={tv}
+                chrome={chrome}
                 isLogScale={isLogScale}
                 chartsRef={gridChartsRef}
                 syncGuardRef={gridSyncGuardRef}
@@ -2988,22 +3003,22 @@ export function TradingViewKiteChart({
           <div
             className="tv-modal-anim"
             style={{
-              background: tv.surface, color: tv.text, width: 520, maxWidth: 'calc(100vw - 24px)', maxHeight: '78vh',
-              border: `1px solid ${tv.border}`, borderRadius: 6, overflow: 'hidden',
+              background: chrome.surface, color: chrome.text, width: 520, maxWidth: 'calc(100vw - 24px)', maxHeight: '78vh',
+              border: `1px solid ${chrome.border}`, borderRadius: 6, overflow: 'hidden',
               boxShadow: '0 8px 30px rgba(0,0,0,0.4)'
             }}
             onClick={e => e.stopPropagation()}
           >
-            <div style={{ padding: 12, borderBottom: `1px solid ${tv.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: tv.bg }}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: chrome.bg }}>
               <strong style={{ fontSize: 14 }}>Indicators</strong>
-              <button onClick={() => setShowStudies(false)} style={{ background: 'none', border: 'none', color: tv.dim, fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconClose /></button>
+              <button onClick={() => setShowStudies(false)} style={{ background: 'none', border: 'none', color: chrome.dim, fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><IconClose /></button>
             </div>
             <div style={{ padding: 8, maxHeight: '62vh', overflowY: 'auto' }}>
               <input 
                 placeholder="Search (e.g. EMA, RSI, MACD)..." 
                 value={indicatorSearch} 
                 onChange={e => setIndicatorSearch(e.target.value)}
-                style={{ width: '100%', padding: 6, marginBottom: 8, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3 }}
+                style={{ width: '100%', padding: 6, marginBottom: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }}
               />
               {filteredIndicators.map(ind => {
                 const isActive = activeIndicators.has(ind.key);
@@ -3012,11 +3027,11 @@ export function TradingViewKiteChart({
                 const duplicateKind = ({ ema: 'ema', sma: 'sma', rsi: 'rsi', atr: 'atr', stoch: 'stochastic' } as Record<string, ExtraIndicatorKind>)[ind.key];
                 const style = indicatorStyle(ind.key, { color: tv.blue, secondaryColor: tv.orange, lineWidth: 2, visible: true });
                 return (
-                  <div key={ind.key} style={{ borderBottom: `1px solid ${tv.border}` }}>
+                  <div key={ind.key} style={{ borderBottom: `1px solid ${chrome.border}` }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '6px 4px' }}>
                       <div>
                         <div style={{ fontSize: 12 }}>{ind.label}</div>
-                        <div style={{ fontSize: 9, color: tv.dim }}>{ind.category}</div>
+                        <div style={{ fontSize: 9, color: chrome.dim }}>{ind.category}</div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                         {isActive && (
@@ -3026,14 +3041,14 @@ export function TradingViewKiteChart({
                             onClick={() => setParamEditorKey(isEditingParams ? null : ind.key)}
                             style={{
                               padding: '2px 5px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                              background: isEditingParams ? tv.blue + '33' : tv.bg,
-                              border: `1px solid ${isEditingParams ? tv.blue : tv.border}`,
-                              color: isEditingParams ? tv.blue : tv.dim, borderRadius: 2, cursor: 'pointer',
+                              background: isEditingParams ? tv.blue + '33' : chrome.bg,
+                              border: `1px solid ${isEditingParams ? tv.blue : chrome.border}`,
+                              color: isEditingParams ? tv.blue : chrome.dim, borderRadius: 2, cursor: 'pointer',
                             }}
                           ><IconGear /></button>
                         )}
                         {duplicateKind && (
-                          <button className="tv-ctrl" title="Add another instance" onClick={() => addExtraIndicator(duplicateKind)} style={{ padding: '2px 6px', fontSize: 10, background: tv.bg, border: `1px solid ${tv.border}`, color: tv.text, borderRadius: 2, cursor: 'pointer' }}>+1</button>
+                          <button className="tv-ctrl" title="Add another instance" onClick={() => addExtraIndicator(duplicateKind)} style={{ padding: '2px 6px', fontSize: 10, background: chrome.bg, border: `1px solid ${chrome.border}`, color: chrome.text, borderRadius: 2, cursor: 'pointer' }}>+1</button>
                         )}
                         <button
                           className="tv-ctrl"
@@ -3044,9 +3059,9 @@ export function TradingViewKiteChart({
                           }}
                           style={{
                             padding: '2px 8px', fontSize: 10,
-                            background: isActive ? tv.green + '33' : tv.bg,
-                            border: `1px solid ${isActive ? tv.green : tv.border}`,
-                            color: isActive ? tv.green : tv.text, borderRadius: 2, cursor: 'pointer'
+                            background: isActive ? tv.green + '33' : chrome.bg,
+                            border: `1px solid ${isActive ? tv.green : chrome.border}`,
+                            color: isActive ? tv.green : chrome.text, borderRadius: 2, cursor: 'pointer'
                           }}
                         >
                           {isActive ? 'Remove' : 'Add'}
@@ -3063,7 +3078,7 @@ export function TradingViewKiteChart({
                           // every field at its smallest sensible positive step.
                           const floor = field.step && field.step < 1 ? field.step : 1;
                           return (
-                          <label key={field.key} style={{ fontSize: 9, color: tv.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <label key={field.key} style={{ fontSize: 9, color: chrome.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
                             {field.label}
                             <input
                               type="number"
@@ -3074,28 +3089,28 @@ export function TradingViewKiteChart({
                                 const n = parseFloat(e.target.value);
                                 setParamField(field.key, isNaN(n) ? field.default : Math.max(floor, n));
                               }}
-                              style={{ width: 56, fontSize: 11, padding: '2px 4px', background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 2 }}
+                              style={{ width: 56, fontSize: 11, padding: '2px 4px', background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 2 }}
                             />
                           </label>
                           );
                         })}
-                        <label style={{ fontSize: 9, color: tv.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <label style={{ fontSize: 9, color: chrome.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
                           Color
-                          <input type="color" value={style.color} onChange={(event) => updateIndicatorStyle(ind.key, { color: event.target.value })} style={{ width: 42, height: 24, padding: 1, background: tv.bg, border: `1px solid ${tv.border}` }} />
+                          <input type="color" value={style.color} onChange={(event) => updateIndicatorStyle(ind.key, { color: event.target.value })} style={{ width: 42, height: 24, padding: 1, background: chrome.bg, border: `1px solid ${chrome.border}` }} />
                         </label>
                         {['ema', 'bb', 'st-fast', 'st-mid', 'st-slow', 'macd', 'vol'].includes(ind.key) && (
-                          <label style={{ fontSize: 9, color: tv.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <label style={{ fontSize: 9, color: chrome.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
                             Secondary
-                            <input type="color" value={style.secondaryColor || tv.orange} onChange={(event) => updateIndicatorStyle(ind.key, { secondaryColor: event.target.value })} style={{ width: 42, height: 24, padding: 1, background: tv.bg, border: `1px solid ${tv.border}` }} />
+                            <input type="color" value={style.secondaryColor || tv.orange} onChange={(event) => updateIndicatorStyle(ind.key, { secondaryColor: event.target.value })} style={{ width: 42, height: 24, padding: 1, background: chrome.bg, border: `1px solid ${chrome.border}` }} />
                           </label>
                         )}
-                        <label style={{ fontSize: 9, color: tv.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <label style={{ fontSize: 9, color: chrome.dim, display: 'flex', flexDirection: 'column', gap: 2 }}>
                           Width
-                          <select value={style.lineWidth} onChange={(event) => updateIndicatorStyle(ind.key, { lineWidth: Number(event.target.value) as IndicatorStyle['lineWidth'] })} style={{ height: 24, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}` }}>
+                          <select value={style.lineWidth} onChange={(event) => updateIndicatorStyle(ind.key, { lineWidth: Number(event.target.value) as IndicatorStyle['lineWidth'] })} style={{ height: 24, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }}>
                             {[1, 2, 3, 4].map((width) => <option key={width} value={width}>{width}px</option>)}
                           </select>
                         </label>
-                        <label style={{ fontSize: 9, color: tv.dim, display: 'flex', alignItems: 'center', gap: 4, alignSelf: 'end', height: 24 }}>
+                        <label style={{ fontSize: 9, color: chrome.dim, display: 'flex', alignItems: 'center', gap: 4, alignSelf: 'end', height: 24 }}>
                           <input type="checkbox" checked={style.visible} onChange={(event) => updateIndicatorStyle(ind.key, { visible: event.target.checked })} /> Visible
                         </label>
                       </div>
@@ -3103,16 +3118,16 @@ export function TradingViewKiteChart({
                   </div>
                 );
               })}
-              {filteredIndicators.length === 0 && <div style={{ padding: 8, color: tv.dim, fontSize: 11 }}>No matches. Try EMA, RSI, etc.</div>}
-              <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${tv.border}` }}>
+              {filteredIndicators.length === 0 && <div style={{ padding: 8, color: chrome.dim, fontSize: 11 }}>No matches. Try EMA, RSI, etc.</div>}
+              <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${chrome.border}` }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
                   <div>
                     <div style={{ fontSize: 12, fontWeight: 600 }}>Additional instances and formulas</div>
-                    <div style={{ fontSize: 9, color: tv.dim }}>Add repeated indicators or a safe OHLC formula.</div>
+                    <div style={{ fontSize: 9, color: chrome.dim }}>Add repeated indicators or a safe OHLC formula.</div>
                   </div>
                   <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     {(['ema', 'sma', 'rsi', 'atr', 'stochastic', 'formula'] as ExtraIndicatorKind[]).map((kind) => (
-                      <button key={kind} className="tv-ctrl" onClick={() => addExtraIndicator(kind)} style={{ padding: '2px 6px', fontSize: 9, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 2 }}>+ {kind === 'formula' ? 'Formula' : kind.toUpperCase()}</button>
+                      <button key={kind} className="tv-ctrl" onClick={() => addExtraIndicator(kind)} style={{ padding: '2px 6px', fontSize: 9, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 2 }}>+ {kind === 'formula' ? 'Formula' : kind.toUpperCase()}</button>
                     ))}
                   </div>
                 </div>
@@ -3147,45 +3162,45 @@ export function TradingViewKiteChart({
                     return { ...current, extraIndicators: next };
                   });
                   return (
-                    <div key={indicator.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto auto auto auto auto', gap: 6, alignItems: 'end', padding: '7px 4px', borderTop: `1px solid ${tv.border}` }}>
-                      <label style={{ fontSize: 9, color: tv.dim }}>
+                    <div key={indicator.id} style={{ display: 'grid', gridTemplateColumns: '1fr auto auto auto auto auto auto auto', gap: 6, alignItems: 'end', padding: '7px 4px', borderTop: `1px solid ${chrome.border}` }}>
+                      <label style={{ fontSize: 9, color: chrome.dim }}>
                         {indicator.kind === 'formula' ? 'Formula (open, high, low, close, volume, hl2, hlc3, ohlc4, change)' : 'Name'}
                         <input
                           value={indicator.kind === 'formula' ? (indicator.formula || '') : indicator.name}
                           onChange={(event) => updateExtra(indicator.kind === 'formula' ? { formula: event.target.value } : { name: event.target.value })}
-                          style={{ display: 'block', width: '100%', marginTop: 2, padding: '3px 5px', background: tv.bg, color: tv.text, border: `1px solid ${formulaError ? tv.red : tv.border}`, borderRadius: 2 }}
+                          style={{ display: 'block', width: '100%', marginTop: 2, padding: '3px 5px', background: chrome.bg, color: chrome.text, border: `1px solid ${formulaError ? tv.red : chrome.border}`, borderRadius: 2 }}
                         />
                         {formulaError && <span style={{ display: 'block', marginTop: 2, color: tv.red }}>{formulaError}</span>}
                       </label>
                       {indicator.kind !== 'formula' && (
-                        <label style={{ fontSize: 9, color: tv.dim }}>
+                        <label style={{ fontSize: 9, color: chrome.dim }}>
                           Period
-                          <input type="number" min={1} value={indicator.period} onChange={(event) => updateExtra({ period: Math.max(1, Number(event.target.value) || 1) })} style={{ display: 'block', width: 54, marginTop: 2, padding: '3px', background: tv.bg, color: tv.text, border: `1px solid ${tv.border}` }} />
+                          <input type="number" min={1} value={indicator.period} onChange={(event) => updateExtra({ period: Math.max(1, Number(event.target.value) || 1) })} style={{ display: 'block', width: 54, marginTop: 2, padding: '3px', background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
                         </label>
                       )}
-                      <label style={{ fontSize: 9, color: tv.dim }}>
+                      <label style={{ fontSize: 9, color: chrome.dim }}>
                         Color
                         <input type="color" value={indicator.style.color} onChange={(event) => updateExtra({ style: { ...indicator.style, color: event.target.value } })} style={{ display: 'block', width: 38, height: 24, marginTop: 2 }} />
                       </label>
-                      <label style={{ fontSize: 9, color: tv.dim }}>
+                      <label style={{ fontSize: 9, color: chrome.dim }}>
                         Width
-                        <select value={indicator.style.lineWidth} onChange={(event) => updateExtra({ style: { ...indicator.style, lineWidth: Number(event.target.value) as IndicatorStyle['lineWidth'] } })} style={{ display: 'block', height: 24, marginTop: 2, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}` }}>
+                        <select value={indicator.style.lineWidth} onChange={(event) => updateExtra({ style: { ...indicator.style, lineWidth: Number(event.target.value) as IndicatorStyle['lineWidth'] } })} style={{ display: 'block', height: 24, marginTop: 2, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }}>
                           {[1, 2, 3, 4].map((width) => <option key={width} value={width}>{width}</option>)}
                         </select>
                       </label>
-                      <label style={{ fontSize: 9, color: tv.dim, display: 'flex', alignItems: 'center', gap: 4, height: 24 }}>
+                      <label style={{ fontSize: 9, color: chrome.dim, display: 'flex', alignItems: 'center', gap: 4, height: 24 }}>
                         <input aria-label={`${indicator.name} visible`} type="checkbox" checked={indicator.style.visible} onChange={(event) => updateExtra({ style: { ...indicator.style, visible: event.target.checked } })} /> On
                       </label>
-                      <button className="tv-ctrl" aria-label={`Move ${indicator.name} up`} disabled={index === 0} onClick={() => moveExtra(-1)} style={{ height: 24, padding: '2px 6px', color: tv.text, background: tv.bg, border: `1px solid ${tv.border}`, borderRadius: 2, opacity: index === 0 ? 0.45 : 1 }}>Up</button>
-                      <button className="tv-ctrl" aria-label={`Move ${indicator.name} down`} disabled={index === workspace.extraIndicators.length - 1} onClick={() => moveExtra(1)} style={{ height: 24, padding: '2px 6px', color: tv.text, background: tv.bg, border: `1px solid ${tv.border}`, borderRadius: 2, opacity: index === workspace.extraIndicators.length - 1 ? 0.45 : 1 }}>Down</button>
-                      <button className="tv-ctrl" aria-label={`Duplicate ${indicator.name}`} onClick={duplicateExtra} style={{ height: 24, padding: '2px 7px', color: tv.text, background: tv.bg, border: `1px solid ${tv.border}`, borderRadius: 2 }}>Copy</button>
-                      <button className="tv-ctrl" title="Remove instance" onClick={() => setWorkspace((current) => ({ ...current, extraIndicators: current.extraIndicators.filter((item) => item.id !== indicator.id) }))} style={{ height: 24, padding: '2px 7px', color: tv.red, background: tv.bg, border: `1px solid ${tv.border}`, borderRadius: 2 }}>Remove</button>
+                      <button className="tv-ctrl" aria-label={`Move ${indicator.name} up`} disabled={index === 0} onClick={() => moveExtra(-1)} style={{ height: 24, padding: '2px 6px', color: chrome.text, background: chrome.bg, border: `1px solid ${chrome.border}`, borderRadius: 2, opacity: index === 0 ? 0.45 : 1 }}>Up</button>
+                      <button className="tv-ctrl" aria-label={`Move ${indicator.name} down`} disabled={index === workspace.extraIndicators.length - 1} onClick={() => moveExtra(1)} style={{ height: 24, padding: '2px 6px', color: chrome.text, background: chrome.bg, border: `1px solid ${chrome.border}`, borderRadius: 2, opacity: index === workspace.extraIndicators.length - 1 ? 0.45 : 1 }}>Down</button>
+                      <button className="tv-ctrl" aria-label={`Duplicate ${indicator.name}`} onClick={duplicateExtra} style={{ height: 24, padding: '2px 7px', color: chrome.text, background: chrome.bg, border: `1px solid ${chrome.border}`, borderRadius: 2 }}>Copy</button>
+                      <button className="tv-ctrl" title="Remove instance" onClick={() => setWorkspace((current) => ({ ...current, extraIndicators: current.extraIndicators.filter((item) => item.id !== indicator.id) }))} style={{ height: 24, padding: '2px 7px', color: tv.red, background: chrome.bg, border: `1px solid ${chrome.border}`, borderRadius: 2 }}>Remove</button>
                     </div>
                   );
                 })}
               </div>
             </div>
-            <div style={{ padding: 8, fontSize: 9, color: tv.dim, borderTop: `1px solid ${tv.border}`, background: tv.bg }}>
+            <div style={{ padding: 8, fontSize: 9, color: chrome.dim, borderTop: `1px solid ${chrome.border}`, background: chrome.bg }}>
               Add/remove indicators, use the gear for parameters and style, or add repeated/custom instances below.
             </div>
           </div>
@@ -3194,14 +3209,14 @@ export function TradingViewKiteChart({
 
       {showCompare && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowCompare(false)}>
-          <div style={{ width: 460, maxWidth: 'calc(100vw - 24px)', background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.35)' }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${tv.border}`, display: 'flex', justifyContent: 'space-between' }}>
+          <div style={{ width: 460, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6, boxShadow: '0 8px 30px rgba(0,0,0,0.35)' }} onClick={(event) => event.stopPropagation()}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}>
               <strong>Compare symbols</strong>
-              <button onClick={() => setShowCompare(false)} style={{ border: 0, background: 'none', color: tv.dim, cursor: 'pointer' }}><IconClose /></button>
+              <button onClick={() => setShowCompare(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button>
             </div>
             <div style={{ padding: 12 }}>
               <div style={{ display: 'flex', gap: 8 }}>
-                <input autoFocus value={compareSearch} onChange={(event) => setCompareSearch(event.target.value)} placeholder="NSE:TCS" style={{ flex: 1, padding: 7, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3 }} />
+                <input autoFocus value={compareSearch} onChange={(event) => setCompareSearch(event.target.value)} placeholder="NSE:TCS" style={{ flex: 1, padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
                 <button
                   onClick={() => addComparison(compareSearch)}
                   disabled={!compareSearch.trim() || workspace.comparisons.length >= MAX_COMPARISONS}
@@ -3216,30 +3231,30 @@ export function TradingViewKiteChart({
                     key={item}
                     onClick={() => addComparison(item)}
                     disabled={workspace.comparisons.length >= MAX_COMPARISONS || workspace.comparisons.some((overlay) => overlay.symbol === item)}
-                    style={{ display: 'block', width: '100%', padding: '7px 8px', textAlign: 'left', background: workspace.comparisons.some((overlay) => overlay.symbol === item) ? tv.blue + '22' : 'transparent', color: tv.text, border: 0, borderBottom: `1px solid ${tv.border}`, cursor: 'pointer', opacity: workspace.comparisons.length >= MAX_COMPARISONS ? 0.6 : 1 }}
+                    style={{ display: 'block', width: '100%', padding: '7px 8px', textAlign: 'left', background: workspace.comparisons.some((overlay) => overlay.symbol === item) ? tv.blue + '22' : 'transparent', color: chrome.text, border: 0, borderBottom: `1px solid ${chrome.border}`, cursor: 'pointer', opacity: workspace.comparisons.length >= MAX_COMPARISONS ? 0.6 : 1 }}
                   >
                     {item}
                   </button>
                 ))}
               </div>
-              <div style={{ marginTop: 10, borderTop: `1px solid ${tv.border}` }}>
+              <div style={{ marginTop: 10, borderTop: `1px solid ${chrome.border}` }}>
                 {workspace.comparisons.map((overlay) => (
-                  <div key={overlay.id} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto auto auto', gap: 8, alignItems: 'center', padding: '8px 0', borderBottom: `1px solid ${tv.border}` }}>
+                  <div key={overlay.id} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto auto auto', gap: 8, alignItems: 'center', padding: '8px 0', borderBottom: `1px solid ${chrome.border}` }}>
                     <input aria-label={`${overlay.symbol} visible`} type="checkbox" checked={overlay.visible} onChange={(event) => updateComparison(overlay.id, { visible: event.target.checked })} />
-                    <span style={{ fontSize: 12, color: tv.text }}>{overlay.symbol}</span>
-                    <select aria-label={`${overlay.symbol} comparison mode`} value={overlay.mode} onChange={(event) => updateComparison(overlay.id, { mode: event.target.value as ComparisonOverlay['mode'] })} style={{ height: 26, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, fontSize: 10 }}>
+                    <span style={{ fontSize: 12, color: chrome.text }}>{overlay.symbol}</span>
+                    <select aria-label={`${overlay.symbol} comparison mode`} value={overlay.mode} onChange={(event) => updateComparison(overlay.id, { mode: event.target.value as ComparisonOverlay['mode'] })} style={{ height: 26, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, fontSize: 10 }}>
                       <option value="percent">% change</option>
                       <option value="price">Price</option>
                     </select>
                     <input aria-label={`${overlay.symbol} color`} type="color" value={overlay.color} onChange={(event) => updateComparison(overlay.id, { color: event.target.value })} style={{ width: 34, height: 26 }} />
-                    <button onClick={() => removeComparison(overlay.id)} style={{ padding: '4px 8px', background: tv.bg, color: tv.red, border: `1px solid ${tv.border}`, borderRadius: 3, cursor: 'pointer' }}>Remove</button>
+                    <button onClick={() => removeComparison(overlay.id)} style={{ padding: '4px 8px', background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Remove</button>
                   </div>
                 ))}
-                {!workspace.comparisons.length && <div style={{ padding: '14px 0 4px', textAlign: 'center', color: tv.dim, fontSize: 11 }}>No comparison overlays.</div>}
+                {!workspace.comparisons.length && <div style={{ padding: '14px 0 4px', textAlign: 'center', color: chrome.dim, fontSize: 11 }}>No comparison overlays.</div>}
               </div>
             </div>
-            <div style={{ padding: 10, borderTop: `1px solid ${tv.border}`, display: 'flex', gap: 8 }}>
-              <button onClick={() => setWorkspace((current) => ({ ...current, ...setComparisons([]) }))} style={{ flex: 1, padding: 7, background: tv.bg, color: tv.red, border: `1px solid ${tv.border}`, borderRadius: 3, cursor: 'pointer' }}>Clear all</button>
+            <div style={{ padding: 10, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}>
+              <button onClick={() => setWorkspace((current) => ({ ...current, ...setComparisons([]) }))} style={{ flex: 1, padding: 7, background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Clear all</button>
               <button onClick={() => setShowCompare(false)} style={{ flex: 1, padding: 7, background: tv.blue, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer' }}>Done</button>
             </div>
           </div>
@@ -3248,14 +3263,14 @@ export function TradingViewKiteChart({
 
       {showChartSettings && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowChartSettings(false)}>
-          <div style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${tv.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart settings</strong><button onClick={() => setShowChartSettings(false)} style={{ border: 0, background: 'none', color: tv.dim, cursor: 'pointer' }}><IconClose /></button></div>
+          <div style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart settings</strong><button onClick={() => setShowChartSettings(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 14, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               {([['candleUp', 'Up candle'], ['candleDown', 'Down candle']] as const).map(([key, label]) => (
-                <label key={key} style={{ fontSize: 10, color: tv.dim }}>{label}<input type="color" value={workspace.appearance[key]} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, [key]: event.target.value } }))} style={{ display: 'block', width: '100%', height: 30, marginTop: 4 }} /></label>
+                <label key={key} style={{ fontSize: 10, color: chrome.dim }}>{label}<input type="color" value={workspace.appearance[key]} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, [key]: event.target.value } }))} style={{ display: 'block', width: '100%', height: 30, marginTop: 4 }} /></label>
               ))}
-              <label style={{ fontSize: 11, color: tv.text, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={workspace.appearance.gridVisible} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, gridVisible: event.target.checked } }))} /> Grid lines</label>
-              <label style={{ fontSize: 11, color: tv.text, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={workspace.appearance.magnetCrosshair} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, magnetCrosshair: event.target.checked } }))} /> Magnet crosshair</label>
+              <label style={{ fontSize: 11, color: chrome.text, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={workspace.appearance.gridVisible} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, gridVisible: event.target.checked } }))} /> Grid lines</label>
+              <label style={{ fontSize: 11, color: chrome.text, display: 'flex', gap: 6, alignItems: 'center' }}><input type="checkbox" checked={workspace.appearance.magnetCrosshair} onChange={(event) => setWorkspace((current) => ({ ...current, appearance: { ...current.appearance, magnetCrosshair: event.target.checked } }))} /> Magnet crosshair</label>
             </div>
           </div>
         </div>
@@ -3263,16 +3278,16 @@ export function TradingViewKiteChart({
 
       {showTemplates && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowTemplates(false)}>
-          <div style={{ width: 440, maxWidth: 'calc(100vw - 24px)', maxHeight: '75vh', overflow: 'hidden', background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${tv.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart templates</strong><button onClick={() => setShowTemplates(false)} style={{ border: 0, background: 'none', color: tv.dim, cursor: 'pointer' }}><IconClose /></button></div>
+          <div style={{ width: 440, maxWidth: 'calc(100vw - 24px)', maxHeight: '75vh', overflow: 'hidden', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart templates</strong><button onClick={() => setShowTemplates(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 10, display: 'flex', gap: 8 }}>
-              <input value={templateName} onChange={(event) => setTemplateName(event.target.value)} placeholder="Template name" style={{ flex: 1, padding: 7, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3 }} />
+              <input value={templateName} onChange={(event) => setTemplateName(event.target.value)} placeholder="Template name" style={{ flex: 1, padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
               <button onClick={saveCurrentTemplate} disabled={!templateName.trim()} style={{ padding: '7px 12px', background: tv.blue, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer', opacity: templateName.trim() ? 1 : 0.5 }}>Save current</button>
             </div>
             <div style={{ padding: '0 10px 10px', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
-              <button onClick={exportTemplateJson} style={{ padding: 7, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3, cursor: 'pointer' }}>Export JSON</button>
-              <button onClick={importTemplateJson} disabled={!templateImportText.trim()} style={{ padding: 7, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3, cursor: 'pointer', opacity: templateImportText.trim() ? 1 : 0.5 }}>Import JSON</button>
-              <button onClick={resetCurrentWorkspace} style={{ padding: 7, background: tv.bg, color: tv.red, border: `1px solid ${tv.border}`, borderRadius: 3, cursor: 'pointer' }}>Reset workspace</button>
+              <button onClick={exportTemplateJson} style={{ padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Export JSON</button>
+              <button onClick={importTemplateJson} disabled={!templateImportText.trim()} style={{ padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer', opacity: templateImportText.trim() ? 1 : 0.5 }}>Import JSON</button>
+              <button onClick={resetCurrentWorkspace} style={{ padding: 7, background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Reset workspace</button>
             </div>
             <div style={{ padding: '0 10px 10px' }}>
               <textarea
@@ -3280,19 +3295,19 @@ export function TradingViewKiteChart({
                 onChange={(event) => { setTemplateImportText(event.target.value); setTemplateError(''); }}
                 placeholder="Paste or export template JSON"
                 rows={templateImportText ? 5 : 2}
-                style={{ width: '100%', resize: 'vertical', padding: 7, background: tv.bg, color: tv.text, border: `1px solid ${templateError ? tv.red : tv.border}`, borderRadius: 3, fontFamily: 'monospace', fontSize: 10 }}
+                style={{ width: '100%', resize: 'vertical', padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${templateError ? tv.red : chrome.border}`, borderRadius: 3, fontFamily: 'monospace', fontSize: 10 }}
               />
               {templateError && <div style={{ color: tv.red, fontSize: 10, marginTop: 4 }}>{templateError}</div>}
             </div>
-            <div style={{ maxHeight: '38vh', overflowY: 'auto', borderTop: `1px solid ${tv.border}` }}>
+            <div style={{ maxHeight: '38vh', overflowY: 'auto', borderTop: `1px solid ${chrome.border}` }}>
               {templates.map((template) => (
-                <div key={template.id} style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 8, borderBottom: `1px solid ${tv.border}` }}>
-                  <div style={{ flex: 1 }}><div style={{ fontSize: 12 }}>{template.name}</div><div style={{ fontSize: 9, color: tv.dim }}>{template.snapshot.tf} / {template.snapshot.chartType} / {template.snapshot.activeIndicators.length} indicators</div></div>
+                <div key={template.id} style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 8, borderBottom: `1px solid ${chrome.border}` }}>
+                  <div style={{ flex: 1 }}><div style={{ fontSize: 12 }}>{template.name}</div><div style={{ fontSize: 9, color: chrome.dim }}>{template.snapshot.tf} / {template.snapshot.chartType} / {template.snapshot.activeIndicators.length} indicators</div></div>
                   <button onClick={() => applyTemplate(template)} style={{ padding: '4px 9px', background: tv.blue, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer' }}>Apply</button>
-                  <button onClick={() => deleteTemplate(template.id)} style={{ padding: '4px 9px', background: tv.bg, color: tv.red, border: `1px solid ${tv.border}`, borderRadius: 3, cursor: 'pointer' }}>Delete</button>
+                  <button onClick={() => deleteTemplate(template.id)} style={{ padding: '4px 9px', background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Delete</button>
                 </div>
               ))}
-              {!templates.length && <div style={{ padding: 18, textAlign: 'center', color: tv.dim, fontSize: 11 }}>No saved templates.</div>}
+              {!templates.length && <div style={{ padding: 18, textAlign: 'center', color: chrome.dim, fontSize: 11 }}>No saved templates.</div>}
             </div>
           </div>
         </div>
@@ -3300,19 +3315,19 @@ export function TradingViewKiteChart({
 
       {showGoToDate && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setShowGoToDate(false)}>
-          <div style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${tv.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Go to date / Bar Replay</strong><button onClick={() => setShowGoToDate(false)} style={{ border: 0, background: 'none', color: tv.dim, cursor: 'pointer' }}><IconClose /></button></div>
+          <div style={{ width: 360, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Go to date / Bar Replay</strong><button onClick={() => setShowGoToDate(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 14, display: 'grid', gap: 10 }}>
-              <input type="datetime-local" value={goToDateValue} onChange={(event) => setGoToDateValue(event.target.value)} style={{ width: '100%', padding: 8, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3 }} />
-              <label style={{ display: 'grid', gap: 4, fontSize: 10, color: tv.dim }}>
+              <input type="datetime-local" value={goToDateValue} onChange={(event) => setGoToDateValue(event.target.value)} style={{ width: '100%', padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
+              <label style={{ display: 'grid', gap: 4, fontSize: 10, color: chrome.dim }}>
                 Replay speed
-                <select value={replaySpeed} onChange={(event) => setReplaySpeed(Number(event.target.value))} style={{ padding: 8, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3 }}>
+                <select value={replaySpeed} onChange={(event) => setReplaySpeed(Number(event.target.value))} style={{ padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }}>
                   {REPLAY_SPEEDS.map((speed) => <option key={speed} value={speed}>{speed}x</option>)}
                 </select>
               </label>
             </div>
-            <div style={{ padding: 12, borderTop: `1px solid ${tv.border}`, display: 'flex', gap: 8 }}>
-              <button onClick={jumpToDate} disabled={!goToDateValue} style={{ flex: 1, padding: 8, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3, cursor: 'pointer' }}>Go to date</button>
+            <div style={{ padding: 12, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}>
+              <button onClick={jumpToDate} disabled={!goToDateValue} style={{ flex: 1, padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Go to date</button>
               <button onClick={startReplay} disabled={!fullBaseCandles.length} style={{ flex: 1, padding: 8, background: tv.purple, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer' }}>Start replay</button>
             </div>
           </div>
@@ -3321,15 +3336,15 @@ export function TradingViewKiteChart({
 
       {alertDialog && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setAlertDialog(null)}>
-          <div style={{ width: 380, maxWidth: 'calc(100vw - 24px)', background: tv.surface, border: `1px solid ${tv.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
-            <div style={{ padding: 12, borderBottom: `1px solid ${tv.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Create price alert</strong><button onClick={() => setAlertDialog(null)} style={{ border: 0, background: 'none', color: tv.dim, cursor: 'pointer' }}><IconClose /></button></div>
+          <div style={{ width: 380, maxWidth: 'calc(100vw - 24px)', background: chrome.surface, border: `1px solid ${chrome.border}`, borderRadius: 6 }} onClick={(event) => event.stopPropagation()}>
+            <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Create price alert</strong><button onClick={() => setAlertDialog(null)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ fontSize: 11, color: tv.dim }}>{symbol}</div>
-              <select value={alertCondition} onChange={(event) => setAlertCondition(event.target.value as typeof alertCondition)} style={{ padding: 8, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}` }}><option value="price_above">Price crosses above</option><option value="price_below">Price crosses below</option></select>
-              <input type="number" step="0.05" value={Number(alertDialog.price.toFixed(4))} onChange={(event) => setAlertDialog({ price: Number(event.target.value) })} style={{ padding: 8, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}` }} />
+              <div style={{ fontSize: 11, color: chrome.dim }}>{symbol}</div>
+              <select value={alertCondition} onChange={(event) => setAlertCondition(event.target.value as typeof alertCondition)} style={{ padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }}><option value="price_above">Price crosses above</option><option value="price_below">Price crosses below</option></select>
+              <input type="number" step="0.05" value={Number(alertDialog.price.toFixed(4))} onChange={(event) => setAlertDialog({ price: Number(event.target.value) })} style={{ padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
               {createAlert.isError && <div style={{ fontSize: 10, color: tv.red }}>{createAlert.error.message}</div>}
             </div>
-            <div style={{ padding: 12, borderTop: `1px solid ${tv.border}`, display: 'flex', gap: 8 }}><button onClick={() => { setAlertDialog(null); setAlertDraft(null); }} style={{ flex: 1, padding: 8, background: tv.bg, color: tv.text, border: `1px solid ${tv.border}`, borderRadius: 3 }}>Cancel</button><button onClick={submitAlert} disabled={createAlert.isPending || !(alertDialog.price > 0)} style={{ flex: 1, padding: 8, background: tv.orange, color: '#fff', border: 0, borderRadius: 3, opacity: createAlert.isPending ? 0.6 : 1 }}>{createAlert.isPending ? 'Creating...' : 'Create alert'}</button></div>
+            <div style={{ padding: 12, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}><button onClick={() => { setAlertDialog(null); setAlertDraft(null); }} style={{ flex: 1, padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }}>Cancel</button><button onClick={submitAlert} disabled={createAlert.isPending || !(alertDialog.price > 0)} style={{ flex: 1, padding: 8, background: tv.orange, color: '#fff', border: 0, borderRadius: 3, opacity: createAlert.isPending ? 0.6 : 1 }}>{createAlert.isPending ? 'Creating...' : 'Create alert'}</button></div>
           </div>
         </div>
       )}

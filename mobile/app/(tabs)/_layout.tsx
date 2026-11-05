@@ -2,11 +2,13 @@ import { Tabs } from 'expo-router';
 import { Glyph } from '../../src/art/Glyph';
 import { themeFor,isStellarNativeTheme } from '../../src/styles/theme';
 import { useTheme } from '../../src/store/useStore';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabsLayout() {
   const currentTheme = useTheme();
   const palette = themeFor(currentTheme);
   const stellar = isStellarNativeTheme(currentTheme);
+  const insets = useSafeAreaInsets();
   return (
     <Tabs
       screenOptions={{
@@ -22,8 +24,9 @@ export default function TabsLayout() {
             borderRadius: 18,
             borderWidth: 1,
             borderColor: palette.colors.border,
-            marginHorizontal: 12,
-            marginBottom: 8,
+            marginLeft: Math.max(12, insets.left),
+            marginRight: Math.max(12, insets.right),
+            marginBottom: Math.max(8, insets.bottom),
             elevation: 2,
           } : {}),
         },

@@ -48,7 +48,18 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
   useEffect(()=>{
     const media=window.matchMedia?.(NARROW);
     if(!media)return;
-    const update=()=>setIsMobile(media.matches);
+    const update=()=>{
+      setIsMobile(media.matches);
+      if(!media.matches){
+        // A desktop rail is always visible. Do not carry its former modal
+        // state into the next phone layout or focus a hidden drawer trigger.
+        setOpen(false);
+        openedRef.current=false;
+        if(document.activeElement===closeRef.current){
+          railRef.current?.querySelector<HTMLButtonElement>('.stellar-rail-nav button[aria-current="page"],.stellar-rail-nav button')?.focus();
+        }
+      }
+    };
     update();
     media.addEventListener?.('change',update);
     return()=>media.removeEventListener?.('change',update);

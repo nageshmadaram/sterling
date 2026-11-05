@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'frontend/src/styles/**'
+      - 'frontend/src/components/charts/**'
+      - 'frontend/package*.json'
       - 'frontend/src/appearance/**'
       - 'frontend/src/components/AccountMenu.tsx'
       - 'frontend/src/components/kite/ThemeToggle.tsx'
@@ -42,6 +44,8 @@ on:
     branches: [main]
     paths:
       - 'frontend/src/styles/**'
+      - 'frontend/src/components/charts/**'
+      - 'frontend/package*.json'
       - 'frontend/src/appearance/**'
       - 'frontend/src/components/AccountMenu.tsx'
       - 'frontend/src/components/kite/ThemeToggle.tsx'
