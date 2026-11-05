@@ -39,6 +39,8 @@ for (const mode of ['stellar','stellar-dark'] as const) {
       await page.setViewportSize({width,height:1000});
       await accountFixture(page,mode);
       await page.goto('/?account=profile&source=acceptance');
+      await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
+      await expect(page.locator('#sterling-startup')).toBeHidden();
       const dialog = page.getByRole('dialog',{name:'Sterling profile'});
       await expect(dialog).toBeVisible();
       await expect(page.getByLabel('Profile display name')).toHaveValue('Sterling Operator');
@@ -78,6 +80,7 @@ for (const mode of ['stellar','stellar-dark'] as const) {
       expect(overflow.scrollWidth, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width + 1);
       await info.attach('account-appearance',{body:await page.screenshot(),contentType:'image/png'});
       await page.reload();
+      await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
       await expect(page.getByRole('tab',{name:'Appearance',exact:true})).toHaveAttribute('aria-selected','true');
       await page.getByRole('button',{name:'Close profile'}).click();
       await expect(page).toHaveURL(/source=acceptance/);

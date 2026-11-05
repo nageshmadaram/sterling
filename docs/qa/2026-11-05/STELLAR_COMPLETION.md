@@ -83,7 +83,7 @@ npx playwright test -c playwright.media.config.ts stellar-material.spec.ts
 The Stellar config runs 20 route/theme/viewport cases, six account cases at
 320/390/1440px, a Classic exit/return case and a repeated mobile Back case. It uses the production build on
 loopback 5193, intercepted API/WebSocket fixtures, and no broker setup project.
-It measures visible contrast and geometry and records screenshots. It does not
+It waits for the startup curtain to finish, measures visible contrast and geometry, and records screenshots. It does not
 approve newly generated pixel baselines. To audit all themes, set
 `STELLAR_AUDIT_ALL=1`; non-Stellar contrast issues are recorded separately.
 Use `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` / `MEDIA_CHROME_PATH` to select an
@@ -129,3 +129,21 @@ measured 3.2:1 and was independently reproduced against the existing published
 The all-theme audit must not be represented as green. CI retains the all-theme
 selection (`STELLAR_AUDIT_ALL=1`), rather than masking those failures by selecting
 only Stellar. Runtime smoke does not authorize bypassing CI or release gates.
+
+## Concrete publication blocker
+
+The repository pre-commit hook regenerates the tracked standalone player mirrors
+`sterling-iptv/sterling-iptv.html` and `sterling-radio/sterling-radio.html` when the
+canonical frontend media CSS changes. These generated deltas are retained for
+source/export consistency. The running backend's complete source tree and the
+protected frontend contracts still match this branch, but the publisher's
+unchanged path policy rejects the standalone exports:
+
+`UNAPPROVED_SOURCE_PATH_sterling-iptv/sterling-iptv.html`
+
+This was reproduced by calling the existing immutable-source compatibility
+function against the branch commit and the running `ecab0f10f` backend. No
+allowlist, manager source, backend process or deployment gate was modified.
+A PR/source implementation is not a published release. The broader theme CI
+failures and static-export policy need resolution before this revision can be
+promoted; do not restart the trading backend to work around either condition.

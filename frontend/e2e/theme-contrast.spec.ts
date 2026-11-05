@@ -63,6 +63,8 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const pageErrors: string[] = [];
         page.on('pageerror',error=>pageErrors.push(error.message));
         await page.goto(route);
+        await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
+        await expect(page.locator('#sterling-startup')).toBeHidden();
         const magic = mode === 'magic' || mode === 'magic-dark';
         const stellar = mode === 'stellar' || mode === 'stellar-dark';
         await expect(page.locator('html')).toHaveAttribute('data-theme',base,{timeout:30000});
