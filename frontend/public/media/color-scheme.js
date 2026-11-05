@@ -9,7 +9,7 @@
   const material = data => {
     const root = document.documentElement;
     const names = ['hallmark-bg','hallmark-surface','hallmark-text','hallmark-border','text-muted'];
-    if (typeof data.preset !== 'string' || !/^hallmark-[a-z0-9-]+$/.test(data.preset)) {
+    if (typeof data.preset !== 'string' || !/^(?:hallmark-[a-z0-9-]+|stellar(?:-dark)?)$/.test(data.preset)) {
       delete root.dataset.material;
       names.concat(['hallmark-font','hallmark-radius']).forEach(name=>root.style.removeProperty('--'+name));
       return;
