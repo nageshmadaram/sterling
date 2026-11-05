@@ -101,7 +101,8 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
               {dialogMode
                 ? <span className="chooser-arrow" aria-hidden="true"><WorkspaceArrow /></span>
                 : <span className="stellar-chooser-card-action" aria-hidden="true">
-                    <span>{isAllowed?'Enter workspace':administrator?'Manage access':'Request access'}</span>
+                    {/* Restricted cards already state Request/Manage access above. */}
+                    <span>{isAllowed?'Enter workspace':''}</span>
                     <WorkspaceArrow />
                   </span>}
             </WorkspaceDestination>
