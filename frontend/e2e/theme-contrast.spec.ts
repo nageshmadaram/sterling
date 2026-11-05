@@ -18,8 +18,11 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           background: 'plain', corners: 'preset', accent: '', favorites: []
         }) : null;
         await page.addInitScript(([theme, saved]) => {
-          localStorage.setItem('sterling_theme', theme);
-          if (saved) localStorage.setItem('sterling_appearance_v1', saved);
+          // Seed only once. Reseeding on page.reload() hides persistence
+          // bugs and can overwrite a theme that the user just selected.
+          if (localStorage.getItem('sterling_theme') === null) localStorage.setItem('sterling_theme', theme);
+          if (saved && localStorage.getItem('sterling_appearance_v1') === null)
+            localStorage.setItem('sterling_appearance_v1', saved);
           localStorage.setItem('sterling_theme_default_migrated_v1', 'true');
           sessionStorage.setItem('sterling.auth.access', 'theme-audit-fixture');
         }, [base, appearance] as const);
@@ -165,7 +168,13 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           await page.getByRole('button',{name:'Stellar Dark',exact:true}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
-          expect(pageErrors,'Stellar transition must not cause runtime errors').toEqual([]);
+          await expect.poll(() => page.evaluate(() =>
+            JSON.parse(localStorage.getItem('sterling_appearance_v1') || '{}').preset
+          )).toBe('stellar-dark');
+          await page.reload();
+          await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark',{timeout:30000});
+          await expect(page.locator('html')).toHaveAttribute('data-theme','dark',{timeout:30000});
+          expect(pageErrors,'Stellar transition and reload must not cause runtime errors').toEqual([]);
         }
       });
     }
