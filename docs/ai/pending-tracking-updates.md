@@ -341,7 +341,9 @@ failed and no live item was created. Do not initialize a substitute database.
     "Deployment preflight refreshed: runtime now serves main 69963c92cbbb with backend/UI parity and no publisher error. Available disk rose above 2 GiB. Runtime control command still fails with OSError(errno=30), and direct localhost verification is denied by EPERM."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Implementation locally validated on integrated main; preparing source PR. Merge and all-URL deployment are authorized; live tracker reconciliation and operational deployment remain pending."
+  "delivery_status": "Validated source published as PR #543. That PR records the current merge and served-release verification status; merge and all-URL deployment are authorized. Live tracker reconciliation remains pending.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
+  "validated_source_commit": "1f5669b626c05ea9fa9a0c420702045d97daf060"
 }
 ```
 
@@ -351,4 +353,4 @@ User detail: Replace the old Stellar wrappers and floating docks with a dedicate
 
 Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
 
-Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Publication is in progress. The previous disk blocker has cleared; runtime control remains read-only and no deployment of this source is claimed. Live tracker reconciliation remains pending.
+Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Validated source is published in https://github.com/nageshmadaram/sterling/pull/543; its delivery status records merge and served-release verification. Runtime control remains read-only in this session. Live tracker reconciliation remains pending.
