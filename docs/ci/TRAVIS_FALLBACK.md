@@ -101,6 +101,14 @@ additional verification*, not an alternating automatic required-check policy.
 
 ## Publication and safety boundary
 
+The frontend-only proof compares every backend file and mode except the five
+explicit test files listed in `_BACKEND_NONRUNTIME_TEST_FILES`. That exception
+does not cover the whole test directory: new or unreviewed backend paths still
+block publication, as do dependency, configuration, application and API-contract
+changes. Exempted test paths must be regular files, never symlinks. Three exact
+Travis configuration/validator paths are also reviewed as nonruntime files.
+The immutable loaded-publisher identity check remains mandatory.
+
 **CI success != published Sterling.** After GitHub confirms a protected merge,
 the operator's separately managed frontend publisher still checks the exact
 immutable `origin/main` SHA, source compatibility with the *running* backend,

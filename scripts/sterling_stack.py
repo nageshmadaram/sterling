@@ -704,6 +704,9 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/check_work_record.py',
     'scripts/tests/test_work_record.py',
     'scripts/install_work_record_hook.py',
+    '.travis.yml',
+    'scripts/travis_pr_gate.py',
+    'scripts/tests/test_travis_pr_gate.py',
     # Native-only artifacts are not installed or executed by the web publisher
     # or backend. Do not admit mobile services or arbitrary mobile paths.
     'mobile/app/(tabs)/_layout.tsx',
@@ -714,6 +717,15 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/promote_prebuilt_ui.sh',
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
+})
+# Exact reviewed test files only: never exempt backend/tests wholesale or
+# ignore backend configuration, dependencies, application code or new paths.
+_BACKEND_NONRUNTIME_TEST_FILES = frozenset({
+    'backend/tests/e2e_live/machine.py',
+    'backend/tests/test_backend_ui_skew.py',
+    'backend/tests/test_pull_request_report.py',
+    'backend/tests/unit/simulation/test_tenancy_api.py',
+    'backend/tests/unit/test_route_auth_coverage.py',
 })
 _MEDIA_CSS_MIRRORS = frozenset({
     'sterling-iptv/sterling-iptv.html',
@@ -748,9 +760,40 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             return None
         return result.stdout if result.returncode==0 else None
 
-    # This compares the complete backend tree, not a hand-picked module list.
+    # Compare every backend blob and mode except the exact reviewed test files.
+    # This retains configuration, dependencies, assets and future unknown paths;
+    # checking just backend/app would silently miss deployment dependencies.
+    def backend_snapshot(sha):
+        listing=git('ls-tree','-r','-z','--full-tree',sha,'--','backend')
+        if not listing or not listing.endswith(b'\0'):
+            return None
+        snapshot={}
+        try:
+            for record in listing[:-1].split(b'\0'):
+                metadata,raw_path=record.split(b'\t',1)
+                mode,kind,object_id=metadata.split()
+                path=raw_path.decode('utf-8','strict')
+                if path in _BACKEND_NONRUNTIME_TEST_FILES:
+                    if kind!=b'blob' or mode not in {b'100644',b'100755'}:
+                        return None  # A test exemption cannot introduce a link.
+                    continue
+                snapshot[path]=(mode,kind,object_id)
+        except (ValueError,UnicodeError):
+            return None
+        if 'backend/main.py' not in snapshot or not any(
+                path.startswith('backend/app/') for path in snapshot):
+            return None
+        return snapshot
+
+    old_backend=backend_snapshot(backend_sha)
+    new_backend=backend_snapshot(ui_sha)
+    if old_backend is None or new_backend is None:
+        return reject('GIT_OBJECT_UNAVAILABLE_backend')
+    if old_backend!=new_backend:
+        return reject('SOURCE_OR_CONTRACT_CHANGED_backend')
+
     # The exact frontend API transport and build contracts must also match.
-    required=['backend',*_FRONTEND_CONTRACT_PATHS]
+    required=_FRONTEND_CONTRACT_PATHS
     for item in required:
         old=git('rev-parse','--verify',f'{backend_sha}:{item}')
         new=git('rev-parse','--verify',f'{ui_sha}:{item}')
@@ -813,7 +856,8 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             continue
         if not (path.startswith('frontend/') or path.startswith('docs/')
                 or path.startswith('.github/')
-                or path in _NONRUNTIME_RELEASE_FILES):
+                or path in _NONRUNTIME_RELEASE_FILES
+                or path in _BACKEND_NONRUNTIME_TEST_FILES):
             # Git-controlled paths are safe to print, but keep output short.
             return reject('UNAPPROVED_SOURCE_PATH_'+path[:160])
     if not any(path.startswith('frontend/') for path in paths):

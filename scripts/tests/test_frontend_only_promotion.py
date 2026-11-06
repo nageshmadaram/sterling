@@ -82,6 +82,10 @@ def test_allows_only_proven_unchanged_backend_and_contract(history,capsys):
 @pytest.mark.parametrize("changed_path",[
     "backend/main.py",
     "backend/app/core/config.py",
+    "backend/requirements.lock.txt",
+    "backend/config/runtime.json",
+    "backend/tests/conftest.py",
+    "backend/tests/unreviewed.py",
     "frontend/vite.config.ts",
     "frontend/buildBackendFingerprint.ts",
     "frontend/src/utils/api.ts",
@@ -94,6 +98,33 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
     repo,old,_=history
     write(repo,changed_path,"changed runtime or contract\n")
     target=commit(repo,"unsafe change "+changed_path)
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+@pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
+    '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
+])
+def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
+    repo,old,_=history
+    write(repo,path,'# reviewed offline test or CI change\n')
+    target=commit(repo,'test-only change alongside frontend')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+def test_test_change_never_masks_runtime_change(history):
+    repo,old,_=history
+    write(repo,'backend/tests/test_pull_request_report.py','# test update\n')
+    write(repo,'backend/app/core/config.py','SAFE=False\n')
+    target=commit(repo,'mixed test and runtime delta')
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+def test_reviewed_test_path_cannot_be_a_symlink(history):
+    repo,old,_=history
+    path=repo/'backend/tests/test_pull_request_report.py'
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.symlink_to('../app/core/config.py')
+    target=commit(repo,'test path replaced by link')
     assert stack.frontend_only_release_compatible(target,old) is False
 
 
