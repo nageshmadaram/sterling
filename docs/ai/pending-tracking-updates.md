@@ -209,6 +209,34 @@ Then verify the exact main release at local/dev/Cloudflare endpoints using the
 existing publisher. Keep the backend running and stop at any source/identity
 compatibility failure; a clean HTTP response alone does not certify rollout.
 
+### Travis fallback verification — 6 November 2026
+
+The user requested a no-payment fallback: use the existing Travis CI student plan
+when GitHub Actions is unavailable. PR #539 exists and is open. GitHub Actions
+`Work record` failed to start because of an account billing/authorization
+restriction (zero job steps). GitHub rejected a normal merge with required-check
+HTTP 405. An authorized auto-merge request was enabled; it remains conditional
+on real required checks.
+
+The PR branch now includes `.travis.yml` preflight and frontend regression
+jobs, `scripts/travis_pr_gate.py` with exact PR-head/merge-parent checks,
+regression tests, and `docs/ci/TRAVIS_FALLBACK.md`. The preflight validates
+committed work-record evidence without production credentials. It cannot read
+the private PR description without a safe separate authorization, so that
+field requires independent review.
+
+A new authentic `Travis CI - Pull Request` check was observed as **queued** on
+the latest PR head. **No Travis job result has been independently verified**,
+and no repository branch-protection policy was edited: the connected GitHub App
+cannot access its administrative protection endpoint. A repository administrator
+must first verify a real green Travis PR build and deliberately replace the
+unavailable required GitHub `Work record` check with the authentic Travis
+check. Never set a check green manually, bypass protection or claim deployment.
+
+The running backend and Cloudflare publication were not changed. Sterling's
+separate backend/frontend compatibility gate must approve any merged UI release
+before claiming local, mobile or public publication.
+
 ### Durable tracking reference
 
 ```sterling-work-record
