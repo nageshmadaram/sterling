@@ -178,6 +178,37 @@ publication must still be verified separately on the actual host/Cloudflare URL;
 this cloud environment has no operator-machine access and its active HTTP policy
 still excludes the public origin.
 
+### Protected-main publication attempt — 6 November 2026
+
+The authorized local merge candidate is
+`13efbea0fc6e156f9b4191b9997ad519cbe28072`. Its build/typecheck, seven
+interface-audit tests, 527-file incremental audit, 25 work-record tests, release
+metadata and source-equality checks passed. Frontend and validator source match
+the previously tested candidate exactly; backend/API contract paths are unchanged.
+
+A normal non-force push to main was attempted under the explicit November
+window override. GitHub rejected it with `GH006: Protected branch update failed`:
+"Changes must be made through a pull request" and "Required status check
+Work record is expected". Main remains
+`9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b`. No protection was disabled or
+bypassed. The prepared merge was instead pushed to the existing feature branch.
+No production deployment or formal GitHub release was completed.
+
+GitHub API access remains denied by the active cloud HTTP policy. The saved
+cloud-environment draft now preserves existing destinations and includes
+`api.github.com` plus the latest user-reported public origin,
+`max-reason-containers-suggesting.trycloudflare.com`. The draft tool confirmed
+`status: saved` and `requires_publish: true`; it has not applied the network policy
+or published the environment. Product-side configuration publication is the
+remaining prerequisite for creating the PR and checking its required status.
+The public URL is historical until fresh operator status confirms it is current.
+
+Next: publish the saved cloud-environment configuration, create the prepared PR,
+let the actual Work record check pass, and merge through GitHub's protected path.
+Then verify the exact main release at local/dev/Cloudflare endpoints using the
+existing publisher. Keep the backend running and stop at any source/identity
+compatibility failure; a clean HTTP response alone does not certify rollout.
+
 ### Durable tracking reference
 
 ```sterling-work-record
@@ -215,7 +246,9 @@ still excludes the public origin.
     "branch_pushed": true,
     "pr_url": null,
     "merged": false,
-    "deployed": false
+    "deployed": false,
+    "local_merge_candidate_pushed": true,
+    "main_merged": false
   },
   "publication_request": {
     "requested": "merge, deploy and publish",
@@ -224,7 +257,10 @@ still excludes the public origin.
     "timing_constraint": "User explicitly waived the market-hours merge/deploy/publication freeze through 30 November 2026 inclusive, Asia/Kolkata; original freeze resumes 1 December at 00:00 IST.",
     "production_access": "Operator machine not accessible from this cloud instance",
     "main_updated": false,
-    "production_deployed": false
+    "production_deployed": false,
+    "local_merge_candidate": "13efbea0fc6e156f9b4191b9997ad519cbe28072",
+    "main_push_result": "GitHub GH006: pull request required; required Work record status expected",
+    "network_draft": "Saved with api.github.com and latest reported public hostname; requires product publication"
   },
   "release_window_override": {
     "authorized_by": "Explicit user message: override and change the rule until end of month",
