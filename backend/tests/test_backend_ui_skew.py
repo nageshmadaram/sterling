@@ -61,6 +61,7 @@ def test_publish_refuses_ui_newer_than_backend(monkeypatch, tmp_path):
     publisher = _publisher(tmp_path, monkeypatch, previous="a" * 40)
     monkeypatch.delenv("STERLING_PUBLISH_ALLOW_BACKEND_SKEW", raising=False)
     monkeypatch.setattr(stack, "backend_ui_skew", lambda ui, be: seen.append((ui, be)) or "backend_older")
+    monkeypatch.setattr(stack, "frontend_only_release_compatible", lambda ui, be: False)
     with pytest.raises(stack.BackendSkewBlocked) as blocked:
         publisher.publish()
     assert seen == [("b" * 40, "c" * 40)]

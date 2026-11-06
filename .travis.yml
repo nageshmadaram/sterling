@@ -58,11 +58,11 @@ jobs:
       language: node_js
       node_js: "22"
       install:
-        - cd frontend && npm ci
+        - (cd frontend && npm ci)
       script:
-        - cd frontend && npm run build
-        - cd frontend && npm test -- --run
-        - cd frontend && npm run ui:guidelines:test
+        - (cd frontend && npm run build)
+        - (cd frontend && npm test -- --run)
+        - (cd frontend && npm run ui:guidelines:test)
 
     - stage: test
       name: "Python 3.12 - Trading safety gate (secondary)"

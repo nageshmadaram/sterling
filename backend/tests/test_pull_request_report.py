@@ -1,12 +1,15 @@
 """Offline PR report contract: GitHub is mocked, never contacted in tests."""
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from fastapi import HTTPException, Response
 import pytest
 
 from app.api.v1.endpoints import pull_request_report as report
 from app.core.auth import UserContext
 
+REAL_GET_JSON = report._get_json
 SHA = "a" * 40
 
 
@@ -36,7 +39,8 @@ def _source(path: str):
 
 @pytest.fixture(autouse=True)
 def fresh_cache(monkeypatch):
-    monkeypatch.setattr(report, "_CACHE", {"at": 0.0, "report": None})
+    monkeypatch.setattr(report, "time", SimpleNamespace(monotonic=lambda: 10_000.0))
+    monkeypatch.setattr(report, "_CACHE", {"at": 0.0, "report": None, "failed_until": 0.0})
     monkeypatch.setattr(report, "_get_json", _source)
 
 
@@ -117,7 +121,9 @@ def test_unavailable_without_a_snapshot_does_not_fabricate_counts(monkeypatch):
     assert error.value.status_code == 503
 
 
-def test_rejects_nonfixed_upstream_paths():
+def test_rejects_nonfixed_upstream_paths(monkeypatch):
+    # Exercise the real URL guard, not the collection fixture's upstream double.
+    monkeypatch.setattr(report, "_get_json", REAL_GET_JSON)
     for path in ["http://invalid.test", "/../secrets", "/example\\bad"]:
         with pytest.raises(report.GitHubReportUnavailable):
             report._get_json(path)

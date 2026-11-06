@@ -104,3 +104,34 @@ sunset note dated 2026-11-24 was obsolete for this requested fallback. Do not
 auto-delete the alternative while GitHub Actions remains locked. If both
 providers are unavailable, merging remains blocked until an administrator
 chooses a safe and reviewed CI path.
+
+## Historical backend failure diagnosis — 6 November 2026
+
+Build `279129771`, job `641466172`, checked out
+`ecab0f10fd1e3f454a097b3eca2a4f48207b9cee`. The attached excerpt stopped
+around 1% of pytest. The recovered complete log reports **5 failed, 13,169
+passed, 30 skipped, 2 errors** in the backend suite; data-lake tests report
+**298 passed**. Dependency installation and compilation succeeded.
+
+The corrections on PR #539 are confined to CI command scoping and test setup:
+
+| Failure | Cause and correction |
+| --- | --- |
+| `test_publish_refuses_ui_newer_than_backend` | The compatibility proof also checks ancestry. Explicitly stub a rejected proof in this publisher test; retain the real fail-closed proof tests. |
+| PR-report stale-cache test | Setting the cache timestamp to zero does not expire it on a worker with less than 30 minutes of uptime. Give these tests a controlled monotonic clock. |
+| PR-report invalid-path test | The autouse upstream double replaced the function being tested. Restore the actual URL guard for this test. |
+| Simulation cycle-health test | An earlier test left the tenant's cycle error in memory. Isolate cycle state in the tenancy API fixture. |
+| Route-auth coverage | Telegram sign-in exchanges fresh signed initData rather than an existing access token. Document this exact sign-in route alongside password login; retain forged/stale/unlinked-user rejection tests. |
+| Two offline admission teardown errors | The public Kite browser-login preflight used a separate HTTP client. Supply an in-memory HTTP transport for that client while retaining real preflight validation and the socket guard. |
+
+The frontend job also uses subshells for every `cd frontend` command, so
+Travis's persistent shell cannot accidentally enter `frontend/frontend` after
+installation. All four jobs and their check identities remain unchanged.
+
+These changes do not modify backend runtime behavior, broker settings or the
+frontend/backend compatibility proof. Local verification is recorded in the
+repair commit and the live KITE To-do; it is not a successful Travis result.
+At investigation time, build `279138458` was still queued on PR head `c2fc8af`.
+It cannot validate subsequent corrections: require a new genuine Travis build
+for the updated head before treating this PR as CI-verified. Live trading
+remains **NO-GO**, and merge/publication/deployment require their own evidence.

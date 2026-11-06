@@ -23,7 +23,11 @@ URL = "/api/v1/sim"
 
 
 @pytest.fixture(autouse=True)
-def _clean():
+def _clean(monkeypatch):
+    from app.services import gamma_move_runner
+
+    # Each test starts with its own cycle health, just as with its tenant rows.
+    monkeypatch.setattr(gamma_move_runner, "_cycle_state", {})
     wipe_tenants()
     yield
     wipe_tenants()

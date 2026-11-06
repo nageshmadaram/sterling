@@ -296,6 +296,24 @@ class LiveMachine:
 
         accounts.build_client = build_client
 
+        # The public browser-login preflight has its own HTTP client. Keep its
+        # real validation code and replace only the wire, as for the REST broker.
+        import httpx
+        preflight = self.m("app.services.exchanges.kite.login_preflight")
+
+        def login_page(request):
+            assert request.method == "GET"
+            assert request.url.host == "kite.zerodha.com" and request.url.path == "/connect/login"
+            assert request.url.params["api_key"] == ACCOUNT_API_KEY
+            assert not request.content and "Authorization" not in request.headers
+            return httpx.Response(200, text="<html>Offline Kite login</html>")
+
+        preflight.httpx = SimpleNamespace(
+            AsyncClient=lambda **kwargs: httpx.AsyncClient(
+                transport=httpx.MockTransport(login_page), **kwargs),
+            HTTPError=httpx.HTTPError,
+        )
+
         # KiteClient.get_candles falls back to Yahoo when Kite has no bars for an underlying;
         # a unit test must not reach it (the repository's own suite pins the same stub).
         yahoo = self.m("app.services.yahoo_candles")
