@@ -26,6 +26,7 @@ vi.mock('lightweight-charts', async (importOriginal) => {
 });
 
 import { TradingViewKiteChart } from '../TradingViewKiteChart';
+import {STELLAR_CHART_NEUTRALS} from '../../../styles/stellarTheme';
 
 const theme = {
   bg: '#fff', surface: '#f7f7f7', border: '#ddd', text: '#111', dim: '#777',
@@ -82,6 +83,68 @@ describe('TradingViewKiteChart workspace controls', () => {
       chartInstances.push(chart);
       return chart;
     });
+  });
+
+  it.each([false,true])('repaints Stellar chart chrome without replacing series or listeners (dark=%s)', (isDark) => {
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    const bars=Array.from({length:40},(_,i)=>({time:i+1,open:100,high:102,low:99,close:101,volume:1000}));
+    const activeIndicators=new Set(['vol','rsi','macd']);
+    const params={};
+    const props={symbol:'NSE:RELIANCE',tf:'15m',isDark,theme,activeIndicators,params};
+    const neutralTheme=STELLAR_CHART_NEUTRALS[isDark?'stellar-dark':'stellar'];
+    const view=(chrome:typeof neutralTheme|undefined,rawCandles=bars)=><QueryClientProvider client={client}>
+      <TradingViewKiteChart {...props} rawCandles={rawCandles} neutralTheme={chrome}/>
+    </QueryClientProvider>;
+    const {rerender,unmount}=render(view(neutralTheme));
+    expect(createChartMock).toHaveBeenCalledTimes(3);
+    expect(createChartMock.mock.calls[0][1].layout.background.color).toBe(neutralTheme.bg);
+    const main=chartInstances[0];
+    const candle=main.addSeries.mock.results[0].value;
+    const initialDataCalls=candle.setData.mock.calls.length;
+    const initialSubscriptions=main.subscribeCrosshairMove.mock.calls.length;
+    const initialSeries=main.addSeries.mock.calls.length;
+    expect(main.addSeries.mock.calls[0][1]).toMatchObject({
+      upColor:theme.green,downColor:theme.red,
+    });
+    rerender(view(undefined));
+    expect(screen.getByRole('region',{name:'NSE:RELIANCE chart workspace'}).style.getPropertyValue('--chart-bg')).toBe('');
+    rerender(view(neutralTheme));
+    expect(screen.getByRole('region',{name:'NSE:RELIANCE chart workspace'}).style.getPropertyValue('--chart-bg')).toBe(neutralTheme.bg);
+    expect(createChartMock).toHaveBeenCalledTimes(3);
+    for(const chart of chartInstances){
+      expect(chart.remove).not.toHaveBeenCalled();
+      expect(chart.applyOptions).toHaveBeenLastCalledWith(expect.objectContaining({
+        layout:expect.objectContaining({background:{type:'solid',color:neutralTheme.bg}}),
+      }));
+    }
+    expect(main.addSeries).toHaveBeenCalledTimes(initialSeries);
+    expect(main.subscribeCrosshairMove).toHaveBeenCalledTimes(initialSubscriptions);
+    expect(candle.setData).toHaveBeenCalledTimes(initialDataCalls);
+    // Fresh streamed bars still reach the same live series after the repaint.
+    rerender(view(neutralTheme,[...bars,{...bars[0],time:41,close:102}]));
+    expect(candle.setData).toHaveBeenCalledTimes(initialDataCalls+1);
+    expect(createChartMock).toHaveBeenCalledTimes(3);
+    unmount();
+  });
+
+  it('repaints a split chart without resetting its synchronized viewport', async()=>{
+    const {MiniGridPane}=await vi.importActual<typeof import('../MiniGridPane')>('../MiniGridPane');
+    const props={paneIndex:0,baseCandles:[{time:1,open:1,high:2,low:1,close:2,volume:1}],
+      activeIndicators:new Set<string>(),params:{},tv:theme,isLogScale:false,
+      chartsRef:{current:new Map()},syncGuardRef:{current:false}};
+    const {rerender,unmount}=render(<MiniGridPane {...props} chrome={STELLAR_CHART_NEUTRALS.stellar}/>);
+    const chart=chartInstances[0],viewport=chart.timeScale();
+    viewport.setVisibleRange.mockClear();
+    const subscriptions=viewport.subscribeVisibleTimeRangeChange.mock.calls.length;
+    rerender(<MiniGridPane {...props} chrome={STELLAR_CHART_NEUTRALS['stellar-dark']}/>);
+    expect(createChartMock).toHaveBeenCalledTimes(1);
+    expect(chart.remove).not.toHaveBeenCalled();
+    expect(viewport.setVisibleRange).not.toHaveBeenCalled();
+    expect(viewport.subscribeVisibleTimeRangeChange).toHaveBeenCalledTimes(subscriptions);
+    expect(chart.applyOptions).toHaveBeenLastCalledWith(expect.objectContaining({
+      layout:expect.objectContaining({background:{type:'solid',color:'#171719'}}),
+    }));
+    unmount();
   });
 
   it('adds a custom formula instance from the indicator dialog', () => {

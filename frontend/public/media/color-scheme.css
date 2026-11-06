@@ -190,6 +190,12 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
+/* Shared mobile Radio touch targets, in every appearance. */
+@media (max-width:1023px) {
+  html:root.radio-tv-layout .radio-header-chips button,
+  html:root.radio-tv-layout body #library-app header button[id^="sp-mchip"] {min-height:44px!important;}
+}
+
 /* Stellar media material for licence-clean Sterling players.
    Only neutral shells are themed. Never recolor artwork captions, playback
    overlays, play/pause HUDs, stream state or transport-significant indicators. */
@@ -200,6 +206,27 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) {
   --border:var(--sm-border);
   --sp-surface:var(--sm-surface);
 }
+/* Discovery is neutral chrome, including the header inherited from the old
+   player skin. Keep maps/queues in the selected material without changing
+   their selection, health or transport accents. */
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+:is(.sd-canvas,.sd-queue) {
+  --sd-bg:var(--sm-bg);
+  --sd-surface:var(--sm-surface);
+  --sd-surface-2:var(--sm-surface);
+  --sd-line:var(--sm-border);
+  --sd-text:var(--sm-text);
+  --sd-muted:var(--text-muted);
+  --sd-map:var(--sm-bg);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body :is(#library-app,#app-workspace) .sd-head {background:var(--sd-surface)!important;color:var(--sd-text)!important;}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body :is(#library-app,#app-workspace) .sd-head h2 {color:var(--sd-text)!important;}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body :is(#library-app,#app-workspace) .sd-lenses button[aria-selected="true"] strong {color:var(--sm-text)!important;}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body #library-app .radio-collection-shelf > header > button {color:var(--text-muted)!important;}
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body,
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body
 :is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg) {

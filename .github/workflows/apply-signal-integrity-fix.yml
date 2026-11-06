@@ -30,9 +30,11 @@ jobs:
     steps:
       - name: Gate one-shot patcher
         id: gate
+        env:
+          HEAD_COMMIT_MESSAGE: ${{ github.event.head_commit.message || '' }}
         run: |
           set -euo pipefail
-          msg="${{ github.event.head_commit.message || '' }}"
+          msg="$HEAD_COMMIT_MESSAGE"
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
             echo "Skipped on pull_request: branch fix/kite-signal-integrity-audit no longer exists."

@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {"types": ["node"]},
+  "include": ["e2e/media/**/*.ts"],
+  "references": []
+}

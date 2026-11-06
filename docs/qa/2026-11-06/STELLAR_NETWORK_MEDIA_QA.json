@@ -1,0 +1,284 @@
+{
+  "date": "2026-11-06",
+  "scope": "Isolated real player documents; public network HLS, muted headless Chromium; no production credentials or backend restart.",
+  "tv_source": "https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8",
+  "warm_hls": {
+    "success": true,
+    "initial": {
+      "src": "blob:null/7937386a-4dbc-46ca-9887-588f133aa65f",
+      "time": 174.877058,
+      "quality": {
+        "totalFrames": 392,
+        "droppedFrames": 2,
+        "corruptedFrames": 0
+      }
+    },
+    "warmup": {
+      "start": {
+        "time": 162.656941,
+        "frames": 24,
+        "dropped": 0
+      },
+      "end": {
+        "time": 174.85745,
+        "frames": 391,
+        "dropped": 2
+      }
+    },
+    "windows": [
+      {
+        "preset": "default",
+        "scheme": "light",
+        "src": "blob:null/7937386a-4dbc-46ca-9887-588f133aa65f",
+        "time": 176.893866,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 452,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "default",
+        "scheme": "dark",
+        "src": "blob:null/7937386a-4dbc-46ca-9887-588f133aa65f",
+        "time": 179.912662,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 543,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "stellar",
+        "scheme": "light",
+        "src": "blob:null/7937386a-4dbc-46ca-9887-588f133aa65f",
+        "time": 182.942588,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 634,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "stellar-dark",
+        "scheme": "dark",
+        "src": "blob:null/7937386a-4dbc-46ca-9887-588f133aa65f",
+        "time": 185.956507,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 724,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "default",
+        "scheme": "dark",
+        "src": "blob:null/7937386a-4dbc-46ca-9887-588f133aa65f",
+        "time": 188.973178,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 815,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      }
+    ],
+    "error": null
+  },
+  "cold_hls": {
+    "success": true,
+    "initial": {
+      "src": "blob:null/09b93f21-b790-4e01-8a58-5e972b29e455",
+      "time": 162.434173,
+      "quality": {
+        "totalFrames": 17,
+        "droppedFrames": 0,
+        "corruptedFrames": 0
+      }
+    },
+    "warmup": null,
+    "windows": [
+      {
+        "preset": "default",
+        "scheme": "light",
+        "src": "blob:null/09b93f21-b790-4e01-8a58-5e972b29e455",
+        "time": 164.48944,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 79,
+          "droppedFrames": 0,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "default",
+        "scheme": "dark",
+        "src": "blob:null/09b93f21-b790-4e01-8a58-5e972b29e455",
+        "time": 167.53202,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 170,
+          "droppedFrames": 0,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "stellar",
+        "scheme": "light",
+        "src": "blob:null/09b93f21-b790-4e01-8a58-5e972b29e455",
+        "time": 170.5639,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 262,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 2
+      },
+      {
+        "preset": "stellar-dark",
+        "scheme": "dark",
+        "src": "blob:null/09b93f21-b790-4e01-8a58-5e972b29e455",
+        "time": 173.603123,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 353,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "default",
+        "scheme": "dark",
+        "src": "blob:null/09b93f21-b790-4e01-8a58-5e972b29e455",
+        "time": 176.63712,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 444,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      }
+    ],
+    "error": null
+  },
+  "parallel_load_hls": {
+    "success": true,
+    "initial": {
+      "src": "blob:null/7359b779-9217-43df-9e88-115c56c92ccc",
+      "time": 162.670782,
+      "quality": {
+        "totalFrames": 24,
+        "droppedFrames": 0,
+        "corruptedFrames": 0
+      }
+    },
+    "warmup": null,
+    "windows": [
+      {
+        "preset": "stellar",
+        "src": "blob:null/7359b779-9217-43df-9e88-115c56c92ccc",
+        "time": 164.730011,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 86,
+          "droppedFrames": 0,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "stellar-dark",
+        "src": "blob:null/7359b779-9217-43df-9e88-115c56c92ccc",
+        "time": 167.750654,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 177,
+          "droppedFrames": 0,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 0
+      },
+      {
+        "preset": "default",
+        "src": "blob:null/7359b779-9217-43df-9e88-115c56c92ccc",
+        "time": 170.752727,
+        "paused": false,
+        "events": [],
+        "quality": {
+          "totalFrames": 268,
+          "droppedFrames": 2,
+          "corruptedFrames": 0
+        },
+        "dropped_in_window": 2
+      }
+    ],
+    "error": null
+  },
+  "comparison_without_playing_precondition": {
+    "success": false,
+    "transition_evidence": false,
+    "player": {
+      "src": "blob:null/a466c3d5-d322-4e8e-a0a2-d39e4c6f8da9",
+      "time": 162.014666,
+      "paused": true,
+      "readyState": 4,
+      "error": null
+    },
+    "error": "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false\n\nCall Log:\n- Timeout 25000ms exceeded while waiting on the predicate"
+  },
+  "radio": {
+    "success": false,
+    "source_response_codes": [
+      {
+        "url": "https://ice2.somafm.com/groovesalad-128-mp3",
+        "status": 403
+      },
+      {
+        "url": "https://ice4.somafm.com/groovesalad-128-mp3",
+        "status": 403
+      }
+    ],
+    "player": {
+      "src": "https://ice4.somafm.com/groovesalad-128-mp3",
+      "paused": true,
+      "time": 0,
+      "readyState": 0,
+      "networkState": 0,
+      "error": null
+    },
+    "error": "Error: expect(received).toBeGreaterThan(expected)\n\nExpected: > 2\nReceived:   0\n\nCall Log:\n- Timeout 25000ms exceeded while waiting on the predicate"
+  },
+  "device_tooling": {
+    "adb": false,
+    "emulator": false,
+    "xcrun": false,
+    "idevice_id": false,
+    "real_device_execution": false
+  }
+}

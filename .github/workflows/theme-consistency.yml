@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'frontend/src/styles/**'
+      - 'frontend/src/components/charts/**'
+      - 'frontend/package*.json'
+      - 'frontend/tsconfig.media-e2e.json'
       - 'frontend/src/appearance/**'
       - 'frontend/src/components/AccountMenu.tsx'
       - 'frontend/src/components/kite/ThemeToggle.tsx'
@@ -42,6 +45,9 @@ on:
     branches: [main]
     paths:
       - 'frontend/src/styles/**'
+      - 'frontend/src/components/charts/**'
+      - 'frontend/package*.json'
+      - 'frontend/tsconfig.media-e2e.json'
       - 'frontend/src/appearance/**'
       - 'frontend/src/components/AccountMenu.tsx'
       - 'frontend/src/components/kite/ThemeToggle.tsx'
@@ -176,6 +182,9 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci --silent
+      - name: Type check real-player browser fixtures
+        working-directory: frontend
+        run: npm run check:media-tests
       - name: Install Chromium for actual player tests
         working-directory: frontend
         run: npx playwright install --with-deps chromium

@@ -1,6 +1,6 @@
 import React from 'react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {StellarRail} from '../StellarRail';
 
@@ -11,6 +11,25 @@ beforeEach(()=>vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
 afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 
 describe('Stellar primary rail',()=>{
+  it('closes the modal across breakpoints and keeps focus on a visible destination',()=>{
+    let narrow=true;
+    let changed=()=>{};
+    vi.stubGlobal('matchMedia',vi.fn(()=>({
+      get matches(){return narrow;},
+      addEventListener:(_event:string,callback:()=>void)=>{changed=callback;},
+      removeEventListener:vi.fn(),
+    })));
+    const {container}=render(<StellarRail current="home" granted={['kite']} administrator={false} {...callbacks()}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Open Stellar navigation'}));
+    expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal','true');
+    act(()=>{narrow=false;changed();});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Home'})).toHaveFocus();
+    expect(document.body.style.overflow).not.toBe('hidden');
+    act(()=>{narrow=true;changed();});
+    expect(screen.getByRole('button',{name:'Open Stellar navigation'})).toHaveAttribute('aria-expanded','false');
+    expect(container.querySelector('.stellar-rail')).toHaveAttribute('inert');
+  });
   it('renders only authorized workspaces and their true active state',()=>{
     const actions=callbacks();
     render(<StellarRail current="radio" granted={['radio','tv']} administrator={false}

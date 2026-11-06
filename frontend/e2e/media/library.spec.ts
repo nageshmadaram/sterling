@@ -1,6 +1,9 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {test,expect,type Page} from '@playwright/test';
+import {STELLAR_LIGHT_TOKENS,STELLAR_DARK_TOKENS} from '../../src/styles/stellarTheme';
+import {startPlaybackContinuity} from './fixtures/playbackContinuity';
+import {auditVisibleThemeContrast} from '../fixtures/themeContrastAudit';
 
 async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,unknown>={},keepStartupExpanded=false){
   // Exercise the real opaque-origin player without authentication or broker fixtures.
@@ -271,22 +274,83 @@ test('Copilot-style TV tab, inline guide and queue use bounded borders without a
   await expect(frame.locator('#tm-now-title')).toHaveText('Channel 02');
 });
 
-test('Copilot-style Radio categories preserve selection and compact chip geometry',async({page})=>{
+for(const scheme of ['light','dark'] as const)test(`Radio ${scheme} shared category targets stay at least 44px`,async({page})=>{
+  const frame=await openPlayer(page,'radio');
+  await page.locator('#player').evaluate((element,scheme)=>(element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.radio.command',action:'appearance',value:scheme},'*'),scheme);
+  await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',scheme);
+  await expect(frame.locator('html')).not.toHaveAttribute('data-material');
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    const heights=await frame.locator('body').evaluate(()=>[...document.querySelectorAll('#library-app header button[id^="sp-mchip"],.radio-header-chips button')]
+      .filter(button=>button.getClientRects().length).map(button=>button.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThan(5);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await frame.locator('#sp-mchip-te').click();
+    await expect(frame.locator('html')).toHaveAttribute('data-radio-category','telugu');
+    await frame.locator('#sp-mchip-all').click();
+    await expect(frame.locator('#sp-mchip-all')).toHaveAttribute('aria-pressed','true');
+  }
+});
+
+for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} categories preserve shared touch targets and legacy colors`,async({page})=>{
+  const initialViewport=page.viewportSize()!;
   const frame=await openPlayer(page,'radio');
   const all=frame.locator('#sp-mchip-all');
+  const legacyHeight=await all.evaluate(el=>el.getBoundingClientRect().height);
+  expect(legacyHeight).toBeGreaterThanOrEqual(44);
+  const legacyScheme=(await frame.locator('html').getAttribute('data-color-scheme'))||'dark';
+  const discovery=frame.locator('#radio-explore .sd-head');
+  const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,
+    text:getComputedStyle(el.querySelector('h2')!).color}));
+  const tokens=preset==='stellar'?STELLAR_LIGHT_TOKENS:STELLAR_DARK_TOKENS;
+  await page.locator('#player').evaluate((element,{preset,tokens})=>{
+    (element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.radio.command',action:'appearance',value:preset==='stellar'?'light':'dark'},'*');
+    (element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.media.material',preset,tokens:{
+      'sm-bg':tokens['bg-base'],'sm-surface':tokens['bg-card'],'sm-text':tokens['text-primary'],
+      'sm-border':tokens['border-default'],'text-muted':tokens['text-muted'],
+    }},'*');
+  },{preset,tokens});
+  await expect(frame.locator('html')).toHaveAttribute('data-material',preset);
+  await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',preset==='stellar'?'light':'dark');
+  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color',preset==='stellar'?'rgb(247, 245, 241)':'rgb(12, 12, 13)');
+  await expect(discovery).toHaveCSS('background-color',preset==='stellar'?'rgb(255, 254, 250)':'rgb(28, 27, 29)');
+  const contrast=await frame.locator('html').evaluate(auditVisibleThemeContrast);
+  await test.info().attach('Real-player contrast',{body:JSON.stringify(contrast,null,2),contentType:'application/json'});
+  expect(contrast.checked).toBeGreaterThan(100);
+  expect(contrast.violations).toEqual([]);
   await expect(all).toHaveAttribute('aria-pressed','true');
-  const style=await all.evaluate(el=>{
-    const css=getComputedStyle(el);
-    return {radius:parseFloat(css.borderTopLeftRadius),height:el.getBoundingClientRect().height};
-  });
-  expect(style.radius).toBeGreaterThanOrEqual(8);
-  expect(style.height).toBeGreaterThanOrEqual(40);
-  await frame.locator('#sp-mchip-te').click();
-  await expect(frame.locator('html')).toHaveAttribute('data-radio-category','telugu');
-  await expect(all).toHaveAttribute('aria-pressed','false');
-  await frame.locator('#sp-mchip-all').click();
-  await expect(all).toHaveAttribute('aria-pressed','true');
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    const style=await all.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return {radius:parseFloat(css.borderTopLeftRadius),height:el.getBoundingClientRect().height};
+    });
+    expect(style.radius).toBeGreaterThanOrEqual(8);
+    expect(style.height).toBeGreaterThanOrEqual(44);
+    const heights=await frame.locator('body').evaluate(()=>[...document.querySelectorAll('#library-app header button[id^="sp-mchip"],.radio-header-chips button')]
+      .filter(button=>button.getClientRects().length).map(button=>button.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThan(5);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await frame.locator('#sp-mchip-te').click();
+    await expect(frame.locator('html')).toHaveAttribute('data-radio-category','telugu');
+    await expect(all).toHaveAttribute('aria-pressed','false');
+    await frame.locator('#sp-mchip-all').click();
+    await expect(all).toHaveAttribute('aria-pressed','true');
+  }
+  await page.setViewportSize(initialViewport);
   await expect(frame.locator('#sp-recents-section')).toBeVisible();
+  const screenshot=test.info().outputPath(`radio-${preset}-touch-targets.png`);
+  await page.screenshot({path:screenshot});
+  await test.info().attach('Stellar Radio touch targets',{path:screenshot,contentType:'image/png'});
+  await page.locator('#player').evaluate((element,scheme)=>{
+    const receiver=(element as HTMLIFrameElement).contentWindow!;
+    receiver.postMessage({type:'sterling.radio.command',action:'appearance',value:scheme},'*');
+    receiver.postMessage({type:'sterling.media.material',preset:'default',tokens:{}},'*');
+  },legacyScheme);
+  await expect(frame.locator('html')).not.toHaveAttribute('data-material');
+  expect(await all.evaluate(el=>el.getBoundingClientRect().height)).toBe(legacyHeight);
+  expect(await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,
+    text:getComputedStyle(el.querySelector('h2')!).color}))).toEqual(legacyDiscovery);
 });
 
 test('TV queue order matches next, previous and explicit queued selection',async({page})=>{
@@ -333,17 +397,21 @@ test('TV More like this is a vertical list beneath Queue and grows as the player
  const guide=frame.locator('#tv-now-playing .media-programme-section [data-guide-items]');
  await expect(recommendations.locator('button')).toHaveCount(18);
  const geometry=await recommendations.evaluate(node=>{
-   const css=getComputedStyle(node),queue=document.querySelector('#tv-now-next')!;
+   const css=getComputedStyle(node),queue=document.querySelector('#tm-now-next')!;
    return {direction:css.flexDirection,overflow:css.overflowX,
      queueTop:queue.getBoundingClientRect().top,relatedTop:node.getBoundingClientRect().top};
  });
  expect(geometry.direction).toBe('column');
  expect(geometry.overflow).not.toBe('auto');
  expect(geometry.relatedTop).toBeGreaterThan(geometry.queueTop);
- await frame.locator('#tv-now-playing').evaluate(el=>{
-   el.scrollTop=el.scrollHeight;el.dispatchEvent(new Event('scroll'));
- });
- await expect.poll(()=>recommendations.locator('button').count()).toBeGreaterThan(18);
+ await recommendations.locator('button').first().evaluate(el=>el.setAttribute('data-continuity-marker','first-related'));
+ // Offscreen sections use content-visibility with estimated heights. Keep
+ // scrolling to the actual end as they unfold, as a continuing swipe does.
+ await expect.poll(async()=>{
+   await frame.locator('#tv-now-playing').evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));
+   return recommendations.locator('button').count();
+ }).toBeGreaterThan(18);
+ await expect(recommendations.locator('button').first()).toHaveAttribute('data-continuity-marker','first-related');
  // The guide is a sideways timeline, not another vertically scrolling region.
  expect(await guide.evaluate(el=>({direction:getComputedStyle(el).flexDirection,
    overflowX:getComputedStyle(el).overflowX}))).toEqual({direction:'row',overflowX:'auto'});
@@ -360,7 +428,7 @@ test('Radio recommendations are vertical and broadcaster programme slots scroll 
  const now=Date.now(),start=new Date(now-60000).toISOString();
  const stop=new Date(now+30*60000).toISOString();
  const later=new Date(now+90*60000).toISOString();
- await frame.locator('body').evaluate(({start,stop,later})=>{
+ await frame.locator('body').evaluate((_element,{start,stop,later})=>{
    const fixture={
      id:'programme-test',title:'Programme Test Radio',subtitle:'Fixture station',
      kind:'radio',category:'telugu',streamUrl:'https://fixture.invalid/station.mp3',
@@ -383,9 +451,10 @@ test('Radio recommendations are vertical and broadcaster programme slots scroll 
  });
  expect(scrollable.hasOverflow).toBe(true);
  expect(scrollable.left).toBeGreaterThan(0);
- const underQueue=await frame.locator('#sheet-similar-block').evaluate(el=>
-   Boolean(document.querySelector('#sheet-up-next')?.closest('section')
-     ?.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING));
+ const underQueue=await frame.locator('#sheet-similar-block').evaluate(el=>{
+   const queue=document.querySelector('#sheet-up-next')?.closest('section');
+   return Boolean(queue && (queue.compareDocumentPosition(el)&Node.DOCUMENT_POSITION_FOLLOWING));
+ });
  expect(underQueue).toBe(true);
  await expect(frame.locator('#radio-programme-status')).toContainText('2 broadcaster programmes');
 });
@@ -619,6 +688,8 @@ test('standalone TV boots without a host, persists settings and tolerates damage
  await page.route('**/__standalone_tv__',route=>route.fulfill({contentType:'text/html',body:html}));
  await page.addInitScript(()=>{
   // Legacy migration: a retired skin id saved by an older build must open as Library.
+  if(sessionStorage.getItem('standalone-tv-seeded'))return;
+  sessionStorage.setItem('standalone-tv-seeded','true');
   localStorage.setItem('sterling.tv.streamos_theme_v14','netflix');
   localStorage.setItem('sterling.tv.streamos_startup_channel_v14',JSON.stringify({name:'Audit standalone',url:'https://fixture.test/live.m3u8'}));
   localStorage.setItem('sterling.tv.streamos_favs_v14','[null,5,{}]');
@@ -630,7 +701,7 @@ test('standalone TV boots without a host, persists settings and tolerates damage
  await expect(page.locator('#catalog-availability-select')).toHaveCount(0);
 
  await page.reload();await expect(page.locator('body')).toHaveClass(/theme-library/);
- expect(await page.evaluate(()=>localStorage.getItem('sterling.tv.streamos_theme_v14'))).toBe('library');
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem('sterling.tv.streamos_theme_v14'))).toBe('library');
  expect(errors).toEqual([]);
 });
 
@@ -760,6 +831,7 @@ test('standalone Radio keeps edited source URLs across a reload',async({page})=>
  await page.addInitScript(()=>{if(!localStorage.getItem('omnicast_v11_config'))localStorage.setItem('omnicast_v11_config',JSON.stringify({bootBehavior:'quiet',appMode:'library',catalogSources:[]}));});
  await page.goto('/__standalone_radio__');
  await page.locator('html[data-radio-ready="true"]').waitFor();
+ await page.getByRole('button',{name:'Close Now Playing',exact:true}).click();
  await page.locator('nav.solid-sp-mob-nav [data-sps-create]').click();
  const dialog=page.getByRole('dialog',{name:'Radio sources'});
  await dialog.getByLabel('Source name',{exact:true}).fill('My direct station');
@@ -768,7 +840,10 @@ test('standalone Radio keeps edited source URLs across a reload',async({page})=>
  await dialog.getByRole('button',{name:'Save source',exact:true}).click();
  await expect(dialog.getByRole('button',{name:'Edit My direct station',exact:true})).toBeVisible();
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('omnicast_v11_config')||'{}').catalogSources[0].kind)).toBe('stream');
- await page.reload();await page.locator('nav.solid-sp-mob-nav [data-sps-create]').click();
+ await page.reload();
+ await page.locator('html[data-radio-ready="true"]').waitFor();
+ await page.getByRole('button',{name:'Close Now Playing',exact:true}).click();
+ await page.locator('nav.solid-sp-mob-nav [data-sps-create]').click();
  await expect(dialog.getByRole('button',{name:'Edit My direct station',exact:true})).toBeVisible();
 });
 
@@ -794,7 +869,7 @@ test('Radio light discovery has transparent shelf headings and distinct selected
   const all=frame.locator('#sp-mchip-all'),telugu=frame.locator('#sp-mchip-te');
   await expect(all).toHaveAttribute('aria-pressed','true');
   await expect(telugu).toHaveAttribute('aria-pressed','false');
-  await expect(all).toHaveCSS('background-color','rgb(30, 215, 96)');
+  await expect(all).toHaveCSS('background-color','rgb(244, 122, 58)');
   await expect(telugu).toHaveCSS('background-color','rgb(237, 241, 246)');
   await expect(telugu).toHaveCSS('border-top-width','0px');
   for(const id of ['made','telugu','akashvani']){
@@ -805,7 +880,7 @@ test('Radio light discovery has transparent shelf headings and distinct selected
   await telugu.click();
   await expect(telugu).toHaveAttribute('aria-pressed','true');
   await expect(all).toHaveAttribute('aria-pressed','false');
-  await expect(telugu).toHaveCSS('background-color','rgb(30, 215, 96)');
+  await expect(telugu).toHaveCSS('background-color','rgb(244, 122, 58)');
   await frame.locator('#sp-mchip-air').click();
   const region=frame.locator('.radio-sub-chips button').filter({hasText:'South India'}).first();
   await region.click();
@@ -814,7 +889,7 @@ test('Radio light discovery has transparent shelf headings and distinct selected
   await expect(frame.locator('.radio-sub-chips button[aria-pressed="false"]').first()).toHaveCSS('background-color','rgb(255, 255, 255)');
   await telugu.click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','dark'));
-  await expect(telugu).toHaveCSS('background-color','rgb(30, 215, 96)');
+  await expect(telugu).toHaveCSS('background-color','rgb(244, 122, 58)');
 });
 
 test('TV expanded video shares its clipped corners and Surprise changes channel',async({page},testInfo)=>{
@@ -1002,9 +1077,14 @@ for(const kind of ['tv','radio'] as const)test(`${kind} Wind down icon retains i
 for(const kind of ['tv','radio'] as const)test(`${kind} options enable and disable isolated page zoom without restarting playback`,async({page})=>{
  await page.setViewportSize({width:390,height:844});
  const frame=await openPlayer(page,kind,{},true);
- await frame.locator('body').evaluate(mediaKind=>{
-   (window as any).SterlingMediaExtras?.forKind(mediaKind)?.open();
- },kind);
+ const assertPlaying=await startPlaybackContinuity(page,frame,kind);
+ if(kind==='tv'){
+   await frame.getByRole('button',{name:'Now Playing options',exact:true}).click();
+   await frame.locator('#tv-mobile-sheet [data-tm-action="extras"]').click();
+ }else{
+   await frame.getByRole('button',{name:'Radio options',exact:true}).click();
+   await frame.locator('#radio-features-sheet [data-menu-action="extras"]').click();
+ }
  const dialog=frame.getByRole('dialog',{name:kind==='tv'?'TV extras':'Radio extras'});
  await expect(dialog).toBeVisible();
  const toggle=dialog.getByRole('checkbox',{name:'Allow zoom'});
@@ -1015,9 +1095,11 @@ for(const kind of ['tv','radio'] as const)test(`${kind} options enable and disab
  await expect(toggle).toBeChecked();
  expect(await viewport.getAttribute('content')).not.toContain('user-scalable=no');
  expect(await frame.locator('html').getAttribute('data-media-zoom')).toBe('on');
+ await assertPlaying();
  await toggle.uncheck();
  await expect(viewport).toHaveAttribute('content',/user-scalable=no/);
  await dialog.getByRole('button',{name:'Close extras'}).click();
+ await assertPlaying();
 });
 
 test('Wind down uses the matching expandable mobile sheet and resets its size on reopen',async({page})=>{
@@ -1211,8 +1293,12 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows
       expect(geometry.width/width).toBeLessThanOrEqual(.79);
       expect(geometry.height).toBeCloseTo(geometry.width,0);
       expect(geometry.left).toBeCloseTo((width-geometry.width)/2,0);
-      await expect(frame.locator('#sheet-art-name')).toBeVisible();
-      await expect(frame.locator('#sheet-art-frequency')).toBeVisible();
+      // Original generated artwork already contains its station identity.
+      // The separate title remains visible; duplicate overlay labels stay hidden.
+      await expect(frame.locator('.radio-mobile-art')).toHaveAttribute('data-generated-art','');
+      await expect(frame.locator('#sheet-art')).toBeVisible();
+      await expect(frame.locator('#sheet-title')).toBeVisible();
+      await expect(frame.locator('#sheet-title')).not.toBeEmpty();
     }else{
       expect(geometry.width/width).toBeGreaterThan(.90);
       expect(geometry.width/geometry.height).toBeCloseTo(16/9,1);
@@ -1353,7 +1439,7 @@ for(const mode of ['library','ytmusic'])test(`Radio follows the TV watch layout 
   await expect(frame.locator('#radio-watch-scene')).toBeVisible();
   const geometry=await frame.locator('#radio-watch-stage').evaluate(el=>{const r=el.getBoundingClientRect(),queue=document.querySelector('.radio-watch-queue')!.getBoundingClientRect(),browse=document.querySelector('.radio-desktop-chips')!.getBoundingClientRect();return {ratio:r.width/r.height,right:r.right,queueLeft:queue.left,browseTop:browse.top,height:innerHeight};});
   expect(geometry.ratio).toBeCloseTo(16/9,1);expect(geometry.queueLeft).toBeGreaterThan(geometry.right);expect(geometry.browseTop).toBeGreaterThanOrEqual(geometry.height);
-  const next=frame.locator('.radio-queue-item').first();await expect(next).toBeVisible();const title=await next.locator('strong').innerText();await next.click();await expect(frame.locator('#sp-np-title')).toHaveText(title);
+  const next=frame.locator('.radio-watch-queue .sd-queue .sd-row').first();await expect(next).toBeVisible();const title=await next.locator('strong').innerText();await next.click();await expect(frame.locator('#sp-np-title')).toHaveText(title);
   await frame.locator('[data-queue-kind="liked"]').click();await expect(frame.locator('.radio-queue-items')).toContainText('Save a station');
   await frame.locator('#sp-np-like').click();await expect(frame.locator('.radio-queue-items')).toContainText(title);
   for(const scheme of ['light','dark']){await frame.locator('html').evaluate((el,value)=>el.setAttribute('data-color-scheme',value),scheme);await expect(frame.locator('.radio-watch-transport')).not.toHaveCSS('background-color','rgb(237, 241, 246)');}

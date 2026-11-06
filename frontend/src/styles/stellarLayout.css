@@ -1293,6 +1293,9 @@
   :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
   .workspace-shell.stellar-has-rail > .stellar-rail {
     width:min(282px,88vw);
+    padding-top:max(22px,env(safe-area-inset-top));
+    padding-bottom:max(16px,env(safe-area-inset-bottom));
+    padding-left:max(13px,env(safe-area-inset-left));
     transform:translateX(-105%);
     visibility:hidden;
     pointer-events:none;
@@ -1310,8 +1313,8 @@
     position:fixed;
     top:max(10px,env(safe-area-inset-top));
     left:max(9px,env(safe-area-inset-left));
-    width:42px;
-    height:42px;
+    width:44px;
+    height:44px;
     display:inline-flex;
     justify-content:center;
     align-items:center;
@@ -1345,8 +1348,8 @@
     justify-content:center;
     align-items:center;
     flex:none;
-    width:36px;
-    height:36px;
+    width:44px;
+    height:44px;
     margin-left:auto;
     border:1px solid var(--border-subtle);
     border-radius:var(--stellar-radius-control);

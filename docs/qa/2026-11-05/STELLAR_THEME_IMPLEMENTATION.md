@@ -1,162 +1,235 @@
-# Stellar theme — Sterling UI upgrade and acceptance record
+# Stellar implementation and audit acceptance
 
-Date: 2026-11-05
-Branch: `feature/stellar-theme-20261105`
-Status: **source implementation in review; browser acceptance and release unverified**
+Updated: 6 November 2026 (IST)
+Audit branch: `codex/stellar-audit-20261105`
+Integration baseline: `8018be47e47fc751aedc8086ef5f5523c60fad18` (merged PR #535)
+Implementation commits: `204e32f8b` (build alignment), `22134fae2` (Stellar fixes)
+Original requested branch: `feature/stellar-theme-20261105`, tip `01d8fc3750bd976a3b44c5155ddcb102e4345f04`
 
-## Scope and ownership
+**Disposition: source improvements and player regression closure implemented; complete release acceptance remains open.**
+The eleven original media failures are closed in the
+[6 November continuation](../2026-11-06/STELLAR_MEDIA_REGRESSION_CLOSURE.md),
+with a final full 78-case pass, real-player contrast checks and strengthened playback checks. GitHub
+Actions remains blocked by account billing/spending policy. Passing local
+fixtures do not certify live trading, external broadcasts or real devices.
 
-Stellar is a new, original, opt-in design theme for **Sterling**. A third-party financial website was consulted for general UI/UX direction only. **No third-party logos, names, illustrations, screenshots, proprietary source, layout assets, brand marks, or downloaded SF Pro files have been introduced.** Sterling's own name, workspace icons, Icons8 attribution obligations, and control hierarchy remain.
+This record replaces the original branch's obsolete claims about Hallmark,
+bundled fonts, pending compilation and an unknown CI cause. The original
+implementation was subsequently rebased and integrated through PRs #524,
+#525, #531–#535. This audit extends that current implementation instead of
+restoring retired source or assets. Earlier evidence remains in
+`STELLAR_COMPLETION.md` and `DESIGN_SYSTEM_FLOW_AUDIT.md`.
 
-Palette choices, layout refinements and CSS selectors are developed specifically for Sterling; they are not a port of another application's screen structures. Only existing Sterling typography/runtime font stacks are used. The already-integrated Inter face has the SIL Open Font License 1.1; existing third-party notices and Icons8 attribution must remain intact.
+## Ownership and design constraints
 
-## Theme selection and isolation
+Stellar and Stellar Dark remain original, opt-in Sterling appearances. The
+reference URL could not be accessed during this audit; no claim of a measured
+visual superiority to its authenticated profile page is made. General criteria
+are clear hierarchy, useful density, grouped controls, restrained surfaces,
+accessible states and predictable navigation. No reference source, logos,
+copy, artwork, images or proprietary fonts are incorporated.
 
-- Two unique existing-gallery entries: `stellar` (Stellar) and `stellar-dark` (Stellar Dark), family **Sterling**.
-- Available in the KITE theme popup, shared account menu, and Config → Experience appearance gallery; same persistence, saved favorites, search, preview, import/export and reset behavior.
-- Old presets, Hallmark, Europe, Magic, Classic Light/Dark/Grey and user's font/motion/corner options are preserved.
-- No default-theme migration, backend change, service-worker change, broker feature change, or forced preference write.
-- Scoped selectors use `data-appearance="stellar"` / `"stellar-dark"`. Removing selection restores the prior theme's inline state.
-- Desktop and mobile use existing Sterling navigation, touch and overlay mechanics. The theme changes presentation, not workflows.
+The current catalog retains Europe, Magic, Magic Dark, Stellar and Stellar
+Dark alongside the existing base modes. Retired presets are not reintroduced.
+Stellar uses installed system fonts (`system-ui`, Apple system and Segoe UI
+fallbacks); it downloads or bundles no new font. Financial and time displays
+inherit tabular numerals. Existing financial/status tokens, candle colors,
+user-selected studies, broker authorization and media transport retain their
+existing owners.
 
-## Artifact-by-artifact implementation mapping
+### Shared accessibility exception
 
-| Artifact | Location | Stellar behavior | Forbidden side effect |
-| --- | --- | --- | --- |
-| Semantic dictionary | `frontend/src/styles/stellarTheme.ts` | Neutral canvas/surfaces, text hierarchy, bronze actions, radius/shadow/transition | Red/green price, P&L, order direction, alert status |
-| Preset catalog | `frontend/src/appearance/catalog.ts` | Two new appearance IDs, platform font fallback | Missing/duplicate old presets |
-| Preference validation + lifecycle | `frontend/src/appearance/store.ts` | Opt-in activation, app-wide selectors, cleanup | Broker, order, session, execution state |
-| Style installation | `frontend/src/styles/installThemeStylesheet.ts` | Existing theme injection adds Stellar roles | Load from external website |
-| Scoped visual treatment | `frontend/src/styles/stellar.css` | Navigation, workspace chooser, forms, overlays, account/profile, settings, tables and responsive presentation | Replace icons, media artwork or workflows |
-| Entrypoint | `frontend/src/main.tsx` | Load Stellar CSS in existing cascade | Replace SDL or base theme definitions |
-| KITE selector | `frontend/src/components/kite/ThemeToggle.tsx` | Keyboard-accessible checked options | Alter other selector semantics |
-| Shared menu | `frontend/src/components/AccountMenu.tsx` | Both variants available across workspaces | Lose Icons8 attribution or profile avatar shape |
-| Chart | `frontend/src/components/kite/InstrumentPane.tsx` | Override backgrounds, grid neutral borders/text only | Modify indicators, financial series or execution |
-| Media iframe bridge | `frontend/src/components/media/useMediaMaterial.ts` | Allowlisted presentation-only material data | Media state, playback, playlist or network behavior |
-| Media material receiver | `frontend/public/media/color-scheme.js` | Recognize Stellar IDs, bounded validation, clear on exit | Unverified iframe command paths |
-| Media CSS | `frontend/public/media/color-scheme.css` | Match surrounding player surfaces; preserve artwork/video | Force all players to same transport/art color |
-| Unit coverage | `frontend/src/styles/__tests__/stellarTheme.test.ts` | IDs, contrast, token parity, safety, isolation, media protocol | Claim visual acceptance based on jsdom alone |
-| Menu tests | `frontend/src/components/kite/__tests__/ThemeToggle.menu.test.tsx` | Keyboard order, checked state, persistence | Break Europe/Magic selections |
-| Browser matrix | `frontend/e2e/theme-contrast.spec.ts` | 5 routes × 2 Stellar modes × 2 widths | Treat mocked TV/Radio player as real media QA |
+The user explicitly requested enlarged shared Radio category targets across
+all themes on 6 November. Their 44px minimum is intentionally common to all
+appearances. Stellar palettes and discovery-surface styling remain opt-in;
+financial, status and transport colors are unchanged.
 
-## Palette: original Stellar design tokens
+## Audit findings and root causes
 
-| Role | Light | Dark |
+| Finding | Evidence and cause | Disposition |
 | --- | --- | --- |
-| Canvas | `#f7f5f1` | `#0c0c0d` |
-| Card | `#fffefa` | `#1c1b1d` |
-| Inset | `#f0ece5` | `#29282a` |
-| Primary text | `#201a16` | `#f4f2ef` |
-| Secondary text | `#514a44` | `#d3cdc6` |
-| Bronze action | `#92502b` | `#dea073` |
-| Action inverse text | `#ffffff` | `#20140f` |
-| Border | `#d6ccc0` | `#484144` |
+| All five requested Actions workflows fail without logs | Run annotations explicitly report failed account payments or a spending limit. Across the five runs, 19 jobs expose zero executable steps and no assigned runner. Repository Actions is enabled and permits all actions. | Account-level blocker confirmed; no YAML/secret/lockfile change can supply an unavailable runner. |
+| An unrelated workflow interpolates commit text into shell source | Actionlint flags `github.event.head_commit.message` in the one-shot patcher's inline shell. Shell metacharacters in commit text can become executable syntax before the gate runs. | Pass text through an environment variable; retain existing branch, PR and application gates. All workflow YAML passes Actionlint after correction. |
+| Stellar Dark chart canvas ignores its neutral palette | `InstrumentPane` supplies material through `theme`, but the legacy chart's dark branch replaces that object with fixed colors. The outer toolbar also defines a separate fixed palette. | Explicit typed neutral channel reaches canvas, subpanes, split views and toolbar. Series/study palettes remain separate. |
+| Same-base appearance changes rebuild charts | Neutral material changes the object used as a structural chart dependency. | Existing chart instances repaint through `applyOptions`; data, subscriptions and synchronized viewport are retained. Base light/dark changes retain their existing structural palette behavior; a universal zero-frame-drop guarantee is not asserted. |
+| Drawer reopens after a desktop/phone round trip | `open` persists when the breakpoint stops rendering modal behavior. Its close button can also retain focus after becoming hidden. | Clear modal state on expansion; move focus to a visible destination. Unit and browser regressions cover the round trip and focus restoration. |
+| Small drawer controls and unpadded screen edges | Trigger is 42px, close control 36px, and drawer padding ignores safe areas. | Both controls are 44px; mobile drawer padding respects safe-area top, bottom and left. All rules remain under the Stellar appearance selector. |
+| Native floating dock ignores gesture/navigation insets | Fixed bottom and side margins are independent of device safe areas. | Stellar dock uses existing safe-area context with minimum margins. Legacy dock styling is retained. Actual-device acceptance remains open. |
+| Media test execution erases unrelated browser evidence | Media Playwright config defaults to the parent `test-results` directory. | Use `test-results/media`; Stellar screenshots keep their separate output directory. |
+| Existing player regressions are not covered by the passing shell matrix | Historical baseline: 64 passed / 11 failed. The continuation traced ten incorrect fixtures and one touch-target gap (now 44px across all themes by explicit user preference). | Closed on 6 November: complete 78-case suite passes. Original evidence and per-case causes are preserved in the closure record. |
+| Clean frontend install cannot reproduce standalone exports | The committed players embed HLS 1.5.15, but the lockfile installs 1.7.4. Regeneration changes embedded transport JavaScript, causing the export determinism test to fail. | Pin the already-shipped 1.5.15 bytes in manifest/lockfile; regeneration is byte-identical to both committed players. No player-engine upgrade is included. |
+| Native CI would fail SDK compatibility | A clean Expo check first exposes stale SDK packages, then incompatible React/AsyncStorage/worklets versions against the aligned SDK. | Align all nine direct dependencies with Expo 58.0.23: constants 58.0.15, linking 58.0.16, router 58.0.30, safe-area 5.11.1, React/DOM 19.3.0, AsyncStorage 2.2.0 and worklets 0.13.0. Compatibility check, TypeScript, tests and Android/iOS/web export pass. Device upgrade/storage continuity remains open. |
+| Historical implementation record is inaccurate | It describes retired assets/presets and previously unexecuted checks as the current state. | Replace it with the current artifact ledger and explicitly bounded acceptance. |
 
-These values are **not** a replacement for Sterling's canonical success/error/buy/sell, strategy indicator, signal, stop/exit or P&L colors. KITE's orange/blue identity remains. Echo and Space retain their original accent roles.
+## CI evidence
 
-Typography uses system SF on installed Apple platforms through `-apple-system`; Inter is the fallback. No SF Pro distribution or new font download.
+All five runs below target the exact original branch tip cited above. Each has
+a failure annotation identifying account payments/spending policy, no assigned
+runner and no executable step evidence:
 
-## Release / evidence gates
+| Workflow | Run | Jobs |
+| --- | --- | --- |
+| CI | [41973515333](https://github.com/nageshmadaram/sterling/actions/runs/41973515333) | 12 |
+| Theme consistency evidence | [41973515370](https://github.com/nageshmadaram/sterling/actions/runs/41973515370) | 4 |
+| Regression Gate | [41973515372](https://github.com/nageshmadaram/sterling/actions/runs/41973515372) | 1 |
+| Web Interface Guidelines | [41973515361](https://github.com/nageshmadaram/sterling/actions/runs/41973515361) | 1 |
+| Snapback release gate | [41973515347](https://github.com/nageshmadaram/sterling/actions/runs/41973515347) | 1 |
 
-1. **Typecheck** and built bundle (must run).
-2. **Unit tests**: Stellar, appearance package compatibility, Magic/Europe preservation, theme selector keyboard tests (must run).
-3. **Playwright**: light/dark, 390px and 1440px, routes Home/KITE/Administration/Space/Echo; screenshot, contrast, page errors, switch/reset (must run).
-4. **True media player QA**: both players with real playable fixtures and stalled-stream conditions; verify switching theme does not change transport, streaming state, channel/station delist, playback recovery or wind-down controls (not covered by mocked-theme e2e).
-5. **Manual touch + accessibility**: focus handling, 320–412px widths, landscape, iOS/Android safe areas, 200% zoom and reduced motion.
-6. **Security**: verify no impact on backend API, broker tokens, permission controls, order state and SHADOW-only/live-off gates.
-7. **Deployment**: no automatic merge/deploy solely on design intent. Require green CI, published SHA confirmation, local & Cloudflare visual smoke, and ability to revert to Classic theme.
+Total: **19 jobs**, including dependent/skipped jobs; none reports executable
+steps. The latest merged main also reproduces the same billing annotation:
+[main CI, Frontend Type Check](https://github.com/nageshmadaram/sterling/actions/runs/42076573219/job/127418238584).
+The table is not a failing-test receipt. The captured API evidence is in
+[`STELLAR_CI_EVIDENCE.json`](STELLAR_CI_EVIDENCE.json).
 
-### Acceptance policy
+An authorized account owner must resolve the failed-payment/spending-limit
+condition before GitHub can execute reruns. No billing change, replacement
+runner, weakened gate, merged PR or publication is performed by this audit.
+Manifest and lockfile root dependency ranges agree for frontend and mobile.
+Clean frontend and native installs were exercised. The HLS pin restores
+standalone export determinism; native packages are aligned to the SDK, rather
+than excluding them from compatibility checks. No missing secret is required by the
+isolated theme checks. Workflow static validation uses checksum-verified
+Actionlint 1.7.12, with external shellcheck disabled; it does not replace
+executed Actions jobs.
 
-A successful source change is **not** proof of complete end-to-end UI coverage or deployment. The branch remains in review until build, automated results and rendered-device evidence are actually observed.
+## Artifact ledger and workflow review
 
-## 2026-11-05 follow-up: source safety fixes
+| Area / artifact | Current architecture and review | Changes in this audit / validation |
+| --- | --- | --- |
+| Catalog, store, token installation | Existing catalog, allowlisted preference application and synchronous token cleanup; no default migration | Source guards, token parity/contrast, legacy theme and switching tests retained; no catalog/store rewrite |
+| Player discovery contrast | An inherited ID-based header rule made Explore text unreadable in light mode; selected lens and shelf links also failed measured text contrast | Scoped neutral discovery roles and readable text; real-player light/dark contrast and exact legacy color restoration tested |
+| `stellarTheme.ts`, `stellar.css` | Neutral dictionary, scoped surfaces, focus ring, financial token exclusions and tabular numbers | Existing contracts retained and rerun; no financial token values changed |
+| `stellarLayout.css` | Home hierarchy, permission-derived rail, account cards, profile forms and responsive geometry | 44px drawer controls and safe-area padding only within Stellar selectors |
+| `StellarRail.tsx` | Granted/visible destinations, explicit admin hub, inert closed drawer, background isolation, Back/Escape and focus return | Close on breakpoint expansion and avoid hidden-control focus; regression in unit and all-theme browser suite |
+| Home / chooser / router | Existing compact launcher, truthful zero-access explanation and permission guards | Desktop/mobile geometry, route access and Classic isolation retained; no navigation/authorization owner replaced |
+| Kite overview / orders / holdings | Existing verified-empty, missing/failed/offline/stale data vocabulary | Full frontend and browser data-state suites; no financial calculations, API or order/risk handlers changed |
+| `InstrumentPane.tsx` | Candle/indicator ownership stays with existing chart | Pass Stellar neutrals separately; memoize series palette independently from neutral selection |
+| `TradingViewKiteChart.tsx` | Existing toolbar, menus, replay/range and workspace controls | Neutral toolbar CSS variables and system type only when explicitly supplied; reset removes overrides; buy/sell/P&L channels excluded |
+| `TradingViewKiteChartLegacy.tsx`, `chartChrome.ts` | Existing series, studies, drawings and listeners | Typed canvas chrome; repaint background/grid/labels without series mutation for neutral-only changes; dark palette reaches canvas |
+| `MiniGridPane.tsx` | Existing synchronized split charts | Repaint existing panes; regression asserts no rebuild, viewport reset or resubscription |
+| Echo / Space wrappers and material bridge | Existing opaque-origin iframe, validated presentation messages and stable document keys | No wrapper/transport changes; existing bridge unit tests plus real-document continuity/reset test |
+| Player continuity fixture | Previously external streams blocked with no actual media progress assertion | Original 30-second generated clip, muted local playback in actual audio/video elements; advancing time, stable source/node and no load/pause/stall events through light/dark/reset |
+| Profile / settings / administration | Existing identity rail, keyboard tabs, save/discard/rejection, nested previews, sessions/security and permissions | Existing 320/390/1440px browser and unit coverage retained; no duplicate account destination or endpoint |
+| Native theme preference / picker | Existing canonical IDs, revision-safe hydration and serialized persistence | Existing persistence, race and palette tests retained; no persistence API change |
+| Native tab layout | Existing tabs and Stellar-specific floating dock | Respect device safe-area bottom/left/right; typecheck, tests and Expo export checked separately from real-device acceptance |
+| Dependency manifests / locks | Existing build and native SDK compatibility contracts | Pin shipped HLS bytes; align nine Expo SDK dependencies and refresh locks. No version check is suppressed; native storage upgrade acceptance remains open. |
+| Theme workflow | Existing source/unit/browser/native/media gates | Watch chart artifacts and frontend manifests/lockfile; no test scope narrowed |
+| One-shot patch workflow | Existing gated maintenance job | Commit text passed as environment data instead of shell source |
+| Media Playwright config | Real private templates in loopback preview | Separate output directory, structured JSON and passing Stellar touch screenshots |
+| Media fixture typing and playback helper | Existing player documents and local generated clip | Strict fixture compilation in CI; shared continuity invariant also covers actual zoom menus |
 
-- **Financial accent isolation:** Stellar's semantic role aliases no longer remap the legacy `--accent`. Existing `globals.css` defines it as BUY/profit green, and `terminalUI.ts` uses it as the green fallback. Recoloring this role bronze would have violated financial semantics. The global `--k-on-accent` alias is also removed to keep canonical Kite filled-control inverse text unchanged.
-- **Contrast correction:** light `text-disabled` is `#6d655d`, replacing `#736c65`, which measured only approximately 4.39:1 against the light inset background. The new pair exceeds 4.8:1.
-- **Media isolation:** Stellar uses a dedicated allowlisted embedded-player material scope instead of inheriting all Hallmark-wide overrides. It avoids globally forcing image-overlay `.text-white` labels or native transport/control colors, while retaining neutral shell/panel matching. The material bridge continues clearing presentation variables on theme exit.
-- **Regression tests:** Added complete text-role/surface AA comparisons, protected market token assertions, and iframe material propagation/reset tests. Added `frontend/scripts/verify-stellar-theme.mjs` for dependency-free static verification.
-- **Source audit:** light/dark dictionaries have matching token roles, catalog IDs are unique, styling is scoped, no third-party brand assets or external font downloads are introduced.
-- **CI evidence:** GitHub Actions workflows on the Stellar PR and the current `main` head both fail within seconds; inspected jobs do not expose executed test steps. The precise account/runner failure reason is **unverified**. Do not interpret these statuses as passing tests or as code-specific failures.
+## Historical player baseline: failures closed on 6 November
 
-### Local verification commands (not yet executed in a working checkout)
+These failures were observed on the unchanged baseline player source before
+the continuation. The table preserves that original evidence. Their confirmed
+causes, corrected fixtures, shared touch-target fix and passing follow-up are
+recorded in the linked closure document; player engines remain unchanged.
 
-```bash
-cd ~/Sterling
-git fetch origin feature/stellar-theme-20261105
-# Use a separate clean worktree to avoid disrupting the running backend:
-git worktree add --detach ../Sterling-stellar-QA origin/feature/stellar-theme-20261105
-cd ../Sterling-stellar-QA
+| Case | Observed failure / diagnosis boundary |
+| --- | --- |
+| Compact Radio categories (`library.spec.ts:274`) | Header chip height 32px versus required 40px; `radio-tv-layout.css` explicitly sets 32px. |
+| TV More like this (`:328`) | Measurement references missing `#tv-now-next`; inspect current discovery/queue structure before replacing the expectation. |
+| Radio broadcaster programmes (`:352`) | Injected schedule yields zero cards rather than two; fixture/catalog interaction requires further diagnosis. |
+| Standalone TV persistence (`:616`) | Stored retired skin remains `netflix` rather than `library`; the test reseeds it on each navigation. DOM migration and storage expectation need separate validation. |
+| Standalone Radio sources (`:756`) | Default Now Playing modal intercepts the Create action; test does not dismiss it as the shared player helper does. |
+| Radio selected pills (`:776`) | Expected retired green accent; current original Sterling layout supplies orange. Validate against the current design contract, not a retired skin. |
+| TV and Radio zoom options (`:1002`, two cases) | Extras dialog is not found after direct optional global invocation; use and validate the actual initialization/menu entry path. |
+| Radio expanded artwork (`:1194`) | `#sheet-art-name` is hidden at tested geometry; inspect current original-art/title hierarchy before asserting duplicate text is required. |
+| Radio saved layouts (`:1346`, two cases) | Expected `.radio-queue-item` absent; suggested queue now uses the discovery engine's `.sd-queue` rows. Validate queue actions against the current engine. |
+
+The continuation distinguishes ten fixture failures from one UI correction.
+No case is skipped and no Stellar touch threshold is lowered. New cases test
+ordinary light/dark and both Stellar variants, with enlarged targets preserved
+and legacy colors restored. The previously failing cases now pass within the
+complete 78-case media suite.
+
+## Reproducible local checks
+
+From the repository root:
+
+```sh
+npm --prefix frontend ci
+npm --prefix frontend run build
+(cd frontend && npx vitest run --maxWorkers=2)
 node frontend/scripts/verify-stellar-theme.mjs
-cd frontend
-npm ci
-npm run build
-npx vitest run src/styles/__tests__/stellarTheme.test.ts src/components/media/__tests__/useMediaMaterial.test.tsx src/components/kite/__tests__/ThemeToggle.menu.test.tsx
-npx playwright test e2e/theme-contrast.spec.ts --project=chromium
+node frontend/scripts/verify-stellar-layout.mjs
+(cd frontend && STELLAR_AUDIT_ALL=1 npx playwright test -c playwright.stellar.config.ts)
+(cd frontend && npm run e2e:media)
+npm --prefix mobile run ts:check
+npm --prefix mobile test
+(cd mobile && CI=1 npx expo install --check)
+(cd mobile && CI=1 npx expo export --platform all --max-workers 2 --output-dir dist)
 ```
 
-Do not start or restart Sterling services from this worktree. Full acceptance requires actual native, TV/Radio playback, browser visual and release-gate evidence.
+Use `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and `MEDIA_CHROME_PATH` for an
+installed Chrome/Chromium when Playwright's browser is unavailable. Both web
+harnesses use isolated loopback previews and intercepted services. No production
+backend restart, real broker connection or live order is required.
 
-### Native appearance restoration
+## Acceptance checklist and sign-off boundary
 
-The native application now keeps the selected theme in device-local AsyncStorage through `mobile/src/services/themePreference.ts`, hydrates it in `mobile/app/_layout.tsx`, and saves selections from `mobile/src/components/ThemePicker.tsx`. Stored IDs are validated; corrupt or inaccessible storage safely falls back to the standard existing theme. Hydration does not overwrite a change made after initialization begins.
+Automated engineering sign-off is limited to checks with recorded successful
+execution. This is not a human visual, accessibility, device, trading or release
+approval. Final local counts are recorded below after verification completes.
 
-Only the appearance identifier is persisted. Broker credentials, trading mode, orders and backend preferences are never included. `mobile/tests/theme-preference.test.ts` covers allowed IDs, cold-start restoration, corrupt values, and storage failures. Native rendered-device validation remains outstanding.
+- [x] Original Sterling assets; no copied reference assets or new font files.
+- [x] Existing theme IDs and financial/status palettes retained.
+- [x] Fresh frontend and native dependency installs; both manifest roots match locks.
+- [x] Expo SDK compatibility check and Android/iOS/web bundle exports pass.
+- [x] Stellar source and structure guards pass.
+- [x] All workflow YAML passes static Actionlint after the interpolation fix.
+- [x] Targeted chart/rail regressions pass (18 cases).
+- [x] Actual player documents keep local muted playback through material changes (2 cases).
+- [x] Native TypeScript and existing 43 native tests pass.
+- [x] Final production frontend build and complete suite: 3,063 tests in 350 files.
+- [x] All-theme/browser/data-state matrix: 83 passed, including drawer breakpoint/focus checks.
+- [x] Generated media mirrors retain baseline HTML/JavaScript bytes outside the exact reviewed CSS block after pinning the shipped runtime.
+- [x] Eleven original player failures traced and closed; final full 78-case suite passed. Real-player contrast and public HLS observations are in the closure record.
+- [ ] GitHub Actions executes and passes on one immutable reviewed SHA after billing is repaired.
+- [ ] Real iOS/Android safe areas, screen reader, touch, cold-start visual acceptance and persisted-data continuity across the SDK dependency alignment.
+- [x] Short public HLS probe: warmed ordinary/Stellar transitions retained playback with zero additional dropped frames. Cold-start drops are recorded separately.
+- [ ] Live Radio (browser HTTP 403), real-device PiP/reconnect, sustained playback and representative-device frame timing.
+- [ ] Live Kite streaming and chart light/dark transitions measured on representative devices.
+- [ ] Human design comparison and visual acceptance of dynamic/rare states.
 
-### Native theme race and operational-color hardening
+No backend source, broker/trading logic, theme defaults or persisted account
+contracts are changed. No deployment or merge has been performed. Unchecked
+items remain release acceptance gaps; they are not signed off by this document.
 
-- Theme hydration now captures `themeRevision` before asynchronous device storage reads and applies the saved value only if that revision is unchanged. Reselecting the current visible mode still increments the revision, preventing a late storage read from undoing deliberate user input.
-- Device-local writes are serialized so rapid user choices persist in click order. `mobile/tests/theme-preference.test.ts` covers a deferred prior write, while `mobile/tests/theme-selection.test.ts` covers revision semantics and the Classic Light/Dark/Grey cycle.
-- Global `--sdl-text-on-accent` is not changed. The paired inverse text for the bronze action background is scoped to Stellar's Home/Administration chrome, while KITE, Echo and Space retain the same workspace-specific action/transport colors.
-- Bronze CSS `accent-color` now applies only to appearance settings/account controls. Market- or risk-significant progress indicators, order inputs and playback range controls are not force-colored by the theme. `frontend/scripts/verify-stellar-theme.mjs` and unit assertions guard against regression.
+## Final local verification receipt
 
-**Static/source verification does not prove all rendered components satisfy contrast or safe focus/keyboard behavior.** Run compiled/unit/native/browser/media acceptance before merge; never treat the failing GitHub Actions status as a green CI result.
+Broad checks completed on 5 November 2026 IST; the player, affected unit,
+publisher and build checks were repeated after the shared touch-target change
+on 6 November. Toolchain: Node 24.22.2, npm 11.19.1, lockfile-installed frontend
+dependencies, Google Chrome via the explicit executable overrides.
 
-### Static follow-up audit — 2026-11-05
+| Check | Observed result | Scope / limitation |
+| --- | --- | --- |
+| Frontend production build / TypeScript | PASS | Existing chunk-size and Vite import-extension warnings remain |
+| Complete frontend unit/integration suite | **3,063 passed / 350 files** | Includes exact export regeneration; jsdom canvas/navigation warnings do not constitute visual QA |
+| Complete all-theme browser matrix | **83 passed** | Mocked account/broker APIs; rendered contrast, routes, responsive geometry, account states and drawer round trips |
+| Complete real-player browser suite | **78 passed** | No skipped, unexpected or flaky cases; includes shared 44px Radio targets in ordinary light/dark and both Stellar appearances |
+| Focused chart and rail suite | **18 passed** | Same live series/subscriptions through neutral-only changes; split viewport preserved |
+| Actual Radio/TV material + local playback | **2 passed** | 30-second muted fixture; no observed reload/pause/stall events, stable source/node and advancing time |
+| Native TypeScript / tests | **PASS / 43 passed** | Device rendering and storage migration are not certified |
+| Expo SDK compatibility | PASS | Uses supported package versions; no exclusions |
+| Expo export | PASS for Android, iOS and web | Builds JS/Hermes bundles; not a signed native application or device run |
+| Source/structural guards | PASS | Token parity/contrast, protected roles, scoped layouts and native composition |
+| All workflow YAML, Actionlint 1.7.12 | PASS | Static validation, external shellcheck disabled |
+| Historical initial player baseline | **64 passed, 11 failed** | Superseded by the 6 November 78-case passing closure; original failures retained above for provenance |
+| GitHub Actions | BLOCKED | Confirmed account billing/spending condition prevents runner assignment |
 
-Source inspection of this feature branch confirmed:
-- Light/dark token schemas match; **44 inherited neutral mappings** point to defined roles.
-- **30** primary/secondary/tertiary/muted/disabled text × canvas/card/inset pairs achieve at least **4.68:1** static WCAG contrast.
-- Catalog IDs are unique; the checked Stellar CSS has no external fonts/images/brand references.
-- Financial/status roles are not remapped to bronze.
-- Home/Administration's `--sdl-accent` uses the contrast-validated `--k-brand-fill`, and its foreground uses the same `--k-on-accent` passed to the fill algorithm. Custom dark grays near `#7c7c7c` are a counterexample to using a different warmer foreground.
-- KITE/Echo/Space retain their native SDL accents (explicit Playwright assertions). Browser fixture no longer reseeds preferences on reload and waits for a server-acknowledged selected theme.
-- Native theme preference hydration uses a selection revision, and concurrent local storage writes are serialized to avoid user-choice rollback.
+Backend source, chart financial series/study color paths, trading calculations,
+broker/risk/permission handlers, account persistence keys and player transport
+source are unchanged. Both standalone player documents differ from the
+integration baseline only by the reviewed CSS block; the HLS dependency pin
+prevents an incidental transport upgrade. No production backend was restarted.
 
-**Evidence limitation:** these are source and mathematical checks. They are not proof that compiled, network-integrated, responsive or media-player test suites passed. Both this PR and the current main branch show GitHub Actions jobs failing without exposed execution steps; precise account/runner cause remains unknown.
+A repository post-commit hook attempted deployment during the first review
+commit, but its log redirection failed before the command could launch because
+this isolated worktree has no runtime directory. Subsequent review commits
+retain the existing pre-commit validation through a task-local hooks directory
+and omit the deployment hook. No deployment occurred.
 
-### CI blockage and source-guard strengthening — 2026-11-05
-
-- Refined `frontend/scripts/verify-stellar-theme.mjs` to reject any CSS `@import`, `@font-face` or `url(...)`, not only remote HTTP URL constructs. This closes a regular-expression blind spot in the font/asset source safeguard.
-- Confirmed the current Stellar code imports no Investology branding or remote fonts in its theme source; it continues using Sterling-owned interface assets and installed font stacks.
-- GitHub Actions workflows remain unsuccessful without reliable executed-job evidence. Source inspections and contrast checks **do not** establish build or browser pass status. Leave PR #522 in draft and retain independent broker safety authorization and rollout gates.
-
-### Media and validation follow-up — 2026-11-05
-
-- Added `frontend/e2e/media/stellar-material.spec.ts`: loads both canonical private TV/Radio player documents through the existing loopback preview and opaque-origin iframe harness. Tests Stellar light/dark material propagation, rendered player-shell colors, restoration to default material, and fail-closed rejection of malformed media CSS token input. External streams are blocked, so this is **not proof of playback continuity**.
-- Fixed `frontend/public/media/color-scheme.css`: the former global material-input rule also forced style onto volume and seek range sliders. Stellar now excludes range, checkbox, radio, color, file, image, submit, button, reset and hidden inputs from neutral text-field styling. Hallmark rules remain untouched.
-- Fixed `frontend/src/styles/stellar.css` and embedded-player CSS: removed blanket input border-color assignment to preserve existing `aria-invalid`/broker/replay validation error borders.
-- Expanded the theme workflow's PR file triggers to include appearance catalog/storage, AccountMenu, Kite ThemeToggle and InstrumentPane, WorkspaceRouter, SDL tokens, main entrypoint, and the core base-theme store. The existing media e2e job discovers the new actual-player spec.
-- Strengthened `frontend/scripts/verify-stellar-theme.mjs` to assert all 44 shared neutral alias mappings resolve to Stellar roles, and that non-text native action controls cannot be swept into generic form styling.
-
-**Static recheck (source inspection, not a test runner):** 21 hex colour roles per variant; 44 shared neutral aliases matched, 30 text/surface contrast pairs at >=4.68:1, six additional native action types excluded from both styling layers. All inspected assertions passed. GitHub Actions still has no passing executed evidence. No merge, deployment, publication, or live execution authorization is asserted.
-
-To execute actual-player UI tests in a fully provisioned isolated checkout (without starting Sterling trading services):
-
-```bash
-cd frontend
-npm ci
-npm run e2e:media -- --grep 'Stellar material variants'
-```
-
-Run the full `npm run e2e:media` before release, not only the Stellar-specific subset. The media preview must be able to read `../backend/app/media_templates/` and the frontend media build dependencies.
-
-### Native mobile theme persistence closure — 2026-11-05
-
-**Defect:** Device-local persistence was previously wired to `ThemePicker` only. Store-level `toggleTheme()` and alternative appearance controls updated the in-memory palette but did not save their new value. After app restart, the previous stored palette could return.
-
-**Fix:** `watchNativeThemeSelections()` now subscribes to `themeRevision` from the native store. The root app installs/removes this observer over its lifecycle; ThemePicker no longer performs a second write. Both `setTheme` and `toggleTheme` are now persisted using the existing serial-write queue. The native store uses `NativeThemeName` from the canonical palette to avoid union-type drift.
-
-**Hydration safety:** `restoreNativeThemeIfUntouched(saved, initialRevision)` is fail-closed. It refuses invalid or null values and ignores asynchronous storage reads once a newer selection occurred. Even reselecting the same visible theme increments `themeRevision` and defeats stale hydration. Native unit tests cover same-theme reselection, delayed initial read, observer unsubscribe, toggles, unrelated state changes and rapid serialized writes.
-
-**Evidence:** Source review and numerical native palette audit found at least **5.49:1** in the nine web-equivalent primary/secondary/muted text × canvas/card/header contrast combinations for Stellar light, and **5.72:1** for Stellar dark. These are static calculations, not a passed Expo build or device screenshot. The GitHub Actions jobs remain failing without test steps, so this is NOT merge/release approval.
+Engineering sign-off: **the passing automated checks above only**. Complete
+release, real-device, streaming and human-design acceptance remain unsigned.

@@ -277,7 +277,18 @@ export function TradingViewKiteChart(props: TradingViewKiteChartProps) {
     <section
       ref={sectionRef}
       className={`sterling-zerodha-chart${effectiveDark ? ' is-dark' : ''}${advancedOpen ? ' show-advanced' : ''}`}
-      style={{ height: props.height ?? '100%' }}
+      style={{ height: props.height ?? '100%', ...(props.neutralTheme ? {
+        '--chart-bg':props.neutralTheme.bg,
+        '--chart-surface':props.neutralTheme.surface,
+        '--chart-border':props.neutralTheme.border,
+        '--chart-text':props.neutralTheme.text,
+        '--chart-muted':props.neutralTheme.dim,
+        '--chart-faint':props.neutralTheme.dim,
+        '--chart-hover':props.neutralTheme.surfaceHover ?? props.neutralTheme.surface,
+        '--chart-active':props.neutralTheme.surfaceHover ?? props.neutralTheme.surface,
+        fontFamily:'var(--app-font, system-ui)',
+        fontVariantNumeric:'tabular-nums',
+      } : {}) } as React.CSSProperties}
       aria-label={`${props.symbol} chart workspace`}
     >
       <div className="zk-toolbar" role="toolbar" aria-label="Chart tools">

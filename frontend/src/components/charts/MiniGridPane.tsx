@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from 'react';
+import {applyChartChrome, type ChartChrome} from './chartChrome';
 import {
   createChart, IChartApi, ColorType, CrosshairMode, PriceScaleMode,
   CandlestickSeries, LineSeries, HistogramSeries,
@@ -32,19 +33,20 @@ export interface MiniGridPaneProps {
   activeIndicators: Set<string>;
   params: any;
   tv: any;
+  chrome?: ChartChrome;
   isLogScale: boolean;
   chartsRef: React.MutableRefObject<Map<number, IChartApi>>;
   syncGuardRef: React.MutableRefObject<boolean>;
 }
 
-export function MiniGridPane({ paneIndex, baseCandles, activeIndicators, params, tv, isLogScale, chartsRef, syncGuardRef }: MiniGridPaneProps) {
+export function MiniGridPane({ paneIndex, baseCandles, activeIndicators, params, tv, chrome, isLogScale, chartsRef, syncGuardRef }: MiniGridPaneProps) {
   const elRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!elRef.current || !baseCandles.length) return;
 
     const chart = createChart(elRef.current, {
-      layout: { background: { type: ColorType.Solid, color: tv.bg }, textColor: tv.dim, fontFamily: tv.fontFamily },
+      layout: { background: { type: ColorType.Solid, color: (chrome ?? tv).bg }, textColor: (chrome ?? tv).dim, fontFamily: tv.fontFamily },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       crosshair: { mode: CrosshairMode.Magnet },
       rightPriceScale: { borderVisible: false, mode: isLogScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal },
@@ -144,6 +146,11 @@ export function MiniGridPane({ paneIndex, baseCandles, activeIndicators, params,
       chart.remove();
     };
   }, [baseCandles, activeIndicators, params, tv, isLogScale, paneIndex, chartsRef, syncGuardRef]);
+
+  useEffect(() => {
+    const chart = chartsRef.current.get(paneIndex);
+    if (chart && chrome) applyChartChrome(chart, chrome);
+  }, [chrome, chartsRef, paneIndex]);
 
   return <div ref={elRef} style={{ position: 'absolute', inset: 0 }} />;
 }

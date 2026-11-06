@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
+import {startPlaybackContinuity} from './fixtures/playbackContinuity';
 
 /**
- * Real Space/Echo player material contract. This is NOT an actual stream test:
- * native player documents run in opaque-origin sandbox frames, with external
- * requests blocked. A separate supervised playback test remains mandatory.
+ * Real Space/Echo documents with a local, muted, generated media fixture.
+ * External broadcasts, network recovery and audible output need separate QA.
  */
 async function openPlayer(page: Page, kind: 'tv'|'radio') {
   await page.setViewportSize({width: 393, height: 844});
@@ -58,6 +58,7 @@ for (const kind of ['radio','tv'] as const) {
       await expect(frame.locator('#tv-now-playing')).toHaveCount(1);
       await expect(frame.locator('#video-player')).toHaveCount(1);
     }
+    const assertPlaying=await startPlaybackContinuity(page,frame,kind);
     for (const material of [
       {
         preset:'stellar', scheme:'light', canvas:'#f7f5f1', surface:'#fffefa',
@@ -112,6 +113,7 @@ for (const kind of ['radio','tv'] as const) {
       }
       // Material changes are presentation messages, not navigation or playback.
       await expect(player).toBeVisible();
+      await assertPlaying();
     }
     // A malformed CSS value must not inject a background URL or partially
     // replace a previously valid player material.
@@ -143,5 +145,6 @@ for (const kind of ['radio','tv'] as const) {
       root.style.getPropertyValue('--sm-bg').trim()
     )).toBe('');
     await expect(player).toBeVisible();
+    await assertPlaying();
   });
 }

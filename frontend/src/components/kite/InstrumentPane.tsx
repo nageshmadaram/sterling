@@ -340,9 +340,11 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
     setIsSwitching(false);
   }, []);
 
+  const stellarChrome = stellarChartColors(preset, isDark);
+  const magicMaterial = magicChartColors(preset, isDark);
   const theme = React.useMemo(() => {
     // Custom themes override chart neutrals only; gain/loss and studies persist.
-    const material = stellarChartColors(preset, isDark) ?? magicChartColors(preset, isDark);
+    const material = magicMaterial;
     if (!isDark) {
       const classicLight = { ...k, bg: '#ffffff', surface: '#f9f9f9', surfaceHover: '#f1f1f1', border: '#e0e0e0', text: '#131722', dim: '#787b86', blue: '#387ed1', red: '#f23645', green: '#089981', amber: '#d29922', orange: '#f0883e', cyan: '#008b8b', purple: '#8e44ad' };
       // Unlike DOM styles, TradingViewKiteChart also uses these in canvas APIs.
@@ -366,7 +368,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
       purple: '#bc8cff',
       ...material,
     };
-  }, [isDark, isEurope, preset]);
+  }, [isDark, isEurope, magicMaterial]);
 
   // Simple position for current symbol (approx match)
   const symbolPos = React.useMemo(() => {
@@ -786,6 +788,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
             isLogScale={isLogScale}
             isDark={isDark}
             theme={theme}
+            neutralTheme={stellarChrome}
             activeIndicators={active}
             params={params}
             drawings={drawings}
