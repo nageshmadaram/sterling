@@ -4570,6 +4570,27 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) {
   --border:var(--sm-border);
   --sp-surface:var(--sm-surface);
 }
+/* Discovery is neutral chrome, including the header inherited from the old
+   player skin. Keep maps/queues in the selected material without changing
+   their selection, health or transport accents. */
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+:is(.sd-canvas,.sd-queue) {
+  --sd-bg:var(--sm-bg);
+  --sd-surface:var(--sm-surface);
+  --sd-surface-2:var(--sm-surface);
+  --sd-line:var(--sm-border);
+  --sd-text:var(--sm-text);
+  --sd-muted:var(--text-muted);
+  --sd-map:var(--sm-bg);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body :is(#library-app,#app-workspace) .sd-head {background:var(--sd-surface)!important;color:var(--sd-text)!important;}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body :is(#library-app,#app-workspace) .sd-head h2 {color:var(--sd-text)!important;}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body :is(#library-app,#app-workspace) .sd-lenses button[aria-selected="true"] strong {color:var(--sm-text)!important;}
+html:is([data-material="stellar"],[data-material="stellar-dark"])
+body #library-app .radio-collection-shelf > header > button {color:var(--text-muted)!important;}
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body,
 html:is([data-material="stellar"],[data-material="stellar-dark"]) body
 :is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg) {
@@ -4664,6 +4685,8 @@ body #app-workspace #main-scroll {
   }
 }
 @media (max-width:1023px) {
+  html.radio-tv-layout:is([data-material="stellar"],[data-material="stellar-dark"])
+  body #library-app header button[id^="sp-mchip"] {min-height:44px!important;}
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body.mode-library #library-app > div.flex-1 > aside:first-of-type {border:0}
   html:is([data-material="stellar"],[data-material="stellar-dark"])
