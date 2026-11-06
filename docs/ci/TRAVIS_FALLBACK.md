@@ -1,5 +1,19 @@
 # Travis CI fallback when GitHub Actions cannot start
 
+## Current user-authorized policy — 6 November 2026
+
+The user authorized making `Work record` advisory and merging PR #539 despite
+unavailable remote CI. Remove only `Work record` from required status checks;
+retain the workflows, local validation, release metadata and UI release history.
+Preserve the PR requirement, administrator enforcement and all other protections.
+Do not substitute another required check without renewed authorization.
+Travis and Actions continue reporting their authentic results as advisory
+evidence. Queued, failed-to-start and unexecuted checks are not test passes.
+Deployment compatibility gates and live-trading NO-GO remain in force.
+
+The required-Travis activation procedure below describes the earlier proposal;
+it is superseded by this policy and must not be applied automatically.
+
 ## Scope and operating model
 
 This repository is private. GitHub Actions may refuse to start a job when the

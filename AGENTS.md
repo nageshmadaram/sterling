@@ -144,7 +144,7 @@ These are mandatory contributor instructions. Automated enforcement requires
 separate checks; a rules file alone cannot guarantee every AI will comply.
 
 ### Automated enforcement
-The required GitHub `Work record` check validates every PR description and the
+The advisory GitHub `Work record` check validates every PR description and the
 latest main commit for a saved To-do ID or complete durable unavailable-tracker record, supported release fields, numbered
 verification, actual validation, and delivery status. Use the PR template and
 preserve its fields in the merge/squash commit. Run
@@ -155,6 +155,10 @@ live To-do and provide truthful evidence. Never treat passing syntax as proof
 of deployment or UI correctness.
 Run `python3 scripts/install_work_record_hook.py` once in each clone to enforce
 these fields on local commits too. Existing unrelated hooks are never overwritten.
-GitHub Actions requires working account billing; branch protection must require
-`Work record` to prevent merges with missing records. Local hooks can be bypassed
-and are supplementary, not a substitute for the protected remote check.
+GitHub Actions requires working account billing. On 6 November 2026 the user
+explicitly authorized making `Work record` advisory and merging PR #539 while
+remote CI is unavailable. Keep the workflow, local validation, tracking and
+release fields; these support release information in the UI. Do not make
+`Work record` or its Travis replacement a required merge check without renewed
+authorization. Preserve all other branch protections. Advisory or unavailable
+CI is not a passing CI result, deployment approval or permission for live trading.
