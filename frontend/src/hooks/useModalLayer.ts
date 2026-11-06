@@ -17,7 +17,7 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
     const id=Symbol('modal'),previous=document.activeElement as HTMLElement|null;
     if(!layers.length){
       overflow=document.body.style.overflow;document.body.style.overflow='hidden';
-      restoreRoots=[...document.querySelectorAll<HTMLElement>('.workspace-shell,.sterling-signin,.term-root')].filter(root=>!root.hasAttribute('inert')&&!root.parentElement?.closest('.workspace-shell,.sterling-signin'));
+      restoreRoots=[...document.querySelectorAll<HTMLElement>('.workspace-shell,.stellar-app,.sterling-signin,.term-root')].filter(root=>!root.hasAttribute('inert')&&!root.parentElement?.closest('.workspace-shell,.stellar-app,.sterling-signin'));
       restoreRoots.forEach(root=>root.setAttribute('inert',''));
     }
     layers.push(id);

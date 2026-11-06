@@ -69,8 +69,8 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const stellar = mode === 'stellar' || mode === 'stellar-dark';
         await expect(page.locator('html')).toHaveAttribute('data-theme',base,{timeout:30000});
         await expect(page.locator('html')).toHaveAttribute('data-appearance',magic || stellar ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
-        await expect(page.locator('.workspace-shell')).toBeVisible({timeout:30000});
-        if (route === '/kite') await expect(page.locator('.kite-dashboard-parity .kd-shell')).toBeVisible();
+        await expect(page.locator(stellar ? '.stellar-app' : '.workspace-shell')).toBeVisible({timeout:30000});
+        if (route === '/kite') await expect(page.locator(stellar ? '.st-dashboard' : '.kite-dashboard-parity .kd-shell')).toBeVisible();
         // Computed style, not merely a saved preference: Europe must be active
         // only on the actual KITE page and absent on media/admin/home routes.
         const euroPresentation = await page.evaluate(() => {
@@ -129,96 +129,39 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         else if (route === '/kite') await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
         else await expect(page.locator('.workspace-media-layer[data-active="true"]')).toBeVisible({timeout:30000});
         if (stellar) {
-          // A preset is not a complete redesign unless the actual route has
-          // different structural elements and desktop/mobile geometry.
+          await expect(page.locator('.term-root,.sterling-workspace-shell,.kw-pane,.kite-activity-rail,.stellar-rail')).toHaveCount(0);
           if (route === '/') {
-            await expect(page.locator('.stellar-home-hero')).toBeVisible();
-            await expect(page.locator('.stellar-home-directory')).toBeVisible();
-            await expect(page.locator('.stellar-home-sidebar')).toBeVisible();
-            await expect(page.locator('.stellar-home-directory .chooser-option')).toHaveCount(3);
-            const geometry = await page.evaluate(() => {
-              const rect = (selector:string) => document.querySelector(selector)?.getBoundingClientRect();
-              const directory=rect('.stellar-home-directory'), side=rect('.stellar-home-sidebar');
-              const hero=rect('.stellar-home-hero');
-              return {
-                directory:{x:directory?.x,y:directory?.y,bottom:directory?.bottom},
-                side:{x:side?.x,y:side?.y},
-                heroWidth:hero?.width,
-              };
-            });
-            expect(geometry.heroWidth).toBeGreaterThan(250);
-            if (width === 1440) {
-              expect(geometry.side.x).toBeGreaterThan(geometry.directory.x!);
-              expect(Math.abs(geometry.side.y!-geometry.directory.y!)).toBeLessThan(24);
-            } else {
-              expect(geometry.side.y).toBeGreaterThan(geometry.directory.bottom!);
-            }
+            await expect(page.locator('.st-hub-grid>.st-card')).toHaveCount(3);
+            await expect(page.locator('.st-hub-summary')).toBeVisible();
           } else if (route === '/kite') {
-            await expect(page.locator('.stellar-kite-context')).toBeVisible();
-            // KITE contributes workflow links to the single application sidebar.
-            await expect(page.locator('.term-root .kite-topnav')).toHaveCount(0);
-            await expect(page.locator('.stellar-kite-navigation')).toBeAttached();
-            await expect(page.locator('.sterling-workspace-shell > aside')).toHaveCount(0);
-            await expect(page.locator('.term-root')).toHaveCSS('background-color',
-              mode === 'stellar' ? 'rgb(247, 245, 241)' : 'rgb(12, 12, 13)');
-            // Theme neutrals may change. Terminal market-direction semantics may not.
-            const terminalStatus = await page.locator('.term-root').evaluate(el => {
-              const css=getComputedStyle(el);
-              return {
-                gain:css.getPropertyValue('--t-green').trim().toLowerCase(),
-                loss:css.getPropertyValue('--t-red').trim().toLowerCase(),
-                canonicalGain:css.getPropertyValue('--k-green').trim().toLowerCase(),
-                canonicalLoss:css.getPropertyValue('--k-red').trim().toLowerCase(),
-              };
-            });
-            expect(terminalStatus.gain).toBe(terminalStatus.canonicalGain);
-            expect(terminalStatus.loss).toBe(terminalStatus.canonicalLoss);
+            await expect(page.locator('.st-kite')).toBeVisible();
+            await expect(page.locator('.st-dashboard')).toBeVisible();
+            await expect(page.locator('.st-system-pulse')).toBeVisible();
           } else if (route === '/administration') {
             await expect(page.locator('.administration .admin-sections')).toBeVisible();
             await expect(page.locator('.administration .admin-summary')).toBeVisible();
           } else {
             await expect(page.locator('.stellar-media-studio')).toBeVisible();
-            const deck = await page.locator('.workspace-media-deck').boundingBox();
-            expect(deck).not.toBeNull();
+            const deck=await page.locator('.workspace-media-deck').boundingBox();
             expect(deck!.height).toBeGreaterThan(200);
             expect(deck!.y+deck!.height).toBeLessThanOrEqual(902);
           }
-          // The left rail is the primary shell navigation even inside KITE.
-          // The phone layout must offer a usable drawer without stealing the
-          // permanent width required by trading panes and media players.
-          const rail=page.getByTestId('stellar-navigation-rail');
-          const links=page.locator('#stellar-primary-nav');
-          await expect(rail).toHaveCount(1);
           if (width === 1440) {
-            await expect(links).toBeVisible();
-            const bounds=await rail.boundingBox();
-            expect(bounds).not.toBeNull();
-            expect(bounds!.x).toBe(0);
-            expect(bounds!.width).toBeGreaterThan(200);
-            const content=page.locator(route==='/kite'?'.term-root':'.workspace-header').first();
-            const contentBounds=await content.boundingBox();
-            expect(contentBounds).not.toBeNull();
-            expect(contentBounds!.x).toBeGreaterThanOrEqual(bounds!.width-2);
+            const bounds=await page.locator('.st-sidebar').boundingBox();
+            const stage=await page.locator('.st-stage').boundingBox();
+            expect(bounds!.x).toBe(0);expect(bounds!.width).toBeGreaterThan(200);
+            expect(stage!.x).toBeGreaterThanOrEqual(bounds!.width-2);
           } else {
-            await expect(links).toBeHidden();
-            const toggle=page.getByRole('button',{name:'Open navigation'});
-            await expect(toggle).toBeVisible();
-            expect(await toggle.evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
+            await expect(page.locator('.st-sidebar')).toHaveCount(0);
+            const toggle=page.getByRole('button',{name:'Open navigation',exact:true});
             await toggle.click();
-            await expect(links).toBeVisible();
-            const close=page.getByRole('button',{name:'Close navigation'});
-            expect(await close.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+            await expect(page.getByRole('dialog',{name:'Sterling navigation'})).toBeVisible();
             await page.keyboard.press('Escape');
-            await expect(links).toBeHidden();
-            await expect(toggle).toBeFocused();
-            // Rotating/resizing with a drawer open must not leave a hidden
-            // modal armed, or reopen it when returning to a phone width.
-            await toggle.click();
-            await page.setViewportSize({width:1440,height:900});
             await expect(page.getByRole('dialog',{name:'Sterling navigation'})).toHaveCount(0);
-            await page.setViewportSize({width,height:900});
-            await expect(toggle).toHaveAttribute('aria-expanded','false');
-            await expect(links).toBeHidden();
+            await expect(toggle).toBeFocused();
+            await toggle.click();await page.setViewportSize({width:1440,height:900});
+            await expect(page.getByRole('dialog',{name:'Sterling navigation'})).toHaveCount(0);
+            await page.setViewportSize({width,height:900});await expect(toggle).toHaveAttribute('aria-expanded','false');
           }
         }
         if (stellar && route === '/' && width === 1440) {

@@ -1,0 +1,37 @@
+import {NAV_OPTIONS} from '../../store/useExperienceOptions';
+import type {NavItem} from '../kite/KiteLayout';
+
+export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; group: string; description: string}> = [
+  {id:'dashboard',label:'Overview',icon:'dashboard',group:'Trading',description:'Account balances, portfolio and market overview'},
+  {id:'positions',label:'Positions',icon:'activity',group:'Trading',description:'Open positions and protection'},
+  {id:'orders',label:'Orders',icon:'list',group:'Trading',description:'Orders, trades, baskets and GTT'},
+  {id:'holdings',label:'Holdings',icon:'holdings',group:'Trading',description:'Portfolio holdings and performance'},
+  {id:'pcr',label:'PCR analytics',icon:'chart',group:'Research',description:'Put-call ratio and strike distribution'},
+  {id:'astro',label:'Astrology',icon:'sparkles',group:'Research',description:'Market cycles and timing research'},
+  {id:'backtest',label:'Backtest',icon:'replay',group:'Research',description:'Historical strategy validation'},
+  {id:'more',label:'Markets',icon:'layers',group:'Research',description:'Funds, alerts, operations and price rules'},
+  {id:'data',label:'Data',icon:'data',group:'System',description:'Market data and historical storage'},
+  {id:'pr-report',label:'Pull requests',icon:'pr-report',group:'System',description:'Repository checks and delivery'},
+  {id:'todo',label:'To-do',icon:'check',group:'System',description:'Planned, active and completed work'},
+  {id:'changelog',label:'Release notes',icon:'release-notes',group:'System',description:'Current build and published history'},
+  {id:'connect',label:'Settings',icon:'settings',group:'System',description:'Account, connections and configuration'},
+  {id:'help',label:'Help',icon:'help',group:'System',description:'Operator documentation'},
+];
+export function stellarModules(hidden: readonly string[], order?: readonly string[]) {
+  const modules = STELLAR_MODULES.filter(module => !hidden.includes(module.id));
+  return order ? modules.sort((a,b) => {
+    const index = (id:string) => order.includes(id) ? order.indexOf(id) : order.length;
+    return index(a.id) - index(b.id);
+  }) : modules;
+}
+export function moduleLabel(id: string) {
+  return STELLAR_MODULES.find(module => module.id === id)?.label || NAV_OPTIONS.find(([key]) => key === id)?.[1] || 'Overview';
+}
+export function openStellarModule(id: NavItem) {
+  resetStellarView();
+  window.dispatchEvent(new CustomEvent('kite-nav-click', {detail:id}));
+}
+// Kept outside React so sidebar, search and notification navigation agree.
+function resetStellarView() {
+  window.dispatchEvent(new CustomEvent('stellar-workbench-view', {detail:'overview'}));
+}

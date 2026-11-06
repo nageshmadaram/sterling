@@ -17,8 +17,8 @@ import { ProfileMenu } from '../components/kite/ProfileMenu';
 import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
-import { StellarHome } from '../components/stellar/StellarHome';
-import { StellarRail } from '../components/stellar/StellarRail';
+import {StellarAppShell} from '../components/stellar/StellarAppShell';
+import {StellarHub} from '../components/stellar/StellarHub';
 import { isActiveStellarAppearance } from '../styles/stellarTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
@@ -83,11 +83,11 @@ export function WorkspaceRouter() {
     return () => window.cancelAnimationFrame(frame);
   }, [appearance, theme, current]);
   const navigate = useCallback((next: Destination) => {
-    if (!['home', 'hub', 'administration', ...FEATURES].includes(next)) return;
-    if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return;
+    if (!['home', 'hub', 'administration', ...FEATURES].includes(next)) return false;
+    if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return false;
     window.dispatchEvent(new Event('sterling-home'));
     const url = new URL(window.location.href); url.pathname = next === 'home' ? '/' : '/' + next;
-    window.history.pushState({}, '', url); setDestination(next); setChooserOpen(false); window.scrollTo(0, 0);
+    window.history.pushState({}, '', url); setDestination(next); setChooserOpen(false); window.scrollTo(0, 0); return true;
   }, [destination]);
   useEffect(() => {
     const pop = () => setDestination(readDestination());
@@ -125,30 +125,14 @@ export function WorkspaceRouter() {
       !!session?.features[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
-  const showStellarRail = stellarLayout && !!session &&
-    (availableWorkspaces.length > 0 || session.administrator);
-  return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}${showStellarRail ? ' stellar-has-rail' : ''}`}>
-    {showStellarRail && session && <StellarRail current={current}
-      granted={availableWorkspaces} administrator={session.administrator}
-      onNavigate={navigate}/>}
-    {(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span className="sterling-brand-text">STERLING</span></button>
-      {/* The active workspace is a location indicator, not a navigation action.
-          Space used to remain rendered as a prominent button after switching
-          from Kite or Echo. The wordmark and account menu still open the
-          workspace chooser; the explicit cycle event remains supported. */}
-      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">
-        {FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] :
-          current === 'administration' ? 'Administration' : ''}
-      </span>
-
-      <div id="workspace-toolbar" className="workspace-personal" /><AccountMenu mediaKind={current==='tv'||current==='radio'?current:undefined}/></header>}
+  const page = <>
     {policy.isLoading ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>Administrator access required</h1><button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
-          ? <StellarHome availableCount={availableWorkspaces.length} administration={!!session.administrator}>{chooser}</StellarHome>
+          ? <StellarHub session={session} onNavigate={navigate}/>
           : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : 'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
@@ -156,5 +140,11 @@ export function WorkspaceRouter() {
         still fail closed until the current policy can be verified. */}
     {policy.data && <ProfileMenu hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
     <WorkspaceDialog open={chooserOpen} onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceDialog>
-  </div>;
+  </>;
+  return <StellarAppShell enabled={stellarLayout} current={current} session={session}
+    allowed={allowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
+    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">STERLING</span></button>
+      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : ''}</span>
+      <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
+    </header>}>{page}</StellarAppShell>;
 }

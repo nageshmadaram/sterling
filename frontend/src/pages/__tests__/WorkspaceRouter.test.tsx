@@ -82,17 +82,17 @@ it('makes the Stellar hub available to admins without changing their default man
   show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
   await screen.findByText('Central administration mounted');
   expect(window.location.pathname).toBe('/');
-  expect(screen.queryByRole('heading',{name:'Choose your workspace'})).toBeNull();
+  expect(screen.queryByRole('heading',{name:/Welcome/})).toBeNull();
   const navigation=screen.getByRole('navigation',{name:'Accessible workspaces'});
   fireEvent.click(navigation.querySelector('button')!);
   expect(window.location.pathname).toBe('/hub');
-  expect(await screen.findByRole('heading',{name:'Choose your workspace'})).toBeInTheDocument();
+  expect(await screen.findByRole('heading',{name:/Welcome/})).toBeInTheDocument();
   expect(screen.queryByText('Central administration mounted')).toBeNull();
   expect(screen.getByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Manage'}));
+  fireEvent.click(screen.getByRole('button',{name:'Administration'}));
   expect(window.location.pathname).toBe('/administration');
   await screen.findByText('Central administration mounted');
-  expect(screen.queryByRole('heading',{name:'Choose your workspace'})).toBeNull();
+  expect(screen.queryByRole('heading',{name:/Welcome/})).toBeNull();
 });
 
 it('makes Stellar Home reachable through the chooser even when mobile navigation is hidden',async()=>{
@@ -115,7 +115,7 @@ it('reopens the Stellar admin hub from a direct URL after a browser refresh',asy
   show({...base,role:'admin',administrator:true});
   expect(await screen.findByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
   expect(screen.queryByText('Central administration mounted')).toBeNull();
-  expect(screen.getByRole('navigation',{name:'Accessible workspaces'})).toHaveTextContent('Manage');
+  expect(screen.getByRole('navigation',{name:'Accessible workspaces'})).toHaveTextContent('Administration');
 });
 
 it('uses an overlay to switch and removes the duplicate header in Kite', async () => {
@@ -308,14 +308,14 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   useStore.getState().setTheme('light');
   const policy={...base,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}};
   show(policy);
-  await screen.findByRole('heading',{name:'Choose your workspace'});
-  expect(document.querySelector('.stellar-home-layout')).not.toBeNull();
-  expect(screen.getByRole('heading',{name:'Choose your workspace'})).toBeInTheDocument();
-  expect(document.querySelector('.stellar-home-count')).toHaveTextContent('02');
+  await screen.findByRole('heading',{name:/Welcome/});
+  expect(document.querySelector('.st-hub')).not.toBeNull();
+  expect(screen.getByRole('heading',{name:/Welcome/})).toBeInTheDocument();
+  expect(document.querySelector('.st-hub-summary>div:first-child strong')).toHaveTextContent('02');
   // Only rendered cards should occupy CSS grid tracks; hidden Kite must not
   // leave a phantom bento card or blank lower row.
-  expect(document.querySelectorAll('.stellar-home-directory .chooser-option')).toHaveLength(2);
-  expect(document.querySelector('.stellar-home-directory .chooser-kite')).toBeNull();
+  expect(document.querySelectorAll('.st-hub-grid>.st-card')).toHaveLength(2);
+  expect(document.querySelector('.st-hub-grid .st-workspace-art-kite')).toBeNull();
   expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
   const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
   expect(nav).not.toHaveTextContent('Kite');
@@ -329,14 +329,15 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   useStore.getState().setTheme('dark');
 });
 
-it('mounts the Stellar primary left rail inside KITE, preserving its original internal header owner', async () => {
+it('mounts the independent Stellar shell and its one authorized KITE sidebar', async () => {
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:true,radio:true,tv:false}});
-  fireEvent.click(await screen.findByRole('link',{name:'Open Kite'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Open Kite'}));
   await screen.findByText('Kite runtime mounted');
   expect(document.querySelector('.workspace-header')).toBeNull();
-  expect(document.querySelector('.workspace-shell')).toHaveClass('stellar-has-rail');
+  expect(document.querySelector('.stellar-app')).not.toBeNull();
+  expect(document.querySelector('.workspace-shell')).toBeNull();
   const sidebar=screen.getByRole('complementary',{name:'Sterling navigation'});
   const navigation=screen.getByRole('navigation',{name:'Accessible workspaces'});
   expect(sidebar).toContainElement(navigation);
@@ -350,7 +351,8 @@ it('does not render the Stellar sidebar when the selected theme returns to class
   useStore.getState().setTheme('light');
   show({...base,features:{kite:true,radio:true,tv:true}});
   await screen.findByRole('navigation',{name:'Accessible workspaces'});
-  expect(document.querySelector('.workspace-shell')).toHaveClass('stellar-has-rail');
+  expect(document.querySelector('.stellar-app')).not.toBeNull();
+  expect(document.querySelector('.workspace-shell')).toBeNull();
   act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true}));
   await waitFor(()=>expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull());
   expect(document.querySelector('.workspace-shell')).not.toHaveClass('stellar-has-rail');
@@ -371,10 +373,10 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:false,radio:false,tv:false}});
-  await screen.findByRole('heading',{name:'Your workspace access'});
-  expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
+  await screen.findByRole('heading',{name:'No workspaces assigned'});
+  expect(screen.getByRole('navigation',{name:'Accessible workspaces'})).not.toHaveTextContent('Kite');
   expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
-  expect(document.querySelector('.stellar-home-count')).toHaveTextContent('00');
+  expect(document.querySelector('.st-hub-summary>div:first-child strong')).toHaveTextContent('00');
   expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
 });

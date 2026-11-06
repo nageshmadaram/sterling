@@ -7,7 +7,7 @@ for(const scenario of ['offline','empty','failed','partial','verified'] as const
   const holdings=scenario==='partial'?[{tradingsymbol:'TEST',exchange:'NSE',quantity:2,average_price:100}]
     :scenario==='verified'?[{tradingsymbol:'TEST',exchange:'NSE',quantity:2,average_price:100,last_price:120}]:[];
   const positions=scenario==='verified'?{net:[{tradingsymbol:'ZERO',exchange:'NSE',quantity:0,net_quantity:10,pnl:500},{tradingsymbol:'OPEN',exchange:'NSE',quantity:1,pnl:0}],day:[]}:{net:[],day:[]};
-  let preferences:Record<string,string>={sterling_theme:'light',sterling_theme_default_migrated_v1:'true',sterling_appearance_v1:JSON.stringify({preset:'stellar',base:'light',font:'preset',motion:'off',background:'plain',corners:'preset',accent:'',favorites:[]})};
+  let preferences:Record<string,string>={sterling_theme:'light',sterling_theme_default_migrated_v1:'true',sterling_appearance_v1:JSON.stringify({preset:'',base:'light',font:'preset',motion:'off',background:'plain',corners:'preset',accent:'',favorites:[]})};
   await page.addInitScript(values=>{
    if(window.top!==window)return;
    for(const [key,value]of Object.entries(values))localStorage.setItem(key,value);

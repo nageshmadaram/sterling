@@ -188,15 +188,15 @@ function normalizeStyle(style: string) {
   return style;
 }
 
-export function KiteInteractionMotion({ children }: { children: React.ReactNode }) {
+export function KiteInteractionMotion({ children, stellar = false }: { children: React.ReactNode; stellar?: boolean }) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const style = useKiteSettings((state) => state.loaderStyle);
 
-  ensureStyles();
+  if (!stellar) ensureStyles();
 
   React.useEffect(() => {
     const root = rootRef.current;
-    if (!root || typeof document === 'undefined') return;
+    if (stellar || !root || typeof document === 'undefined') return;
 
     document.body.classList.add('kite-motion-enabled');
     document.body.dataset.motionStyle = normalizeStyle(style);
@@ -209,7 +209,7 @@ export function KiteInteractionMotion({ children }: { children: React.ReactNode 
       document.body.classList.remove('kite-motion-enabled');
       delete document.body.dataset.motionStyle;
     };
-  }, [style]);
+  }, [style, stellar]);
 
   return <div ref={rootRef} style={{ display: 'contents' }}>{children}</div>;
 }

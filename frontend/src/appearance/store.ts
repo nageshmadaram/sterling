@@ -89,7 +89,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   const root = document.documentElement;
   // Remove our previous overrides so switching back to stock themes fully restores them.
   for (const [name] of THEME_TOKENS) root.style.removeProperty(`--k-${name}`);
-  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','sm-bg','sm-surface','sm-text','sm-border','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay']) root.style.removeProperty(`--${name}`);
+  for (const name of ['bg','bg-card','bg-surface','bg-input','border','border-light','text-primary','text-muted','text-dim','text-faint','brand','brand-1','brand-2','brand-3','brand-grad','blue','app-font','k-font','appearance-radius','sm-bg','sm-surface','sm-text','sm-border','color-bg-body','color-bg-default','color-text-default','st-ui-canvas','st-ui-surface','st-ui-surface-muted','st-ui-surface-hover','st-ui-selected','st-ui-line','st-ui-line-strong','st-ui-ink','st-ui-ink-muted','st-ui-shadow','st-ui-shadow-overlay','st-ui-radius-xs','st-ui-radius-sm','st-ui-radius-md','st-ui-radius-lg','st-ui-radius-overlay','st-custom-accent']) root.style.removeProperty(`--${name}`);
   root.dataset.workspace = workspace;
   const candidate = THEME_PRESETS.find(p => p.id === settings.preset);
   const europeOutsideKite = candidate?.id === 'europe' && workspace !== 'kite';
@@ -109,8 +109,8 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     put('sm-bg', p.bg);
     put('sm-surface', p.surface);
     put('sm-text', p.text);
-    put('sm-border', p.dark ? '#484144' : '#d6ccc0');
-    put('text-muted', p.dark ? '#aaa098' : '#655d55');
+    put('sm-border', p.dark ? '#35465c' : '#d6deda');
+    put('text-muted', p.dark ? '#97a8bd' : '#606d77');
   }
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.
@@ -128,6 +128,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
       // update the WHOLE palette family, including accessible inverse fills.
       // A partial override made borders one hue and primary buttons another.
       const fill = accentFill(settings.accent, base);
+      if (isStellarPreset(p?.id)) put('st-custom-accent', fill);
       for (const name of [
         'k-brand', 'k-brand-deep', 'k-orange', 'k-kite-orange',
         'k-blue', 'k-blue-kite', 'k-kite-blue',

@@ -78,3 +78,7 @@
   font: inherit;
   font-size: 12px;
 }
+
+/* Stable route owners preserve media and form state while presentation changes. */
+.workspace-content-owner{display:contents}
+.workspace-content-owner>.admin-directory{margin:0 auto!important;align-self:stretch}

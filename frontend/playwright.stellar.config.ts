@@ -1,28 +1,9 @@
-import {defineConfig} from '@playwright/test';
-
-// Isolated static preview + intercepted API fixtures. Never runs broker setup.
+import {defineConfig,devices} from '@playwright/test';
 export default defineConfig({
-  testDir: './e2e',
-  testMatch: ['theme-contrast.spec.ts', 'stellar-account.spec.ts', 'dashboard-data.spec.ts'],
-  grep: process.env.STELLAR_AUDIT_ALL === '1' ? undefined : /theme stellar|Stellar account|Dashboard data/,
-  outputDir: 'test-results/stellar',
-  workers: 1,
-  timeout: 60_000,
-  retries: 0,
-  // Baselines are captured as evidence; no unreviewed PNG is an acceptance oracle.
-  ignoreSnapshots: true,
-  reporter: [['list'], ['html', {outputFolder: 'playwright-report/stellar', open: 'never'}]],
-  use: {
-    baseURL: process.env.STELLAR_BASE_URL || 'http://127.0.0.1:5193',
-    browserName: 'chromium',
-    screenshot: 'only-on-failure',
-    trace: 'retain-on-failure',
-    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
-      ? {executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH} : {},
+  testDir:'./e2e',testMatch:['stellar-architecture.spec.ts','application-navigation.spec.ts','stellar-account.spec.ts','theme-contrast.spec.ts','dashboard-data.spec.ts'],grep:process.env.STELLAR_AUDIT_ALL === '1' ? undefined : /Stellar architecture|Application navigation|theme stellar|Stellar account|Dashboard data/,fullyParallel:false,workers:1,retries:0,
+  reporter:[['list']],timeout:45_000,
+  use:{...devices['Desktop Chrome'],baseURL:'http://stellar.test',serviceWorkers:'block',screenshot:'only-on-failure',trace:'retain-on-failure',actionTimeout:10_000,
+    launchOptions:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{},
   },
-  webServer: process.env.STELLAR_BASE_URL ? undefined : {
-    command: 'npm exec vite -- preview --host 127.0.0.1 --port 5193 --strictPort',
-    url: 'http://127.0.0.1:5193',
-    reuseExistingServer: false,
-  },
+  // Tests intercept built assets and every API call. No HTTP listener or broker is needed.
 });

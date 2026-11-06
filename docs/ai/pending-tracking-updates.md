@@ -303,3 +303,52 @@ before claiming local, mobile or public publication.
   }
 }
 ```
+
+## Stellar application architecture — 6 November 2026
+
+Live tracking was attempted with the configured py312 runtime and the real
+`scripts/sterling_todo.py list --topic stellar --json` command. The database
+reported `OperationalError: attempt to write a readonly database`; initialization
+failed and no live item was created. Do not initialize a substitute database.
+
+```sterling-work-record
+{
+  "id": "pending:stellar-reference-shell-20261106",
+  "status": "pending",
+  "title": "Rebuild Stellar presentation architecture from the reference",
+  "branch": "feat/stellar-reference-shell-20261106",
+  "goal": "Provide a complete institutional application shell and data workspace exclusively for Stellar Light and Dark.",
+  "scope": "Stellar shell, navigation, command palette, telemetry, KITE workspace and dashboard, shared module surfaces, home, account, administration and media chrome; preserve all API and execution owners.",
+  "blocker": "The configured operator runtime cannot initialize the live tracker database: OperationalError: attempt to write a readonly database. The database and safe-mode paths are outside the writable environment.",
+  "plan": [
+    "Inspect the reference URL and five supplied screenshots and publish a component mapping before implementation.",
+    "Replace the mounted Stellar application, terminal and dock hierarchy with independent shell and workspace components.",
+    "Introduce isolated design tokens, grouped navigation, global commands, truthful telemetry and density controls.",
+    "Rebuild the dashboard and common presentation surfaces while retaining existing domain components and authenticated actions.",
+    "Validate theme isolation, authorization, missing and stale data, keyboard operation, responsive geometry, build and regression coverage."
+  ],
+  "verification": [
+    "1. Sign into a validation build, open Account > Appearance and select Stellar or Stellar Dark; observe one sidebar, contextual header and pulse strip with no legacy terminal or docks.",
+    "2. Navigate through granted workspaces and KITE modules; use Ctrl+K or Command+K, collapse the sidebar and change density; observe working controls and persisted preferences.",
+    "3. Check disconnected and unavailable data, phone navigation, account settings and a non-Stellar theme; unknown values remain explicit and the original theme restores."
+  ],
+  "validation": [
+    "Integrated with current main 69963c92cbbb9f55a8a70cc3d6f5023a5d1e6214, preserving the GitHub setup and in-flow pull-request delivery features. All 3098 runnable frontend tests passed, zero failed.",
+    "Production build and application TypeScript check passed. Dedicated browser-suite TypeScript check passed before integration. Stellar source guard and direct asset audit passed. Media exports regenerated.",
+    "Three subprocess-dependent checks remain excluded because child-process operations report EPERM in this execution environment; the asset audit itself passed when invoked directly.",
+    "Rendered browser QA remains unverified: local listening sockets and Chromium startup are denied; the browser file URL policy also denies file previews.",
+    "User explicitly authorized merge without waiting for remote CI/CD and requested local/dev/Cloudflare publication. Remote CI has not been represented as passing.",
+    "Deployment preflight refreshed: runtime now serves main 69963c92cbbb with backend/UI parity and no publisher error. Available disk rose above 2 GiB. Runtime control command still fails with OSError(errno=30), and direct localhost verification is denied by EPERM."
+  ],
+  "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
+  "delivery_status": "Implementation locally validated on integrated main; preparing source PR. Merge and all-URL deployment are authorized; live tracker reconciliation and operational deployment remain pending."
+}
+```
+
+User summary: Stellar gets an independent sidebar, command header and structured data workspace, activated only by selecting the Stellar theme.
+
+User detail: Replace the old Stellar wrappers and floating docks with a dedicated application composition while preserving the existing data and action owners.
+
+Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
+
+Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Publication is in progress. The previous disk blocker has cleared; runtime control remains read-only and no deployment of this source is claimed. Live tracker reconciliation remains pending.
