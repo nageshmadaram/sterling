@@ -130,7 +130,7 @@ export function WorkspaceRouter() {
   return <div className={`workspace-shell ${current === 'kite' ? 'is-kite' : ''}${showStellarRail ? ' stellar-has-rail' : ''}`}>
     {showStellarRail && session && <StellarRail current={current}
       granted={availableWorkspaces} administrator={session.administrator}
-      onNavigate={navigate} onOpenChooser={()=>setChooserOpen(true)}/>} 
+      onNavigate={navigate}/>}
     {(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26} /><span className="sterling-brand-text">STERLING</span></button>
       {/* The active workspace is a location indicator, not a navigation action.
           Space used to remain rendered as a prominent button after switching

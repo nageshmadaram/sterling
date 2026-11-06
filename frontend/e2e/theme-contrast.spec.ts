@@ -155,7 +155,10 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             }
           } else if (route === '/kite') {
             await expect(page.locator('.stellar-kite-context')).toBeVisible();
-            await expect(page.locator('.term-root .kite-topnav')).toHaveCount(1);
+            // KITE contributes workflow links to the single application sidebar.
+            await expect(page.locator('.term-root .kite-topnav')).toHaveCount(0);
+            await expect(page.locator('.stellar-kite-navigation')).toBeAttached();
+            await expect(page.locator('.sterling-workspace-shell > aside')).toHaveCount(0);
             await expect(page.locator('.term-root')).toHaveCSS('background-color',
               mode === 'stellar' ? 'rgb(247, 245, 241)' : 'rgb(12, 12, 13)');
             // Theme neutrals may change. Terminal market-direction semantics may not.
@@ -198,12 +201,12 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             expect(contentBounds!.x).toBeGreaterThanOrEqual(bounds!.width-2);
           } else {
             await expect(links).toBeHidden();
-            const toggle=page.getByRole('button',{name:'Open Stellar navigation'});
+            const toggle=page.getByRole('button',{name:'Open navigation'});
             await expect(toggle).toBeVisible();
             expect(await toggle.evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(44);
             await toggle.click();
             await expect(links).toBeVisible();
-            const close=page.getByRole('button',{name:'Close Stellar navigation'});
+            const close=page.getByRole('button',{name:'Close navigation'});
             expect(await close.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
             await page.keyboard.press('Escape');
             await expect(links).toBeHidden();
@@ -212,7 +215,7 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             // modal armed, or reopen it when returning to a phone width.
             await toggle.click();
             await page.setViewportSize({width:1440,height:900});
-            await expect(page.getByRole('dialog',{name:'Stellar application sidebar'})).toHaveCount(0);
+            await expect(page.getByRole('dialog',{name:'Sterling navigation'})).toHaveCount(0);
             await page.setViewportSize({width,height:900});
             await expect(toggle).toHaveAttribute('aria-expanded','false');
             await expect(links).toBeHidden();

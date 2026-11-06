@@ -1,0 +1,52 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {KiteSidebarNavigation} from '../KiteSidebarNavigation';
+import {DEFAULT_EXPERIENCE_OPTIONS,normalizeExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
+
+beforeEach(()=>useExperienceOptions.setState({options:DEFAULT_EXPERIENCE_OPTIONS}));
+afterEach(()=>{cleanup();useExperienceOptions.setState({options:DEFAULT_EXPERIENCE_OPTIONS});});
+const callbacks=()=>({onNavigate:vi.fn(),onOpenSearch:vi.fn(),onOpenLayout:vi.fn()});
+
+it('delegates page selection and keeps the actual page selected until its owner accepts navigation',()=>{
+  const actions=callbacks();
+  actions.onNavigate.mockReturnValue(false);
+  render(<KiteSidebarNavigation activeNav="positions" {...actions}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Orders'}));
+  expect(actions.onNavigate).toHaveBeenCalledWith('orders');
+  expect(screen.getByRole('button',{name:'Positions'})).toHaveAttribute('aria-current','page');
+  expect(screen.getByRole('button',{name:'Orders'})).not.toHaveAttribute('aria-current');
+});
+
+it('honors a custom cross-group order and hides only the selected optional destinations',()=>{
+  useExperienceOptions.setState({options:normalizeExperienceOptions({
+    navOrder:['help','positions','pcr','orders'],navHidden:['astro','holdings'],
+  })});
+  const {container}=render(<KiteSidebarNavigation activeNav="positions" {...callbacks()}/>);
+  const pages=[...container.querySelectorAll('.stellar-workflow-items button')].map(node=>node.textContent);
+  expect(pages.slice(0,3)).toEqual(['Help','Release notes','To-do']);
+  expect(pages.indexOf('Positions')).toBeLessThan(pages.indexOf('PCR'));
+  expect(pages.indexOf('PCR')).toBeLessThan(pages.indexOf('Orders'));
+  expect(pages).not.toContain('Astrology');
+  expect(pages).not.toContain('Holdings');
+  expect(pages).toContain('Settings');
+  expect(screen.getByText('Your shortcuts')).toBeInTheDocument();
+});
+
+it('reveals the active research group after navigation through another control',async()=>{
+  const actions=callbacks();
+  const {container,rerender}=render(<KiteSidebarNavigation activeNav="dashboard" {...actions}/>);
+  const research=[...container.querySelectorAll('details')].find(node=>node.querySelector('summary')?.textContent==='Research')!;
+  expect(research.open).toBe(false);
+  rerender(<KiteSidebarNavigation activeNav="pcr" {...actions}/>);
+  await waitFor(()=>expect(research.open).toBe(true));
+  expect(screen.getByRole('button',{name:'PCR'})).toHaveAttribute('aria-current','page');
+});
+
+it('keeps search and layout connected when the terminal is mounted without an app sidebar',()=>{
+  const actions=callbacks();
+  render(<KiteSidebarNavigation activeNav="dashboard" {...actions}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Search and commands'}));
+  fireEvent.click(screen.getByRole('button',{name:'Customize workspace'}));
+  expect(actions.onOpenSearch).toHaveBeenCalledOnce();
+  expect(actions.onOpenLayout).toHaveBeenCalledOnce();
+});

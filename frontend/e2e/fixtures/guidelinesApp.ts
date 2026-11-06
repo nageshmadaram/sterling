@@ -1,12 +1,13 @@
 import type { Page } from '@playwright/test';
 
-export type GuidelineTheme = 'light' | 'dark' | 'europe' | 'magic' | 'magic-dark';
-export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin = false, login = false, enhanced = true) {
-  const base = theme === 'dark' || theme === 'magic-dark' ? 'dark' : 'light';
+export type GuidelineTheme = 'light' | 'dark' | 'europe' | 'magic' | 'magic-dark' | 'stellar' | 'stellar-dark';
+export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin = false, login = false, enhanced = true, extraPreferences: Record<string,string> = {}) {
+  const base = theme === 'dark' || theme.endsWith('-dark') ? 'dark' : 'light';
   const preferences: Record<string, string> = {
     sterling_theme: base, sterling_theme_default_migrated_v1: 'true',
     sterling_appearance_v1: JSON.stringify({ interfaceGuidelines: enhanced, base, preset: theme === 'light' || theme === 'dark' ? '' : theme,
       font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] }),
+    ...extraPreferences,
   };
   await page.addInitScript(values => {
     if (window.top !== window) return;

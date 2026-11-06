@@ -337,7 +337,7 @@ it('mounts the Stellar primary left rail inside KITE, preserving its original in
   await screen.findByText('Kite runtime mounted');
   expect(document.querySelector('.workspace-header')).toBeNull();
   expect(document.querySelector('.workspace-shell')).toHaveClass('stellar-has-rail');
-  const sidebar=screen.getByRole('complementary',{name:'Stellar application sidebar'});
+  const sidebar=screen.getByRole('complementary',{name:'Sterling navigation'});
   const navigation=screen.getByRole('navigation',{name:'Accessible workspaces'});
   expect(sidebar).toContainElement(navigation);
   expect(screen.getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');

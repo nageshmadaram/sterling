@@ -8,6 +8,14 @@ test('JSX inventory ignores markup mentioned in comments',()=>{
 test('JSX attributes survive arrow functions and multiline props',()=>{
   assert.deepEqual(rules('const X=()=> <img onLoad={()=>true}\n alt="Artwork" width={24} height={24}/>;'),[]);
 });
+test('typed generic components and spread attributes remain valid with the native compiler toolchain',()=>{
+  assert.deepEqual(rules('type Props<T>={value:T}; const View=<T,>(p:Props<T>)=><input name="value" value={String(p.value)}/>;'),[]);
+  assert.deepEqual(rules('const View=(props:{alt:string})=><img {...props}/>;'),[]);
+});
+test('commented paste handlers do not create critical findings and malformed JSX fails closed',()=>{
+  assert.deepEqual(rules('// onPaste={e=>e.preventDefault()}\nconst X=()=> <input name="value"/>;'),[]);
+  assert.throws(()=>rules('const X=()=> <input'),SyntaxError);
+});
 test('reports missing image alt and intrinsic dimensions',()=>{
   assert.deepEqual(rules('const X=()=> <img src="x"/>;'),['image-without-alt','image-without-dimensions']);
 });

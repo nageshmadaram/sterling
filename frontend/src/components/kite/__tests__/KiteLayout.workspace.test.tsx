@@ -1,3 +1,6 @@
+import {StellarRail} from '../../stellar/StellarRail';
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
+import {useStore} from '../../../store/useStore';
 vi.mock('../board/TodaySignalPriority',()=>({
   TodaySignalPriorityProvider:({children}:any)=>children,
   TODAY_STRATEGIES:['SuperTrend','Snapback','Gamma-Unwind','EMA Trend'],
@@ -631,4 +634,27 @@ it('keeps mobile navigation on settings and restores Signals after leaving',()=>
   expect(onNavClick).toHaveBeenCalledWith('dashboard');
   view.rerender(<QueryClientProvider client={qc}><KiteLayout {...props} onNavClick={onNavClick}/></QueryClientProvider>);
   expect(screen.getByRole('tab',{name:'Signals'})).toHaveAttribute('aria-selected','true');
+});
+
+
+it('consolidates Stellar workspace and Kite workflow links into one sidebar', () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light'});
+  useStore.getState().setTheme('light');
+  const choose=vi.fn();
+  try {
+    const qc=new QueryClient();
+    const {container}=render(<QueryClientProvider client={qc}>
+      <StellarRail current="kite" granted={['kite','radio','tv']} administrator={false}
+        onNavigate={vi.fn()}/>
+      <KiteLayout {...props} onNavClick={choose}/>
+    </QueryClientProvider>);
+    expect(container.querySelector('.sterling-workspace-shell > aside')).toBeNull();
+    const sidebar=screen.getByTestId('stellar-navigation-rail');
+    fireEvent.click(within(sidebar).getByRole('button',{name:'Positions'}));
+    expect(choose).toHaveBeenCalledWith('positions');
+    expect(within(sidebar).getByRole('button',{name:'Echo'})).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button',{name:'Search and commands'})).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button',{name:'Customize workspace'})).toBeInTheDocument();
+    expect(within(sidebar).getByRole('button',{name:'Broker status'})).toBeInTheDocument();
+  } finally {useAppearance.getState().replace(DEFAULT_APPEARANCE);}
 });

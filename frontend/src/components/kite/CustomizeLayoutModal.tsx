@@ -22,6 +22,7 @@ interface CustomizeLayoutModalProps {
   layout: WorkspaceLayout;
   onUpdateLayout: (updater: (prev: WorkspaceLayout) => WorkspaceLayout) => void;
   activityRailVisible: boolean;
+  activityRailAvailable?: boolean;
   onToggleActivityRail: () => void;
   commandBarVisible: boolean;
   onToggleCommandBar: () => void;
@@ -39,6 +40,7 @@ export function CustomizeLayoutModal({
   layout,
   onUpdateLayout,
   activityRailVisible,
+  activityRailAvailable = true,
   onToggleActivityRail,
   commandBarVisible,
   onToggleCommandBar,
@@ -274,10 +276,10 @@ export function CustomizeLayoutModal({
               Navigation & Bars
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-              {/* Activity Rail */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
+              {/* Compact navigation is replaced by the application sidebar. */}
+              {activityRailAvailable&&<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
                 <div>
-                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>VS Code Activity Rail</div>
+                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>Kite navigation</div>
                   <div style={{ fontSize: 9.5, color: 'var(--k-dim)' }}>Left vertical icon bar</div>
                 </div>
                 <button
@@ -296,7 +298,7 @@ export function CustomizeLayoutModal({
                 >
                   {activityRailVisible ? 'On' : 'Off'}
                 </button>
-              </div>
+              </div>}
 
               {/* Command Search Bar */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
