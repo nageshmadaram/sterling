@@ -97,6 +97,18 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
     assert stack.frontend_only_release_compatible(target,old) is False
 
 
+@pytest.mark.parametrize("path",[
+    "mobile/app/(tabs)/_layout.tsx",
+    "mobile/package.json",
+    "mobile/package-lock.json",
+])
+def test_native_only_artifacts_do_not_block_web_publication(history,path):
+    repo,old,_=history
+    write(repo,path,"native-only artifact\n")
+    target=commit(repo,"native artifact alongside web changes")
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
 def test_refuses_unreviewed_publisher_code_change(history,capsys):
     repo,old,_=history
     write(repo,"scripts/sterling_stack.py","print('unreviewed supervisor')\n")

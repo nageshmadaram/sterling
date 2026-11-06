@@ -698,6 +698,11 @@ _FRONTEND_CONTRACT_PATHS = (
     'frontend/src/appearance/preferences.ts',
 )
 _NONRUNTIME_RELEASE_FILES = frozenset({
+    # Native-only artifacts are not installed or executed by the web publisher
+    # or backend. Do not admit mobile services or arbitrary mobile paths.
+    'mobile/app/(tabs)/_layout.tsx',
+    'mobile/package.json',
+    'mobile/package-lock.json',
     '.gitignore',  # Ignore rules affect staging, not the running backend.
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
