@@ -36,3 +36,49 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 2. Use `detect_changes` for code review.
 3. Use `get_affected_flows` to understand impact.
 4. Use `query_graph` pattern="tests_for" to check coverage.
+
+
+## Mandatory AI tracking, release notes, and verification
+
+Applies to every AI contributor, task, investigation, documentation change,
+work in progress, and PR. Read these rules before work; verify them at handoff.
+
+### Sterling To-do is required throughout the work
+- Use the existing KITE > To-do, via `scripts/sterling_todo.py` with the configured backend runtime Python (see script usage). Do not substitute a private checklist.
+- Before substantive work, find or create an item with goal, scope, plan, and verification steps. Set active work to `in_progress`.
+- Update it as scope, progress, findings, blockers, or next steps change, and before every handoff. Add branch, PR URL/number, and commit references as available. Every PR must have a tracked item.
+- Use `next` for queued work and `later` for deferred work. Record blockers in details. Mark `done` only when the agreed scope and required checks are complete.
+- Distinguish local implementation, PR open, merged, and deployed in the details. Never imply a local change is already visible in the running UI.
+- Preserve history and reuse relevant items. Read back updates to verify they saved.
+- If the tracker is unavailable, record the pending update in `docs/ai/pending-tracking-updates.md`, report the failure, and reconcile when access returns. Never claim the tracker was updated when it was not.
+
+### Detailed release explanations are required for every change
+- Cover fixes, features, maintenance, and documentation. While work is uncommitted or under review, record the release explanation in To-do details and the PR body. Published release history describes shipped changes only.
+- Sterling's release UI is generated from Git history through `frontend/buildChangelog.ts`. Preserve supported author fields in the final merge/squash commit body; a PR description alone does not populate that UI.
+- Use `User summary:`, up to four `User detail:` lines, and `Why it matters:`. Keep each field within 280 characters (the parser truncates them). Include full organized details and verification instructions in the PR body and To-do item.
+- Write in simple English, with the same substance as the final user explanation: original problem, what changed, resulting behavior, why it helps, affected areas, and remaining limitations.
+- Include numbered user verification steps: starting screen/navigation, prerequisites or sample input, action, and expected visible result. Identify the build/environment and whether the change is deployed.
+- Record actual validation results separately from suggested user checks. Never invent test passes, screenshots, UI checks, PR links, or deployment status.
+- For changes with no visible UI effect, say so explicitly and give document or operational verification steps instead.
+- After release, verify the intended build's release log contains the explanation. If access is unavailable, explicitly report this check as pending.
+
+### Required handoff check
+Before every final response, confirm the To-do reflects current status and PR
+references; release explanations are saved for the current delivery stage;
+verification instructions and actual check results are recorded; and the final
+user summary agrees with those records. Clearly disclose pending updates,
+unavailable systems, and unverified results. Never silently skip these duties.
+
+These are mandatory contributor instructions. Automated enforcement requires
+separate checks; a rules file alone cannot guarantee every AI will comply.
+
+### Automated enforcement
+The required GitHub `Work record` check validates every PR description and the
+latest main commit for a saved To-do ID, supported release fields, numbered
+verification, actual validation, and delivery status. Use the PR template and
+preserve its fields in the merge/squash commit. Run
+`python3 scripts/check_work_record.py --file <commit-message-file>` before merge.
+The check validates structure; it cannot access the private runtime database or
+prove that UI steps were performed. Contributors must still save/read back the
+live To-do and provide truthful evidence. Never treat passing syntax as proof
+of deployment or UI correctness.
