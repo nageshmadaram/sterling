@@ -82,3 +82,8 @@ The check validates structure; it cannot access the private runtime database or
 prove that UI steps were performed. Contributors must still save/read back the
 live To-do and provide truthful evidence. Never treat passing syntax as proof
 of deployment or UI correctness.
+Run `python3 scripts/install_work_record_hook.py` once in each clone to enforce
+these fields on local commits too. Existing unrelated hooks are never overwritten.
+GitHub Actions requires working account billing; branch protection must require
+`Work record` to prevent merges with missing records. Local hooks can be bypassed
+and are supplementary, not a substitute for the protected remote check.

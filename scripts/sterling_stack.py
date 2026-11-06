@@ -698,6 +698,12 @@ _FRONTEND_CONTRACT_PATHS = (
     'frontend/src/appearance/preferences.ts',
 )
 _NONRUNTIME_RELEASE_FILES = frozenset({
+    # Contributor policy and offline review validators never run in the backend.
+    'AGENTS.md',
+    'CLAUDE.md',
+    'scripts/check_work_record.py',
+    'scripts/tests/test_work_record.py',
+    'scripts/install_work_record_hook.py',
     # Native-only artifacts are not installed or executed by the web publisher
     # or backend. Do not admit mobile services or arbitrary mobile paths.
     'mobile/app/(tabs)/_layout.tsx',

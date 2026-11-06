@@ -27,3 +27,11 @@ def test_rejects_truncated_release_fields():
 
 def test_requires_numbered_verification():
     assert mod.validate(VALID.replace('Verification: 1.', 'Verification:'))
+
+
+def test_rejects_template_placeholders():
+    assert mod.validate(VALID.replace('Users can verify shipped changes.', '<user benefit>'))
+
+
+def test_rejects_details_that_release_ui_would_drop():
+    assert mod.validate(VALID + ('User detail: Extra change.\n' * 4))

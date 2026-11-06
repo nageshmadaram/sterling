@@ -12,10 +12,12 @@ def validate(body):
     errors = []
     for field in ('Todo ID', 'User summary', 'User detail', 'Why it matters', 'Verification', 'Validation', 'Delivery status'):
         values = re.findall(r'^' + re.escape(field) + r':\s*(\S[^\n]*)$', body, re.M)
-        if not values or any(v.strip().lower() in ('todo', 'tbd', 'n/a', '<fill in>') for v in values):
+        if not values or any(v.strip().startswith('<') for v in values) or any(v.strip().lower() in ('todo', 'tbd', 'n/a', '<fill in>') for v in values):
             errors.append(f'{field}: requires a concrete value')
         if field in ('User summary', 'User detail', 'Why it matters') and any(len(v) > 280 for v in values):
             errors.append(f'{field}: exceeds release UI limit of 280 characters')
+    if len(re.findall(r'^User detail:', body, re.M)) > 4:
+        errors.append('Use at most four User detail fields; put full detail below')
     if not re.search(r'^Todo ID: [a-f0-9]{12}\s*$', body, re.M):
         errors.append('Todo ID must be the 12-character ID saved in KITE > To-do')
     if not re.search(r'^Verification:.*\b1[.)]\s', body, re.M):
