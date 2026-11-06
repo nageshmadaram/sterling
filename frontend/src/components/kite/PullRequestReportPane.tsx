@@ -7,6 +7,7 @@ import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import './ChangelogPane.css';
 import './PullRequestReportPane.css';
+import {DeliveryFlowView} from './DeliveryFlowView';
 
 export type ReportCi={
  status:'completed'|'failed'|'in_progress'|'no_runs'|'unavailable'|'incomplete'|'not_checked';
@@ -71,6 +72,8 @@ export function PullRequestReportPane(){
    return response;
   },
   staleTime:90_000,
+  refetchInterval:60_000,
+  refetchIntervalInBackground:false,
   refetchOnWindowFocus:true,
  });
  const data=query.data;
@@ -89,7 +92,7 @@ export function PullRequestReportPane(){
     <div className="release-hero-title">
      <div>
       <h2>Pull Request Report</h2>
-      <p>Track pending, draft, failed and in-progress pull requests in Sterling. GitHub is the source of truth; this report never merges or deploys code.</p>
+      <p>Follow changes from GitHub to your local app, dev address and changing Cloudflare tunnel. Check the evidence at every step; this view never merges or deploys code.</p>
      </div>
      <div className="release-version"><small>REPOSITORY</small><strong>sterling</strong>
       <span><a href="https://github.com/nageshmadaram/sterling/pulls" target="_blank" rel="noopener noreferrer">View GitHub pull requests</a></span>
@@ -101,6 +104,7 @@ export function PullRequestReportPane(){
      <span><strong>Checked</strong> {fetchedAt||'Not yet available'}{data?.stale?' · stale snapshot':''}</span>
     </div>
    </header>
+   <DeliveryFlowView/>
    {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
    {query.isError&&!data&&<div role="alert" className="release-message">
     Live PR report unavailable. No zero counts are inferred.
@@ -138,7 +142,7 @@ export function PullRequestReportPane(){
       </tr>)}</tbody>
      </table></div>
      :<div className="release-message" role="status">{data.open_count===0?'No open pull requests.':'No pull requests match the selected filters.'}</div>}
-    <p className="release-disclaimer">Read-only report for {PR_REPO}. Updated from GitHub on a server-side cache (up to 30 minutes). Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
+    <p className="release-disclaimer">Read-only report for {PR_REPO}. Connected GitHub snapshots are cached up to 60 seconds; the unauthenticated public fallback can be up to 30 minutes old. Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
    </>}
   </div>
  </section>;

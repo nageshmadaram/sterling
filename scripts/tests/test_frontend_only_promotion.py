@@ -164,7 +164,8 @@ def test_refuses_unknown_commits_and_unrelated_history(history):
     assert stack.frontend_only_release_compatible(separate,old) is False
 
 
-def test_publisher_promotes_frontend_only_without_restart(history,monkeypatch,tmp_path):
+@pytest.mark.parametrize("prior_release", [True, False])
+def test_publisher_promotes_frontend_only_without_restart(history,monkeypatch,tmp_path,prior_release):
     repo,old,new=history
     monkeypatch.setattr(stack,"STATE",tmp_path/"state")
     monkeypatch.delenv("STERLING_PUBLISH_ALLOW_BACKEND_SKEW",raising=False)
@@ -175,7 +176,8 @@ def test_publisher_promotes_frontend_only_without_restart(history,monkeypatch,tm
         (publisher.releases/sha/"index.html").write_text("<div id='root'></div>")
         (publisher.releases/sha/"sterling-build.json").write_text('{"sha":"'+sha+'"}')
         (publisher.releases/sha/"sterling-changelog.json").write_text('{"buildSha":"'+sha+'"}')
-    publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
+    if prior_release:
+        publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
     monkeypatch.setattr(publisher,"resolve_commit",lambda:new)
     monkeypatch.setattr(stack,"backend_runtime_sha",lambda:old)
     called=[]
@@ -183,6 +185,12 @@ def test_publisher_promotes_frontend_only_without_restart(history,monkeypatch,tm
     assert publisher.publish()==(new,True)
     assert publisher.current()==new
     assert called==[]
+    import json
+    proof=json.loads(publisher.manifest.read_text())['compatibility_proof']
+    assert proof['status']==('verified' if prior_release else 'not_checked')
+    assert proof['method']==('immutable_source' if prior_release else 'first_release')
+    assert (proof['frontend_sha'],proof['backend_sha'])==(new,old if prior_release else None)
+    assert proof['publisher_source_sha256']==stack._LOADED_MANAGER_SHA256
 
 
 def test_publisher_blocks_backend_change_and_keeps_previous_ui(history,monkeypatch,tmp_path):
@@ -204,6 +212,7 @@ def test_publisher_blocks_backend_change_and_keeps_previous_ui(history,monkeypat
     with pytest.raises(stack.BackendSkewBlocked):
         publisher.publish()
     assert publisher.current()==old
+    assert not publisher.manifest.exists()  # A refusal cannot emit verified evidence.
 
 
 def test_manager_failure_does_not_trigger_backend_restart(history,monkeypatch,tmp_path):

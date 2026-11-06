@@ -83,6 +83,21 @@ afterEach(() => {
 });
 
 describe('KiteLayout advanced workspace', () => {
+  it('gives Pull Requests the whole workspace and restores trading docks without changing the saved layout', () => {
+    const qc=new QueryClient();
+    const ui=(activeNav:'pr-report'|'dashboard')=><QueryClientProvider client={qc}><KiteLayout {...props} activeNav={activeNav} content={<div>delivery body</div>}/></QueryClientProvider>;
+    const result=render(ui('pr-report'));
+    expect(screen.getByText('delivery body')).toBeVisible();
+    expect(screen.queryByText('watchlist body')).toBeNull();
+    expect(screen.queryByText('signals body')).toBeNull();
+    expect(screen.queryByText('ticker strip')).toBeNull();
+    const saved=localStorage.getItem(WORKSPACE_LAYOUT_KEY);
+    result.rerender(ui('dashboard'));
+    expect(screen.getByText('watchlist body')).toBeVisible();
+    expect(screen.getByText('signals body')).toBeVisible();
+    expect(localStorage.getItem(WORKSPACE_LAYOUT_KEY)).toBe(saved);
+    qc.clear();
+  });
   it('gives all four panes independent window controls', () => {
     renderLayout(props);
 

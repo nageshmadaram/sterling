@@ -475,7 +475,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
       {spectrum === 'kite' && stellarLayout && <section className="stellar-kite-context" aria-label="Current Kite section">
         <span className="stellar-eyebrow">KITE / WORKSPACE</span>
         <strong>{navigation.find(item=>item.id===kiteNav)?.label || mobilePaneTitle || 'Overview'}</strong>
-        <span className="stellar-kite-context-note">Trading tools and portfolio</span>
+        <span className="stellar-kite-context-note">{kiteNav==='pr-report'?'Repository and delivery':'Trading tools and portfolio'}</span>
       </section>}
 
       {/* ── Content ──────────────────────────────────────────────── */}
