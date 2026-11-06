@@ -151,7 +151,7 @@ function GitHubConnection(){
   {setup&&<div className="delivery-setup">
    <h4>One-time setup for the repository owner</h4>
    <ol>
-    <li><a href="https://github.com/settings/apps/new" target="_blank" rel="noopener noreferrer">Create a GitHub App ↗</a> named for Sterling. Use your current app URL as the homepage. Turn off webhooks and “Request user authorization during installation”, then enable <strong>Device Flow</strong>; no authorization callback is used by this sign-in.</li>
+    <li><a href="https://github.com/settings/apps/new" target="_blank" rel="noopener noreferrer">Create a GitHub App ↗</a> named for Sterling. For Homepage URL, use your stable GitHub profile: https://github.com/nageshmadaram. Leave Callback URL and Setup URL empty. Turn off webhooks and “Request user authorization during installation”, then enable <strong>Device Flow</strong>; no authorization callback is used by this sign-in.</li>
     <li>Choose repository permissions <strong>Contents, Pull requests, Actions, Checks and Commit statuses: Read-only</strong>. Keep access limited to your account and install the App for <strong>nageshmadaram/sterling only</strong>. Administration read access is optional if you also want branch-protection requirements displayed.</li>
     <li>Copy its public <strong>Client ID</strong> here, not its numeric App ID, client secret or private key. An administrator saves it once; each Sterling user approves their own GitHub connection.</li>
    </ol>

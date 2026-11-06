@@ -38,7 +38,10 @@ PR changes the commit being followed.
 
 An operator registers one GitHub App at https://github.com/settings/apps/new:
 
-1. Choose a name such as Sterling Delivery View and a homepage URL.
+1. Choose a unique name such as Sterling Delivery View. Set Homepage URL to
+   `https://github.com/nageshmadaram`, the stable account profile; a dedicated
+   website is not required. Leave Callback URL and Setup URL empty.
+   The homepage is descriptive and never routes the device sign-in.
 2. Disable webhooks and "Request user authorization during installation".
    Enable **Device Flow**. This connection does not use an OAuth callback URL,
    so a changing Cloudflare hostname does not require re-registration.
