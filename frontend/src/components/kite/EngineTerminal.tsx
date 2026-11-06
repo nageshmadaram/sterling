@@ -223,7 +223,7 @@ function readTerminalMode(): TerminalMode {
   return value === 'minimized' || value === 'partial' || value === 'full' || value === 'normal' ? value : 'normal';
 }
 
-export function EngineTerminal() {
+export function EngineTerminal({embedded = false}: {embedded?: boolean} = {}) {
   const { data } = useEngineActivity();
   // Subscribe to the verified /auth/me query without initiating another request.
   // getQueryData() is not reactive: an initially missing policy could permanently
@@ -337,9 +337,9 @@ export function EngineTerminal() {
 
   return (
     <div className="kt-console" data-testid="sterling-terminal-console"
-      style={{ height: mode === 'minimized' ? 'auto' : '100%', fontFamily: MONO }}>
+      style={{ height: !embedded && mode === 'minimized' ? 'auto' : '100%', fontFamily: MONO }}>
       <style>{KT_CSS}</style>
-      {mode === 'minimized' ? (
+      {!embedded && mode === 'minimized' ? (
         <button type="button" className="kt-console-action" title="Expand terminal"
           style={{ minHeight: 30, textAlign: 'left' }} onClick={() => setMode('normal')}>
           <span className="kt-terminal-beacon" style={{ backgroundColor: dot, color: dot, marginRight: 6 }} aria-hidden="true">●</span> Terminal · {events.length} entries · Expand

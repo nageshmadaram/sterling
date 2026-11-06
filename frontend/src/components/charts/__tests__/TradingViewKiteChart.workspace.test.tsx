@@ -142,7 +142,7 @@ describe('TradingViewKiteChart workspace controls', () => {
     expect(viewport.setVisibleRange).not.toHaveBeenCalled();
     expect(viewport.subscribeVisibleTimeRangeChange).toHaveBeenCalledTimes(subscriptions);
     expect(chart.applyOptions).toHaveBeenLastCalledWith(expect.objectContaining({
-      layout:expect.objectContaining({background:{type:'solid',color:'#171719'}}),
+      layout:expect.objectContaining({background:{type:'solid',color:'#111824'}}),
     }));
     unmount();
   });

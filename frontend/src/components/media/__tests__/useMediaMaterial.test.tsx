@@ -35,13 +35,13 @@ it('Stellar media materials propagate across variants and clear without affectin
   expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
     type:'sterling.media.material',
     preset:'stellar',
-    tokens:expect.objectContaining({'sm-bg':'#f7f5f1','sm-surface':'#fffefa'}),
+    tokens:expect.objectContaining({'sm-bg':'#f6f7f6','sm-surface':'#ffffff'}),
   }),'*');
   applyAppearance({...DEFAULT_APPEARANCE,preset:'stellar-dark'},'dark','radio');
   expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
     type:'sterling.media.material',
     preset:'stellar-dark',
-    tokens:expect.objectContaining({'sm-bg':'#0c0c0d','sm-surface':'#1c1b1d'}),
+    tokens:expect.objectContaining({'sm-bg':'#0b1018','sm-surface':'#141d29'}),
   }),'*');
   post.mockClear();
   applyAppearance(DEFAULT_APPEARANCE,'dark','radio');

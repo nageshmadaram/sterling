@@ -33,7 +33,7 @@ export interface Stat {
   estimated?: boolean;
 }
 
-const numeric: React.CSSProperties = { fontVariantNumeric: 'tabular-nums' };
+const numeric: React.CSSProperties = { fontVariantNumeric: 'tabular-nums', fontFamily:'var(--st-value-font,inherit)' };
 
 /** Distinguishes "we measured this" from "we solved for this". */
 function EstimateMark({ hint }: { hint?: string }) {
@@ -117,7 +117,7 @@ export function StatCard({
 }) {
   const visible = (stats ?? []).filter((s) => s.value !== undefined && s.value !== null);
   return (
-    <section
+    <section className="kite-stat-card"
       style={{
         background: k.bg,
         border: `1px solid ${k.border}`,

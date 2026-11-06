@@ -1,3 +1,9 @@
+import {useAppearance} from '../../appearance/store';
+import {useTheme} from '../../store/useStore';
+import {isActiveStellarAppearance} from '../../styles/stellarTheme';
+import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
+import {StellarTicker} from '../stellar/StellarTicker';
+import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS, useExperienceOptions} from '../../store/useExperienceOptions';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
@@ -126,6 +132,10 @@ function MorePane({ activeTab, onTabChange }: { activeTab: MoreTab; onTabChange:
 }
 
 export function KiteTab() {
+  const preset = useAppearance(state => state.settings.preset);
+  const theme = useTheme();
+  const stellar = isActiveStellarAppearance(preset, theme);
+  const Layout = stellar ? StellarKiteLayout : KiteLayout;
   const preferredSection = useKiteSettings((s) => s.defaultSection);
   const params = new URLSearchParams(window.location.search);
   const notificationNav = params.get('view') === 'live' ? notificationDestination(params.get('notification')) : null;
@@ -252,7 +262,7 @@ export function KiteTab() {
       />
     );
   } else {
-    if (nav === 'dashboard') content = <KiteDashboard />;
+    if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
     else if (nav === 'pcr') content = <PcrPane />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
@@ -269,9 +279,9 @@ export function KiteTab() {
   }
 
   return (
-    <KiteInteractionMotion>
+    <KiteInteractionMotion stellar={stellar}>
         <KiteStartupCoordinator statusLoading={kiteStatusLoading} hasStatus={!!kiteStatus} />
-        <KiteLayout
+        <Layout
           activeNav={nav}
           mainViewTitle={mainViewTitle}
           onNavClick={handleNavClick}
@@ -289,8 +299,8 @@ export function KiteTab() {
               />
             </EngineStartupBoundary>
           }
-          bottomBar={<EngineTerminal />}
-          centerTopBar={
+          bottomBar={<EngineTerminal embedded={stellar}/>}
+          centerTopBar={stellar ? <StellarTicker onOpenChart={symbol => handleOpenInstrument(symbol,'chart')}/> :
             <div className="workspace-market-strip" data-page={nav}><TickerStartupBoundary>
               <KiteTicker onOpenChart={(symbol) => handleOpenInstrument(symbol, 'chart')} />
             </TickerStartupBoundary></div>

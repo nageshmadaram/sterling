@@ -1,0 +1,138 @@
+import {useMemo, useState} from 'react';
+import {useKiteStatus, useKiteMargins, useKiteHoldings, useKitePositions, useKiteQuote, useKiteIPOs, useKiteCorporateActions} from '../../hooks/useKite';
+import {useCandles} from '../../hooks/useCandles';
+import {useLiveStatus} from '../../hooks/useLiveStatus';
+import {useEngineActivity} from '../../hooks/useSterlingKiteEngine';
+import {finiteValue, holdingTotals, openPosition, positionPnl, quoteChangePercent, dashboardState, type DashboardState} from '../kite/dashboardData';
+import {Glyph} from '../../art/glyphs/Glyph';
+import {StellarBadge, StellarCard, StellarEmpty, StellarInfo, StellarMeter, StellarSegmented, StellarSkeleton, stellarNumber, type StellarTone} from './StellarUI';
+
+const open = (detail: string) => window.dispatchEvent(new CustomEvent('kite-nav-click', {detail}));
+const symbolOf = (row: Record<string, unknown>) => {
+  const symbol = String(row.tradingsymbol || row.symbol || row.instrument || '');
+  return !symbol ? '' : symbol.includes(':') ? symbol : `${row.exchange || 'NSE'}:${symbol}`;
+};
+const labelOf = (row: Record<string, unknown>) => symbolOf(row).split(':').at(-1) || 'Instrument';
+const stateText: Record<DashboardState,string> = {loading:'Loading',offline:'Disconnected',unavailable:'Unavailable',stale:'Stale snapshot',ready:'Account snapshot'};
+const toneOf = (value: number | null): StellarTone => value === null || value === 0 ? 'neutral' : value > 0 ? 'positive' : 'negative';
+const stateBadge = (state: DashboardState) => <StellarBadge dot tone={state === 'ready' ? 'neutral' : 'warning'}>{stateText[state]}</StellarBadge>;
+function Metric({label, value, detail, state, tone = 'neutral', currency = true}: {label: string; value: number | null; detail: string; state: DashboardState; tone?: StellarTone; currency?: boolean}) {
+  return <section className="st-metric" aria-label={label}><span className="st-micro">{label}</span>{state === 'loading' ? <StellarSkeleton lines={1}/> : <strong className="st-number" data-tone={tone}>{stellarNumber(state === 'offline' || state === 'unavailable' ? null : value, currency)}</strong>}<div><span>{detail}</span>{(state === 'stale' || state === 'unavailable') && <StellarBadge tone="warning">{state === 'stale' ? 'Stale' : 'Unavailable'}</StellarBadge>}</div></section>;
+}
+function SourceState({state, label, retry}: {state: DashboardState; label: string; retry: () => unknown}) {
+  if (state === 'loading') return <StellarSkeleton/>;
+  if (state === 'offline') return <StellarEmpty icon="connect" title={`Connect to view ${label}`} detail="Broker data has not been confirmed for this book." action={<button type="button" className="st-button" onClick={() => open('connect')}>Open connections<Glyph name="arrow-right" size={14}/></button>}/>;
+  if (state === 'unavailable') return <StellarEmpty title={`${label.charAt(0).toUpperCase() + label.slice(1)} unavailable`} detail="The source could not confirm this data. Missing values are not zero." action={<button type="button" className="st-button" onClick={retry}>Retry<Glyph name="refresh" size={14}/></button>}/>;
+  return state === 'stale' ? <p className="st-inline-warning" role="status"><Glyph name="alert" size={15}/>The latest refresh failed. Previous data remains visible.</p> : null;
+}
+
+export function StellarMarketHistory() {
+  const history = useCandles('NSE:NIFTY 50', 'D', 260);
+  const [range, setRange] = useState<'1m' | '3m' | '1y'>('3m');
+  const [hover, setHover] = useState<number | null>(null);
+  const all = useMemo(() => {
+    const rows = (Array.isArray(history.data) ? history.data : []).filter(row => row && typeof row === 'object').map(row => ({time:finiteValue(row.time),value:finiteValue(row.close)}))
+      .filter((row): row is {time:number;value:number} => row.time !== null && row.value !== null)
+      .sort((a,b) => a.time - b.time);
+    return rows.filter((row,index) => index === rows.length - 1 || row.time !== rows[index + 1].time);
+  }, [history.data]);
+  const data = useMemo(() => {
+    if (!all.length) return [];
+    const cutoff = new Date(all.at(-1)!.time * 1000);
+    cutoff.setUTCMonth(cutoff.getUTCMonth() - (range === '1m' ? 1 : range === '3m' ? 3 : 12));
+    return all.filter(row => row.time >= cutoff.getTime() / 1000);
+  }, [all, range]);
+  const last = data.at(-1), first = data[0];
+  const stale = history.isError || (Array.isArray(history.data) && history.data.some(row => row?.stale === true));
+  const selected = hover === null ? last : data[Math.min(data.length - 1,hover)];
+  const change = first && last && first.value !== 0 ? (last.value - first.value) / first.value * 100 : null;
+  const values = data.map(row => row.value);
+  const low = values.length ? Math.min(...values) : 0, high = values.length ? Math.max(...values) : 0;
+  const spread = high - low || Math.max(1,Math.abs(high) * .01);
+  const points = data.map((row,index) => `${(index / Math.max(1,data.length - 1) * 584 + 8).toFixed(2)},${(162 - (row.value - low) / spread * 144).toFixed(2)}`).join(' ');
+  const date = (time: number) => new Date(time * 1000).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'});
+  return <StellarCard index="01" title="Market overview" caption="NIFTY 50 · DAILY HISTORY" className="st-dashboard-history" action={<StellarSegmented label="Chart period" value={range} onChange={value => {setRange(value);setHover(null);}} options={[{id:'1m',label:'1M'},{id:'3m',label:'3M'},{id:'1y',label:'1Y'}]}/>}>
+    {history.isLoading ? <StellarSkeleton lines={5}/> : !data.length ? <StellarEmpty icon="chart" title="Market history unavailable" detail="The daily feed has not returned any prices. No chart is inferred." action={<button type="button" className="st-button" onClick={() => void history.refetch()}>Retry history</button>}/> : <>
+      {stale && <p className="st-inline-warning" role="status">Stored history snapshot. The feed could not confirm fresh history.</p>}
+      <div className="st-chart-summary"><div><strong className="st-number">{stellarNumber(selected?.value ?? null)}</strong><span>{selected ? date(selected.time) : ''}</span></div><StellarBadge tone={toneOf(change)}>{change === null ? 'Change unavailable' : `${change >= 0 ? '+' : ''}${change.toFixed(2)}%`}<span> period</span></StellarBadge></div>
+      <div className="st-history-plot" role="img" aria-label={`NIFTY 50, ${data.length} daily observations. Latest ${stellarNumber(last?.value ?? null)}. Period change ${change === null ? 'unavailable' : `${change.toFixed(2)} percent`}.`}>
+        <svg viewBox="0 0 600 184" preserveAspectRatio="none" onPointerMove={event => {const rect = event.currentTarget.getBoundingClientRect();setHover(Math.max(0,Math.min(data.length - 1,Math.round((event.clientX - rect.left) / rect.width * (data.length - 1)))));}} onPointerLeave={() => setHover(null)}>
+          {[18,66,114,162].map(y => <line key={y} x1="0" x2="600" y1={y} y2={y} className="st-chart-grid"/>)}
+          <polygon points={`8,178 ${points} 592,178`} className="st-chart-area"/>
+          <polyline points={points} className="st-chart-line"/>
+          {hover !== null && data[hover] && <line x1={hover / Math.max(1,data.length - 1) * 584 + 8} x2={hover / Math.max(1,data.length - 1) * 584 + 8} y1="12" y2="178" className="st-chart-crosshair"/>}
+        </svg><span className="st-chart-high">{stellarNumber(high)}</span><span className="st-chart-low">{stellarNumber(low)}</span>
+      </div><div className="st-chart-axis"><span>{first && date(first.time)}</span><span>{data.length} observations · {stellarNumber(low)}–{stellarNumber(high)}</span><span>{last && date(last.time)}</span></div>
+    </>}
+  </StellarCard>;
+}
+
+export function StellarDashboard() {
+  const status = useKiteStatus();
+  const connected = !status.isError && status.data?.connected === true;
+  const margins = useKiteMargins(connected);
+  const holdings = useKiteHoldings(connected);
+  const positions = useKitePositions(connected);
+  const ipos = useKiteIPOs(connected);
+  const actions = useKiteCorporateActions(connected);
+  const activity = useEngineActivity();
+  const safety = useLiveStatus();
+  const [bias,setBias] = useState<'all' | 'positive' | 'negative'>('all');
+  const holdingsRows = Array.isArray(holdings.data) ? holdings.data : [];
+  const positionRows = Array.isArray(positions.data?.net) ? positions.data.net : [];
+  const holdState = dashboardState({connected,loading:status.isLoading || holdings.isLoading,error:holdings.isError,hasData:Array.isArray(holdings.data)});
+  const positionState = dashboardState({connected,loading:status.isLoading || positions.isLoading,error:positions.isError,hasData:Array.isArray(positions.data?.net)});
+  const marginState = dashboardState({connected,loading:status.isLoading || margins.isLoading,error:margins.isError,hasData:!!margins.data});
+  const calendarState = dashboardState({connected,loading:ipos.isLoading || actions.isLoading,error:ipos.isError || actions.isError,hasData:Array.isArray(ipos.data) || Array.isArray(actions.data)});
+  const totals = holdingTotals(holdingsRows);
+  const openRows = positionRows.filter(openPosition);
+  const pnlValues = openRows.map(positionPnl);
+  const pnl = pnlValues.every(value => value !== null) ? pnlValues.reduce<number>((sum,value) => sum + (value ?? 0),0) : null;
+  const available = finiteValue(margins.data?.equity?.net);
+  const used = finiteValue(margins.data?.equity?.utilised?.debits);
+  const commodityAvailable = finiteValue(margins.data?.commodity?.net);
+  const commodityUsed = finiteValue(margins.data?.commodity?.utilised?.debits);
+  const symbols = useMemo(() => [...new Set([...holdingsRows,...positionRows].map(symbolOf).filter(Boolean))].slice(0,60), [holdings.data,positions.data]);
+  const quotes = useKiteQuote(symbols, connected && symbols.length > 0, 30_000, 'quote');
+  const movers = symbols.map(symbol => ({symbol,price:finiteValue(quotes.data?.[symbol]?.last_price),change:quoteChangePercent(quotes.data?.[symbol] || {})}))
+    .filter(row => row.price !== null && row.change !== null)
+    .filter(row => bias === 'all' || (bias === 'positive' ? row.change! > 0 : row.change! < 0))
+    .sort((a,b) => Math.abs(b.change!) - Math.abs(a.change!)).slice(0,8);
+  const knownSafety = !safety.isError && safety.data?.available ? safety.data.status : null;
+  const events = [...(Array.isArray(ipos.data) ? ipos.data : []).map(item => ({item,kind:'IPO'})),...(Array.isArray(actions.data) ? actions.data : []).map(item => ({item,kind:'Corporate action'}))].slice(0,5);
+  const marketState = !activity.isError ? activity.data?.market_open : undefined;
+  return <div className="st-dashboard" aria-label="Account overview" aria-busy={status.isLoading}>
+    {!connected && <div className="st-connection-notice" role="status"><span className="st-notice-icon"><Glyph name="connect" size={19}/></span><div><strong>{status.isLoading ? 'Checking your broker connection' : status.isError ? 'Broker connection unverified' : status.data?.transient ? 'Broker check unavailable' : 'Connect your broker to complete this overview'}</strong><p>Account figures appear only after the source confirms them.</p></div><button type="button" className="st-button" onClick={() => open('connect')}>Connections<Glyph name="arrow-right" size={14}/></button></div>}
+    <div className="st-metric-strip"><Metric label="AVAILABLE MARGIN" value={available} detail="Equity account" state={marginState}/><Metric label="MARGIN IN USE" value={used} detail="Equity utilisation" state={marginState}/><Metric label="HOLDINGS VALUE" value={totals.current} detail={holdState === 'ready' ? `${holdingsRows.length} holdings` : stateText[holdState]} state={holdState}/><Metric label="OPEN POSITION P&L" value={pnl} detail={positionState === 'ready' ? `${openRows.length} open positions` : stateText[positionState]} tone={toneOf(pnl)} state={positionState}/></div>
+    <div className="st-dashboard-grid">
+      <StellarMarketHistory/>
+      <StellarCard index="02" title="Capital allocation" caption="BROKER MARGINS" action={<StellarInfo label="About capital allocation">Margin usage is used margin divided by available plus used margin. Missing components remain unavailable.</StellarInfo>}>
+        <SourceState state={marginState} label="margins" retry={() => margins.refetch()}/>
+        {(marginState === 'ready' || marginState === 'stale') && <div className="st-allocation"><StellarMeter label="Equity margin used" value={used} max={available !== null && used !== null ? available + used : null} tone="warning"/><dl><div><dt>Available</dt><dd>{stellarNumber(available,true)}</dd></div><div><dt>Utilised</dt><dd>{stellarNumber(used,true)}</dd></div></dl><StellarMeter label="Commodity margin used" value={commodityUsed} max={commodityAvailable !== null && commodityUsed !== null ? commodityAvailable + commodityUsed : null} tone="neutral"/><dl><div><dt>Available</dt><dd>{stellarNumber(commodityAvailable,true)}</dd></div><div><dt>Utilised</dt><dd>{stellarNumber(commodityUsed,true)}</dd></div></dl></div>}
+        <button className="st-card-link" type="button" onClick={() => open('more')}>View account tools<Glyph name="arrow-right" size={14}/></button>
+      </StellarCard>
+      <StellarCard index="03" title="Portfolio snapshot" caption="HOLDINGS & OPEN POSITIONS" className="st-portfolio-snapshot" action={stateBadge(holdState)}>
+        <SourceState state={holdState} label="holdings" retry={() => holdings.refetch()}/>
+        {(holdState === 'ready' || holdState === 'stale') && <><dl className="st-portfolio-totals"><div><dt>Invested</dt><dd>{stellarNumber(totals.investment,true)}</dd></div><div><dt>Current value</dt><dd>{stellarNumber(totals.current,true)}</dd></div><div><dt>Unrealised P&amp;L</dt><dd data-tone={toneOf(totals.pnl)}>{stellarNumber(totals.pnl,true)}</dd></div></dl>{holdingsRows.length ? <div className="st-table-scroll"><table className="st-data-table"><caption className="st-sr-only">First five portfolio holdings</caption><thead><tr><th>Instrument</th><th>Quantity</th><th>Last price</th><th>Value</th></tr></thead><tbody>{holdingsRows.slice(0,5).map((row,index) => {const quantity=finiteValue(row.quantity),last=finiteValue(row.last_price ?? row.close_price);return <tr key={`${symbolOf(row)}-${index}`}><th scope="row">{labelOf(row)}<small>{row.exchange || 'Exchange unavailable'}</small></th><td>{stellarNumber(quantity)}</td><td>{stellarNumber(last)}</td><td>{stellarNumber(quantity !== null && last !== null ? quantity * last : null,true)}</td></tr>;})}</tbody></table></div> : <StellarEmpty icon="holdings" title="No holdings returned" detail="The connected account returned an empty holdings list."/>}</>}
+        <button type="button" className="st-card-link" onClick={() => open('holdings')}>All holdings<Glyph name="arrow-right" size={14}/></button>
+      </StellarCard>
+      <StellarCard index="04" title="Execution safeguards" caption="OBSERVED CONTROL STATE" action={<StellarBadge dot tone={knownSafety ? 'neutral' : 'warning'}>{knownSafety ? 'Status received' : 'Unverified'}</StellarBadge>}>
+        <div className="st-safeguard-list">{[
+          {label:'Live routing',value:knownSafety?.liveExecution === false ? 'Off' : knownSafety?.liveExecution === true ? 'Enabled' : 'Unknown',tone:knownSafety?.liveExecution === true ? 'negative' : knownSafety?.liveExecution === false ? 'positive' : 'warning'},
+          {label:'Kill switch',value:knownSafety?.killSwitch === true ? 'Engaged' : knownSafety?.killSwitch === false ? 'Released' : 'Unknown',tone:knownSafety?.killSwitch === true ? 'positive' : 'warning'},
+          {label:'Safe mode',value:knownSafety?.safeMode.state || 'Unknown',tone:'neutral'},
+          {label:'Recovery',value:knownSafety?.recoveryState || 'Unknown',tone:'neutral'},
+          {label:'Exposure observation',value:knownSafety?.exposure.fresh === true ? 'Fresh' : knownSafety?.exposure.fresh === false ? 'Stale' : 'Unknown',tone:knownSafety?.exposure.fresh === true ? 'positive' : 'warning'},
+        ].map(row => <div key={row.label}><span>{row.label}</span><StellarBadge tone={row.tone as StellarTone}>{row.value}</StellarBadge></div>)}</div><p className="st-card-caption">Status is observational. Execution controls retain their existing authorization and safety gates.</p><button type="button" className="st-card-link" onClick={() => open('connect')}>Review settings<Glyph name="arrow-right" size={14}/></button>
+      </StellarCard>
+      <StellarCard index="05" title="Portfolio movers" caption="QUOTED HOLDINGS & POSITIONS" action={<StellarSegmented label="Mover bias" value={bias} onChange={setBias} options={[{id:'all',label:'All'},{id:'positive',label:'Gainers'},{id:'negative',label:'Decliners'}]}/>}>
+        {quotes.isError && <p className="st-inline-warning" role="status">Quote refresh failed. Available prices may be stale.</p>}
+        {!connected ? <StellarEmpty icon="chart" title="Portfolio quotes unconfirmed" detail="Connect your broker to see movement in your holdings and positions."/> : !movers.length ? <StellarEmpty icon="chart" title="No matching moves" detail={!symbols.length ? 'Your holdings and positions provide the instruments for this list.' : 'No confirmed quotes match this filter.'}/> : <div className="st-mover-list">{movers.map(row => <div key={row.symbol}><span><strong>{row.symbol.split(':').at(-1)}</strong><small>{row.symbol.split(':')[0]}</small></span><span className="st-number">{stellarNumber(row.price)}</span><StellarBadge tone={toneOf(row.change)}>{row.change! >= 0 ? '+' : ''}{row.change!.toFixed(2)}%</StellarBadge><i className="st-move-indicator" data-tone={toneOf(row.change)}><b style={{width:`${Math.max(2,Math.abs(row.change!) / Math.max(...movers.map(item => Math.abs(item.change!)),1) * 100)}%`}}/></i></div>)}</div>}
+      </StellarCard>
+      <StellarCard index="06" title="Market calendar" caption="IPO & CORPORATE ACTIONS" action={<StellarBadge dot>{marketState === false ? 'Market closed' : marketState === true ? 'Market open' : 'State unknown'}</StellarBadge>}>
+        <SourceState state={calendarState} label="calendar" retry={() => {void ipos.refetch();void actions.refetch();}}/>
+        {(calendarState === 'ready' || calendarState === 'stale') && (events.length ? <div className="st-calendar-list">{events.map(({item,kind},index) => <article key={`${kind}-${index}`}><span className="st-calendar-icon"><Glyph name="calendar" size={17}/></span><div><strong>{String(item.name || item.company_name || item.tradingsymbol || item.symbol || 'Exchange event')}</strong><small>{String(item.event || item.purpose || kind)}</small></div><span>{String(item.ex_date || item.open_date || item.date || 'Date unavailable')}</span></article>)}</div> : <StellarEmpty icon="calendar" title="No events returned" detail="The available exchange sources contain no calendar entries."/>)}
+      </StellarCard>
+    </div>
+  </div>;
+}

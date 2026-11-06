@@ -123,12 +123,12 @@ describe('Stellar application and restoration', () => {
     for (const token of ['--accent', '--k-on-accent', '--k-brand', '--k-kite-orange', '--k-blue-kite', '--k-green', '--k-red']) {
       expect(root.style.getPropertyValue(token)).toBe('');
     }
-    expect(root.style.getPropertyValue('--sm-bg')).toBe('#f7f5f1');
+    expect(root.style.getPropertyValue('--sm-bg')).toBe('#f6f7f6');
   });
   it('clears embedded media tokens and restores classic styles on theme exit', () => {
     applyAppearance({ ...DEFAULT_APPEARANCE, preset: 'stellar-dark' }, 'dark', 'radio');
-    expect(document.documentElement.style.getPropertyValue('--sm-surface')).toBe('#1c1b1d');
-    expect(document.documentElement.style.getPropertyValue('--text-muted')).toBe('#aaa098');
+    expect(document.documentElement.style.getPropertyValue('--sm-surface')).toBe('#141d29');
+    expect(document.documentElement.style.getPropertyValue('--text-muted')).toBe('#97a8bd');
     applyAppearance(DEFAULT_APPEARANCE, 'light', 'radio');
     for (const token of ['--sm-bg', '--sm-surface', '--sm-border', '--text-muted']) {
       expect(document.documentElement.style.getPropertyValue(token)).toBe('');

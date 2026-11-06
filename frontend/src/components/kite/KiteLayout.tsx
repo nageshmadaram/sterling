@@ -62,7 +62,7 @@ import { useExperienceOptions, type MobileBarId } from '../../store/useExperienc
 export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
 
-interface KiteLayoutProps {
+export interface KiteLayoutProps {
   activeNav: NavItem;
   mainViewTitle?: string;
   onNavClick: (nav: NavItem) => void;

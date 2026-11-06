@@ -195,7 +195,7 @@ function ReplayPlayerBarInfo() {
 /* ═══════════════════════════════════════════════════════════════════════════
    Main dock component.
    ═══════════════════════════════════════════════════════════════════════════ */
-export function ReplayDock() {
+export function ReplayDock({embedded = false}: {embedded?: boolean} = {}) {
   const open = useReplayStore((s) => s.open);
   useMobileBackLayer(open,()=>useReplayStore.getState().setOpen(false),'replay');
   const mode = useReplayStore((s) => s.mode);
@@ -366,7 +366,7 @@ export function ReplayDock() {
 
   if (!open) return overlays;
 
-  const resizable = mode === 'docked' || mode === 'overlay';
+  const resizable = !embedded && (mode === 'docked' || mode === 'overlay');
   const showDetailedReport = (state === 'idle' && hasResults) || historical;
 
   const shell = (
@@ -374,13 +374,13 @@ export function ReplayDock() {
       ref={rootRef}
       tabIndex={-1}
       data-replay-root=""
-      data-testid="replay-dock"
+      data-testid={embedded ? "stellar-replay" : "replay-dock"}
       data-mode={mode}
       data-state={state}
       data-width={bucket}
-      className="replay-dock kw-pane"
+      className={embedded ? "st-replay-canvas" : "replay-dock kw-pane"}
       aria-label="Market replay"
-      style={ownsHostPane && mode === 'docked' ? geometry.expanded : geometry[mode]}
+      style={embedded ? {position:'relative', display:'flex', flexDirection:'column', width:'100%', minHeight:560, flex:1, background:'var(--bg-card)'} : ownsHostPane && mode === 'docked' ? geometry.expanded : geometry[mode]}
     >
       {resizable && (
         <div
@@ -401,8 +401,7 @@ export function ReplayDock() {
 
       {/* ── Header ───────────────────────────────────────────────── */}
       <div className="rd-clean-header">
-        <ReplayShellBar />
-        <ReplayWindowControls /><button type="button" className="rd-btn rd-btn-sm" aria-label="Close replay" onClick={()=>useReplayStore.getState().setOpen(false)}>×</button>
+        <>{embedded ? <strong>Session replay · Historical simulation</strong> : <><ReplayShellBar/><ReplayWindowControls/></>}</><button type="button" className="rd-btn rd-btn-sm" aria-label="Close replay" onClick={()=>useReplayStore.getState().setOpen(false)}>×</button>
       </div>
 
       {/* ── Scrollable body ──────────────────────────────────────── */}
@@ -511,7 +510,7 @@ export function ReplayDock() {
   );
 
   const hosted =
-    mode === 'overlay' || mode === 'fullscreen'
+    !embedded && (mode === 'overlay' || mode === 'fullscreen')
       ? createPortal(shell, document.body)
       : shell;
 

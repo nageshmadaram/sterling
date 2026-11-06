@@ -4643,7 +4643,7 @@ body.mode-library #library-app > div.flex-1 > aside:first-of-type {
   background-color:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   border:1px solid var(--sm-border);
-  border-radius:17px;
+  border-radius:12px;
 }
 html[data-color-scheme]:is([data-material="stellar"],[data-material="stellar-dark"])
 body.mode-library #library-app main.sp-canvas-bg {
@@ -4664,7 +4664,7 @@ body #app-workspace #main-scroll {
 @media (min-width:1024px) {
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body.mode-library #library-app > div.flex-1 {
-    gap:14px;
+    gap:16px;
     padding:12px;
   }
   html:is([data-material="stellar"],[data-material="stellar-dark"])
@@ -4674,8 +4674,8 @@ body #app-workspace #main-scroll {
   }
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body.mode-library #library-app main.sp-canvas-bg {
-    padding:24px 26px 34px;
-    border-radius:18px;
+    padding:20px 22px 28px;
+    border-radius:12px;
   }
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body #app-workspace #main-scroll #player-stage {
@@ -4685,7 +4685,7 @@ body #app-workspace #main-scroll {
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body #app-workspace #main-scroll #watch-up-next-rail {
     border:1px solid var(--sm-border);
-    border-radius:18px;
+    border-radius:12px;
     background-color:var(--sm-surface)!important;
     color:var(--sm-text)!important;
   }
@@ -4729,6 +4729,15 @@ body #app-workspace #main-scroll {
     if(['sterling.radio.hydrate','sterling.tv.hydrate'].includes(d.type))apply(d.appearance);
     if(['sterling.radio.command','sterling.tv.command'].includes(d.type)&&d.action==='appearance')apply(d.value);
   });
+  // A focused player is an opaque-origin frame; keyboard events do not bubble
+  // into the application. Forward only the Stellar command shortcut.
+  addEventListener('keydown',event=>{
+    if(!/^stellar(?:-dark)?$/.test(document.documentElement.dataset.material||''))return;
+    if((event.ctrlKey||event.metaKey)&&!event.altKey&&event.key.toLowerCase()==='k'&&parent!==window){
+      event.preventDefault();event.stopImmediatePropagation();
+      parent.postMessage({type:'sterling.media.command-palette'},'*');
+    }
+  },true);
 })();
 
 </script>

@@ -297,7 +297,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
             kiteNav === preferredSection;
 
   return (
-    <div className={`term-root ${spectrum==='tv'?'sterling-tv-mode':spectrum==='radio'?'sterling-radio-mode':''}`} data-tv-theme={tvState.theme} data-radio-theme={radioState.theme}>
+    <div className={stellarLayout && kiteOnly ? 'st-kite-runtime' : `term-root ${spectrum==='tv'?'sterling-tv-mode':spectrum==='radio'?'sterling-radio-mode':''}`} data-tv-theme={tvState.theme} data-radio-theme={radioState.theme}>
+      {!(stellarLayout && kiteOnly) && <>
       <style>{`
 
         .sterling-mobile-close-page { display: none; }
@@ -478,10 +479,11 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
         <span className="stellar-kite-context-note">{kiteNav==='pr-report'?'Repository and delivery':'Trading tools and portfolio'}</span>
       </section>}
 
+      </>}
       {/* ── Content ──────────────────────────────────────────────── */}
-      {spectrum === 'kite' && <div id={enhanced ? "sterling-main" : "sterling-kite-surface"} role={enhanced ? "main" : "tabpanel"} aria-label="KITE workspace"
+      {spectrum === 'kite' && <div key="kite-domain-owner" className={stellarLayout && kiteOnly ? 'st-runtime-content' : undefined} id={stellarLayout && kiteOnly ? undefined : enhanced ? "sterling-main" : "sterling-kite-surface"} role={stellarLayout && kiteOnly ? undefined : enhanced ? "main" : "tabpanel"} aria-label="KITE workspace"
         hidden={spectrum !== 'kite'}
-        style={{ display: spectrum === 'kite' ? 'flex' : 'none', flex: 1,
+        style={stellarLayout && kiteOnly ? {display:'block',minWidth:0} : { display: spectrum === 'kite' ? 'flex' : 'none', flex: 1,
           minHeight: 0, overflow: 'hidden', flexDirection: 'column' }}>
         <KiteTab />
       </div>}

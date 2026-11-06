@@ -1,0 +1,82 @@
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {useEffect,useState} from 'react';
+import {StellarAppShell,type StellarDestination} from '../StellarAppShell';
+import {useStellarPreferences} from '../stellarPreferences';
+import {DEFAULT_APPEARANCE,useAppearance} from '../../../appearance/store';
+import {useExperienceOptions,DEFAULT_EXPERIENCE_OPTIONS} from '../../../store/useExperienceOptions';
+import {useStore} from '../../../store/useStore';
+import type {SessionPolicy} from '../../../pages/WorkspaceRouter';
+
+vi.mock('../../AccountMenu',()=>({AccountMenu:()=> <button type="button">Account menu</button>}));
+const policy:SessionPolicy={user_id:'qa',username:'QA',role:'user',administrator:false,features:{kite:true,radio:true,tv:false},visibility:{kite:true,radio:true,tv:false},policy_revision:1};
+beforeEach(()=>{
+  localStorage.clear();sessionStorage.clear();useStellarPreferences.setState({collapsed:false,density:'comfortable',view:'overview',research:true,researchTab:'signals',terminal:false});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light'});useStore.getState().setTheme('light');
+  useExperienceOptions.setState({options:{...DEFAULT_EXPERIENCE_OPTIONS}});
+  Element.prototype.scrollIntoView=vi.fn();
+});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+function shell(options:Partial<React.ComponentProps<typeof StellarAppShell>>={}) {
+  return <StellarAppShell current="kite" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}} {...options}><main id="sterling-main">Domain content</main></StellarAppShell>;
+}
+it('replaces the legacy hierarchy only when enabled and preserves child state across theme changes',async()=>{
+  const unmount=vi.fn();
+  function Domain(){const [value,setValue]=useState('Draft');useEffect(()=>()=>unmount(),[]);return <input aria-label="Domain draft" value={value} onChange={event=>setValue(event.target.value)}/>;}
+  const props={current:'kite',session:policy,allowed:true,verifiedAt:Date.now(),onNavigate:()=>true,onChoose:()=>{}};
+  const view=render(<StellarAppShell {...props}><Domain/></StellarAppShell>);
+  fireEvent.change(screen.getByLabelText('Domain draft'),{target:{value:'Unsaved order research'}});
+  expect(document.querySelector('.stellar-app')).not.toBeNull();expect(document.querySelector('.workspace-shell,.term-root,.kw-pane')).toBeNull();
+  view.rerender(<StellarAppShell {...props} enabled={false} legacyHeader={<header>Ordinary header</header>}><Domain/></StellarAppShell>);
+  expect(document.querySelector('.stellar-app')).toBeNull();expect(screen.getByText('Ordinary header')).toBeInTheDocument();expect(screen.getByLabelText('Domain draft')).toHaveValue('Unsaved order research');expect(unmount).not.toHaveBeenCalled();
+});
+it('filters sidebar and palette destinations using current grants and visibility',async()=>{
+  render(shell({session:{...policy,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:false}},allowed:false}));
+  const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
+  expect(within(nav).queryByRole('button',{name:'Kite'})).toBeNull();expect(within(nav).queryByRole('button',{name:'Space'})).toBeNull();expect(within(nav).queryByRole('button',{name:'Administration'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Open command palette'}));
+  expect(screen.getByRole('listbox')).not.toHaveTextContent('PCR analytics');expect(screen.getByRole('listbox')).not.toHaveTextContent('Administration');
+});
+it('supports Ctrl+K, filtering, arrow selection, Enter and Escape focus restoration',async()=>{
+  const navigate=vi.fn((_:StellarDestination)=>true);render(shell({onNavigate:navigate}));
+  const trigger=screen.getByRole('button',{name:'Open command palette'});trigger.focus();fireEvent.keyDown(window,{key:'k',ctrlKey:true});
+  const input=await screen.findByRole('combobox',{name:'Search Sterling'});expect(input).toHaveFocus();
+  fireEvent.change(input,{target:{value:'nonesuch'}});expect(screen.getByText('No matching commands')).toBeInTheDocument();
+  fireEvent.change(input,{target:{value:'Echo'}});fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(navigate).toHaveBeenCalledWith('radio'));
+  act(()=>trigger.focus());fireEvent.keyDown(window,{key:'k',metaKey:true});await screen.findByRole('combobox');fireEvent.keyDown(document,{key:'Escape'});
+  expect(screen.queryByRole('dialog',{name:'Sterling command palette'})).toBeNull();expect(trigger).toHaveFocus();
+});
+it('respects hidden modules and user ordering within navigation groups',()=>{
+  useExperienceOptions.setState({options:{...DEFAULT_EXPERIENCE_OPTIONS,navHidden:['astro','holdings'],navOrder:['positions','orders','dashboard',...DEFAULT_EXPERIENCE_OPTIONS.navOrder.filter(id=>!['positions','orders','dashboard'].includes(id))]}});
+  render(shell());const modules=screen.getByRole('navigation',{name:'KITE modules'});
+  expect(within(modules).getAllByRole('button').slice(0,3).map(button=>button.textContent)).toEqual(['Positions','Orders','Overview']);
+  expect(within(modules).queryByRole('button',{name:'Holdings'})).toBeNull();expect(within(modules).queryByRole('button',{name:'Astrology'})).toBeNull();
+});
+it('does not install Stellar keyboard navigation in ordinary themes',()=>{
+  render(shell({enabled:false}));fireEvent.keyDown(window,{key:'k',ctrlKey:true});
+  expect(screen.queryByRole('dialog',{name:'Sterling command palette'})).toBeNull();expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
+});
+
+it('traps phone drawer focus, dismisses with Escape and restores its trigger',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:query.includes('max-width: 960px'),media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  render(shell());
+  const trigger=screen.getByRole('button',{name:'Open navigation'});trigger.focus();fireEvent.click(trigger);
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const close=within(drawer).getByRole('button',{name:'Close navigation'});
+  const last=within(drawer).getByRole('button',{name:'Account & appearance'});
+  expect(close).toHaveFocus();expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('inert');
+  fireEvent.keyDown(document,{key:'Tab',shiftKey:true});expect(last).toHaveFocus();
+  fireEvent.keyDown(document,{key:'Tab'});expect(close).toHaveFocus();
+  fireEvent.keyDown(document,{key:'Escape'});expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();expect(trigger).toHaveFocus();
+  expect(screen.getByTestId('stellar-app-shell')).not.toHaveAttribute('inert');
+});
+
+it('accepts command shortcuts only from the currently authorized media frame',()=>{
+  render(<StellarAppShell current="radio" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}}><iframe data-testid="sterling-radio-frame" title="Media fixture"/></StellarAppShell>);
+  fireEvent(window,new MessageEvent('message',{source:window,data:{type:'sterling.media.command-palette'}}));
+  expect(screen.queryByRole('dialog',{name:'Sterling command palette'})).toBeNull();
+  const frame=screen.getByTitle('Media fixture') as HTMLIFrameElement;
+  fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,data:{type:'sterling.media.command-palette'}}));
+  expect(screen.getByRole('dialog',{name:'Sterling command palette'})).toBeInTheDocument();
+});

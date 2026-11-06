@@ -1,0 +1,84 @@
+import {useEffect} from 'react';
+import {useQueryClient} from '@tanstack/react-query';
+import {Glyph} from '../../art/glyphs/Glyph';
+import {useView, useViewStore} from '../../store/useViewStore';
+import {useSimStatus} from '../../hooks/useSim';
+import {useReplayStore} from '../../hooks/useReplayStore';
+import {hasUnsavedDraft} from '../kite/config/unsavedDraftGuard';
+import type {KiteLayoutProps} from '../kite/KiteLayout';
+import {NotificationBell} from '../kite/NotificationCentre';
+import {SimBanner} from '../sim/SimBanner';
+import {ReplayDock} from '../kite/replay/ReplayDock';
+import {RefreshScope} from '../../refresh/RefreshScope';
+import {PaneFreshness} from '../../refresh/PaneFreshness';
+import {StellarKitePulse} from './StellarKitePulse';
+import {moduleLabel} from './stellarNavigation';
+import {useStellarPreferences, WORKBENCH_VIEWS, type WorkbenchView} from './stellarPreferences';
+import {StellarBadge, StellarSegmented} from './StellarUI';
+
+
+const views = [
+  {id:'overview',label:'Workspace',icon:'dashboard'},
+  {id:'watchlist',label:'Watchlist',icon:'eye'},
+  {id:'signals',label:'Signals',icon:'activity'},
+  {id:'terminal',label:'Terminal',icon:'terminal'},
+  {id:'replay',label:'Replay',icon:'replay'},
+] as const;
+function WorkRegion({id, title, index, children}: {id: string; title: string; index: string; children: React.ReactNode}) {
+  return <RefreshScope id={`stellar-${id}`}><section className={`st-work-region st-region-${id}`} aria-label={title}>
+    <header className="st-region-heading"><span className="st-index">{index}</span><h2>{title}</h2><PaneFreshness title={title}/></header><div className="st-region-content">{children}</div>
+  </section></RefreshScope>;
+}
+/** Receives domain-owned elements and callbacks. No legacy terminal/dock shell mounts. */
+export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0}: KiteLayoutProps) {
+  const preferences = useStellarPreferences();
+  const queryClient = useQueryClient();
+  const book = useView();
+  const simulation = useSimStatus();
+  const replayOpen = useReplayStore(state => state.open);
+  const view = mainViewTitle ? 'overview' : preferences.view;
+  const title = mainViewTitle || moduleLabel(activeNav);
+  useEffect(() => {preferences.update({view:'overview'});}, [activeNav]);
+  useEffect(() => {
+    const change = (event: Event) => {
+      const next = (event as CustomEvent).detail;
+      if (WORKBENCH_VIEWS.includes(next)) {useStellarPreferences.getState().update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);}
+    };
+    const refresh = () => {void queryClient.refetchQueries({type:'active'}, {cancelRefetch:false});};
+    const focus = () => useStellarPreferences.getState().update({view:'overview'});
+    const replay = () => {const next = useStellarPreferences.getState().view === 'replay' ? 'overview' : 'replay'; useStellarPreferences.getState().update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);};
+    window.addEventListener('stellar-workbench-view', change);
+    window.addEventListener('stellar-refresh-workspace', refresh);
+    window.addEventListener('kite-focus-main-pane', focus);
+    window.addEventListener('kite-toggle-replay-dock', replay);
+    return () => {window.removeEventListener('stellar-workbench-view', change);window.removeEventListener('stellar-refresh-workspace', refresh);window.removeEventListener('kite-focus-main-pane', focus);window.removeEventListener('kite-toggle-replay-dock', replay);};
+  }, [queryClient]);
+  useEffect(() => {if (!replayOpen && useStellarPreferences.getState().view === 'replay') preferences.update({view:'overview'});}, [replayOpen]);
+  const selectView = (next: WorkbenchView) => {preferences.update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);};
+  const selectBook = (next: 'live' | 'simulation') => {
+    if (next === book || (next === 'simulation' && !simulation.isSuccess)) return;
+    if (hasUnsavedDraft() && !window.confirm('Discard unsaved settings changes and switch book?')) return;
+    window.dispatchEvent(new Event('sterling-home'));
+    useViewStore.getState().setView(next);
+  };
+  const showResearch = view === 'overview' && activeNav === 'dashboard' && !mainViewTitle && preferences.research;
+  return <main id="sterling-main" className="st-kite" aria-label="KITE workspace" tabIndex={-1} data-view={view}>
+    <StellarKitePulse/>
+    <SimBanner/>
+    <div className="st-market-ribbon" aria-label="Market ticker">{centerTopBar}</div>
+    <header className="st-page-heading"><div><p className="st-eyebrow">KITE <span>/</span> {book === 'simulation' ? 'SIMULATION BOOK' : 'BROKER BOOK'}</p><h1>{view === 'overview' ? title : views.find(option => option.id === view)?.label}</h1><p>{mainViewTitle ? 'Instrument research and signal context' : activeNav === 'dashboard' && view === 'overview' ? 'Your account, market context and strategy workspace.' : 'Your tools and data, in one focused workspace.'}</p></div><div className="st-page-actions"><NotificationBell/><button type="button" className="st-button" aria-label="Open basket" onClick={onBasketClick}><Glyph name="layers" size={15}/>Basket<StellarBadge>{basketCount}</StellarBadge></button><StellarSegmented label="Account book" value={book} onChange={selectBook} options={[{id:'live',label:'Broker'},{id:'simulation',label:'Simulation',disabled:book !== 'simulation' && !simulation.isSuccess}]}/></div></header>
+    <div className="st-workspace-controls"><StellarSegmented label="Workspace view" value={view} onChange={selectView} options={views}/><div className="st-view-controls"><StellarSegmented label="Data density" value={preferences.density} onChange={density => preferences.update({density})} options={[{id:'comfortable',label:'Comfortable'},{id:'compact',label:'Compact'}]}/><details className="st-view-options"><summary><Glyph name="settings" size={15}/>View</summary><div><label><input type="checkbox" checked={preferences.research} onChange={event => preferences.update({research:event.target.checked})}/>Research panel</label><label><input type="checkbox" checked={preferences.terminal} onChange={event => preferences.update({terminal:event.target.checked})}/>Activity panel</label><button type="button" className="st-button" onClick={() => preferences.update({research:true,terminal:false,density:'comfortable',view:'overview'})}>Reset workspace view</button></div></details><button type="button" className="st-icon-button" aria-label="Refresh workspace" onClick={() => window.dispatchEvent(new Event('stellar-refresh-workspace'))}><Glyph name="refresh" size={16}/></button></div></div>
+    <div className="st-workbench" data-research={showResearch}>
+      <div className="st-primary-region" hidden={view !== 'overview'}><RefreshScope id={`stellar-module-${activeNav}`}><section className="st-module-canvas" data-module={mainViewTitle ? 'instrument' : activeNav} aria-label={title}><div className="st-module-body">{content}</div></section></RefreshScope></div>
+      {/* Elements stay mounted when changing focus, retaining searches, drafts and scroll. */}
+      <div className="st-research-region" hidden={!showResearch && view !== 'watchlist' && view !== 'signals'} data-focused={view !== 'overview'}>
+        {showResearch && <div className="st-research-tabs"><StellarSegmented label="Research panel" value={preferences.researchTab} onChange={researchTab => preferences.update({researchTab})} options={[{id:'signals',label:'Signals'},{id:'watchlist',label:'Watchlist'}]}/><button type="button" className="st-icon-button" aria-label="Hide research panel" onClick={() => preferences.update({research:false})}><Glyph name="close" size={15}/></button></div>}
+        <div className="st-research-body" hidden={view !== 'watchlist' && !(showResearch && preferences.researchTab === 'watchlist')}><WorkRegion id="watchlist" title="Watchlist" index="02">{sidebar}</WorkRegion></div>
+        <div className="st-research-body" hidden={view !== 'signals' && !(showResearch && preferences.researchTab === 'signals')}><WorkRegion id="signals" title="Strategy signals" index="03">{rightSidebar}</WorkRegion></div>
+      </div>
+      <div className="st-terminal-region" hidden={view !== 'terminal' && !(preferences.terminal && view === 'overview')} data-focused={view === 'terminal'}><WorkRegion id="terminal" title="Engine activity" index="04">{bottomBar}</WorkRegion></div>
+      <div className="st-replay-region" hidden={view !== 'replay'}><ReplayDock embedded/></div>
+    </div>
+    <footer className="st-workspace-footnote"><span><i className="st-status-dot"/>{book === 'simulation' ? 'Simulation uses virtual funds' : 'Broker data follows the connected account'}</span><button type="button" onClick={() => onNavClick('help')}>Workspace help <Glyph name="arrow-right" size={12}/></button></footer>
+  </main>;
+}
