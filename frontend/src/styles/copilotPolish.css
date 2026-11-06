@@ -170,19 +170,19 @@
 }
 
 /* Icon rail uses existing consistent stroked SVGs; selection is visible. */
-.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] {
+.workspace-shell.is-kite aside[aria-label="Kite navigation"] {
   background: var(--polish-panel) !important;
   border-right: 1px solid var(--polish-line) !important;
 }
-.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] button {
+.workspace-shell.is-kite aside[aria-label="Kite navigation"] button {
   border-radius: 9px !important;
   box-shadow: none !important;
 }
-.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] button[data-testid^="rail-"][aria-current="page"] {
+.workspace-shell.is-kite aside[aria-label="Kite navigation"] button[data-testid^="rail-"][aria-current="page"] {
   background: var(--polish-soft) !important;
   color: var(--k-text) !important;
 }
-.workspace-shell.is-kite aside[aria-label="VS Code Activity Rail"] button[data-testid^="rail-"]:hover {
+.workspace-shell.is-kite aside[aria-label="Kite navigation"] button[data-testid^="rail-"]:hover {
   background: var(--polish-hover) !important;
 }
 

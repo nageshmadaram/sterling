@@ -33,6 +33,35 @@ async function mount(open = true) {
   await waitFor(() => expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
 }
 
+it('returns to an external navigation opener instead of forcing the account avatar',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><div className="workspace-shell">
+    <button onClick={()=>window.dispatchEvent(new Event('sterling-open-profile'))}>Open account from navigation</button>
+    <button className="account-menu-trigger">Account avatar</button>
+    <ProfileMenu hiddenTrigger/>
+  </div></QueryClientProvider>);
+  const opener=screen.getByRole('button',{name:'Open account from navigation'});
+  opener.focus();fireEvent.click(opener);
+  await waitFor(()=>expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(opener).toHaveFocus();
+});
+
+it('falls back to the account control when the original navigation opener becomes hidden',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><div className="workspace-shell">
+    <button onClick={()=>window.dispatchEvent(new Event('sterling-open-profile'))}>Temporary opener</button>
+    <button className="account-menu-trigger">Account avatar</button>
+    <ProfileMenu hiddenTrigger/>
+  </div></QueryClientProvider>);
+  const opener=screen.getByRole('button',{name:'Temporary opener'});
+  opener.focus();fireEvent.click(opener);
+  await waitFor(()=>expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
+  opener.style.display='none';
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.getByRole('button',{name:'Account avatar'})).toHaveFocus();
+});
+
 describe('Stellar account completion', () => {
   it('shows save state, requires a change, and supports discarding without a request', async () => {
     await mount();

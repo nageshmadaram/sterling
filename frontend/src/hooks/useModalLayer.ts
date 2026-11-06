@@ -38,7 +38,7 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
     return()=>{
       document.removeEventListener('keydown',key,true);layers.splice(layers.indexOf(id),1);
       if(!layers.length){restoreRoots.forEach(root=>root.removeAttribute('inert'));restoreRoots=[];document.body.style.overflow=overflow;}
-      if(previous?.isConnected&&!previous.closest('[inert]'))previous.focus();
+      if(previous?.isConnected&&previous!==document.body&&!previous.closest('[inert]')&&visible(previous))previous.focus();
       else if(!layers.length)document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();
     };
   },[open,panel]);

@@ -12,7 +12,7 @@ hook = hooks / 'commit-msg'
 content = '''#!/bin/sh
 # sterling-work-record
 root=$(git rev-parse --show-toplevel) || exit 1
-exec python3 "$root/scripts/check_work_record.py" --file "$1"
+exec python3 "$root/scripts/check_work_record.py" --file "$1" --tracking-source index
 '''
 if hook.exists() and 'sterling-work-record' not in hook.read_text():
     raise SystemExit('Existing commit-msg hook retained; integrate validator manually.')

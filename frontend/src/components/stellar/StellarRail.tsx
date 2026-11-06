@@ -1,8 +1,10 @@
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
+import '../../styles/applicationNavigation.css';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {SterlingLogo} from '../SterlingLogo';
 import type {Workspace} from '../WorkspaceChooser';
 import {WORKSPACE_NAMES, WORKSPACE_GLYPHS} from '../WorkspaceChooser';
+import {APPLICATION_SIDEBAR_ACTION,APPLICATION_SIDEBAR_SLOT} from '../../hooks/useApplicationSidebarHost';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 
 type Destination = Workspace | 'home' | 'hub' | 'administration';
@@ -11,7 +13,6 @@ type Props = {
   granted: readonly Workspace[];
   administrator: boolean;
   onNavigate: (destination: Destination) => void;
-  onOpenChooser: () => void;
 };
 const NARROW = '(max-width: 960px)';
 
@@ -21,10 +22,10 @@ const NARROW = '(max-width: 960px)';
  * or invents destinations. It is not mounted in the legacy themes.
  *
  * Mobile uses an inert, closed drawer so hidden routes cannot receive focus.
- * The trading dashboard and opaque-origin media players remain the owners of
- * their own internal navigation.
+ * KITE portals its workflow navigation into this same sidebar. Opaque-origin
+ * media players retain their internal library and transport controls.
  */
-export function StellarRail({current,granted,administrator,onNavigate,onOpenChooser}:Props) {
+export function StellarRail({current,granted,administrator,onNavigate}:Props) {
   const [isMobile,setIsMobile] = useState(
     () => typeof window !== 'undefined' && Boolean(window.matchMedia?.(NARROW).matches)
   );
@@ -35,7 +36,7 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
   const openedRef=useRef(false);
   useMobileBackLayer(isMobile&&open,()=>setOpen(false),'stellar-navigation');
 
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!isMobile||!open)return;
     const root=railRef.current?.parentElement;
     const siblings=[...(root?.children??[])].filter((node):node is HTMLElement=>node instanceof HTMLElement && !node.matches('.stellar-rail,.stellar-rail-trigger,.stellar-rail-scrim') && !node.hasAttribute('inert'));
@@ -91,24 +92,37 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
     return()=>document.removeEventListener('keydown',keyboard);
   },[open,isMobile]);
 
+  const performAction=useCallback((action?:()=>void)=>{
+    if(action&&isMobile&&open){
+      openedRef.current=false;
+      setOpen(false);
+      requestAnimationFrame(()=>{triggerRef.current?.focus();action();});
+    }else{setOpen(false);action?.();}
+  },[isMobile,open]);
+  useEffect(()=>{
+    const rail=railRef.current;
+    const close=(event:Event)=>performAction((event as CustomEvent<{action?:()=>void}>).detail?.action);
+    rail?.addEventListener(APPLICATION_SIDEBAR_ACTION,close);
+    return()=>rail?.removeEventListener(APPLICATION_SIDEBAR_ACTION,close);
+  },[performAction]);
   const navigate=(dest:Destination)=>{setOpen(false);onNavigate(dest);};
   return <>
     <button ref={triggerRef} type="button" className={`stellar-rail-trigger${open ? ' is-open' : ''}`}
-      aria-label="Open Stellar navigation" aria-controls="stellar-primary-nav"
+      aria-label="Open navigation" aria-controls="stellar-primary-nav"
       aria-expanded={open} onClick={()=>setOpen(value=>!value)}>
       <Glyph name="menu" size={20}/>
     </button>
     {isMobile && open && <button type="button" className="stellar-rail-scrim"
-      aria-label="Dismiss Stellar navigation" onClick={()=>setOpen(false)}/>}
+      aria-label="Dismiss navigation" onClick={()=>setOpen(false)}/>}
     <aside ref={railRef} className={`stellar-rail${open?' is-open':''}`}
-      data-testid="stellar-navigation-rail" aria-label="Stellar application sidebar"
+      data-testid="stellar-navigation-rail" aria-label="Sterling navigation"
       role={isMobile?'dialog':undefined} aria-modal={isMobile&&open?true:undefined}
       aria-hidden={isMobile && !open} inert={isMobile && !open}>
       <div className="stellar-rail-brand">
         <span className="stellar-rail-logo"><SterlingLogo size={29}/></span>
-        <div><strong>STERLING</strong><small>STELLAR WORKSPACE</small></div>
+        <div><strong>STERLING</strong><small>YOUR WORKSPACE</small></div>
         <button ref={closeRef} type="button" className="stellar-rail-close"
-          aria-label="Close Stellar navigation" onClick={()=>setOpen(false)}>
+          aria-label="Close navigation" onClick={()=>setOpen(false)}>
           <Glyph name="close" size={18}/>
         </button>
       </div>
@@ -130,15 +144,12 @@ export function StellarRail({current,granted,administrator,onNavigate,onOpenChoo
           <Glyph name="settings" size={19}/><span>Manage</span>
         </button>}
       </nav>
+      {current==='kite'&&granted.includes('kite')&&<section id={APPLICATION_SIDEBAR_SLOT}
+        className="stellar-kite-sidebar" aria-label="Kite workspace navigation"/>}
       <div className="stellar-rail-bottom">
-        <button type="button" className="stellar-rail-switch" onClick={()=>{
-          setOpen(false);onOpenChooser();
-        }}>
-          <Glyph name="workspace-switch" size={18}/>
-          <span>Switch workspace</span>
-          <Glyph name="chevron-right" size={15}/>
+        <button type="button" className="stellar-rail-switch" onClick={()=>performAction(()=>window.dispatchEvent(new Event('sterling-open-profile')))}>
+          <Glyph name="user" size={18}/><span>Account &amp; appearance</span>
         </button>
-        <p>Only workspaces authorized for this account are listed.</p>
       </div>
     </aside>
   </>;

@@ -36,7 +36,7 @@ export function KiteActivityRail({
   const navOptions=useExperienceOptions(s=>s.options);
   return (
     <aside
-      aria-label="VS Code Activity Rail"
+      aria-label="Kite navigation"
       style={{
         width: 48,
         flexShrink: 0,

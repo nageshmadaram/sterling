@@ -1,3 +1,4 @@
+import {useApplicationSidebarHost} from '../hooks/useApplicationSidebarHost';
 import {useInterfaceGuidelines,useAppearance} from '../appearance/store';
 import {isStellarPreset} from '../styles/stellarTheme';
 import {useTheme} from '../store/useStore';
@@ -44,6 +45,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   const [showSettings, setShowSettings] = useState(false);
   // Do not instantiate separate desktop and mobile profile menus and rely on
   // competing theme CSS to hide one. Exactly one account trigger exists.
+  const applicationSidebar=useApplicationSidebarHost(stellarLayout&&kiteOnly);
   const [compactAccountMenu, setCompactAccountMenu] = useState(() =>
     typeof window.matchMedia === 'function'
       ? window.matchMedia('(max-width: 900px)').matches
@@ -340,18 +342,18 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           display: 'flex', alignItems: 'center', gap: 16,
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
-          <button type="button" className="sterling-home-button workspace-wordmark" aria-label="Sterling Home" title="Choose workspace"
+          {!applicationSidebar&&<button type="button" className="sterling-home-button workspace-wordmark" aria-label="Sterling Home" title="Choose workspace"
             onClick={openFromLogo}>
             <SterlingLogo size={26} />
             <span className="sterling-brand-text">STERLING</span>
-          </button>
+          </button>}
           {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}
 
           <div style={{ flex: 1 }} />
           {kiteOnly && <div id="sterling-mobile-header-actions" className="sterling-mobile-header-actions" />}
           {spectrum === 'kite' && <div className="kite-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 6, height: '100%', minWidth: 0 }}>
-            <div className="kite-topnav">
+            {!applicationSidebar&&<div className="kite-topnav">
               {primary.map((item) => (
                 <button
                   key={item.id}
@@ -373,8 +375,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
                   <span>{item.label}</span>
                 </button>
               ))}
-            </div>
-            {overflow.length > 0 && <div className="sterling-desktop-tools" ref={toolsRef} style={{ position: 'relative', flexShrink: 0 }}>
+            </div>}
+            {!applicationSidebar && overflow.length > 0 && <div className="sterling-desktop-tools" ref={toolsRef} style={{ position: 'relative', flexShrink: 0 }}>
               <button type="button" aria-haspopup="menu" aria-expanded={toolsOpen}
                 onClick={() => setToolsOpen(open => !open)}
                 style={{ height: 30, border: '1px solid var(--t-border)', background: 'transparent',
