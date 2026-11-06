@@ -159,3 +159,7 @@ Graphify skill is global (`~/.claude/skills/graphify`); per-repo data lives in `
 ## AI docs (detail)
 - Token/session: `docs/ai/CONTEXT.md`
 - Workflows: `docs/ai/WORKFLOWS.md`
+
+
+## Mandatory Sterling tracking policy
+Read and follow root `AGENTS.md`, especially "Mandatory AI tracking, release notes, and verification", before starting work and before every handoff. It governs all To-do updates, PR tracking, release explanations, and UI verification instructions.
