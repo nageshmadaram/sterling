@@ -1,4 +1,4 @@
-import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import Administration from '../../../pages/Administration';
@@ -49,11 +49,45 @@ it('assigns a GitHub public Client ID to the selected user without approving sig
  api.get.mockImplementation(async(url:string)=>url==='/api/v1/ops/github-connections/member'?{client_id:'',configured:false,connected:false}:base(url));
  api.put.mockResolvedValue({configured:true});
  show();await screen.findByRole('heading',{name:'Member'});
- fireEvent.click(screen.getByRole('button',{name:'GitHub'}));
+ fireEvent.click(within(screen.getByRole('navigation',{name:'Administration sections'})).getByRole('button',{name:'GitHub'}));
  const field=await screen.findByLabelText('GitHub App client ID');
  fireEvent.change(field,{target:{value:'Iv1.assignedClient'}});
  fireEvent.click(screen.getByRole('button',{name:'Save assigned Client ID'}));
  await waitFor(()=>expect(api.put).toHaveBeenCalledWith('/api/v1/ops/github-connections/member',{client_id:'Iv1.assignedClient'}));
  expect(await screen.findByText(/This user must approve GitHub sign-in themselves/)).toBeVisible();
  expect(api.get).not.toHaveBeenCalledWith('/api/v1/ops/github-connection/start');
+});
+
+
+it('offers GitHub in user tabs and binds the form to the selected user',async()=>{
+ const other={...member,id:'other',username:'Other'};
+ const base=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>{
+  if(url==='/api/v1/admin/directory')return {users:[member,other],brokers:[]};
+  if(url.startsWith('/api/v1/ops/github-connections/'))return {client_id:'',configured:false,connected:false};
+  return base(url);
+ });
+ api.put.mockResolvedValue({configured:true});
+ show();await screen.findByRole('heading',{name:'Member'});
+ fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
+ const input=await screen.findByLabelText('GitHub App client ID');
+ fireEvent.change(input,{target:{value:'Iv1.memberDraft'}});
+ fireEvent.click(screen.getByRole('button',{name:/Other Offline/}));
+ await screen.findByRole('heading',{name:'Other'});
+ fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
+ const next=await screen.findByLabelText('GitHub App client ID');expect(next).toHaveValue('');
+ fireEvent.change(next,{target:{value:'Iv1.otherClient'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save assigned Client ID'}));
+ await waitFor(()=>expect(api.put).toHaveBeenCalledWith('/api/v1/ops/github-connections/other',{client_id:'Iv1.otherClient'}));
+ expect(api.put).not.toHaveBeenCalledWith('/api/v1/ops/github-connections/member',expect.anything());
+});
+
+it('does not offer GitHub assignment for an inactive selected user',async()=>{
+ const base=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>url==='/api/v1/admin/directory'?{users:[{...member,active:false}],brokers:[]}:base(url));
+ show();await screen.findByRole('heading',{name:'Member'});
+ fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
+ expect(await screen.findByText(/This account is inactive/)).toBeVisible();
+ expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
+ expect(api.get).not.toHaveBeenCalledWith('/api/v1/ops/github-connections/member');
 });

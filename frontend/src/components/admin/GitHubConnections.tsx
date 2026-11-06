@@ -4,7 +4,7 @@ import {api} from '../../utils/api';
 
 type Person={id:string;username:string;active:boolean};
 type Connection={client_id:string;configured:boolean;connected:boolean;needs_reconnect:boolean};
-function AssignedGitHub({person}:{person:Person}){
+export function AssignedGitHub({person}:{person:Person}){
  const cache=useQueryClient();
  const path='/api/v1/ops/github-connections/'+encodeURIComponent(person.id);
  const key=['admin-github',person.id];

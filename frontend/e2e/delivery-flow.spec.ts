@@ -105,3 +105,28 @@ for(const width of [390,1440])test(`delegated Client ID setup at ${width} uses m
  await expect(flow.getByRole('button',{name:'Connect GitHub ↗'})).toBeEnabled();
  await expect(flow.getByText(/Client ID saved for your account/)).toBeVisible();
 });
+
+for(const width of [390,1440])test(`selected-user GitHub admin tab at ${width} uses mocked users`,async({page},info)=>{
+ await page.setViewportSize({width,height:1100});await mockGuidelinesApp(page,'stellar-dark',true,false,true);
+ const member={id:'member',username:'Member',active:true,role:'user',primary:false,password_set:true,features:{kite:true,radio:false,tv:false},revision:1,activity:[],brokers:[],telegram:[],online:false,last_login_ms:null};
+ let submitted:unknown=null;
+ await page.route('**/api/v1/admin/directory',route=>route.fulfill({json:{users:[member],brokers:[],current_user_id:'guidelines'}}));
+ await page.route('**/api/v1/ops/github-connections/member',route=>{
+  if(route.request().method()==='PUT'){submitted=route.request().postDataJSON();return route.fulfill({json:{configured:true}});}
+  return route.fulfill({json:{client_id:'',connected:false,configured:false,needs_reconnect:false}});
+ });
+ await page.goto('/administration');
+ await page.getByRole('button',{name:/Member Offline/}).click();
+ const detail=page.getByRole('region',{name:'Selected user'});
+ await detail.getByRole('navigation',{name:'User management'}).getByRole('button',{name:'GitHub',exact:true}).click();
+ await expect(detail.getByRole('heading',{name:'Member · GitHub'})).toBeVisible();
+ await expect(page.getByRole('combobox',{name:'Assigned Sterling user'})).toHaveCount(0);
+ await detail.getByRole('textbox',{name:'GitHub App client ID'}).fill('Iv1.memberClient');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ const audit=await new AxeBuilder({page}).include('.directory-detail').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+ expect(audit.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
+ await page.screenshot({path:info.outputPath('admin-user-github-'+width+'.png')});
+ await detail.getByRole('button',{name:'Save assigned Client ID'}).click();
+ await expect(detail.getByText(/This user must approve GitHub sign-in themselves/)).toBeVisible();
+ expect(submitted).toEqual({client_id:'Iv1.memberClient'});
+});
