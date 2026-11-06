@@ -122,7 +122,9 @@ user must already have repository permission on GitHub. The designated Sterling
 admin separately grants Integration settings > Merge GitHub PRs (own or github
 scope). Add/Edit configuration alone does not authorize merging.
 
-Select an open PR in the delivery diagram and Review merge readiness. Sterling
+Select an open PR in the delivery diagram, expand Continue manually inside the
+CI checks step, then Review merge readiness. The controls and recorded manual
+decision live in that flow node in horizontal and vertical layouts. Sterling
 fetches a fresh PR head, check runs/commit statuses, branch protection and active
 branch rules. Unknown policy, drafts, conflicts, behind/blocked states, invalid
 work records and unsatisfied required checks stop this flow. Rules requiring a

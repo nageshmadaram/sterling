@@ -203,15 +203,18 @@ export function DeliveryFlowView(){
    {data.github_error&&<p className="delivery-error" role="status">{data.github_error}</p>}
    {data.github?.stale&&<p className="delivery-error" role="status">GitHub could not refresh. Showing its last snapshot from {new Date(data.github.fetched_at).toLocaleString()}; repository stages are not live.</p>}
    <div className="delivery-follow"><label>Follow<select value={selection} onChange={e=>setSelection(e.target.value)}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}</select></label><span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
-   {chosen&&data.github?.manual_decisions?.[String(chosen.number)]?.manual_ci&&data.github.manual_decisions[String(chosen.number)]?.head_sha===chosen.head_sha&&<p className="delivery-caption">Manual CI continuation recorded for this PR: {data.github.manual_decisions[String(chosen.number)]?.reason} · {data.github.manual_decisions[String(chosen.number)]?.status}. CI conclusions are unchanged.</p>}
-   {chosen&&!chosen.merged_at&&<GitHubMergePanel key={chosen.number+chosen.head_sha} number={chosen.number} headSha={chosen.head_sha}/>}
    <div className={'delivery-flow-viewport '+layout} tabIndex={layout==='horizontal'?0:undefined} aria-label={layout==='horizontal'?'Horizontal delivery diagram; scroll to see all stages':'Vertical delivery diagram'}>
-    <ol className="delivery-flow" aria-label="Delivery stages">{stages.map((stage,i)=><li key={stage.id} className={`delivery-step ${stage.status}${observationsOld?' snapshot-only':''}`}>
+    <ol className="delivery-flow" aria-label="Delivery stages">{stages.map((stage,i)=><li key={stage.id} className={`delivery-step ${stage.status}${observationsOld?' snapshot-only':''}${stage.id==='ci'&&chosen?' has-step-controls':''}`}>
      <button type="button" className="delivery-stage" aria-pressed={selectedStage===stage.id} onClick={()=>setSelectedStage(stage.id)}>
       <span className="delivery-stage-index">{String(i+1).padStart(2,'0')}</span><span className="delivery-stage-icon"><Glyph kind={stage.id}/></span>
       <span className="delivery-stage-title">{stage.title}</span><span className="delivery-stage-where">{stage.where}</span>
       <span className="delivery-stage-state"><i aria-hidden="true"/>{stage.label}</span>
-     </button></li>)}</ol>
+     </button>
+     {stage.id==='ci'&&chosen&&<>
+      {data.github?.manual_decisions?.[String(chosen.number)]?.manual_ci&&data.github.manual_decisions[String(chosen.number)]?.head_sha===chosen.head_sha&&<p className="delivery-step-note">Manual continuation: {data.github.manual_decisions[String(chosen.number)]?.reason} · {data.github.manual_decisions[String(chosen.number)]?.status}. CI conclusions unchanged.</p>}
+      {!chosen.merged_at&&<details className="delivery-ci-action" key={chosen.number+chosen.head_sha}><summary onClick={()=>setSelectedStage('ci')}>{stage.status==='verified'?'Continue to merge':'Continue manually'}</summary><GitHubMergePanel number={chosen.number} headSha={chosen.head_sha}/></details>}
+     </>}
+     </li>)}</ol>
    </div>
    {selected&&<div className="delivery-inspector"><strong>{selected.title}</strong><p>{selected.detail}</p></div>}
    <div className="delivery-running-header"><h4>Where it is running</h4><span>Each address is checked independently</span></div>

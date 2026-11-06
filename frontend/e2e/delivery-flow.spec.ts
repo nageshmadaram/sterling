@@ -49,7 +49,7 @@ for(const preset of ['stellar','stellar-dark'] as const)for(const mode of ['hori
  });
 }
 
-for(const width of [390,1440])test(`manual merge review at ${width} uses mocked GitHub only`,async({page},info)=>{
+for(const mode of ['horizontal','vertical'] as const)for(const width of [390,1440])test(`manual merge review ${mode} at ${width} uses mocked GitHub only`,async({page},info)=>{
  await page.setViewportSize({width,height:1100});
  await mockGuidelinesApp(page,'stellar-dark',false,false,true);
  const data=fixture();let submitted:unknown=null;
@@ -68,14 +68,18 @@ for(const width of [390,1440])test(`manual merge review at ${width} uses mocked 
  const rail=page.getByTestId('stellar-navigation-rail');await rail.locator('summary').filter({hasText:'Workspace'}).click();
  await rail.getByRole('button',{name:'Pull Requests',exact:true}).click();
  const flow=page.getByRole('region',{name:'Live delivery view'});
+ await flow.getByRole('button',{name:mode==='horizontal'?'↔ Horizontal':'↕ Vertical'}).click();
  await flow.getByRole('combobox',{name:'Follow'}).selectOption('541');
- await flow.getByRole('button',{name:'Review merge readiness'}).click();
+ const ci=flow.locator('.delivery-step').filter({has:page.getByText('CI checks',{exact:true})});
+ await ci.locator('summary').click();
+ await ci.getByRole('button',{name:'Review merge readiness'}).click();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  const merge=flow.getByRole('button',{name:'Merge PR #541'});await expect(merge).toBeDisabled();
  await flow.getByRole('checkbox',{name:'Continue without passing advisory CI'}).check();
  await flow.getByRole('textbox',{name:'Reason for manual continuation'}).fill('CI billing is unavailable today');
  const audit=await new AxeBuilder({page}).include('.delivery-view').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
  expect(audit.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
- await merge.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('manual-merge-'+width+'.png')});
+ await merge.scrollIntoViewIfNeeded();await page.screenshot({path:info.outputPath('manual-merge-'+mode+'-'+width+'.png')});
  await merge.click();expect(submitted).toBeNull();
  await page.getByRole('button',{name:'Confirm merge',exact:true}).click();
  await expect(flow.getByText(/Merged and verified/)).toBeVisible();

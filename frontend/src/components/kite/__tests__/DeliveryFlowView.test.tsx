@@ -136,3 +136,17 @@ it('shows revoked access without exposing a configuration form or sign-in action
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
  expect(screen.queryByRole('button',{name:'Connect GitHub ↗'})).toBeNull();
 });
+
+
+it('places manual continuation inside the CI step in both flow orientations',async()=>{
+ view();await screen.findByText('All 3 verified');
+ fireEvent.change(screen.getByRole('combobox',{name:'Follow'}),{target:{value:'541'}});
+ const ci=screen.getByText('CI checks').closest('li')!;
+ const continuation=within(ci).getByText('Continue manually');
+ expect(continuation.closest('details')).toHaveClass('delivery-ci-action');
+ expect(screen.getByRole('list',{name:'Delivery stages'})).toContainElement(continuation);
+ fireEvent.click(continuation);
+ expect(within(ci).getByText(/requires the administrator/)).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'↕ Vertical'}));
+ expect(screen.getByLabelText('Vertical delivery diagram')).toContainElement(continuation);
+});

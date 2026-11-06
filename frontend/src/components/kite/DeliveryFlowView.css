@@ -86,3 +86,15 @@
 .delivery-manual-choice input[type=checkbox]{width:18px;height:18px;min-height:18px;margin:0;padding:0;flex:0 0 auto}
 .delivery-reason{display:grid;gap:6px;width:100%}
 .delivery-reason textarea{box-sizing:border-box;min-height:84px;resize:vertical}
+
+/* CI continuation belongs to the CI node; expanding it grows that process step. */
+.delivery-flow{align-items:start}
+.delivery-step:not(:last-child):after{top:91px}
+.delivery-step.has-step-controls{background:var(--rc-card);border:1px solid var(--rc-border);border-radius:var(--sdl-radius-lg)}
+.delivery-step.has-step-controls .delivery-stage{height:auto;border:0}
+.delivery-ci-action{margin-top:0;background:var(--rc-inset);border-top:1px solid var(--rc-border);border-radius:0 0 var(--sdl-radius-lg) var(--sdl-radius-lg)}
+.delivery-ci-action>summary{padding:10px;min-height:42px;box-sizing:border-box;cursor:pointer;font-size:var(--sdl-type-footnote-size);line-height:1.5}
+.delivery-ci-action>.delivery-setup{padding:12px}
+.delivery-flow-viewport.horizontal:has(.delivery-ci-action[open]) .delivery-flow{grid-template-columns:repeat(2,minmax(133px,1fr)) minmax(320px,2.2fr) repeat(4,minmax(133px,1fr));min-width:1226px}
+.delivery-flow-viewport.vertical .delivery-step:not(:last-child):after{top:100%}
+.delivery-step-note{margin:8px 0 0;padding:10px;background:var(--rc-inset);border-radius:var(--sdl-radius-md);font-size:var(--sdl-type-caption-size);line-height:1.6;overflow-wrap:anywhere}
