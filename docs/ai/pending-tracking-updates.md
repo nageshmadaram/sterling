@@ -316,7 +316,7 @@ failed and no live item was created. Do not initialize a substitute database.
   "id": "pending:stellar-reference-shell-20261106",
   "status": "pending",
   "title": "Rebuild Stellar presentation architecture from the reference",
-  "branch": "fix/stellar-media-release-20261106",
+  "branch": "docs/stellar-delivery-evidence-20261106",
   "goal": "Provide a complete institutional application shell and data workspace exclusively for Stellar Light and Dark.",
   "scope": "Stellar shell, navigation, command palette, telemetry, KITE workspace and dashboard, shared module surfaces, home, account, administration and media chrome; preserve all API and execution owners.",
   "blocker": "The configured operator runtime cannot initialize the live tracker database: OperationalError: attempt to write a readonly database. The database and safe-mode paths are outside the writable environment.",
@@ -345,9 +345,36 @@ failed and no live item was created. Do not initialize a substitute database.
     "Final follow-up validation: 3107 runnable frontend tests passed, zero failed; 50 publisher regression tests passed. Application and Vite-extension type checks, production build, Stellar source guard and direct asset audit passed. Immutable-source compatibility verified 69963c92cbbb -> 70a1ec432d2b; hosted-only output and standalone isolation assertions passed."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "PR #543 merged on main and dev. Its delivery status links the publication follow-up and final served-build verification. Follow-up source is locally validated; live tracker reconciliation and rendered browser QA remain pending.",
+  "delivery_status": "Application source PRs #543 and #544 are merged and deployed; main and dev were synchronized at the observed source SHA. This documentation-only follow-up preserves that application source and records the observed evidence. Live tracker reconciliation and rendered browser QA remain pending.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
-  "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e"
+  "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e",
+  "pr_urls": [
+    "https://github.com/nageshmadaram/sterling/pull/543",
+    "https://github.com/nageshmadaram/sterling/pull/544"
+  ],
+  "deployed_source_commit": "47707429e03657e4a9ebff7036c84544468cebd3",
+  "delivery_observed_at_utc": "2026-11-06T19:52:44.652389+00:00",
+  "delivery_evidence": {
+    "observed_published_revision": "47707429e03657e4a9ebff7036c84544468cebd3",
+    "active_pointer_and_build_metadata": "The atomic published symlink, sterling-build.json, sterling-changelog.json, published.json and fresh supervisor release_commit all match the deployed source commit.",
+    "release_notes": "The active changelog includes the supported user summary, details and impact fields for both PR #543 and PR #544.",
+    "backend_sha": "69963c92cbbb9f55a8a70cc3d6f5023a5d1e6214",
+    "compatibility_proof": {
+      "status": "verified",
+      "method": "immutable_source",
+      "frontend_sha": "47707429e03657e4a9ebff7036c84544468cebd3",
+      "backend_sha": "69963c92cbbb9f55a8a70cc3d6f5023a5d1e6214",
+      "verified_at_ms": 1793994640758,
+      "publisher_source_sha256": "164431b8f1986ccb7d311099ce2a8e6f3c5536b6ebe5a3965d1a095fae45c443"
+    },
+    "local_url": "http://127.0.0.1:5180",
+    "dev_url": "http://127.0.0.1:5174",
+    "dev_mode": "published_alias",
+    "cloudflare_url": "https://nearest-drum-faq-travesti.trycloudflare.com",
+    "cloudflare_ready_reported_by_supervisor": true,
+    "independent_http_verification": "Unavailable in this session: localhost requests return EPERM and the web fetch tool cannot access the public tunnel.",
+    "rendered_browser_qa": "Unverified because Chromium/listener/file-preview execution is restricted."
+  }
 }
 ```
 
@@ -357,4 +384,4 @@ User detail: Replace the old Stellar wrappers and floating docks with a dedicate
 
 Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
 
-Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. PR #543 merged as fe10d5f3db70 and main/dev were synchronized. The existing publisher blocked the initial standalone script delta. A frontend-only follow-up retains hosted frame commands while restoring exact CSS-only export proof; served-release verification remains pending. Live tracker reconciliation remains pending.
+Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Application source PRs #543 and #544 merged and the publisher activated 47707429e036. The atomic release pointer, build/history metadata and supervisor agree; dev is the published alias and the supervisor reports Cloudflare ready. Backend 69963c92cbbb was preserved with immutable-source proof. Independent HTTP and rendered browser verification remain restricted. Live tracker reconciliation remains pending.
