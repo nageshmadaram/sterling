@@ -21,6 +21,7 @@ PUBLIC = {
     ("GET", "/tma"): "generic Mini App shell; private data uses signed Telegram authentication",
     ("GET", "/api/v1/tma"): "generic Mini App shell alias",
     ("GET", "/tma/operator"): "generic Sterling login form; management requires signed authentication",
+    ("POST", "/auth/telegram"): "exchanges signed, fresh Telegram initData; linked active user required; rate limited",
     ("POST", "/auth/login"): "obtains the token; rate limited",
     ("POST", "/auth/refresh"): "exchanges a refresh token; rate limited",
     ("GET", "/health"): "liveness for load balancers",

@@ -1,18 +1,15 @@
-# ┌────────────────────────────────────────────────────────────────────────┐
-# │  SUNSET NOTICE — Remove this file after 2026-11-24                   │
-# │                                                                      │
-# │  Travis CI is being retired. GitHub Actions (ci.yml) is the          │
-# │  primary CI system and already covers all safety-critical tests.     │
-# │  This file is kept only as a secondary gate until the Travis plan    │
-# │  expires. After 2026-11-24, delete .travis.yml from the repository. │
-# └────────────────────────────────────────────────────────────────────────┘
+# Sterling Travis CI: independent, credential-free fallback for blocked GitHub Actions.
+# Travis reports its OWN authentic check (Travis CI - Pull Request); it cannot
+# cause GitHub's Work record check to pass. A repository admin must deliberately
+# select the actual Travis check in the required-status-check rule after reviewing
+# the real job logs. Never spoof checks or override a branch protection rule.
 #
-# Travis CI checks for Sterling; Student plan runs one job at a time.
-# Verification only: never deploy, connect to a broker, or enable live trading.
+# Student plan: one concurrent job. Run identity + release-record preflight first,
+# then frontend/typechecks and backend trading regressions. No broker access,
+# live order routing, credentials, or production deployment occurs here.
 #
-# NOTE: Full frontend testing (build, typecheck, vitest, e2e) is handled by
-# GitHub Actions (ci.yml). Travis runs only the safety-critical backend subset
-# as a secondary gate to avoid duplicate work and reduce queue wait times.
+# Reassess this fallback ahead of the student-plan expiry. Do not auto-delete
+# it on 2026-11-24 while GitHub Actions remains unusable.
 version: ~> 1.0
 
 os: linux
@@ -23,6 +20,15 @@ branches:
   only:
     - main
     - dev
+
+# Pull-request builds target main; Travis builds a synthetic merge ref.
+# Fetch both parent commits so the preflight can verify the exact PR head.
+git:
+  depth: false
+
+stages:
+  - preflight
+  - test
 
 env:
   global:
@@ -36,7 +42,30 @@ env:
 # matrix job. Explicitly declare ALL jobs to prevent silent frontend omission.
 jobs:
   include:
-    - name: "Python 3.12 - Trading safety gate (secondary)"
+    - stage: preflight
+      name: "Release work record and immutable PR identity"
+      python: "3.12"
+      install: skip
+      script:
+        - python scripts/travis_pr_gate.py
+        - python -m unittest discover -s scripts/tests -p test_travis_pr_gate.py -v
+        - python -m unittest discover -s scripts/tests -p test_work_record.py -v
+        - bash scripts/snapback_secret_scan.sh
+        - git diff --check HEAD^1 HEAD
+
+    - stage: test
+      name: "Frontend typecheck build and regression (fallback)"
+      language: node_js
+      node_js: "22"
+      install:
+        - (cd frontend && npm ci)
+      script:
+        - (cd frontend && npm run build)
+        - (cd frontend && npm test -- --run)
+        - (cd frontend && npm run ui:guidelines:test)
+
+    - stage: test
+      name: "Python 3.12 - Trading safety gate (secondary)"
       python: "3.12"
       install:
         - python -m pip install -r backend/requirements.lock.txt
@@ -55,7 +84,8 @@ jobs:
         # Full Snapback selection, matching the independent release gate.
         - (cd backend && python -m pytest tests/ -q -p no:randomly -k snapback --tb=short)
 
-    - name: "Python 3.12 - Backend and data-lake regression"
+    - stage: test
+      name: "Python 3.12 - Backend and data-lake regression"
       language: python
       python: "3.12"
       install:

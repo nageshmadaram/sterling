@@ -38,6 +38,28 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 4. Use `query_graph` pattern="tests_for" to check coverage.
 
 
+## Temporary release-window override — November 2026
+
+The user explicitly authorized overriding the market-hours freeze on 6 November
+2026 and keeping that override through the end of the month. Through **30 November
+2026, inclusive, in Asia/Kolkata**, authorized merges, deployments and publication
+may proceed during 09:00–15:45 IST. The user's current request explicitly
+authorizes merging and publishing the unified-navigation implementation and
+attempting its frontend deployment; do not ask for that authorization again.
+
+This is a timing exception, not a blanket operational override. Preserve normal
+branch protection and release validation. Do not place, modify or cancel broker
+orders, release the kill switch or SAFE_MODE, change live trading settings, enter
+credentials, or perform unrequested backend restarts or re-freezes. Keep code
+work in isolated worktrees and distinguish source publication from verified live
+deployment. Use the existing frontend-only compatibility gate for UI promotion.
+
+This exception expires automatically at **1 December 2026, 00:00 IST**
+(`2026-12-01T00:00:00+05:30`). At that time, reinstate the prior prohibition on
+merges, deployments, service restarts and re-freezes during 09:00–15:45 IST,
+Monday–Friday, unless the user issues a new explicit override. No manual cleanup
+of this historical instruction is required for it to expire.
+
 ## Mandatory AI tracking, release notes, and verification
 
 Applies to every AI contributor, task, investigation, documentation change,
@@ -46,11 +68,60 @@ work in progress, and PR. Read these rules before work; verify them at handoff.
 ### Sterling To-do is required throughout the work
 - Use the existing KITE > To-do, via `scripts/sterling_todo.py` with the configured backend runtime Python (see script usage). Do not substitute a private checklist.
 - Before substantive work, find or create an item with goal, scope, plan, and verification steps. Set active work to `in_progress`.
-- Update it as scope, progress, findings, blockers, or next steps change, and before every handoff. Add branch, PR URL/number, and commit references as available. Every PR must have a tracked item.
+- Update it as scope, progress, findings, blockers, or next steps change, and before every handoff. Add branch, PR URL/number, and commit references as available. Every PR must have a live tracked item or the durable unavailable-tracker record described below.
 - Use `next` for queued work and `later` for deferred work. Record blockers in details. Mark `done` only when the agreed scope and required checks are complete.
 - Distinguish local implementation, PR open, merged, and deployed in the details. Never imply a local change is already visible in the running UI.
 - Preserve history and reuse relevant items. Read back updates to verify they saved.
-- If the tracker is unavailable, record the pending update in `docs/ai/pending-tracking-updates.md`, report the failure, and reconcile when access returns. Never claim the tracker was updated when it was not.
+- If the tracker is unavailable, record the pending update in `docs/ai/pending-tracking-updates.md`, report the failure, and reconcile when access returns. Use the durable fallback below to continue commits and PRs without requiring a missing operator runtime. Never claim the tracker was updated when it was not.
+
+### Durable fallback when the live tracker is unavailable
+
+Use a real saved 12-character KITE ID whenever the tracker is available. If its
+configured runtime, database, or authenticated access is unavailable, do not
+invent a live ID, initialize a substitute database, or remove the work-record
+check. Save a uniquely named `pending:<task-slug>` reference instead. This records
+deferred tracking, not live tracking or permission to deploy.
+
+The commit and PR body must contain:
+
+```text
+Todo ID: pending:task-slug
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+```
+
+Include exactly one matching fenced block in that Markdown file, using this
+schema with concrete task values (the example placeholders are not valid):
+
+```sterling-work-record
+{
+  "id": "pending:task-slug",
+  "status": "pending",
+  "title": "<task title>",
+  "branch": "<feature branch>",
+  "goal": "<intended result>",
+  "scope": "<affected areas>",
+  "blocker": "<actual tracker failure and unavailable access>",
+  "plan": ["<implementation steps>"],
+  "verification": ["<user action and expected visible result>"],
+  "validation": ["<checks actually run, results and remaining gaps>"],
+  "reconciliation": "<find/create the real KITE item, save these details and read it back>"
+}
+```
+
+Keep release fields and truthful delivery status in the body as usual. Stage the
+pending record with the code: the commit hook reads the Git index, and CI reads
+the checked-out commit. A local-only file cannot satisfy either publication
+gate. By default, `--file` validates the index and Git commit messages validate
+HEAD. Use `--tracking-source worktree` only for local review of unstaged work.
+Missing, duplicate, malformed or incomplete pending records fail validation.
+
+When live access returns, reconcile and read back the real item. Preserve this
+record's history, set its status to `reconciled`, and add the actual saved
+`todo_id`. Future changes should reference the real ID. Existing pending
+references remain valid only with the matching complete record and real ID when
+reconciled. Pending tracking never means a local change is deployed or a live
+tracker update succeeded.
 
 ### Detailed release explanations are required for every change
 - Cover fixes, features, maintenance, and documentation. While work is uncommitted or under review, record the release explanation in To-do details and the PR body. Published release history describes shipped changes only.
@@ -73,17 +144,21 @@ These are mandatory contributor instructions. Automated enforcement requires
 separate checks; a rules file alone cannot guarantee every AI will comply.
 
 ### Automated enforcement
-The required GitHub `Work record` check validates every PR description and the
-latest main commit for a saved To-do ID, supported release fields, numbered
+The advisory GitHub `Work record` check validates every PR description and the
+latest main commit for a saved To-do ID or complete durable unavailable-tracker record, supported release fields, numbered
 verification, actual validation, and delivery status. Use the PR template and
 preserve its fields in the merge/squash commit. Run
-`python3 scripts/check_work_record.py --file <commit-message-file>` before merge.
+`python3 scripts/check_work_record.py --file <commit-message-file> --tracking-source head` before merge (use `index` for a staged candidate).
 The check validates structure; it cannot access the private runtime database or
 prove that UI steps were performed. Contributors must still save/read back the
 live To-do and provide truthful evidence. Never treat passing syntax as proof
 of deployment or UI correctness.
 Run `python3 scripts/install_work_record_hook.py` once in each clone to enforce
 these fields on local commits too. Existing unrelated hooks are never overwritten.
-GitHub Actions requires working account billing; branch protection must require
-`Work record` to prevent merges with missing records. Local hooks can be bypassed
-and are supplementary, not a substitute for the protected remote check.
+GitHub Actions requires working account billing. On 6 November 2026 the user
+explicitly authorized making `Work record` advisory and merging PR #539 while
+remote CI is unavailable. Keep the workflow, local validation, tracking and
+release fields; these support release information in the UI. Do not make
+`Work record` or its Travis replacement a required merge check without renewed
+authorization. Preserve all other branch protections. Advisory or unavailable
+CI is not a passing CI result, deployment approval or permission for live trading.

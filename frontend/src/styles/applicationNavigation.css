@@ -1,0 +1,71 @@
+/* One application sidebar. KITE contributes tools without mounting a second rail. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail.is-kite > .stellar-rail {gap:var(--sdl-space-5)}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail.is-kite .stellar-rail-nav {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:var(--sdl-space-2);
+}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+.workspace-shell.stellar-has-rail.is-kite .stellar-rail-nav button {
+  min-height:var(--sdl-control-touch);
+  gap:var(--sdl-space-3);
+  padding:var(--sdl-space-3);
+  font-size:var(--sdl-type-footnote-size);
+}
+.stellar-kite-sidebar {
+  display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden;
+  border-top:1px solid var(--border-subtle);padding-top:var(--sdl-space-5);
+}
+.stellar-kite-sidebar:empty {display:none}
+.stellar-kite-heading {display:flex;flex-shrink:0;align-items:center;justify-content:space-between;gap:var(--sdl-space-3);margin:0 var(--sdl-space-3) var(--sdl-space-3)}
+.stellar-kite-heading>span {font-size:var(--sdl-type-caption-size);font-weight:700;letter-spacing:.12em;color:var(--text-secondary)}
+.stellar-kite-heading>small {font-size:var(--sdl-type-caption-size);color:var(--text-muted)}
+.stellar-kite-navigation {display:flex;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;flex-direction:column;gap:var(--sdl-space-3)}
+.stellar-workflow-group {flex-shrink:0}
+.stellar-workflow-group>summary {
+  display:flex;align-items:center;justify-content:space-between;
+  min-height:var(--sdl-control-comfortable);padding:var(--sdl-space-3) var(--sdl-space-4);border-radius:var(--stellar-radius-control);cursor:pointer;
+  font:600 var(--sdl-type-caption-size)/var(--sdl-type-caption-line) var(--stellar-type,var(--sdl-font-sans));color:var(--text-secondary);
+  list-style:none;
+}
+.stellar-workflow-group>summary::-webkit-details-marker {display:none}
+.stellar-workflow-group>summary::marker {content:""}
+.stellar-workflow-group>summary>span {display:inline-flex;transform:rotate(90deg);transition:transform .15s ease}
+.stellar-workflow-group:not([open])>summary>span {transform:none}
+.stellar-workflow-group[data-active="true"]>summary {color:var(--text-primary)}
+.stellar-workflow-group>summary:hover {background:var(--bg-subtle)}
+.stellar-workflow-items {display:flex;flex-direction:column;gap:var(--sdl-space-2)}
+.stellar-workflow-items>button {
+  display:flex;align-items:center;gap:var(--sdl-space-4);width:100%;min-height:var(--sdl-control-comfortable);
+  border:1px solid transparent;border-radius:var(--stellar-radius-control);padding:var(--sdl-space-3) var(--sdl-space-4);
+  background:transparent;color:var(--text-secondary);cursor:pointer;
+  text-align:left;font:500 var(--sdl-type-footnote-size)/var(--sdl-type-footnote-line) var(--stellar-type,var(--sdl-font-sans));
+}
+.stellar-workflow-items>button>svg {flex:none}
+.stellar-workflow-items>button>span {min-width:0;overflow-wrap:anywhere}
+.stellar-workflow-items>button:hover {background:var(--bg-subtle);color:var(--text-primary)}
+.stellar-workflow-items>button[aria-current="page"] {
+  background:var(--accent-soft);color:var(--text-primary);font-weight:700;
+  border-color:var(--border-subtle);
+}
+.stellar-nav-current {width:5px;height:5px;border-radius:var(--sdl-radius-full);background:var(--accent-primary);margin-left:auto;flex:none}
+.stellar-sidebar-actions {flex-shrink:0;border-top:1px solid var(--border-subtle);margin-top:var(--sdl-space-5);padding-top:var(--sdl-space-4);display:grid;gap:var(--sdl-space-3)}
+.stellar-sidebar-actions button {
+  display:flex;align-items:center;gap:var(--sdl-space-3);min-height:var(--sdl-control-comfortable);padding:var(--sdl-space-3) var(--sdl-space-4);
+  border:1px solid var(--border-subtle);border-radius:var(--stellar-radius-control);
+  background:var(--bg-subtle);color:var(--text-primary);
+  cursor:pointer;font:500 var(--sdl-type-caption-size)/var(--sdl-type-caption-line) var(--stellar-type,var(--sdl-font-sans));
+}
+.stellar-sidebar-actions button:hover {background:var(--accent-soft)}
+.stellar-sidebar-actions kbd {margin-left:auto;color:var(--text-muted);font:var(--sdl-type-caption-size) var(--sdl-font-mono)}
+.stellar-sidebar-utilities {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sdl-space-3)}
+.stellar-workflow-group>summary:focus-visible,
+.stellar-workflow-items>button:focus-visible,
+.stellar-sidebar-actions button:focus-visible {outline:2px solid var(--accent-primary);outline-offset:2px}
+.stellar-rail-bottom {display:grid;gap:var(--sdl-space-3)}
+@media(max-width:960px) {
+  .stellar-workflow-items>button,.stellar-workflow-group>summary,.stellar-sidebar-actions button {min-height:var(--sdl-control-touch)}
+}
+@media(prefers-reduced-motion:reduce) {.stellar-workflow-group>summary>span {transition:none}}

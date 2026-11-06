@@ -1,3 +1,5 @@
+import {useApplicationSidebarHost} from '../../hooks/useApplicationSidebarHost';
+import {KiteSidebarNavigation} from './KiteSidebarNavigation';
 import {isActiveStellarAppearance} from '../../styles/stellarTheme';
 import {useStore} from '../../store/useStore';
 import {useAppearance,useInterfaceGuidelines} from '../../appearance/store';
@@ -306,6 +308,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const stellarPreset=useAppearance(state=>state.settings.preset);
   const stellarBase=useStore(state=>state.theme);
   const stellarNavigation=isActiveStellarAppearance(stellarPreset,stellarBase);
+  const applicationSidebar=useApplicationSidebarHost(stellarNavigation);
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
   const mobile = phone;
@@ -904,8 +907,11 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
     <div className="sterling-workspace-shell" data-mobile={mobile} data-mobile-pane={mobilePane} style={{ display: 'flex', flexDirection: 'row', height: '100%', minWidth: 0, minHeight: 0, overflow: 'hidden', background: 'var(--k-bg)', fontFamily: k.fontFamily }}>
       <style>{WORKSPACE_CSS}</style>
 
-      {/* VS Code Activity Rail */}
-      {activityRailVisible && !mobile && (
+      {applicationSidebar&&createPortal(<KiteSidebarNavigation activeNav={activeNav}
+        onNavigate={onNavClick} onOpenSearch={()=>setCommandPaletteOpen(true)}
+        onOpenLayout={()=>setCustomizeLayoutOpen(true)}/>,applicationSidebar)}
+      {/* Standalone and classic workspaces retain their compact navigation. */}
+      {!applicationSidebar && activityRailVisible && !mobile && (
         <KiteActivityRail
           activeNav={activeNav}
           onNavClick={onNavClick}
@@ -1166,6 +1172,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         layout={layout}
         onUpdateLayout={setLayout}
         activityRailVisible={activityRailVisible}
+        activityRailAvailable={!applicationSidebar}
         onToggleActivityRail={() => {
           setActivityRailVisible((v) => {
             const next = !v;

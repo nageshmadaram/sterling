@@ -135,8 +135,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const close = () => {
     setCropFile(null); setOpen(false); setDiscardPrompt(false); setOpenedWithStellar(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
     if (openedWithStellar) setAccountLocation();
-    if (trigger.current?.getBoundingClientRect().width) trigger.current.focus();
-    else document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();
+    // useModalLayer restores the actual opener, including the application
+    // navigation trigger. Forcing the avatar here overrides that restoration.
   };
 
   const requestClose = () => {
@@ -294,7 +294,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     <span>Account settings</span>
                   </div>
                   <button
-                    autoFocus
                     type="button"
                     onClick={requestClose}
                     disabled={stellar && busy}

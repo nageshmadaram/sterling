@@ -1,0 +1,305 @@
+# Pending Sterling To-do updates
+
+## Unified left navigation — 6 November 2026
+
+- Status: in_progress; local implementation and validation complete. Live tracking
+  reconciliation remains pending; the durable fallback permits feature-branch
+  publication. Do not mark the unavailable live item done.
+- Branch: `fix/unified-left-navigation-20261106`.
+- Base: `9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b` (origin/main when work began).
+- Implementation commit: `074de0816e6856eeec1ab99c1963dd0b32c03e9e`.
+- Published branch: [https://github.com/nageshmadaram/sterling/tree/fix/unified-left-navigation-20261106](https://github.com/nageshmadaram/sterling/tree/fix/unified-left-navigation-20261106).
+- Delivery: committed and pushed feature branch; no merge or deployment. PR
+  creation is pending GitHub API access, which currently returns Forbidden.
+- Goal: replace duplicated Stellar and KITE left navigation with one clear
+  application sidebar organized around actual workspace and trading workflows.
+- Scope: authorized workspace links; KITE destinations and guarded callbacks;
+  responsive layout; keyboard/modal focus; saved appearance/navigation preferences;
+  required interface audit compatibility with TypeScript 7; durable pending
+  tracking when the operator runtime is unavailable.
+- Plan and progress: reproduced the duplication with a failing integration test;
+  consolidated the sidebar; verified desktop/mobile, appearance switching,
+  authorization, saved ordering/visibility, keyboard access and existing account
+  flows; completed frontend tests, build, and interface audit. The user then
+  requested fixing the tracking blocker. Added and tested the durable pending
+  record path in contributor rules, validator, commit hook, PR template, and CI.
+  Deliver through the feature branch and reconcile the live item when accessible.
+
+### Findings and implementation
+
+The global Stellar sidebar and KITE compact activity rail mounted simultaneously.
+KITE now contributes its original navigation controls into a host in the shared
+sidebar. The original owner still accepts or blocks navigation; selection is not
+updated optimistically. Redundant desktop tabs and the duplicate header wordmark
+are removed only when the shared host exists. Standalone/classic layouts keep
+compact navigation and saved visibility preferences.
+
+Default KITE groups are Trading, Research and Workspace. Custom cross-group saved
+order uses Your shortcuts without reordering the user's entries. Search, Layout,
+Broker, and Account & appearance stay available below the scrollable tools.
+Authorized direct workspace links are the only workspace-switching control in the
+sidebar. The user specifically rejected the redundant Workspaces plus Switch
+workspace controls; the footer Switch workspace button and unused chooser prop
+were removed.
+
+Browser review exposed account-dialog focus returning to the wrong opener on
+phones. The drawer now closes before dialog actions, and the shared modal layer
+restores a visible, connected opener. Removing initial close-button autofocus
+prevents it from being captured as its own opener. Existing unsaved account
+editing and mobile Back behavior remain covered by browser regressions.
+
+The existing guideline auditor used compiler APIs that TypeScript 7 no longer
+exports. A development-only Babel JSX parser now supplies syntax/comment ranges;
+seven parser tests pass, including typed generics, spread attributes, comments,
+and malformed JSX. Native TypeScript remains 7.0.2; quality budgets were not
+relaxed. An obsolete browser assertion requiring the removed top tabs now checks
+for the shared sidebar and absence of a second rail.
+
+### Actual local validation
+
+- `cd frontend && npm run test -- --run`: 3,070 passed in 351 suites.
+- Navigation Playwright configuration: 11 passed across Stellar/Stellar Dark at
+  390, 960, and 1440 px, plus classic fallback, saved preferences/authorization,
+  keyboard/breakpoint behavior, appearance switching, and account focus.
+- Existing Stellar account browser suite: eight passed at 320, 390, and 1440 px,
+  including unsaved editing and mobile Back.
+- Existing Stellar theme/layout matrix: 20 passed across Home, KITE,
+  administration, Echo and Space, two appearances, and 390/1440 px.
+- `npm run ui:guidelines:test`: seven passed.
+- `npm run ui:guidelines`: incremental-pass across 527 files; zero critical
+  findings, invariant failures and regressions. Legacy advisory findings remain;
+  this is not full app accessibility certification.
+- `npm run build`: production build and TypeScript 7.0.2 check passed.
+- `python3 -m unittest discover -s scripts/tests -p test_work_record.py -v`:
+  25 passed, including actual temporary Git hooks/commits that enforce staged
+  records and tests that validate the committed snapshot independently.
+- `git diff --check`: passed.
+- Final light/dark desktop and phone screenshots inspected and saved.
+- All browser checks used local previews with intercepted authentication/API data.
+  No production, trading-readiness or real-device certification is claimed.
+
+### Tracker availability and durable publication fallback
+
+The configured operator runtime at
+`/home/nageshmadaram/.local/share/sterling/runtimes/py312-20261019-5dd83443/bin/python`
+is not mounted here. Invoking it with
+`scripts/sterling_todo.py list --topic navigation --json` failed with
+`No such file or directory`. No private substitute tracker/database or fabricated
+ID was made. The live KITE > To-do has **not** been updated.
+
+The user explicitly requested fixing this blocker. The contributor rules and
+Work record gate now support `pending:<task-slug>` only with an explicit
+unavailable status, a matching structured record saved in this file, concrete
+plan/verification/validation/blocker/reconciliation details, and all normal
+release fields. The commit hook checks the Git index; CI checks the committed
+file. A private local note, incomplete record or fabricated live ID cannot pass.
+The validator tests use only Python's standard library, without the operator
+runtime. The installed hook is updated through its supported installer. Its command stays
+compatible with older validators in other worktrees; the new validator defaults
+file validation to the index and commit validation to HEAD. Both behaviors are
+covered by the 25-test suite.
+
+Pending reconciliation: find/reuse or create the real item, save this plan and
+actual branch/commit/PR/validation details, read it back, then mark the structured
+record `reconciled` and add the real saved `todo_id`. Preserve its history; use the
+real ID for future changes. The pending reference is not a live database item or
+a deployment approval. No release-history entry has been deployed; live release
+log verification is pending.
+
+GitHub's API currently returns Forbidden under the cloud network policy. The
+existing environment draft includes `api.github.com`, but it is not enforced in
+the running environment. Git publication succeeded: implementation commit `074de0816e6856eeec1ab99c1963dd0b32c03e9e` is on the feature
+branch. PR creation is a separate delivery stage and remains blocked by API
+access. No PR URL has been invented.
+
+### Release explanation and user verification
+
+User summary: Unify Sterling navigation and unblock cloud work with durable deferred tracking.
+User detail: Remove the second KITE rail and duplicate desktop tabs in Stellar and Stellar Dark. Keep direct workspace links and remove the redundant Switch workspace control.
+User detail: Organize KITE tools by workflow, preserve saved ordering and visibility, and keep Search, Layout, Broker, and Account & appearance within reach.
+User detail: Improve phone drawer and dialog focus restoration. Keep classic navigation and workspace state when switching appearance.
+User detail: Repair the TypeScript 7 interface audit and allow a committed pending tracking record when the operator runtime is unavailable, with reconciliation steps and all release fields still required.
+Why it matters: Users get one clear navigation system, and cloud contributors can publish auditable work without a missing live runtime blocking delivery.
+Verification: 1. In the candidate local build, open KITE with Stellar or Stellar Dark; expect one sidebar, no duplicate desktop tabs, and direct authorized workspace links without a Switch workspace button.
+2. Open Positions, then Research > PCR, Search, and Layout; expect each original destination or dialog to work and the accepted page to be selected. At phone width, the drawer closes before a dialog opens.
+3. Use Account & appearance to switch to classic Light and back to Stellar Dark; expect the same mounted workspace and selected page. Close the dialog; expect focus on the visible opener.
+4. At phone width, use Tab, Shift+Tab, Escape, and Close navigation; expect trapped focus while open and focus restored on close. Resize to desktop; expect no hidden modal or inert background.
+5. Change navigation order/visibility in Experience settings; expect saved preferences to be honored. An account without Echo/Space/admin permission should not gain those links.
+6. Run the Work record checker with the pending reference and a staged complete record; expect success. Remove the record from the index; expect rejection. The live KITE tracker should not be claimed as updated.
+Validation: 25 work-record tests; 3,070 frontend tests in 351 suites; 11 navigation browser cases; eight existing account browser cases; 20 Stellar layout/contrast browser cases; seven audit-rule tests; production build/typecheck; 527-file incremental interface audit (zero critical findings, invariant failures or regressions); git diff --check.
+Delivery status: Implementation committed and pushed to the feature branch using durable pending tracking. Live tracking reconciliation, GitHub PR creation, merge, deployment and deployed release-log verification pending.
+
+### Merge and deployment request — 6 November 2026
+
+The user explicitly requested merge, deploy and publication. Current main was
+re-fetched and remains `9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b`.
+The reviewed feature candidate `c59c5596769c62d9aded0637bf7637400ef533f9`
+is its descendant; a local merge-tree check produced exactly the candidate tree.
+The backend tree and all four frontend/backend contract paths are unchanged.
+All 25 work-record tests and the committed-record gate passed again.
+
+The user's uploaded handover explicitly says: "Do NOT merge, deploy, restart
+services or re-freeze during market hours (09:00–15:45 IST, Mon–Fri)."
+At the request check it was approximately 12:45 IST on Friday 6 November.
+Publication to main is held for the permitted window or an explicit override of
+that timing restriction. The latest merge/deploy request authorizes the work;
+no second general deployment approval is being requested. Only the conflict with
+the earlier explicit timing constraint needs resolution.
+
+Native Git fetch and feature push work. A normal, non-force fast-forward push to
+main can be attempted when the timing condition is resolved; server-side branch
+protection must still be respected. The blocked GitHub API cannot certify remote
+CI or create a formal GitHub release. No protection override is proposed.
+
+This cloud instance has no operator-machine SSH/VPN capability or configured
+remote deployment identity. Public Cloudflare access is also absent from the
+active network allowlist. Do not simulate a production deployment in the cloud,
+start a substitute tunnel, restart the backend, or claim runtime parity. Prepare
+the exact static UI archive, checksum, release identity and after-close operator
+verification instead. The existing publisher can verify frontend-only source
+compatibility and preserve the running backend; actual host status remains a
+required observation. No orders, trading settings, kill-switch changes, service
+restarts or main-branch publication were performed during this preparation.
+
+### Explicit timing override — 6 November 2026
+
+The user replied: "override and change the rule until end of month". This resolves
+the earlier timing conflict. Authorized merges, deployments and publication may
+proceed during market hours through 30 November 2026 inclusive in Asia/Kolkata.
+The prior freeze resumes automatically on 1 December 2026 at 00:00 IST. AGENTS.md
+records the dated exception. Other trading safeguards and branch protections
+remain in force; this authorizes no broker actions or unrequested backend
+restart/refreeze. The user's merge/deploy/publication request is already approved.
+
+Next: create the normal merge candidate from current main, preserve full release
+fields, verify the exact merged source/build, and attempt an ordinary non-force
+push to main. A server-side protection rejection must not be bypassed. Live
+publication must still be verified separately on the actual host/Cloudflare URL;
+this cloud environment has no operator-machine access and its active HTTP policy
+still excludes the public origin.
+
+### Protected-main publication attempt — 6 November 2026
+
+The authorized local merge candidate is
+`13efbea0fc6e156f9b4191b9997ad519cbe28072`. Its build/typecheck, seven
+interface-audit tests, 527-file incremental audit, 25 work-record tests, release
+metadata and source-equality checks passed. Frontend and validator source match
+the previously tested candidate exactly; backend/API contract paths are unchanged.
+
+A normal non-force push to main was attempted under the explicit November
+window override. GitHub rejected it with `GH006: Protected branch update failed`:
+"Changes must be made through a pull request" and "Required status check
+Work record is expected". Main remains
+`9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b`. No protection was disabled or
+bypassed. The prepared merge was instead pushed to the existing feature branch.
+No production deployment or formal GitHub release was completed.
+
+GitHub API access remains denied by the active cloud HTTP policy. The saved
+cloud-environment draft now preserves existing destinations and includes
+`api.github.com` plus the latest user-reported public origin,
+`max-reason-containers-suggesting.trycloudflare.com`. The draft tool confirmed
+`status: saved` and `requires_publish: true`; it has not applied the network policy
+or published the environment. Product-side configuration publication is the
+remaining prerequisite for creating the PR and checking its required status.
+The public URL is historical until fresh operator status confirms it is current.
+
+Next: publish the saved cloud-environment configuration, create the prepared PR,
+let the actual Work record check pass, and merge through GitHub's protected path.
+Then verify the exact main release at local/dev/Cloudflare endpoints using the
+existing publisher. Keep the backend running and stop at any source/identity
+compatibility failure; a clean HTTP response alone does not certify rollout.
+
+### Travis fallback verification — 6 November 2026
+
+The user requested a no-payment fallback: use the existing Travis CI student plan
+when GitHub Actions is unavailable. PR #539 exists and is open. GitHub Actions
+`Work record` failed to start because of an account billing/authorization
+restriction (zero job steps). GitHub rejected a normal merge with required-check
+HTTP 405. An authorized auto-merge request was enabled; it remains conditional
+on real required checks.
+
+The PR branch now includes `.travis.yml` preflight and frontend regression
+jobs, `scripts/travis_pr_gate.py` with exact PR-head/merge-parent checks,
+regression tests, and `docs/ci/TRAVIS_FALLBACK.md`. The preflight validates
+committed work-record evidence without production credentials. It cannot read
+the private PR description without a safe separate authorization, so that
+field requires independent review.
+
+A new authentic `Travis CI - Pull Request` check was observed as **queued** on
+the latest PR head. **No Travis job result has been independently verified**,
+and no repository branch-protection policy was edited: the connected GitHub App
+cannot access its administrative protection endpoint. A repository administrator
+must first verify a real green Travis PR build and deliberately replace the
+unavailable required GitHub `Work record` check with the authentic Travis
+check. Never set a check green manually, bypass protection or claim deployment.
+
+The running backend and Cloudflare publication were not changed. Sterling's
+separate backend/frontend compatibility gate must approve any merged UI release
+before claiming local, mobile or public publication.
+
+### Durable tracking reference
+
+```sterling-work-record
+{
+  "id": "pending:unified-left-navigation-20261106",
+  "status": "pending",
+  "title": "Unify Sterling left navigation and unblock cloud tracking",
+  "branch": "fix/unified-left-navigation-20261106",
+  "goal": "Use one clear application sidebar and allow auditable feature publication while the live tracker is unavailable.",
+  "scope": "Stellar/KITE navigation, responsive dialogs, TypeScript 7 interface audit, contributor rules and the local/CI work-record gates.",
+  "blocker": "The configured live operator Python runtime under /home/nageshmadaram is not mounted in this cloud environment; the documented tracker invocation fails with No such file or directory.",
+  "plan": [
+    "Reproduce the duplicated sidebars and integrate the original KITE navigation callbacks into one sidebar.",
+    "Verify saved preferences, permissions, appearance switching, desktop/mobile and keyboard flows.",
+    "Support a complete durable pending record in contributor rules, commit hook and CI without fabricating a live ID.",
+    "Publish the feature branch for review; reconcile live tracking when access returns."
+  ],
+  "verification": [
+    "Open KITE in Stellar/Stellar Dark; expect one sidebar and no duplicate Switch workspace button.",
+    "Open tools, Search, Layout and Account; expect original workflows and restored keyboard focus.",
+    "Switch appearance and workspace; expect saved selection and authorized links.",
+    "Run the work-record hook with an unstaged pending record; expect rejection, then stage the complete record and expect success."
+  ],
+  "validation": [
+    "3,070 frontend tests passed in 351 files; production build/typecheck passed.",
+    "39 Chromium browser cases passed: 11 navigation, eight account, 20 layout/contrast.",
+    "Seven audit-parser tests and the 527-file incremental interface audit passed with no critical findings, invariant failures or regressions.",
+    "25 standard-library work-record tests passed, including real temporary Git hook/commit and index/HEAD snapshot checks.",
+    "Live tracker, GitHub CI and production rollout remain unverified; GitHub API currently returns Forbidden."
+  ],
+  "reconciliation": "When the live runtime is available, find or create the KITE item, save this goal/scope/plan plus actual branch/commit/PR/check results, read it back, preserve this record with status reconciled and its real saved todo_id, and use that live ID for future changes.",
+  "implementation_commit": "074de0816e6856eeec1ab99c1963dd0b32c03e9e",
+  "branch_url": "https://github.com/nageshmadaram/sterling/tree/fix/unified-left-navigation-20261106",
+  "delivery": {
+    "branch_pushed": true,
+    "pr_url": null,
+    "merged": false,
+    "deployed": false,
+    "local_merge_candidate_pushed": true,
+    "main_merged": false
+  },
+  "publication_request": {
+    "requested": "merge, deploy and publish",
+    "previous_verified_candidate": "c59c5596769c62d9aded0637bf7637400ef533f9",
+    "main_at_preflight": "9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b",
+    "timing_constraint": "User explicitly waived the market-hours merge/deploy/publication freeze through 30 November 2026 inclusive, Asia/Kolkata; original freeze resumes 1 December at 00:00 IST.",
+    "production_access": "Operator machine not accessible from this cloud instance",
+    "main_updated": false,
+    "production_deployed": false,
+    "local_merge_candidate": "13efbea0fc6e156f9b4191b9997ad519cbe28072",
+    "main_push_result": "GitHub GH006: pull request required; required Work record status expected",
+    "network_draft": "Saved with api.github.com and latest reported public hostname; requires product publication"
+  },
+  "release_window_override": {
+    "authorized_by": "Explicit user message: override and change the rule until end of month",
+    "recorded_at": "2026-11-06T12:52:57.761977+05:30",
+    "expires_at_exclusive": "2026-12-01T00:00:00+05:30",
+    "scope": [
+      "authorized merges",
+      "authorized deployments",
+      "publication"
+    ],
+    "other_trading_safeguards": "unchanged"
+  }
+}
+```
