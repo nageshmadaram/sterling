@@ -1,6 +1,8 @@
 """Read-only delivery evidence and per-user GitHub device authorization.
 
-No merge, deploy, broker, restart or arbitrary-URL capability is exposed here.
+Fixed-origin transport and encrypted user authorization. The sole repository
+write is a head-pinned merge, exposed only by the separately authorized merge
+service. No deploy, broker, restart or arbitrary-URL operation is available.
 Device codes and access tokens stay encrypted on the server, never in reports.
 """
 from __future__ import annotations
@@ -46,13 +48,16 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def _request(url, *, token="", form=None, timeout=5, limit=2_000_000):
+def _request(url, *, token="", form=None, json_body=None, method=None, timeout=5, limit=2_000_000):
     headers = {"Accept": "application/json", "User-Agent": "Sterling-Delivery-View"}
     if token:
         headers.update(Authorization="Bearer " + token,
                        **{"X-GitHub-Api-Version": "2022-11-28"})
     data = urllib.parse.urlencode(form).encode() if form is not None else None
-    request = urllib.request.Request(url, headers=headers, data=data)
+    if json_body is not None:
+        data = json.dumps(json_body).encode()
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(url, headers=headers, data=data, method=method)
     try:
         with _OPENER.open(request, timeout=timeout) as response:
             raw = response.read(limit + 1)
@@ -120,14 +125,21 @@ def _save(uid, suffix, value):
     _write(_key(uid, suffix), _seal(value))
 
 
-def client_id():
-    return os.environ.get("STERLING_GITHUB_CLIENT_ID", "").strip() or _read("github_delivery_client_id")
+def client_id(uid):
+    return _read(_key(uid, "client_id")) or os.environ.get("STERLING_GITHUB_CLIENT_ID", "").strip() or _read("github_delivery_client_id")
 
 
-def configure(value):
+def has_own_client_id(uid):
+    return bool(_read(_key(uid, "client_id")))
+
+
+def configure(uid, value):
     if not re.fullmatch(r"(?:Iv1\.|Iv23)[A-Za-z0-9]{6,100}", value):
         raise Unavailable("Enter the GitHub App client ID, not its numeric App ID or a secret")
-    _write("github_delivery_client_id", value)
+    with _LOCK:
+        if client_id(uid) != value:
+            disconnect(uid)
+        _write(_key(uid, "client_id"), value)
 
 
 def token_for(uid):
@@ -140,7 +152,7 @@ def token_for(uid):
 def connection_status(uid):
     try:
         auth = _load(uid, "auth")
-        configured = bool(client_id())
+        configured = bool(client_id(uid))
         expired = bool(auth.get("expires_at") and time.time() >= auth["expires_at"])
         return {"connected": bool(auth.get("token")) and not expired,
                 "configured": configured, "expires_at": auth.get("expires_at"),
@@ -155,7 +167,7 @@ def start(uid):
         existing = _load(uid, "pending")
         if existing.get("expires_at", 0) > time.time():
             return _public_pending(existing)
-        identifier = client_id()
+        identifier = client_id(uid)
         if not identifier:
             raise Unavailable("One-time GitHub App setup is required before signing in")
         value = _request("https://github.com/login/device/code", form={"client_id": identifier})
@@ -245,6 +257,7 @@ def _checks(sha, token):
                 continue
             seen.add(key)
             result.append({"name": key[0][:160], "provider": provider[:60],
+                           "provider_id": (check.get("app") or {}).get("id"),
                            "status": check.get("status"), "conclusion": check.get("conclusion"),
                            "url": _external_url(check.get("details_url")), "execution": "unknown"})
             if key[0] == "Work record" and check.get("conclusion") == "failure":
@@ -313,7 +326,13 @@ def repository_snapshot(uid):
                 required = [str(c["context"])[:160] for c in policy["checks"]]
             except (Unavailable, KeyError, TypeError):
                 required = None  # Missing permission is never 'no required checks'.
-            value = {"inventory": inventory, "recent": recent, "checks": checks,
+            try:
+                from app.services.github_merge import last_decision
+                decisions = {str(p["number"]): last_decision(uid, p["number"])
+                             for p in inventory["pull_requests"] + recent}
+            except Unavailable:
+                decisions = None
+            value = {"manual_decisions": decisions, "inventory": inventory, "recent": recent, "checks": checks,
                      "required_checks": required, "policy_scope": "branch protection; additional rulesets may apply",
                      "fetched_at": _now(), "stale": False}
             if len(_REPO_CACHE) >= 64:
@@ -403,3 +422,13 @@ def runtime_snapshot():
                             "verified": bool(observed[key])} for key, url in origins.items()]}
         _RUNTIME_CACHE.update(at=time.monotonic(), value=value)
         return value
+
+
+def repo_merge(number, token, payload):
+    """The sole repository write: a head-pinned standard PR merge, never a bypass."""
+    if type(number) is not int or number < 1 or not _SHA.fullmatch(str(payload.get("sha", ""))):
+        raise Unavailable("Invalid merge identity")
+    if set(payload) != {"sha", "merge_method", "commit_title", "commit_message"} or payload["merge_method"] != "squash":
+        raise Unavailable("Unsupported merge operation")
+    return _request(f"https://api.github.com/repos/{REPOSITORY}/pulls/{number}/merge",
+                    token=token, json_body=payload, method="PUT", timeout=15)

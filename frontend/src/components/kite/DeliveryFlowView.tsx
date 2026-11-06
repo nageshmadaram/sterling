@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import './DeliveryFlowView.css';
+import {GitHubMergePanel} from './GitHubMergePanel';
 
 type Check={name:string;provider:string;status:string;conclusion:string|null;execution:string;url:string|null};
 type PR={number:number;title:string;head_sha:string;merge_sha?:string;merged_at?:string;state?:string;url:string};
@@ -9,6 +10,7 @@ type Site={id:'local'|'dev'|'cloudflare';url:string|null;sha:string|null;verifie
 export type DeliverySnapshot={
  repository:string;connection:{connected:boolean;configured:boolean;needs_reconnect:boolean;error:string|null};
  github:null|{inventory:{main_sha:string;pull_requests:PR[]};recent:PR[];checks:Record<string,Check[]|null>;
+  manual_decisions?:Record<string,{manual_ci:boolean;head_sha:string;reason:string;status:string}|null>|null;
   fetched_at:string;stale:boolean;required_checks:string[]|null;policy_scope:string};
  github_error:string|null;runtime:{observed_at:string;supervisor_fresh:boolean;target_sha:string|null;
   build_ready:boolean|null;update_pending:boolean|null;blocker:string|null;backend_sha:string|null;
@@ -16,7 +18,7 @@ export type DeliverySnapshot={
   dev_mode:string|null;sites:Site[]};
 };
 type Pending={state:string;user_code?:string;verification_uri?:string;expires_at?:number;interval?:number};
-type Connection={connected:boolean;configured:boolean;can_configure:boolean;error:string|null;needs_reconnect:boolean};
+type Connection={can_merge?:boolean;access_allowed?:boolean;client_id?:string;connected:boolean;configured:boolean;can_configure:boolean;error:string|null;needs_reconnect:boolean};
 type Stage={id:string;title:string;where:string;status:'verified'|'active'|'pending'|'blocked'|'unknown';label:string;detail:string};
 const short=(sha?:string|null)=>sha?.slice(0,8)||'Not observed';
 const shaValid=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
@@ -37,6 +39,7 @@ export function validDelivery(value:unknown):value is DeliverySnapshot {
   Array.isArray(v.runtime.sites)&&v.runtime.sites.length===3&&
   ['local','dev','cloudflare'].every(id=>v.runtime.sites.filter(s=>s&&s.id===id).length===1)&&
   v.runtime.sites.every(s=>typeof s.verified==='boolean'&&(s.sha===null||shaValid(s.sha))&&safeSiteUrl(s))&&
+  (v.github?.manual_decisions==null||typeof v.github.manual_decisions==='object'&&Object.entries(v.github.manual_decisions).every(([number,d])=>/^[1-9][0-9]*$/.test(number)&&(d===null||typeof d.manual_ci==='boolean'&&shaValid(d.head_sha)&&typeof d.reason==='string'&&typeof d.status==='string')))&&
   (v.github===null||!!(shaValid(v.github.inventory?.main_sha)&&Array.isArray(v.github.inventory.pull_requests)&&
    v.github.inventory.pull_requests.every(prValid)&&Array.isArray(v.github.recent)&&v.github.recent.every(prValid)&&
    v.github.checks&&typeof v.github.checks==='object'&&Object.entries(v.github.checks).every(([sha,checks])=>
@@ -92,12 +95,12 @@ export function deliveryStages(data:DeliverySnapshot,selection:string):Stage[]{
  ];
 }
 
-function GitHubConnection(){
+export function GitHubConnection(){
  const cache=useQueryClient();
  const status=useQuery({queryKey:connectionKey,queryFn:()=>api.get<Connection>('/api/v1/ops/github-connection'),staleTime:30_000,refetchInterval:30_000,refetchIntervalInBackground:false,retry:false});
  const [pending,setPending]=useState<Pending|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[clientId,setClientId]=useState('');
- const [setup,setSetup]=useState(false);
+ const [setup,setSetup]=useState(false),[saved,setSaved]=useState(false);
  const refresh=()=>{void cache.invalidateQueries({queryKey:connectionKey});void cache.invalidateQueries({queryKey:flowKey});void cache.invalidateQueries({queryKey:['sterling-pr-report']});};
  useEffect(()=>{
   if(pending?.state!=='pending')return;
@@ -122,9 +125,9 @@ function GitHubConnection(){
   finally{setBusy(false);}
  };
  const save=async()=>{
-  setBusy(true);setError('');
-  try{await api.put('/api/v1/ops/github-connection/config',{client_id:clientId.trim()});setClientId('');refresh();setSetup(false);}
-  catch{setError('The client ID could not be saved. A Sterling administrator must complete setup.');}
+  setBusy(true);setError('');setSaved(false);
+  try{await api.put('/api/v1/ops/github-connection/config',{client_id:clientId.trim()});setClientId('');setPending(null);setSaved(true);cache.removeQueries({queryKey:['sterling-pr-report']});refresh();setSetup(false);}
+  catch{setError('Could not save the Client ID. Check the value and your Integration settings access, then retry.');}
   finally{setBusy(false);}
  };
  const disconnect=async()=>{
@@ -132,9 +135,10 @@ function GitHubConnection(){
   try{await api.delete('/api/v1/ops/github-connection');setPending(null);cache.removeQueries({queryKey:['sterling-pr-report']});refresh();}
   catch{setError('Disconnect could not be saved. Please retry.');}finally{setBusy(false);}
  };
+ if(status.data?.access_allowed===false)return <div className="delivery-connection"><p>GitHub connection access is not enabled. Ask your administrator to enable Integration settings for your account.</p></div>;
  return <div className="delivery-connection">
   <div><strong>{status.data?.connected?'GitHub connected':status.data?.needs_reconnect?'Reconnect GitHub':'Connect your GitHub'}</strong>
-   <p>{status.data?.connected?'Private Sterling repository · read-only requests · authorization stays on the server.':'Approve access on GitHub to see private PRs and real CI results. No token copying and no fixed tunnel URL needed.'}</p></div>
+   <p>{status.data?.connected?'Private Sterling repository · authorization stays on the server.':'Approve access on GitHub to see private PRs and real CI results. No token copying and no fixed tunnel URL needed.'}</p></div>
   <div className="delivery-connection-actions">
    {status.data?.connected?<button type="button" disabled={busy} onClick={()=>void disconnect()}>Disconnect</button>:
     <button type="button" className="delivery-primary" disabled={busy||pending?.state==='pending'||!status.data?.configured} onClick={()=>void begin()}>{busy?'Connecting…':'Connect GitHub ↗'}</button>}
@@ -148,15 +152,19 @@ function GitHubConnection(){
   </div>}
   {error&&<p className="delivery-error" role="status">{error}</p>}
   {status.data?.error&&<p role="status">{status.data.error}</p>}
-  {setup&&<div className="delivery-setup">
-   <h4>One-time setup for the repository owner</h4>
+  {saved&&<p role="status">Client ID saved for your account. Click Connect GitHub, then approve the code on GitHub.</p>}
+  {(setup||status.data?.configured===false)&&<div className="delivery-setup">
+   <h4>Your GitHub connection</h4>
+   {status.data?.can_configure?<form className="delivery-setup-form" onSubmit={e=>{e.preventDefault();void save();}}><label>GitHub App client ID<input value={clientId} onChange={e=>{setClientId(e.target.value);setSaved(false);}} autoComplete="off" spellCheck={false} placeholder="Paste your public Client ID"/></label><button type="submit" disabled={busy||!/^Iv(?:1\.|23)[A-Za-z0-9]{6,100}$/.test(clientId.trim())}>Save client ID</button></form>:<p>Your administrator can assign a Client ID, or allow Add/Edit connections under your Integration settings.</p>}
+   <p>Already have a Client ID? Save it above, then click Connect GitHub. Your setting belongs to your Sterling account.</p>
+   <details><summary>Need to create a GitHub App?</summary>
    <ol>
-    <li><a href="https://github.com/settings/apps/new" target="_blank" rel="noopener noreferrer">Create a GitHub App ↗</a> named for Sterling. Use your current app URL as the homepage. Turn off webhooks and “Request user authorization during installation”, then enable <strong>Device Flow</strong>; no authorization callback is used by this sign-in.</li>
-    <li>Choose repository permissions <strong>Contents, Pull requests, Actions, Checks and Commit statuses: Read-only</strong>. Keep access limited to your account and install the App for <strong>nageshmadaram/sterling only</strong>. Administration read access is optional if you also want branch-protection requirements displayed.</li>
-    <li>Copy its public <strong>Client ID</strong> here, not its numeric App ID, client secret or private key. An administrator saves it once; each Sterling user approves their own GitHub connection.</li>
+    <li><a href="https://github.com/settings/apps/new" target="_blank" rel="noopener noreferrer">Create a GitHub App ↗</a> named for Sterling. For Homepage URL, use your stable GitHub profile: https://github.com/nageshmadaram. Leave Callback URL and Setup URL empty. Turn off webhooks and “Request user authorization during installation”, then enable <strong>Device Flow</strong>; no authorization callback is used by this sign-in.</li>
+    <li>Choose repository permissions <strong>Contents, Pull requests, Actions, Checks and Commit statuses: Read-only</strong>. Keep access limited to your account and install the App for <strong>nageshmadaram/sterling only</strong>. Administration read access is optional for viewing requirements. To merge inside Sterling, the App also needs Contents: Read and write and Administration: Read-only; approve updated App permissions and reconnect.</li>
+    <li>Copy its public <strong>Client ID</strong> here, not its numeric App ID, client secret or private key. Save it for your account when your administrator allows configuration, or ask the administrator to assign it. Each user approves their own GitHub connection.</li>
    </ol>
-   {status.data?.can_configure?<div className="delivery-setup-form"><label>GitHub App client ID<input value={clientId} onChange={e=>setClientId(e.target.value)} autoComplete="off" spellCheck={false}/></label><button type="button" disabled={busy||clientId.trim().length<6} onClick={()=>void save()}>Save client ID</button></div>:<p>A Sterling administrator must save the client ID.</p>}
-   <p>The server needs its existing secure encryption key configured. Expired GitHub authorization asks you to reconnect. Disconnect removes Sterling’s saved authorization; revoke the App on GitHub to revoke access there too.</p>
+   </details>
+   <p>Sterling stores your GitHub sign-in securely on the server. If it reports a server-encryption problem, the server operator must fix it; do not paste encryption keys here. Expired GitHub authorization asks you to reconnect. Disconnect removes Sterling’s saved authorization; revoke the App on GitHub to revoke access there too.</p>
   </div>}
  </div>;
 }
@@ -196,12 +204,17 @@ export function DeliveryFlowView(){
    {data.github?.stale&&<p className="delivery-error" role="status">GitHub could not refresh. Showing its last snapshot from {new Date(data.github.fetched_at).toLocaleString()}; repository stages are not live.</p>}
    <div className="delivery-follow"><label>Follow<select value={selection} onChange={e=>setSelection(e.target.value)}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}</select></label><span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
    <div className={'delivery-flow-viewport '+layout} tabIndex={layout==='horizontal'?0:undefined} aria-label={layout==='horizontal'?'Horizontal delivery diagram; scroll to see all stages':'Vertical delivery diagram'}>
-    <ol className="delivery-flow" aria-label="Delivery stages">{stages.map((stage,i)=><li key={stage.id} className={`delivery-step ${stage.status}${observationsOld?' snapshot-only':''}`}>
+    <ol className="delivery-flow" aria-label="Delivery stages">{stages.map((stage,i)=><li key={stage.id} className={`delivery-step ${stage.status}${observationsOld?' snapshot-only':''}${stage.id==='ci'&&chosen?' has-step-controls':''}`}>
      <button type="button" className="delivery-stage" aria-pressed={selectedStage===stage.id} onClick={()=>setSelectedStage(stage.id)}>
       <span className="delivery-stage-index">{String(i+1).padStart(2,'0')}</span><span className="delivery-stage-icon"><Glyph kind={stage.id}/></span>
       <span className="delivery-stage-title">{stage.title}</span><span className="delivery-stage-where">{stage.where}</span>
       <span className="delivery-stage-state"><i aria-hidden="true"/>{stage.label}</span>
-     </button></li>)}</ol>
+     </button>
+     {stage.id==='ci'&&chosen&&<>
+      {data.github?.manual_decisions?.[String(chosen.number)]?.manual_ci&&data.github.manual_decisions[String(chosen.number)]?.head_sha===chosen.head_sha&&<p className="delivery-step-note">Manual continuation: {data.github.manual_decisions[String(chosen.number)]?.reason} · {data.github.manual_decisions[String(chosen.number)]?.status}. CI conclusions unchanged.</p>}
+      {!chosen.merged_at&&<details className="delivery-ci-action" key={chosen.number+chosen.head_sha}><summary onClick={()=>setSelectedStage('ci')}>{stage.status==='verified'?'Continue to merge':'Continue manually'}</summary><GitHubMergePanel number={chosen.number} headSha={chosen.head_sha}/></details>}
+     </>}
+     </li>)}</ol>
    </div>
    {selected&&<div className="delivery-inspector"><strong>{selected.title}</strong><p>{selected.detail}</p></div>}
    <div className="delivery-running-header"><h4>Where it is running</h4><span>Each address is checked independently</span></div>
@@ -214,7 +227,7 @@ export function DeliveryFlowView(){
    <div className="delivery-backend"><Glyph kind="host"/><div><strong>Backend stays separate</strong><p>Sterling host · port 8000 · runtime <code>{short(data.runtime.backend_sha)}</code>. A different frontend commit is not automatically an incompatibility. This view cannot restart the backend or change trading settings.</p></div></div>
    <details className="delivery-evidence"><summary>Checks, policy and what is not observed</summary>
     <p>{data.github?.required_checks===null||!data.github?'Branch-protection check requirements are unavailable; no waiver is inferred.':data.github.required_checks.length?'Required branch-protection checks: '+data.github.required_checks.join(', '):'GitHub reports no required branch-protection checks. CI is advisory for this rule; additional repository rulesets may still apply.'}</p>
-    <p>Working-file edits and local test execution remain unknown. Compatibility needs a matching publisher record for the exact frontend and running backend; older releases without that record remain unknown. This view never merges, deploys or marks a skipped check as a pass.</p>
+    <p>Working-file edits and local test execution remain unknown. Compatibility needs a matching publisher record for the exact frontend and running backend; older releases without that record remain unknown. A separately authorized Merge PR action can merge after fresh checks and your confirmation. It never deploys or marks a skipped check as a pass.</p>
     {checks?.length?<ul className="delivery-checks">{checks.map((check,i)=><li key={check.provider+check.name+i}><span>{check.name}<small>{check.provider}</small></span><strong>{check.execution==='not_started'?'Runner did not start':check.status!=='completed'?check.status:check.conclusion||'Unknown'}</strong>{checkLink(check.url)&&<a href={check.url!} target="_blank" rel="noopener noreferrer">Evidence ↗</a>}</li>)}</ul>:<p>No complete check-run evidence for the selected commit.</p>}
    </details>
    <p className="delivery-caption">A moving stage means a provider reports work in progress. Queued, blocked and unknown stages do not animate as completed work. Tunnel links can change; all versions come from observed build IDs.</p>

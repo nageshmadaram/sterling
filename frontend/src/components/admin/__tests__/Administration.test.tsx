@@ -42,3 +42,18 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  expect(await screen.findByRole('heading',{name:'Telegram recipients'})).toBeVisible();
  expect(screen.getByRole('row',{name:/admin — Not linked/})).toBeVisible();
 });
+
+
+it('assigns a GitHub public Client ID to the selected user without approving sign-in for them',async()=>{
+ const base=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>url==='/api/v1/ops/github-connections/member'?{client_id:'',configured:false,connected:false}:base(url));
+ api.put.mockResolvedValue({configured:true});
+ show();await screen.findByRole('heading',{name:'Member'});
+ fireEvent.click(screen.getByRole('button',{name:'GitHub'}));
+ const field=await screen.findByLabelText('GitHub App client ID');
+ fireEvent.change(field,{target:{value:'Iv1.assignedClient'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save assigned Client ID'}));
+ await waitFor(()=>expect(api.put).toHaveBeenCalledWith('/api/v1/ops/github-connections/member',{client_id:'Iv1.assignedClient'}));
+ expect(await screen.findByText(/This user must approve GitHub sign-in themselves/)).toBeVisible();
+ expect(api.get).not.toHaveBeenCalledWith('/api/v1/ops/github-connection/start');
+});

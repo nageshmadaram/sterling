@@ -136,6 +136,9 @@ class PublicationBoundaryTests(unittest.TestCase):
         (self.root / 'scripts').mkdir()
         for name in ('check_work_record.py', 'install_work_record_hook.py'):
             shutil.copyfile(SCRIPTS / name, self.root / 'scripts' / name)
+        shared = self.root / 'backend/app/services/work_record.py'
+        shared.parent.mkdir(parents=True)
+        shutil.copyfile(SCRIPTS.parent / 'backend/app/services/work_record.py', shared)
         self.run_command('git', 'init', '-q', check=True)
         self.record = self.root / mod.PENDING_PATH
         self.record.parent.mkdir(parents=True)

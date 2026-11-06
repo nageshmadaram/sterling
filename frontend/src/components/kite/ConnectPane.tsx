@@ -46,6 +46,7 @@ import { AutomaticRulesPanel, ManualRulesPanel } from './TradeRulesPanels';
 import { SuperTrendEnginePanel } from './SuperTrendEnginePanel';
 import { TradingModePanel } from './TradingModePanel';
 import { type SectionId, resolveSectionId, openSettingsSection } from './config/registry';
+import {GitHubConnection} from './DeliveryFlowView';
 import { TrueDataCredentialsPanel } from '../truedata/TrueDataCredentialsPanel';
 import { SystemDiagnosticsChecklistPanel } from '../diagnostics/SystemDiagnosticsChecklistPanel';
 import { Icons } from '../../styles/kiteUI';
@@ -1028,6 +1029,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   account: <Icons.Settings />,
   users: <Icons.Settings />,
   truedata: <Icons.Pulse />,
+  github: <Icons.Settings />,
   diagnostics: <Icons.Reload />,
   mode: <Icons.Sliders />,
   manualRules: <Icons.Filter />,
@@ -1050,6 +1052,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
 const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
   { id: 'account', label: 'Broker accounts', eyebrow: 'Sterling users & linked brokers', group: 'Connection',
     pageDescription: 'Manage app users and broker sign-in.' },
+  { id: 'github', label: 'GitHub', eyebrow: 'Repository connection', group: 'Connection', pageDescription: 'Connect GitHub with access granted by your administrator.' },
   { id: 'truedata', label: 'TrueData Feed', eyebrow: 'Market data connection', group: 'Connection',
     pageDescription: 'TrueData credentials for historical and live market data.' },
   { id: 'diagnostics', label: 'Feed & API Checklist', eyebrow: 'Kite & TrueData health', group: 'Connection',
@@ -1126,7 +1129,7 @@ export function ConnectPane() {
   const integrationSettings = configurationAllowed(configuration, 'integrations');
   // Notifications is open to every user: they see which chat the administrator linked.
   const visibleSections = SECTION_DEFS.filter(item =>
-    (item.id !== 'truedata' || integrationSettings));
+    (!['truedata','github'].includes(item.id) || integrationSettings));
   const accountsQuery = useKiteAccounts();
   const { data, isLoading } = accountsQuery;
   const { data: kiteStatus } = useKiteStatus();
@@ -1141,7 +1144,7 @@ export function ConnectPane() {
   const liveTools = connected;
   const [section, setSection] = useState<ConnectSection>(readInitialSection);
   useEffect(() => {
-    if (section === 'truedata' && !integrationSettings) setSection('account');
+    if (['truedata','github'].includes(section) && !integrationSettings) setSection('account');
   }, [section, integrationSettings]);
   const page = SECTION_DEFS.find((s) => s.id === section) ?? SECTION_DEFS[0];
   const mainRef = React.useRef<HTMLDivElement>(null);
@@ -1286,6 +1289,7 @@ export function ConnectPane() {
             )}
 
 
+            {section === 'github' && integrationSettings && (sim ? <SimDeniedNote what="GitHub connections"/> : <GitHubConnection/>)}
             {section === 'truedata' && integrationSettings && (
               <>
                 {sim ? <SimDeniedNote what="Market-data credentials" /> : <TrueDataCredentialsPanel />}

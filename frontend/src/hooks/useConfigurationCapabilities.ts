@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../utils/api';
 
 export type ConfigurationSection = 'brokers' | 'telegram' | 'integrations';
-export type ConfigurationAction = 'create' | 'update' | 'test' | 'recipients' | 'reveal';
+export type ConfigurationAction = 'create' | 'update' | 'test' | 'recipients' | 'reveal' | 'merge';
 export type ConfigurationGrant = { action: ConfigurationAction; resource_id: string; expires_at_ms: number | null };
 export type ConfigurationCapabilities = {
   user_id: string; revision: number; administrator: boolean; active: boolean;
