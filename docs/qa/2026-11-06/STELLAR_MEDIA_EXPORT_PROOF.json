@@ -1,0 +1,25 @@
+{
+  "base_commit": "f86b27e663309c6fb5bab88c9ae517e495007a1a",
+  "css_path": "frontend/public/media/color-scheme.css",
+  "old_css_sha256": "9474ed95979f29c532bcd69524db71dbb98a09fe4fd43a1f82c317505a06c118",
+  "new_css_sha256": "1d38ba0b060612b747cabf1784e15448ded104b2ec4e56556a530dec83a556c0",
+  "exports": [
+    {
+      "path": "sterling-iptv/sterling-iptv.html",
+      "old_block_count": 1,
+      "new_block_count": 1,
+      "html_js_unchanged_after_exact_css_removal": true,
+      "normalized_sha256": "931af5f3f2dcc6178fd3974533c79157fcafb04da170a0c00fee438951bda141"
+    },
+    {
+      "path": "sterling-radio/sterling-radio.html",
+      "old_block_count": 1,
+      "new_block_count": 1,
+      "html_js_unchanged_after_exact_css_removal": true,
+      "normalized_sha256": "bb7ddae1cdae14f6ef25cc2ba9ef94a5dc74c5bdd4259e94bd5b0622c50de188"
+    }
+  ],
+  "backend_unchanged": true,
+  "media_transport_unchanged": true,
+  "protected_frontend_contracts_unchanged": true
+}

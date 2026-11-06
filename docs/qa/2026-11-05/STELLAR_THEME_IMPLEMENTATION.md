@@ -1,15 +1,17 @@
 # Stellar implementation and audit acceptance
 
-Updated: 5 November 2026 (IST)
+Updated: 6 November 2026 (IST)
 Audit branch: `codex/stellar-audit-20261105`
 Integration baseline: `8018be47e47fc751aedc8086ef5f5523c60fad18` (merged PR #535)
 Implementation commits: `204e32f8b` (build alignment), `22134fae2` (Stellar fixes)
 Original requested branch: `feature/stellar-theme-20261105`, tip `01d8fc3750bd976a3b44c5155ddcb102e4345f04`
 
-**Disposition: source improvements implemented; complete release acceptance remains open.**
-GitHub Actions is blocked by account billing/spending policy, and the broader
-pre-existing player suite is not green. Passing local fixtures are not a
-certification of live trading, external broadcasts or real devices.
+**Disposition: source improvements and player regression closure implemented; complete release acceptance remains open.**
+The eleven original media failures are closed in the
+[6 November continuation](../2026-11-06/STELLAR_MEDIA_REGRESSION_CLOSURE.md),
+with a final full 76-case pass, real-player contrast checks and strengthened playback checks. GitHub
+Actions remains blocked by account billing/spending policy. Passing local
+fixtures do not certify live trading, external broadcasts or real devices.
 
 This record replaces the original branch's obsolete claims about Hallmark,
 bundled fonts, pending compilation and an unknown CI cause. The original
@@ -47,7 +49,7 @@ existing owners.
 | Small drawer controls and unpadded screen edges | Trigger is 42px, close control 36px, and drawer padding ignores safe areas. | Both controls are 44px; mobile drawer padding respects safe-area top, bottom and left. All rules remain under the Stellar appearance selector. |
 | Native floating dock ignores gesture/navigation insets | Fixed bottom and side margins are independent of device safe areas. | Stellar dock uses existing safe-area context with minimum margins. Legacy dock styling is retained. Actual-device acceptance remains open. |
 | Media test execution erases unrelated browser evidence | Media Playwright config defaults to the parent `test-results` directory. | Use `test-results/media`; Stellar screenshots keep their separate output directory. |
-| Existing player regressions are not covered by the passing shell matrix | Full baseline media suite: 64 passed, 11 failed. Several expectations refer to superseded UI or uninitialized state; others expose geometry/visibility discrepancies. | Retain the failures and their names below. No threshold reduction, skipped test or synthetic pass is introduced. |
+| Existing player regressions are not covered by the passing shell matrix | Historical baseline: 64 passed / 11 failed. The continuation traced ten incorrect fixtures and one scoped touch-target gap. | Closed on 6 November: complete 76-case suite passes. Original evidence and per-case causes are preserved in the closure record. |
 | Clean frontend install cannot reproduce standalone exports | The committed players embed HLS 1.5.15, but the lockfile installs 1.7.4. Regeneration changes embedded transport JavaScript, causing the export determinism test to fail. | Pin the already-shipped 1.5.15 bytes in manifest/lockfile; regeneration is byte-identical to both committed players. No player-engine upgrade is included. |
 | Native CI would fail SDK compatibility | A clean Expo check first exposes stale SDK packages, then incompatible React/AsyncStorage/worklets versions against the aligned SDK. | Align all nine direct dependencies with Expo 58.0.23: constants 58.0.15, linking 58.0.16, router 58.0.30, safe-area 5.11.1, React/DOM 19.3.0, AsyncStorage 2.2.0 and worklets 0.13.0. Compatibility check, TypeScript, tests and Android/iOS/web export pass. Device upgrade/storage continuity remains open. |
 | Historical implementation record is inaccurate | It describes retired assets/presets and previously unexecuted checks as the current state. | Replace it with the current artifact ledger and explicitly bounded acceptance. |
@@ -88,6 +90,7 @@ executed Actions jobs.
 | Area / artifact | Current architecture and review | Changes in this audit / validation |
 | --- | --- | --- |
 | Catalog, store, token installation | Existing catalog, allowlisted preference application and synchronous token cleanup; no default migration | Source guards, token parity/contrast, legacy theme and switching tests retained; no catalog/store rewrite |
+| Player discovery contrast | An inherited ID-based header rule made Explore text unreadable in light mode; selected lens and shelf links also failed measured text contrast | Scoped neutral discovery roles and readable text; real-player light/dark contrast and exact legacy color restoration tested |
 | `stellarTheme.ts`, `stellar.css` | Neutral dictionary, scoped surfaces, focus ring, financial token exclusions and tabular numbers | Existing contracts retained and rerun; no financial token values changed |
 | `stellarLayout.css` | Home hierarchy, permission-derived rail, account cards, profile forms and responsive geometry | 44px drawer controls and safe-area padding only within Stellar selectors |
 | `StellarRail.tsx` | Granted/visible destinations, explicit admin hub, inert closed drawer, background isolation, Back/Escape and focus return | Close on breakpoint expansion and avoid hidden-control focus; regression in unit and all-theme browser suite |
@@ -105,13 +108,15 @@ executed Actions jobs.
 | Dependency manifests / locks | Existing build and native SDK compatibility contracts | Pin shipped HLS bytes; align nine Expo SDK dependencies and refresh locks. No version check is suppressed; native storage upgrade acceptance remains open. |
 | Theme workflow | Existing source/unit/browser/native/media gates | Watch chart artifacts and frontend manifests/lockfile; no test scope narrowed |
 | One-shot patch workflow | Existing gated maintenance job | Commit text passed as environment data instead of shell source |
-| Media Playwright config | Real private templates in loopback preview | Separate output directory preserves other browser evidence |
+| Media Playwright config | Real private templates in loopback preview | Separate output directory, structured JSON and passing Stellar touch screenshots |
+| Media fixture typing and playback helper | Existing player documents and local generated clip | Strict fixture compilation in CI; shared continuity invariant also covers actual zoom menus |
 
-## Broader player baseline: remaining failures
+## Historical player baseline: failures closed on 6 November
 
-These failures were observed on the unchanged baseline player source, before
-this audit's product changes. This audit changes neither the player engine nor
-the failing `library.spec.ts` assertions. Counts below are not called green.
+These failures were observed on the unchanged baseline player source before
+the continuation. The table preserves that original evidence. Their confirmed
+causes, corrected fixtures, scoped touch-target fix and passing follow-up are
+recorded in the linked closure document; player engines remain unchanged.
 
 | Case | Observed failure / diagnosis boundary |
 | --- | --- |
@@ -125,10 +130,10 @@ the failing `library.spec.ts` assertions. Counts below are not called green.
 | Radio expanded artwork (`:1194`) | `#sheet-art-name` is hidden at tested geometry; inspect current original-art/title hierarchy before asserting duplicate text is required. |
 | Radio saved layouts (`:1346`, two cases) | Expected `.radio-queue-item` absent; suggested queue now uses the discovery engine's `.sd-queue` rows. Validate queue actions against the current engine. |
 
-Fixing a stale fixture and repairing a product defect require different
-evidence. These cases remain open rather than being disabled or altered solely
-to obtain a green result. The isolated Stellar media cases pass with actual
-local playback, but do not make the entire media suite pass.
+The continuation distinguishes ten fixture failures from one scoped UI
+correction. No case is skipped and no Stellar touch threshold is lowered. The
+new cases test both Stellar variants and exact legacy geometry restoration.
+The previously failing cases now pass within the complete 76-case media suite.
 
 ## Reproducible local checks
 
@@ -171,10 +176,11 @@ approval. Final local counts are recorded below after verification completes.
 - [x] Final production frontend build and complete suite: 3,063 tests in 350 files.
 - [x] All-theme/browser/data-state matrix: 83 passed, including drawer breakpoint/focus checks.
 - [x] Generated media mirrors are byte-identical to baseline after pinning the shipped runtime.
-- [ ] Broader player suite: resolve the 11 baseline failures with appropriate product/fixture evidence.
+- [x] Eleven original player failures traced and closed; final full 76-case suite passed. Real-player contrast and public HLS observations are in the closure record.
 - [ ] GitHub Actions executes and passes on one immutable reviewed SHA after billing is repaired.
 - [ ] Real iOS/Android safe areas, screen reader, touch, cold-start visual acceptance and persisted-data continuity across the SDK dependency alignment.
-- [ ] External Echo/Space streams, PiP, reconnect and sustained playback/frame timing.
+- [x] Short public HLS probe: warmed ordinary/Stellar transitions retained playback with zero additional dropped frames. Cold-start drops are recorded separately.
+- [ ] Live Radio (browser HTTP 403), real-device PiP/reconnect, sustained playback and representative-device frame timing.
 - [ ] Live Kite streaming and chart light/dark transitions measured on representative devices.
 - [ ] Human design comparison and visual acceptance of dynamic/rare states.
 
@@ -200,7 +206,7 @@ dependencies, Google Chrome via the explicit executable overrides.
 | Expo export | PASS for Android, iOS and web | Builds JS/Hermes bundles; not a signed native application or device run |
 | Source/structural guards | PASS | Token parity/contrast, protected roles, scoped layouts and native composition |
 | All workflow YAML, Actionlint 1.7.12 | PASS | Static validation, external shellcheck disabled |
-| Full pre-existing player suite | **64 passed, 11 failed** | Failures enumerated above, not skipped or declared resolved |
+| Historical initial player baseline | **64 passed, 11 failed** | Superseded by the 6 November 76-case passing closure; original failures retained above for provenance |
 | GitHub Actions | BLOCKED | Confirmed account billing/spending condition prevents runner assignment |
 
 Backend source, chart financial series/study color paths, trading calculations,
