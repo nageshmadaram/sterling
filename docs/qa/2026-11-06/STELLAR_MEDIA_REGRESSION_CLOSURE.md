@@ -155,7 +155,9 @@ part of this continuation.
 ## Shared touch-target follow-up
 
 The all-theme sizing preference is implemented in the shared stylesheet rather
-than conditional Stellar geometry. Four focused browser cases passed, fixture
+than conditional Stellar geometry. Every visible category control is checked
+at 320px and 390px in ordinary light/dark and both Stellar appearances.
+Four focused browser cases passed, fixture
 TypeScript passed, and the affected style/export unit checks passed 33 tests.
 Publisher proof regressions passed 32 tests. Both generated standalone exports
 still differ only by the exact reviewed CSS block; media transport JavaScript

@@ -293,6 +293,7 @@ for(const scheme of ['light','dark'] as const)test(`Radio ${scheme} shared categ
 });
 
 for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} categories preserve shared touch targets and legacy colors`,async({page})=>{
+  const initialViewport=page.viewportSize()!;
   const frame=await openPlayer(page,'radio');
   const all=frame.locator('#sp-mchip-all');
   const legacyHeight=await all.evaluate(el=>el.getBoundingClientRect().height);
@@ -318,17 +319,25 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   expect(contrast.checked).toBeGreaterThan(100);
   expect(contrast.violations).toEqual([]);
   await expect(all).toHaveAttribute('aria-pressed','true');
-  const style=await all.evaluate(el=>{
-    const css=getComputedStyle(el);
-    return {radius:parseFloat(css.borderTopLeftRadius),height:el.getBoundingClientRect().height};
-  });
-  expect(style.radius).toBeGreaterThanOrEqual(8);
-  expect(style.height).toBeGreaterThanOrEqual(44);
-  await frame.locator('#sp-mchip-te').click();
-  await expect(frame.locator('html')).toHaveAttribute('data-radio-category','telugu');
-  await expect(all).toHaveAttribute('aria-pressed','false');
-  await frame.locator('#sp-mchip-all').click();
-  await expect(all).toHaveAttribute('aria-pressed','true');
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    const style=await all.evaluate(el=>{
+      const css=getComputedStyle(el);
+      return {radius:parseFloat(css.borderTopLeftRadius),height:el.getBoundingClientRect().height};
+    });
+    expect(style.radius).toBeGreaterThanOrEqual(8);
+    expect(style.height).toBeGreaterThanOrEqual(44);
+    const heights=await frame.locator('body').evaluate(()=>[...document.querySelectorAll('#library-app header button[id^="sp-mchip"],.radio-header-chips button')]
+      .filter(button=>button.getClientRects().length).map(button=>button.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThan(5);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await frame.locator('#sp-mchip-te').click();
+    await expect(frame.locator('html')).toHaveAttribute('data-radio-category','telugu');
+    await expect(all).toHaveAttribute('aria-pressed','false');
+    await frame.locator('#sp-mchip-all').click();
+    await expect(all).toHaveAttribute('aria-pressed','true');
+  }
+  await page.setViewportSize(initialViewport);
   await expect(frame.locator('#sp-recents-section')).toBeVisible();
   const screenshot=test.info().outputPath(`radio-${preset}-touch-targets.png`);
   await page.screenshot({path:screenshot});
