@@ -129,6 +129,38 @@ Verification: 1. In the candidate local build, open KITE with Stellar or Stellar
 Validation: 25 work-record tests; 3,070 frontend tests in 351 suites; 11 navigation browser cases; eight existing account browser cases; 20 Stellar layout/contrast browser cases; seven audit-rule tests; production build/typecheck; 527-file incremental interface audit (zero critical findings, invariant failures or regressions); git diff --check.
 Delivery status: Implementation committed and pushed to the feature branch using durable pending tracking. Live tracking reconciliation, GitHub PR creation, merge, deployment and deployed release-log verification pending.
 
+### Merge and deployment request — 6 November 2026
+
+The user explicitly requested merge, deploy and publication. Current main was
+re-fetched and remains `9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b`.
+The reviewed feature candidate `c59c5596769c62d9aded0637bf7637400ef533f9`
+is its descendant; a local merge-tree check produced exactly the candidate tree.
+The backend tree and all four frontend/backend contract paths are unchanged.
+All 25 work-record tests and the committed-record gate passed again.
+
+The user's uploaded handover explicitly says: "Do NOT merge, deploy, restart
+services or re-freeze during market hours (09:00–15:45 IST, Mon–Fri)."
+At the request check it was approximately 12:45 IST on Friday 6 November.
+Publication to main is held for the permitted window or an explicit override of
+that timing restriction. The latest merge/deploy request authorizes the work;
+no second general deployment approval is being requested. Only the conflict with
+the earlier explicit timing constraint needs resolution.
+
+Native Git fetch and feature push work. A normal, non-force fast-forward push to
+main can be attempted when the timing condition is resolved; server-side branch
+protection must still be respected. The blocked GitHub API cannot certify remote
+CI or create a formal GitHub release. No protection override is proposed.
+
+This cloud instance has no operator-machine SSH/VPN capability or configured
+remote deployment identity. Public Cloudflare access is also absent from the
+active network allowlist. Do not simulate a production deployment in the cloud,
+start a substitute tunnel, restart the backend, or claim runtime parity. Prepare
+the exact static UI archive, checksum, release identity and after-close operator
+verification instead. The existing publisher can verify frontend-only source
+compatibility and preserve the running backend; actual host status remains a
+required observation. No orders, trading settings, kill-switch changes, service
+restarts or main-branch publication were performed during this preparation.
+
 ### Durable tracking reference
 
 ```sterling-work-record
@@ -167,6 +199,15 @@ Delivery status: Implementation committed and pushed to the feature branch using
     "pr_url": null,
     "merged": false,
     "deployed": false
+  },
+  "publication_request": {
+    "requested": "merge, deploy and publish",
+    "previous_verified_candidate": "c59c5596769c62d9aded0637bf7637400ef533f9",
+    "main_at_preflight": "9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b",
+    "timing_constraint": "No merge/deployment 09:00\u201315:45 IST Mon\u2013Fri per uploaded user handover; outside window or explicit override required",
+    "production_access": "Operator machine not accessible from this cloud instance",
+    "main_updated": false,
+    "production_deployed": false
   }
 }
 ```
