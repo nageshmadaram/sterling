@@ -7,8 +7,10 @@
   publication. Do not mark the unavailable live item done.
 - Branch: `fix/unified-left-navigation-20261106`.
 - Base: `9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b` (origin/main when work began).
-- Delivery: isolated feature branch; no merge or deployment. PR creation is
-  pending GitHub API access, which currently returns Forbidden.
+- Implementation commit: `074de0816e6856eeec1ab99c1963dd0b32c03e9e`.
+- Published branch: [https://github.com/nageshmadaram/sterling/tree/fix/unified-left-navigation-20261106](https://github.com/nageshmadaram/sterling/tree/fix/unified-left-navigation-20261106).
+- Delivery: committed and pushed feature branch; no merge or deployment. PR
+  creation is pending GitHub API access, which currently returns Forbidden.
 - Goal: replace duplicated Stellar and KITE left navigation with one clear
   application sidebar organized around actual workspace and trading workflows.
 - Scope: authorized workspace links; KITE destinations and guarded callbacks;
@@ -103,8 +105,9 @@ log verification is pending.
 
 GitHub's API currently returns Forbidden under the cloud network policy. The
 existing environment draft includes `api.github.com`, but it is not enforced in
-the running environment. Git fetch works; publishing a feature branch and creating
-a PR are recorded as separate delivery stages. No PR URL has been invented.
+the running environment. Git publication succeeded: implementation commit `074de0816e6856eeec1ab99c1963dd0b32c03e9e` is on the feature
+branch. PR creation is a separate delivery stage and remains blocked by API
+access. No PR URL has been invented.
 
 ### Release explanation and user verification
 
@@ -121,7 +124,7 @@ Verification: 1. In the candidate local build, open KITE with Stellar or Stellar
 5. Change navigation order/visibility in Experience settings; expect saved preferences to be honored. An account without Echo/Space/admin permission should not gain those links.
 6. Run the Work record checker with the pending reference and a staged complete record; expect success. Remove the record from the index; expect rejection. The live KITE tracker should not be claimed as updated.
 Validation: 23 work-record tests; 3,070 frontend tests in 351 suites; 11 navigation browser cases; eight existing account browser cases; 20 Stellar layout/contrast browser cases; seven audit-rule tests; production build/typecheck; 527-file incremental interface audit (zero critical findings, invariant failures or regressions); git diff --check.
-Delivery status: Feature-branch implementation and local validation complete; durable pending tracking permits publication. Live tracking reconciliation, GitHub PR creation, merge, deployment and deployed release-log verification pending.
+Delivery status: Implementation committed and pushed to the feature branch using durable pending tracking. Live tracking reconciliation, GitHub PR creation, merge, deployment and deployed release-log verification pending.
 
 ### Durable tracking reference
 
@@ -153,6 +156,14 @@ Delivery status: Feature-branch implementation and local validation complete; du
     "23 standard-library work-record tests passed, including real temporary Git hook/commit and index/HEAD snapshot checks.",
     "Live tracker, GitHub CI and production rollout remain unverified; GitHub API currently returns Forbidden."
   ],
-  "reconciliation": "When the live runtime is available, find or create the KITE item, save this goal/scope/plan plus actual branch/commit/PR/check results, read it back, preserve this record with status reconciled and its real saved todo_id, and use that live ID for future changes."
+  "reconciliation": "When the live runtime is available, find or create the KITE item, save this goal/scope/plan plus actual branch/commit/PR/check results, read it back, preserve this record with status reconciled and its real saved todo_id, and use that live ID for future changes.",
+  "implementation_commit": "074de0816e6856eeec1ab99c1963dd0b32c03e9e",
+  "branch_url": "https://github.com/nageshmadaram/sterling/tree/fix/unified-left-navigation-20261106",
+  "delivery": {
+    "branch_pushed": true,
+    "pr_url": null,
+    "merged": false,
+    "deployed": false
+  }
 }
 ```
