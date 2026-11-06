@@ -6,8 +6,8 @@ export type InitialAccess = {
 };
 export const newAccess=():InitialAccess=>({features:{kite:false,radio:false,tv:false},visibility:{kite:true,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}}});
 const labels={brokers:'Broker settings',telegram:'Telegram settings',integrations:'Integration settings'};
-const actions:Record<ConfigurationSection,ConfigurationAction[]>={brokers:['create','update'],telegram:['recipients','test'],integrations:['create','update','test']};
-const actionLabels={create:'Add connections',update:'Edit own connections',test:'Test connections',recipients:'Manage alert recipients',reveal:'Reveal secrets'};
+const actions:Record<ConfigurationSection,ConfigurationAction[]>={brokers:['create','update'],telegram:['recipients','test'],integrations:['create','update','test','merge']};
+const actionLabels={create:'Add connections',update:'Edit own connections',test:'Test connections',recipients:'Manage alert recipients',merge:'Merge GitHub PRs',reveal:'Reveal secrets'};
 export function InitialAccessFields({value,onChange}:{value:InitialAccess;onChange:(next:InitialAccess)=>void}){
   return <div className="admin-initial-access">
     <fieldset><legend>Workspaces</legend><p>Grant access independently from showing each workspace in the chooser. Hidden workspaces cannot be requested by this user.</p>

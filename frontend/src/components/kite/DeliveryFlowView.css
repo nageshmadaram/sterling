@@ -20,7 +20,7 @@
 .delivery-setup ol{margin:0;padding-left:20px;display:grid;gap:10px}
 .delivery-setup-form{width:100%;display:flex;align-items:end;gap:10px;flex-wrap:wrap}
 .delivery-setup-form label{flex:1 1 230px;display:grid;gap:6px}
-.delivery-setup input,.delivery-follow select{width:100%;min-height:42px;padding:10px;background:var(--rc-card);color:var(--rc-text);border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md);font:inherit}
+.delivery-setup input:not([type=checkbox]),.delivery-setup textarea,.delivery-follow select{width:100%;min-height:42px;padding:10px;background:var(--rc-card);color:var(--rc-text);border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md);font:inherit}
 .delivery-error{color:var(--dv-bad);font-size:var(--sdl-type-footnote-size);line-height:1.6;margin:0;flex-basis:100%;overflow-wrap:anywhere}
 .delivery-observation{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;font-size:var(--sdl-type-caption-size);color:var(--rc-muted)}
 .delivery-observation button{margin-left:auto;min-height:36px;padding:6px 12px}
@@ -81,3 +81,8 @@
 @keyframes delivery-pulse{50%{background:color-mix(in srgb,var(--rc-accent) 16%,var(--rc-inset))}}
 @media(prefers-reduced-motion:reduce){.delivery-step.active:after,.delivery-step.active .delivery-stage-icon{animation:none}.delivery-stage{transition:none}}
 @media(max-width:760px){.delivery-sites{grid-template-columns:1fr}.delivery-connection{padding:16px}.delivery-titlebar{gap:12px}.delivery-inspector{flex-direction:column;gap:5px}.delivery-observation button{margin-left:0}.delivery-flow-viewport.vertical .delivery-stage{grid-template-columns:32px minmax(0,1fr)}.delivery-flow-viewport.vertical .delivery-stage-icon{grid-row:1/4}.delivery-flow-viewport.vertical .delivery-stage-state{grid-column:2;grid-row:3;max-width:none}.delivery-checks li{flex-wrap:wrap}.delivery-connection-actions button{min-height:44px}.delivery-layout button{min-height:44px}}
+
+.delivery-manual-choice{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.delivery-manual-choice input[type=checkbox]{width:18px;height:18px;min-height:18px;margin:0;padding:0;flex:0 0 auto}
+.delivery-reason{display:grid;gap:6px;width:100%}
+.delivery-reason textarea{box-sizing:border-box;min-height:84px;resize:vertical}

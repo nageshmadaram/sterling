@@ -17,6 +17,7 @@ TOKEN = "synthetic-github-user-access"
 
 @pytest.fixture
 def world(monkeypatch, tmp_path):
+    monkeypatch.setattr(report, "require_configuration", lambda *a, **kw: {})
     store, calls = {}, []
     clock = SimpleNamespace(now=1000.0)
     monkeypatch.setattr(g, "time", SimpleNamespace(time=lambda: clock.now, monotonic=lambda: clock.now))
@@ -42,7 +43,7 @@ def world(monkeypatch, tmp_path):
 
 
 def begin(world):
-    g.configure("Iv1.syntheticClient")
+    g.configure("alice", "Iv1.syntheticClient")
     return g.start("alice")
 
 
@@ -102,7 +103,7 @@ def test_refuses_insecure_or_obfuscated_token_storage(world, monkeypatch):
 def test_client_id_field_rejects_tokens_and_secrets(world):
     for value in ["ghp_syntheticToken1234567890", "github_pat_syntheticToken1234567890", "a" * 40]:
         with pytest.raises(g.Unavailable):
-            g.configure(value)
+            g.configure("alice", value)
     assert not world.store
 
 
@@ -113,7 +114,7 @@ def test_check_evidence_links_strip_queries_and_reject_foreign_hosts():
 
 
 def test_rejects_unexpected_github_approval_host(world, monkeypatch):
-    g.configure("Iv1.syntheticClient")
+    g.configure("alice", "Iv1.syntheticClient")
     monkeypatch.setattr(g, "_request", lambda *a, **kw: {
         "device_code": "private", "user_code": "ABCD-EFGH", "verification_uri": "https://invalid.test"})
     with pytest.raises(g.Unavailable):
@@ -206,21 +207,24 @@ def test_runtime_refuses_arbitrary_public_probe_and_stale_supervisor_activity(wo
     assert probed == ["http://127.0.0.1:5180", "http://127.0.0.1:5174"]
 
 
-def test_routes_require_app_auth_and_config_requires_admin(world, monkeypatch):
+def test_routes_require_app_auth_and_users_configure_only_themselves(world, monkeypatch):
     app = FastAPI();app.include_router(report.router, prefix="/api/v1")
     def signed_out():
         from fastapi import HTTPException
         raise HTTPException(401, "Sign in")
     app.dependency_overrides[get_current_user] = signed_out
     with TestClient(app) as client:
+        assert client.put("/api/v1/ops/github-connection/config", json={"client_id": "Iv1.syntheticClient"}).status_code == 401
         assert client.get("/api/v1/ops/github-connection").status_code == 401
         assert client.get("/api/v1/ops/delivery-view").status_code == 401
         assert client.post("/api/v1/ops/github-connection/start").status_code == 401
         app.dependency_overrides[get_current_user] = lambda: UserContext(user_id="alice", role="user")
-        assert client.put("/api/v1/ops/github-connection/config", json={"client_id": "Iv1.syntheticClient"}).status_code == 403
+        assert client.put("/api/v1/ops/github-connection/config", json={"client_id": "Iv1.syntheticClient"}).status_code == 200
+        assert g.client_id("alice") == "Iv1.syntheticClient"
+        assert not g.client_id("bob")
         status = client.get("/api/v1/ops/github-connection")
         assert status.headers["cache-control"] == "no-store, private"
-        assert status.json()["can_configure"] is False
+        assert status.json()["can_configure"] is True
 
 
 @pytest.mark.parametrize("mutation", [None, "frontend", "backend", "method", "future", "source", "bootstrap"])
@@ -267,3 +271,24 @@ def test_inaccessible_commit_statuses_do_not_make_checks_look_complete(world, mo
         return {"total_count": 0, "check_runs": []}
     monkeypatch.setattr(g, "repo_get", source)
     assert g._checks(SHA, TOKEN) is None
+
+
+def test_client_id_change_clears_only_own_authorization_and_pending_grant(world):
+    begin(world);world.clock.now += 5;g.poll("alice")
+    g.configure("bob", "Iv1.bobClient")
+    g._save("bob", "auth", {"token": "synthetic-bob-token", "expires_at": 2000})
+    g.configure("alice", "Iv1.otherClient")
+    assert not g.token_for("alice")
+    assert g.poll("alice")["state"] == "expired"
+    assert g.token_for("bob") == "synthetic-bob-token"
+    assert g.client_id("bob") == "Iv1.bobClient"
+    assert "github_delivery_client_id" not in world.store
+    g.start("alice")
+    assert world.calls[-1][1]["form"]["client_id"] == "Iv1.otherClient"
+
+
+def test_shared_default_is_preserved_when_user_saves_own_client_id(world, monkeypatch):
+    monkeypatch.setenv("STERLING_GITHUB_CLIENT_ID", "Iv1.sharedClient")
+    g.configure("alice", "Iv1.personalClient")
+    assert g.client_id("alice") == "Iv1.personalClient"
+    assert g.client_id("bob") == "Iv1.sharedClient"

@@ -1,4 +1,4 @@
-"""Read-only GitHub pull-request report. Never a release gate or broker control.
+"""GitHub delivery evidence and explicit delegated merges; never broker control.
 
 All upstream URLs are fixed to the Sterling repository; callers cannot choose
 a host, path, repo, access token or GitHub operation. Connected users use their
@@ -16,9 +16,10 @@ import urllib.request
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field
-from app.core.auth import UserContext, get_current_user, require_admin
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from app.core.auth import UserContext, get_current_user
 from app.services import github_delivery as delivery
+from app.core.configuration_access import require_configuration
 
 router = APIRouter(prefix="/ops", tags=["pr-report"])
 log = logging.getLogger(__name__)
@@ -173,7 +174,11 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["X-Content-Type-Options"] = "nosniff"
     uid = _user.owner_uid or _user.user_id
-    if delivery.connection_status(uid)["connected"]:
+    try:
+        github_visible = _github_visible(_user)
+    except HTTPException:
+        github_visible = False  # Original public-only report remains safe when policy is unavailable.
+    if github_visible and delivery.connection_status(uid)["connected"]:
         try:
             snapshot = delivery.repository_snapshot(uid)
             return {**snapshot["inventory"], "stale": snapshot["stale"]}
@@ -212,34 +217,67 @@ def _delivery_call(action):
         raise HTTPException(503, str(exc)) from None
 
 
+def _github_visible(user):
+    try:
+        require_configuration(user, "integrations")
+        return True
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            return False
+        raise
+
+
+def _can_edit_github(user):
+    action = "update" if delivery.has_own_client_id(user.user_id) else "create"
+    try:
+        require_configuration(user, "integrations", action, "github")
+        return True
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            return False
+        raise
+
+
 @router.get("/github-connection")
 def github_connection(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
-    return {**delivery.connection_status(user.owner_uid or user.user_id),
-            "can_configure": user.role == "admin"}
+    if not _github_visible(user):
+        return {"connected": False, "configured": False, "can_configure": False,
+                "access_allowed": False, "needs_reconnect": False, "error": None}
+    return {**delivery.connection_status(user.user_id),
+            "client_id": _delivery_call(lambda: delivery.client_id(user.user_id)),
+            "access_allowed": True, "can_merge": _github_can_merge(user), "can_configure": _delivery_call(lambda: _can_edit_github(user))}
 
 
 @router.put("/github-connection/config")
-def github_connection_config(body: GitHubClientConfig, user: UserContext = Depends(require_admin)):
-    _delivery_call(lambda: delivery.configure(body.client_id.strip()))
+def github_connection_config(body: GitHubClientConfig, response: Response, user: UserContext = Depends(get_current_user)):
+    require_configuration(user, "integrations")
+    action = "update" if _delivery_call(lambda: delivery.has_own_client_id(user.user_id)) else "create"
+    require_configuration(user, "integrations", action, "github")
+    response.headers["Cache-Control"] = "no-store, private"
+    _delivery_call(lambda: delivery.configure(user.user_id, body.client_id.strip()))
     return {"configured": True}
 
 
 @router.post("/github-connection/start")
 def github_connection_start(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
-    return _delivery_call(lambda: delivery.start(user.owner_uid or user.user_id))
+    require_configuration(user, "integrations")
+    return _delivery_call(lambda: delivery.start(user.user_id))
 
 
 @router.post("/github-connection/poll")
 def github_connection_poll(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
-    return _delivery_call(lambda: delivery.poll(user.owner_uid or user.user_id))
+    require_configuration(user, "integrations")
+    return _delivery_call(lambda: delivery.poll(user.user_id))
 
 
 @router.delete("/github-connection")
 def github_connection_disconnect(user: UserContext = Depends(get_current_user)):
-    _delivery_call(lambda: delivery.disconnect(user.owner_uid or user.user_id))
+    if user.view or user.owner_uid:
+        raise HTTPException(403, "Live configuration is unavailable in simulation.")
+    _delivery_call(lambda: delivery.disconnect(user.user_id))
     return {"connected": False}
 
 
@@ -247,7 +285,8 @@ def github_connection_disconnect(user: UserContext = Depends(get_current_user)):
 def delivery_view(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
     uid = user.owner_uid or user.user_id
-    connection = delivery.connection_status(uid)
+    visible = _github_visible(user)
+    connection = delivery.connection_status(uid) if visible else {"connected": False, "configured": False, "needs_reconnect": False, "error": None}
     repository, error = None, connection.get("error")
     if connection["connected"]:
         try:
@@ -258,3 +297,72 @@ def delivery_view(response: Response, user: UserContext = Depends(get_current_us
             "github": repository, "github_error": error,
             "runtime": delivery.runtime_snapshot(), "github_cache_seconds": 60,
             "runtime_cache_seconds": 10}
+
+
+def _github_admin_target(user, target_uid):
+    require_configuration(user, "integrations", administrator_only=True)
+    from app.services.auth import configuration_policy, account_policy
+    try:
+        target = configuration_policy.read(target_uid)
+    except account_policy.PolicyUnavailable:
+        raise HTTPException(503, "Account policy unavailable; access denied.") from None
+    if not target["active"]:
+        raise HTTPException(422, "Choose an active Sterling account.")
+    return target
+
+
+
+@router.get("/github-connections/{target_uid}")
+def github_admin_connection(target_uid: str, response: Response, user: UserContext = Depends(get_current_user)):
+    _github_admin_target(user, target_uid)
+    response.headers["Cache-Control"] = "no-store, private"
+    return {**delivery.connection_status(target_uid),
+            "client_id": _delivery_call(lambda: delivery.client_id(target_uid))}
+
+
+@router.put("/github-connections/{target_uid}")
+def github_admin_config(target_uid: str, body: GitHubClientConfig, response: Response, user: UserContext = Depends(get_current_user)):
+    _github_admin_target(user, target_uid)
+    response.headers["Cache-Control"] = "no-store, private"
+    _delivery_call(lambda: delivery.configure(target_uid, body.client_id.strip()))
+    return {"configured": True}
+
+
+def _github_can_merge(user):
+    try:
+        require_configuration(user, "integrations", "merge", "github")
+        return True
+    except HTTPException as exc:
+        if exc.status_code == 403:
+            return False
+        raise
+
+
+class GitHubMergeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_head_sha: str = Field(pattern=r"^[a-f0-9]{40}$")
+    manual_ci: StrictBool = False
+    reason: str = Field(default="", max_length=1000)
+
+
+@router.get("/github-merge/{number}")
+def github_merge_preview(number: int, response: Response, user: UserContext = Depends(get_current_user)):
+    require_configuration(user, "integrations", "merge", "github")
+    if number < 1:
+        raise HTTPException(422, "Choose a valid PR number")
+    response.headers["Cache-Control"] = "no-store, private"
+    from app.services import github_merge
+    return _delivery_call(lambda: github_merge.public_preview(user.user_id, number))
+
+
+@router.post("/github-merge/{number}")
+def github_merge_submit(number: int, body: GitHubMergeRequest, response: Response, user: UserContext = Depends(get_current_user)):
+    require_configuration(user, "integrations", "merge", "github")
+    if number < 1:
+        raise HTTPException(422, "Choose a valid PR number")
+    response.headers["Cache-Control"] = "no-store, private"
+    from app.services import github_merge
+    try:
+        return _delivery_call(lambda: github_merge.merge(user.user_id, number, body.expected_head_sha, body.manual_ci, body.reason))
+    except PermissionError:
+        raise HTTPException(403, "GitHub merge permission changed; refresh access") from None

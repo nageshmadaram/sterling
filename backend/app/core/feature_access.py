@@ -38,6 +38,10 @@ def route_policy(path: str, method: str) -> str:
     # Configuration routes have independent scoped action checks in their adapters.
     if method in ('POST', 'PUT', 'DELETE') and re.fullmatch(r'/api/v1/kite/accounts(?:/[^/]+(?:/(?:credentials/reveal|login-credentials))?)?', path):
         return 'configuration'
+    if re.fullmatch(r'/api/v1/ops/github-merge/[1-9][0-9]*', path):
+        return 'configuration'  # explicit merge delegation in the adapter
+    if re.fullmatch(r'/api/v1/ops/github-connection(?:/(?:config|start|poll))?', path) or re.fullmatch(r'/api/v1/ops/github-connections/[^/]+', path):
+        return 'configuration'  # adapters enforce scoped Integrations grants and admin target ownership
     if path.startswith('/api/v1/kite/telegram'):
         return 'configuration'
     if path.startswith('/api/v1/truedata/credentials') or path == '/api/v1/truedata/settings':

@@ -92,7 +92,7 @@ export function PullRequestReportPane(){
     <div className="release-hero-title">
      <div>
       <h2>Pull Request Report</h2>
-      <p>Follow changes from GitHub to your local app, dev address and changing Cloudflare tunnel. Check the evidence at every step; this view never merges or deploys code.</p>
+      <p>Follow changes from GitHub to your local app, dev address and changing Cloudflare tunnel. Check the evidence at every step; merging needs separate permission and confirmation; deployment stays separate.</p>
      </div>
      <div className="release-version"><small>REPOSITORY</small><strong>sterling</strong>
       <span><a href="https://github.com/nageshmadaram/sterling/pulls" target="_blank" rel="noopener noreferrer">View GitHub pull requests</a></span>

@@ -71,7 +71,7 @@ it('shows unknown repository stages when GitHub is not connected, keeping runtim
  view();await screen.findByText('GitHub not connected · repository stages unknown');
  expect(screen.queryByText('All 3 verified')).toBeNull();
  expect(screen.getByRole('button',{name:'Connect GitHub ↗'})).toBeDisabled();
- fireEvent.click(screen.getByRole('button',{name:'First-time setup'}));
+ fireEvent.click(screen.getByText('Need to create a GitHub App?'));
  expect(screen.getByRole('link',{name:'Create a GitHub App ↗'})).toHaveAttribute('href','https://github.com/settings/apps/new');
  expect(screen.getByLabelText('GitHub App client ID')).toBeVisible();
 });
@@ -115,4 +115,24 @@ it('requires exact publisher proof for compatibility instead of inferring it fro
  expect(deliveryStages(data,'541').find(n=>n.id==='gate')?.status).toBe('unknown');
  data.runtime.backend_sha=HEAD;expect(gate()?.status).toBe('unknown');
  data.runtime.compatibility_proof.method='unverified';expect(validDelivery(data)).toBe(false);
+});
+
+
+it('lets a delegated user save their own public Client ID and then connect',async()=>{
+ let configured=false;
+ mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{connected:false,configured,can_configure:true,access_allowed:true}));
+ mock.put.mockImplementation(async()=>{configured=true;return {configured:true};});
+ view();const input=await screen.findByLabelText('GitHub App client ID');
+ fireEvent.change(input,{target:{value:'Iv1.syntheticClient'}});
+ fireEvent.click(screen.getByRole('button',{name:'Save client ID'}));
+ expect(await screen.findByText(/Client ID saved for your account/)).toBeVisible();
+ expect(mock.put).toHaveBeenCalledWith('/api/v1/ops/github-connection/config',{client_id:'Iv1.syntheticClient'});
+ await waitFor(()=>expect(screen.getByRole('button',{name:'Connect GitHub ↗'})).toBeEnabled());
+});
+
+it('shows revoked access without exposing a configuration form or sign-in action',async()=>{
+ mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{connected:false,configured:false,can_configure:false,access_allowed:false}));
+ view();await screen.findByText(/GitHub connection access is not enabled/);
+ expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Connect GitHub ↗'})).toBeNull();
 });

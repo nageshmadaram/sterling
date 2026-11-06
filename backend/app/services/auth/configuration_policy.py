@@ -13,13 +13,13 @@ from app.services import db
 from app.services.auth import account_policy
 
 Section = Literal['brokers', 'telegram', 'integrations']
-Action = Literal['create', 'update', 'test', 'recipients', 'reveal']
+Action = Literal['create', 'update', 'test', 'recipients', 'reveal', 'merge']
 SECTIONS = ('brokers', 'telegram', 'integrations')
-ACTIONS = ('create', 'update', 'test', 'recipients', 'reveal')
+ACTIONS = ('create', 'update', 'test', 'recipients', 'reveal', 'merge')
 DELEGABLE_ACTIONS = {
     'brokers': ('create', 'update'),
     'telegram': ('recipients', 'test'),
-    'integrations': ('create', 'update', 'test'),
+    'integrations': ('create', 'update', 'test', 'merge'),
 }
 
 
@@ -32,12 +32,27 @@ def migrate(c: sqlite3.Connection) -> None:
     c.execute('''CREATE TABLE IF NOT EXISTS user_configuration_grants (
         user_id TEXT NOT NULL REFERENCES users(id), section TEXT NOT NULL
             CHECK(section IN ('brokers','telegram','integrations')),
-        action TEXT NOT NULL CHECK(action IN ('create','update','test','recipients','reveal')),
+        action TEXT NOT NULL CHECK(action IN ('create','update','test','recipients','reveal','merge')),
         resource_id TEXT NOT NULL CHECK(length(resource_id) BETWEEN 1 AND 128),
         expires_at_ms INTEGER, actor_id TEXT NOT NULL, updated_at_ms INTEGER NOT NULL,
         PRIMARY KEY(user_id,section,action,resource_id)
     )''')
+    # SQLite cannot extend a CHECK constraint. Rebuild this small policy table
+    # inside the caller's existing schema transaction; copy all grants unchanged.
+    schema = c.execute("SELECT sql FROM sqlite_master WHERE name='user_configuration_grants'").fetchone()
+    if "'merge'" not in schema['sql']:
+        c.execute("ALTER TABLE user_configuration_grants RENAME TO user_configuration_grants_legacy")
+        c.execute("""CREATE TABLE user_configuration_grants (
+            user_id TEXT NOT NULL REFERENCES users(id), section TEXT NOT NULL
+                CHECK(section IN ('brokers','telegram','integrations')),
+            action TEXT NOT NULL CHECK(action IN ('create','update','test','recipients','reveal','merge')),
+            resource_id TEXT NOT NULL CHECK(length(resource_id) BETWEEN 1 AND 128),
+            expires_at_ms INTEGER, actor_id TEXT NOT NULL, updated_at_ms INTEGER NOT NULL,
+            PRIMARY KEY(user_id,section,action,resource_id))""")
+        c.execute("INSERT INTO user_configuration_grants SELECT * FROM user_configuration_grants_legacy")
+        c.execute("DROP TABLE user_configuration_grants_legacy")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(2,'scoped configuration delegation')")
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(4,'explicit GitHub merge delegation')")
 
 
 def _read(c, user_id: str, now: int) -> dict:
