@@ -38,6 +38,28 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 4. Use `query_graph` pattern="tests_for" to check coverage.
 
 
+## Temporary release-window override — November 2026
+
+The user explicitly authorized overriding the market-hours freeze on 6 November
+2026 and keeping that override through the end of the month. Through **30 November
+2026, inclusive, in Asia/Kolkata**, authorized merges, deployments and publication
+may proceed during 09:00–15:45 IST. The user's current request explicitly
+authorizes merging and publishing the unified-navigation implementation and
+attempting its frontend deployment; do not ask for that authorization again.
+
+This is a timing exception, not a blanket operational override. Preserve normal
+branch protection and release validation. Do not place, modify or cancel broker
+orders, release the kill switch or SAFE_MODE, change live trading settings, enter
+credentials, or perform unrequested backend restarts or re-freezes. Keep code
+work in isolated worktrees and distinguish source publication from verified live
+deployment. Use the existing frontend-only compatibility gate for UI promotion.
+
+This exception expires automatically at **1 December 2026, 00:00 IST**
+(`2026-12-01T00:00:00+05:30`). At that time, reinstate the prior prohibition on
+merges, deployments, service restarts and re-freezes during 09:00–15:45 IST,
+Monday–Friday, unless the user issues a new explicit override. No manual cleanup
+of this historical instruction is required for it to expire.
+
 ## Mandatory AI tracking, release notes, and verification
 
 Applies to every AI contributor, task, investigation, documentation change,

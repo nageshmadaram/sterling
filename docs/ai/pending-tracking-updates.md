@@ -161,6 +161,23 @@ compatibility and preserve the running backend; actual host status remains a
 required observation. No orders, trading settings, kill-switch changes, service
 restarts or main-branch publication were performed during this preparation.
 
+### Explicit timing override — 6 November 2026
+
+The user replied: "override and change the rule until end of month". This resolves
+the earlier timing conflict. Authorized merges, deployments and publication may
+proceed during market hours through 30 November 2026 inclusive in Asia/Kolkata.
+The prior freeze resumes automatically on 1 December 2026 at 00:00 IST. AGENTS.md
+records the dated exception. Other trading safeguards and branch protections
+remain in force; this authorizes no broker actions or unrequested backend
+restart/refreeze. The user's merge/deploy/publication request is already approved.
+
+Next: create the normal merge candidate from current main, preserve full release
+fields, verify the exact merged source/build, and attempt an ordinary non-force
+push to main. A server-side protection rejection must not be bypassed. Live
+publication must still be verified separately on the actual host/Cloudflare URL;
+this cloud environment has no operator-machine access and its active HTTP policy
+still excludes the public origin.
+
 ### Durable tracking reference
 
 ```sterling-work-record
@@ -204,10 +221,21 @@ restarts or main-branch publication were performed during this preparation.
     "requested": "merge, deploy and publish",
     "previous_verified_candidate": "c59c5596769c62d9aded0637bf7637400ef533f9",
     "main_at_preflight": "9b5d63b5a8739e2d31952e2575e6d43b9f8bca6b",
-    "timing_constraint": "No merge/deployment 09:00\u201315:45 IST Mon\u2013Fri per uploaded user handover; outside window or explicit override required",
+    "timing_constraint": "User explicitly waived the market-hours merge/deploy/publication freeze through 30 November 2026 inclusive, Asia/Kolkata; original freeze resumes 1 December at 00:00 IST.",
     "production_access": "Operator machine not accessible from this cloud instance",
     "main_updated": false,
     "production_deployed": false
+  },
+  "release_window_override": {
+    "authorized_by": "Explicit user message: override and change the rule until end of month",
+    "recorded_at": "2026-11-06T12:52:57.761977+05:30",
+    "expires_at_exclusive": "2026-12-01T00:00:00+05:30",
+    "scope": [
+      "authorized merges",
+      "authorized deployments",
+      "publication"
+    ],
+    "other_trading_safeguards": "unchanged"
   }
 }
 ```
