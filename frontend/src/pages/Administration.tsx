@@ -3,6 +3,7 @@ import {useState,useEffect} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {api} from '../utils/api';
 import {useConfigurationCapabilities} from '../hooks/useConfigurationCapabilities';
+import {GitHubSetupHelp} from '../components/github/GitHubSetupHelp';
 import {GitHubConnections,AssignedGitHub} from '../components/admin/GitHubConnections';
 import {AccessEditor} from '../components/admin/AccessEditor';
 import {AccessRequests,type AccessRequest} from '../components/admin/AccessRequests';
@@ -71,7 +72,7 @@ export default function Administration(){
 
     {directory.error&&<p role="alert">{directory.error.message} <button onClick={()=>void directory.refetch()}>Retry</button></p>}
     {section==='people'&&selectedUsers.length>0&&<section className="directory-bulk" aria-label="Bulk access"><header><h2>{selectedUsers.length} selected</h2><button type="button" onClick={()=>setChecked([])}>Clear</button></header>{features.map(feature=><div key={feature}><strong>{names[feature]}</strong><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,true)}>Enable</button><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,false)}>Revoke</button></div>)}{bulk.error&&<p role="alert">{bulk.error.message}</p>}{bulk.isSuccess&&<p role="status">Access updated for {bulk.data.updated} users.</p>}</section>}
-    {section==='requests'?<AccessRequests requests={inbox.data?.requests||[]}/>:section==='github'?<GitHubConnections users={users}/>:section==='brokers'?<CentralConnections users={users}/>:section==='telegram'?<TelegramRecipients users={users}/>:section==='accounts'?<SterlingUsersPanel key={createKey} standalone initialCreate={creating} onCreated={async id=>{await directory.refetch();setSelected(id);setSection('people');setPersonOpen(true);setDetail('overview');setCreating(false);}}/>:
+    {section==='requests'?<AccessRequests requests={inbox.data?.requests||[]}/>:section==='github'?<GitHubConnections users={users} currentUserId={directory.data?.current_user_id}/>:section==='brokers'?<CentralConnections users={users}/>:section==='telegram'?<TelegramRecipients users={users}/>:section==='accounts'?<SterlingUsersPanel key={createKey} standalone initialCreate={creating} onCreated={async id=>{await directory.refetch();setSelected(id);setSection('people');setPersonOpen(true);setDetail('overview');setCreating(false);}}/>:
     <div className="directory-layout">
       <section className="directory-people" aria-label="User directory">
         <div className="directory-list-heading"><div><h2>People</h2><span>{shown.length} {shown.length===1?'account':'accounts'}</span></div><button type="button" aria-label={ascending?'Sort names descending':'Sort names ascending'} onClick={()=>setAscending(value=>!value)}>Name {ascending?'↑':'↓'}</button></div>
@@ -100,7 +101,7 @@ export default function Administration(){
           {detail==='access'&&<AccessEditor key={person.id} userId={person.id}/>}
           {detail==='brokers'&&<div>{directory.data?.brokers.map(broker=><BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}{!directory.data?.brokers.length&&<p>No broker connections.</p>}</div>}
           {detail==='telegram'&&<>{person.id==='default'&&<SystemTelegramBot/>}<BotLink/><UserTelegram key={person.id} userId={person.id}/></>}
-          {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person}/>:<p>This account is inactive. Activate the account before assigning a GitHub connection.</p>)}
+          {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person} currentUserId={directory.data?.current_user_id} onAccess={()=>void chooseDetail('access')}/>:<><p>This account is inactive. Activate the account before granting GitHub viewing access.</p><GitHubSetupHelp audience="admin"/></>)}
           {detail==='activity'&&(person.activity.length?<div className="directory-activity">{person.activity.map((activity,index)=><article key={index}><strong>{activity.browser} · {activity.os} · {activity.device}</strong><span>{activity.online?'Online':'Last seen '+time(activity.last_seen_ms)}</span><span>{activity.ip}{activity.country?' · '+activity.country:''}</span><span>Login {time(activity.last_login_ms)}</span></article>)}</div>:<p>No activity recorded.</p>)}
         </>}
       </section>

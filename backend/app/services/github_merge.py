@@ -5,6 +5,7 @@ import re
 import threading
 import time
 from app.services import github_delivery as github
+from app.services import github_app_connection as app_connection
 from app.services import db, work_record
 from app.services.auth import account_policy, configuration_policy
 
@@ -46,7 +47,9 @@ def _record(body, head, token):
 
 
 def preview(uid, number):
-    token=github.token_for(uid)
+    configuration_policy.require(uid,'integrations','merge','github',administrator_only=True)
+    generation=app_connection.generation()
+    token=app_connection.token(write=True)
     if not token:raise github.Unavailable('Connect GitHub before merging')
     pull=github.repo_get(f'/pulls/{number}',token)
     head=(pull.get('head') or {}).get('sha')
@@ -91,7 +94,7 @@ def preview(uid, number):
     return {'number':number,'title':str(pull.get('title') or '')[:200],'head_sha':head,
             'can_merge':not blockers,'blockers':blockers,'checks':checks,'required_checks':required,
             'requires_manual_ci':needs_manual,'last_decision':last_decision(uid,number),
-            '_body':body,'_token':token}
+            '_body':body,'_token':token,'_generation':generation}
 
 
 def public_preview(uid, number):
@@ -100,14 +103,14 @@ def public_preview(uid, number):
 
 def merge(uid, number, expected_head, manual_ci, reason):
     """No retries on unknown outcomes, no forced checks, no automatic deployment."""
-    with _LOCK:
+    with _LOCK, app_connection._LOCK:
         state=preview(uid,number)
         if state['head_sha']!=expected_head:raise github.Unavailable('The PR changed; review its latest commit before merging')
         if not state['can_merge']:raise github.Unavailable('Merge blocked: '+'; '.join(state['blockers']))
         if (state['requires_manual_ci'] and manual_ci is not True) or (manual_ci is True and len(reason.strip())<10):
             raise github.Unavailable('Confirm continuation without advisory CI and give a reason')
-        configuration_policy.require(uid,'integrations','merge','github')
-        if github.token_for(uid)!=state['_token']:
+        configuration_policy.require(uid,'integrations','merge','github',administrator_only=True)
+        if app_connection.generation()!=state['_generation']:
             raise github.Unavailable('GitHub authorization changed; reconnect and review again')
         decision={'pr':number,'head_sha':expected_head,'manual_ci':bool(manual_ci),
                   'reason':reason.strip(),'ci_snapshot':state['checks'],'status':'requested'}

@@ -2,7 +2,7 @@ import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/r
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import Administration from '../../../pages/Administration';
-const api=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),patch:vi.fn()}));
+const api=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),patch:vi.fn(),post:vi.fn(),delete:vi.fn()}));
 vi.mock('../../../utils/api',()=>({api}));
 const sections={brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}};
 const capabilities={administrator:true,active:true,revision:0,sections};
@@ -16,7 +16,7 @@ beforeEach(()=>{vi.resetAllMocks();api.get.mockImplementation(async(url:string)=
  if(url.endsWith('/configuration-access'))return {...capabilities,administrator:false};
  throw Error(url);
 });});
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.restoreAllMocks();});
 function show(){render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><Administration/></QueryClientProvider>);}
 it('shows access and connection ownership beside a selectable user, without a user combobox',async()=>{show();await screen.findByRole('heading',{name:'Member'});expect(screen.getByRole('combobox',{name:'Account status'})).toBeVisible();expect(screen.getByText('None assigned')).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Activity'}));expect(await screen.findByText('No activity recorded.')).toBeVisible();expect(api.get.mock.calls.every(([url])=>!url.includes('/kite'))).toBe(true);});
 it('submits a bulk grant with the observed policy revision',async()=>{api.patch.mockResolvedValue({updated:1});show();fireEvent.click(await screen.findByLabelText('Select Member'));fireEvent.click(screen.getAllByRole('button',{name:'Enable'})[0]);await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('/api/v1/admin/directory/access',{users:[{user_id:'member',expected_revision:3}],features:{kite:true}}));});
@@ -44,50 +44,34 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
 });
 
 
-it('assigns a GitHub public Client ID to the selected user without approving sign-in for them',async()=>{
+it('puts one shared GitHub setup in the administrator section',async()=>{
  const base=api.get.getMockImplementation()!;
- api.get.mockImplementation(async(url:string)=>url==='/api/v1/ops/github-connections/member'?{client_id:'',configured:false,connected:false}:base(url));
- api.put.mockResolvedValue({configured:true});
+ api.get.mockImplementation(async(url:string)=>url==='/api/v1/ops/github-connection'?{connected:false,configured:false,can_configure:true,access_allowed:true}:base(url));
  show();await screen.findByRole('heading',{name:'Member'});
  fireEvent.click(within(screen.getByRole('navigation',{name:'Administration sections'})).getByRole('button',{name:'GitHub'}));
- const field=await screen.findByLabelText('GitHub App client ID');
- fireEvent.change(field,{target:{value:'Iv1.assignedClient'}});
- fireEvent.click(screen.getByRole('button',{name:'Save assigned Client ID'}));
- await waitFor(()=>expect(api.put).toHaveBeenCalledWith('/api/v1/ops/github-connections/member',{client_id:'Iv1.assignedClient'}));
- expect(await screen.findByText(/This user must approve GitHub sign-in themselves/)).toBeVisible();
- expect(api.get).not.toHaveBeenCalledWith('/api/v1/ops/github-connection/start');
+ expect(await screen.findByLabelText('GitHub App client ID')).toBeVisible();
+ expect(screen.getByLabelText('GitHub App private-key file (.pem)')).toBeVisible();
+ expect(screen.getByRole('link',{name:'Register a GitHub App ↗'})).toBeVisible();
+ expect(screen.queryByRole('combobox',{name:'Assigned Sterling user'})).toBeNull();
 });
 
-
-it('offers GitHub in user tabs and binds the form to the selected user',async()=>{
- const other={...member,id:'other',username:'Other'};
- const base=api.get.getMockImplementation()!;
- api.get.mockImplementation(async(url:string)=>{
-  if(url==='/api/v1/admin/directory')return {users:[member,other],brokers:[]};
-  if(url.startsWith('/api/v1/ops/github-connections/'))return {client_id:'',configured:false,connected:false};
-  return base(url);
- });
- api.put.mockResolvedValue({configured:true});
+it('uses selected-user GitHub tab for viewing access, without per-user credentials',async()=>{
  show();await screen.findByRole('heading',{name:'Member'});
  fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
- const input=await screen.findByLabelText('GitHub App client ID');
- fireEvent.change(input,{target:{value:'Iv1.memberDraft'}});
- fireEvent.click(screen.getByRole('button',{name:/Other Offline/}));
- await screen.findByRole('heading',{name:'Other'});
- fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
- const next=await screen.findByLabelText('GitHub App client ID');expect(next).toHaveValue('');
- fireEvent.change(next,{target:{value:'Iv1.otherClient'}});
- fireEvent.click(screen.getByRole('button',{name:'Save assigned Client ID'}));
- await waitFor(()=>expect(api.put).toHaveBeenCalledWith('/api/v1/ops/github-connections/other',{client_id:'Iv1.otherClient'}));
- expect(api.put).not.toHaveBeenCalledWith('/api/v1/ops/github-connections/member',expect.anything());
+ expect(await screen.findByRole('heading',{name:'Member · GitHub viewing access'})).toBeVisible();
+ expect(screen.getByText(/No personal Client ID/)).toBeVisible();
+ expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Open this user’s access settings'}));
+ expect(await screen.findByRole('heading',{name:'Settings permissions'})).toBeVisible();
+ expect(screen.queryByLabelText('Merge GitHub PRs')).toBeNull();
+ expect(api.put).not.toHaveBeenCalled();
 });
 
-it('does not offer GitHub assignment for an inactive selected user',async()=>{
+it('does not offer GitHub access changes for an inactive selected user',async()=>{
  const base=api.get.getMockImplementation()!;
  api.get.mockImplementation(async(url:string)=>url==='/api/v1/admin/directory'?{users:[{...member,active:false}],brokers:[]}:base(url));
  show();await screen.findByRole('heading',{name:'Member'});
  fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
  expect(await screen.findByText(/This account is inactive/)).toBeVisible();
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
- expect(api.get).not.toHaveBeenCalledWith('/api/v1/ops/github-connections/member');
 });

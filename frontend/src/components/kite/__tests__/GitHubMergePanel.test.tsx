@@ -44,7 +44,7 @@ it('never reports a failed or unknown outcome as merged',async()=>{
  fireEvent.click(screen.getByRole('button',{name:'Confirm merge'}));expect(await screen.findByText(/Merge was not verified/)).toBeVisible();
  expect(screen.queryByText(/Merged and verified/)).toBeNull();expect(mock.post).toHaveBeenCalledTimes(1);
 });
-it('does not offer merge actions without the separate grant',async()=>{
+it('does not offer merge actions for an ordinary viewer',async()=>{
  mock.get.mockResolvedValue({connected:true,can_merge:false});show();
- await screen.findByText(/requires the administrator/);expect(screen.queryByRole('button')).toBeNull();
+ await screen.findByText(/only to the designated/);expect(screen.queryByRole('button')).toBeNull();
 });

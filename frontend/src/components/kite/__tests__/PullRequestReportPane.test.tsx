@@ -69,7 +69,7 @@ it('shows stale report warning rather than claiming live results',async()=>{
 it('shows a bounded failure state without inventing PR counts',async()=>{
  mock.get.mockRejectedValue(new Error('offline'));
  view();
- expect(await screen.findByRole('alert')).toHaveTextContent('No zero counts are inferred');
+ expect(await screen.findByText(/No zero counts are inferred/)).toHaveAttribute('role','alert');
  expect(screen.queryByLabelText('Pull request totals')).toBeNull();
 });
 it('rejects repo confusion or malformed payloads',()=>{

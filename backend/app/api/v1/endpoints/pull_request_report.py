@@ -1,8 +1,8 @@
-"""GitHub delivery evidence and explicit delegated merges; never broker control.
+"""GitHub delivery evidence and administrator-only App merges; never broker control.
 
 All upstream URLs are fixed to the Sterling repository; callers cannot choose
-a host, path, repo, access token or GitHub operation. Connected users use their
-own server-side GitHub authorization; the original public fallback is retained.
+a host, path, repo, access token or GitHub operation. Permitted viewers share the
+administrator-managed App identity; the original public fallback is retained.
 """
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from app.core.auth import UserContext, get_current_user
 from app.services import github_delivery as delivery
+from app.services import github_app_connection as app_connection
 from app.core.configuration_access import require_configuration
 
 router = APIRouter(prefix="/ops", tags=["pr-report"])
@@ -178,7 +179,7 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
         github_visible = _github_visible(_user)
     except HTTPException:
         github_visible = False  # Original public-only report remains safe when policy is unavailable.
-    if github_visible and delivery.connection_status(uid)["connected"]:
+    if github_visible and app_connection.status()["connected"]:
         try:
             snapshot = delivery.repository_snapshot(uid)
             return {**snapshot["inventory"], "stale": snapshot["stale"]}
@@ -208,6 +209,7 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
 class GitHubClientConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     client_id: str = Field(min_length=6, max_length=120)
+    private_key: str = Field(min_length=1, max_length=20000, repr=False)
 
 
 def _delivery_call(action):
@@ -228,9 +230,8 @@ def _github_visible(user):
 
 
 def _can_edit_github(user):
-    action = "update" if delivery.has_own_client_id(user.user_id) else "create"
     try:
-        require_configuration(user, "integrations", action, "github")
+        require_configuration(user, "integrations", administrator_only=True)
         return True
     except HTTPException as exc:
         if exc.status_code == 403:
@@ -244,40 +245,36 @@ def github_connection(response: Response, user: UserContext = Depends(get_curren
     if not _github_visible(user):
         return {"connected": False, "configured": False, "can_configure": False,
                 "access_allowed": False, "needs_reconnect": False, "error": None}
-    return {**delivery.connection_status(user.user_id),
-            "client_id": _delivery_call(lambda: delivery.client_id(user.user_id)),
+    return {**app_connection.status(),
             "access_allowed": True, "can_merge": _github_can_merge(user), "can_configure": _delivery_call(lambda: _can_edit_github(user))}
 
 
 @router.put("/github-connection/config")
 def github_connection_config(body: GitHubClientConfig, response: Response, user: UserContext = Depends(get_current_user)):
-    require_configuration(user, "integrations")
-    action = "update" if _delivery_call(lambda: delivery.has_own_client_id(user.user_id)) else "create"
-    require_configuration(user, "integrations", action, "github")
+    require_configuration(user, "integrations", administrator_only=True)
     response.headers["Cache-Control"] = "no-store, private"
-    _delivery_call(lambda: delivery.configure(user.user_id, body.client_id.strip()))
+    _delivery_call(lambda: app_connection.configure(body.client_id.strip(), body.private_key))
     return {"configured": True}
 
 
 @router.post("/github-connection/start")
 def github_connection_start(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
-    require_configuration(user, "integrations")
-    return _delivery_call(lambda: delivery.start(user.user_id))
+    require_configuration(user, "integrations", administrator_only=True)
+    raise HTTPException(410, "Personal sign-in is retired. Configure the shared GitHub App in Administration → GitHub.")
 
 
 @router.post("/github-connection/poll")
 def github_connection_poll(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
-    require_configuration(user, "integrations")
-    return _delivery_call(lambda: delivery.poll(user.user_id))
+    require_configuration(user, "integrations", administrator_only=True)
+    raise HTTPException(410, "Personal sign-in is retired. Configure the shared GitHub App in Administration → GitHub.")
 
 
 @router.delete("/github-connection")
 def github_connection_disconnect(user: UserContext = Depends(get_current_user)):
-    if user.view or user.owner_uid:
-        raise HTTPException(403, "Live configuration is unavailable in simulation.")
-    _delivery_call(lambda: delivery.disconnect(user.user_id))
+    require_configuration(user, "integrations", administrator_only=True)
+    _delivery_call(app_connection.disconnect)
     return {"connected": False}
 
 
@@ -286,7 +283,7 @@ def delivery_view(response: Response, user: UserContext = Depends(get_current_us
     response.headers["Cache-Control"] = "no-store, private"
     uid = user.owner_uid or user.user_id
     visible = _github_visible(user)
-    connection = delivery.connection_status(uid) if visible else {"connected": False, "configured": False, "needs_reconnect": False, "error": None}
+    connection = app_connection.status() if visible else {"connected": False, "configured": False, "needs_reconnect": False, "error": None}
     repository, error = None, connection.get("error")
     if connection["connected"]:
         try:
@@ -316,21 +313,19 @@ def _github_admin_target(user, target_uid):
 def github_admin_connection(target_uid: str, response: Response, user: UserContext = Depends(get_current_user)):
     _github_admin_target(user, target_uid)
     response.headers["Cache-Control"] = "no-store, private"
-    return {**delivery.connection_status(target_uid),
-            "client_id": _delivery_call(lambda: delivery.client_id(target_uid))}
+    return app_connection.status()
 
 
 @router.put("/github-connections/{target_uid}")
 def github_admin_config(target_uid: str, body: GitHubClientConfig, response: Response, user: UserContext = Depends(get_current_user)):
     _github_admin_target(user, target_uid)
     response.headers["Cache-Control"] = "no-store, private"
-    _delivery_call(lambda: delivery.configure(target_uid, body.client_id.strip()))
-    return {"configured": True}
+    raise HTTPException(410, "Per-user Client IDs are retired. Configure the shared App in Administration → GitHub.")
 
 
 def _github_can_merge(user):
     try:
-        require_configuration(user, "integrations", "merge", "github")
+        require_configuration(user, "integrations", "merge", "github", administrator_only=True)
         return True
     except HTTPException as exc:
         if exc.status_code == 403:
@@ -347,7 +342,7 @@ class GitHubMergeRequest(BaseModel):
 
 @router.get("/github-merge/{number}")
 def github_merge_preview(number: int, response: Response, user: UserContext = Depends(get_current_user)):
-    require_configuration(user, "integrations", "merge", "github")
+    require_configuration(user, "integrations", "merge", "github", administrator_only=True)
     if number < 1:
         raise HTTPException(422, "Choose a valid PR number")
     response.headers["Cache-Control"] = "no-store, private"
@@ -357,7 +352,7 @@ def github_merge_preview(number: int, response: Response, user: UserContext = De
 
 @router.post("/github-merge/{number}")
 def github_merge_submit(number: int, body: GitHubMergeRequest, response: Response, user: UserContext = Depends(get_current_user)):
-    require_configuration(user, "integrations", "merge", "github")
+    require_configuration(user, "integrations", "merge", "github", administrator_only=True)
     if number < 1:
         raise HTTPException(422, "Choose a valid PR number")
     response.headers["Cache-Control"] = "no-store, private"

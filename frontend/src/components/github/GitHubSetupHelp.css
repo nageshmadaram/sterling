@@ -1,0 +1,13 @@
+.github-setup-help{width:100%;min-width:0;display:grid;gap:10px;padding:14px 0;color:inherit;font-size:var(--sdl-type-footnote-size);line-height:1.65;overflow-wrap:anywhere}
+.github-setup-help h4,.github-setup-help p{margin:0}
+.github-setup-help h4{font-size:var(--sdl-type-body-size)}
+.github-setup-links{display:flex;gap:10px 18px;flex-wrap:wrap}
+.github-connection-surface .github-setup-help a{color:var(--rc-text);text-decoration:underline;text-underline-offset:3px}
+.github-setup-help summary{cursor:pointer;min-height:44px;display:list-item;align-content:center}
+.github-setup-help ol{padding-left:22px;display:grid;gap:10px;margin:8px 0}
+.github-connection-surface{--rc-text:var(--k-ink-1,var(--k-text));--rc-muted:var(--k-ink-5,var(--admin-muted,var(--k-dim)));--rc-bg:var(--st-ui-canvas,var(--k-bg));--rc-card:var(--st-ui-surface,var(--k-bg));--rc-inset:var(--st-ui-surface-muted,var(--k-surface-2));--rc-border:var(--st-ui-line,var(--k-border-2,var(--k-border)));--rc-accent:var(--k-brand)}
+
+.github-connection-surface button{font:inherit;font-size:var(--sdl-type-footnote-size);color:var(--rc-text);background:var(--rc-card);border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md);padding:10px 14px;min-height:42px;cursor:pointer}
+.github-connection-surface p{overflow-wrap:anywhere}
+.github-connection-surface .delivery-setup-form label{min-width:0}
+.github-connection-surface .delivery-setup-form input{width:100%;min-width:0;box-sizing:border-box;min-height:44px;padding:10px;background:var(--rc-card);color:var(--rc-text);border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md);font:inherit}

@@ -1,8 +1,9 @@
-import {useEffect,useState} from 'react';
+import {useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import './DeliveryFlowView.css';
 import {GitHubMergePanel} from './GitHubMergePanel';
+import {GitHubSetupHelp,validGitHubClientId,gitHubSetupError} from '../github/GitHubSetupHelp';
 
 type Check={name:string;provider:string;status:string;conclusion:string|null;execution:string;url:string|null};
 type PR={number:number;title:string;head_sha:string;merge_sha?:string;merged_at?:string;state?:string;url:string};
@@ -17,7 +18,6 @@ export type DeliverySnapshot={
   compatibility_proof?:null|{status:string;method:string;frontend_sha:string;backend_sha:string;verified_at_ms:number};
   dev_mode:string|null;sites:Site[]};
 };
-type Pending={state:string;user_code?:string;verification_uri?:string;expires_at?:number;interval?:number};
 type Connection={can_merge?:boolean;access_allowed?:boolean;client_id?:string;connected:boolean;configured:boolean;can_configure:boolean;error:string|null;needs_reconnect:boolean};
 type Stage={id:string;title:string;where:string;status:'verified'|'active'|'pending'|'blocked'|'unknown';label:string;detail:string};
 const short=(sha?:string|null)=>sha?.slice(0,8)||'Not observed';
@@ -98,74 +98,46 @@ export function deliveryStages(data:DeliverySnapshot,selection:string):Stage[]{
 export function GitHubConnection(){
  const cache=useQueryClient();
  const status=useQuery({queryKey:connectionKey,queryFn:()=>api.get<Connection>('/api/v1/ops/github-connection'),staleTime:30_000,refetchInterval:30_000,refetchIntervalInBackground:false,retry:false});
- const [pending,setPending]=useState<Pending|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[clientId,setClientId]=useState('');
- const [setup,setSetup]=useState(false),[saved,setSaved]=useState(false);
+ const [pem,setPem]=useState(''),[fileReset,setFileReset]=useState(0),[saved,setSaved]=useState(false);
  const refresh=()=>{void cache.invalidateQueries({queryKey:connectionKey});void cache.invalidateQueries({queryKey:flowKey});void cache.invalidateQueries({queryKey:['sterling-pr-report']});};
- useEffect(()=>{
-  if(pending?.state!=='pending')return;
-  let stopped=false;
-  const timer=window.setTimeout(()=>{
-   if(document.hidden){if(!stopped)setPending({...pending});return;}
-   void api.post<Pending>('/api/v1/ops/github-connection/poll').then(next=>{
-    if(stopped)return;
-    if(next.state==='connected'){setPending(null);refresh();}
-    else if(next.state==='pending')setPending(next);
-    else{setPending(null);setError(next.state==='denied'?'GitHub approval was declined. You can try again.':'The sign-in code expired. Connect again for a new code.');}
-   }).catch(()=>{if(!stopped){setPending(null);setError('Could not finish GitHub sign-in. Check the App installation and try again.');}});
-  },Math.max(5,pending.interval||5)*1000);
-  return()=>{stopped=true;window.clearTimeout(timer);};
- },[pending]); // Each response supplies GitHub's current minimum polling interval.
- const begin=async()=>{
-  // Open synchronously on the click so browsers do not block the GitHub tab.
-  const popup=window.open('https://github.com/login/device','_blank','noopener,noreferrer');
-  setBusy(true);setError('');
-  try{const p=await api.post<Pending>('/api/v1/ops/github-connection/start');setPending(p);}
-  catch{popup?.close();setError('GitHub sign-in could not start. Check the one-time setup and secure server storage.');}
-  finally{setBusy(false);}
- };
  const save=async()=>{
   setBusy(true);setError('');setSaved(false);
-  try{await api.put('/api/v1/ops/github-connection/config',{client_id:clientId.trim()});setClientId('');setPending(null);setSaved(true);cache.removeQueries({queryKey:['sterling-pr-report']});refresh();setSetup(false);}
-  catch{setError('Could not save the Client ID. Check the value and your Integration settings access, then retry.');}
-  finally{setBusy(false);}
+  try{await api.put('/api/v1/ops/github-connection/config',{client_id:clientId.trim(),private_key:pem});setClientId('');setSaved(true);refresh();}
+  catch(error){setError(gitHubSetupError(error,'Could not connect the GitHub App.'));}
+  finally{setPem('');setFileReset(value=>value+1);setBusy(false);}
  };
  const disconnect=async()=>{
   setBusy(true);setError('');
-  try{await api.delete('/api/v1/ops/github-connection');setPending(null);cache.removeQueries({queryKey:['sterling-pr-report']});refresh();}
-  catch{setError('Disconnect could not be saved. Please retry.');}finally{setBusy(false);}
+  try{await api.delete('/api/v1/ops/github-connection');cache.removeQueries({queryKey:['sterling-pr-report']});refresh();}
+  catch(error){setError(gitHubSetupError(error,'Disconnect could not be saved.'));}finally{setBusy(false);}
  };
- if(status.data?.access_allowed===false)return <div className="delivery-connection"><p>GitHub connection access is not enabled. Ask your administrator to enable Integration settings for your account.</p></div>;
- return <div className="delivery-connection">
-  <div><strong>{status.data?.connected?'GitHub connected':status.data?.needs_reconnect?'Reconnect GitHub':'Connect your GitHub'}</strong>
-   <p>{status.data?.connected?'Private Sterling repository · authorization stays on the server.':'Approve access on GitHub to see private PRs and real CI results. No token copying and no fixed tunnel URL needed.'}</p></div>
-  <div className="delivery-connection-actions">
-   {status.data?.connected?<button type="button" disabled={busy} onClick={()=>void disconnect()}>Disconnect</button>:
-    <button type="button" className="delivery-primary" disabled={busy||pending?.state==='pending'||!status.data?.configured} onClick={()=>void begin()}>{busy?'Connecting…':'Connect GitHub ↗'}</button>}
-   <button type="button" aria-expanded={setup} onClick={()=>setSetup(!setup)}>First-time setup</button>
-  </div>
-  {pending?.state==='pending'&&<div className="delivery-signin" role="status">
-   <span>Enter this code on GitHub, then approve Sterling:</span><strong className="delivery-code">{pending.user_code}</strong>
-   <a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">Open GitHub approval ↗</a>
-   <span>Waiting for your approval. The code expires at {pending.expires_at?new Date(pending.expires_at*1000).toLocaleTimeString():'the time shown on GitHub'}.</span>
-   <button type="button" disabled={busy} onClick={()=>void disconnect()}>Cancel sign-in</button>
-  </div>}
-  {error&&<p className="delivery-error" role="status">{error}</p>}
+ if(status.isLoading)return <div className="delivery-connection github-connection-surface"><p role="status">Loading shared GitHub connection…</p></div>;
+ if(status.isError)return <div className="delivery-connection github-connection-surface"><p role="alert">{gitHubSetupError(status.error,'Could not load the shared GitHub connection.')}</p><button type="button" onClick={()=>void status.refetch()}>Retry connection</button></div>;
+ if(status.data?.access_allowed===false)return <div className="delivery-connection github-connection-surface"><p>Ask your administrator to enable Users → Access → Integration settings → Visible. Your Sterling login is all you need; no GitHub sign-in is required.</p></div>;
+ return <div className="delivery-connection github-connection-surface">
+  <div><strong>{status.data?.connected?'GitHub connected · managed by admin':'GitHub setup needed · managed by admin'}</strong>
+   <p>One shared connection for nageshmadaram/sterling. Permitted users can view PRs and CI with their Sterling login. Only the designated administrator can configure GitHub or merge.</p></div>
   {status.data?.error&&<p role="status">{status.data.error}</p>}
-  {saved&&<p role="status">Client ID saved for your account. Click Connect GitHub, then approve the code on GitHub.</p>}
-  {(setup||status.data?.configured===false)&&<div className="delivery-setup">
-   <h4>Your GitHub connection</h4>
-   {status.data?.can_configure?<form className="delivery-setup-form" onSubmit={e=>{e.preventDefault();void save();}}><label>GitHub App client ID<input value={clientId} onChange={e=>{setClientId(e.target.value);setSaved(false);}} autoComplete="off" spellCheck={false} placeholder="Paste your public Client ID"/></label><button type="submit" disabled={busy||!/^Iv(?:1\.|23)[A-Za-z0-9]{6,100}$/.test(clientId.trim())}>Save client ID</button></form>:<p>Your administrator can assign a Client ID, or allow Add/Edit connections under your Integration settings.</p>}
-   <p>Already have a Client ID? Save it above, then click Connect GitHub. Your setting belongs to your Sterling account.</p>
-   <details><summary>Need to create a GitHub App?</summary>
-   <ol>
-    <li><a href="https://github.com/settings/apps/new" target="_blank" rel="noopener noreferrer">Create a GitHub App ↗</a> named for Sterling. For Homepage URL, use your stable GitHub profile: https://github.com/nageshmadaram. Leave Callback URL and Setup URL empty. Turn off webhooks and “Request user authorization during installation”, then enable <strong>Device Flow</strong>; no authorization callback is used by this sign-in.</li>
-    <li>Choose repository permissions <strong>Contents, Pull requests, Actions, Checks and Commit statuses: Read-only</strong>. Keep access limited to your account and install the App for <strong>nageshmadaram/sterling only</strong>. Administration read access is optional for viewing requirements. To merge inside Sterling, the App also needs Contents: Read and write and Administration: Read-only; approve updated App permissions and reconnect.</li>
-    <li>Copy its public <strong>Client ID</strong> here, not its numeric App ID, client secret or private key. Save it for your account when your administrator allows configuration, or ask the administrator to assign it. Each user approves their own GitHub connection.</li>
-   </ol>
-   </details>
-   <p>Sterling stores your GitHub sign-in securely on the server. If it reports a server-encryption problem, the server operator must fix it; do not paste encryption keys here. Expired GitHub authorization asks you to reconnect. Disconnect removes Sterling’s saved authorization; revoke the App on GitHub to revoke access there too.</p>
-  </div>}
+  {status.data?.can_configure&&<>
+   <GitHubSetupHelp audience="admin"/>
+   {status.data.client_id&&<p>Saved public Client ID: <code>{status.data.client_id}</code></p>}
+   <form className="delivery-setup-form" onSubmit={e=>{e.preventDefault();void save();}}>
+    <label>GitHub App client ID<input value={clientId} onChange={e=>setClientId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="Iv1.… or Iv23…"/></label>
+    <label>GitHub App private-key file (.pem)<input key={fileReset} type="file" accept=".pem" disabled={busy} onChange={async e=>{
+     const file=e.target.files?.[0];setPem('');setError('');setSaved(false);
+     if(!file)return;
+     if(file.size>20000){setError('Choose the GitHub-generated PEM file, under 20 KB.');e.target.value='';return;}
+     try{const value=await file.text();setPem(value);}catch{setError('The selected file could not be read.');}
+    }}/></label>
+    <p>The key is sent securely to Sterling’s server and stored encrypted. It is never displayed or saved in browser storage. Choose the file again after each attempt.</p>
+    <button type="submit" disabled={busy||!validGitHubClientId(clientId)||!pem}>{busy?'Testing connection…':'Test & save shared connection'}</button>
+   </form>
+   {clientId.trim()&&!validGitHubClientId(clientId)&&<p role="status">Use the public Client ID beginning with Iv1. or Iv23.</p>}
+   {status.data.configured&&<button type="button" disabled={busy} onClick={()=>void disconnect()}>Disconnect shared GitHub</button>}
+   {saved&&<p role="status">Shared GitHub connection verified and saved. Permitted users do not need to sign in to GitHub.</p>}
+  </>}
+  {error&&<p role="alert">{error}</p>}
  </div>;
 }
 

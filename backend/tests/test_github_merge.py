@@ -41,13 +41,14 @@ def world(monkeypatch):
         if value.confirmed:value.pull.update(merged=True,merge_commit_sha=MERGED)
         if value.fail_write:raise github.Unavailable('uncertain transport')
         return {'merged':value.confirmed,'sha':MERGED}
-    monkeypatch.setattr(github,'token_for',lambda uid:'synthetic-private-token')
+    monkeypatch.setattr(merge.app_connection,'token',lambda **kw:'synthetic-private-token')
+    monkeypatch.setattr(merge.app_connection,'generation',lambda:'original-config')
     monkeypatch.setattr(github,'repo_get',get)
     monkeypatch.setattr(github,'repo_merge',write)
     monkeypatch.setattr(github,'_checks',lambda *a:value.checks)
     monkeypatch.setattr(merge,'_audit',audit)
     monkeypatch.setattr(merge,'last_decision',lambda *a:None)
-    monkeypatch.setattr(merge.configuration_policy,'require',lambda *a: {})
+    monkeypatch.setattr(merge.configuration_policy,'require',lambda *a, **kw: {})
     value.events=events;value.writes=writes
     return value
 
@@ -109,7 +110,7 @@ def test_audit_failure_or_revoked_permission_prevents_write(world,monkeypatch):
     with pytest.raises(github.Unavailable):merge.merge('member',542,HEAD,True,'CI execution unavailable today')
     assert not world.writes
     world.fail_audit=False
-    def refused(*args):raise PermissionError('revoked')
+    def refused(*args,**kwargs):raise PermissionError('revoked')
     monkeypatch.setattr(merge.configuration_policy,'require',refused)
     with pytest.raises(PermissionError):merge.merge('member',542,HEAD,True,'CI execution unavailable today')
     assert not world.writes
@@ -128,8 +129,8 @@ def test_public_preview_never_returns_access_token_or_private_record(world):
 
 
 def test_replaced_or_disconnected_authorization_cannot_merge_with_captured_token(world,monkeypatch):
-    tokens=iter(['synthetic-private-token','replacement-token'])
-    monkeypatch.setattr(github,'token_for',lambda uid:next(tokens))
+    generations=iter(['original-config','replacement-config'])
+    monkeypatch.setattr(merge.app_connection,'generation',lambda:next(generations))
     with pytest.raises(github.Unavailable,match='authorization changed'):
         merge.merge('member',542,HEAD,True,'CI execution unavailable today')
     assert not world.writes and not world.events
