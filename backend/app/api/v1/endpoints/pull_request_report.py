@@ -1,7 +1,8 @@
 """Read-only GitHub pull-request report. Never a release gate or broker control.
 
-All upstream URLs are fixed to the public Sterling repository; callers cannot
-choose a host, path, repo, token or GitHub operation.
+All upstream URLs are fixed to the Sterling repository; callers cannot choose
+a host, path, repo, access token or GitHub operation. Connected users use their
+own server-side GitHub authorization; the original public fallback is retained.
 """
 from __future__ import annotations
 
@@ -15,7 +16,9 @@ import urllib.request
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from app.core.auth import UserContext, get_current_user
+from pydantic import BaseModel, ConfigDict, Field
+from app.core.auth import UserContext, get_current_user, require_admin
+from app.services import github_delivery as delivery
 
 router = APIRouter(prefix="/ops", tags=["pr-report"])
 log = logging.getLogger(__name__)
@@ -36,6 +39,12 @@ def _get_json(path: str) -> dict | list:
     # No user-controlled URL. Reject anything except a local absolute path.
     if not path.startswith("/") or "://" in path or ".." in path or "\\" in path:
         raise GitHubReportUnavailable("Invalid upstream path")
+    token = delivery.AUTH_TOKEN.get()
+    if token:
+        try:
+            return delivery.repo_get(path, token)
+        except delivery.Unavailable:
+            raise GitHubReportUnavailable("Authenticated GitHub report is temporarily unavailable") from None
     request = urllib.request.Request(
         _GITHUB + path,
         headers={
@@ -163,6 +172,13 @@ def _collect() -> dict:
 def pull_request_report(response: Response, _user: UserContext = Depends(get_current_user)) -> dict:
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    uid = _user.owner_uid or _user.user_id
+    if delivery.connection_status(uid)["connected"]:
+        try:
+            snapshot = delivery.repository_snapshot(uid)
+            return {**snapshot["inventory"], "stale": snapshot["stale"]}
+        except delivery.Unavailable as exc:
+            raise HTTPException(503, str(exc)) from None
     now = time.monotonic()
     # The lock guards both the cache and upstream request budget across threads.
     with _LOCK:
@@ -182,3 +198,63 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
             raise HTTPException(503, "GitHub PR report unavailable; no verified snapshot") from None
         _CACHE.update({"at": now, "report": fresh, "failed_until": 0.0})
         return dict(fresh)
+
+
+class GitHubClientConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: str = Field(min_length=6, max_length=120)
+
+
+def _delivery_call(action):
+    try:
+        return action()
+    except delivery.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
+@router.get("/github-connection")
+def github_connection(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store, private"
+    return {**delivery.connection_status(user.owner_uid or user.user_id),
+            "can_configure": user.role == "admin"}
+
+
+@router.put("/github-connection/config")
+def github_connection_config(body: GitHubClientConfig, user: UserContext = Depends(require_admin)):
+    _delivery_call(lambda: delivery.configure(body.client_id.strip()))
+    return {"configured": True}
+
+
+@router.post("/github-connection/start")
+def github_connection_start(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store, private"
+    return _delivery_call(lambda: delivery.start(user.owner_uid or user.user_id))
+
+
+@router.post("/github-connection/poll")
+def github_connection_poll(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store, private"
+    return _delivery_call(lambda: delivery.poll(user.owner_uid or user.user_id))
+
+
+@router.delete("/github-connection")
+def github_connection_disconnect(user: UserContext = Depends(get_current_user)):
+    _delivery_call(lambda: delivery.disconnect(user.owner_uid or user.user_id))
+    return {"connected": False}
+
+
+@router.get("/delivery-view")
+def delivery_view(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store, private"
+    uid = user.owner_uid or user.user_id
+    connection = delivery.connection_status(uid)
+    repository, error = None, connection.get("error")
+    if connection["connected"]:
+        try:
+            repository = delivery.repository_snapshot(uid)
+        except delivery.Unavailable as exc:
+            error = str(exc)
+    return {"repository": _REPO, "connection": connection,
+            "github": repository, "github_error": error,
+            "runtime": delivery.runtime_snapshot(), "github_cache_seconds": 60,
+            "runtime_cache_seconds": 10}

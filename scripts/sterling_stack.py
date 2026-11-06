@@ -1116,6 +1116,8 @@ class CommittedFrontend:
         # Release the new UI only if the running backend includes it OR the
         # exact backend source tree and critical client contracts are unchanged.
         # A changed/unknown backend remains blocked; no environment override.
+        compatibility_proof={'status':'not_checked','method':'first_release',
+                             'frontend_sha':sha,'backend_sha':None}
         if previous_sha:
             backend_sha=backend_runtime_sha()
             compatibility=backend_ui_skew(sha,backend_sha)
@@ -1124,11 +1126,17 @@ class CommittedFrontend:
                     raise BackendSkewBlocked('backend compatibility '+compatibility)
                 print(f'Frontend-only release {sha[:12]}: backend source and client '
                       'contract identical; preserving running backend.',flush=True)
+            compatibility_proof={'status':'verified',
+                                 'method':'git_ancestry' if compatibility=='ok' else 'immutable_source',
+                                 'frontend_sha':sha,'backend_sha':backend_sha}
+        compatibility_proof.update(verified_at_ms=int(time.time()*1000),
+                                   publisher_source_sha256=_LOADED_MANAGER_SHA256)
         tmp=STATE/'published.next'
         tmp.unlink(missing_ok=True)
         tmp.symlink_to(existing,target_is_directory=True)
         tmp.replace(self.pointer)
-        manifest={'sha':sha,'ref':self.ref,'updated_ms':int(time.time()*1000)}
+        manifest={'sha':sha,'ref':self.ref,'updated_ms':int(time.time()*1000),
+                  'compatibility_proof':compatibility_proof}
         pending=STATE/'published.json.tmp'
         pending.write_text(json.dumps(manifest))
         os.chmod(pending,0o600)

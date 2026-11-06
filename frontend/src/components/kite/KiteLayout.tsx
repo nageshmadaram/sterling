@@ -167,6 +167,7 @@ function titleCase(value: string): string {
   if (value === 'pcr') return 'PCR';
   if (value === 'changelog') return 'Release notes';
   if (value === 'todo') return 'To-do';
+  if (value === 'pr-report') return 'Pull Requests';
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
@@ -304,6 +305,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 }
 
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
+  const deliveryPage = activeNav === 'pr-report';
   const enhanced=useInterfaceGuidelines();
   const stellarPreset=useAppearance(state=>state.settings.preset);
   const stellarBase=useStore(state=>state.theme);
@@ -883,7 +885,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
     );
   })() : null;
 
-  const fullscreenWorkspace = !mobile && focus?.mode === 'fullscreen' && isVisible(focus.pane)
+  const fullscreenWorkspace = !deliveryPage && !mobile && focus?.mode === 'fullscreen' && isVisible(focus.pane)
     ? createPortal(
         <div style={{ position: 'fixed', inset: 0, zIndex: 12000, padding: 8, background: 'var(--k-surface-sunken)', fontFamily: k.fontFamily }}>
           <style>{WORKSPACE_CSS}</style>
@@ -923,7 +925,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
       <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
         <WorkspaceInformationWindow />
         <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
-          {mobile ? <>
+          {deliveryPage ? <div className="delivery-page-host" style={{height:'100%',width:'100%',minWidth:0,minHeight:0,overflow:'hidden'}}>{content}</div> : mobile ? <>
             <div className="mobile-pane-tabs" data-scrollable={visibleMobileBar.length>5}
               data-pnl-enabled={mobileNavOptions.mobilePnlVisible}
               role={enhanced ? undefined : "tablist"} aria-label={enhanced ? undefined : "Workspace panes"}>
@@ -999,13 +1001,13 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             </div>
           </> : <>{!focus && standardWorkspace}{focusedWorkspace}</>}
 
-          {!mobile && !layout.locked && !focus && leftVisible && centerColumnOccupied && (
+          {!deliveryPage && !mobile && !layout.locked && !focus && leftVisible && centerColumnOccupied && (
             <div className="kw-resizer" data-active={resizing === 'left'} aria-label="Resize left dock" role="separator" tabIndex={0} aria-orientation="vertical" aria-valuenow={layout.sizes.left} onKeyDown={(event) => resizeWithKeyboard('left', event)} onPointerDown={(event) => startResize('left', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ top: 0, bottom: 0, left: layout.sizes.left - 4, width: 8, cursor: 'col-resize' }} />
           )}
-          {!mobile && !layout.locked && !focus && rightVisible && (centerColumnOccupied || leftVisible) && (
+          {!deliveryPage && !mobile && !layout.locked && !focus && rightVisible && (centerColumnOccupied || leftVisible) && (
             <div className="kw-resizer" data-active={resizing === 'right'} aria-label="Resize right dock" role="separator" tabIndex={0} aria-orientation="vertical" aria-valuenow={layout.sizes.right} onKeyDown={(event) => resizeWithKeyboard('right', event)} onPointerDown={(event) => startResize('right', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ top: 0, bottom: 0, right: layout.sizes.right - 4, width: 8, cursor: 'col-resize' }} />
           )}
-          {!mobile && !layout.locked && !focus && centerVisible && bottomVisible && (
+          {!deliveryPage && !mobile && !layout.locked && !focus && centerVisible && bottomVisible && (
             <div className="kw-resizer" data-active={resizing === 'bottom'} aria-label="Resize bottom dock" role="separator" tabIndex={0} aria-orientation="horizontal" aria-valuenow={layout.sizes.bottom} onKeyDown={(event) => resizeWithKeyboard('bottom', event)} onPointerDown={(event) => startResize('bottom', event)} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize} style={{ left: leftVisible ? layout.sizes.left : 0, right: rightVisible ? layout.sizes.right : 0, bottom: layout.sizes.bottom - 4, height: 8, cursor: 'row-resize' }} />
           )}
 
