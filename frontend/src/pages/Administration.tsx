@@ -3,7 +3,7 @@ import {useState,useEffect} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {api} from '../utils/api';
 import {useConfigurationCapabilities} from '../hooks/useConfigurationCapabilities';
-import {GitHubConnections} from '../components/admin/GitHubConnections';
+import {GitHubConnections,AssignedGitHub} from '../components/admin/GitHubConnections';
 import {AccessEditor} from '../components/admin/AccessEditor';
 import {AccessRequests,type AccessRequest} from '../components/admin/AccessRequests';
 import {CentralConnections,BrokerCard} from '../components/admin/CentralConnections';
@@ -20,7 +20,7 @@ type Activity={browser:string;os:string;device:string;ip:string;country:string;l
 type Person=User&{features:Record<Feature,boolean>;revision:number;online:boolean;last_login_ms:number|null;activity:Activity[];brokers:KiteAccount[];telegram:Target[]};
 type Directory={users:Person[];brokers:KiteAccount[];current_user_id:string};
 type Section='github'|'people'|'requests'|'brokers'|'telegram'|'accounts';
-type Detail='overview'|'access'|'brokers'|'telegram'|'activity';
+type Detail='github'|'overview'|'access'|'brokers'|'telegram'|'activity';
 const features:Feature[]=['kite','radio','tv'];
 const names:Record<Feature,string>={kite:'Kite',radio:'Echo',tv:'Space'};
 const time=(value:number|null)=>value?new Date(value).toLocaleString():'Not recorded';
@@ -89,7 +89,7 @@ export default function Administration(){
         {!person&&!directory.isLoading&&<div className="admin-empty"><h2>Select a user</h2><p>Review workspace access, settings permissions, connections and activity.</p></div>}
         {person&&<>
           <header className="directory-user-heading"><Avatar person={person}/><div><h2>{person.username}</h2><span>{person.primary?'Administrator':person.active?'Active account':'Suspended'}</span></div><span className="directory-presence" data-online={person.online}>{person.online?'Online':'Offline'}</span></header>
-          <nav className="directory-detail-tabs" aria-label="User management">{([['overview','Overview'],['access','Access'],['brokers',`Brokers · ${person.brokers.length}`],['telegram',`Telegram · ${person.telegram.length}`],['activity','Activity']] as const).map(([id,label])=><button type="button" key={id} aria-current={detail===id?'page':undefined} onClick={()=>void chooseDetail(id)}>{label}</button>)}</nav>
+          <nav className="directory-detail-tabs" aria-label="User management">{([['overview','Overview'],['access','Access'],['brokers',`Brokers · ${person.brokers.length}`],['telegram',`Telegram · ${person.telegram.length}`],['github','GitHub'],['activity','Activity']] as const).map(([id,label])=><button type="button" key={id} aria-current={detail===id?'page':undefined} onClick={()=>void chooseDetail(id)}>{label}</button>)}</nav>
           {pending.some(request=>request.user_id===person.id)&&<AccessRequests requests={pending.filter(request=>request.user_id===person.id)}/>}
           {detail==='overview'&&<div className="directory-overview">
             <dl className="directory-facts"><div><dt>Last login</dt><dd>{time(person.last_login_ms)}</dd></div><div><dt>Last active</dt><dd>{time(person.activity[0]?.last_seen_ms||null)}</dd></div><div><dt>Browser / device</dt><dd>{person.activity[0]?[person.activity[0].browser,person.activity[0].device].join(' · '):'Not recorded'}</dd></div><div><dt>IP / country</dt><dd>{person.activity[0]?[person.activity[0].ip,person.activity[0].country].filter(Boolean).join(' · '):'Not recorded'}</dd></div></dl>
@@ -100,6 +100,7 @@ export default function Administration(){
           {detail==='access'&&<AccessEditor key={person.id} userId={person.id}/>}
           {detail==='brokers'&&<div>{directory.data?.brokers.map(broker=><BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}{!directory.data?.brokers.length&&<p>No broker connections.</p>}</div>}
           {detail==='telegram'&&<>{person.id==='default'&&<SystemTelegramBot/>}<BotLink/><UserTelegram key={person.id} userId={person.id}/></>}
+          {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person}/>:<p>This account is inactive. Activate the account before assigning a GitHub connection.</p>)}
           {detail==='activity'&&(person.activity.length?<div className="directory-activity">{person.activity.map((activity,index)=><article key={index}><strong>{activity.browser} · {activity.os} · {activity.device}</strong><span>{activity.online?'Online':'Last seen '+time(activity.last_seen_ms)}</span><span>{activity.ip}{activity.country?' · '+activity.country:''}</span><span>Login {time(activity.last_login_ms)}</span></article>)}</div>:<p>No activity recorded.</p>)}
         </>}
       </section>
