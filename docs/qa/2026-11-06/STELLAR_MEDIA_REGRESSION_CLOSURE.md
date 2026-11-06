@@ -5,8 +5,9 @@ Baseline for this continuation: `f86b27e663309c6fb5bab88c9ae517e495007a1a`.
 Implementation commit: `5bb1a792066a7387958c45a9c8ad65b2c35d4ffe`.
 
 The eleven failures recorded in the initial audit were reproduced and traced.
-Ten were obsolete or incorrect browser fixtures. One required a scoped Stellar
-UI correction. The first complete corrected real-player run passed **76 cases**
+Ten were obsolete or incorrect browser fixtures. One required a touch-target
+correction. The user subsequently requested the 44px minimum across all themes.
+The first complete corrected real-player run passed **76 cases**
 (previously 64 passed / 11 failed); the extra case exercises both Stellar variants.
 A final rerun with stronger playback and compile-time checks is recorded below.
 
@@ -17,7 +18,7 @@ permission gates or native source changes are included in this continuation.
 
 | Original failing case | Confirmed cause | Correction and retained acceptance |
 | --- | --- | --- |
-| Radio category touch geometry | Shared legacy chips are 32px; the old test asserted 40px without selecting Stellar. | Stellar and Stellar Dark receive a scoped 44px minimum. Both are selected through the real material receiver; category state is exercised and reset must restore the exact measured legacy geometry. Legacy sizing is preserved under the original isolation requirement. |
+| Radio category touch geometry | Shared legacy chips are 32px; the old test asserted 40px without selecting Stellar. | With the user's explicit all-theme preference, ordinary light/dark and Stellar appearances share a 44px minimum. Tests cover 320px/390px, category actions and theme/reset transitions; the enlarged size persists while legacy colors restore. |
 | TV recommendation order / paging | Queue selector was misspelled `#tv-now-next` instead of `#tm-now-next`. Offscreen `content-visibility` sections use estimated heights, so the first end coordinate can grow while sections unfold. | Measure the current Queue node, keep scrolling to the actual end, require more than the initial 18 rows, and require the first existing row to survive paging. No direct call to the renderer or reduced row-count assertion. |
 | Radio broadcaster programme timeline | `locator.evaluate` callback destructured its first argument as the supplied dates. The first argument is the DOM element, so all schedule date fields became undefined and JSON omitted them. | Accept the element first and the fixture second. The real guide must render two valid, ordered broadcaster slots, scroll horizontally, and retain its position after Queue. No guide/product filtering was weakened. |
 | Standalone TV migration/persistence | The init script reseeded the retired skin on every reload; persistence uses asynchronous postMessage processing. | Seed once per session and wait for acknowledged storage state. Reload still must yield the Library skin and persist its canonical value. |
@@ -29,15 +30,16 @@ permission gates or native source changes are included in this continuation.
 
 ## Scope and reversibility
 
-Product changes are scoped neutral styling in
-`frontend/public/media/color-scheme.css`. Mobile Radio header chips have a
-44px minimum only while `data-material` is `stellar` or `stellar-dark`.
-Discovery canvases and queues inherit the selected neutral material; the
-Explore header, selected-lens text and Show all labels receive readable text
-roles. Selection icons, health cues and transport accents retain their colors.
-The category tests record size before selection and require it to return to
-that exact value after material reset. This preserves legacy geometry rather
-than silently changing every theme to close a Stellar audit.
+Stellar discovery colors remain opt-in. The user explicitly selected the
+shared touch-target improvement for all themes on 6 November, superseding the
+earlier decision to retain compact legacy sizing. Mobile Radio header/category
+buttons now have a shared 44px minimum in the common player stylesheet.
+The redundant Stellar-only height rule is removed.
+
+Ordinary light and dark modes are tested at 320px and 390px without a Stellar
+material selected. Both Stellar variants must begin and end with targets at
+least 44px tall; resetting must restore the legacy header colors. Selection,
+health, transport and financial colors are unchanged.
 
 Both standalone exports are regenerated from the canonical CSS. Their HTML and
 JavaScript must be byte-identical to the baseline after removing the old/new
@@ -90,7 +92,7 @@ Final local validation:
 | --- | --- |
 | Complete frontend unit/integration suite | **3,063 passed in 350 files** |
 | All-theme browser/account/data-state matrix | **83 passed** |
-| Complete real-player browser suite after final style fixes | **76 passed**, zero skipped or unexpected results |
+| Complete real-player browser suite after shared touch-target follow-up | **78 passed**, zero skipped, unexpected or flaky results |
 | Post-visual-fix material/touch/contrast subset | **4 passed** |
 | Exact media exports, Stellar tokens and media-scheme unit checks after final CSS | **33 passed** |
 | Immutable publisher regression suite | **32 passed** |
@@ -149,3 +151,16 @@ runs at the previous reviewed head. Source changes cannot repair account
 billing; new remote results must be reported by their actual status, not called
 green because local checks pass. No merge, deployment or service restart is
 part of this continuation.
+
+## Shared touch-target follow-up
+
+The all-theme sizing preference is implemented in the shared stylesheet rather
+than conditional Stellar geometry. Four focused browser cases passed, fixture
+TypeScript passed, and the affected style/export unit checks passed 33 tests.
+Publisher proof regressions passed 32 tests. Both generated standalone exports
+still differ only by the exact reviewed CSS block; media transport JavaScript
+and backend source are unchanged.
+
+The expanded complete player suite passed **78 cases** in 2.9 minutes, with
+zero skipped, unexpected or flaky results. The frontend production build and
+both Stellar source guards also passed after the shared sizing change.

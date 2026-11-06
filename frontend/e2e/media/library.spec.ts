@@ -274,10 +274,29 @@ test('Copilot-style TV tab, inline guide and queue use bounded borders without a
   await expect(frame.locator('#tm-now-title')).toHaveText('Channel 02');
 });
 
-for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} categories preserve selection, touch targets and legacy geometry`,async({page})=>{
+for(const scheme of ['light','dark'] as const)test(`Radio ${scheme} shared category targets stay at least 44px`,async({page})=>{
+  const frame=await openPlayer(page,'radio');
+  await page.locator('#player').evaluate((element,scheme)=>(element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.radio.command',action:'appearance',value:scheme},'*'),scheme);
+  await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',scheme);
+  await expect(frame.locator('html')).not.toHaveAttribute('data-material');
+  for(const width of [320,390]){
+    await page.setViewportSize({width,height:844});
+    const heights=await frame.locator('body').evaluate(()=>[...document.querySelectorAll('#library-app header button[id^="sp-mchip"],.radio-header-chips button')]
+      .filter(button=>button.getClientRects().length).map(button=>button.getBoundingClientRect().height));
+    expect(heights.length).toBeGreaterThan(5);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+    await frame.locator('#sp-mchip-te').click();
+    await expect(frame.locator('html')).toHaveAttribute('data-radio-category','telugu');
+    await frame.locator('#sp-mchip-all').click();
+    await expect(frame.locator('#sp-mchip-all')).toHaveAttribute('aria-pressed','true');
+  }
+});
+
+for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} categories preserve shared touch targets and legacy colors`,async({page})=>{
   const frame=await openPlayer(page,'radio');
   const all=frame.locator('#sp-mchip-all');
   const legacyHeight=await all.evaluate(el=>el.getBoundingClientRect().height);
+  expect(legacyHeight).toBeGreaterThanOrEqual(44);
   const legacyScheme=(await frame.locator('html').getAttribute('data-color-scheme'))||'dark';
   const discovery=frame.locator('#radio-explore .sd-head');
   const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,

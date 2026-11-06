@@ -4560,6 +4560,12 @@ html[data-color-scheme=light] body #mobile-player-sheet .radio-art-identity :is(
 html[data-color-scheme] body #mobile-player-sheet .radio-np-controls button,
 html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:transform .12s ease!important;}
 
+/* Shared mobile Radio touch targets, in every appearance. */
+@media (max-width:1023px) {
+  html:root.radio-tv-layout .radio-header-chips button,
+  html:root.radio-tv-layout body #library-app header button[id^="sp-mchip"] {min-height:44px!important;}
+}
+
 /* Stellar media material for licence-clean Sterling players.
    Only neutral shells are themed. Never recolor artwork captions, playback
    overlays, play/pause HUDs, stream state or transport-significant indicators. */
@@ -4685,8 +4691,6 @@ body #app-workspace #main-scroll {
   }
 }
 @media (max-width:1023px) {
-  html.radio-tv-layout:is([data-material="stellar"],[data-material="stellar-dark"])
-  body #library-app header button[id^="sp-mchip"] {min-height:44px!important;}
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body.mode-library #library-app > div.flex-1 > aside:first-of-type {border:0}
   html:is([data-material="stellar"],[data-material="stellar-dark"])

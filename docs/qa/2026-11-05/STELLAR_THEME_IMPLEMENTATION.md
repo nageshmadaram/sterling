@@ -9,7 +9,7 @@ Original requested branch: `feature/stellar-theme-20261105`, tip `01d8fc3750bd97
 **Disposition: source improvements and player regression closure implemented; complete release acceptance remains open.**
 The eleven original media failures are closed in the
 [6 November continuation](../2026-11-06/STELLAR_MEDIA_REGRESSION_CLOSURE.md),
-with a final full 76-case pass, real-player contrast checks and strengthened playback checks. GitHub
+with a final full 78-case pass, real-player contrast checks and strengthened playback checks. GitHub
 Actions remains blocked by account billing/spending policy. Passing local
 fixtures do not certify live trading, external broadcasts or real devices.
 
@@ -37,6 +37,13 @@ inherit tabular numerals. Existing financial/status tokens, candle colors,
 user-selected studies, broker authorization and media transport retain their
 existing owners.
 
+### Shared accessibility exception
+
+The user explicitly requested enlarged shared Radio category targets across
+all themes on 6 November. Their 44px minimum is intentionally common to all
+appearances. Stellar palettes and discovery-surface styling remain opt-in;
+financial, status and transport colors are unchanged.
+
 ## Audit findings and root causes
 
 | Finding | Evidence and cause | Disposition |
@@ -49,7 +56,7 @@ existing owners.
 | Small drawer controls and unpadded screen edges | Trigger is 42px, close control 36px, and drawer padding ignores safe areas. | Both controls are 44px; mobile drawer padding respects safe-area top, bottom and left. All rules remain under the Stellar appearance selector. |
 | Native floating dock ignores gesture/navigation insets | Fixed bottom and side margins are independent of device safe areas. | Stellar dock uses existing safe-area context with minimum margins. Legacy dock styling is retained. Actual-device acceptance remains open. |
 | Media test execution erases unrelated browser evidence | Media Playwright config defaults to the parent `test-results` directory. | Use `test-results/media`; Stellar screenshots keep their separate output directory. |
-| Existing player regressions are not covered by the passing shell matrix | Historical baseline: 64 passed / 11 failed. The continuation traced ten incorrect fixtures and one scoped touch-target gap. | Closed on 6 November: complete 76-case suite passes. Original evidence and per-case causes are preserved in the closure record. |
+| Existing player regressions are not covered by the passing shell matrix | Historical baseline: 64 passed / 11 failed. The continuation traced ten incorrect fixtures and one touch-target gap (now 44px across all themes by explicit user preference). | Closed on 6 November: complete 78-case suite passes. Original evidence and per-case causes are preserved in the closure record. |
 | Clean frontend install cannot reproduce standalone exports | The committed players embed HLS 1.5.15, but the lockfile installs 1.7.4. Regeneration changes embedded transport JavaScript, causing the export determinism test to fail. | Pin the already-shipped 1.5.15 bytes in manifest/lockfile; regeneration is byte-identical to both committed players. No player-engine upgrade is included. |
 | Native CI would fail SDK compatibility | A clean Expo check first exposes stale SDK packages, then incompatible React/AsyncStorage/worklets versions against the aligned SDK. | Align all nine direct dependencies with Expo 58.0.23: constants 58.0.15, linking 58.0.16, router 58.0.30, safe-area 5.11.1, React/DOM 19.3.0, AsyncStorage 2.2.0 and worklets 0.13.0. Compatibility check, TypeScript, tests and Android/iOS/web export pass. Device upgrade/storage continuity remains open. |
 | Historical implementation record is inaccurate | It describes retired assets/presets and previously unexecuted checks as the current state. | Replace it with the current artifact ledger and explicitly bounded acceptance. |
@@ -115,7 +122,7 @@ executed Actions jobs.
 
 These failures were observed on the unchanged baseline player source before
 the continuation. The table preserves that original evidence. Their confirmed
-causes, corrected fixtures, scoped touch-target fix and passing follow-up are
+causes, corrected fixtures, shared touch-target fix and passing follow-up are
 recorded in the linked closure document; player engines remain unchanged.
 
 | Case | Observed failure / diagnosis boundary |
@@ -130,10 +137,11 @@ recorded in the linked closure document; player engines remain unchanged.
 | Radio expanded artwork (`:1194`) | `#sheet-art-name` is hidden at tested geometry; inspect current original-art/title hierarchy before asserting duplicate text is required. |
 | Radio saved layouts (`:1346`, two cases) | Expected `.radio-queue-item` absent; suggested queue now uses the discovery engine's `.sd-queue` rows. Validate queue actions against the current engine. |
 
-The continuation distinguishes ten fixture failures from one scoped UI
-correction. No case is skipped and no Stellar touch threshold is lowered. The
-new cases test both Stellar variants and exact legacy geometry restoration.
-The previously failing cases now pass within the complete 76-case media suite.
+The continuation distinguishes ten fixture failures from one UI correction.
+No case is skipped and no Stellar touch threshold is lowered. New cases test
+ordinary light/dark and both Stellar variants, with enlarged targets preserved
+and legacy colors restored. The previously failing cases now pass within the
+complete 78-case media suite.
 
 ## Reproducible local checks
 
@@ -175,8 +183,8 @@ approval. Final local counts are recorded below after verification completes.
 - [x] Native TypeScript and existing 43 native tests pass.
 - [x] Final production frontend build and complete suite: 3,063 tests in 350 files.
 - [x] All-theme/browser/data-state matrix: 83 passed, including drawer breakpoint/focus checks.
-- [x] Generated media mirrors are byte-identical to baseline after pinning the shipped runtime.
-- [x] Eleven original player failures traced and closed; final full 76-case suite passed. Real-player contrast and public HLS observations are in the closure record.
+- [x] Generated media mirrors retain baseline HTML/JavaScript bytes outside the exact reviewed CSS block after pinning the shipped runtime.
+- [x] Eleven original player failures traced and closed; final full 78-case suite passed. Real-player contrast and public HLS observations are in the closure record.
 - [ ] GitHub Actions executes and passes on one immutable reviewed SHA after billing is repaired.
 - [ ] Real iOS/Android safe areas, screen reader, touch, cold-start visual acceptance and persisted-data continuity across the SDK dependency alignment.
 - [x] Short public HLS probe: warmed ordinary/Stellar transitions retained playback with zero additional dropped frames. Cold-start drops are recorded separately.
@@ -190,8 +198,9 @@ items remain release acceptance gaps; they are not signed off by this document.
 
 ## Final local verification receipt
 
-Checks completed on the source changes in this review branch on 5 November
-2026 IST. Toolchain: Node 24.22.2, npm 11.19.1, lockfile-installed frontend
+Broad checks completed on 5 November 2026 IST; the player, affected unit,
+publisher and build checks were repeated after the shared touch-target change
+on 6 November. Toolchain: Node 24.22.2, npm 11.19.1, lockfile-installed frontend
 dependencies, Google Chrome via the explicit executable overrides.
 
 | Check | Observed result | Scope / limitation |
@@ -199,6 +208,7 @@ dependencies, Google Chrome via the explicit executable overrides.
 | Frontend production build / TypeScript | PASS | Existing chunk-size and Vite import-extension warnings remain |
 | Complete frontend unit/integration suite | **3,063 passed / 350 files** | Includes exact export regeneration; jsdom canvas/navigation warnings do not constitute visual QA |
 | Complete all-theme browser matrix | **83 passed** | Mocked account/broker APIs; rendered contrast, routes, responsive geometry, account states and drawer round trips |
+| Complete real-player browser suite | **78 passed** | No skipped, unexpected or flaky cases; includes shared 44px Radio targets in ordinary light/dark and both Stellar appearances |
 | Focused chart and rail suite | **18 passed** | Same live series/subscriptions through neutral-only changes; split viewport preserved |
 | Actual Radio/TV material + local playback | **2 passed** | 30-second muted fixture; no observed reload/pause/stall events, stable source/node and advancing time |
 | Native TypeScript / tests | **PASS / 43 passed** | Device rendering and storage migration are not certified |
@@ -206,14 +216,14 @@ dependencies, Google Chrome via the explicit executable overrides.
 | Expo export | PASS for Android, iOS and web | Builds JS/Hermes bundles; not a signed native application or device run |
 | Source/structural guards | PASS | Token parity/contrast, protected roles, scoped layouts and native composition |
 | All workflow YAML, Actionlint 1.7.12 | PASS | Static validation, external shellcheck disabled |
-| Historical initial player baseline | **64 passed, 11 failed** | Superseded by the 6 November 76-case passing closure; original failures retained above for provenance |
+| Historical initial player baseline | **64 passed, 11 failed** | Superseded by the 6 November 78-case passing closure; original failures retained above for provenance |
 | GitHub Actions | BLOCKED | Confirmed account billing/spending condition prevents runner assignment |
 
 Backend source, chart financial series/study color paths, trading calculations,
 broker/risk/permission handlers, account persistence keys and player transport
-source are unchanged. Both standalone player documents regenerate byte-for-byte
-identically to the integration baseline; the HLS dependency pin prevents an
-incidental transport upgrade. No production backend was restarted.
+source are unchanged. Both standalone player documents differ from the
+integration baseline only by the reviewed CSS block; the HLS dependency pin
+prevents an incidental transport upgrade. No production backend was restarted.
 
 A repository post-commit hook attempted deployment during the first review
 commit, but its log redirection failed before the command could launch because
