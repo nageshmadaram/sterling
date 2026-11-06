@@ -90,7 +90,8 @@ schema with concrete task values (the example placeholders are not valid):
 Keep release fields and truthful delivery status in the body as usual. Stage the
 pending record with the code: the commit hook reads the Git index, and CI reads
 the checked-out commit. A local-only file cannot satisfy either publication
-gate. Use `--tracking-source worktree` only for local review of unstaged work.
+gate. By default, `--file` validates the index and Git commit messages validate
+HEAD. Use `--tracking-source worktree` only for local review of unstaged work.
 Missing, duplicate, malformed or incomplete pending records fail validation.
 
 When live access returns, reconcile and read back the real item. Preserve this

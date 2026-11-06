@@ -159,6 +159,12 @@ class PublicationBoundaryTests(unittest.TestCase):
         self.assertNotEqual(self.checker('worktree').returncode, 0)
         self.assertEqual(self.checker('index').returncode, 0)
 
+    def test_default_file_gate_never_accepts_an_unstaged_record(self):
+        command = (sys.executable, str(self.root / 'scripts/check_work_record.py'), '--file', str(self.body))
+        self.assertNotEqual(self.run_command(*command).returncode, 0)
+        self.run_command('git', 'add', mod.PENDING_PATH, check=True)
+        self.assertEqual(self.run_command(*command).returncode, 0)
+
     def test_installed_hook_and_head_gate_validate_the_published_snapshot(self):
         self.run_command(sys.executable, str(self.root / 'scripts/install_work_record_hook.py'), check=True)
         commit = ('git', '-c', 'user.name=Work record test', '-c', 'user.email=work-record@example.invalid',
@@ -180,6 +186,13 @@ class PublicationBoundaryTests(unittest.TestCase):
         result = self.run_command(sys.executable, str(self.root / 'scripts/install_work_record_hook.py'))
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(hook.read_text(), '#!/bin/sh\n# user-owned hook\nexit 0\n')
+
+    def test_shared_hook_remains_compatible_with_older_worktree_validator(self):
+        self.run_command(sys.executable, str(self.root / 'scripts/install_work_record_hook.py'), check=True)
+        (self.root / 'scripts/check_work_record.py').write_text(
+            'import argparse\np = argparse.ArgumentParser()\np.add_argument("--file", required=True)\np.parse_args()\n')
+        result = self.run_command('sh', str(self.root / '.git/hooks/commit-msg'), str(self.body))
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == '__main__':

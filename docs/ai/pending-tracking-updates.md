@@ -71,7 +71,7 @@ for the shared sidebar and absence of a second rail.
   this is not full app accessibility certification.
 - `npm run build`: production build and TypeScript 7.0.2 check passed.
 - `python3 -m unittest discover -s scripts/tests -p test_work_record.py -v`:
-  23 passed, including actual temporary Git hooks/commits that enforce staged
+  25 passed, including actual temporary Git hooks/commits that enforce staged
   records and tests that validate the committed snapshot independently.
 - `git diff --check`: passed.
 - Final light/dark desktop and phone screenshots inspected and saved.
@@ -94,7 +94,10 @@ plan/verification/validation/blocker/reconciliation details, and all normal
 release fields. The commit hook checks the Git index; CI checks the committed
 file. A private local note, incomplete record or fabricated live ID cannot pass.
 The validator tests use only Python's standard library, without the operator
-runtime. The installed hook is updated through its supported installer.
+runtime. The installed hook is updated through its supported installer. Its command stays
+compatible with older validators in other worktrees; the new validator defaults
+file validation to the index and commit validation to HEAD. Both behaviors are
+covered by the 25-test suite.
 
 Pending reconciliation: find/reuse or create the real item, save this plan and
 actual branch/commit/PR/validation details, read it back, then mark the structured
@@ -123,7 +126,7 @@ Verification: 1. In the candidate local build, open KITE with Stellar or Stellar
 4. At phone width, use Tab, Shift+Tab, Escape, and Close navigation; expect trapped focus while open and focus restored on close. Resize to desktop; expect no hidden modal or inert background.
 5. Change navigation order/visibility in Experience settings; expect saved preferences to be honored. An account without Echo/Space/admin permission should not gain those links.
 6. Run the Work record checker with the pending reference and a staged complete record; expect success. Remove the record from the index; expect rejection. The live KITE tracker should not be claimed as updated.
-Validation: 23 work-record tests; 3,070 frontend tests in 351 suites; 11 navigation browser cases; eight existing account browser cases; 20 Stellar layout/contrast browser cases; seven audit-rule tests; production build/typecheck; 527-file incremental interface audit (zero critical findings, invariant failures or regressions); git diff --check.
+Validation: 25 work-record tests; 3,070 frontend tests in 351 suites; 11 navigation browser cases; eight existing account browser cases; 20 Stellar layout/contrast browser cases; seven audit-rule tests; production build/typecheck; 527-file incremental interface audit (zero critical findings, invariant failures or regressions); git diff --check.
 Delivery status: Implementation committed and pushed to the feature branch using durable pending tracking. Live tracking reconciliation, GitHub PR creation, merge, deployment and deployed release-log verification pending.
 
 ### Durable tracking reference
@@ -153,7 +156,7 @@ Delivery status: Implementation committed and pushed to the feature branch using
     "3,070 frontend tests passed in 351 files; production build/typecheck passed.",
     "39 Chromium browser cases passed: 11 navigation, eight account, 20 layout/contrast.",
     "Seven audit-parser tests and the 527-file incremental interface audit passed with no critical findings, invariant failures or regressions.",
-    "23 standard-library work-record tests passed, including real temporary Git hook/commit and index/HEAD snapshot checks.",
+    "25 standard-library work-record tests passed, including real temporary Git hook/commit and index/HEAD snapshot checks.",
     "Live tracker, GitHub CI and production rollout remain unverified; GitHub API currently returns Forbidden."
   ],
   "reconciliation": "When the live runtime is available, find or create the KITE item, save this goal/scope/plan plus actual branch/commit/PR/check results, read it back, preserve this record with status reconciled and its real saved todo_id, and use that live ID for future changes.",

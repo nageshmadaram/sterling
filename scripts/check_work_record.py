@@ -87,8 +87,8 @@ def read_pending_document(source):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--file', type=Path)
-    parser.add_argument('--tracking-source', choices=('worktree', 'index', 'head'), default='worktree',
-                        help='Pending record snapshot: index for commit hooks; head for CI; worktree for local review')
+    parser.add_argument('--tracking-source', choices=('worktree', 'index', 'head'),
+                        help='Pending record snapshot: defaults to index with --file, otherwise head; worktree is explicit local review only')
     args = parser.parse_args()
     if args.file:
         body = args.file.read_text()
@@ -96,12 +96,13 @@ def main():
         body = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())['pull_request']['body'] or ''
     else:
         body = subprocess.check_output(['git', 'log', '-1', '--format=%B'], text=True)
+    source = args.tracking_source or ('index' if args.file else 'head')
     document, load_errors = None, []
     if any(PENDING_ID.fullmatch(reference) for reference in values(body, 'Todo ID')):
         try:
-            document = read_pending_document(args.tracking_source)
+            document = read_pending_document(source)
         except (OSError, UnicodeError, subprocess.CalledProcessError):
-            load_errors.append(f'Pending tracking record unavailable from {args.tracking_source}: {PENDING_PATH}')
+            load_errors.append(f'Pending tracking record unavailable from {source}: {PENDING_PATH}')
     errors = load_errors + validate(body, document)
     if errors:
         print('\n'.join(errors))
