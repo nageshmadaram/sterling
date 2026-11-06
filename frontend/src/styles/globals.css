@@ -1281,64 +1281,97 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
   .instrument-search-dialog .sr-item .sr-meta,.instrument-search-dialog .mw-item .mw-prices { visibility:visible !important; }
 }
 
-/* Canonical shared board presentation. Strategy-specific wrappers cannot alter cells. */
+/* Canonical shared board: desktop columns remain tabular, mobile rows are cards. */
 .sterling-signal-board { font-family:var(--app-font,system-ui); min-width:0; }
 .sterling-signal-board .sb-row { box-sizing:border-box; }
 .sterling-signal-board .sb-row [data-cell] { font-family:inherit; font-variant-numeric:tabular-nums; }
 @media(max-width:900px) {
- body[data-mobile-style=app] .sterling-signal-board .sb-parent {
-   display:flex !important; margin:0 !important; padding:10px 12px !important;
-   min-height:0 !important; border:0 !important; border-bottom:1px solid var(--k-border) !important;
-   border-radius:0 !important; gap:6px !important; background:var(--k-surface-2) !important;
- }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields { gap:6px !important; }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-time { font-size:10px !important; line-height:1.4; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent) {
-   display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-   margin:0 !important; padding:12px !important; gap:10px 14px !important;
-   border:0 !important; border-bottom:1px solid var(--k-border) !important;
-   border-radius:0 !important; box-shadow:none !important; min-height:0 !important;
-   background:var(--k-bg) !important; text-decoration:none !important;
- }
- body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent)[aria-expanded=false] {
-   grid-template-columns:repeat(4,minmax(0,1fr)) !important;
-   gap:8px 10px !important;
- }
- body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent)[aria-expanded=false] [data-cell]:not([data-cell=instrument]):not([data-cell=entry]):not([data-cell=stop]):not([data-cell=ltp]):not([data-cell=pnl]):not([data-cell=trade]) { display:none !important; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell],
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell] span {
-   font-family:inherit !important; font-size:12px !important; font-weight:400 !important; line-height:1.45 !important;
- }
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=instrument],
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=instrument] span {
-   font-size:13px !important; font-weight:500 !important; grid-column:1 / -1;
- }
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-mobile-label]::before {
-   font-family:inherit !important; font-size:10px !important; font-weight:400 !important; line-height:1.4; margin-bottom:3px;
- }
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=entry] { order:1; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=stop] { order:2; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=ltp] { order:3; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=pnl] { order:4; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false] [data-cell=trade] { order:5; grid-column:1 / -1; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=true] [data-cell] { order:0; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row button { min-height:32px; }
-}
-@media(max-width:359px) {
- body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent)[aria-expanded=false] { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
-}
-/* Shared board: complete mobile geometry, replacing the legacy competing rules. */
-@media(max-width:900px) {
- body[data-mobile-style=app] .sterling-signal-board .sb-head-row { display:none !important; }
- body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent)>span:first-child:not([data-cell]) { display:none !important; }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields { flex-wrap:wrap; flex-basis:100% !important; width:100%; max-width:100%; }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>span { width:auto !important; flex:0 1 auto !important; min-width:0; max-width:100%; }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>span:nth-child(2) { flex:1 1 80px !important; }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-badges { flex-wrap:wrap; }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-badges:empty,body[data-mobile-style=app] .sterling-signal-board .sb-parent-spacer { display:none !important; }
- body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>.sb-parent-time { flex-basis:100% !important; flex-wrap:wrap; white-space:normal !important; }
- body[data-mobile-style=app] .signal-mobile-controls { gap:6px !important; padding:6px 8px !important; }
- body[data-mobile-style=app] .signal-mobile-controls .sb-tool,body[data-mobile-style=app] .signal-mobile-controls [role=switch],body[data-mobile-style=app] .signal-mobile-controls .strategy-board-footer>button { min-height:32px !important; height:32px !important; padding:6px 8px !important; font-size:11px !important; line-height:1.2; font-family:inherit; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-head-row { display:none !important; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent {
+    display:flex !important; flex-wrap:wrap !important; width:100%; max-width:100%;
+    margin:0 !important; padding:10px 12px !important; min-height:0 !important;
+    border:0 !important; border-bottom:1px solid var(--k-border) !important;
+    border-radius:0 !important; gap:6px !important; background:var(--k-surface-2) !important;
+    overflow:visible !important;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields {
+    gap:6px !important; flex-wrap:wrap; flex-basis:100% !important;
+    width:100%; max-width:100%; min-width:0;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>span {
+    width:auto !important; flex:0 1 auto !important; min-width:0; max-width:100%;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>span:nth-child(2) { flex:1 1 80px !important; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-badges { flex-wrap:wrap; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-badges:empty,
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-spacer { display:none !important; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-parent-fields>.sb-parent-time {
+    flex-basis:100% !important; flex-wrap:wrap; white-space:normal !important;
+    font-size:10px !important; line-height:1.4;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent) {
+    display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important;
+    box-sizing:border-box; width:100% !important; max-width:100%; min-width:0 !important;
+    align-items:start !important; margin:0 !important; padding:12px !important;
+    gap:10px 12px !important; border:0 !important;
+    border-bottom:1px solid var(--k-border) !important; border-radius:0 !important;
+    box-shadow:none !important; min-height:0 !important;
+    background:var(--k-bg) !important; text-decoration:none !important;
+    overflow:visible !important;
+  }
+  /* The desktop chevron gutter has no track in a mobile card. */
+  body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent)>span:first-child:not([data-cell]) { display:none !important; }
+  /* Fixed-width flex columns from desktop must never force a card wider than its phone. */
+  body[data-mobile-style=app] .sterling-signal-board .sb-row:not(.sb-parent)>[data-cell] {
+    box-sizing:border-box; display:block; min-width:0 !important; max-width:100% !important;
+    width:auto !important; flex:none !important; white-space:normal !important;
+    overflow:visible !important; overflow-wrap:anywhere; text-overflow:clip !important;
+    text-align:left !important;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell],
+  body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell] span {
+    font-family:inherit !important; font-size:12px !important;
+    font-weight:400 !important; line-height:1.45 !important;
+    white-space:normal !important; overflow-wrap:anywhere;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=instrument] {
+    grid-column:1 / -1; order:-1;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=instrument],
+  body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=instrument] span {
+    font-size:13px !important; font-weight:500 !important;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row [data-mobile-label]::before {
+    font-family:inherit !important; font-size:10px !important;
+    font-weight:400 !important; line-height:1.4; margin-bottom:3px;
+  }
+  /* Collapsed = instrument + two rows of prices + optional trade actions.
+     Do not compress four prices into four ~70px columns on narrow phones. */
+  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false]>[data-cell]:not([data-cell=instrument]):not([data-cell=entry]):not([data-cell=stop]):not([data-cell=ltp]):not([data-cell=pnl]):not([data-cell=trade]) { display:none !important; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false]>[data-cell=entry] { order:1; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false]>[data-cell=stop] { order:2; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false]>[data-cell=ltp] { order:3; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false]>[data-cell=pnl] { order:4; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=false]>[data-cell=trade] {
+    order:5; grid-column:1 / -1;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row[aria-expanded=true]>[data-cell=trade] { grid-column:1 / -1; }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row [data-cell=trade]>* {
+    max-width:100%; flex-wrap:wrap;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row .sb-inline-actions {
+    grid-column:1 / -1; width:100% !important; max-width:100%;
+    min-width:0 !important; flex:1 1 100% !important;
+    flex-wrap:wrap; justify-content:flex-start !important;
+  }
+  body[data-mobile-style=app] .sterling-signal-board .sb-row button { min-height:32px; }
+  body[data-mobile-style=app] .signal-mobile-controls { gap:6px !important; padding:6px 8px !important; }
+  body[data-mobile-style=app] .signal-mobile-controls .sb-tool,
+  body[data-mobile-style=app] .signal-mobile-controls [role=switch],
+  body[data-mobile-style=app] .signal-mobile-controls .strategy-board-footer>button {
+    min-height:32px !important; height:32px !important; padding:6px 8px !important;
+    font-size:11px !important; line-height:1.2; font-family:inherit;
+  }
 }
 @media(prefers-reduced-motion:reduce) { .sterling-signal-board .sb-row { animation:none !important; transition:none !important; } }
 

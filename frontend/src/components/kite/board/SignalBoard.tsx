@@ -1138,6 +1138,7 @@ function Row({
             column and cannot be hidden by the column picker. */}
         {renderRowActions && (
           <span
+            className="sb-inline-actions"
             style={{
               display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end',
               gap: 8, flexShrink: 0, width: EDGE_METRICS.actionsWidth,
@@ -1311,6 +1312,18 @@ export function SignalBoard({
     window.history.replaceState(window.history.state, '', clean.pathname + clean.search + clean.hash);
   }, [signals, onOpenDetail]);
 
+  // Match the CSS mobile breakpoint reactively: rotation and a change from Full
+  // to App mode must not leave a desktop table rendered in mobile geometry.
+  const [narrowViewport, setNarrowViewport] = React.useState(
+    () => typeof window !== 'undefined' && window.innerWidth <= 900,
+  );
+  React.useEffect(() => {
+    const syncViewport = () => setNarrowViewport(window.innerWidth <= 900);
+    window.addEventListener('resize', syncViewport);
+    syncViewport();
+    return () => window.removeEventListener('resize', syncViewport);
+  }, []);
+
   const [boardWidth, setBoardWidth] = React.useState(0);
   React.useLayoutEffect(() => {
     const el = boardRef.current;
@@ -1327,8 +1340,11 @@ export function SignalBoard({
     gap: ROW_METRICS.gap,
     reserve: ACTION_RESERVE,
   });
-  const mobileCards = useMobileExperience(s => s.style) === 'app' && window.innerWidth <= 900;
-  const cols = (mobileCards || rowScroll ? all : fitted).map((c) => ({
+  const mobileStyle = useMobileExperience(s => s.style);
+  const mobileCards = mobileStyle === 'app' && narrowViewport;
+  // Mobile cards must not inherit the desktop row-scrolling mechanism.
+  const desktopRowScroll = rowScroll && !mobileCards;
+  const cols = (mobileCards || desktopRowScroll ? all : fitted).map((c) => ({
     ...c,
     label: columnLabels?.[c.id] ?? c.label,
     hint: columnHints?.[c.id] ?? c.hint,
@@ -1378,16 +1394,16 @@ export function SignalBoard({
   }
 
   return (
-    <StrategyDetailsContext.Provider value={strategyDetailsInExpansion}><div ref={boardRef} className="sterling-signal-board" style={{fontFamily:k.fontFamily}}>
+    <StrategyDetailsContext.Provider value={strategyDetailsInExpansion}><div ref={boardRef} className="sterling-signal-board" data-layout={mobileCards ? 'mobile-cards' : 'desktop-table'} style={{fontFamily:k.fontFamily}}>
       <div
         role="row"
         className="sb-head-row"
-        onScroll={rowScroll ? SB_HSCROLL : undefined}
+        onScroll={desktopRowScroll ? SB_HSCROLL : undefined}
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: ROW_METRICS.gap,
-          overflowX: rowScroll ? 'auto' : undefined,
+          overflowX: desktopRowScroll ? 'auto' : undefined,
           overflowY: rowScroll ? 'hidden' : undefined,
           padding: HEAD_METRICS.padding,
           borderBottom: `1px solid ${k.border}`,
@@ -1492,7 +1508,7 @@ export function SignalBoard({
                     renderDetail={renderDetail}
                     onOpenDetail={onOpenDetail}
                     striped={i % 2 === 1}
-                    rowScroll={rowScroll}
+                    rowScroll={desktopRowScroll}
                     renderRowActions={renderRowActions}
                     renderTrade={renderTrade}
                     renderChart={renderChart}
@@ -1555,7 +1571,7 @@ export function SignalBoard({
                     onOpenDetail={onOpenDetail}
                     striped={false}
                     depth={1}
-                    rowScroll={rowScroll}
+                    rowScroll={desktopRowScroll}
                     renderRowActions={renderRowActions}
                     renderTrade={renderTrade}
                     renderChart={renderChart}
@@ -1576,7 +1592,7 @@ export function SignalBoard({
                         onOpenDetail={onOpenDetail}
                         striped={false}
                         depth={1}
-                        rowScroll={rowScroll}
+                        rowScroll={desktopRowScroll}
                         renderRowActions={renderRowActions}
                         renderTrade={renderTrade}
                         renderChart={renderChart}
@@ -1596,7 +1612,7 @@ export function SignalBoard({
                         onOpenDetail={onOpenDetail}
                         striped={false}
                         depth={1}
-                        rowScroll={rowScroll}
+                        rowScroll={desktopRowScroll}
                         renderRowActions={renderRowActions}
                         renderTrade={renderTrade}
                         renderChart={renderChart}
