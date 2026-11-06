@@ -316,7 +316,7 @@ failed and no live item was created. Do not initialize a substitute database.
   "id": "pending:stellar-reference-shell-20261106",
   "status": "pending",
   "title": "Rebuild Stellar presentation architecture from the reference",
-  "branch": "feat/stellar-reference-shell-20261106",
+  "branch": "fix/stellar-media-release-20261106",
   "goal": "Provide a complete institutional application shell and data workspace exclusively for Stellar Light and Dark.",
   "scope": "Stellar shell, navigation, command palette, telemetry, KITE workspace and dashboard, shared module surfaces, home, account, administration and media chrome; preserve all API and execution owners.",
   "blocker": "The configured operator runtime cannot initialize the live tracker database: OperationalError: attempt to write a readonly database. The database and safe-mode paths are outside the writable environment.",
@@ -325,7 +325,8 @@ failed and no live item was created. Do not initialize a substitute database.
     "Replace the mounted Stellar application, terminal and dock hierarchy with independent shell and workspace components.",
     "Introduce isolated design tokens, grouped navigation, global commands, truthful telemetry and density controls.",
     "Rebuild the dashboard and common presentation surfaces while retaining existing domain components and authenticated actions.",
-    "Validate theme isolation, authorization, missing and stale data, keyboard operation, responsive geometry, build and regression coverage."
+    "Validate theme isolation, authorization, missing and stale data, keyboard operation, responsive geometry, build and regression coverage.",
+    "Bind hosted media command forwarding in a frontend Vite extension; keep standalone exports as exact CSS-only mirrors so the existing publisher proof remains unchanged."
   ],
   "verification": [
     "1. Sign into a validation build, open Account > Appearance and select Stellar or Stellar Dark; observe one sidebar, contextual header and pulse strip with no legacy terminal or docks.",
@@ -338,12 +339,15 @@ failed and no live item was created. Do not initialize a substitute database.
     "Three subprocess-dependent checks remain excluded because child-process operations report EPERM in this execution environment; the asset audit itself passed when invoked directly.",
     "Rendered browser QA remains unverified: local listening sockets and Chromium startup are denied; the browser file URL policy also denies file previews.",
     "User explicitly authorized merge without waiting for remote CI/CD and requested local/dev/Cloudflare publication. Remote CI has not been represented as passing.",
-    "Deployment preflight refreshed: runtime now serves main 69963c92cbbb with backend/UI parity and no publisher error. Available disk rose above 2 GiB. Runtime control command still fails with OSError(errno=30), and direct localhost verification is denied by EPERM."
+    "Deployment preflight refreshed: runtime now serves main 69963c92cbbb with backend/UI parity and no publisher error. Available disk rose above 2 GiB. Runtime control command still fails with OSError(errno=30), and direct localhost verification is denied by EPERM.",
+    "Source PR #543 merged as fe10d5f3db706c2444dace91e4915929b6a53544; main and dev synchronized. Publisher correctly blocked the initial standalone script delta with BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND.",
+    "Publication follow-up restores the shared standalone script bytes and emits the Stellar command extension only in hosted Vite dev and build assets. Protected media URL/cookies, sandbox, CSP and private API boundary remain unchanged.",
+    "Final follow-up validation: 3107 runnable frontend tests passed, zero failed; 50 publisher regression tests passed. Application and Vite-extension type checks, production build, Stellar source guard and direct asset audit passed. Immutable-source compatibility verified 69963c92cbbb -> 70a1ec432d2b; hosted-only output and standalone isolation assertions passed."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Validated source published as PR #543. That PR records the current merge and served-release verification status; merge and all-URL deployment are authorized. Live tracker reconciliation remains pending.",
+  "delivery_status": "PR #543 merged on main and dev. Its delivery status links the publication follow-up and final served-build verification. Follow-up source is locally validated; live tracker reconciliation and rendered browser QA remain pending.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
-  "validated_source_commit": "1f5669b626c05ea9fa9a0c420702045d97daf060"
+  "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e"
 }
 ```
 
@@ -353,4 +357,4 @@ User detail: Replace the old Stellar wrappers and floating docks with a dedicate
 
 Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
 
-Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Validated source is published in https://github.com/nageshmadaram/sterling/pull/543; its delivery status records merge and served-release verification. Runtime control remains read-only in this session. Live tracker reconciliation remains pending.
+Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. PR #543 merged as fe10d5f3db70 and main/dev were synchronized. The existing publisher blocked the initial standalone script delta. A frontend-only follow-up retains hosted frame commands while restoring exact CSS-only export proof; served-release verification remains pending. Live tracker reconciliation remains pending.

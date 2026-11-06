@@ -28,13 +28,4 @@
     if(['sterling.radio.hydrate','sterling.tv.hydrate'].includes(d.type))apply(d.appearance);
     if(['sterling.radio.command','sterling.tv.command'].includes(d.type)&&d.action==='appearance')apply(d.value);
   });
-  // A focused player is an opaque-origin frame; keyboard events do not bubble
-  // into the application. Forward only the Stellar command shortcut.
-  addEventListener('keydown',event=>{
-    if(!/^stellar(?:-dark)?$/.test(document.documentElement.dataset.material||''))return;
-    if((event.ctrlKey||event.metaKey)&&!event.altKey&&event.key.toLowerCase()==='k'&&parent!==window){
-      event.preventDefault();event.stopImmediatePropagation();
-      parent.postMessage({type:'sterling.media.command-palette'},'*');
-    }
-  },true);
 })();
