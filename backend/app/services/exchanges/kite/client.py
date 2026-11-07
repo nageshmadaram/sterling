@@ -456,6 +456,49 @@ class KiteClient(TradingExchangeAdapter):
         """exchange="" → universal search across the full instruments dump."""
         return await self._instruments.search(query, exchange, limit)
 
+    async def get_research_futures_universe(self, exchange: str) -> dict:
+        """Read-only Extended F&O listing from the authenticated broker master.
+
+        Unlike search_instruments('FUT', limit=10000), this examines *every*
+        returned instrument-master row and never silently truncates the result.
+        The coverage marker describes the broker master snapshot, not any
+        independent exchange certification or entitlement to redistribute.
+        """
+        self._require_session()
+        if exchange not in (K.EXCHANGE_NFO, K.EXCHANGE_BFO):
+            raise ValueError("Research futures exchange must be NFO or BFO")
+        master = await self._instruments.load(exchange)
+        if not master:
+            # Empty/broken broker downloads cannot prove a complete universe.
+            raise KiteError("Research futures instrument master is unavailable")
+        futures = []
+        for row in master:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get("exchange", "")).upper() != exchange:
+                continue
+            if str(row.get("segment", "")).upper() != f"{exchange}-FUT":
+                continue
+            if str(row.get("instrument_type", "")).upper() != "FUT":
+                continue
+            futures.append({
+                "exchange": exchange,
+                "segment": f"{exchange}-FUT",
+                "instrument_type": "FUT",
+                "name": str(row.get("name") or ""),
+                "tradingsymbol": str(row.get("tradingsymbol") or ""),
+                "expiry": str(row.get("expiry") or ""),
+            })
+        futures.sort(key=lambda r: (r["name"], r["expiry"], r["tradingsymbol"]))
+        return {
+            "exchange": exchange,
+            "source": "authenticated_broker_instrument_master",
+            "listing_scope": "all_rows_in_returned_broker_master",
+            "master_rows": len(master),
+            "count": len(futures),
+            "instruments": futures,
+        }
+
     async def instrument_lot_sizes(self, symbols: list) -> dict:
         """EXCHANGE:TRADINGSYMBOL → lot_size for a batch (found instruments only)."""
         return await self._instruments.lot_sizes(symbols)
