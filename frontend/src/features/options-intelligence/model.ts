@@ -112,6 +112,22 @@ export function verifiedOptionChainVenue(expected:'NFO'|'BFO',reported:unknown):
     : reported===undefined||reported==='NFO';
 }
 
+/**
+ * Derive the expected option venue from Sterling's existing index configuration
+ * and the authenticated futures master. SENSEX is already BFO in Sterling's
+ * canonical universe.json. Direct entry must be safe before All F&O is loaded.
+ *
+ * Other unconfigured BFO instruments require the authenticated futures master.
+ * Exchange ambiguity still fails closed if the research response disagrees.
+ */
+export function expectedResearchOptionExchange(
+  underlying:string,universe:readonly FutureUnderlying[],
+):DerivativesExchange {
+  const symbol=underlying.trim().toUpperCase().replace(/^(?:NSE|BSE):/,'');
+  if(symbol==='SENSEX')return 'BFO';
+  return isBfoOnlyResearchUnderlying(symbol,universe)?'BFO':'NFO';
+}
+
 export type OiLeg = {oi: number} | null | undefined;
 export type OiStrike = {strike: number; call?: OiLeg; put?: OiLeg};
 export type OiRow = {strike: number; callOi: number; putOi: number};
