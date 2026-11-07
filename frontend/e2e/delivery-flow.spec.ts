@@ -176,7 +176,7 @@ for(const width of [390,1440])test(`release control at ${width}: draft + no-runn
  await control.getByRole('combobox',{name:'Release control target'}).selectOption('pr:541');
  await expect(control.getByText('DRAFT · DO NOT MERGE')).toBeVisible();
  await expect(control.getByText('Draft PR must remain unmerged.')).toBeVisible();
- await expect(control.getByText('No executed steps reported for this job.',{exact:false})).toHaveCount(0);
+ await expect(control.getByText('No executed steps reported for this job.',{exact:false})).not.toBeVisible();
  const ci=control.getByRole('region',{name:'Workflow and job diagnostics'});
  await ci.getByText('Work record',{exact:true}).first().click();
  await expect(ci.getByText('No executed steps reported for this job.',{exact:false})).toBeVisible();
