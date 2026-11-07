@@ -68,6 +68,7 @@ class MeResponse(BaseModel):
     visibility: dict[str, bool]
     policy_revision: int
     administrator: bool
+    account_type: str
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -167,12 +168,14 @@ async def logout(user: UserContext = Depends(get_current_user)) -> dict:
 
 @router.get("/me", response_model=MeResponse)
 async def me(response: Response, user: UserContext = Depends(get_current_user)) -> MeResponse:
-    from app.services.auth import account_policy
+    from app.services.auth import account_policy, configuration_policy
     response.headers['Cache-Control'] = 'no-store, private'
     try:
         policy = account_policy.read(user.user_id)
+        configuration = configuration_policy.read(user.user_id)
     except account_policy.PolicyUnavailable as exc:
         raise HTTPException(503, str(exc)) from None
     return MeResponse(user_id=user.user_id, username=user.username, role=user.role,
                       features=policy.features, visibility=policy.visibility, policy_revision=policy.revision,
-                      administrator=policy.administrator)
+                      administrator=policy.administrator,
+                      account_type=account_policy.account_type(policy, configuration))
