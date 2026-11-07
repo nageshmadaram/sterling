@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analyzeVisibleChain,futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
+import {analyzeVisibleChain,expectedResearchOptionExchange,futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
 
 describe('Sterling independent options research math',()=>{
   it('discovers both exchanges from valid active futures and picks the nearest expiry',()=>{
@@ -31,6 +31,15 @@ describe('Sterling independent options research math',()=>{
     expect(isBfoOnlyResearchUnderlying('NIFTY',[bfo,nfo])).toBe(false);
     expect(isBfoOnlyResearchUnderlying('SENSEX',[bfo,{...nfo,key:'NFO:SENSEX',underlying:'SENSEX'}])).toBe(false);
     expect(isBfoOnlyResearchUnderlying('SENSEX',[])).toBe(false);
+  });
+  it('resolves the canonical SENSEX BFO research venue before loading the master',()=>{
+    const bfo={key:'BFO:BANKEX',underlying:'BANKEX',exchange:'BFO' as const,expiry:'2026-11-26',contract:'BANKEXNOV'};
+    const nfo={key:'NFO:NIFTY',underlying:'NIFTY',exchange:'NFO' as const,expiry:'2026-11-26',contract:'NIFTYNOV'};
+    expect(expectedResearchOptionExchange('SENSEX',[])).toBe('BFO');
+    expect(expectedResearchOptionExchange('BSE:SENSEX',[])).toBe('BFO');
+    expect(expectedResearchOptionExchange('NIFTY 50',[])).toBe('NFO');
+    expect(expectedResearchOptionExchange('BANKEX',[bfo,nfo])).toBe('BFO');
+    expect(expectedResearchOptionExchange('BANKEX',[nfo])).toBe('NFO');
   });
   it('requires BFO exchange provenance while retaining original unlabelled NFO read compatibility',()=>{
     expect(verifiedOptionChainVenue('BFO','BFO')).toBe(true);
