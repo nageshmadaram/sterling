@@ -60,7 +60,7 @@ export function futuresUniverse(
       complete = false;
       notes.push(exchange + ' response reached the request cap; results may be truncated');
     }
-    if (!Number.isSafeInteger(payload?.count) || payload?.count !== rows.length) {
+    if (typeof payload?.count !== 'number' || !Number.isSafeInteger(payload.count) || payload.count !== rows.length) {
       complete = false;
       notes.push(exchange + ' response count missing or inconsistent');
     }
