@@ -46,7 +46,7 @@ const check=(value:unknown):value is ReleaseCheck=>obj(value)&&str(value.name)&&
  failureClass(value.classification)&&Array.isArray(value.annotations)&&value.annotations.length<=20&&value.annotations.every(annotation);
 const commitStatus=(value:unknown)=>obj(value)&&str(value.name)&&str(value.status)&&
  str(value.description)&&link(value.url);
-const prInfo=(value:unknown)=>obj(value)&&num(value.number)&&Number(value.number)>0&&
+const prInfo=(value:unknown):value is NonNullable<ReleaseEvidence['pr']>=>obj(value)&&num(value.number)&&Number(value.number)>0&&
  typeof value.draft==='boolean'&&str(value.state)&&typeof value.merged==='boolean'&&
  (value.mergeable===null||typeof value.mergeable==='boolean')&&str(value.mergeable_state)&&
  optionalIso(value.updated_at)&&optionalIso(value.merged_at)&&
