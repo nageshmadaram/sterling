@@ -84,9 +84,10 @@ it('filters authoritative Pro+ accounts without authorizing anything or selectin
   {users:[admin,editor],brokers:[],current_user_id:'default'}:base(url));
  show();
  await screen.findByRole('heading',{name:'Owner'});
- expect(screen.getByRole('button',{name:/Sterling Pro\+/})).toBeInTheDocument();
+ const atlas=within(screen.getByRole('region',{name:'Access architecture'}));
+ expect(atlas.getByRole('button',{name:/Sterling Pro\+/})).toBeInTheDocument();
  expect(screen.getByLabelText('Select Owner')).toBeDisabled();
- fireEvent.click(screen.getByRole('button',{name:/Sterling Pro\+/}));
+ fireEvent.click(atlas.getByRole('button',{name:/Sterling Pro\+/}));
  expect(screen.queryByLabelText('Select Owner')).toBeNull();
  expect(screen.getByLabelText('Select Editor')).toBeInTheDocument();
  expect(api.patch).not.toHaveBeenCalled();
