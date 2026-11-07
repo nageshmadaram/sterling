@@ -363,10 +363,11 @@ failed and no live item was created. Do not initialize a substitute database.
     "Current main e10dd395cfa1ce0f4722f6c1de8fe33db2fa7d17 contains PR #555 media Atlas/search flow fixes. Integrating this before final validation and regenerating standalone CSS mirrors. No independent rendered browser or HTTP verification is available in this restricted session.",
     "Final integrated product validation on 8aec4b96993b (main e10dd395): 3171 runnable frontend tests passed, zero failed, plus a 34-case focused product/help run. All 66 frontend-only publisher regressions passed. Fresh production build/application TypeScript, browser-suite TypeScript, Stellar theme source guard, direct asset audit and diff whitespace checks passed. New browser coverage is committed but not claimed as executed.",
     "Direct use of the repository interface inspection rules against Git-provided source pairs reports no new critical findings or rule regressions. The full inventory found no critical findings, but its built-in incremental Git comparison is blocked by Node spawnSync EPERM; that limitation is explicitly retained.",
-    "The existing immutable-source compatibility gate verified candidate 8aec4b96993b against the running backend 7883eab4709ed1b9ba1a51eaa61871aadcdb350c. Standalone TV/radio exports were regenerated and include the CSS material change while preserving the current canonical media scripts."
+    "The existing immutable-source compatibility gate verified candidate 8aec4b96993b against the running backend 7883eab4709ed1b9ba1a51eaa61871aadcdb350c. Standalone TV/radio exports were regenerated and include the CSS material change while preserving the current canonical media scripts.",
+    "Source PR #560 opened from remote commit a57f9332de84; all 40 source blobs and remote tree 1770fdfdf445 match the validated local tree byte-for-byte. GitHub reports a clean merge against current main e10dd395. Source PR Delivery status is the canonical post-merge activation record."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Product pass validated locally and source compatibility proved; normal source PR, SHA-pinned merge and local/dev/Cloudflare publisher activation are the remaining authorized delivery steps. Live tracking and rendered browser/independent HTTP verification remain restricted.",
+  "delivery_status": "Stellar product implementation and validation are recorded here. PR #560 contains the current merge and local/dev/Cloudflare activation evidence, maintained before handoff. This record does not imply live tracker writes or completed rendered browser/independent HTTP checks; those remain restricted.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
   "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e",
   "pr_urls": [
@@ -374,7 +375,8 @@ failed and no live item was created. Do not initialize a substitute database.
     "https://github.com/nageshmadaram/sterling/pull/544",
     "https://github.com/nageshmadaram/sterling/pull/545",
     "https://github.com/nageshmadaram/sterling/pull/549",
-    "https://github.com/nageshmadaram/sterling/pull/552"
+    "https://github.com/nageshmadaram/sterling/pull/552",
+    "https://github.com/nageshmadaram/sterling/pull/560"
   ],
   "deployed_source_commit": "47707429e03657e4a9ebff7036c84544468cebd3",
   "delivery_observed_at_utc": "2026-11-06T19:52:44.652389+00:00",
@@ -445,7 +447,10 @@ failed and no live item was created. Do not initialize a substitute database.
     "rendered_browser_and_independent_http": "unverified: environment restricted",
     "remote_ci": "deferred by explicit user instruction",
     "backend_sha": "7883eab4709ed1b9ba1a51eaa61871aadcdb350c"
-  }
+  },
+  "product_source_pr": "https://github.com/nageshmadaram/sterling/pull/560",
+  "product_remote_source_sha": "a57f9332de84e914f16744147a28ea3c9e2bf575",
+  "product_delivery_record": "PR #560 Delivery status is the canonical current source-merge and activated-release observation. It is updated before handoff with the exact published identity, compatibility proof, dev alias and Cloudflare supervisor readiness, plus independent verification limits."
 }
 ```
 
@@ -463,3 +468,5 @@ Delivery status: Local implementation validated; merge and local/dev/Cloudflare 
 The product pass extends the independent Stellar shell through positions, holdings, orders, GTT, alerts, funds, bids, mutual funds and market data, with shared presentation for research, operations, settings, administration, account, release artifacts and media. New summaries and filters use existing domain snapshots and state; order submission, confirmation and live-account restrictions remain with their original owners. The accepted sidebar simplification is retained.
 
 Validation: 3,171 runnable frontend tests and 66 publisher regressions passed. Production build and application/browser-suite types, source guard, direct assets and incremental inspection rules passed. Browser rendering, independent HTTP and live-tracker reconciliation remain unverified or inaccessible. The source PR is the canonical final merge/deployment record for this pass.
+
+Source PR for the product pass: https://github.com/nageshmadaram/sterling/pull/560. Its Delivery status contains the final merge, activated build and visibility evidence; rendered browser and independent HTTP checks are explicitly distinguished from publisher observations.
