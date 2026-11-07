@@ -190,10 +190,14 @@ def dev_identity_refusal(
 
     configured = _configured_origin_hosts()
     host = _host_header_name(host_header).lower()
-    if host and not _is_recognized_host(host, configured):
+    # A loopback TCP peer does not prove a local caller: the Cloudflare and
+    # frontend reverse proxies connect to the backend over loopback too.
+    # Recognised public/private hostnames remain valid for authenticated JWTs,
+    # but may NEVER inherit the anonymous development administrator identity.
+    if host and not _is_loopback_name(host):
         return (
             status.HTTP_401_UNAUTHORIZED,
-            "Authentication required (unrecognised Host header)",
+            "Authentication required (anonymous development access needs a loopback Host)",
         )
 
     origin = (origin or "").strip()
