@@ -273,7 +273,7 @@ export function KiteTab() {
   } else {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
-    else if (nav === 'pcr') content = effectiveLicensedResearchVersion('pcr',featureVersions.pcr,commercialUseEnabled)==='enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane />;
+    else if (nav === 'pcr') {const licensedPcr=effectiveLicensedResearchVersion('pcr',featureVersions.pcr,commercialUseEnabled); content = licensedPcr===null ? <p role="alert">PCR is unavailable in the selected usage mode: no licensed implementation is enabled.</p> : licensedPcr==='enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane />;}
     else if (nav === 'options-intelligence') content = <OptionsIntelligencePane />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
