@@ -394,8 +394,13 @@ def _owner_token_account(user: UserContext, account_id: str):
     from app.services.simulation import identity as simulation_identity
     if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
         raise HTTPException(403, 'Broker access tokens are unavailable in simulation')
-    # The section itself must be visible to the owner. The old bulk 'reveal'
-    # action stays forbidden; this dedicated flow additionally demands MFA.
+    # Credential export is privileged even when MFA is present: Pro may
+    # inspect an enabled broker section but can never enroll, challenge or
+    # retrieve broker access tokens. Pro+ still requires exact ownership,
+    # explicit broker visibility, the existing MFA workflow, and all gates.
+    from app.services.auth import account_policy
+    if account_policy.read(user.user_id).tier not in ('admin', 'pro_plus'):
+        raise HTTPException(403, 'Broker token management requires Pro+ or the designated administrator.')
     require_configuration(user, 'brokers')
     acct = kite_accounts.get(user.user_id, account_id)
     active = kite_accounts.get_active(user.user_id)
