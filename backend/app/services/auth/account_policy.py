@@ -109,15 +109,15 @@ def migrate(c: sqlite3.Connection) -> None:
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
         tier TEXT NOT NULL CHECK(tier IN ('basic','pro','pro_plus'))
     )""")
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(5,'Sterling Basic / Pro / Pro+ entitlements')")
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
+    from app.services.auth.configuration_policy import migrate as migrate_configuration
+    migrate_configuration(c)
     c.execute("""INSERT OR IGNORE INTO user_account_tiers(user_id,tier)
         SELECT u.id, CASE WHEN EXISTS(
           SELECT 1 FROM user_configuration_grants g WHERE g.user_id=u.id
         ) THEN 'pro_plus' ELSE 'pro' END
         FROM users u WHERE u.role='user'""")
-    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(5,'Sterling Basic / Pro / Pro+ entitlements')")
-    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
-    from app.services.auth.configuration_policy import migrate as migrate_configuration
-    migrate_configuration(c)
     from app.services.auth.media_document_store import migrate as migrate_media
     migrate_media(c)
     from app.services.auth.access_requests import migrate as migrate_requests
