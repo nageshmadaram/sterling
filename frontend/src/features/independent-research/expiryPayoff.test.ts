@@ -107,6 +107,27 @@ describe('Sterling original deterministic multi-leg expiry payoff',()=>{
     expect(p.bestPnlInr).toBeLessThan(0);
     expect(p.worstPnlInr).toBeLessThan(0);
   });
+  it('cancels explicitly entered decimal premiums without floating-point phantom P&L',()=>{
+    const result=get([
+      leg('call','long',100,0.1),
+      leg('call','long',100,0.2),
+      leg('call','short',100,0.3),
+      leg('call','short',100,0),
+    ]);
+    expect(result.pnlAtZeroInr).toBe(0);
+    expect(result.flatZeroRanges).toEqual([{from:0,to:null}]);
+    expect(result.breakEvenPrices).toEqual([]);
+    expect(result.bestPnlInr).toBe(0);
+    expect(result.worstPnlInr).toBe(0);
+  });
+  it('rejects sub-1e-8 monetary amounts rather than rounding a real obligation away',()=>{
+    const p=leg('call','long',100,0.000000001);
+    expect(analyzeExpiryPayoff([p]).ok).toBe(false);
+    expect(expiryPayoffAt([leg('call','long',100,0)],0.000000001)).toBeNull();
+    expect(analyzeExpiryPayoff([
+      leg('call','long',100,0.2,{entryFeeInr:0.000000001}),
+    ]).ok).toBe(false);
+  });
   it('does not round away a legitimate sub-paise breakeven',()=>{
     const p=get([leg('call','long',100,0.00000001)]);
     expect(p.breakEvenPrices).toEqual([100.00000001]);
