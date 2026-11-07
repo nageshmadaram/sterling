@@ -163,3 +163,17 @@
 .options-lab-market-grid[data-mode=heatmap] .options-lab-market-pin{background:color-mix(in srgb,var(--lab-bg) 85%,transparent)}
 @media(max-width:600px){.options-lab-market-actions{width:100%;justify-content:flex-start;gap:8px}.options-lab-market-layout{flex:1;justify-content:center}.options-lab-market-layout button{flex:1}.options-lab-pinned-filter{white-space:normal}}
 @media(prefers-reduced-motion:reduce){.options-lab-market-cell .options-lab-market-tile{transition:none}}
+
+
+.options-lab-market-exchanges{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:10px;margin:12px 0}
+.options-lab-market-exchange{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border:1px solid var(--lab-border);border-radius:12px;background:var(--lab-bg);min-width:0}
+.options-lab-market-exchange header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.options-lab-market-exchange header strong{font-size:12px}
+.options-lab-market-exchange header span{font-size:11px;color:var(--lab-muted)}
+.options-lab-market-exchange header span:last-child{margin-left:auto;font-weight:700;color:var(--lab-text)}
+.options-lab-market-exchange-meter{display:flex;width:100%;height:9px;overflow:hidden;border-radius:10px;background:color-mix(in srgb,var(--lab-muted) 12%,transparent)}
+.options-lab-market-exchange-meter i{height:100%;display:block;min-width:0}
+.options-lab-market-exchange-meter [data-direction=up]{background:#55b9a9}
+.options-lab-market-exchange-meter [data-direction=flat]{background:#9ca8b2}
+.options-lab-market-exchange-meter [data-direction=down]{background:#d67e86}
+.options-lab-market-exchange small{color:var(--lab-muted);font-size:10px;line-height:1.45}
