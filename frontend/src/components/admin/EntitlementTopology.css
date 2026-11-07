@@ -1,0 +1,18 @@
+.entitlement-topology{color:var(--k-text,inherit);border:1px solid var(--k-border,rgba(100,126,165,.34));border-radius:18px;padding:18px;margin:2px 0 22px;background:linear-gradient(135deg,rgba(103,132,214,.1),rgba(138,117,197,.05) 65%,transparent);box-shadow:0 10px 28px rgba(16,38,78,.06)}
+.entitlement-topology-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:8px}
+.entitlement-topology-head h3{font-size:17px;margin:4px 0}
+.entitlement-topology-head p{margin:4px 0;font-size:12px;max-width:580px;line-height:1.5;color:var(--k-muted,inherit)}
+.entitlement-topology-kicker{letter-spacing:.095em;font-size:10px;font-weight:850;opacity:.7}
+.entitlement-topology-revision{font-size:11px;border:1px solid var(--k-border,rgba(100,126,165,.34));border-radius:50px;padding:6px 10px;white-space:nowrap}
+.entitlement-topology-body{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(215px,.9fr);align-items:center;gap:18px}
+.entitlement-topology svg{width:100%;height:auto;max-height:260px;overflow:visible;min-width:0;filter:drop-shadow(0 7px 5px rgba(24,42,72,.08))}
+.entitlement-topology-inspector{border-radius:14px;padding:12px 14px;border:1px solid var(--k-border,rgba(100,126,165,.28));background:var(--k-surface,transparent);min-width:0}
+.entitlement-topology-selector{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+.entitlement-topology-selector button{border:1px solid var(--k-border,rgba(100,126,165,.32));border-radius:99px;font:inherit;font-size:10px;padding:5px 8px;color:inherit;background:transparent;cursor:pointer}
+.entitlement-topology-selector button[aria-pressed=true]{border-color:var(--k-accent,#e17942);background:rgba(224,124,66,.12);font-weight:750}
+.entitlement-topology-selector button:focus-visible{outline:3px solid var(--k-accent,#e17942);outline-offset:1px}
+.entitlement-topology-inspector strong{font-size:13px}
+.entitlement-topology-inspector p{font-size:11px;line-height:1.6;margin:6px 0 0;color:var(--k-muted,inherit)}
+@media(max-width:880px){.entitlement-topology-body{grid-template-columns:1fr}.entitlement-topology svg{max-height:230px}.entitlement-topology-inspector{margin-top:0}}
+@media(max-width:390px){.entitlement-topology{padding:11px}.entitlement-topology-head h3{font-size:14px}.entitlement-topology-selector button{font-size:10px}}
+@media(prefers-reduced-motion:reduce){.entitlement-topology svg{filter:none}}
