@@ -316,7 +316,7 @@ failed and no live item was created. Do not initialize a substitute database.
   "id": "pending:stellar-reference-shell-20261106",
   "status": "pending",
   "title": "Rebuild Stellar presentation architecture from the reference",
-  "branch": "fix/stellar-observation-freshness-20261107",
+  "branch": "fix/stellar-sidebar-groups-20261107",
   "goal": "Provide a complete institutional application shell and data workspace exclusively for Stellar Light and Dark.",
   "scope": "Stellar shell, navigation, command palette, telemetry, KITE workspace and dashboard, shared module surfaces, home, account, administration and media chrome; preserve all API and execution owners.",
   "blocker": "The configured tracker command cannot open the real runtime database from this restricted session; its safe-mode recovery staging path is read-only. This session error is not evidence that the running database is unavailable.",
@@ -327,7 +327,8 @@ failed and no live item was created. Do not initialize a substitute database.
     "Rebuild the dashboard and common presentation surfaces while retaining existing domain components and authenticated actions.",
     "Validate theme isolation, authorization, missing and stale data, keyboard operation, responsive geometry, build and regression coverage.",
     "Bind hosted media command forwarding in a frontend Vite extension; keep standalone exports as exact CSS-only mirrors so the existing publisher proof remains unchanged.",
-    "Audit the current deployed main and expire cached Stellar portfolio and safeguard observations in the presentation when refreshes stop, preserving all domain queries and execution controls."
+    "Audit the current deployed main and expire cached Stellar portfolio and safeguard observations in the presentation when refreshes stop, preserving all domain queries and execution controls.",
+    "Remove the duplicated Stellar Workspaces sidebar block and make Trading, Research and System independently collapsible, with System initially closed; retain chooser/command access and ordinary-theme layouts."
   ],
   "verification": [
     "1. Sign into a validation build, open Account > Appearance and select Stellar or Stellar Dark; observe one sidebar, contextual header and pulse strip with no legacy terminal or docks.",
@@ -350,17 +351,19 @@ failed and no live item was created. Do not initialize a substitute database.
     "Post-release full frontend regression on 47e72c485cf1 plus the freshness correction: 3122 passed, zero failed. Immutable-source compatibility against running backend 69963c92cbbb passed. Integrating current main b63c50cac9d8 preserves PR #548 responsive SuperTrend mobile signal cards before final regression and publication.",
     "Final integrated freshness validation: 3125 runnable frontend tests passed, zero failed; 23 focused freshness/dashboard/mobile tests passed. The first integrated run exposed two inherited mobile test selectors counting a group header as a contract leg; corrected selectors preserve PR #548 behavior. Production build, application types, Stellar source guard, direct assets and diff checks passed. Three subprocess-dependent checks and rendered browser/independent HTTP checks remain environment-restricted.",
     "Main advanced to 7883eab4709e (shared GitHub App setup); supervisor reports both frontend and backend active at that SHA without release error. Integrating it preserves that deployment and PR #548. The freshness change still adds no backend or transport delta; final integrated checks use 7883eab4709e as the compatibility baseline.",
-    "Publication candidate on current main/backend 7883eab4709e: all 3128 runnable frontend tests passed, zero failed, including 24 focused freshness/dashboard/mobile checks. Production build, application type check, Stellar source guard and direct asset audit passed. Unsupported safeguard endpoints remain unverified rather than being labelled as expired snapshots. Final source compatibility and publication observations are recorded in the associated source PR."
+    "Publication candidate on current main/backend 7883eab4709e: all 3128 runnable frontend tests passed, zero failed, including 24 focused freshness/dashboard/mobile checks. Production build, application type check, Stellar source guard and direct asset audit passed. Unsupported safeguard endpoints remain unverified rather than being labelled as expired snapshots. Final source compatibility and publication observations are recorded in the associated source PR.",
+    "Sidebar correction on current main 5e3a866d5597: 3133 runnable frontend tests passed, zero failed. Production build and application types, updated browser-suite types, Stellar source guard and direct asset audit passed. Verified removal of duplicate workspace rows, independent group toggles, System initially closed for existing stored preferences, preserved chooser/command permissions and saved section states. Browser rendering and independent HTTP remain unverified in this restricted session; three subprocess-dependent checks remain excluded."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Original Stellar and current GitHub/SuperTrend fixes are deployed. Freshness correction PR #549 is the current delivery record for its validated source, immutable compatibility proof, merge and served-release activation. The PR delivery status is updated before handoff; rendered browser QA and live tracker reconciliation remain restricted.",
+  "delivery_status": "Prior Stellar changes are deployed. Sidebar simplification PR #552 records the validated source, immutable compatibility proof, merge and publisher activation for this request. Its delivery status is updated before handoff; live tracker writes and rendered browser/independent HTTP checks remain restricted.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
   "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e",
   "pr_urls": [
     "https://github.com/nageshmadaram/sterling/pull/543",
     "https://github.com/nageshmadaram/sterling/pull/544",
     "https://github.com/nageshmadaram/sterling/pull/545",
-    "https://github.com/nageshmadaram/sterling/pull/549"
+    "https://github.com/nageshmadaram/sterling/pull/549",
+    "https://github.com/nageshmadaram/sterling/pull/552"
   ],
   "deployed_source_commit": "47707429e03657e4a9ebff7036c84544468cebd3",
   "delivery_observed_at_utc": "2026-11-06T19:52:44.652389+00:00",
@@ -397,7 +400,25 @@ failed and no live item was created. Do not initialize a substitute database.
     "live_tracker": "unavailable: runtime database/recovery paths inaccessible",
     "compatibility_proof": "Verified immutable backend/client source identity against running backend 7883eab4709e on candidate 72d9d60e26bc."
   },
-  "freshness_source_pr": "https://github.com/nageshmadaram/sterling/pull/549"
+  "freshness_source_pr": "https://github.com/nageshmadaram/sterling/pull/549",
+  "sidebar_request": "User requested removal of WORKSPACES/Overview/Kite/Echo/Space from left navigation and collapsible Trading/Research/System; System collapsed by default.",
+  "sidebar_validation": {
+    "base_sha": "5e3a866d5597c4eef97980947e51510cdde5e886",
+    "frontend_tests_passed": 3133,
+    "frontend_tests_failed": 0,
+    "production_build": "passed",
+    "browser_suite_types": "passed",
+    "source_guard": "passed",
+    "asset_audit": "passed",
+    "initial_groups": {
+      "Trading": "expanded",
+      "Research": "expanded",
+      "System": "collapsed"
+    },
+    "preference_upgrade": "Existing workspace/density preferences preserved; section choices persisted",
+    "compatibility_proof": "Verified immutable backend/client identity against running backend 7883eab4709e on candidate 75c852498c21."
+  },
+  "sidebar_source_pr": "https://github.com/nageshmadaram/sterling/pull/552"
 }
 ```
 

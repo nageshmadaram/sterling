@@ -1,7 +1,9 @@
 import {NAV_OPTIONS} from '../../store/useExperienceOptions';
 import type {NavItem} from '../kite/KiteLayout';
 
-export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; group: string; description: string}> = [
+export const STELLAR_NAV_GROUPS = ['Trading','Research','System'] as const;
+export type StellarNavGroup = typeof STELLAR_NAV_GROUPS[number];
+export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; group: StellarNavGroup; description: string}> = [
   {id:'dashboard',label:'Overview',icon:'dashboard',group:'Trading',description:'Account balances, portfolio and market overview'},
   {id:'positions',label:'Positions',icon:'activity',group:'Trading',description:'Open positions and protection'},
   {id:'orders',label:'Orders',icon:'list',group:'Trading',description:'Orders, trades, baskets and GTT'},

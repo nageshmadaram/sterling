@@ -33,6 +33,12 @@ for (const theme of ['stellar','stellar-dark'] as const) for (const width of [39
     expect(geometry.page).toBeLessThanOrEqual(width+1);expect(geometry.canvas).toBeLessThanOrEqual(width+1);
     await page.screenshot({path:info.outputPath(`${theme}-${width}.png`)});
     const rail=await sidebar(page);
+    await expect(rail.getByRole('navigation',{name:'Accessible workspaces'})).toHaveCount(0);
+    const system=rail.getByRole('button',{name:'System',exact:true});
+    await expect(system).toHaveAttribute('aria-expanded','false');
+    await expect(rail.getByRole('button',{name:'Settings',exact:true})).toHaveCount(0);
+    await system.click();await expect(rail.getByRole('button',{name:'Settings',exact:true})).toBeVisible();
+    await system.click();await expect(system).toHaveAttribute('aria-expanded','false');
     await expect(rail.getByRole('navigation',{name:'KITE modules'}).getByRole('button',{name:'Overview',exact:true})).toHaveAttribute('aria-current','page');
     await rail.getByRole('button',{name:'Positions',exact:true}).click();
     if(width<=960) await expect(page.getByRole('button',{name:'Open navigation',exact:true})).toBeFocused();

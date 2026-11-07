@@ -1,8 +1,14 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Page} from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import {mockGuidelinesApp} from './fixtures/guidelinesApp';
 
 const SHA='a'.repeat(40),HEAD='b'.repeat(40);
+async function openPullRequests(page: Page) {
+ const navigation=page.getByRole('navigation',{name:'KITE modules'});
+ const system=navigation.getByRole('button',{name:'System',exact:true});
+ if(await system.getAttribute('aria-expanded')==='false')await system.click();
+ await navigation.getByRole('button',{name:'Pull requests',exact:true}).click();
+}
 function fixture(){
  const inventory={repository:'nageshmadaram/sterling',main_sha:SHA,fetched_at:new Date().toISOString(),stale:false,
   open_count:1,draft_count:0,ci_complete:true,failed_workflows:0,in_progress_workflows:1,
@@ -25,7 +31,7 @@ for(const preset of ['stellar','stellar-dark'] as const)for(const mode of ['hori
   await page.goto('/kite');
   const trigger=page.getByRole('button',{name:'Open navigation',exact:true});
   if(await trigger.isVisible())await trigger.click();
-  await page.getByRole('navigation',{name:'KITE modules'}).getByRole('button',{name:'Pull requests',exact:true}).click();
+  await openPullRequests(page);
   const flow=page.getByRole('region',{name:'Live delivery view'});
   await expect(flow.getByText('All 3 verified')).toBeVisible();
   await expect(page.getByLabel('Watchlist pane',{exact:true})).toHaveCount(0);
@@ -63,7 +69,7 @@ for(const mode of ['horizontal','vertical'] as const)for(const width of [390,144
  });
  await page.goto('/kite');
  const trigger=page.getByRole('button',{name:'Open navigation',exact:true});if(await trigger.isVisible())await trigger.click();
- await page.getByRole('navigation',{name:'KITE modules'}).getByRole('button',{name:'Pull requests',exact:true}).click();
+ await openPullRequests(page);
  const flow=page.getByRole('region',{name:'Live delivery view'});
  await flow.getByRole('button',{name:mode==='horizontal'?'↔ Horizontal':'↕ Vertical'}).click();
  await flow.getByRole('combobox',{name:'Follow'}).selectOption('541');
@@ -91,7 +97,7 @@ for(const width of [390,1440])test(`admin shared App setup at ${width} uses mock
  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{connected:false,configured,can_configure:true,can_merge:false,access_allowed:true}}));
  await page.route('**/api/v1/ops/github-connection/config',route=>{submitted=route.request().postDataJSON();configured=true;return route.fulfill({json:{configured:true}});});
  await page.goto('/kite');const trigger=page.getByRole('button',{name:'Open navigation',exact:true});if(await trigger.isVisible())await trigger.click();
- await page.getByRole('navigation',{name:'KITE modules'}).getByRole('button',{name:'Pull requests',exact:true}).click();
+ await openPullRequests(page);
  const flow=page.getByRole('region',{name:'Live delivery view'});
  await flow.getByRole('textbox',{name:'GitHub App client ID'}).fill('Iv1.syntheticClient');
  const audit=await new AxeBuilder({page}).include('.delivery-view').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
