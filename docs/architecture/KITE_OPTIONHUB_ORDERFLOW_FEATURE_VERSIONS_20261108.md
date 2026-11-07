@@ -80,3 +80,13 @@ Preferences are stored in the existing Sterling ExperienceOptions payload, norma
 - [ ] Maintain draft PR and NO-GO live execution.
 
 This matrix is a **feature-selection specification**, not a claim that the complete Option Hub or Order Flow apps have been ported or that any trading feature has better predictive performance.
+
+## Continuation correctness checkpoint — 8 November 2026
+
+- Confirmed GitHub Actions CI runner-assignment issue for PR head `2d4ba495...`: CI jobs emitted `runner_id=0` and no executed steps, so those failures cannot be attributed to code/test defects without runner evidence.
+- Removed PCR/chain selection coupling by adding an explicit route context: `researchSurface='pcr'` selects the PCR preference, while `chain-oi` and `instrument-oi` select the chain preference. Per-feature choices remain independent when mixed.
+- Original KITE PCR **and KITE Open Interest** now remain defaults for existing equivalent features. Enhanced F&O remains default **inside Options Intelligence only**, where no equivalent all-underlying inventory exists.
+- Explicitly opted the non-order `InstrumentPane` **Open Interest** tab into a selectable Enhanced view, but left the order-capable **Option chain** and **OI Change** tabs KITE-only. Do not silently remove a trading control or change an execution surface because of a research variant.
+- Never infer a valid underlying from an NFO/BFO options/futures contract for Enhanced analytics; no other symbol is substituted. The UI says why it cannot render that alternative.
+- Fixed missing-leg arithmetic: a missing call or put leg is unknown, **not zero OI**. Such returned chains cannot produce trusted PCR, walls or max-pain metrics. Explicit zero is still supported.
+- The new branch contains unit tests for independent routing, missing-leg rejection and preference-storage persistence, but TypeScript/Vitest/Playwright have not actually run successfully, and browser/server account-sync has not been E2E verified. All merge and release gates remain pending.
