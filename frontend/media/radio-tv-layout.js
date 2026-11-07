@@ -35,6 +35,7 @@
   const discovery=window.SterlingDiscovery?.create({kind:'radio',noun:'station',nouns:'stations',
     items:()=>MASTER_POOL,key:s=>s.id,title:s=>s.title,art:s=>getStationIdentityThumbnail(s),
     country:s=>s.country,region:s=>s.region,city:s=>s.city,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
+    ensureCountry:iso=>radioCatalog?.loadCountry?.(iso,()=>discovery.catalogueChanged())||Promise.resolve({status:'disabled'}),
     current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
     play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
   window.radioDiscovery=discovery;

@@ -73,10 +73,11 @@
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}return new TextDecoder().decode(bytes);
  }
  function create({seeds=[],sources:initial,onUpdate=()=>{},fetcher=(...args)=>fetch(...args)}={}){
+  const countryRequests=new Map(),imports=new WeakMap();let countryEpoch=0;
   let configured=sources(initial),revision=0,controller=null,loading=false,reportedTotal=0,records=new Map(),states=[];
   const seedRows=seeds.map(row=>({...row,languages:row.languages||(['telugu','tamil'].includes(row.category)?[row.category]:[]),tags:words(row.tags),country:row.country||(['telugu','tamil','akashvani'].includes(row.category)?'India':'')}));
   const tuneSeed=row=>{const tuned=window.SterlingRadioBands?.classify(row,null)||{};return {...row,band:row.band||tuned.band||null,freqKhz:row.freqKhz||tuned.khz||null};};
-  function reset(){records=new Map(seedRows.map(row=>[row.streamUrl,{...tuneSeed(row),groups:[...(row.groups||[])]}]));states=configured.map(source=>({...source,status:source.enabled?'waiting':'disabled',offset:0,count:0,done:!source.enabled,error:'',fingerprint:''}));reportedTotal=0;}
+  function reset(){countryRequests.clear();records=new Map(seedRows.map(row=>[row.streamUrl,{...tuneSeed(row),groups:[...(row.groups||[])]}]));states=configured.map(source=>({...source,status:source.enabled?'waiting':'disabled',offset:0,count:0,done:!source.enabled,error:'',fingerprint:''}));reportedTotal=0;}
   function snapshot(){return {stations:[...records.values()],sources:states.map(row=>({...row})),loading,reportedTotal,complete:states.every(row=>row.done)};}
   const emit=()=>onUpdate(snapshot());
   async function request(address,signal){
@@ -87,16 +88,61 @@
   }
   // A station found by several sources keeps one record and gains each source's group and category.
   function add(rows,state){
-   for(const row of rows){const existing=records.get(row.streamUrl);state.count++;
+   let imported=imports.get(state);if(!imported){imported=new Set();imports.set(state,imported);}
+   for(const row of rows){const existing=records.get(row.streamUrl);if(!imported.has(row.streamUrl)){imported.add(row.streamUrl);state.count++;}
     if(!existing){records.set(row.streamUrl,row);continue;}
     for(const group of row.groups)if(!existing.groups?.includes(group))(existing.groups||(existing.groups=[])).push(group);
     if(state.category&&!CATEGORIES.includes(existing.category))existing.category=state.category;
+    if(!existing.country&&row.country)existing.country=row.country;
+    if(!existing.languages?.length&&row.languages?.length)existing.languages=row.languages;
+    if(!existing.tags?.length&&row.tags?.length)existing.tags=row.tags;
     if(!existing.region&&row.region)existing.region=row.region;
     if(!existing.city&&row.city)existing.city=row.city;
     if(row.band&&(!existing.band||(row.freqKhz&&!existing.freqKhz))){existing.band=row.band;if(row.freqKhz)existing.freqKhz=row.freqKhz;}
    }
   }
-  function pause(){revision++;controller?.abort();loading=false;for(const state of states)if(state.status==='loading')state.status='paused';emit();}
+  function pause(){countryEpoch++;for(const pending of countryRequests.values())pending.controller.abort();countryRequests.clear();revision++;controller?.abort();loading=false;for(const state of states)if(state.status==='loading')state.status='paused';emit();}
+  function loadCountry(value,onProgress){
+   const iso=String(value||'').toLowerCase();if(!/^[a-z]{2}$/.test(iso))return Promise.resolve({status:'invalid'});
+   // Respect saved source intent: only an enabled, unfiltered world directory
+   // authorizes a priority country request. Custom/language lists stay scoped.
+   const source=states.find(row=>{
+    if(!row.enabled||row.kind!=='directory'||!isRadioBrowser(row.url))return false;
+    const address=new URL(row.url);return address.pathname.replace(/\/$/,'')==='/json/stations'
+     &&[...address.searchParams.keys()].every(key=>['limit','offset','order','reverse','hidebroken'].includes(key));
+   });
+   if(!source)return Promise.resolve({status:'disabled'});
+   if(source.done&&source.status==='ready')return Promise.resolve({status:'available'});
+   if(countryRequests.has(iso)){const saved=countryRequests.get(iso);if(typeof onProgress==='function')saved.listeners.add(onProgress);return saved.promise;}
+   // One priority request at a time; stale country responses cannot add data.
+   for(const [key,pending] of countryRequests)if(!pending.done){pending.controller.abort();countryRequests.delete(key);}
+   const control=new AbortController(),epoch=countryEpoch,entry={controller:control,promise:null,done:false,listeners:new Set(typeof onProgress==='function'?[onProgress]:[])};
+   const promise=(async()=>{
+    let offset=0,validCount=0,seen=new Set();
+    try{
+     for(let page=0;page<50;page++){
+      let text,lastError;
+      for(const host of RB_MIRRORS){if(control.signal.aborted)break;try{
+       const address=new URL('https://'+host+'/json/stations/bycountrycodeexact/'+iso.toUpperCase());
+       for(const [key,val] of Object.entries({limit:String(PAGE),offset:String(offset),hidebroken:'true',order:'clickcount',reverse:'true'}))address.searchParams.set(key,val);
+       text=await request(address.href,control.signal);break;
+      }catch(error){lastError=error;}}
+      if(control.signal.aborted||epoch!==countryEpoch)return {status:'cancelled'};
+      if(text===undefined)throw lastError||Error('Country directory unavailable');
+      const raw=JSON.parse(text);if(!Array.isArray(raw)||raw.length>PAGE)throw Error('Invalid country directory page');
+      const signature=raw.length+'|'+(raw[0]?.stationuuid||raw[0]?.url_resolved||'')+'|'+(raw.at(-1)?.stationuuid||raw.at(-1)?.url_resolved||'');
+      if(raw.length&&seen.has(signature))throw Error('Country directory ignored pagination');seen.add(signature);
+      const rows=raw.filter(row=>String(row?.countrycode||'').toLowerCase()===iso||(!row?.countrycode&&countryName(row?.country).toLowerCase()===countryName(iso.toUpperCase()).toLowerCase())).map((row,i)=>station(row,source,offset+i)).filter(Boolean);
+      add(rows,source);validCount+=rows.length;emit();for(const notify of entry.listeners){try{notify();}catch{}}offset+=raw.length;
+      if(raw.length<PAGE){entry.done=true;return {status:validCount?'loaded':'empty',count:validCount};}
+     }
+     entry.done=true;return {status:'partial',count:validCount};
+    }catch(error){
+     if(control.signal.aborted||epoch!==countryEpoch)return {status:'cancelled'};
+     countryRequests.delete(iso);return {status:'error'};
+    }
+   })();entry.promise=promise;countryRequests.set(iso,entry);return promise;
+  }
   async function run(){
    if(loading)return;const generation=++revision;controller=new AbortController();const signal=controller.signal;loading=true;emit();
    // Small lists first so Akashvani, bands and top stations appear before the 45,000-station directory finishes.
@@ -132,7 +178,7 @@
    if(generation===revision){loading=false;emit();}
   }
   function reload(next=configured){pause();configured=sources(next);reset();return run();}
-  reset();return Object.freeze({snapshot,load:run,resume:run,pause,reload});
+  reset();return Object.freeze({snapshot,load:run,loadCountry,resume:run,pause,reload});
  }
  window.SterlingRadioCatalog=Object.freeze({create,normalizeSources:sources,defaults:()=>sources(undefined),radioBrowserJson,parsePlaylist:playlist,normalizeStation:station,safeUrl:url});
 })();
