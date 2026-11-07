@@ -1267,6 +1267,8 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
 
     return {
         "underlying": inst.index_name,
+        # Explicit exchange provenance; old NFO-only backends omit this field.
+        "option_exchange": ("BFO" if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:") else "NFO"),
         "spot": round(spot, 2),
         "atm_strike": atm_strike,
         "strike_step": step,
