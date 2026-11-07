@@ -177,3 +177,25 @@
 .options-lab-market-exchange-meter [data-direction=flat]{background:#9ca8b2}
 .options-lab-market-exchange-meter [data-direction=down]{background:#d67e86}
 .options-lab-market-exchange small{color:var(--lab-muted);font-size:10px;line-height:1.45}
+
+
+/* Original Sterling observed volatility strike slice: no fit or interpolation. */
+.options-lab-smile{min-width:0;margin-top:16px;padding:clamp(12px,2vw,20px);border:1px solid var(--lab-border);border-radius:16px;background:var(--lab-bg);--lab-call:#4db8b2;--lab-put:#db8ca0}
+.options-lab-smile-header{display:flex;justify-content:space-between;align-items:start;flex-wrap:wrap;gap:12px}
+.options-lab-smile-header h3{margin:0 0 5px;font-size:16px;font-weight:750;color:var(--lab-text)}
+.options-lab-smile-header p{margin:0;color:var(--lab-muted);font-size:11px;line-height:1.5}
+.options-lab-smile-legend{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.options-lab-smile-legend span{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--lab-text)}
+.options-lab-smile-legend span:before{content:"";width:11px;height:11px;border-radius:99px;background:var(--lab-call)}
+.options-lab-smile-legend span:last-child:before{background:var(--lab-put)}
+.options-lab-smile-visual{overflow:hidden;width:100%;min-width:0;margin-top:14px;color:var(--lab-text)}
+.options-lab-smile-visual svg{width:100%;height:auto;display:block;max-height:350px}
+.options-lab-smile-inspector{display:flex;gap:12px;flex-wrap:wrap;margin:8px 0 12px;align-items:end}
+.options-lab-smile-inspector>label{display:flex;flex-direction:column;gap:6px;min-width:150px;font-size:11px;color:var(--lab-muted)}
+.options-lab-smile-inspector select{min-height:39px;max-width:100%;border-radius:8px;border:1px solid var(--lab-border);background:var(--lab-bg);color:var(--lab-text);padding:7px 10px;font:inherit}
+.options-lab-smile-inspector>div{display:flex;flex-direction:column;gap:5px;min-width:85px;padding:7px 10px;border:1px solid var(--lab-border);border-radius:8px}
+.options-lab-smile-inspector>div small{font-size:10px;color:var(--lab-muted)}
+.options-lab-smile-inspector>div strong{font-size:16px;color:var(--lab-text);font-variant-numeric:tabular-nums}
+.options-lab-smile-inspector select:focus-visible{outline:2px solid var(--accent-primary,#62aadf);outline-offset:3px}
+@media(max-width:480px){.options-lab-smile-inspector{gap:8px}.options-lab-smile-inspector>label{flex-basis:100%}.options-lab-smile-visual{margin-top:10px}}
+@media(prefers-reduced-motion:reduce){.options-lab-smile-visual svg{transition:none}}
