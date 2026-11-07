@@ -53,7 +53,11 @@ export function capabilityAllowed(id:string,commercialUse:boolean):boolean {
 }
 export function effectiveLicensedResearchVersion(
   feature:ResearchFeature,requested:ResearchVersion,commercialUse:boolean,
+  extendedVersionEnabled=true,
 ):ResearchVersion|null {
+  // Classic Sterling never admits an Enhanced research implementation, even
+  // if that implementation was selected before Extended Version was disabled.
+  if(!extendedVersionEnabled)return capabilityAllowed(RESEARCH_LICENSE_IDS[feature].kite,commercialUse)?'kite':null;
   if(capabilityAllowed(RESEARCH_LICENSE_IDS[feature][requested],commercialUse))return requested;
   const fallback=requested==='kite'?'enhanced':'kite';
   return capabilityAllowed(RESEARCH_LICENSE_IDS[feature][fallback],commercialUse)?fallback:null;
