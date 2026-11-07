@@ -355,14 +355,15 @@ failed and no live item was created. Do not initialize a substitute database.
     "Sidebar correction on current main 5e3a866d5597: 3133 runnable frontend tests passed, zero failed. Production build and application types, updated browser-suite types, Stellar source guard and direct asset audit passed. Verified removal of duplicate workspace rows, independent group toggles, System initially closed for existing stored preferences, preserved chooser/command permissions and saved section states. Browser rendering and independent HTTP remain unverified in this restricted session; three subprocess-dependent checks remain excluded."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Prior Stellar changes remain deployed. The sidebar simplification is locally validated and preserves current main; its associated source PR records immutable proof, merge and publisher activation before handoff. Live tracker reconciliation and rendered browser/independent HTTP checks remain restricted.",
+  "delivery_status": "Prior Stellar changes are deployed. Sidebar simplification PR #552 records the validated source, immutable compatibility proof, merge and publisher activation for this request. Its delivery status is updated before handoff; live tracker writes and rendered browser/independent HTTP checks remain restricted.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
   "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e",
   "pr_urls": [
     "https://github.com/nageshmadaram/sterling/pull/543",
     "https://github.com/nageshmadaram/sterling/pull/544",
     "https://github.com/nageshmadaram/sterling/pull/545",
-    "https://github.com/nageshmadaram/sterling/pull/549"
+    "https://github.com/nageshmadaram/sterling/pull/549",
+    "https://github.com/nageshmadaram/sterling/pull/552"
   ],
   "deployed_source_commit": "47707429e03657e4a9ebff7036c84544468cebd3",
   "delivery_observed_at_utc": "2026-11-06T19:52:44.652389+00:00",
@@ -414,8 +415,10 @@ failed and no live item was created. Do not initialize a substitute database.
       "Research": "expanded",
       "System": "collapsed"
     },
-    "preference_upgrade": "Existing workspace/density preferences preserved; section choices persisted"
-  }
+    "preference_upgrade": "Existing workspace/density preferences preserved; section choices persisted",
+    "compatibility_proof": "Verified immutable backend/client identity against running backend 7883eab4709e on candidate 75c852498c21."
+  },
+  "sidebar_source_pr": "https://github.com/nageshmadaram/sterling/pull/552"
 }
 ```
 
