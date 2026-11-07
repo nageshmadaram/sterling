@@ -12,6 +12,8 @@ describe('Sterling futures flow evidence gates',()=>{
     expect(parseFutureQuote('NFO:ABCNOV',{last_price:0,oi:1010,timestamp:'2026-11-06T09:31:00+05:30'})).toBeNull();
     expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:-1,timestamp:'2026-11-06T09:31:00+05:30'})).toBeNull();
     expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:1.5,timestamp:'2026-11-06T09:31:00+05:30'})).toBeNull();
+    expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:null,timestamp:'2026-11-06T09:31:00+05:30'})).toBeNull();
+    expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:10,timestamp:'2026-11-06T09:31:00'})).toBeNull();
   });
   it('rejects unchanged time, backwards time and cross-expiry comparison',()=>{
     expect(compareFutureQuotes(prev,{...prev,price:101,oi:1040})).toBeNull();
