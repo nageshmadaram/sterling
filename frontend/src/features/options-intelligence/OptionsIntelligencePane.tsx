@@ -48,10 +48,10 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const [tilt, setTilt] = useState(24);
   const [yaw, setYaw] = useState(-8);
   const nfo = useQuery({queryKey:['kite-options-intelligence','instruments','NFO'],
-    queryFn:()=>getContracts('NFO'),enabled:loadUniverse && brokerVerified,staleTime:300_000,
+    queryFn:()=>getContracts('NFO'),enabled:loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['kite-options-intelligence','instruments','BFO'],
-    queryFn:()=>getContracts('BFO'),enabled:loadUniverse && brokerVerified,staleTime:300_000,
+    queryFn:()=>getContracts('BFO'),enabled:loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data},undefined,REQUEST_CAP),
     [nfo.data,bfo.data]);
@@ -62,7 +62,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     return universe.items.filter(row=>(exchange==='ALL'||row.exchange===exchange) &&
       (!term || row.underlying.includes(term) || row.contract.includes(term)));
   },[search,exchange,universe.items]);
-  const chainQuery = useKiteOptionChain(brokerVerified && screen==='chain' && validSymbol(symbol) ? symbol : '');
+  const chainQuery = useKiteOptionChain(brokerVerified && screen==='chain' && effectiveChainVersion!==null && validSymbol(symbol) ? symbol : '');
   const chain = chainQuery.data;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
     ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
