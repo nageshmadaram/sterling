@@ -30,8 +30,9 @@ function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
 export function OptionsIntelligencePane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:'all'|'chain'|'flow';researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
   const versions=useExperienceOptions(s=>s.options.featureVersions);
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
-  const effectiveChainVersion=effectiveResearchVersion(researchSurface,versions,commercialUseEnabled);
-  const effectiveFnoVersion=effectiveLicensedResearchVersion('fno',versions.fno,commercialUseEnabled);
+  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
+  const effectiveChainVersion=effectiveResearchVersion(researchSurface,versions,commercialUseEnabled,extendedVersionEnabled);
+  const effectiveFnoVersion=effectiveLicensedResearchVersion('fno',versions.fno,commercialUseEnabled,extendedVersionEnabled);
   const book = useView();
   const brokerResearch = book === 'live';
   const broker = useKiteStatus();
@@ -48,7 +49,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const [tilt, setTilt] = useState(24);
   const [yaw, setYaw] = useState(-8);
   const nfo = useQuery({queryKey:['kite-options-intelligence','instruments','NFO'],
-    queryFn:()=>getContracts('NFO'),enabled:loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('NFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['kite-options-intelligence','instruments','BFO'],
     queryFn:()=>getContracts('BFO'),enabled:loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
@@ -63,7 +64,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       (!term || row.underlying.includes(term) || row.contract.includes(term)));
   },[search,exchange,universe.items]);
   const bfoChainUnsupported=isBfoOnlyResearchUnderlying(symbol,universe.items);
-  const chainQuery = useKiteOptionChain(brokerVerified && screen==='chain' && !bfoChainUnsupported && effectiveChainVersion!==null && validSymbol(symbol) ? symbol : '');
+  const chainQuery = useKiteOptionChain(extendedVersionEnabled && brokerVerified && screen==='chain' && !bfoChainUnsupported && effectiveChainVersion!==null && validSymbol(symbol) ? symbol : '');
   const chain = chainQuery.data;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
     ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
@@ -81,6 +82,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const select = (underlying: string) => {
     setSymbol(underlying);setSymbolInput(underlying);setExpiryChoice('');setScreen('chain');
   };
+  if (!extendedVersionEnabled) return <section className="options-lab" aria-label="Sterling extended research disabled"><p role="status" className="options-lab-empty">Extended Version is disabled. Existing Sterling KITE research remains available; turn on Extended Version in Settings to open this new module.</p></section>;
   if (!brokerResearch) return <section className="options-lab" aria-label="Sterling options intelligence"><div className="options-lab-empty" role="status"><h2>Broker research view required</h2><p>This research tool uses account-scoped broker data. Switch to the Broker book through Sterling's existing account selector. No order, execution setting or simulated trade is changed.</p></div></section>;
   if (!brokerVerified) return <section className="options-lab" aria-label="Sterling options intelligence"><div className="options-lab-empty" role="status"><h2>Broker connection not verified</h2><p>{broker.isFetching?'Checking the active KITE session…':broker.data?.transient?'Unable to verify broker access due to a temporary connection problem. Your credentials have not been changed.':'Connect an authorized KITE session before loading broker data.'}</p><button type="button" className="options-lab-secondary" disabled={broker.isFetching} onClick={()=>void broker.refetch()}>Retry status</button></div></section>;
   return <section className="options-lab" aria-label="Sterling options intelligence">
