@@ -18,7 +18,7 @@ The existing Sterling KITE, mobile, broker, Signals, Terminal, Replay, Watchlist
 | 1D | Enhanced option analytics | KITE/Enhanced PCR and OI selection; valid provider data only; per-expiry metrics and dimensional strike chart | Source implemented; sample/coverage gates require end-to-end validation |
 | 1E | Futures positioning | Consecutive timestamped price/OI snapshots, four positioning descriptions and quadrant plots, stale sample expiration | Source implemented; tests authored, not executed |
 | 1F | Exchange completeness | Research-only BFO reader, explicit exchange provenance and separate NFO-only trading/risk reader | Source implemented; offline tests authored, not executed |
-| 1G | Further parity | Authoritative NIFTY 50 and sector membership, time-aligned history, contract roll/basis, sector and flow detail, accurate historical replay, volatility analytics, non-execution payoff/strategy research, broader support features | Not implemented; no claim of reference parity |
+| 1G | Further parity | Authoritative NIFTY 50 and sector membership, time-aligned history, contract roll/basis, sector and flow detail, accurate historical replay, advanced IV rank/percentile/term structure (observed IV strike slice implemented), non-execution payoff/strategy research, broader support features | Not implemented; no claim of reference parity |
 | 1H | Acceptance | Green CI on assigned runners, typed frontend, offline tests, mobile/device browser tests, broker auth/cache checks, independent risk review | Not verified; no merge/deploy permitted |
 | 2 | Independent Sterling | Replace remaining third-party **application feature implementations** with original components and auditable specifications, build independent adapters, models, tests, UI and user workflows | Future phase, begins only after Phase 1 acceptance |
 
@@ -50,8 +50,18 @@ The existing Sterling KITE, mobile, broker, Signals, Terminal, Replay, Watchlist
 
 ## Current gaps (not parity-complete)
 
-Authoritative index membership and sector classification, historical intraday/OI alignment, option writer evidence, options contract-size/exposure Greeks and assumptions, genuine aggregated order flow, advanced multi-leg payoff/breakeven, volatility smiles and statistics, backtest proof and survivorship-free replay, event/participant data, alternate brokers, trade journals, education and per-feature alternative implementations still require separate original builds and test evidence.
+Authoritative index membership and sector classification, historical intraday/OI alignment, option writer evidence, options contract-size/exposure Greeks and assumptions, genuine aggregated order flow, advanced multi-leg payoff/breakeven, volatility rank/term statistics (original observed IV strike plot implemented), backtest proof and survivorship-free replay, event/participant data, alternate brokers, trade journals, education and per-feature alternative implementations still require separate original builds and test evidence.
 
 **Stop condition:** no Phase 2 "complete/fully independent" claim until Phase 1 is accepted. Phase 2 cannot eliminate the need for licensed market data, software dependencies or commercial broker API contracts; it can remove reliance on unapproved third-party application implementation code.
 
 **Execution policy:** LIVE broker routing remains NO-GO. SHADOW, Greeks fail-closed, SL/TP gates, tenant isolation and canonical SELL restrictions are preserved.
+
+## Phase 1 checkpoint: Classic/Enhanced research API contract
+
+Classic KITE must continue using `GET /api/v1/kite/option-chain` and its existing auto-updating React Query hook. Only Extended Sterling can call `GET /api/v1/kite/research-option-chain` via a separate account-keyed query. No frontend hook silently changes the Classic request to the research endpoint, and the original Classic endpoint returns only its original six fields. The Extended endpoint reports an explicit exchange and a versioned adapter capability, not independently exchange-certified quote freshness. Source mismatch, missing adapter, no current broker or unsupported BFO underlying must fail closed.
+
+Additional Phase 1 deliverable: independently coded observed call/put IV smile by strike with SVG visual, keyboard-accessible strike inspector and exact missing-data gaps. No external chart source, fitting, demo quotes or implied-volatility rank is imported.
+
+The left KITE rail in Classic remains the original nine destinations at 48px. The full collapsible navigation is exclusive to Extended.
+
+Offline API contract, Classic/Extended navigation, account query isolation and volatility model tests were authored but have not executed. No release acceptance is claimed.
