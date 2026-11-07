@@ -10,6 +10,15 @@ A = "a" * 40
 B = "b" * 40
 
 
+@pytest.fixture(autouse=True)
+def reset_release_evidence_cache():
+    with release._CACHE_LOCK:
+        release._EVIDENCE_CACHE.clear()
+    yield
+    with release._CACHE_LOCK:
+        release._EVIDENCE_CACHE.clear()
+
+
 def fake_get(path, token):
     assert token == "synthetic-token"
     assert path.startswith("/")
@@ -50,6 +59,8 @@ def fake_get(path, token):
                  "message": "expected 1, got 2"}]
     if path == "/branches/main/protection/required_status_checks":
         return {"checks": [{"context": "unit-tests"}], "contexts": []}
+    if path == "/rules/branches/main":
+        return []
     if path.startswith("/commits/") and "/status?" in path:
         return {"total_count": 0, "statuses": []}
     raise AssertionError("unexpected GitHub path: " + path)
@@ -98,3 +109,43 @@ def test_sanitizes_status_text_and_provider_links():
     assert "redacted" in release._safe_text("secret=do-not-leak")
     assert release._url("https://evil.example/trace") is None
     assert release._url("https://github.com/nageshmadaram/sterling/actions/runs/42?token=secret").endswith("/42")
+
+def test_current_head_is_resolved_before_cache_reuse(monkeypatch):
+    seen = []
+    def counting(path, token):
+        seen.append(path)
+        return fake_get(path, token)
+    monkeypatch.setattr(github, "repo_get", counting)
+    result1 = release.collect(None, "synthetic-token")
+    result2 = release.collect(None, "synthetic-token")
+    assert result1["head_sha"] == result2["head_sha"] == A
+    assert seen.count("/branches/main") == 2
+    assert seen.count("/actions/runs?head_sha=" + A + "&per_page=100") == 1
+
+
+def test_rulesets_unavailable_is_not_zero_required_checks(monkeypatch):
+    def missing_rules(path, token):
+        if path == "/rules/branches/main":
+            raise github.Unavailable("insufficient permissions")
+        return fake_get(path, token)
+    monkeypatch.setattr(github, "repo_get", missing_rules)
+    result = release.collect(None, "synthetic-token")
+    assert result["rulesets_checked"] is False
+    assert result["required_checks"] == ["unit-tests"]
+
+
+def test_additional_ruleset_contexts_and_merge_queue(monkeypatch):
+    def extra_rules(path, token):
+        if path == "/rules/branches/main":
+            return [
+                {"type": "required_status_checks", "parameters": {
+                    "required_status_checks": [{"context": "browser-suite"}]}},
+                {"type": "merge_queue"}, {"type": "pull_request"},
+            ]
+        return fake_get(path, token)
+    monkeypatch.setattr(github, "repo_get", extra_rules)
+    result = release.collect(555, "synthetic-token")
+    assert result["required_checks"] == ["browser-suite", "unit-tests"]
+    assert result["rulesets_checked"] is True
+    assert result["merge_queue_required"] is True
+    assert result["ruleset_requires_review"] is True
