@@ -42,7 +42,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
  const [manualPr,setManualPr]=useState('');
  const [recorded,setRecorded]=useState<Record<string,boolean>>({});
  const [showAllChecks,setShowAllChecks]=useState(false);
- const prMatch=/^pr:([1-9]\d{0,8})$/.exec(selection);
+ const prMatch=/^pr:([1-9]\d{0,9})$/.exec(selection);
  const prNumber=prMatch?Number(prMatch[1]):null;
  const delivery=useQuery({queryKey:['sterling-delivery-view'],queryFn:async()=>{
   const value=await api.get<unknown>('/api/v1/ops/delivery-view');
@@ -105,7 +105,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
      {prNumber!==null&&!titles.has(prNumber)&&<option value={selection}>#{prNumber} · selected</option>}
     </select></label>
     <div className="release-control-manual"><label>PR number<input aria-label="PR number to inspect" inputMode="numeric" pattern="[0-9]*" value={manualPr} onChange={e=>setManualPr(e.target.value)} placeholder="e.g. 555"/></label>
-     <button type="button" onClick={inspect} disabled={!/^[1-9]\d{0,8}$/.test(manualPr)}>Inspect</button></div>
+     <button type="button" onClick={inspect} disabled={!/^[1-9]\d{0,9}$/.test(manualPr)||Number(manualPr)>1_000_000_000}>Inspect</button></div>
     <button type="button" onClick={refresh} disabled={result.isFetching||delivery.isFetching}>{result.isFetching?'Refreshing…':'Refresh evidence'}</button>
    </div>
   </header>
