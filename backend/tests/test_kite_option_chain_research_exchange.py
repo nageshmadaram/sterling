@@ -43,8 +43,10 @@ def _row(*, underlying: str, option_exchange: str, side: str, expiry: str, strik
 
 
 def _quotes(exchange: str, underlying: str):
+    timestamp=datetime.now(IST).isoformat(sep=" ",timespec="seconds")
     return {
         f"{exchange}:{underlying}FIXTURECE": {
+            "timestamp":timestamp,
             "last_price": 100.0,
             "oi": 1000,
             "volume": 50,
@@ -52,6 +54,7 @@ def _quotes(exchange: str, underlying: str):
             "depth": {"buy": [{"price": 99.5}], "sell": [{"price": 100.5}]},
         },
         f"{exchange}:{underlying}FIXTUREPE": {
+            "timestamp":timestamp,
             "last_price": 90.0,
             "oi": 800,
             "volume": 40,
@@ -182,6 +185,33 @@ async def test_bfo_research_does_not_fill_missing_open_interest_with_zero(monkey
         assert await client.get_research_option_chain(_index(
             underlying="SENSEX",spot_symbol="BSE:SENSEX"
         ))==[]
+
+
+@pytest.mark.asyncio
+async def test_research_quotes_require_fresh_provider_timestamp_not_server_receipt(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+    ]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    original_quote=_quotes("BFO","SENSEX")
+    get_quote=AsyncMock(return_value=original_quote)
+    monkeypatch.setattr(client,"get_quote",get_quote)
+    current=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+    assert len(current)==2
+    oldest=int((datetime.now(IST)-timedelta(minutes=6)).timestamp()*1000)
+    for bad_timestamp in (None, "", "not-a-time",
+                          (datetime.now(IST)-timedelta(minutes=6)).isoformat(sep=" "),
+                          (datetime.now(IST)+timedelta(minutes=3)).isoformat(sep=" ")):
+        bad=_quotes("BFO","SENSEX")
+        for value in bad.values():
+            value["timestamp"]=bad_timestamp
+        get_quote.return_value=bad
+        assert await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))==[]
+    assert oldest<min(row.last_updated_ms for row in current)
+    assert all(row.last_updated_ms<=int(datetime.now(IST).timestamp()*1000) for row in current)
 
 
 @pytest.mark.asyncio
