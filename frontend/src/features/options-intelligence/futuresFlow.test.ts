@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {compareFutureQuotes,isFreshFutureQuote,parseFutureQuote,type FuturesObservation} from './futuresFlow';
+import {compareFutureQuotes,isFreshFutureQuote,isVisibleFlowComparison,parseFutureQuote,type FuturesObservation} from './futuresFlow';
 
 describe('Sterling futures flow evidence gates',()=>{
   const prev: FuturesObservation={contract:'NFO:ABCNOV',price:100,oi:1000,asOf:Date.parse('2026-11-06T09:30:00+05:30')};
@@ -40,6 +40,16 @@ describe('Sterling futures flow evidence gates',()=>{
     expect(isFreshFutureQuote(prev,prev.asOf+5*60_000+1)).toBe(false);
     expect(isFreshFutureQuote(prev,prev.asOf-60_000)).toBe(false);
     expect(isFreshFutureQuote(prev,prev.asOf-15_000)).toBe(true);
+  });
+  it('hides old quadrant claims after fresh source time expires or identity changes',()=>{
+    const latest={...prev,asOf:prev.asOf+60_000,price:101,oi:1100};
+    const comparison=compareFutureQuotes(prev,latest);
+    expect(comparison).not.toBeNull();
+    expect(isVisibleFlowComparison(comparison!,latest,latest.asOf+120_000)).toBe(true);
+    expect(isVisibleFlowComparison(comparison!,latest,latest.asOf+5*60_000+1)).toBe(false);
+    expect(isVisibleFlowComparison(comparison!,{...latest,asOf:latest.asOf+60_000},latest.asOf+120_000)).toBe(false);
+    expect(isVisibleFlowComparison(comparison!,undefined,latest.asOf+120_000)).toBe(false);
+    expect(isVisibleFlowComparison(undefined,latest,latest.asOf+120_000)).toBe(false);
   });
   it('returns null when previous OI is zero, not infinity',()=>{
     const got=compareFutureQuotes({...prev,oi:0},{...prev,oi:1000,asOf:prev.asOf+60_000});
