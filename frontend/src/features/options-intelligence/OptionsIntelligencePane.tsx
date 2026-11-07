@@ -11,7 +11,7 @@ import {readKiteExchanges} from '../../utils/kiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
-import {analyzeVisibleChain, futuresUniverse,isBfoOnlyResearchUnderlying, type DerivativesExchange} from './model';
+import {analyzeVisibleChain, futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
@@ -63,9 +63,10 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     return universe.items.filter(row=>(exchange==='ALL'||row.exchange===exchange) &&
       (!term || row.underlying.includes(term) || row.contract.includes(term)));
   },[search,exchange,universe.items]);
-  const bfoChainUnsupported=isBfoOnlyResearchUnderlying(symbol,universe.items);
-  const chainQuery = useKiteOptionChain(extendedVersionEnabled && brokerVerified && screen==='chain' && !bfoChainUnsupported && effectiveChainVersion!==null && validSymbol(symbol) ? symbol : '');
-  const chain = chainQuery.data;
+  const bfoResearchExpected=isBfoOnlyResearchUnderlying(symbol,universe.items);
+  const chainQuery = useKiteOptionChain(extendedVersionEnabled && brokerVerified && screen==='chain' && effectiveChainVersion!==null && validSymbol(symbol) ? symbol : '');
+  const chainVenueValid=verifiedOptionChainVenue(bfoResearchExpected?'BFO':'NFO',chainQuery.data?.option_exchange);
+  const chain=chainVenueValid?chainQuery.data:undefined;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
     ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
   const metrics = useMemo(() => analyzeVisibleChain(
@@ -143,16 +144,17 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         </form>
       </div>
       {!validSymbol(symbolInput) && <p role="alert">Use a valid exchange underlying symbol.</p>}
-      {bfoChainUnsupported&&<p role="alert" className="options-lab-note">BFO options-chain research is not yet supported by Sterling's current backend adapter. The existing option-chain implementation reads NFO-OPT contracts only. BFO futures discovery and breadth remain available; a separate broker-safe, tested backend adapter is required for BFO chain/PCR/OI metrics. No NFO chain is substituted.</p>}
+      {bfoResearchExpected&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The connected backend has not attested a BFO option-chain response. BFO chain and OI metrics are blocked until an exchange-correct backend is verified. No NFO values are substituted.</p>}
+      {bfoResearchExpected&&chainQuery.isFetching&&<p role="status" className="options-lab-note">Verifying BFO option-chain source and exchange identity…</p>}
       {chainQuery.isFetching && <p role="status">Fetching strikes from the connected KITE account…</p>}
       {chainQuery.isError && <p role="alert">Option chain unavailable. {chainQuery.error?.message ?? 'Broker data missing.'} No synthetic prices shown.</p>}
       {chain && <div className="options-lab-provenance">
-        Source: Sterling KITE option-chain endpoint · Last response {new Date(chainQuery.dataUpdatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Coverage: returned strikes/expiries only
+        Source: Sterling KITE option-chain endpoint · Exchange {chain.option_exchange??'NFO (legacy unlabelled)'} · Last response {new Date(chainQuery.dataUpdatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Coverage: returned strikes/expiries only
       </div>}
       {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
         {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
       </select></label>}
-      {bfoChainUnsupported ? null : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (chainQuery.isSuccess && metrics !== null && symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
+      {bfoResearchExpected&&effectiveChainVersion==='kite' ? <p role="status">The legacy KITE OI view has not been verified for BFO. Select Sterling Enhanced OI in Settings to inspect an exchange-attested BFO research chain without replacing order-ticket controls.</p> : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (chainQuery.isSuccess && metrics !== null && symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
         <div className="options-lab-metrics" data-depth={depth}>
           <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>
           <div><span>Put OI</span><strong>{fmt(metrics.putOi)}</strong></div>
