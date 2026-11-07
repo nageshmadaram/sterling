@@ -23,12 +23,12 @@ def _safe_text(value, limit=800):
     # Preserve explicit diagnostic lines but suppress any line that might
     # contain a secret. Full provider logs are linked, never proxied.
     lines = []
-    for line in value[:limit].replace("\\x00", "").splitlines():
+    for line in value[:limit].replace("\x00", "").splitlines():
         if re.search(r"(?i)authorization|access[_ -]?token|api[_ -]?key|secret|password|private[_ -]?key|gh[pousr]_[a-z0-9]", line):
             lines.append("[redacted: potentially sensitive provider output]")
         else:
             lines.append(line)
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _url(value):
