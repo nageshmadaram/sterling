@@ -3,6 +3,7 @@ import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {useKiteOptionChain} from '../../hooks/useKiteOptionChain';
 import {Glyph} from '../../art/glyphs/Glyph';
+import {useView} from '../../store/useViewStore';
 import {readKiteExchanges} from '../../utils/kiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {analyzeVisibleChain, futuresUniverse, type DerivativesExchange} from './model';
@@ -19,6 +20,8 @@ function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
 }
 
 export function OptionsIntelligencePane() {
+  const book = useView();
+  const brokerResearch = book === 'live';
   const [screen, setScreen] = useState<Screen>('all');
   const [loadUniverse, setLoadUniverse] = useState(false);
   const [symbol, setSymbol] = useState('NIFTY 50');
@@ -29,10 +32,10 @@ export function OptionsIntelligencePane() {
   const [shown, setShown] = useState(80);
   const [depth, setDepth] = useState(true);
   const nfo = useQuery({queryKey:['options-intelligence','instruments','NFO'],
-    queryFn:()=>getContracts('NFO'),enabled:loadUniverse,staleTime:300_000,
+    queryFn:()=>getContracts('NFO'),enabled:loadUniverse && brokerResearch,staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['options-intelligence','instruments','BFO'],
-    queryFn:()=>getContracts('BFO'),enabled:loadUniverse,staleTime:300_000,
+    queryFn:()=>getContracts('BFO'),enabled:loadUniverse && brokerResearch,staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data}),
     [nfo.data,bfo.data]);
@@ -43,7 +46,7 @@ export function OptionsIntelligencePane() {
     return universe.items.filter(row=>(exchange==='ALL'||row.exchange===exchange) &&
       (!term || row.underlying.includes(term) || row.contract.includes(term)));
   },[search,exchange,universe.items]);
-  const chainQuery = useKiteOptionChain(screen==='chain' && validSymbol(symbol) ? symbol : '');
+  const chainQuery = useKiteOptionChain(brokerResearch && screen==='chain' && validSymbol(symbol) ? symbol : '');
   const chain = chainQuery.data;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
     ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
@@ -61,6 +64,7 @@ export function OptionsIntelligencePane() {
   const select = (underlying: string) => {
     setSymbol(underlying);setSymbolInput(underlying);setExpiryChoice('');setScreen('chain');
   };
+  if (!brokerResearch) return <section className="options-lab" aria-label="Sterling options intelligence"><div className="options-lab-empty" role="status"><h2>Broker research view required</h2><p>This research tool uses account-scoped broker data. Switch to the Broker book through Sterling's existing account selector. No order, execution setting or simulated trade is changed.</p></div></section>;
   return <section className="options-lab" aria-label="Sterling options intelligence">
     <header className="options-lab-hero">
       <div><p className="options-lab-eyebrow"><Glyph name="chart" size={16}/> KITE / RESEARCH / ORIGINAL STERLING MODULE</p>
