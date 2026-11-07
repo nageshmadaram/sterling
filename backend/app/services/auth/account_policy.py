@@ -148,6 +148,36 @@ def read(user_id: str) -> Policy:
         raise PolicyUnavailable('Account policy could not be loaded; access denied.') from exc
 
 
+def account_type(policy: Policy, configuration: dict) -> str:
+    """Descriptive tier, not authority. Existing feature/section grants remain
+    the only authorization. Unknown combinations must never be upgraded."""
+    if policy.administrator:
+        return 'administrator'
+    if not policy.active:
+        return 'suspended'
+    sections = configuration.get('sections', {}) if isinstance(configuration, dict) else {}
+    editing = any(
+        isinstance(section, dict)
+        and section.get('visible') is True
+        and any(
+            isinstance(grant, dict)
+            and grant.get('action') in {'create', 'update', 'recipients'}
+            and grant.get('resource_id') not in {'*', 'global', 'shared', None, ''}
+            for grant in section.get('grants', [])
+        )
+        for section in sections.values()
+    ) if isinstance(sections, dict) else False
+    media = policy.features.get('radio') is True and policy.features.get('tv') is True
+    kite = policy.features.get('kite') is True
+    if media and not kite and not editing:
+        return 'sterling_basic'
+    if media and kite and editing:
+        return 'sterling_pro_plus'
+    if media and kite and not editing:
+        return 'sterling_pro'
+    return 'custom'
+
+
 def require_feature(user_id: str, feature: Feature) -> Policy:
     if feature not in FEATURES:
         raise ValueError('Unknown feature.')
