@@ -1,13 +1,20 @@
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../utils/api';
-import type {KiteOptionChain} from './useKiteOptionChain';
+import type {KiteOptionChain,ChainLeg,ChainRow} from './useKiteOptionChain';
 
 /**
  * Separate read-only Extended Sterling API contract.
  * Classic KITE continues to use useKiteOptionChain and /option-chain unchanged.
  * The research endpoint must attest both its exchange and stricter read-only adapter contract.
  */
-export type ResearchOptionChain = KiteOptionChain & {
+type ResearchLeg = Omit<ChainLeg,'delta'|'theta'|'vega'|'gamma'> & {
+  delta:number|null;theta:number|null;vega:number|null;gamma:number|null;
+};
+type ResearchRow = Omit<ChainRow,'call'|'put'> & {
+  call:ResearchLeg|null;put:ResearchLeg|null;
+};
+export type ResearchOptionChain = Omit<KiteOptionChain,'chain'> & {
+  chain:Record<string,ResearchRow[]>;
   option_exchange:'NFO'|'BFO';
   research_adapter_version:1;
   /** Oldest broker-source timestamp among returned option legs. Null if none. */
