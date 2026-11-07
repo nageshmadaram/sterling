@@ -87,3 +87,14 @@
 .independent-payoff-table-wrap th:first-child{text-align:left}
 .independent-payoff-table-wrap tbody tr:hover{background:color-mix(in srgb,var(--ind-payoff-line) 7%,transparent)}
 .independent-payoff-table-wrap td:last-child{color:var(--ind-payoff-text)}
+
+
+/* Pattern selection only provides empty option-leg directions, not a trade. */
+.independent-payoff-templates{display:flex;flex-direction:column;gap:8px;padding:12px;margin-top:12px;border:1px solid var(--ind-payoff-border);border-radius:10px;background:var(--ind-payoff-bg)}
+.independent-payoff-templates>label{display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:650;color:var(--ind-payoff-muted)}
+.independent-payoff-templates select{box-sizing:border-box;border:1px solid var(--ind-payoff-border);border-radius:8px;background:var(--ind-payoff-surface);color:var(--ind-payoff-text);min-height:39px;width:100%;padding:8px 10px;font:inherit}
+.independent-payoff-templates>p,.independent-payoff-templates>small,.independent-payoff-template-confirm p{font-size:10px;color:var(--ind-payoff-muted);line-height:1.6;margin:0}
+.independent-payoff-templates button{align-self:start;border:1px solid var(--ind-payoff-border);background:var(--ind-payoff-surface);color:var(--ind-payoff-text);border-radius:8px;padding:9px 12px;font-size:11px}
+.independent-payoff-template-confirm{display:flex;flex-wrap:wrap;gap:8px;padding:12px;border:1px solid var(--ind-payoff-line);border-radius:10px}
+.independent-payoff-template-confirm p{flex-basis:100%}
+.independent-payoff-template-confirm button:first-of-type{border-color:var(--ind-payoff-line)}
