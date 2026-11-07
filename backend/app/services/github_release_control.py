@@ -20,16 +20,15 @@ _SHA = re.compile(r"[a-f0-9]{40}\Z")
 def _safe_text(value, limit=800):
     if not isinstance(value, str):
         return ""
-    # GitHub might include credentials in job output or an annotation. Never
-    # forward headers, tokens, keys or URLs with query strings to browser UI.
-    text = value[:limit].replace("\x00", "")
-    text = re.sub(
-        r"(?i)(authorization|access[_ -]?token|api[_ -]?key|secret|password)"
-        r"(\s*[:=]\s*)([^\s,;]+)",
-        r"\1\2[redacted]",
-        text,
-    )
-    return text
+    # Preserve explicit diagnostic lines but suppress any line that might
+    # contain a secret. Full provider logs are linked, never proxied.
+    lines = []
+    for line in value[:limit].replace("\\x00", "").splitlines():
+        if re.search(r"(?i)authorization|access[_ -]?token|api[_ -]?key|secret|password|private[_ -]?key|gh[pousr]_[a-z0-9]", line):
+            lines.append("[redacted: potentially sensitive provider output]")
+        else:
+            lines.append(line)
+    return "\\n".join(lines)
 
 
 def _url(value):
@@ -82,7 +81,7 @@ def _checks(sha, token):
             "name": _safe_text(check.get("name"), 160),
             "status": _safe_text(check.get("status"), 40),
             "conclusion": _safe_text(check.get("conclusion"), 40) or None,
-            "url": _url(check.get("html_url") or check.get("details_url")),
+            "url": _url(check.get("html_url")) or _url(check.get("details_url")),
             "title": _safe_text(output.get("title"), 300) if isinstance(output, dict) else "",
             "summary": _safe_text(output.get("summary"), 1800) if isinstance(output, dict) else "",
             "annotations": annotations,
