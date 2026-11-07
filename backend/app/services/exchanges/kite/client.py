@@ -22,6 +22,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from math import isfinite
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import httpx
@@ -1552,6 +1553,18 @@ class KiteClient(TradingExchangeAdapter):
             q = quotes.get(f"{option_exchange}:{row['tradingsymbol']}", {})
             if not q:
                 continue
+            if allow_bfo:
+                # Research-only admission: absent OI is UNKNOWN, never zero.
+                # Keep the original NFO trading/risk adapter unchanged.
+                measured_oi = q.get("oi")
+                if (
+                    type(measured_oi) not in (int, float)
+                    or not isfinite(measured_oi)
+                    or measured_oi < 0
+                    or measured_oi > (2**53 - 1)
+                    or int(measured_oi) != measured_oi
+                ):
+                    continue
             try:
                 depth = q.get("depth", {})
                 buy_side = depth.get("buy", [{}])
