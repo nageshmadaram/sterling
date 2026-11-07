@@ -50,7 +50,7 @@ async def test_broker_account_owner_is_suspended_without_detaching_protection(ad
 @pytest.mark.asyncio
 async def test_create_commits_identity_and_initial_access_together(admin):
     from app.services.auth import account_policy, configuration_policy
-    body=api.UserCreate(username='configured-member',password='Synthetic-member-password-123',
+    body=api.UserCreate(username='configured-member',password='Synthetic-member-password-123',tier='pro_plus',
         features={'kite':True,'radio':True,'tv':False},
         configuration={'brokers':{'visible':True,'grants':[{'action':'create','resource_id':'own','expires_at_ms':None}]},
                        'telegram':{'visible':True,'grants':[{'action':'recipients','resource_id':'own','expires_at_ms':None}]}})
@@ -69,7 +69,7 @@ async def test_create_commits_identity_and_initial_access_together(admin):
 
 @pytest.mark.asyncio
 async def test_invalid_initial_access_leaves_no_user_or_cache_entry(admin):
-    body=api.UserCreate(username='invalid-config',password='Synthetic-member-password-123',
+    body=api.UserCreate(username='invalid-config',password='Synthetic-member-password-123',tier='pro_plus',
         features={'kite':True,'radio':False,'tv':False},
         configuration={'telegram':{'visible':True,'grants':[{'action':'reveal','resource_id':'own','expires_at_ms':None}]}})
     with pytest.raises(HTTPException) as rejected:await api.add_user(body,admin)
@@ -81,7 +81,7 @@ async def test_invalid_initial_access_leaves_no_user_or_cache_entry(admin):
 async def test_failed_initial_grant_rolls_back_identity_and_policy(admin):
     with db._conn() as c:c.execute("CREATE TRIGGER test_grant_failure BEFORE INSERT ON user_feature_grants BEGIN SELECT RAISE(ABORT,'synthetic disk write failure'); END")
     with pytest.raises(HTTPException):
-        await api.add_user(api.UserCreate(username='rolled-back',password='Synthetic-member-password-123',features={'kite':True,'radio':True,'tv':True}),admin)
+        await api.add_user(api.UserCreate(username='rolled-back',password='Synthetic-member-password-123',tier='pro',features={'kite':True,'radio':True,'tv':True}),admin)
     assert user_store.get_by_username('rolled-back') is None
     with db._conn() as c:
         assert not c.execute("SELECT 1 FROM users WHERE username='rolled-back'").fetchone()
@@ -95,7 +95,7 @@ def test_http_create_accepts_initial_access_and_new_user_can_authenticate(admin)
     stored=user_store.get_by_id(admin.user_id)
     token=tokens._mint(stored.id,stored.username,stored.role,stored.token_version,'access',900)
     client=TestClient(create_app(),headers={'Authorization':'Bearer '+token})
-    response=client.post('/api/v1/auth/users',json={'username':'http-member','password':'Synthetic-member-password-123','role':'user','active':True,'features':{'kite':False,'radio':True,'tv':True},'configuration':{'integrations':{'visible':True,'grants':[{'action':'test','resource_id':'own','expires_at_ms':None}]}}})
+    response=client.post('/api/v1/auth/users',json={'username':'http-member','password':'Synthetic-member-password-123','role':'user','tier':'pro_plus','active':True,'features':{'kite':False,'radio':True,'tv':True},'configuration':{'integrations':{'visible':True,'grants':[{'action':'test','resource_id':'own','expires_at_ms':None}]}}})
     assert response.status_code==200,response.text
     assert 'Synthetic-member-password' not in response.text
     user=user_store.verify_credentials('http-member','Synthetic-member-password-123')
