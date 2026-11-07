@@ -124,3 +124,16 @@ This matrix is a **feature-selection specification**, not a claim that the compl
 6. Legal counsel must approve integration, commercial operation and intended target jurisdiction before representation of legal compliance.
 
 **Delivery status:** Draft PR #567 only. Source implementation is not merged, deployed or legally certified; live broker order execution remains NO-GO.
+
+## Follow-up deep-audit admission gap: BFO option-chain support — 8 November 2026
+
+Audited `backend/app/api/v1/endpoints/kite.py` and `backend/app/services/exchanges/kite/client.py` in the existing main branch. The option-chain API resolves some BFO index metadata but `KiteClient.get_option_chain` **always loads the NFO instrument master, selects only `NFO-OPT`, and requests `NFO:` quotes**. Consequently, SENSEX/BANKEX BFO-only futures discovered by the All F&O listing cannot be represented as BFO option-chain, PCR, wall or max-pain coverage under this adapter. That is a **confirmed backend capability gap**, not a reason to synthesize results.
+
+Source-only mitigation committed in this draft:
+- `model.ts:isBfoOnlyResearchUnderlying` detects independently verified BFO-only futures underlyings in the loaded universe.
+- `OptionsIntelligencePane` suppresses its otherwise misleading broker option-chain request and displays an explicit unsupported-BFO explanation. BFO futures breadth and original quote sampling remain available.
+- Unit test documents the guard. This does **not** implement BFO chain parity. It will require a separately reviewed canonical client/server extension with exchange-correct instrument lookup, expiry and quote naming, proper test fixtures, and preservation of execution/Greeks hard gates.
+
+The original All F&O board also now supports retrying only failed or expired sampled futures quotes; valid observations are preserved. CSS/accessibility for tile list items was corrected. Tests were authored but not run.
+
+**Current evidence:** no assigned GitHub Actions runners for tested PR heads; TypeScript, Vitest, broker validation and device E2E remain UNVERIFIED. PR remains DRAFT, unmerged, undeployed, unpublished.
