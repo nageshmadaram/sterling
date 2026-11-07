@@ -1,8 +1,9 @@
-import {useMemo, useState} from 'react';
+import {lazy, Suspense, useMemo, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {useKiteOptionChain} from '../../hooks/useKiteOptionChain';
 import {useKiteStatus} from '../../hooks/useKite';
+import {useExperienceOptions} from '../../store/useExperienceOptions';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useView} from '../../store/useViewStore';
 import {readKiteExchanges} from '../../utils/kiteExchanges';
@@ -10,6 +11,8 @@ import {FuturesFlowPane} from './FuturesFlowPane';
 import {analyzeVisibleChain, futuresUniverse, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
+const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
+const KiteOiView=lazy(()=>import('../../components/kite/OIView').then(m=>({default:m.OIView})));
 const REQUEST_CAP = 10000;
 type InstrumentReply = {instruments?: unknown; count?: number};
 type Screen = 'all' | 'chain' | 'flow';
@@ -20,12 +23,13 @@ function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
   return api.get<InstrumentReply>('/api/v1/kite/instruments?exchange=' + exchange + '&query=FUT&limit=' + REQUEST_CAP);
 }
 
-export function OptionsIntelligencePane() {
+export function OptionsIntelligencePane({initialScreen='all'}:{initialScreen?:'all'|'chain'|'flow'}={}) {
+  const versions=useExperienceOptions(s=>s.options.featureVersions);
   const book = useView();
   const brokerResearch = book === 'live';
   const broker = useKiteStatus();
   const brokerVerified = brokerResearch && broker.data?.connected === true;
-  const [screen, setScreen] = useState<Screen>('all');
+  const [screen, setScreen] = useState<Screen>(initialScreen);
   const [loadUniverse, setLoadUniverse] = useState(false);
   const [symbol, setSymbol] = useState('NIFTY 50');
   const [symbolInput, setSymbolInput] = useState('NIFTY 50');
@@ -88,7 +92,7 @@ export function OptionsIntelligencePane() {
       <button type="button" aria-current={screen==='flow'?'page':undefined} onClick={()=>setScreen('flow')}><Glyph name="trend-up" size={16}/> Futures Flow</button>
       <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
     </nav>
-    {screen==='all' ? <div className="options-lab-workspace">
+    {screen==='all' && versions.fno==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from NFO and BFO. "All" requires both broker exchange lists without detected truncation.</p></div>
         <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){void nfo.refetch();void bfo.refetch();}}}
@@ -135,7 +139,7 @@ export function OptionsIntelligencePane() {
       {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
         {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
       </select></label>}
-      {metrics ? <>
+      {versions.chain==='kite' ? (chainQuery.isSuccess && (chain?.expiries?.length ?? 0)>0 && symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
         <div className="options-lab-metrics" data-depth={depth}>
           <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>
           <div><span>Put OI</span><strong>{fmt(metrics.putOi)}</strong></div>
