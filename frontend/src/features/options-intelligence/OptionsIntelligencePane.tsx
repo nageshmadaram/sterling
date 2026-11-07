@@ -18,14 +18,14 @@ const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').the
 const KiteOiView=lazy(()=>import('../../components/kite/OIView').then(m=>({default:m.OIView})));
 const AllFuturesBoard=lazy(()=>import('./AllFuturesBoard').then(m=>({default:m.AllFuturesBoard})));
 const VolatilitySmilePane=lazy(()=>import('./VolatilitySmilePane').then(m=>({default:m.VolatilitySmilePane})));
-const REQUEST_CAP = 10000;
-type InstrumentReply = {instruments?: unknown; count?: number};
+type InstrumentReply = {instruments?: unknown; count?: number;exchange?:string;
+  source?:string;listing_scope?:string;master_rows?:number};
 type Screen = 'all' | 'chain' | 'flow';
 const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
 const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
 
 function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
-  return api.get<InstrumentReply>('/api/v1/kite/instruments?exchange=' + exchange + '&query=FUT&limit=' + REQUEST_CAP);
+  return api.get<InstrumentReply>('/api/v1/kite/research-futures?exchange=' + exchange);
 }
 
 export function OptionsIntelligencePane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:'all'|'chain'|'flow';researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
@@ -55,7 +55,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const bfo = useQuery({queryKey:['kite-options-intelligence','instruments','BFO'],
     queryFn:()=>getContracts('BFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
-  const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data},undefined,REQUEST_CAP),
+  const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data}),
     [nfo.data,bfo.data]);
   const enabledExchanges = readKiteExchanges();
   const coverageComplete = universe.complete && enabledExchanges.includes('NFO') && enabledExchanges.includes('BFO');
@@ -114,7 +114,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     </nav>
     {screen==='all' && effectiveFnoVersion===null ? <p role="alert" className="options-lab-empty">No licensed All F&amp;O implementation is available in this usage mode. Change your licence eligibility or choose an allowed feature.</p> : screen==='all' && effectiveFnoVersion==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
       <div className="options-lab-overview">
-        <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from NFO and BFO. "All" requires both broker exchange lists without detected truncation.</p></div>
+        <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from authenticated NFO and BFO broker instrument masters. Coverage is relative to each returned master, not certified exchange completeness.</p></div>
         <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){void nfo.refetch();void bfo.refetch();}}}
           disabled={nfo.isFetching||bfo.isFetching} className="options-lab-primary">
           <Glyph name="refresh" size={15}/>{nfo.isFetching||bfo.isFetching?'Loading instruments…':loadUniverse?'Refresh universe':'Load All F&O'}
@@ -123,7 +123,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       {loadUniverse && <div role="status" className="options-lab-provenance">
         {nfo.isFetching||bfo.isFetching?'Broker instrument master is loading.':nfo.isError||bfo.isError
           ? 'Partial data: at least one exchange request failed.'
-          : coverageComplete?'Both exchange listings received below the request cap.':'Coverage not verified. Check instrument request limits and enabled NFO/BFO exchange filters.'}
+          : coverageComplete?'Both returned broker instrument masters enumerated without search-result truncation.':'Broker-master enumeration unverified. Check source integrity and enabled NFO/BFO exchange filters.'}
         {nfo.dataUpdatedAt>0 && bfo.dataUpdatedAt>0 && <span> Fetched {new Date(Math.min(nfo.dataUpdatedAt,bfo.dataUpdatedAt)).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</span>}
       </div>}
       {(nfo.isError||bfo.isError) && <p role="alert">Broker instrument listings unavailable. Reconnect KITE and retry; no sample instruments are substituted.</p>}
@@ -133,7 +133,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
           <label>Search underlying<input type="search" value={search} placeholder="NIFTY, RELIANCE, SENSEX…" onChange={event=>{setSearch(event.target.value);setShown(80);}}/></label>
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
-        <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(instrument-list snapshot received)':'(coverage unverified)'}</div>
+        <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(broker-master listings enumerated)':'(coverage unverified)'}</div>
         {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={(broker.data?.account_id??'unknown')+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
