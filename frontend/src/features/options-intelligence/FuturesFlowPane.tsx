@@ -79,7 +79,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
       <div className="options-lab-flow" role="table" aria-label="Broker-timestamped futures positioning">
         <div className="options-lab-flow-head" role="row"><span>Underlying</span><span>Price move</span><span>OI change</span><span>Positioning</span></div>
         {points.slice().sort((a,b)=>Math.abs(b.pricePct)-Math.abs(a.pricePct)).map(row=><div className="options-lab-flow-row" role="row" key={row.key}>
-          <strong>{row.name}<small> {row.exchange}</small></strong>
+          <strong>{row.name}<small> {row.exchange} · {new Date(row.endedAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})} IST</small></strong>
           <div><div className="options-lab-flow-bar" data-positive={row.pricePct>=0}><i style={{width:Math.max(2,100*Math.abs(row.pricePct)/maxAbs)+'%'}}/></div><span>{row.pricePct>=0?'+':''}{row.pricePct.toFixed(2)}%</span></div>
           <span>{row.oiChange>=0?'+':''}{fmt(row.oiChange)}{row.oiPct==null?'':' ('+row.oiPct.toFixed(1)+'%)'}</span>
           <span>{row.state}</span>
