@@ -457,13 +457,14 @@ Delivery status: Local implementation validated; merge and local/dev/Cloudflare 
     "Perform isolated backup/restore proof and independent review; confirm live-broker remains NO-GO and no merge/deploy is triggered."
   ],
   "validation": [
-    "GitHub draft PR #556 remains open and unmerged. All implementation and review changes are on feat/release-control-workflow-20261107; no production rollout authorized.",
-    "Source audit fixed nested response validation, provider status and ruleset gating, exact-check annotation binding, safe read-only route authorization and 30-second exact-SHA CI caching.",
-    "Added frontend model tests, backend synthetic authorization/cache/merge-queue tests and Playwright phone/desktop evidence scenario; test source only, NOT executed in this session.",
-    "At previous inspected head 85d0e54e8207 GitHub reported failing workflow conclusions with sampled jobs missing executed steps. Logs unavailable. Cause remains unclassified.",
-    "Production build, pytest, Vitest, Playwright, physical phone/media, live backend API, backup/restore, independent review, compatibility proof and served-origin publication remain unverified."
+    "Source review hardened exact main/PR SHA identities, nested provider payload validation, read-only route policy, precise per-check annotations, branch-protection/ruleset handling, merge queue and draft status.",
+    "CI evidence cached at most 30 seconds by exact current SHA and installation token fingerprint; main/PR head and draft/merge metadata are fetched afresh every request. No provider success or release approval inferred.",
+    "Infra/no-runner classifications require startup_failure or explicit provider evidence; failed test-named steps are separate from assertion-proven application-test failures.",
+    "Added synthetic Python/frontend tests and mocked mobile/desktop Playwright scenario, but execution environment lacks a mount of the private Sterling repository. No actual pytest, Vitest, TypeScript production build or browser run was performed.",
+    "At inspected PR #556 head c35187906bf239a2c02da1bf5d6983b72312d891 GitHub Actions reported failing workflow conclusions. Sampled Work record/CI jobs had no steps, not evidence of failing assertions. The PR head changes with each commit; revalidate at final SHA.",
+    "Live backend rollout, origin verification, mobile/media acceptance, isolated restore and independent reviewer approval remain UNVERIFIED. Preserve draft/no-merge, deploy NO-GO and live broker NO-GO."
   ],
   "reconciliation": "When the authenticated KITE To-do backend is available, find or create the matching item, transfer goal/scope/plan/checklist/validation and branch/PR identity, read back the saved record, then update this pending record with real ID while preserving history.",
-  "delivery_status": "Draft source only; no merge, deployment or broker authorization. Backend changes require separate controlled rollout."
+  "delivery_status": "Draft PR #556 only. Source committed; tests, publication and production approval unverified. No merge, rollout, backend restart, trading action or safety override."
 }
 ```
