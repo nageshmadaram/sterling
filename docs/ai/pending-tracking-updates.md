@@ -439,6 +439,7 @@ Delivery status: Local implementation validated; merge and local/dev/Cloudflare 
   "status": "pending",
   "title": "Release control within existing Pull Requests page",
   "branch": "feat/release-control-workflow-20261107",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/556",
   "goal": "Resolve actual current main and PR SHA; provide fail-closed CI, runtime, backup, mobile/media and review evidence without treating any dashboard field as deploy completion or production approval.",
   "scope": "KITE > System > Pull requests, read-only GitHub ops endpoint, source/CI classification, site compatibility matrix, documentation, tests; no broker, merge or deployment mutations.",
   "blocker": "Authenticated Sterling KITE To-do runtime and its persistent database are not accessible from the GitHub-only engineering session; no saved To-do ID or read-back is possible.",
