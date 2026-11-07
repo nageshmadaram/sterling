@@ -141,6 +141,19 @@ def migrate(c: sqlite3.Connection) -> None:
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
     from app.services.auth.configuration_policy import migrate as migrate_configuration
     migrate_configuration(c)
+    # A stale writer must not stash editable grants under a Pro/Basic tier
+    # to reactivate automatically on a later upgrade. The action adapter
+    # already checks this; the SQL guard protects scripts and race conditions.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS tier_edit_grant_insert
+        BEFORE INSERT ON user_configuration_grants
+        WHEN EXISTS(SELECT 1 FROM user_account_tiers t
+                    WHERE t.user_id=NEW.user_id AND t.tier<>'pro_plus')
+        BEGIN SELECT RAISE(ABORT,'only Pro+ can receive editable grants'); END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS tier_edit_grant_update
+        BEFORE UPDATE ON user_configuration_grants
+        WHEN EXISTS(SELECT 1 FROM user_account_tiers t
+                    WHERE t.user_id=NEW.user_id AND t.tier<>'pro_plus')
+        BEGIN SELECT RAISE(ABORT,'only Pro+ can receive editable grants'); END""")
     c.execute("""INSERT OR IGNORE INTO user_account_tiers(user_id,tier)
         SELECT u.id, CASE WHEN EXISTS(
           SELECT 1 FROM user_configuration_grants g WHERE g.user_id=u.id
