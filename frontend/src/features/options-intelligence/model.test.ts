@@ -1,0 +1,62 @@
+import {describe,expect,it} from 'vitest';
+import {analyzeVisibleChain,futuresUniverse} from './model';
+
+describe('Sterling independent options research math',()=>{
+  it('discovers both exchanges from valid active futures and picks the nearest expiry',()=>{
+    const got=futuresUniverse({
+      NFO:{count:4,instruments:[
+        {exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYDEC',expiry:'2026-12-31'},
+        {exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'},
+        {exchange:'NFO',instrument_type:'CE',name:'NIFTY',tradingsymbol:'NIFTYCE',expiry:'2026-11-26'},
+        {exchange:'NFO',instrument_type:'FUT',name:'OLD',tradingsymbol:'OLD',expiry:'2026-10-01'},
+      ]},
+      BFO:{count:1,instruments:[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEXNOV',expiry:'2026-11-27'}]},
+    },'2026-11-08');
+    expect(got.complete).toBe(true);
+    expect(got.items.map(x=>x.key)).toEqual(['NFO:NIFTY','BFO:SENSEX']);
+    expect(got.items[0].contract).toBe('NIFTYNOV');
+  });
+  it('never claims complete All coverage when an exchange is missing',()=>{
+    expect(futuresUniverse({NFO:{count:0,instruments:[]}},'2026-11-08').complete).toBe(false);
+  });
+  it('marks list reaching cap or inconsistent count as unverified',()=>{
+    const row={exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'};
+    const got=futuresUniverse({NFO:{count:1,instruments:[row]},BFO:{count:1,instruments:[]}},'2026-11-08',1);
+    expect(got.complete).toBe(false);
+    expect(got.notes.length).toBeGreaterThan(0);
+  });
+  it('rejects any negative, noninteger, missing-finite or duplicate-strike OI',()=>{
+    expect(analyzeVisibleChain([{strike:100,call:{oi:-1},put:{oi:1}}])).toBeNull();
+    expect(analyzeVisibleChain([{strike:100,call:{oi:NaN},put:{oi:1}}])).toBeNull();
+    expect(analyzeVisibleChain([{strike:100,call:{oi:1.1},put:{oi:1}}])).toBeNull();
+    expect(analyzeVisibleChain([{strike:100,call:{oi:2}},{strike:100,put:{oi:3}}])).toBeNull();
+    expect(analyzeVisibleChain([{strike:Infinity,call:{oi:1}}])).toBeNull();
+  });
+  it('computes PCR, OI walls and visible-strike max pain, with deterministic tie breaking',()=>{
+    const got=analyzeVisibleChain([
+      {strike:120,call:{oi:8},put:{oi:4}},
+      {strike:100,call:{oi:3},put:{oi:9}},
+      {strike:110,call:{oi:6},put:{oi:8}},
+    ]);
+    expect(got).not.toBeNull();
+    expect(got?.callOi).toBe(17);
+    expect(got?.putOi).toBe(21);
+    expect(got?.pcr).toBeCloseTo(21/17);
+    expect(got?.callWall).toBe(120);
+    expect(got?.putWall).toBe(100);
+    expect(got?.maxPainVisible).toBe(110);
+  });
+  it('reports unavailable rather than infinite PCR when there is no call interest',()=>{
+    const got=analyzeVisibleChain([{strike:100,put:{oi:10}},{strike:110,put:{oi:5}}]);
+    expect(got?.pcr).toBeNull();
+    expect(got?.callWall).toBeNull();
+  });
+  it('reports max pain unavailable for zero total interest',()=>{
+    const got=analyzeVisibleChain([{strike:100,call:{oi:0},put:{oi:0}}]);
+    expect(got?.maxPainVisible).toBeNull();
+  });
+  it('rejects number overflow rather than publish fabricated large positions',()=>{
+    const got=analyzeVisibleChain([{strike:100,call:{oi:Number.MAX_SAFE_INTEGER},put:{oi:3}}]);
+    expect(got).toBeNull();
+  });
+});
