@@ -75,3 +75,12 @@ The independent app shell remains the only Stellar composition. Trading, Researc
 Implementation choices: preserve the stateful domain components and rebuild their presentation slots. A second router or data-query layer would risk drafts, authenticated state and mutation ownership. Use explicit component classes and shared primitives; do not infer application state by inspecting the DOM. New controls must invoke an existing owner or operate on the current local view. No decorative market values or inert product actions.
 
 Verification requires regression coverage of filters and keyboard operation, unavailable data, theme isolation and trading mutations. Automated source/build checks cannot certify rendered visual quality. Browser verification is currently restricted and must remain explicitly unverified.
+
+
+## Ledger interaction contract — 7 November 2026
+
+Stellar position row actions use an anchored body portal, arrow/Home/End navigation, Escape and Tab dismissal, viewport clamping and explicit focus return. Polling may reposition the surface without resetting focused actions. Hidden or missing owners dismiss the menu; existing domain callbacks retain all order/basket/watchlist behavior.
+
+Position details resolve the selected identity against the latest existing rows. Full-quote depth uses only the quote already fetched by the owner; absent/empty ladders, missing prices and failed refreshes are explicit. Quote confidence expires after 35 seconds while observed levels remain visible. Order modification drafts receive the current target’s limits without overwriting input. Transient position state clears across account/cache owners.
+
+Analytics and display preferences share the Stellar focus-managed dialog frame. Native exchange/selection controls keep their own geometry; text-field styling excludes them. Mobile Back closes Stellar forms and details through the existing UI-layer stack. Classic frames and canonical submit/confirmation guards remain owned by their existing modules.

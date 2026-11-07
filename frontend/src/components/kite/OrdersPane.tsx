@@ -64,6 +64,8 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
     }
   }, [orders, modifyOrder]);
 
+  const modifyTarget = stellar && modifyOrder ? orders?.find((order: any) => order.order_id === modifyOrder.order_id && MODIFIABLE_STATUSES.has(order.status)) : modifyOrder;
+
   const working = (orders || []).filter((order: any) => MODIFIABLE_STATUSES.has(order.status)).length;
   const completed = (orders || []).filter((order: any) => order.status === 'COMPLETE').length;
   const issues = (orders || []).filter((order: any) => ['CANCELLED','REJECTED'].includes(order.status)).length;
@@ -177,7 +179,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
           ))}
         </tbody>
       </table></div>
-      {modifyOrder && <ModifyOrderModal order={modifyOrder} onClose={() => setModifyOrder(null)} />}
+      {modifyTarget && <ModifyOrderModal order={modifyTarget} onClose={() => setModifyOrder(null)} />}
     </div>
   );
 }
