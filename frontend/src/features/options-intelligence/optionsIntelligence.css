@@ -140,3 +140,26 @@
 .options-lab-market-tile:focus-visible{outline:2px solid var(--accent-primary,#50a8e5);outline-offset:3px}
 @media(max-width:460px){.options-lab-market-actions{width:100%}.options-lab-market-actions button{flex:1}.options-lab-market-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}}
 @media(prefers-reduced-motion:reduce){.options-lab-market-tile{transition:none}}
+
+
+/* Original Sterling verified quote heatmap and scoped shortlisting.
+   Tiles always show the observed price delta rather than a synthetic flow score. */
+.options-lab-market-layout{display:inline-flex;align-items:center;gap:4px;padding:3px;border:1px solid var(--lab-border);border-radius:10px}
+.options-lab-market-layout button{border:0;border-radius:7px;padding:8px 12px;min-height:33px}
+.options-lab-market-layout button[aria-pressed=true]{background:color-mix(in srgb,var(--lab-text) 12%,var(--lab-bg));color:var(--lab-text);font-weight:700}
+.options-lab-pinned-filter{display:flex;align-items:center;gap:8px;padding:5px 9px;min-height:40px;font-size:11px;cursor:pointer;color:var(--lab-text);white-space:nowrap}
+.options-lab-pinned-filter input{accent-color:var(--accent-primary,#63a8e2);width:16px;height:16px}
+.options-lab-market-cell{position:relative;min-width:0;min-height:136px;border-radius:12px;isolation:isolate}
+.options-lab-market-cell .options-lab-market-tile{height:100%;min-height:136px;padding-bottom:36px}
+.options-lab-market-pin{position:absolute;right:7px;bottom:7px;z-index:1;font:inherit;font-weight:650;font-size:10px;color:var(--lab-muted);background:var(--lab-bg);border:1px solid var(--lab-border);border-radius:7px;padding:5px 9px;cursor:pointer;min-height:27px}
+.options-lab-market-pin[aria-pressed=true]{color:var(--lab-text);border-color:var(--accent-primary,#63a8e2);background:color-mix(in srgb,var(--accent-primary,#63a8e2) 14%,var(--lab-bg))}
+.options-lab-market-pin:focus-visible,.options-lab-market-layout button:focus-visible,.options-lab-pinned-filter input:focus-visible{outline:2px solid var(--accent-primary,#63a8e2);outline-offset:3px}
+.options-lab-market-grid[data-mode=heatmap]{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:7px}
+.options-lab-market-grid[data-mode=heatmap] .options-lab-market-cell[data-direction=up]{background:color-mix(in srgb,#4fb4a4 var(--market-intensity,12%),var(--lab-bg))}
+.options-lab-market-grid[data-mode=heatmap] .options-lab-market-cell[data-direction=down]{background:color-mix(in srgb,#e48184 var(--market-intensity,12%),var(--lab-bg))}
+.options-lab-market-grid[data-mode=heatmap] .options-lab-market-cell[data-direction=flat]{background:color-mix(in srgb,var(--lab-muted) 14%,var(--lab-bg))}
+.options-lab-market-grid[data-mode=heatmap] .options-lab-market-tile{border-color:color-mix(in srgb,var(--lab-border) 55%,transparent);background:transparent;min-height:123px}
+.options-lab-market-grid[data-mode=heatmap] .options-lab-market-delta{font-size:clamp(17px,1.7vw,22px)}
+.options-lab-market-grid[data-mode=heatmap] .options-lab-market-pin{background:color-mix(in srgb,var(--lab-bg) 85%,transparent)}
+@media(max-width:600px){.options-lab-market-actions{width:100%;justify-content:flex-start;gap:8px}.options-lab-market-layout{flex:1;justify-content:center}.options-lab-market-layout button{flex:1}.options-lab-pinned-filter{white-space:normal}}
+@media(prefers-reduced-motion:reduce){.options-lab-market-cell .options-lab-market-tile{transition:none}}
