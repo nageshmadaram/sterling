@@ -74,9 +74,13 @@ export function futuresUniverse(
     let validFutures = 0;
     let invalidFutures = 0;
     for (const row of rows) {
-      if (!row || typeof row !== 'object') continue;
-      if (String(row.instrument_type ?? '').toUpperCase() !== 'FUT') continue;
-      if (String(row.exchange ?? exchange).toUpperCase() !== exchange) continue;
+      if (!row || typeof row !== 'object') {invalidFutures++;continue;}
+      if (String(row.instrument_type ?? '').toUpperCase() !== 'FUT' ||
+          String(row.exchange ?? '').toUpperCase() !== exchange ||
+          String(row.segment ?? '').toUpperCase() !== exchange+'-FUT') {
+        invalidFutures++;
+        continue;
+      }
       const underlying = String(row.name ?? '').trim().toUpperCase();
       const contract = String(row.tradingsymbol ?? '').trim().toUpperCase();
       const expiry = String(row.expiry ?? '').slice(0, 10);
