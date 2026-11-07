@@ -1483,11 +1483,20 @@ class KiteClient(TradingExchangeAdapter):
         spot = await self.get_index_price(instrument)
         if spot <= 0:
             return []
-        name_filter = instrument.underlying
+        name_filter = str(instrument.underlying or "").upper()
+        # Select the existing BFO quote/master path only for BSE-backed indices.
+        option_exchange = (
+            K.EXCHANGE_BFO if str(instrument.zerodha_index_symbol or "").upper().startswith("BSE:")
+            else K.EXCHANGE_NFO
+        )
         now = datetime.now(_IST)
         now_ms = int(time.time() * 1000)
         try:
-            all_instruments = await self._load_nfo_instruments()
+            all_instruments = (
+                await self._instruments.load(K.EXCHANGE_BFO)
+                if option_exchange == K.EXCHANGE_BFO
+                else await self._load_nfo_instruments()
+            )
         except Exception:
             return []
         max_strike_delta = spot * 0.20
@@ -1497,7 +1506,7 @@ class KiteClient(TradingExchangeAdapter):
                 continue
             if row.get("instrument_type", "") not in ("CE", "PE"):
                 continue
-            if row.get("segment", "") != "NFO-OPT":
+            if row.get("segment", "") != f"{option_exchange}-OPT":
                 continue
             try:
                 strike = float(row["strike"])
@@ -1517,17 +1526,17 @@ class KiteClient(TradingExchangeAdapter):
             return []
         expiries = sorted({r["expiry"] for r in filtered})[:3]
         filtered = [r for r in filtered if r["expiry"] in expiries]
-        symbols = [f"NFO:{r['tradingsymbol']}" for r in filtered[:400]]
+        symbols = [f"{option_exchange}:{r['tradingsymbol']}" for r in filtered[:400]]
         if not symbols:
             return []
         try:
             quotes = await self.get_quote(symbols)
         except Exception as exc:
-            log.warning("NFO quote fetch failed: %s", exc)
+            log.warning("%s option quote fetch failed: %s", option_exchange, exc)
             return []
         options: List[OptionSummary] = []
         for row in filtered:
-            q = quotes.get(f"NFO:{row['tradingsymbol']}", {})
+            q = quotes.get(f"{option_exchange}:{row['tradingsymbol']}", {})
             if not q:
                 continue
             try:
