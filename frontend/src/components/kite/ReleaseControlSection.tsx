@@ -119,8 +119,8 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
   </div>}
   {evidence&&<>
    <div className="release-control-identity" aria-label="Source identity">
-    <div><small>Selected</small><strong>{evidence.target}</strong><code title={evidence.head_sha}>{shortSha(evidence.head_sha)}</code></div>
-    <div><small>main HEAD</small><code title={evidence.main_sha}>{shortSha(evidence.main_sha)}</code></div>
+    <div><small>Selected</small><strong>{evidence.target}</strong><code title={evidence.head_sha}>{evidence.head_sha}</code></div>
+    <div><small>main HEAD</small><code title={evidence.main_sha}>{evidence.main_sha}</code></div>
     <div><small>Evidence captured</small><strong>{date(evidence.fetched_at)}</strong><State state={stale?'stale':'verified'}/></div>
     <div><small>PR lifecycle</small><strong>{evidence.pr?(evidence.pr.draft?'DRAFT · DO NOT MERGE':evidence.pr.merged?'Merged source only':evidence.pr.state):'Main branch'}</strong></div>
    </div>
