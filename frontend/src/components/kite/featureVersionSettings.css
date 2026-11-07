@@ -42,3 +42,11 @@
 .feature-version-commercial-details li{margin:6px 0;line-height:1.5}
 .feature-version-commercial-details li strong{color:var(--k-text)}
 .feature-version-commercial-details summary:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
+
+/* Extended Version is the parent gate: commercial and variant controls
+   mount only in the extended React branch, never through CSS hiding. */
+.feature-version-extended{border:1px solid var(--k-border);border-radius:10px;padding:14px;background:var(--k-surface);margin:0 0 14px}
+.feature-version-extended h4{margin:0;font-size:14px;font-weight:700;color:var(--k-text)}
+.feature-version-extended p{margin:0;color:var(--k-ink-5);font-size:12px;line-height:1.55}
+.feature-version-extended .feature-version-commercial-head{margin-bottom:10px}
+.feature-version-extended input:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
