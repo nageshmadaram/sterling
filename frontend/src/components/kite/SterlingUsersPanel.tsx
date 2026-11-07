@@ -247,7 +247,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               if ((!draft.id || draft.password) && draft.password.length < 12) { setError('Use at least 12 characters for the password.'); return; }
               if (draft.id === query.data?.current_user_id &&
                   !window.confirm('Update your Sterling login? Existing app sessions will be signed out. Your broker session stays connected.')) return;
-              if(!draft.id&&draft.role==='user'&&!draft.tier){setError('Select an account tier before creating the login.');return;}
+              if(!draft.id&&draft.role==='user'&&!isAccountTier(draft.tier)){setError('Select a recognized account tier before creating the login.');return;}
               if(draft.tier==='basic'&&draft.access?.features.kite){setError('Sterling Basic cannot access Kite.');return;}
               if(draft.tier!=='pro_plus'&&draft.access&&Object.values(draft.access.configuration).some(x=>x.grants.length>0)){setError('Delegated configuration actions require explicit Pro+ approval.');return;}
               save.mutate(draft);
@@ -261,12 +261,12 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
 
             <p className="bac-muted">{draft.role==='admin'?'Designated Sterling administrator':'One personal Sterling login. Tier does not grant broker execution, secret reveal, system administration or deployment.'}</p>
             {draft.role!=='admin'&&<label className="bac-label">Account type
-              <select className="bac-input" value={draft.tier||''} required={!draft.id} disabled={busy}
+              <select className="bac-input" value={isAccountTier(draft.tier)?draft.tier:''} required={!draft.id} disabled={busy}
                 onChange={event=>{
                   const tier=event.target.value as AccountTier;
                   patch({tier,...(!draft.id?{access:tier==='basic'?basicAccess():newAccess()}: {})});
                 }}>
-                {!draft.tier&&<option value="">Not returned by server — choose explicitly</option>}
+                {!isAccountTier(draft.tier)&&<option value="">Not returned by server — choose explicitly</option>}
                 <option value="basic">Sterling Basic · Radio / TV only</option>
                 <option value="pro">Sterling Pro · Admin-approved workspace access</option>
                 <option value="pro_plus">Sterling Pro+ · Eligible for explicit editing grants</option>
