@@ -143,6 +143,7 @@ export function KiteTab() {
   const stellar = isActiveStellarAppearance(preset, theme);
   const Layout = stellar ? StellarKiteLayout : KiteLayout;
   const preferredSection = useKiteSettings((s) => s.defaultSection);
+  const featureVersions=useExperienceOptions(s=>s.options.featureVersions);
   const params = new URLSearchParams(window.location.search);
   const notificationNav = params.get('view') === 'live' ? notificationDestination(params.get('notification')) : null;
   const userNavigatedRef = useRef(Boolean(notificationNav) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
@@ -270,7 +271,7 @@ export function KiteTab() {
   } else {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
-    else if (nav === 'pcr') content = <PcrPane />;
+    else if (nav === 'pcr') content = featureVersions.pcr === 'enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" /> : <PcrPane />;
     else if (nav === 'options-intelligence') content = <OptionsIntelligencePane />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
