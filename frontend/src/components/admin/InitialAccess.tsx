@@ -59,7 +59,7 @@ export function hasDelegatedEditing(configuration:Record<string,{visible:boolean
  if(!configuration)return false;
  return Object.values(configuration).some(section=>section.visible&&section.grants.some(grant=>
   ['create','update','recipients'].includes(grant.action)&&
-  grant.resource_id==='own'&&
+  grant.resource_id.length>0&&!['*','global','shared'].includes(grant.resource_id)&&
   (grant.expires_at_ms===null||grant.expires_at_ms>now)));
 }
 const labels={brokers:'Broker settings',telegram:'Telegram settings',integrations:'Integration settings'};
