@@ -133,6 +133,39 @@ describe('Sterling original deterministic multi-leg expiry payoff',()=>{
     expect(p.breakEvenPrices).toEqual([100.00000001]);
     expect(p.flatZeroRanges).toEqual([]);
   });
+  it('cross-checks analytical payoff extrema against deterministic adversarial price sweeps',()=>{
+    let seed=0x4721;
+    const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let run=0;run<80;run++){
+      const legs:Array<PayoffLeg>=Array.from({length:2+Math.floor(rand()*3)},(_,i)=>({
+        id:'property-'+run+'-'+i,
+        right:rand()<0.5?'put':'call',
+        side:rand()<0.5?'short':'long',
+        strike:100+Math.floor(rand()*12)*25,
+        premiumPerUnit:Math.floor(rand()*2000)/100,
+        contracts:1+Math.floor(rand()*3),
+        unitsPerContract:1+Math.floor(rand()*9),
+        entryFeeInr:Math.floor(rand()*50)/100,
+      }));
+      const evaluation=analyzeExpiryPayoff(legs);
+      expect(evaluation.ok).toBe(true);
+      if(!evaluation.ok)continue;
+      const summary=evaluation.result;
+      for(let sample=0;sample<=70;sample++){
+        const spot=sample*10;
+        const value=expiryPayoffAt(legs,spot);
+        expect(value).not.toBeNull();
+        if(summary.bestPnlInr!==null)expect(value!).toBeLessThanOrEqual(summary.bestPnlInr+1e-8);
+        if(summary.worstPnlInr!==null)expect(value!).toBeGreaterThanOrEqual(summary.worstPnlInr-1e-8);
+      }
+      for(const root of summary.breakEvenPrices){
+        const price=Math.round(root*1e8)/1e8;
+        const residual=expiryPayoffAt(legs,price);
+        expect(residual).not.toBeNull();
+        expect(Math.abs(residual!)).toBeLessThanOrEqual(0.01);
+      }
+    }
+  });
   it('rejects invalid or dangerous quantity/number inputs and repeated identifiers',()=>{
     const base=leg('call','long',100,5);
     for(const bad of [
