@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Glyph } from '../../art/glyphs/Glyph';
-import {InitialAccessFields,newAccess,type InitialAccess} from '../admin/InitialAccess';
+import {InitialAccessFields,newAccess,presetForTier,TIER_LABELS,TIER_DETAILS,type SterlingTier,type InitialAccess} from '../admin/InitialAccess';
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
@@ -142,6 +142,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
 
   const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',active:true,access:newAccess()}:null);
   const [visible, setVisible] = useState(false);
+  const [selectedTier,setSelectedTier] = useState<SterlingTier|null>(null);
   const [error,   setError]   = useState('');
   const [notice,  setNotice]  = useState('');
 
@@ -177,7 +178,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   });
 
   const openEdit = (user?: User) => {
-    setError(''); setNotice(''); setVisible(false);
+    setError(''); setNotice(''); setVisible(false);setSelectedTier(null);
     setDraft({ id: user?.id, username: user?.username || '', password: '', repeat: '',
                role: user?.role || 'user', active: user?.active ?? true, ...(!user?{access:newAccess()}:{}) });
   };
@@ -284,7 +285,22 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               Login enabled
             </label>
 
-            {!draft.id&&draft.access&&<InitialAccessFields value={draft.access} onChange={access=>patch({access})}/>}
+            {!draft.id&&draft.access&&<>
+              <fieldset className="sterling-tier-picker">
+                <legend>Account experience</legend>
+                <p>Choose an initial access template. You can then refine individual workspaces and scoped settings below. This is not a trading authorization.</p>
+                <div className="sterling-tier-grid">
+                  {(['basic','pro','pro-plus'] as const).map(tier=><button type="button"
+                    className="sterling-tier-option" key={tier} aria-pressed={selectedTier===tier}
+                    onClick={()=>{setSelectedTier(tier);patch({access:presetForTier(tier)});}}>
+                    <span className="sterling-tier-orbit" aria-hidden="true"><i/><i/><i/></span>
+                    <strong>{TIER_LABELS[tier]}</strong><small>{TIER_DETAILS[tier]}</small>
+                    <span className="sterling-tier-state">{selectedTier===tier?'Selected':'Apply template'}</span>
+                  </button>)}
+                </div>
+              </fieldset>
+              <InitialAccessFields value={draft.access} onChange={access=>{setSelectedTier(null);patch({access});}}/>
+            </>}
 
             {save.error && <p className="bac-err" role="alert">✗ {explainSterlingUserError((save.error as Error).message)}</p>}
 
