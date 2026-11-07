@@ -6,7 +6,6 @@ import {useConfigurationCapabilities} from '../hooks/useConfigurationCapabilitie
 import {GitHubSetupHelp} from '../components/github/GitHubSetupHelp';
 import {GitHubConnections,AssignedGitHub} from '../components/admin/GitHubConnections';
 import {AccessEditor} from '../components/admin/AccessEditor';
-import {observedTier,hasDelegatedEditing} from '../components/admin/InitialAccess';
 import {AccessRequests,type AccessRequest} from '../components/admin/AccessRequests';
 import {CentralConnections,BrokerCard} from '../components/admin/CentralConnections';
 import {BotLink, SystemTelegramBot, TelegramRecipients, UserTelegram, type Target} from '../components/admin/CentralIntegrations';
@@ -19,15 +18,23 @@ import '../styles/administration.css';
 
 type Feature='kite'|'radio'|'tv';
 type Activity={browser:string;os:string;device:string;ip:string;country:string;last_seen_ms:number;last_login_ms:number|null;online:boolean};
-type Person=User&{features:Record<Feature,boolean>;revision:number;online:boolean;last_login_ms:number|null;activity:Activity[];brokers:KiteAccount[];telegram:Target[];
- configuration?:Record<string,{visible:boolean;grants:{action:string;resource_id:string;expires_at_ms:number|null}[]}>};
+type AccountType='administrator'|'sterling_pro_plus'|'sterling_pro'|'sterling_basic'|'custom'|'suspended';
+type Person=User&{features:Record<Feature,boolean>;revision:number;account_type?:AccountType;online:boolean;last_login_ms:number|null;activity:Activity[];brokers:KiteAccount[];telegram:Target[]};
 type Directory={users:Person[];brokers:KiteAccount[];current_user_id:string};
 type Section='github'|'people'|'requests'|'brokers'|'telegram'|'accounts';
 type Detail='github'|'overview'|'access'|'brokers'|'telegram'|'activity';
 const features:Feature[]=['kite','radio','tv'];
 const names:Record<Feature,string>={kite:'Kite',radio:'Echo',tv:'Space'};
 const time=(value:number|null)=>value?new Date(value).toLocaleString():'Not recorded';
-function tierFor(person:Person){return observedTier(person,hasDelegatedEditing(person.configuration));}
+const accountLabels:Record<AccountType,string>={
+ administrator:'Administrator',sterling_pro_plus:'Sterling Pro+',sterling_pro:'Sterling Pro',
+ sterling_basic:'Sterling Basic',custom:'Custom / restricted',suspended:'Suspended',
+};
+function tierFor(person:Person){
+ // An older backend cannot certify a tier: do not infer elevated access
+ // from frontend state or promote a customized legacy account.
+ return person.account_type&&accountLabels[person.account_type]||'Custom / restricted';
+}
 function Avatar({person}:{person:Person}){return person.photo?<img className="directory-avatar" src={person.photo} alt=""/>:<span className="directory-avatar" aria-hidden="true">{person.username.slice(0,2).toUpperCase()}</span>;}
 
 export default function Administration(){
@@ -96,7 +103,7 @@ export default function Administration(){
     </section>
     <section className="admin-tier-statistics" aria-label="Observed Sterling account tiers">
      {(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended'] as const).map(tier=>
-      <button type="button" key={tier} onClick={()=>{setSearch('');setStatus(tier==='Suspended'?'suspended':'all');setSection('people');setPersonOpen(false);setTierFilter(tierFilter===tier?'all':tier);}}>
+      <button type="button" key={tier} onClick={()=>{setSearch('');setStatus('all');setSection('people');setPersonOpen(false);setTierFilter(tierFilter===tier?'all':tier);}}>
         <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
       </button>)}
     </section>
