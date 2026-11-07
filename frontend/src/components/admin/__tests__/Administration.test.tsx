@@ -75,3 +75,19 @@ it('does not offer GitHub access changes for an inactive selected user',async()=
  expect(await screen.findByText(/This account is inactive/)).toBeVisible();
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
+
+it('filters authoritative Pro+ accounts without authorizing anything or selecting the administrator',async()=>{
+ const admin={...member,id:'default',username:'Owner',role:'admin',tier:undefined};
+ const editor={...member,id:'editor',username:'Editor',tier:'pro_plus'};
+ const base=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>url==='/api/v1/admin/directory'?
+  {users:[admin,editor],brokers:[],current_user_id:'default'}:base(url));
+ show();
+ await screen.findByRole('heading',{name:'Owner'});
+ expect(screen.getByRole('button',{name:/Sterling Pro\+/})).toBeInTheDocument();
+ expect(screen.getByLabelText('Select Owner')).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:/Sterling Pro\+/}));
+ expect(screen.queryByLabelText('Select Owner')).toBeNull();
+ expect(screen.getByLabelText('Select Editor')).toBeInTheDocument();
+ expect(api.patch).not.toHaveBeenCalled();
+});
