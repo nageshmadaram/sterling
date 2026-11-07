@@ -59,7 +59,7 @@ import { RefreshScope } from '../../refresh/RefreshScope';
 import { PaneFreshness, PullToRefresh, usePaneRefreshKey } from '../../refresh/PaneFreshness';
 import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
 
-export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report';
+export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'options-intelligence' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
 
 export interface KiteLayoutProps {
