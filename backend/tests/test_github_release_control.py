@@ -69,7 +69,8 @@ def fake_get(path, token):
 def test_classification_does_not_assume_all_provider_failures_are_tests():
     assert release._classification("startup_failure", [], []) == "infrastructure/no-runner"
     assert release._classification("failure", [], []) == "unclassified"
-    assert release._classification("failure", [{"name": "Run tests", "conclusion": "failure"}], []) == "application-test"
+    assert release._classification("failure", [{"name": "Run tests", "conclusion": "failure"}], []) == "test-step-failed"
+    assert release._classification("failure", [], [{"message": "AssertionError: expected 1 == 2"}]) == "application-test"
     assert release._classification("failure", [], [{"message": "Job was not started"}]) == "infrastructure/no-runner"
 
 
@@ -78,7 +79,7 @@ def test_main_and_draft_pr_resolve_fresh_head_and_steps(monkeypatch):
     main = release.collect(None, "synthetic-token")
     assert main["target"] == "main" and main["head_sha"] == A
     assert main["complete"] is True
-    assert main["workflows"][0]["jobs"][0]["classification"] == "application-test"
+    assert main["workflows"][0]["jobs"][0]["classification"] == "test-step-failed"
     assert main["check_runs"][0]["annotations"][0]["message"] == "expected 1, got 2"
     pr = release.collect(555, "synthetic-token")
     assert pr["target"] == "pr:555" and pr["head_sha"] == B
