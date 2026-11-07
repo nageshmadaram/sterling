@@ -1,4 +1,4 @@
-import {lazy, Suspense, useMemo, useState} from 'react';
+import {lazy, Suspense, useEffect, useMemo, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {useKiteResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
@@ -11,7 +11,7 @@ import {readKiteExchanges} from '../../utils/kiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
-import {analyzeVisibleChain, expectedResearchOptionExchange, futuresUniverse, type DerivativesExchange} from './model';
+import {analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverse, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
@@ -50,6 +50,12 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const [depth, setDepth] = useState(true);
   const [tilt, setTilt] = useState(24);
   const [yaw, setYaw] = useState(-8);
+  const [researchClock,setResearchClock]=useState(()=>Date.now());
+  useEffect(()=>{
+    if(!extendedVersionEnabled || screen!=='chain')return;
+    const timer=setInterval(()=>setResearchClock(Date.now()),30_000);
+    return ()=>clearInterval(timer);
+  },[extendedVersionEnabled,screen]);
   const nfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','NFO'],
     queryFn:()=>getContracts('NFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
@@ -75,7 +81,12 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   );
   const chainVenueValid=chainQuery.data?.research_adapter_version===1 &&
     chainQuery.data?.option_exchange===expectedVenue;
-  const chain=chainVenueValid?chainQuery.data:undefined;
+  const chainSourceFresh=freshResearchSourceTime(
+    chainQuery.data?.oldest_quote_timestamp_ms,
+    Math.max(researchClock,chainQuery.dataUpdatedAt),
+  );
+  const chain=chainVenueValid && chainSourceFresh && !chainQuery.isError
+    ?chainQuery.data:undefined;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
     ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
   const metrics = useMemo(() => analyzeVisibleChain(
@@ -153,12 +164,18 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         </form>
       </div>
       {!validSymbol(symbolInput) && <p role="alert">Use a valid exchange underlying symbol.</p>}
-      {effectiveChainVersion==='enhanced'&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The research response is missing verified source information or reports a different options exchange. Reload the authenticated research data; no cross-venue metrics are shown.</p>}
+      {effectiveChainVersion==='enhanced'&&<button type="button" className="options-lab-secondary"
+        onClick={()=>{setResearchClock(Date.now());void chainQuery.refetch();}}
+        disabled={!brokerVerified||!validSymbol(symbol)||chainQuery.isFetching}>
+        Refresh source-timestamped research
+      </button>}
+      {effectiveChainVersion==='enhanced'&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The research response is missing supported adapter metadata or reports a different options exchange. No cross-venue metrics are shown.</p>}
+      {effectiveChainVersion==='enhanced'&&chainQuery.data&&chainVenueValid&&!chainSourceFresh&&<p role="alert" className="options-lab-note">The broker's oldest returned quote timestamp is absent or expired. Previously displayed metrics are hidden; refresh the research snapshot to check for current data.</p>}
       {bfoResearchExpected&&chainQuery.isFetching&&<p role="status" className="options-lab-note">Verifying BFO option-chain source and exchange identity…</p>}
       {chainQuery.isFetching && <p role="status">Fetching strikes from the connected KITE account…</p>}
       {chainQuery.isError && <p role="alert">Option chain unavailable. {chainQuery.error?.message ?? 'Broker data missing.'} No synthetic prices shown.</p>}
       {chain && <div className="options-lab-provenance">
-        Source: Sterling Extended read-only option-chain endpoint · Exchange {chain.option_exchange} · Last response {new Date(chainQuery.dataUpdatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Coverage: returned strikes/expiries only
+        Source: Sterling Extended read-only option-chain endpoint · Exchange {chain.option_exchange} · Oldest quote {new Date(chain.oldest_quote_timestamp_ms!).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Coverage: returned strikes/expiries only
       </div>}
       {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
         {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
