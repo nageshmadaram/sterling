@@ -134,6 +134,7 @@ export function MediaHeaderControls({ kind, query, onQuery, onEnter, onFeatures,
       </form> : null;
   return (
     <div ref={root} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setSettingsOpen(false);}} className="sterling-media-quick-actions" data-media-kind={kind} data-media-theme="library">
+      <button type="button" className="sterling-media-icon-button" aria-label={kind==='tv'?'Explore TV map':'Explore radio map'} title="Explore" onClick={()=>{window.clearTimeout(queryTimer.current);composingRef.current=false;setComposing(false);setDraft('');commitQuery('');setSearchOpen(false);setSettingsOpen(false);window.dispatchEvent(new CustomEvent(`sterling-${kind}-command`,{detail:{action:'explore'}}));}}><Glyph name="globe" size={21}/></button>
       <button type="button" ref={searchToggle} className="sterling-media-icon-button" aria-label={searchOpen ? 'Close search' : `Search ${kind === 'tv' ? 'TV channels' : 'radio stations'}`} aria-expanded={searchOpen}
         onClick={toggleSearch}>
         {searchOpen ? <Glyph name="close" size={21} /> : <Glyph name="search" size={21} />}

@@ -25,7 +25,7 @@
   return originalRail.apply(this,args);
  };
 
- // All / Telugu / Discover share the same section navigation on each layout.
+ // All / Telugu / Explore share the same section navigation on each layout.
  const stage=document.getElementById('player-stage');
  if(stage){
   const explore=document.createElement('section');explore.id='tv-explore';stage.after(explore);discovery.mountCanvas(explore);
@@ -35,13 +35,12 @@
   if(tabs){const button=document.createElement('button');button.type='button';button.dataset.discoveryOpen='';button.textContent='Explore';tabs.querySelector('[data-tm-action=telugu]')?.after(button);}
   let marker='';
   const close=()=>{document.body.removeAttribute('data-discovery-section');for(const b of document.querySelectorAll('[data-discovery-open]'))b.setAttribute('aria-pressed','false');};
+  const openExplore=()=>{if(document.body.classList.contains('tm-now-open'))document.querySelector('#tv-now-playing [data-tm-action=collapse]')?.click();document.body.classList.remove('tm-search-active');document.querySelector('#tv-mobile-shell [data-tm-action=home]')?.click();marker=document.body.dataset.mediaView;document.body.dataset.discoverySection='true';for(const b of document.querySelectorAll('[data-discovery-open]'))b.setAttribute('aria-pressed','true');discovery.renderCanvas();explore.scrollIntoView({block:'start'});requestAnimationFrame(()=>discovery.renderCanvas());};
+  addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='sterling.tv.command'&&event.data.action==='explore')openExplore();});
   document.addEventListener('click',event=>{
    const target=event.target.closest('button');if(!target)return;
    if(target.matches('[data-discovery-open]')){
-    document.querySelector('#tv-mobile-shell [data-tm-action=home]')?.click();
-    marker=document.body.dataset.mediaView;document.body.dataset.discoverySection='true';
-    for(const b of document.querySelectorAll('.tm-tabs button,.sd-discovery-nav button'))b.setAttribute('aria-pressed',String(b.hasAttribute('data-discovery-open')));
-    discovery.renderCanvas();explore.scrollIntoView({block:'start'});
+    openExplore();
    }else if(target.dataset.discoveryRoute){close();document.querySelector('#tv-mobile-shell [data-tm-action='+target.dataset.discoveryRoute+']')?.click();}
    else if(target.closest('.tm-tabs,.tm-context,#category-chips,#tv-mobile-nav')||target.matches('[data-tm-category],[data-tm-action=search]'))close();
   },true);

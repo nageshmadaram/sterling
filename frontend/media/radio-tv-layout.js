@@ -76,9 +76,10 @@
     const category=loadCategory;loadCategory=function(cat,...args){
       const result=category.call(this,cat,...args),on=cat==='discover';
       for(const prefix of ['sp-chip-','sp-mchip-']){const button=$(prefix+'discover');if(button){button.setAttribute('aria-pressed',String(on));button.className=$(prefix+'te').className;}}
-      if(on){root.dataset.radioView='discovery';setHeadings('Explore stations');discovery.renderCanvas();}
+      if(on){if(typeof closeMobileSheet==='function')closeMobileSheet();if(typeof closeSwPlayer==='function')closeSwPlayer();root.dataset.radioView='discovery';setHeadings('Explore stations');discovery.renderCanvas();}
       return result;
     };
+    addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='sterling.radio.command'&&event.data.action==='explore')loadCategory('discover');});
     let discoverySnapshot=null;
     const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){
       const snapshot=args[0]||radioDirectorySnapshot;
