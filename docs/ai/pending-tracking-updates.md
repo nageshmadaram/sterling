@@ -625,41 +625,40 @@ The KITE To-do database is available only from Sterling's authenticated local ru
 {
   "id": "pending:options-intelligence-cleanroom-20261108",
   "status": "pending",
-  "title": "Independent Sterling Options Intelligence, All F&O and Commercial Use gate",
+  "title": "Sterling Phase 1 Classic + Extended original research; Phase 2 independent feature coverage",
   "branch": "feature/options-intelligence-cleanroom-20261108",
-  "goal": "Extend the existing Sterling application behind OFF-by-default Extended Version with independently written research features; compare KITE and reference capabilities and preserve broker safety. Legal clearance is deferred, not granted.",
-  "scope": "Original Extended-only All F&O universe and source-verified market breadth with scope-consistent filters, observed heatmap, NFO/BFO exchange split, temporary pins, futures flow freshness gates, Classic navigation unchanged and selective KITE/Enhanced preferences.",
+  "goal": "Phase 1: preserve and finish Classic Sterling plus opt-in original Sterling Extended features. Phase 2 only after acceptance: independently build any remaining reference-inspired application features, without copying restricted source. Licensing/data permissions remain external release gates.",
+  "scope": "Existing KITE and Sterling UX unchanged by default; Extended-only All F&O, source-verified futures breadth, 3D charts, per-feature selectors, read-only BFO research adapter, timestamped positioning, original UI, model/backend tests and deployment gating. No new broker execution.",
   "blocker": "Live KITE To-do/authenticated runtime, local typecheck/Vitest/Playwright, owner-pref round trip, independent legal/data entitlement review and runner-based CI remain unavailable in this GitHub-only session. Source reference apps are personal-use and noncommercial licensed; direct embedding is excluded.",
   "plan": [
-    "Preserve Classic Sterling and keep Extended Version OFF by default. In Extended, show both native KITE and genuinely implemented Sterling Enhanced choices.",
-    "Make All F&O filters, broker quote batches, visual summaries and comparison denominators refer to the same source-backed scope.",
-    "Support original Cards/Heatmap, optional temporary pins and exchange-split breadth with no fabricated sector or participant flow metrics.",
-    "Require the latest source quote to remain fresh and match the comparison timestamp before displaying futures positioning conclusions.",
-    "Continue independently implementing matrix gaps: correct BFO chain adapter, authorized index/sector membership, genuine history and analytics. Keep legal review parked until release consideration.",
-    "Execute TypeScript, Vitest, Playwright/mobile/browser, broker account cache tests and independent code review on functioning runners before merge/publish."
+    "Finish Phase 1 functionality and acceptance before starting a separate Phase 2 feature-independence migration.",
+    "Preserve Classic OFF-by-default and nested Commercial Use; never delete saved user preferences or broaden broker execution.",
+    "Continue original market-wide All F&O, option chain/PCR/OI/flow UI on canonical authenticated broker market-data GET paths, including precise source/provenance and stale/missing-data handling.",
+    "Use a standalone BFO research client reader and exchange-attested response; keep canonical trading/risk get_option_chain NFO-only.",
+    "Implement the remaining Phase 1 gaps against independent requirements and verified public/data specifications; do not copy Option Hub/Order Flow source/assets.",
+    "Run Python pytest, frontend TypeScript/Vitest, browser/mobile E2E, profile/tenant/provider and independent security review; only with real CI evidence consider merge and publish.",
+    "Defer legal policy review to release acceptance, but do not introduce any unlicensed source or claim commercial authorization meanwhile."
   ],
   "verification": [
-    "With Extended Version OFF confirm no new research nav entry and no NFO/BFO instrument request.",
-    "With Extended ON and authenticated KITE book, load All F&O and set exchange BFO and search; inspect scoped quote request keys and sampled denominator (never NFO values).",
-    "Scan NFO then BFO then ALL without remount; verify only visible fresh source quotes count in breadth, and previously measured observations remain available when reselecting their scope.",
-    "Toggle Cards and Heatmap; verify identical numbers and keyboard/ARIA navigation, and no external image/sector/feed imports.",
-    "Pin one observed future and select Pinned only; other futures disappear from count, medians and tiles; unpin and inspect exit behavior.",
-    "Verify source timestamp expiry removes outdated price/OI quadrants and table rows without resetting broker session or altering order controls.",
-    "Run frontend typecheck, focused unit tests, browser/mobile Playwright, owner-session and brokerage-data validation; legal licensing remains pending approval."
+    "Python offline tests verify BFO reader uses BFO master and quote symbols; original NFO strategy/risk method never gains BFO access.",
+    "Test malformed, missing, negative, fractional, infinite/NaN or oversized OI: BFO research rejects it, without producing fake zero.",
+    "API contract tests verify BFO read-only reader and optional exchange provenance; older clients lacking BFO method return empty result and never call NFO substitute.",
+    "Frontend verifies BFO option_exchange metadata before displaying BFO chain; mismatched/old backends block research OI, and original KITE OI is not claimed BFO-verified.",
+    "Extended Version OFF: no new research nav/data requests; Classic KITE remains intact. ON: new research only, commercial setting nested and existing safety gates intact.",
+    "Re-run standalone unit tests, full typechecks, authenticated browser tests, source/asset inventory, BFO broker acceptance, and original NFO risk smoke tests on a real runner before release.",
+    "Phase 2 stays backlog-only until all Phase 1 acceptance and independent review complete."
   ],
   "validation": [
-    "Reviewed GitHub PR #567 and existing All F&O/FuturesFlow source against KITE quote endpoint and public feature descriptions.",
-    "Fixed one real mismatch: search/exchange filter previously changed the underlying list but not the All F&O breadth scanner; now both follow the same filtered futures scope.",
-    "Added read-only Cards/Heatmap, temporary pin/unpin and Pinned-only selection, observed NFO/BFO split bars and explicit partial-coverage caveats.",
-    "Fixed pinned-only stale memoization; quote observations and computed breadth now update immediately when the pin filter changes.",
-    "Fixed missing Extended Version gate on BFO instrument query; no BFO/NFO list loading when Extended OFF.",
-    "Fixed stale positioning classifications remaining visible beyond broker source timestamp freshness window, with matching comparison source time required.",
-    "Authored new component and model regression tests, but NO TypeScript/Vitest/Playwright or broker-data acceptance execution was possible through current GitHub-only connector.",
-    "Live broker execution unchanged, source branch draft, unmerged, undeployed, unpublished. Third-party licence/market-data review is deferred rather than approved."
+    "Source-only draft PR #567 contains original Sterling research modules, with no checked-in direct upstream Option Hub or Order Flow implementation paths.",
+    "Added isolated research-only KiteClient.get_research_option_chain for BFO: the original get_option_chain delegates to NFO-only path for strategy/risk callers.",
+    "Added additive BFO option_exchange provenance and fail-closed source verification in Enhanced UI; missing/invalid BFO OI rejected, no synthetic zeros.",
+    "Added offline Python/client/API exchange isolation tests and frontend venue tests. Tests have not successfully run through a working CI runner.",
+    "Existing user work plan formalized in docs/architecture/STERLING_TWO_PHASE_ORIGINAL_IMPLEMENTATION_20261108.md with implementation/gap matrix.",
+    "Live trading authorization unchanged; no main merge, backend restart or Cloudflare deployment. Licensing review remains deferred, not cleared."
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "Draft PR #567, source committed only; All F&O visuals/filter integrity and futures freshness implemented but not test-executed. No merge, backend restart, Cloudflare publish or live-order authorization.",
+  "delivery_status": "Source commits in draft PR #567 only. Phase 1 active, Phase 2 not begun. Backend/frontend test runs, real KITE data, independent review, legal/market-data clearance, merge and publication are unverified or pending. Broker execution NO-GO.",
   "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
   "updated_at": "2026-11-08 IST"
 }
@@ -766,3 +765,15 @@ User detail: Added temporary observed-future pins and fixed a pinned-only data f
 User detail: Future positioning quadrants and table classifications expire with source timestamps; BFO master query now respects the Extended Version gate.
 Why it matters: Filters, visual summaries and risk-relevant research interpretations must not present data outside their declared scope or temporal validity.
 Delivery status: Draft GitHub source only; TypeScript/Vitest/browser/mobile and independent acceptance remain UNVERIFIED. Not merged or published. Legal review deferred until release gate.
+
+
+### Two-phase Sterling original implementation checkpoint — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable (KITE To-do runtime not connected; durable record updated here).
+User summary: Complete Classic + Extended Sterling as phase 1; pursue full original Sterling feature independence only as phase 2 after acceptance.
+User detail: BFO options-chain research was isolated behind an exchange-specific GET reader; existing NFO-only trading/risk chain method preserved. API and frontend reject mismatched exchange sources.
+User detail: BFO unknown OI is not treated as zero; offline backend/frontend regression source added but not executed.
+User detail: Third-party app source is not ported. Legal/market-data/licence approval is deferred, not bypassed by rewriting.
+Why it matters: Independent feature authorship requires correct source provenance and preserves trading-system risk authority while advancing feature completeness.
+Delivery status: Draft PR #567, source-only, tests and independent acceptance pending; not merged or deployed. Live broker execution NO-GO.
