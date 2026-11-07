@@ -109,6 +109,18 @@ def migrate(c: sqlite3.Connection) -> None:
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
         tier TEXT NOT NULL CHECK(tier IN ('basic','pro','pro_plus'))
     )""")
+    # A Basic account may never receive Kite even through a bulk editor,
+    # legacy script or direct SQL that bypasses the ordinary API adapter.
+    c.execute("""CREATE TRIGGER IF NOT EXISTS basic_denies_kite_insert
+        BEFORE INSERT ON user_feature_grants
+        WHEN NEW.feature='kite' AND NEW.enabled=1 AND EXISTS(
+            SELECT 1 FROM user_account_tiers t WHERE t.user_id=NEW.user_id AND t.tier='basic')
+        BEGIN SELECT RAISE(ABORT,'Sterling Basic cannot receive Kite'); END""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS basic_denies_kite_update
+        BEFORE UPDATE OF enabled,feature ON user_feature_grants
+        WHEN NEW.feature='kite' AND NEW.enabled=1 AND EXISTS(
+            SELECT 1 FROM user_account_tiers t WHERE t.user_id=NEW.user_id AND t.tier='basic')
+        BEGIN SELECT RAISE(ABORT,'Sterling Basic cannot receive Kite'); END""")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(5,'Sterling Basic / Pro / Pro+ entitlements')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
     from app.services.auth.configuration_policy import migrate as migrate_configuration
