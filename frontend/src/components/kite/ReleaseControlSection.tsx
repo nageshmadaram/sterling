@@ -62,7 +62,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
   inventoryPr?.head_sha||recent.find(p=>p.number===prNumber)?.head_sha;
  const stale=!!evidence&&releaseSnapshotStale(evidence,Date.now(),expected,
   reportStale||!!observations?.github?.stale||result.isError);
- const gates=releaseGates(evidence,observations,expected,
+ const gates=releaseGates(evidence,delivery.isError?null:observations,expected,
   reportStale||!!observations?.github?.stale||result.isError);
  const actions=nextSafeActions(gates,evidence);
  const blockers=gates.filter(g=>g.state!=='verified');
