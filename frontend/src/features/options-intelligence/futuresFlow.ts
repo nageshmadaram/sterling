@@ -14,14 +14,17 @@ function parseSourceTimestamp(value: unknown): number | null {
   // Kite returns exchange-local dates without offset; assign IST explicitly.
   const normalized = /^\d{4}-\d{2}-\d{2} \d\d:\d\d:\d\d$/.test(value)
     ? value.replace(' ','T') + '+05:30' : value;
+  // An ISO timestamp without zone is ambiguous across client timezones.
+  if (!/^\d{4}-\d{2}-\d{2}T\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(normalized)) return null;
   const timestamp = Date.parse(normalized);
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 export function parseFutureQuote(contract: string, raw: unknown): FuturesObservation | null {
   if (!raw || typeof raw !== 'object') return null;
   const entry = raw as BrokerFutureQuote;
-  const price = Number(entry.last_price);
-  const oi = Number(entry.oi);
+  if (typeof entry.last_price !== 'number' || typeof entry.oi !== 'number') return null;
+  const price = entry.last_price;
+  const oi = entry.oi;
   const asOf = parseSourceTimestamp(entry.timestamp) ?? parseSourceTimestamp(entry.last_trade_time);
   if (!contract || !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(oi) ||
       oi < 0 || asOf === null) return null;
