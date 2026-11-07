@@ -40,7 +40,7 @@ export function KiteActivityRail({
         userSelect: 'none',
       }}
     >
-      <div style={{display:'flex',justifyContent:expanded?'space-between':'center',alignItems:'center',padding:'0 7px',gap:5}}>
+      <div style={{display:'flex',flexDirection:expanded?'row':'column',justifyContent:expanded?'space-between':'center',alignItems:'center',padding:'0 7px',gap:5}}>
       {/* Top Logo / Brand Icon */}
       <button
         type="button"
