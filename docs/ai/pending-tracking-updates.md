@@ -666,3 +666,30 @@ User detail: Original read-only analytics, source-coverage warnings, timestamp c
 Why it matters: A licensed-safe implementation path can improve Sterling's research functions while preventing fabricated market signals or duplicate live order flows.
 
 Delivery status: Isolated source branch only; tests, independent review, merge, deployment and runtime verification pending.
+
+
+### PR #567 continuation — feature-version selection and comparison (8 November 2026)
+
+Todo ID: pending:options-intelligence-cleanroom-20261108 (live KITE To-do runtime remains inaccessible).
+Tracking status: in progress / pending live reconciliation.
+Current branch: feature/options-intelligence-cleanroom-20261108
+PR: https://github.com/nageshmadaram/sterling/pull/567 (draft, never merged).
+
+User goal: For every capability referenced in Option Hub and Order Flow, compare with Sterling KITE; select the strongest legally eligible and operationally safe design. For any upgraded feature with two genuinely available implementations, allow the operator to choose the existing KITE behavior or independently developed Sterling Enhanced behavior in Settings.
+
+Changes:
+- Built an original Feature Versions Settings page, registered in the canonical settings section registry, with the selection stored in existing owner-scoped ExperienceOptions.
+- PCR/positioning: existing KITE PCR desk (default) or Enhanced expiry-specific chain metrics, routed from the existing PCR navigation.
+- Chain/OI: KITE's original OI component or independent Enhanced analytics; legacy sample fallback is suppressed in the research entrypoint.
+- F&O discovery: KITE's native instrument search/quotes/watchlist (not equivalent to complete 'All') or Enhanced futures-universe explorer, with exact coverage warnings.
+- Futures flow: Enhanced-only, as no proven native KITE equivalent exists. Disabled native option rather than a fake selection.
+- Expanded original selectable visualizations with independent price/OI SVG quadrant scatter, freshness gates, account query reset coverage, instrument list efficiency, and source/cross-session validation.
+- Preserved canonical backend execution, broker auth, live-entry NO-GO, original KITE defaults and historic UI state; did not copy either upstream application's source or graphics.
+- Added source-audit decision register: docs/architecture/KITE_OPTIONHUB_ORDERFLOW_FEATURE_VERSIONS_20261108.md.
+- Added unit/component tests for version normalization, settings toggles, quadrant coordinates, account-scoped query clearing and invalid OI/futures data.
+
+Verification blockers:
+- No local TypeScript build or Vitest/Playwright executed by the GitHub-only tool session.
+- GitHub Actions showed rapidly failed jobs with no attached execution steps; Travis PR check previously queued. Distinguish no-runner infrastructure from application failure only after actual logs available.
+- Visual/device QA, data entitlements, legal review, owner-scoped preference round-trip, backend/rate-limiter behavior and independent safety review remain UNVERIFIED.
+- Do not merge/deploy/publish or enable live broker execution before release gates pass.
