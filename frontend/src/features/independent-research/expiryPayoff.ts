@@ -41,8 +41,9 @@ export type PayoffAnalysis=
   |{ok:false;errors:string[]};
 
 const MAX_LEGS=16;
-const EPS=1e-7;
-const zero=(n:number)=>Math.abs(n)<=EPS;
+// Do not classify a real (possibly sub-paise) P&L as a zero-profit
+// interval merely because it is inside an arbitrary absolute epsilon.
+const zero=(n:number)=>n===0;
 function uniqueSorted(values:readonly number[]):number[]{
   return [...new Set(values)].sort((a,b)=>a-b);
 }
@@ -120,32 +121,44 @@ export function analyzeExpiryPayoff(legs:readonly PayoffLeg[]):PayoffAnalysis{
       tailSlope+=(leg.side==='long'?1:-1)*leg.contracts*leg.unitsPerContract;
   }
   const breakEvenPrices:number[]=[];
-  const flatZeroRanges:PayoffRange[]=[];
-  const addBreakEven=(x:number)=>{
-    const rounded=Math.max(0,Math.round(x*1e8)/1e8);
-    if(!breakEvenPrices.some(p=>Math.abs(p-rounded)<EPS))
-      breakEvenPrices.push(rounded);
+  const zeroSegments:PayoffRange[]=[];
+  const addBreakEven=(price:number)=>{
+    if(Number.isFinite(price)&&price>=0&&price<=1e8 &&
+       !breakEvenPrices.includes(price))breakEvenPrices.push(price);
   };
+  // A zero interval is not an isolated break-even. Build/merge flat-zero
+  // intervals before considering individual crossing points.
+  for(let i=1;i<knots.length;i++){
+    if(zero(values[i-1])&&zero(values[i]))
+      zeroSegments.push({from:knots[i-1],to:knots[i]});
+  }
+  if(zero(tailSlope)&&zero(values[values.length-1]))
+    zeroSegments.push({from:knots[knots.length-1],to:null});
+  const flatZeroRanges:PayoffRange[]=[];
+  for(const segment of zeroSegments){
+    const previous=flatZeroRanges[flatZeroRanges.length-1];
+    if(previous&&previous.to===segment.from)previous.to=segment.to;
+    else flatZeroRanges.push({...segment});
+  }
+  const isFlatZero=(price:number)=>flatZeroRanges.some(range=>
+    price>=range.from&&(range.to===null||price<=range.to));
   for(let i=0;i<knots.length;i++){
-    if(zero(values[i]))addBreakEven(knots[i]);
+    if(zero(values[i])&&!isFlatZero(knots[i]))addBreakEven(knots[i]);
     if(i===0)continue;
     const lo=knots[i-1],hi=knots[i],a=values[i-1],b=values[i];
-    if(zero(a)&&zero(b)){flatZeroRanges.push({from:lo,to:hi});continue;}
     if((a<0&&b>0)||(a>0&&b<0)){
       const crossing=lo-a*(hi-lo)/(b-a);
-      if(crossing>=lo-EPS&&crossing<=hi+EPS)addBreakEven(crossing);
+      if(crossing>lo&&crossing<hi)addBreakEven(crossing);
     }
   }
-  if(zero(tailSlope)&&zero(values[values.length-1])){
-    flatZeroRanges.push({from:knots[knots.length-1],to:null});
-  }else if(!zero(tailSlope)){
-    // The final affine segment can cross zero AFTER the highest strike.
+  if(!zero(tailSlope)){
     const crossing=knots[knots.length-1]-values[values.length-1]/tailSlope;
-    if(crossing>knots[knots.length-1]+EPS&&
-       Number.isFinite(crossing)&&crossing<=1e8)addBreakEven(crossing);
-    // Roots above the display-domain limit are not silently claimed.
+    if(!Number.isFinite(crossing))
+      return{ok:false,errors:['The analytical right-tail crossing is not finite.']};
     if(crossing>1e8)
       return{ok:false,errors:['Analytical break-even exceeds the supported research price range.']};
+    if(crossing>knots[knots.length-1]&&!isFlatZero(crossing))
+      addBreakEven(crossing);
   }
   const minimum=Math.min(...values),maximum=Math.max(...values);
   const unlimitedProfit=tailSlope>0;
