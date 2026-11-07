@@ -24,3 +24,12 @@
 
 .feature-version-sync{border:1px solid var(--k-border);border-radius:8px;padding:10px 12px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--k-ink-5)}
 .feature-version-sync button{padding:5px 10px;border-radius:6px;border:1px solid var(--k-border);background:var(--k-bg);color:var(--k-text);cursor:pointer;font:inherit}
+
+
+.feature-version-commercial{border:1px solid var(--k-border);border-radius:10px;padding:14px;background:var(--k-surface);margin:0 0 14px}
+.feature-version-commercial-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.feature-version-commercial h4{margin:0;font-size:14px;font-weight:700;color:var(--k-text)}
+.feature-version-commercial-toggle{display:flex;gap:9px;align-items:center;border:1px solid var(--k-border);border-radius:8px;padding:11px 12px;cursor:pointer;min-height:44px;color:var(--k-text);font-size:12px;font-weight:650}
+.feature-version-commercial-toggle input{accent-color:var(--k-brand);width:17px;height:17px}
+.feature-version-commercial .feature-version-commercial-status{margin:10px 0;font-weight:650}
+.feature-version-commercial p+p{margin-top:8px}
