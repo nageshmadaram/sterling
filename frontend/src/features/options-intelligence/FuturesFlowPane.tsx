@@ -1,6 +1,7 @@
 import {useMemo,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {Glyph} from '../../art/glyphs/Glyph';
+import {FlowQuadrantChart} from './FlowQuadrantChart';
 import {compareFutureQuotes,isFreshFutureQuote,parseFutureQuote,type FlowComparison,type FuturesObservation} from './futuresFlow';
 import type {FutureUnderlying} from './model';
 const fmt=(value:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(value);
@@ -13,6 +14,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
   const [batch,setBatch]=useState(0);
   const [fetching,setFetching]=useState(false);
   const [error,setError]=useState('');
+  const [focusedKey,setFocusedKey]=useState<string|null>(null);
   const [last,setLast]=useState<Snapshot|null>(null);
   const lastRef=useRef<Snapshot|null>(null);
   const requestGeneration=useRef(0);
@@ -57,7 +59,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
     }catch(cause){if(generation===requestGeneration.current)setError(cause instanceof Error?cause.message:'Futures quote request failed.');}
     finally{setFetching(false);}
   };
-  const reset=()=>{requestGeneration.current++;setComparisons({});lastRef.current=null;setLast(null);setError('');};
+  const reset=()=>{requestGeneration.current++;setComparisons({});lastRef.current=null;setLast(null);setError('');setFocusedKey(null);};
   const selectFilter=(value:string)=>{setFilter(value);setBatch(0);reset();};
   const changeBatch=(value:number)=>{setBatch(value);reset();};
   return <div className="options-lab-workspace">
@@ -81,9 +83,10 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
     {last&&!points.length&&<div className="options-lab-empty">Baseline stored in memory. Capture another snapshot after the broker publishes a newer quote timestamp. Unchanged or missing timestamps produce no directional classification.</div>}
     {points.length>0&&<>
       <div className="options-lab-count">Verified consecutive quote observations: {points.length} / {selected.length} sampled contracts. Comparisons only use the same expiry contract.</div>
+      <FlowQuadrantChart rows={points} selected={focusedKey} onSelect={setFocusedKey}/>
       <div className="options-lab-flow" role="table" aria-label="Broker-timestamped futures positioning">
         <div className="options-lab-flow-head" role="row"><span>Underlying</span><span>Price move</span><span>OI change</span><span>Positioning</span></div>
-        {points.slice().sort((a,b)=>Math.abs(b.pricePct)-Math.abs(a.pricePct)).map(row=><div className="options-lab-flow-row" role="row" key={row.key}>
+        {points.slice().sort((a,b)=>Math.abs(b.pricePct)-Math.abs(a.pricePct)).map(row=><div className="options-lab-flow-row" data-selected={focusedKey===row.key} role="row" key={row.key}>
           <strong>{row.name}<small> {row.exchange} · {new Date(row.endedAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})} IST</small></strong>
           <div><div className="options-lab-flow-bar" data-positive={row.pricePct>=0}><i style={{width:Math.max(2,100*Math.abs(row.pricePct)/maxAbs)+'%'}}/></div><span>{row.pricePct>=0?'+':''}{row.pricePct.toFixed(2)}%</span></div>
           <span>{row.oiChange>=0?'+':''}{fmt(row.oiChange)}{row.oiPct==null?'':' ('+row.oiPct.toFixed(1)+'%)'}</span>
