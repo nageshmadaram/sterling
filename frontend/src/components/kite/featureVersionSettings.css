@@ -21,3 +21,6 @@
 .feature-version-settings .feature-version-legal{margin-top:15px;border-top:1px solid var(--k-border);padding-top:12px;font-size:11px}
 .feature-version-settings button:focus-visible,.feature-version-settings input:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
 @media(max-width:580px){.feature-version-settings{padding:12px}.feature-version-grid{grid-template-columns:minmax(0,1fr)}}
+
+.feature-version-sync{border:1px solid var(--k-border);border-radius:8px;padding:10px 12px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--k-ink-5)}
+.feature-version-sync button{padding:5px 10px;border-radius:6px;border:1px solid var(--k-border);background:var(--k-bg);color:var(--k-text);cursor:pointer;font:inherit}
