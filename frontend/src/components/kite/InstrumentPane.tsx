@@ -21,6 +21,8 @@ import { ChartRenderBoundary } from './ChartRenderBoundary';
 import { hasNavigatorIndicator, navigatorUnderlyingForSymbol, overlayCaveats } from '../charts/navigatorOverlay';
 import { useNavigatorChart } from '../../hooks/useNavigator';
 import { OIView } from './OIView';
+import {useExperienceOptions} from '../../store/useExperienceOptions';
+const EnhancedResearchOi = React.lazy(()=>import('../../features/options-intelligence/OptionsIntelligencePane').then(m=>({default:m.OptionsIntelligencePane})));
 import { KiteLoader } from './KiteLoader';
 import type { SignalChartData } from '../../types/kiteEngine';
 import { formatInstrument } from '../../lib/instrument';
@@ -101,6 +103,8 @@ const TABS: { id: InstrumentTab; label: string; badge?: string }[] = [
 
 export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, trailTarget, signalData, onClose }: InstrumentPaneProps) {
   const [tab, setTab] = useState<InstrumentTab>(initialTab);
+  // Research-display selection only: order-capable option-chain tabs stay KITE.
+  const oiVersion = useExperienceOptions(s=>s.options.featureVersions.chain);
 
   useEffect(() => {
     setTab(initialTab);
@@ -144,7 +148,7 @@ export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, t
         {tab === 'chart' && (signalData?.strategy === 'ema_trend' ? <EmaTrendChart symbol={symbol} mode={signalData.emaTrendMode || 'swing'} signalId={signalData.emaTrendSignalId} configRevision={signalData.emaTrendConfigRevision} /> : <ChartView symbol={symbol} onSymbolChange={onSymbolChange} trailTarget={trailTarget} signalData={signalData} />)}
         {tab === 'option-chain' && <OptionChainView symbol={symbol} />}
         {tab === 'oi-change' && <OIView symbol={symbol} mode="change" />}
-        {tab === 'open-interest' && <OIView symbol={symbol} mode="total" />}
+        {tab === 'open-interest' && (oiVersion==='enhanced' ? <React.Suspense fallback={<div role="status" style={{padding:16,color:k.dim}}>Loading original OI research…</div>}><EnhancedResearchOi key={symbol} initialScreen="chain" researchSurface="instrument-oi" initialSymbol={symbol.includes(':')?symbol.split(':')[1]:symbol}/></React.Suspense> : <OIView symbol={symbol} mode="total" />)}
         {tab === 'fundamentals' && (
           <div style={{ padding: 32, textAlign: 'center', color: k.dim }}>Fundamentals data not available.</div>
         )}
