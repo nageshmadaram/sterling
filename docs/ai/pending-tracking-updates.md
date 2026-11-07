@@ -635,7 +635,8 @@ The KITE To-do database is available only from Sterling's authenticated local ru
     "Keep existing KITE baselines and independently selectable Sterling Enhanced PCR, OI and instrument discovery.",
     "Persist Commercial Use as an intended-use setting, inspect a registry of feature origins and permissions, and deny absent/unknown/restricted modules in either mode; preserve broker safety.",
     "Audit third-party software, bundled assets and data rights application-wide; require build-time exclusion and server-side enforcement for any future restricted code.",
-    "Execute typecheck, Vitest, Playwright, mobile, owner preference sync, broker auth and independent legal/security review before any merge or deploy."
+    "Execute typecheck, Vitest, Playwright, mobile, owner preference sync, broker auth and independent legal/security review before any merge or deploy.",
+    "Extend the canonical broker option-chain reader for BFO only after explicit exchange-correct client fixtures, source-authorized QA and independent risk review; do not claim this parity in the draft."
   ],
   "verification": [
     "Open KITE Settings > Feature Versions, toggle Commercial Use and reload; verify saved state and preservation of each research-version preference.",
@@ -644,20 +645,26 @@ The KITE To-do database is available only from Sterling's authenticated local ru
     "Open Options Intelligence > All F&O, load current NFO and BFO future lists, sample price/OI quote batches manually, and verify observed-only breadth counts, medians and warnings for missing/stale data.",
     "Inspect a valid underlying and option expiry; ensure unknown OI legs cannot yield false PCR/walls/max-pain. Test in broker-live and simulation contexts.",
     "Inspect mobile 320,375,768 and desktop 1440 px, keyboard and reduced motion. Ensure no duplicate sidebar or noncanonical order path.",
-    "Run TypeScript, Vitest and browser E2E on real runner, inspect backend authorization/license and market-data entitlements, obtain independent legal and safety review before any release."
+    "Run TypeScript, Vitest and browser E2E on real runner, inspect backend authorization/license and market-data entitlements, obtain independent legal and safety review before any release.",
+    "Select a discovered BFO-only futures name in All F&O; ensure no NFO option-chain substitute appears and explicit BFO backend gap is shown while BFO futures quotes remain accessible.",
+    "In All F&O, scan a batch with stale or missing data; use Retry unavailable and verify other fresh observations remain intact."
   ],
   "validation": [
     "Verified PR #567 remains draft and source-only, unmerged/unpublished; current branch includes new original F&O breadth, license policy, and controls.",
     "Read reference LICENSE and COMMERCIAL-LICENSE: Option Hub personal-use, Order Flow PolyForm Noncommercial; source bundles are catalogued reference-only and inaccessible.",
-    "Added policy unit tests and Settings checkbox component test; added strict market snapshot unit test sources. Actual TypeScript/Vitest/Playwright are NOT RUN.",
     "GitHub CI inspected at head 843fac89: Frontend Type Check and Vitest jobs failed with runner_id=0 and zero steps; no app tests executed. Travis queued. Root infrastructure cause unknown.",
-    "Owner preference sync, broker/exchange feed contract authorization, full-app dependency and asset licence inventory, mobile E2E, backend protected module enforcement and independent review are UNVERIFIED.",
-    "No source merge, no Cloudflare publishing, no backend or broker order changes; live broker execution remains NO-GO."
+    "No source merge, no Cloudflare publishing, no backend or broker order changes; live broker execution remains NO-GO.",
+    "Original futures All F&O tile board implemented with ≤25 manual broker quote batches, observed-only medians, freshness validation, and selective failed/expired quote retry. Unit tests added, NOT RUN.",
+    "Commercial Use checkbox and deny-by-default frontend registry implemented; both third-party app code bundles remain reference-only and unavailable. Owner preference round-trip and full-app licence audit NOT VERIFIED.",
+    "Identified main KITE broker client option-chain restriction to NFO-OPT and NFO quotes; BFO-only research chains now explicitly blocked in the draft instead of inventing numbers. BFO chain parity NOT IMPLEMENTED.",
+    "CI at commit cda7e8d8... reported runner_id=0 and steps=[] for Frontend Type Check and Vitest. No application test run, root cause unknown.",
+    "TypeScript, Vitest, Playwright, broker live data, market-data permissions and independent legal/security review remain NOT EXECUTED / UNVERIFIED.",
+    "No merge, backend deploy, Cloudflare publication or broker-execution authorization."
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "DRAFT PR #567 / source code only. Not merged/deployed/published; full licensing and runtime release approval unverified.",
-  "ci_evidence": "At PR head 843fac89, GitHub Actions CI run 42413919333 Frontend Type Check and Vitest had runner_id=0, steps=[]; Travis queued. These represent no-runner checks, not application-test verdicts.",
+  "delivery_status": "Draft PR #567: original All F&O breadth, selective retry, commercial-restriction policy and NFO-only chain boundary committed. No merge, deploy, Cloudflare publication, broker-execution approval or complete third-party commercial licensing clearance.",
+  "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
   "updated_at": "2026-11-08 IST"
 }
 ```
@@ -726,3 +733,15 @@ User detail: All F&O now includes manually fetched fresh-quote futures tiles and
 Why it matters: Prevent unlicensed source integrations and misleading or fabricated market-wide claims while retaining independently engineered research features.
 
 Delivery status: Draft PR #567 only. Tests, full-app licence/SBOM review, legal clearance, merge, deployment and Cloudflare publication pending. Broker live execution NO-GO.
+
+
+### All F&O deep-audit checkpoint — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable; KITE To-do local runtime inaccessible.
+User summary: Correct All F&O quote retry and disallow false BFO chain parity.
+User detail: The existing broker option-chain reader only loads NFO-OPT and NFO quote keys, so BFO-only symbols now report an explicit unsupported research adapter instead of fabricating OI metrics.
+User detail: Missing/stale futures quotes may be selectively retried, without discarding valid sampled rows.
+User detail: Commercial Use setting and optional KITE/Enhanced variants remain draft, with legal/data entitlement and device tests still pending.
+Why it matters: Research breadth must not claim exchange coverage or source permission that Sterling cannot demonstrate.
+Delivery status: PR #567 draft, unmerged and unpublished. Actual CI test execution and independent review pending. Live broker execution NO-GO.
