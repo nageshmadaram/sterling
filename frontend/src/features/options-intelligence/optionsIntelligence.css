@@ -88,3 +88,25 @@
 .options-lab-bars[data-depth=true] .options-lab-strike>span{transform:translateZ(8px);box-shadow:4px -2px 0 #0002,7px -4px 8px #0003,inset 1px 1px #fff3}
 @media(max-width:650px){.options-lab-bars[data-depth=true]{transform:none !important}.options-lab-geometry-controls{gap:8px}.options-lab-geometry-controls label{min-width:100%}}
 @media(prefers-reduced-motion:reduce){.options-lab-bars[data-depth=true]{transition:none}}
+
+/* Original price/OI quadrant plot. Points are verified timestamped futures comparisons. */
+.options-flow-quadrants{border:1px solid var(--lab-border);border-radius:14px;padding:15px;min-width:0;background:var(--lab-bg)}
+.options-flow-quadrants h3{font-size:15px;font-weight:700;margin:0 0 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.options-flow-quadrants h3 small{font-size:11px;font-weight:400;color:var(--lab-muted)}
+.options-flow-quadrants-scroll{max-width:100%;overflow-x:auto;overflow-y:hidden}
+.options-flow-quadrants svg{display:block;min-width:420px;width:100%;max-height:360px;overflow:visible}
+.options-quadrant-region{fill:color-mix(in srgb,#88b9db 9%,transparent)}
+.options-quadrant-region[data-state="short build-up"]{fill:color-mix(in srgb,#d46b79 10%,transparent)}
+.options-quadrant-region[data-state="short covering"]{fill:color-mix(in srgb,#e3a678 10%,transparent)}
+.options-quadrant-region[data-state="long unwinding"]{fill:color-mix(in srgb,#7b8da3 12%,transparent)}
+.options-quadrant-axis{stroke:var(--lab-muted);stroke-width:1;stroke-dasharray:3 4}
+.options-quadrant-label{fill:var(--lab-muted);font-size:10px;font-weight:650}
+.options-quadrant-caption{fill:var(--lab-muted);font-size:10px}
+.options-quadrant-point{cursor:pointer;outline:none}
+.options-quadrant-point circle{fill:#58b4bb;stroke:var(--lab-bg);stroke-width:2;transition:r .15s ease}
+.options-quadrant-point[data-state="short build-up"] circle{fill:#d46b79}
+.options-quadrant-point[data-state="short covering"] circle{fill:#e3a678}
+.options-quadrant-point[data-state="long unwinding"] circle{fill:#8098ab}
+.options-quadrant-point:focus circle,.options-quadrant-point[data-selected=true] circle{stroke:var(--lab-text);stroke-width:3;filter:drop-shadow(0 0 4px #fff5)}
+.options-lab-flow-row[data-selected=true]{background:color-mix(in srgb,var(--lab-muted) 11%,transparent)}
+@media(prefers-reduced-motion:reduce){.options-quadrant-point circle{transition:none}}
