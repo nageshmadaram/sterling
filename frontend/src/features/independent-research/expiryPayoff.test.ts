@@ -180,6 +180,15 @@ describe('Sterling original deterministic multi-leg expiry payoff',()=>{
     expect(analyzeExpiryPayoff(Array.from({length:17},(_,i)=>({...base,id:'different-'+i}))).ok).toBe(false);
     expect(analyzeExpiryPayoff([leg('call','long',100,1,{contracts:1000,unitsPerContract:100000})]).ok).toBe(false);
   });
+  it('keeps all 161 chart samples representable across 400 generated 8dp endpoints',()=>{
+    const sampleLeg=[leg('call','long',1,0.01)];
+    for(let i=0;i<400;i++){
+      const max=Number(10_000_000n+BigInt(i)*137_913_111n)/100_000_000;
+      const rows=expiryPayoffSamples(sampleLeg,max,160);
+      expect(rows).toHaveLength(161);
+      expect(rows[rows.length-1].price).toBe(max);
+    }
+  });
   it('quantizes only internally generated chart points to the exact 8dp grid',()=>{
     const legs=[leg('call','long',100,0.01)];
     const points=expiryPayoffSamples(legs,123.456789,160);
