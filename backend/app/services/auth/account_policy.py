@@ -149,32 +149,55 @@ def read(user_id: str) -> Policy:
 
 
 def account_type(policy: Policy, configuration: dict) -> str:
-    """Descriptive tier, not authority. Existing feature/section grants remain
-    the only authorization. Unknown combinations must never be upgraded."""
+    """Label an exact supported grant profile, never infer authority from a tier.
+
+    Extra visibility or delegated actions mean a custom account. In particular,
+    an integrations/test or GitHub-merge grant must not be presented as media-only
+    Basic or non-editing Pro; such grants do not imply Pro+ broker permissions.
+    """
     if policy.administrator:
         return 'administrator'
     if not policy.active:
         return 'suspended'
-    sections = configuration.get('sections', {}) if isinstance(configuration, dict) else {}
-    editing = any(
-        isinstance(section, dict)
-        and section.get('visible') is True
-        and any(
-            isinstance(grant, dict)
-            and grant.get('action') in {'create', 'update', 'recipients'}
-            and grant.get('resource_id') not in {'*', 'global', 'shared', None, ''}
-            for grant in section.get('grants', [])
-        )
-        for section in sections.values()
-    ) if isinstance(sections, dict) else False
+    sections = configuration.get('sections') if isinstance(configuration, dict) else None
+    if not isinstance(sections, dict):
+        return 'custom'
+
+    visible_sections: set[str] = set()
+    active_grants: list[tuple[str, str, str]] = []
+    for section_name in ('brokers', 'telegram', 'integrations'):
+        section = sections.get(section_name)
+        if not isinstance(section, dict) or type(section.get('visible')) is not bool:
+            return 'custom'
+        grants = section.get('grants')
+        if not isinstance(grants, list):
+            return 'custom'
+        if section['visible']:
+            visible_sections.add(section_name)
+        elif grants:
+            return 'custom'
+        for grant in grants:
+            if not isinstance(grant, dict) or not isinstance(grant.get('action'), str) or not isinstance(grant.get('resource_id'), str):
+                return 'custom'
+            active_grants.append((section_name, grant['action'], grant['resource_id']))
+
     media = policy.features.get('radio') is True and policy.features.get('tv') is True
+    if not media:
+        return 'custom'
     kite = policy.features.get('kite') is True
-    if media and not kite and not editing:
-        return 'sterling_basic'
-    if media and kite and editing:
+    if not visible_sections and not active_grants:
+        return 'sterling_pro' if kite else 'sterling_basic'
+    if not kite or 'integrations' in visible_sections:
+        return 'custom'
+
+    allowed_actions = {'brokers': {'create', 'update'}, 'telegram': {'recipients', 'test'}}
+    if not all(scope == 'own' and action in allowed_actions.get(section, set())
+               for section, action, scope in active_grants):
+        return 'custom'
+    if any((section, action) in {('brokers', 'create'), ('brokers', 'update'),
+                                 ('telegram', 'recipients')}
+           for section, action, _scope in active_grants):
         return 'sterling_pro_plus'
-    if media and kite and not editing:
-        return 'sterling_pro'
     return 'custom'
 
 
