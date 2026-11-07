@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analyzeVisibleChain,futuresUniverse} from './model';
+import {analyzeVisibleChain,futuresUniverse,isBfoOnlyResearchUnderlying} from './model';
 
 describe('Sterling independent options research math',()=>{
   it('discovers both exchanges from valid active futures and picks the nearest expiry',()=>{
@@ -23,6 +23,14 @@ describe('Sterling independent options research math',()=>{
     expect(found.complete).toBe(false);
     expect(found.items.map(row=>row.underlying)).toEqual(['SENSEX']);
     expect(futuresUniverse({NFO:{count:0,instruments:[]},BFO:bfo},'2026-11-08').complete).toBe(false);
+  });
+  it('does not present BFO-only futures as supported by the NFO-only chain backend',()=>{
+    const bfo={key:'BFO:SENSEX',underlying:'SENSEX',exchange:'BFO' as const,expiry:'2026-11-26',contract:'SENSEXNOV'};
+    const nfo={key:'NFO:NIFTY',underlying:'NIFTY',exchange:'NFO' as const,expiry:'2026-11-26',contract:'NIFTYNOV'};
+    expect(isBfoOnlyResearchUnderlying('SENSEX',[bfo,nfo])).toBe(true);
+    expect(isBfoOnlyResearchUnderlying('NIFTY',[bfo,nfo])).toBe(false);
+    expect(isBfoOnlyResearchUnderlying('SENSEX',[bfo,{...nfo,key:'NFO:SENSEX',underlying:'SENSEX'}])).toBe(false);
+    expect(isBfoOnlyResearchUnderlying('SENSEX',[])).toBe(false);
   });
   it('requires a trustworthy exchange response count',()=>{
     const nfo={instruments:[{exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'}]};
