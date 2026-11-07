@@ -37,7 +37,8 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const book = useView();
   const brokerResearch = book === 'live';
   const broker = useKiteStatus();
-  const brokerVerified = brokerResearch && broker.data?.connected === true;
+  const brokerAccountId=broker.data?.account_id??'';
+  const brokerVerified = brokerResearch && broker.data?.connected === true && Boolean(brokerAccountId);
   const [screen, setScreen] = useState<Screen>(initialScreen);
   const [loadUniverse, setLoadUniverse] = useState(false);
   const [symbol, setSymbol] = useState(initialSymbol);
@@ -49,10 +50,10 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const [depth, setDepth] = useState(true);
   const [tilt, setTilt] = useState(24);
   const [yaw, setYaw] = useState(-8);
-  const nfo = useQuery({queryKey:['kite-options-intelligence','instruments','NFO'],
+  const nfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','NFO'],
     queryFn:()=>getContracts('NFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
-  const bfo = useQuery({queryKey:['kite-options-intelligence','instruments','BFO'],
+  const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
     queryFn:()=>getContracts('BFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data}),
@@ -70,7 +71,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     symbol,
     extendedVersionEnabled && brokerVerified && screen==='chain' &&
       effectiveChainVersion==='enhanced' && validSymbol(symbol),
-    broker.data?.account_id??'',
+    brokerAccountId,
   );
   const chainVenueValid=chainQuery.data?.research_adapter_version===1 &&
     chainQuery.data?.option_exchange===expectedVenue;
@@ -134,7 +135,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
         <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(broker-master listings enumerated)':'(coverage unverified)'}</div>
-        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={(broker.data?.account_id??'unknown')+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
+        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={brokerAccountId+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
             className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
