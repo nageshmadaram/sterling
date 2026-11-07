@@ -3,12 +3,14 @@ import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {useKiteOptionChain} from '../../hooks/useKiteOptionChain';
 import {Glyph} from '../../art/glyphs/Glyph';
+import {readKiteExchanges} from '../../utils/kiteExchanges';
+import {FuturesFlowPane} from './FuturesFlowPane';
 import {analyzeVisibleChain, futuresUniverse, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
 const REQUEST_CAP = 50000;
 type InstrumentReply = {instruments?: unknown; count?: number};
-type Screen = 'all' | 'chain';
+type Screen = 'all' | 'chain' | 'flow';
 const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
 const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
 
@@ -33,6 +35,8 @@ export function OptionsIntelligencePane() {
     retry:false,refetchOnWindowFocus:false});
   const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data}),
     [nfo.data,bfo.data]);
+  const enabledExchanges = readKiteExchanges();
+  const coverageComplete = universe.complete && enabledExchanges.includes('NFO') && enabledExchanges.includes('BFO');
   const names = useMemo(() => {
     const term = search.trim().toUpperCase();
     return universe.items.filter(row=>(exchange==='ALL'||row.exchange===exchange) &&
@@ -70,6 +74,7 @@ export function OptionsIntelligencePane() {
         <Glyph name="layers" size={16}/> All F&amp;O</button>
       <button type="button" aria-current={screen==='chain'?'page':undefined} onClick={()=>setScreen('chain')}>
         <Glyph name="chart" size={16}/> Chain &amp; OI</button>
+      <button type="button" aria-current={screen==='flow'?'page':undefined} onClick={()=>setScreen('flow')}><Glyph name="trend-up" size={16}/> Futures Flow</button>
       <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
     </nav>
     {screen==='all' ? <div className="options-lab-workspace">
@@ -83,7 +88,7 @@ export function OptionsIntelligencePane() {
       {loadUniverse && <div role="status" className="options-lab-provenance">
         {nfo.isFetching||bfo.isFetching?'Broker instrument master is loading.':nfo.isError||bfo.isError
           ? 'Partial data: at least one exchange request failed.'
-          : universe.complete?'Both exchange listings received below the request cap.':'Coverage not verified; incomplete results are not labelled All.'}
+          : coverageComplete?'Both exchange listings received below the request cap.':'Coverage not verified. Check instrument request limits and enabled NFO/BFO exchange filters.'}
         {nfo.dataUpdatedAt>0 && bfo.dataUpdatedAt>0 && <span> Fetched {new Date(Math.min(nfo.dataUpdatedAt,bfo.dataUpdatedAt)).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</span>}
       </div>}
       {(nfo.isError||bfo.isError) && <p role="alert">Broker instrument listings unavailable. Reconnect KITE and retry; no sample instruments are substituted.</p>}
@@ -93,7 +98,7 @@ export function OptionsIntelligencePane() {
           <label>Search underlying<input type="search" value={search} placeholder="NIFTY, RELIANCE, SENSEX…" onChange={event=>{setSearch(event.target.value);setShown(80);}}/></label>
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
-        <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {universe.complete?'(snapshot coverage verified)':'(coverage unverified)'}</div>
+        <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(snapshot coverage verified)':'(coverage unverified)'}</div>
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
             className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
@@ -102,7 +107,7 @@ export function OptionsIntelligencePane() {
         {shown<names.length && <button type="button" className="options-lab-secondary" onClick={()=>setShown(value=>value+80)}>Show more ({names.length-shown} remaining)</button>}
         {universe.notes.map(note=><p className="options-lab-note" key={note}>{note}</p>)}
       </>}
-    </div> : <div className="options-lab-workspace">
+    </div> : screen==='flow' ? <FuturesFlowPane universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
         <label className="options-lab-symbol-input">Underlying<input aria-label="Underlying symbol" value={symbol}
@@ -141,8 +146,8 @@ export function OptionsIntelligencePane() {
       </> : chainQuery.isSuccess && <p role="alert">No trustworthy OI metrics for this expiry. Invalid or missing inputs are rejected.</p>}
     </div>}
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
-      <p>Available: interactive All F&amp;O discovery, exchange/search filters, per-symbol expiry selection, visible-strike OI, PCR, OI walls and limited max pain.</p>
-      <p>Not yet available: synchronized market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>
+      <p>Available: interactive All F&amp;O discovery, exchange/search filters, per-symbol expiry selection, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
+      <p>Not yet available: continuous market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>
       <p>No POST/PUT/PATCH/DELETE endpoint, order ticket, account mutation, key vault, or broker execution integration is present in this research module.</p>
     </details>
   </section>;
