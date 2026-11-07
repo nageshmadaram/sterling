@@ -224,3 +224,39 @@ def test_descriptive_account_tiers_derive_from_real_grants_not_role_names(identi
     with db._conn() as c:
         c.execute("UPDATE users SET is_active=0 WHERE id=?", (member.id,))
     assert policy.account_type(policy.read(member.id), configuration_policy.read(member.id)) == 'suspended'
+
+
+def test_tier_labels_reject_extra_configuration_actions(identities):
+    """Media-only and non-editing labels must not conceal effective grants."""
+    from app.services.auth import configuration_policy
+    admin, member = identities
+    basic = policy.set_features(admin.id, member.id,
+        {'kite': False, 'radio': True, 'tv': True}, 0)
+    extra = configuration_policy.replace_section(
+        admin.id, member.id, 'integrations', visible=True,
+        grants=[{'action': 'test', 'resource_id': 'own', 'expires_at_ms': None}],
+        expected_revision=basic.revision)
+    assert extra['sections']['integrations']['visible']
+    assert policy.account_type(policy.read(member.id), configuration_policy.read(member.id)) == 'custom'
+
+    pro = policy.set_features(admin.id, member.id,
+        {'kite': True, 'radio': True, 'tv': True}, extra['revision'])
+    assert policy.account_type(pro, configuration_policy.read(member.id)) == 'custom'
+
+    clear = configuration_policy.replace_section(
+        admin.id, member.id, 'integrations', visible=False, grants=[],
+        expected_revision=pro.revision)
+    assert policy.account_type(policy.read(member.id), clear) == 'sterling_pro'
+
+    delegated = configuration_policy.replace_section(
+        admin.id, member.id, 'brokers', visible=True,
+        grants=[{'action': 'update', 'resource_id': 'own', 'expires_at_ms': None}],
+        expected_revision=clear['revision'])
+    assert policy.account_type(policy.read(member.id), delegated) == 'sterling_pro_plus'
+
+    # A separately granted GitHub merge capability is never a Pro+ entitlement.
+    merge = configuration_policy.replace_section(
+        admin.id, member.id, 'integrations', visible=True,
+        grants=[{'action': 'merge', 'resource_id': 'own', 'expires_at_ms': None}],
+        expected_revision=delegated['revision'])
+    assert policy.account_type(policy.read(member.id), merge) == 'custom'
