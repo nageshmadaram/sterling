@@ -10,7 +10,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.get.mockResolvedValue({ current_user_id: 'primary', users: [
     { id: 'primary', username: 'Sterling', primary: true, role: 'admin', active: true, password_set: true },
-    { id: 'member', username: 'Member', primary: false, role: 'user', active: true, password_set: true },
+    { id: 'member', username: 'Member', primary: false, role: 'user', tier:'basic', active: true, password_set: true },
   ] });
 });
 describe('Sterling users', () => {
@@ -33,7 +33,7 @@ describe('Sterling users', () => {
     fireEvent.change(screen.getByLabelText('Repeat password'), { target: { value: 'Synthetic-password-123' } });
     api.post.mockResolvedValue({ id: 'new' });
     fireEvent.click(screen.getByRole('button', { name: 'Save user' }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users', { username: 'new-user', password: 'Synthetic-password-123', role: 'user', active: true, features:{kite:false,radio:false,tv:false},visibility:{kite:true,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}} }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users', { username: 'new-user', password: 'Synthetic-password-123', role: 'user', tier:'basic', active: true, features:{kite:false,radio:false,tv:false},visibility:{kite:false,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}} }));
   });
 });
 
@@ -41,10 +41,22 @@ it('sets initial workspace and settings access in the creation request',async()=
   show();fireEvent.click(await screen.findByRole('button',{name:/Add user/}));
   fireEvent.change(screen.getByLabelText('Username'),{target:{value:'configured-user'}});
   for(const name of ['Password','Repeat password'])fireEvent.change(screen.getByLabelText(name,{exact:true}),{target:{value:'Synthetic-password-123'}});
+  fireEvent.click(screen.getByRole('button',{name:/Sterling Pro\+/}));
   fireEvent.click(screen.getByLabelText('Allow radio access'));
   fireEvent.click(screen.getByLabelText('Broker settings'));
   fireEvent.click(screen.getByLabelText('Add connections'));
   api.post.mockResolvedValue({id:'configured'});
   fireEvent.click(screen.getByRole('button',{name:'Save user'}));
-  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users',expect.objectContaining({features:{kite:false,radio:true,tv:false},configuration:expect.objectContaining({brokers:{visible:true,grants:[{action:'create',resource_id:'own',expires_at_ms:null}]}})})));
+  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users',expect.objectContaining({tier:'pro_plus',features:{kite:false,radio:true,tv:false},configuration:expect.objectContaining({brokers:{visible:true,grants:[{action:'create',resource_id:'own',expires_at_ms:null}]}})})));
+});
+
+it('keeps Basic media only and requires a tier change before Kite can be enabled',async()=>{
+ show();fireEvent.click(await screen.findByRole('button',{name:/Add user/}));
+ expect(screen.getByLabelText('Allow kite access')).toBeDisabled();
+ expect(screen.getByLabelText('Show kite in workspace chooser')).toBeDisabled();
+ expect(screen.getByRole('button',{name:/Sterling Basic/})).toHaveAttribute('aria-pressed','true');
+ fireEvent.click(screen.getByRole('button',{name:/Sterling Pro$/}));
+ expect(screen.getByLabelText('Allow kite access')).not.toBeDisabled();
+ expect(screen.getByLabelText('Broker settings')).not.toBeDisabled();
+ expect(screen.queryByLabelText('Add connections')).toBeNull();
 });
