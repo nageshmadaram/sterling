@@ -3,6 +3,7 @@ import {
   analyzeExpiryPayoff,expiryPayoffAt,expiryPayoffSamples,
   type PayoffLeg,type OptionRight,type PositionSide,
 } from './expiryPayoff';
+import {evaluateExpiryScenarioGrid,parseScenarioPrices} from './scenarioGrid';
 import './expiryPayoff.css';
 
 type Draft={
@@ -43,6 +44,7 @@ export function IndependentExpiryPayoffWorkbench(){
   const [underlying,setUnderlying]=useState('');
   const [expiryDate,setExpiryDate]=useState('');
   const [scenarioPrice,setScenarioPrice]=useState('');
+  const [scenarioPrices,setScenarioPrices]=useState('');
   const [rangeMax,setRangeMax]=useState('');
   const [showMethod,setShowMethod]=useState(false);
   const validUnderlying=/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying);
@@ -56,6 +58,9 @@ export function IndependentExpiryPayoffWorkbench(){
   const result=analysis?.ok?analysis.result:null;
   const maxPrice=numeric(rangeMax),spot=numeric(scenarioPrice);
   const scenario=result&&Number.isFinite(spot)?expiryPayoffAt(legs,spot):null;
+  const enteredScenarioPrices=useMemo(()=>parseScenarioPrices(scenarioPrices),[scenarioPrices]);
+  const scenarioGrid=useMemo(()=>result&&enteredScenarioPrices?
+    evaluateExpiryScenarioGrid(legs,enteredScenarioPrices):null,[result,enteredScenarioPrices,legs]);
   const points=useMemo(()=>result?expiryPayoffSamples(legs,maxPrice,160):[],
     [legs,result,maxPrice]);
   const edit=(id:string,patch:Partial<Draft>)=>setDrafts(rows=>rows.map(row=>
@@ -196,6 +201,33 @@ export function IndependentExpiryPayoffWorkbench(){
           </label>
           <div role="status">Scenario P&amp;L: <strong>{scenario===null?'Unavailable':inr(scenario)}</strong></div>
         </div>
+        <section className="independent-payoff-scenario-grid" aria-label="Explicit scenario stress table">
+          <h4>Manual scenario matrix</h4>
+          <label>Expiry prices to compare (₹), separated by commas
+            <input aria-label="Scenario matrix expiry prices"
+              value={scenarioPrices}
+              onChange={e=>setScenarioPrices(e.target.value)}
+              placeholder="Enter prices, comma separated"/>
+          </label>
+          {scenarioPrices.trim()&&enteredScenarioPrices===null&&
+            <p role="alert">Enter up to 24 nonnegative numeric prices separated by commas. No scenarios are inferred.</p>}
+          {scenarioGrid&&!scenarioGrid.ok&&<p role="alert">{scenarioGrid.error}</p>}
+          {scenarioGrid?.ok&&<div className="independent-payoff-table-wrap">
+            <table>
+              <caption>Manual expiry-price scenarios and per-leg P&amp;L attribution in INR</caption>
+              <thead><tr><th scope="col">Expiry price</th>
+                {drafts.map((draft,index)=><th scope="col" key={draft.id}>Leg {index+1}</th>)}
+                <th scope="col">Total P&amp;L</th></tr></thead>
+              <tbody>{scenarioGrid.rows.map(row=><tr key={row.expiryPrice}>
+                <th scope="row">{inr(row.expiryPrice)}</th>
+                {row.legPnlInr.map((value,i)=><td key={drafts[i].id}>{inr(value)}</td>)}
+                <td><strong>{inr(row.portfolioPnlInr)}</strong></td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
+          <p>The matrix contains only user-entered expiry prices. It is not a probability model,
+            projected market move, stop-loss simulation or broker quote feed.</p>
+        </section>
         <div className="independent-payoff-scenario">
           <label>Maximum chart price (₹)
             <input aria-label="Payoff chart maximum price" type="number" min="0.01" step="any"
