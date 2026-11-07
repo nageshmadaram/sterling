@@ -72,6 +72,22 @@ describe('Standalone Sterling independent expiry payoff workbench',()=>{
     expect(screen.getByText(/Enter a valid underlying and common expiry/)).toBeTruthy();
     expect(screen.queryByText('Unbounded +∞')).toBeNull();
   });
+  it('presents only explicitly entered scenario prices with per-leg attribution',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.change(screen.getByRole('textbox',{name:'Scenario matrix expiry prices'}),{
+      target:{value:'90,110,150'},
+    });
+    expect(screen.getByRole('table')).toBeTruthy();
+    expect(screen.getByText('₹90.00')).toBeTruthy();
+    expect(screen.getByText('₹150.00')).toBeTruthy();
+    expect(screen.getByRole('row',{name:/₹150.00/})).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox',{name:'Scenario matrix expiry prices'}),{
+      target:{value:'90,invalid'},
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+  });
   it('requires explicit common contract expiry instead of silently mixing legs',()=>{
     render(<IndependentExpiryPayoffWorkbench/>);
     configureOneCall();
