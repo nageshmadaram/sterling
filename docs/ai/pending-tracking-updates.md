@@ -463,10 +463,13 @@ Delivery status: Local implementation validated; merge and local/dev/Cloudflare 
     "Created source for responsive CSS 3D access topology, admin tier filters, Basic/Pro/Pro+ creation affordances, and synthetic RTL tests. No test execution, production build, browser render or phone inspection was available in this GitHub-only execution environment.",
     "Another actively changing branch feat/account-tiers-admin-experience-20261107 contains backend tier enforcement source; it has not been merged into this separate UI branch. This UI candidate requires a compatible server and subsequent integrated review.",
     "No main branch merge, backend restart, live broker access, order, deployment or Cloudflare publication was performed. All acceptance and security signoff remain UNVERIFIED.",
-    "Draft PR #557 created and linked to pending tracking; merge, CI acceptance, preview, backend contract integration and release remain unverified."
+    "Draft PR #557 created and linked to pending tracking; merge, CI acceptance, preview, backend contract integration and release remain unverified.",
+    "Follow-up source audit moved tier classification into frontend/src/types/accountTier.ts, validates unknown runtime values, guards untouched Basic creation drafts, and derives admin counts only after authoritative directory load.",
+    "On PR #557 head f9b93218c1c6738a37db14c9a681e56f8eb9075e GitHub reported six failed workflow conclusions. Sampled Work record, frontend test and contract job summaries had no steps; no specific assertion/runner cause is confirmed. Subsequent commits require rechecking the final head."
   ],
   "reconciliation": "When the authenticated KITE To-do runtime returns, find or create the matching real item, save goal/scope/branch/PR and actual verification, read back the saved item, then mark this exact pending record reconciled with real todo_id. Preserve historical record.",
-  "delivery_status": "Draft PR #557 opened from feat/tier-access-visual-audit-nov07; source only. Not merged, not deployed. Backend tier enforcement is in a separate concurrent branch; no runtime acceptance, broker authorization or production review completed.",
-  "pr_url": "https://github.com/nageshmadaram/sterling/pull/557"
+  "delivery_status": "Draft PR #557 opened, source branch only. No merge or deployment. Await compatible independently reviewed account-tier backend branch, reproducible test/browser evidence, access/migration audit and explicit release authorization; live broker routing remains NO-GO.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/557",
+  "pr_number": 557
 }
 ```
