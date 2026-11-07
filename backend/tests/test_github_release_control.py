@@ -149,3 +149,33 @@ def test_additional_ruleset_contexts_and_merge_queue(monkeypatch):
     assert result["rulesets_checked"] is True
     assert result["merge_queue_required"] is True
     assert result["ruleset_requires_review"] is True
+
+def test_http_route_refuses_hidden_github_access(monkeypatch):
+    from fastapi import HTTPException, Response
+    from app.api.v1.endpoints import pull_request_report as routes
+    monkeypatch.setattr(routes, "_github_visible", lambda user: False)
+    with pytest.raises(HTTPException) as exc:
+        routes.release_control_evidence(Response(), pr_number=None, user=object())
+    assert exc.value.status_code == 403
+
+
+def test_http_route_rejects_out_of_range_pr_before_network(monkeypatch):
+    from fastapi import HTTPException, Response
+    from app.api.v1.endpoints import pull_request_report as routes
+    monkeypatch.setattr(routes, "_github_visible", lambda user: True)
+    with pytest.raises(HTTPException) as exc:
+        routes.release_control_evidence(Response(), pr_number=0, user=object())
+    assert exc.value.status_code == 422
+
+
+def test_http_route_uses_authorized_read_token_and_sets_no_store(monkeypatch):
+    from fastapi import Response
+    from app.api.v1.endpoints import pull_request_report as routes
+    from app.services import github_app_connection as app
+    monkeypatch.setattr(routes, "_github_visible", lambda user: True)
+    monkeypatch.setattr(app, "token", lambda write=False: "synthetic-token" if not write else pytest.fail("unexpected write token"))
+    monkeypatch.setattr(github, "repo_get", fake_get)
+    response = Response()
+    result = routes.release_control_evidence(response, pr_number=555, user=object())
+    assert result["head_sha"] == B and result["pr"]["draft"] is True
+    assert response.headers["Cache-Control"] == "no-store, private"
