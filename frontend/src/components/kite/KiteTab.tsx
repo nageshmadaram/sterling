@@ -74,6 +74,7 @@ const AlertsPane = lazy(() => import('./AlertsPane').then(m => ({ default: m.Ale
 const BacktestPane = lazy(() => import('./BacktestPane').then(m => ({ default: m.BacktestPane })));
 const UnifiedBacktestPane = lazy(() => import('../backtest/UnifiedBacktestPane').then(m => ({ default: m.UnifiedBacktestPane })));
 const AstroPane = lazy(() => import('./AstroPane').then(m => ({ default: m.AstroPane })));
+const OptionsIntelligencePane = lazy(() => import('../../features/options-intelligence/OptionsIntelligencePane').then(m => ({default:m.OptionsIntelligencePane})));
 const PcrPane = lazy(() => import('./PcrPane').then(m => ({ default: m.PcrPane })));
 const LiveOperationsPanel = lazy(() => import('./LiveOperationsPanel').then(m => ({ default: m.LiveOperationsPanel })));
 
@@ -270,6 +271,7 @@ export function KiteTab() {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
     else if (nav === 'pcr') content = <PcrPane />;
+    else if (nav === 'options-intelligence') content = <OptionsIntelligencePane />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
     else if (nav === 'positions') content = <PositionsPane onOpenInstrument={handleOpenInstrument} />;
