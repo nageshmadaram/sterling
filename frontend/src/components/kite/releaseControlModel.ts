@@ -22,15 +22,51 @@ export type Gate={id:string;title:string;state:ReleaseState;reason:string;source
 const SHA=/^[a-f0-9]{40}$/i;
 const terminal=(status:string,conclusion:string|null)=>status==='completed'&&conclusion==='success';
 export const shortSha=(value:string|null|undefined)=>value?value.slice(0,12):'Unknown';
+const obj=(value:unknown):value is Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value);
+const str=(value:unknown):value is string=>typeof value==='string';
+const optionalStr=(value:unknown):value is string|null=>value===null||str(value);
+const iso=(value:unknown):value is string=>str(value)&&Number.isFinite(Date.parse(value));
+const optionalIso=(value:unknown):value is string|null=>value===null||iso(value);
+const num=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0;
+const failureClass=(value:unknown):value is FailureClass=>
+ value==='infrastructure/no-runner'||value==='application-test'||value==='unclassified';
+const link=(value:unknown):value is string|null=>optionalStr(value); // Link rendering applies a separate allowlist.
+const step=(value:unknown):value is ReleaseStep=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion);
+const job=(value:unknown):value is ReleaseJob=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion)&&
+ str(value.runner_name)&&optionalIso(value.started_at)&&optionalIso(value.completed_at)&&link(value.url)&&
+ failureClass(value.classification)&&Array.isArray(value.steps)&&value.steps.length<=100&&value.steps.every(step);
+const workflow=(value:unknown):value is ReleaseWorkflow=>obj(value)&&num(value.id)&&str(value.name)&&str(value.status)&&
+ optionalStr(value.conclusion)&&optionalIso(value.created_at)&&optionalIso(value.updated_at)&&link(value.url)&&
+ typeof value.jobs_complete==='boolean'&&failureClass(value.classification)&&
+ Array.isArray(value.jobs)&&value.jobs.length<=100&&value.jobs.every(job);
+const annotation=(value:unknown)=>obj(value)&&str(value.path)&&
+ (value.line===null||num(value.line))&&str(value.message);
+const check=(value:unknown):value is ReleaseCheck=>obj(value)&&str(value.name)&&str(value.status)&&
+ optionalStr(value.conclusion)&&link(value.url)&&str(value.title)&&str(value.summary)&&
+ failureClass(value.classification)&&Array.isArray(value.annotations)&&value.annotations.length<=20&&value.annotations.every(annotation);
+const commitStatus=(value:unknown)=>obj(value)&&str(value.name)&&str(value.status)&&
+ str(value.description)&&link(value.url);
+const prInfo=(value:unknown)=>obj(value)&&num(value.number)&&Number(value.number)>0&&
+ typeof value.draft==='boolean'&&str(value.state)&&typeof value.merged==='boolean'&&
+ (value.mergeable===null||typeof value.mergeable==='boolean')&&str(value.mergeable_state)&&
+ optionalIso(value.updated_at)&&optionalIso(value.merged_at)&&
+ (value.merge_sha===null||str(value.merge_sha)&&SHA.test(value.merge_sha));
 export function releaseEvidenceValid(value:unknown):value is ReleaseEvidence {
- if(!value||typeof value!=='object')return false;
- const x=value as Partial<ReleaseEvidence>;
- return x.repository==='nageshmadaram/sterling'&&SHA.test(x.main_sha||'')&&SHA.test(x.head_sha||'')&&
-  typeof x.target==='string'&&typeof x.stale==='boolean'&&typeof x.complete==='boolean'&&
-  !!x.fetched_at&&Number.isFinite(Date.parse(x.fetched_at))&&
-  Array.isArray(x.workflows)&&Array.isArray(x.check_runs)&&Array.isArray(x.commit_statuses)&&
-  (x.required_checks===null||Array.isArray(x.required_checks)&&x.required_checks.every(n=>typeof n==='string'))&&
-  (x.pr===null||!!x.pr&&Number.isInteger(x.pr.number)&&typeof x.pr.draft==='boolean');
+ if(!obj(value))return false;
+ if(value.repository!=='nageshmadaram/sterling'||!str(value.main_sha)||!SHA.test(value.main_sha)||
+  !str(value.head_sha)||!SHA.test(value.head_sha)||!iso(value.fetched_at)||
+  typeof value.stale!=='boolean'||typeof value.complete!=='boolean')return false;
+ if(value.target==='main') {
+  if(value.pr!==null||value.head_sha!==value.main_sha)return false;
+ }else{
+  const target=typeof value.target==='string'?/^pr:([1-9]\\d{0,9})$/.exec(value.target):null;
+  if(!target||!prInfo(value.pr)||Number(target[1])!==value.pr.number)return false;
+ }
+ return (value.required_checks===null||Array.isArray(value.required_checks)&&
+   value.required_checks.length<=100&&value.required_checks.every(str))&&
+  Array.isArray(value.workflows)&&value.workflows.length<=10&&value.workflows.every(workflow)&&
+  Array.isArray(value.check_runs)&&value.check_runs.length<=100&&value.check_runs.every(check)&&
+  Array.isArray(value.commit_statuses)&&value.commit_statuses.length<=100&&value.commit_statuses.every(commitStatus);
 }
 export function releaseSnapshotStale(evidence:ReleaseEvidence,observedAt:number,
   expectedSha:string|null|undefined,githubStale:boolean):boolean{
