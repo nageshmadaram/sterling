@@ -1296,7 +1296,7 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
         reply["option_exchange"] = (
             "BFO" if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:") else "NFO"
         )
-        reply["research_source_verified"] = True
+        reply["research_adapter_version"] = 1
     return reply
 
 
