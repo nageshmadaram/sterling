@@ -45,5 +45,6 @@
 .access-topology-caution{font-size:11px!important;margin:12px 0 0!important;line-height:1.5!important}
 @media(max-width:900px){.access-topology-grid{grid-template-columns:minmax(150px,.7fr) minmax(0,1.3fr)}.access-topology-orbit{max-width:260px}}
 @media(max-width:680px){.access-topology-intro{display:grid}.access-topology-tools{justify-content:flex-start}.access-topology-grid{grid-template-columns:1fr}.access-topology-orbit{width:200px;max-width:100%;margin:0 auto}.access-topology-foot{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.access-topology-tier{min-height:66px}}
+@media(max-width:700px){.admin-directory[data-person-open=true] .access-topology{display:none}}
 @media(prefers-reduced-motion:reduce){.access-topology-orbit,.access-topology-tier{transition:none!important;transform:none!important}.access-topology-grid[data-depth=true] .access-topology-tier:hover{transform:none;box-shadow:none}}
 @media(forced-colors:active){.access-topology-orbit-ring,.access-topology-orbit-core,.access-topology-tier[data-selected=true]{border-color:Highlight}.access-topology-tier[data-selected=true]{outline:2px solid Highlight}}
