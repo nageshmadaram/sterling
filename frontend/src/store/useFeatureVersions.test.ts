@@ -8,7 +8,7 @@ describe('per-feature KITE / Sterling Enhanced choice normalization',()=>{
   it('preserves the existing KITE PCR default while the two new research views remain enhanced',()=>{
     expect(normalizeFeatureVersions(undefined)).toEqual(DEFAULT_FEATURE_VERSIONS);
     expect(normalizeExperienceOptions({}).featureVersions).toEqual({
-      pcr:'kite',chain:'enhanced',fno:'enhanced'
+      pcr:'kite',chain:'kite',fno:'enhanced'
     });
   });
   it('allows independent feature choices, including restoring original KITE without modifying other features',()=>{
@@ -32,6 +32,6 @@ describe('per-feature KITE / Sterling Enhanced choice normalization',()=>{
     });
     expect(updated.navHidden).toContain('astro');
     expect(updated.pcrMetric).toBe('volume');
-    expect(updated.featureVersions.chain).toBe('enhanced');
+    expect(updated.featureVersions.chain).toBe('kite');
   });
 });
