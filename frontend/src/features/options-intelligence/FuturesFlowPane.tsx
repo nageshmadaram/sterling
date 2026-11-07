@@ -39,7 +39,8 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
   const maxAbs=Math.max(0.01,...points.map(row=>Math.abs(row.pricePct)));
   const sample=async()=>{
     if(fetching||symbols.length===0)return;
-    const generation=requestGeneration.current;
+    // Every request gets a generation so an older response cannot replace a newer capture.
+    const generation=++requestGeneration.current;
     setFetching(true);setError('');
     try {
       const url='/api/v1/kite/quote?'+new URLSearchParams(symbols.map((value):[string,string]=>['i',value])).toString();
