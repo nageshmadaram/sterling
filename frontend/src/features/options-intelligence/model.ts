@@ -145,6 +145,16 @@ export function expectedResearchOptionExchange(
   return isBfoOnlyResearchUnderlying(symbol,universe)?'BFO':'NFO';
 }
 
+/** Source-time admission: expired option-chain observations are unavailable,
+ * regardless of the client cache's staleTime or the time the API responded.
+ */
+export function freshResearchSourceTime(
+  oldestMs:unknown,now=Date.now(),maxAgeMs=5*60_000,
+):boolean {
+  return typeof oldestMs==='number' && Number.isSafeInteger(oldestMs) &&
+    oldestMs>0 && now-oldestMs>=-30_000 && now-oldestMs<=maxAgeMs;
+}
+
 export type OiLeg = {oi: number} | null | undefined;
 export type OiStrike = {strike: number; call?: OiLeg; put?: OiLeg};
 export type OiRow = {strike: number; callOi: number; putOi: number};
