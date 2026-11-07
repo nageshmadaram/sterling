@@ -4,6 +4,7 @@ import {
   type PayoffLeg,type OptionRight,type PositionSide,
 } from './expiryPayoff';
 import {evaluateExpiryScenarioGrid,parseScenarioPrices} from './scenarioGrid';
+import {PAYOFF_TEMPLATES,payoffTemplateLegs,type PayoffTemplateId} from './payoffTemplates';
 import './expiryPayoff.css';
 
 type Draft={
@@ -43,6 +44,8 @@ const plain=(number:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigit
 export function IndependentExpiryPayoffWorkbench(){
   const [drafts,setDrafts]=useState<Draft[]>(()=>[newDraft(1)]);
   const [nextId,setNextId]=useState(2);
+  const [templateChoice,setTemplateChoice]=useState<PayoffTemplateId>('call-vertical');
+  const [confirmReplace,setConfirmReplace]=useState(false);
   const [underlying,setUnderlying]=useState('');
   const [expiryDate,setExpiryDate]=useState('');
   const [scenarioPrice,setScenarioPrice]=useState('');
@@ -74,6 +77,22 @@ export function IndependentExpiryPayoffWorkbench(){
   };
   const remove=(id:string)=>{
     setDrafts(rows=>rows.length===1?rows:rows.filter(row=>row.id!==id));
+  };
+  const templateWouldReplaceWork=drafts.length>1||drafts.some(row=>
+    FIELD_NAMES.some(name=>row[name].trim()!=='')||
+    row.right!=='call'||row.side!=='long');
+  const applyTemplate=()=>{
+    const pattern=payoffTemplateLegs(templateChoice);
+    if(!pattern)return;
+    const baseId=nextId;
+    setDrafts(pattern.map((part,index)=>({
+      ...newDraft(baseId+index),right:part.right,side:part.side,
+    })));
+    setNextId(baseId+pattern.length);
+    setConfirmReplace(false);
+    setScenarioPrice('');
+    setScenarioPrices('');
+    setRangeMax('');
   };
   const plot={
     width:760,height:280,left:64,right:24,top:24,bottom:236,
@@ -114,6 +133,29 @@ export function IndependentExpiryPayoffWorkbench(){
         <div className="independent-payoff-panel-heading"><h3>Option legs</h3>
           <span>{drafts.length}/16</span></div>
         <p className="independent-payoff-muted">Enter explicit premiums, units per contract and entry fees. No lot size or market price is inferred.</p>
+        <section className="independent-payoff-templates" aria-label="Option leg pattern templates">
+          <label>Optional starting leg pattern
+            <select aria-label="Select option leg pattern" value={templateChoice}
+              onChange={event=>{
+                setTemplateChoice(event.target.value as PayoffTemplateId);
+                setConfirmReplace(false);
+              }}>
+              {PAYOFF_TEMPLATES.map(item=><option value={item.id} key={item.id}>{item.label}</option>)}
+            </select>
+          </label>
+          <p>{PAYOFF_TEMPLATES.find(item=>item.id===templateChoice)?.description}</p>
+          <button type="button" onClick={()=>{
+            if(templateWouldReplaceWork)setConfirmReplace(true);
+            else applyTemplate();
+          }}>Create empty leg pattern</button>
+          {confirmReplace&&<div role="group" aria-label="Confirm replacement of entered legs"
+            className="independent-payoff-template-confirm">
+            <p>Replace the currently entered legs? This discards their strikes, premiums, quantities and fees. Your declared underlying and expiry stay unchanged.</p>
+            <button type="button" onClick={applyTemplate}>Confirm replace legs</button>
+            <button type="button" onClick={()=>setConfirmReplace(false)}>Cancel replacement</button>
+          </div>}
+          <small>The pattern fills option rights and long/short directions only. Enter and verify every strike, premium, quantity and fee. A pattern label is not a verified strategy, forecast or order instruction.</small>
+        </section>
         {drafts.map((draft,index)=><fieldset className="independent-payoff-leg" key={draft.id}>
           <legend>Leg {index+1}</legend>
           <div className="independent-payoff-fields">
