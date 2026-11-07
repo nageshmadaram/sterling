@@ -75,6 +75,10 @@ function toScaledInr(value:number):bigint|null{
   return digits%divisor===0n?sign*(digits/divisor):null;
 }
 function signedMagnitude(value:bigint):bigint{return value<0n?-value:value;}
+/** Permitted manually specified underlying expiry price; no rounding. */
+export function validExpiryScenarioPrice(price:number):boolean{
+  return validAmount(price,0,1e8)&&toScaledInr(price)!==null;
+}
 function exactPayoffScaled(legs:readonly PayoffLeg[],price:number):bigint|null{
   const spot=toScaledInr(price);
   if(spot===null)return null;
@@ -132,7 +136,7 @@ function validated(legs:readonly PayoffLeg[]):string[]{
   return errors;
 }
 export function expiryPayoffAt(legs:readonly PayoffLeg[],price:number):number|null{
-  if(validated(legs).length||!validAmount(price,0,1e8))return null;
+  if(validated(legs).length||!validExpiryScenarioPrice(price))return null;
   const scaled=exactPayoffScaled(legs,price);
   return scaled===null?null:Number(scaled)/Number(INR_SCALE);
 }
@@ -219,10 +223,18 @@ export function expiryPayoffSamples(
   legs:readonly PayoffLeg[],maxUnderlyingPrice:number,steps=120,
 ):Array<{price:number;pnlInr:number}>{
   if(validated(legs).length||!validAmount(maxUnderlyingPrice,0.01,1e8)||
+     !validExpiryScenarioPrice(maxUnderlyingPrice)||
      !Number.isSafeInteger(steps)||steps<2||steps>400)return[];
+  // The chart's *internally generated* samples are quantized to the model's
+  // one-10^-8-INR coordinate, never rounding the manually entered endpoint.
+  // This prevents a valid 8-decimal chart maximum divided by 160 from
+  // producing unsupported 11-decimal synthetic sample inputs.
+  const extent=toScaledInr(maxUnderlyingPrice)!;
+  const parts=BigInt(steps);
   const sampled=[];
   for(let i=0;i<=steps;i++){
-    const price=maxUnderlyingPrice*i/steps;
+    const coordinate=(extent*BigInt(i)+parts/2n)/parts;
+    const price=Number(coordinate)/Number(INR_SCALE);
     const pnlInr=expiryPayoffAt(legs,price);
     if(pnlInr===null)return[];
     sampled.push({price,pnlInr});
