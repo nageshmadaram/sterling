@@ -1,7 +1,7 @@
 import {lazy, Suspense, useMemo, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
-import {useKiteOptionChain} from '../../hooks/useKiteOptionChain';
+import {useKiteResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
 import {useKiteStatus} from '../../hooks/useKite';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
 import {effectiveLicensedResearchVersion,capabilityAllowed} from '../../store/licensePolicy';
@@ -11,7 +11,7 @@ import {readKiteExchanges} from '../../utils/kiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
-import {analyzeVisibleChain, futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue, type DerivativesExchange} from './model';
+import {analyzeVisibleChain, expectedResearchOptionExchange, futuresUniverse, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
@@ -63,9 +63,16 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     return universe.items.filter(row=>(exchange==='ALL'||row.exchange===exchange) &&
       (!term || row.underlying.includes(term) || row.contract.includes(term)));
   },[search,exchange,universe.items]);
-  const bfoResearchExpected=isBfoOnlyResearchUnderlying(symbol,universe.items);
-  const chainQuery = useKiteOptionChain(extendedVersionEnabled && brokerVerified && screen==='chain' && effectiveChainVersion!==null && (!bfoResearchExpected||effectiveChainVersion==='enhanced') && validSymbol(symbol) ? symbol : '');
-  const chainVenueValid=verifiedOptionChainVenue(bfoResearchExpected?'BFO':'NFO',chainQuery.data?.option_exchange);
+  const expectedVenue=expectedResearchOptionExchange(symbol,universe.items);
+  const bfoResearchExpected=expectedVenue==='BFO';
+  const chainQuery=useKiteResearchOptionChain(
+    symbol,
+    extendedVersionEnabled && brokerVerified && screen==='chain' &&
+      effectiveChainVersion==='enhanced' && validSymbol(symbol),
+    broker.data?.account_id??'',
+  );
+  const chainVenueValid=chainQuery.data?.research_source_verified===true &&
+    chainQuery.data?.option_exchange===expectedVenue;
   const chain=chainVenueValid?chainQuery.data:undefined;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
     ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
@@ -144,17 +151,17 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         </form>
       </div>
       {!validSymbol(symbolInput) && <p role="alert">Use a valid exchange underlying symbol.</p>}
-      {chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">Option-chain exchange provenance is unavailable or conflicts with the selected underlying. Load the All F&amp;O universe and choose a verified underlying; BFO requires an updated backend that explicitly attests BFO data. No mismatched exchange chain or OI metrics are shown.</p>}
+      {effectiveChainVersion==='enhanced'&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The research response is missing verified source information or reports a different options exchange. Reload the authenticated research data; no cross-venue metrics are shown.</p>}
       {bfoResearchExpected&&chainQuery.isFetching&&<p role="status" className="options-lab-note">Verifying BFO option-chain source and exchange identity…</p>}
       {chainQuery.isFetching && <p role="status">Fetching strikes from the connected KITE account…</p>}
       {chainQuery.isError && <p role="alert">Option chain unavailable. {chainQuery.error?.message ?? 'Broker data missing.'} No synthetic prices shown.</p>}
       {chain && <div className="options-lab-provenance">
-        Source: Sterling KITE option-chain endpoint · Exchange {chain.option_exchange??'NFO (legacy unlabelled)'} · Last response {new Date(chainQuery.dataUpdatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Coverage: returned strikes/expiries only
+        Source: Sterling Extended read-only option-chain endpoint · Exchange {chain.option_exchange} · Last response {new Date(chainQuery.dataUpdatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Coverage: returned strikes/expiries only
       </div>}
       {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
         {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
       </select></label>}
-      {bfoResearchExpected&&effectiveChainVersion==='kite' ? <p role="status">The legacy KITE OI view has not been verified for BFO. Select Sterling Enhanced OI in Settings to inspect an exchange-attested BFO research chain without replacing order-ticket controls.</p> : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (chainQuery.isSuccess && metrics !== null && symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
+      {bfoResearchExpected&&effectiveChainVersion==='kite' ? <p role="status">The native KITE OI view has not been verified for BFO. Select Sterling Enhanced OI to inspect an exchange-attested read-only BFO research chain without changing KITE order controls.</p> : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
         <div className="options-lab-metrics" data-depth={depth}>
           <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>
           <div><span>Put OI</span><strong>{fmt(metrics.putOi)}</strong></div>
