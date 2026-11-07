@@ -198,3 +198,6 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
 .sd-toolbar button[hidden]{display:none}
 
 .sd-places:empty{display:none}
+
+.sd-country-status{padding:12px 14px;border:1px solid var(--sd-line);border-radius:10px;background:var(--sd-bg);color:var(--sd-muted);font-size:13px;line-height:1.6;margin:14px 0 0}
+.sd-country-status button{margin-left:8px}

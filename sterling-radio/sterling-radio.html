@@ -583,10 +583,11 @@
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}return new TextDecoder().decode(bytes);
  }
  function create({seeds=[],sources:initial,onUpdate=()=>{},fetcher=(...args)=>fetch(...args)}={}){
+  const countryRequests=new Map(),imports=new WeakMap();let countryEpoch=0;
   let configured=sources(initial),revision=0,controller=null,loading=false,reportedTotal=0,records=new Map(),states=[];
   const seedRows=seeds.map(row=>({...row,languages:row.languages||(['telugu','tamil'].includes(row.category)?[row.category]:[]),tags:words(row.tags),country:row.country||(['telugu','tamil','akashvani'].includes(row.category)?'India':'')}));
   const tuneSeed=row=>{const tuned=window.SterlingRadioBands?.classify(row,null)||{};return {...row,band:row.band||tuned.band||null,freqKhz:row.freqKhz||tuned.khz||null};};
-  function reset(){records=new Map(seedRows.map(row=>[row.streamUrl,{...tuneSeed(row),groups:[...(row.groups||[])]}]));states=configured.map(source=>({...source,status:source.enabled?'waiting':'disabled',offset:0,count:0,done:!source.enabled,error:'',fingerprint:''}));reportedTotal=0;}
+  function reset(){countryRequests.clear();records=new Map(seedRows.map(row=>[row.streamUrl,{...tuneSeed(row),groups:[...(row.groups||[])]}]));states=configured.map(source=>({...source,status:source.enabled?'waiting':'disabled',offset:0,count:0,done:!source.enabled,error:'',fingerprint:''}));reportedTotal=0;}
   function snapshot(){return {stations:[...records.values()],sources:states.map(row=>({...row})),loading,reportedTotal,complete:states.every(row=>row.done)};}
   const emit=()=>onUpdate(snapshot());
   async function request(address,signal){
@@ -597,16 +598,61 @@
   }
   // A station found by several sources keeps one record and gains each source's group and category.
   function add(rows,state){
-   for(const row of rows){const existing=records.get(row.streamUrl);state.count++;
+   let imported=imports.get(state);if(!imported){imported=new Set();imports.set(state,imported);}
+   for(const row of rows){const existing=records.get(row.streamUrl);if(!imported.has(row.streamUrl)){imported.add(row.streamUrl);state.count++;}
     if(!existing){records.set(row.streamUrl,row);continue;}
     for(const group of row.groups)if(!existing.groups?.includes(group))(existing.groups||(existing.groups=[])).push(group);
     if(state.category&&!CATEGORIES.includes(existing.category))existing.category=state.category;
+    if(!existing.country&&row.country)existing.country=row.country;
+    if(!existing.languages?.length&&row.languages?.length)existing.languages=row.languages;
+    if(!existing.tags?.length&&row.tags?.length)existing.tags=row.tags;
     if(!existing.region&&row.region)existing.region=row.region;
     if(!existing.city&&row.city)existing.city=row.city;
     if(row.band&&(!existing.band||(row.freqKhz&&!existing.freqKhz))){existing.band=row.band;if(row.freqKhz)existing.freqKhz=row.freqKhz;}
    }
   }
-  function pause(){revision++;controller?.abort();loading=false;for(const state of states)if(state.status==='loading')state.status='paused';emit();}
+  function pause(){countryEpoch++;for(const pending of countryRequests.values())pending.controller.abort();countryRequests.clear();revision++;controller?.abort();loading=false;for(const state of states)if(state.status==='loading')state.status='paused';emit();}
+  function loadCountry(value,onProgress){
+   const iso=String(value||'').toLowerCase();if(!/^[a-z]{2}$/.test(iso))return Promise.resolve({status:'invalid'});
+   // Respect saved source intent: only an enabled, unfiltered world directory
+   // authorizes a priority country request. Custom/language lists stay scoped.
+   const source=states.find(row=>{
+    if(!row.enabled||row.kind!=='directory'||!isRadioBrowser(row.url))return false;
+    const address=new URL(row.url);return address.pathname.replace(/\/$/,'')==='/json/stations'
+     &&[...address.searchParams.keys()].every(key=>['limit','offset','order','reverse','hidebroken'].includes(key));
+   });
+   if(!source)return Promise.resolve({status:'disabled'});
+   if(source.done&&source.status==='ready')return Promise.resolve({status:'available'});
+   if(countryRequests.has(iso)){const saved=countryRequests.get(iso);if(typeof onProgress==='function')saved.listeners.add(onProgress);return saved.promise;}
+   // One priority request at a time; stale country responses cannot add data.
+   for(const [key,pending] of countryRequests)if(!pending.done){pending.controller.abort();countryRequests.delete(key);}
+   const control=new AbortController(),epoch=countryEpoch,entry={controller:control,promise:null,done:false,listeners:new Set(typeof onProgress==='function'?[onProgress]:[])};
+   const promise=(async()=>{
+    let offset=0,validCount=0,seen=new Set();
+    try{
+     for(let page=0;page<50;page++){
+      let text,lastError;
+      for(const host of RB_MIRRORS){if(control.signal.aborted)break;try{
+       const address=new URL('https://'+host+'/json/stations/bycountrycodeexact/'+iso.toUpperCase());
+       for(const [key,val] of Object.entries({limit:String(PAGE),offset:String(offset),hidebroken:'true',order:'clickcount',reverse:'true'}))address.searchParams.set(key,val);
+       text=await request(address.href,control.signal);break;
+      }catch(error){lastError=error;}}
+      if(control.signal.aborted||epoch!==countryEpoch)return {status:'cancelled'};
+      if(text===undefined)throw lastError||Error('Country directory unavailable');
+      const raw=JSON.parse(text);if(!Array.isArray(raw)||raw.length>PAGE)throw Error('Invalid country directory page');
+      const signature=raw.length+'|'+(raw[0]?.stationuuid||raw[0]?.url_resolved||'')+'|'+(raw.at(-1)?.stationuuid||raw.at(-1)?.url_resolved||'');
+      if(raw.length&&seen.has(signature))throw Error('Country directory ignored pagination');seen.add(signature);
+      const rows=raw.filter(row=>String(row?.countrycode||'').toLowerCase()===iso||(!row?.countrycode&&countryName(row?.country).toLowerCase()===countryName(iso.toUpperCase()).toLowerCase())).map((row,i)=>station(row,source,offset+i)).filter(Boolean);
+      add(rows,source);validCount+=rows.length;emit();for(const notify of entry.listeners){try{notify();}catch{}}offset+=raw.length;
+      if(raw.length<PAGE){entry.done=true;return {status:validCount?'loaded':'empty',count:validCount};}
+     }
+     entry.done=true;return {status:'partial',count:validCount};
+    }catch(error){
+     if(control.signal.aborted||epoch!==countryEpoch)return {status:'cancelled'};
+     countryRequests.delete(iso);return {status:'error'};
+    }
+   })();entry.promise=promise;countryRequests.set(iso,entry);return promise;
+  }
   async function run(){
    if(loading)return;const generation=++revision;controller=new AbortController();const signal=controller.signal;loading=true;emit();
    // Small lists first so Akashvani, bands and top stations appear before the 45,000-station directory finishes.
@@ -642,7 +688,7 @@
    if(generation===revision){loading=false;emit();}
   }
   function reload(next=configured){pause();configured=sources(next);reset();return run();}
-  reset();return Object.freeze({snapshot,load:run,resume:run,pause,reload});
+  reset();return Object.freeze({snapshot,load:run,loadCountry,resume:run,pause,reload});
  }
  window.SterlingRadioCatalog=Object.freeze({create,normalizeSources:sources,defaults:()=>sources(undefined),radioBrowserJson,parsePlaylist:playlist,normalizeStation:station,safeUrl:url});
 })();
@@ -5141,6 +5187,9 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
 .sd-toolbar button[hidden]{display:none}
 
 .sd-places:empty{display:none}
+
+.sd-country-status{padding:12px 14px;border:1px solid var(--sd-line);border-radius:10px;background:var(--sd-bg);color:var(--sd-muted);font-size:13px;line-height:1.6;margin:14px 0 0}
+.sd-country-status button{margin-left:8px}
 
 </style>
 </head>
@@ -10290,7 +10339,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
    const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).slice(0,5).map(([l])=>l);
    neighbourCache.set(lang,out);return out;
   }
-  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=36,placeLimit=24,searchTimer=0,searchPending=false,composing=false,mapOpen=true,orbitAnchor=null,orbitShown='';
+  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=36,placeLimit=24,searchTimer=0,searchPending=false,countryRequest=null,countryToken=0,composing=false,mapOpen=true,orbitAnchor=null,orbitShown='';
   const selections=new Map();let selectionIndex='';
   function selection(ix,omit=[]){
    if(selectionIndex!==ix.key){selections.clear();selectionIndex=ix.key;}
@@ -10405,11 +10454,30 @@ sb|Solomon Islands|-9.6|160|OC|`;
    const hideMap=state.lens==='atlas'&&!mapOpen;const mapToggle=canvas.querySelector('[data-toggle-map]');mapToggle.hidden=state.lens!=='atlas';mapToggle.textContent=mapOpen?'Hide map':'Show map';mapToggle.setAttribute('aria-expanded',String(mapOpen));
    const stage=hideMap?'':state.lens==='voices'?voices(ix):state.lens==='orbit'?orbit(ix):atlas(ix);
    const content=canvas.querySelector('[data-discovery-content]'),scroll=content.querySelector('.sd-places')?.scrollTop||0;
-   content.innerHTML=`<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}"${hideMap?' hidden':''}>${stage}</div>${geography(ix)}${shelf(ix)}`;
+   content.innerHTML=`<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}"${hideMap?' hidden':''}>${stage}</div>${geography(ix)}${countryNotice()}${shelf(ix)}`;
    if(content.querySelector('.sd-places'))content.querySelector('.sd-places').scrollTop=scroll;
    content.inert=false;content.removeAttribute('aria-busy');canvas.querySelector('[data-search-status]').textContent=state.query?'Matches for “'+state.query+'”':'';
   }
-  function flushSearch(){clearTimeout(searchTimer);searchPending=false;renderCanvas();}
+  function selectedCountry(){return state.iso||D.country(state.query)?.iso||'';}
+  function ensureCountry(){
+   const iso=selectedCountry();if(!iso||!adapter.ensureCountry)return;
+   if(countryRequest?.iso===iso&&countryRequest.status==='loading')return;
+   const token=++countryToken;countryRequest={iso,status:'loading'};renderCanvas();
+   Promise.resolve().then(()=>adapter.ensureCountry(iso)).then(result=>{
+    if(token!==countryToken||selectedCountry()!==iso)return;
+    countryRequest={iso,status:result?.status||'error'};if(['loaded','partial'].includes(countryRequest.status))catalogueChanged();else renderCanvas();
+   },()=>{if(token===countryToken){countryRequest={iso,status:'error'};renderCanvas();}});
+  }
+  function countryNotice(){
+   if(!countryRequest||selectedCountry()!==countryRequest.iso)return '';
+   const name=esc(D.countryByIso(countryRequest.iso)?.name||countryRequest.iso),status=countryRequest.status;
+   if(status==='loading')return `<p class="sd-country-status" role="status">Loading ${name} stations directly from the enabled world directory…</p>`;
+   if(['error','cancelled'].includes(status))return `<div class="sd-country-status" role="status">The country directory could not finish loading. Your loaded stations remain available. <button type="button" class="sd-more" data-retry-country>Retry country</button></div>`;
+   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return '<p class="sd-country-status">Enable the world directory in Station sources to load this country.</p>';
+   if(status==='empty')return `<p class="sd-country-status" role="status">The enabled world directory returned no working stations for ${name}.</p>`;
+   return '';
+  }
+  function flushSearch(){clearTimeout(searchTimer);searchPending=false;renderCanvas();ensureCountry();}
   const playKey=(key,list)=>{const ix=build();const p=ix.list.find(x=>x.key===key);if(p)adapter.play(p.raw,(list||[p]).map(x=>x.raw));};
   function onCanvasClick(event){
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
@@ -10425,6 +10493,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
    else if(t.dataset.clear){const k=t.dataset.clear;state[k]='';if(['zoom','iso'].includes(k)){state.region='';state.city='';if(k==='zoom')state.iso='';}shelfLimit=36;}
    else if('morePlaces' in t.dataset){placeLimit+=24;}
    else if('resetFilters' in t.dataset){state.lang='';state.tag='';shelfLimit=36;}
+   else if('retryCountry' in t.dataset){ensureCountry();return;}
    else if('toggleMap' in t.dataset){mapOpen=!mapOpen;}
    else if('resetDiscovery' in t.dataset){mapOpen=true;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:'',query:''});placeLimit=24;shelfLimit=36;}
    else if('more' in t.dataset){shelfLimit+=36;}
@@ -10432,7 +10501,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
    else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24,pool:selection(ix)}).map(r=>r.item)]);}}
    else return;
-   renderCanvas();
+   renderCanvas();if(t.dataset.iso)ensureCountry();
    if(t.dataset.iso||t.dataset.zoom||t.dataset.region||t.dataset.city){const heading=canvas.querySelector('.sd-place-heading h3');heading.tabIndex=-1;heading.focus({preventScroll:true});}
   }
   function onCanvasHover(event){
@@ -10518,6 +10587,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
   const discovery=window.SterlingDiscovery?.create({kind:'radio',noun:'station',nouns:'stations',
     items:()=>MASTER_POOL,key:s=>s.id,title:s=>s.title,art:s=>getStationIdentityThumbnail(s),
     country:s=>s.country,region:s=>s.region,city:s=>s.city,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
+    ensureCountry:iso=>radioCatalog?.loadCountry?.(iso,()=>discovery.catalogueChanged())||Promise.resolve({status:'disabled'}),
     current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
     play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
   window.radioDiscovery=discovery;
