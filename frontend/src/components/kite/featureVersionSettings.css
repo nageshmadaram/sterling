@@ -1,0 +1,23 @@
+.feature-version-settings{min-width:0;color:var(--k-text);padding:18px;border:1px solid var(--k-border);border-radius:10px;background:var(--k-bg);margin-bottom:16px}
+.feature-version-settings *{box-sizing:border-box}
+.feature-version-settings>header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.feature-version-settings>header>div{flex:1;min-width:220px}
+.feature-version-settings h3{font-size:16px;margin:0 0 8px;font-weight:750}
+.feature-version-settings p{font-size:12px;color:var(--k-ink-5);line-height:1.55;margin:0}
+.feature-version-reset{background:var(--k-surface-2);border:1px solid var(--k-border);padding:9px 13px;border-radius:8px;color:var(--k-text);font:inherit;font-size:12px;cursor:pointer;min-height:38px}
+.feature-version-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
+.feature-version-card{border:1px solid var(--k-border);border-radius:9px;padding:12px;min-width:0;margin:0;background:var(--k-surface)}
+.feature-version-card legend{padding:0 5px;font-size:13px;font-weight:700;color:var(--k-text)}
+.feature-version-choices{display:grid;gap:8px;margin:8px 0 12px}
+.feature-version-choices label{min-width:0;display:flex;align-items:flex-start;gap:10px;border:1px solid var(--k-border);border-radius:8px;padding:12px;cursor:pointer;background:var(--k-bg)}
+.feature-version-choices label[data-selected=true]{border-color:var(--k-brand);background:var(--k-surface-warm,rgba(255,130,32,.07))}
+.feature-version-choices label[aria-disabled=true]{opacity:.65;cursor:not-allowed}
+.feature-version-choices input{flex-shrink:0;margin:2px 0 0;accent-color:var(--k-brand)}
+.feature-version-choices span{display:flex;flex-direction:column;gap:5px;min-width:0}
+.feature-version-choices strong{font-size:12px}
+.feature-version-choices small{color:var(--k-ink-5);font-size:11px;line-height:1.45}
+.feature-version-card .feature-version-description{font-size:11px;min-height:34px}
+.feature-version-card .feature-version-recommendation{border-top:1px solid var(--k-border);margin-top:10px;padding-top:10px;font-weight:600;font-size:11px}
+.feature-version-settings .feature-version-legal{margin-top:15px;border-top:1px solid var(--k-border);padding-top:12px;font-size:11px}
+.feature-version-settings button:focus-visible,.feature-version-settings input:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
+@media(max-width:580px){.feature-version-settings{padding:12px}.feature-version-grid{grid-template-columns:minmax(0,1fr)}}
