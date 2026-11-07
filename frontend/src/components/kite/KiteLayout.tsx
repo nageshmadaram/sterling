@@ -57,7 +57,7 @@ import { MobileFooterToggle } from './MobileFooterToggle';
 import { MobileBottomBarSettingsButton } from './MobileBottomBarSettings';
 import { RefreshScope } from '../../refresh/RefreshScope';
 import { PaneFreshness, PullToRefresh, usePaneRefreshKey } from '../../refresh/PaneFreshness';
-import { useExperienceOptions,canOpenKiteNavigation, type MobileBarId } from '../../store/useExperienceOptions';
+import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
 
 export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'options-intelligence' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
@@ -316,7 +316,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const mobile = phone;
   const [footerExpanded,setFooterExpanded]=useState(false);
   const mobileNavOptions=useExperienceOptions(state=>state.options);
-  const visibleMobileBar=mobileNavOptions.mobileBarOrder.filter(id=>!mobileNavOptions.mobileBarHidden.includes(id) && (id==='signals'||id==='watchlist'||id==='terminal'||id==='replay'||canOpenKiteNavigation(id,mobileNavOptions)));
+  const visibleMobileBar=mobileNavOptions.mobileBarOrder.filter(id=>!mobileNavOptions.mobileBarHidden.includes(id) && (id!=='options-intelligence'||mobileNavOptions.extendedVersionEnabled));
   const terminalIndex=visibleMobileBar.indexOf('terminal');
   const statusIndex=terminalIndex>=0?terminalIndex+1:visibleMobileBar.length;
   const mobileBarWithFooter: Array<MobileBarId|'footer'>=[
