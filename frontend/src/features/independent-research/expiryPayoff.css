@@ -72,3 +72,18 @@
 .independent-payoff-context p{font-size:10px;line-height:1.6;color:var(--ind-payoff-muted);margin:0}
 @media(max-width:840px){.independent-payoff-context{grid-template-columns:repeat(2,minmax(0,1fr))}.independent-payoff-context p{grid-column:1/-1}}
 @media(max-width:470px){.independent-payoff-context{grid-template-columns:minmax(0,1fr)}.independent-payoff-context p{grid-column:auto}}
+
+
+.independent-payoff-scenario-grid{border-top:1px solid var(--ind-payoff-border);margin-top:15px;padding-top:14px}
+.independent-payoff-scenario-grid h4{font-size:12px;margin:0 0 9px}
+.independent-payoff-scenario-grid>label{font-size:11px;color:var(--ind-payoff-muted);font-weight:600;display:flex;flex-direction:column;gap:7px}
+.independent-payoff-scenario-grid input{box-sizing:border-box;width:100%;min-height:39px;padding:8px 10px;border:1px solid var(--ind-payoff-border);border-radius:8px;background:var(--ind-payoff-bg);color:var(--ind-payoff-text);font:inherit;font-size:12px}
+.independent-payoff-scenario-grid>p{font-size:11px;line-height:1.55;color:var(--ind-payoff-muted)}
+.independent-payoff-table-wrap{width:100%;max-width:100%;overflow-x:auto;margin-top:12px;border:1px solid var(--ind-payoff-border);border-radius:9px}
+.independent-payoff-table-wrap table{font-size:11px;border-collapse:collapse;min-width:420px;width:100%;font-variant-numeric:tabular-nums;text-align:right}
+.independent-payoff-table-wrap caption{text-align:left;padding:9px 11px;color:var(--ind-payoff-muted);font-size:10px}
+.independent-payoff-table-wrap :is(th,td){padding:10px 9px;border-top:1px solid var(--ind-payoff-border);white-space:nowrap}
+.independent-payoff-table-wrap thead th{font-weight:700;color:var(--ind-payoff-muted);background:var(--ind-payoff-bg)}
+.independent-payoff-table-wrap th:first-child{text-align:left}
+.independent-payoff-table-wrap tbody tr:hover{background:color-mix(in srgb,var(--ind-payoff-line) 7%,transparent)}
+.independent-payoff-table-wrap td:last-child{color:var(--ind-payoff-text)}
