@@ -86,9 +86,31 @@ describe('Sterling original deterministic multi-leg expiry payoff',()=>{
     const a=get([leg('call','long',100,0),leg('call','short',100,0)]);
     expect(a.bestPnlInr).toBe(0);
     expect(a.worstPnlInr).toBe(0);
-    expect(a.flatZeroRanges).toEqual([{from:0,to:100},{from:100,to:null}]);
+    expect(a.flatZeroRanges).toEqual([{from:0,to:null}]);
+    expect(a.breakEvenPrices).toEqual([]);
     expect(a.unlimitedProfit).toBe(false);
     expect(a.unlimitedLoss).toBe(false);
+  });
+  it('classifies flat zero intervals separately from isolated roots',()=>{
+    const freeLongCall=get([leg('call','long',100,0)]);
+    expect(freeLongCall.flatZeroRanges).toEqual([{from:0,to:100}]);
+    expect(freeLongCall.breakEvenPrices).toEqual([]);
+    expect(freeLongCall.unlimitedProfit).toBe(true);
+    const short=get([leg('call','short',100,10)]);
+    expect(short.flatZeroRanges).toEqual([]);
+    expect(short.breakEvenPrices).toEqual([110]);
+  });
+  it('never treats a small but nonzero fee or premium as an exactly flat zero',()=>{
+    const p=get([leg('call','long',100,0.00000001),leg('call','short',100,0)]);
+    expect(p.flatZeroRanges).toEqual([]);
+    expect(p.breakEvenPrices).toEqual([]);
+    expect(p.bestPnlInr).toBeLessThan(0);
+    expect(p.worstPnlInr).toBeLessThan(0);
+  });
+  it('does not round away a legitimate sub-paise breakeven',()=>{
+    const p=get([leg('call','long',100,0.00000001)]);
+    expect(p.breakEvenPrices).toEqual([100.00000001]);
+    expect(p.flatZeroRanges).toEqual([]);
   });
   it('rejects invalid or dangerous quantity/number inputs and repeated identifiers',()=>{
     const base=leg('call','long',100,5);
