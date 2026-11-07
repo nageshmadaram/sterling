@@ -152,3 +152,19 @@ The operator clarified that **Classic Sterling is the unconditional default** an
 **Legal qualification:** The extended switch does not authorize embedding personal-use or PolyForm Noncommercial code. A commercial-use restriction is not a blanket commercial clearance for Sterling's broker/data/other dependency obligations.
 
 **Release state:** Draft PR only. TypeScript, Vitest, Playwright, authenticated account preference round-trip, security review, and legal validation must pass before merge or publication.
+
+
+## All F&O market-board continuation and flow freshness — 8 November 2026
+
+Engineering changes committed to draft PR #567 in this continuation:
+
+1. **Scope-consistent All F&O:** The existing exchange/search filters now feed both the futures list and the quote-breadth scanner. A BFO-only view no longer scans NFO quote keys or publishes a cross-market denominator. Scanned observations are retained across scope switches, with progress and medians recalculated for the selected scope.
+2. **Original visual market analysis:** Cards/Heatmap switch, observed exchange-split NFO/BFO medians and up/flat/down bars, per-symbol temporary pin/unpin and Pinned-only focus. Pins are held only in the account-remounted research component, never written into another account or broker watchlist. Each heatmap tile is sourced from the same verified broker future quote and prior close as its corresponding card; color does not imply institutional flows.
+3. **Data coverage:** Filtered scope never claims complete exchange-wide coverage. The full-market completeness indicator is gated on receiving both validated exchange listings, observing all selected full-list contracts and having fresh usable provider timestamps. Missing/expired quotes remain excluded.
+4. **Account and mode boundaries:** Both NFO and BFO instrument master queries now require Extended Version, an authenticated broker research view, and the user-selected Enhanced F&O version. Original broker order paths and Classic Sterling remain unchanged.
+5. **Freshness of positioning:** `FuturesFlowPane` removes displayed quadrant/table classifications after the last source-timestamped quote exceeds the existing freshness window (within the periodic clock refresh). `isVisibleFlowComparison` also requires the displayed comparison's end timestamp to equal the latest accepted source quote's timestamp. No stale classification may remain labeled current.
+6. **Tests authored:** `AllFuturesBoard.test.tsx` covers exchange-scoped quote URLs, Cards/Heatmap switching, temporary pins, filter switching without stale count leakage and no demo observation. `marketSnapshot.test.ts` covers observed exchange grouping; `futuresFlow.test.ts` covers expiring classifications and timestamp identity. Source was committed but no successful local or CI execution occurred.
+
+Known restrictions deliberately not represented as completed: authoritative NIFTY 50 index membership, sector taxonomy and medians, participant/order-side flows, broker-native option writer conviction, historical replay, BFO option-chain adapter, paid/hosted market-data use, and all upstream app capabilities. These require independent source and acceptance evidence before claims of parity.
+
+Implementation remains frontend GET-only, in Extended Version opt-in, with broker live execution NO-GO and draft source unmerged. Third-party licensing review is **deferred by user** and remains an unresolved release prerequisite rather than a blocker to original offline research development.
