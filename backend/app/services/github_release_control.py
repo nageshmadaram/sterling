@@ -1,0 +1,217 @@
+"""Read-only, current-SHA release evidence for the existing Sterling PR page.
+
+The caller chooses only a numeric PR or main. No arbitrary GitHub URL, repository,
+broker command, deploy command, or merge operation is accepted. Unknown evidence
+remains unknown; a workflow conclusion is never interpreted as a test assertion.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import re
+
+from app.services import github_delivery as github
+
+MAX_RUNS = 10
+MAX_JOBS = 100
+MAX_ANNOTATIONS = 20
+_SHA = re.compile(r"[a-f0-9]{40}\Z")
+
+
+def _safe_text(value, limit=800):
+    if not isinstance(value, str):
+        return ""
+    # GitHub might include credentials in job output or an annotation. Never
+    # forward headers, tokens, keys or URLs with query strings to browser UI.
+    text = value[:limit].replace("\x00", "")
+    text = re.sub(
+        r"(?i)(authorization|access[_ -]?token|api[_ -]?key|secret|password)"
+        r"(\s*[:=]\s*)([^\s,;]+)",
+        r"\1\2[redacted]",
+        text,
+    )
+    return text
+
+
+def _url(value):
+    # Reuse the existing allowlisted GitHub/Travis link sanitizer.
+    return github._external_url(value)
+
+
+def _classification(conclusion, steps, annotations):
+    if conclusion == "startup_failure":
+        return "infrastructure/no-runner"
+    descriptions = " ".join(_safe_text(a.get("message"), 300).lower() for a in annotations)
+    if any(marker in descriptions for marker in (
+        "job was not started", "no runner", "runner unavailable",
+        "waiting for a runner", "could not assign a runner",
+    )):
+        return "infrastructure/no-runner"
+    failed = [str(s.get("name") or "").lower() for s in steps
+              if s.get("conclusion") in {"failure", "timed_out"}]
+    if any(re.search(r"\b(test|vitest|pytest|playwright|jest|unit|integration|e2e)\b", name)
+           for name in failed):
+        return "application-test"
+    return "unclassified"
+
+
+def _checks(sha, token):
+    value = github.repo_get(f"/commits/{sha}/check-runs?per_page=100", token)
+    raw = value.get("check_runs")
+    if not isinstance(raw, list):
+        raise github.Unavailable("Check-run evidence is malformed")
+    complete = isinstance(value.get("total_count"), int) and value["total_count"] <= len(raw)
+    results = []
+    for check in raw[:100]:
+        if not isinstance(check, dict):
+            raise github.Unavailable("Check-run evidence is malformed")
+        annotations = []
+        if check.get("conclusion") in {"failure", "timed_out", "startup_failure"}:
+            identifier = check.get("id")
+            if type(identifier) is int and identifier > 0:
+                try:
+                    items = github.repo_get(f"/check-runs/{identifier}/annotations?per_page={MAX_ANNOTATIONS}", token)
+                    if isinstance(items, list):
+                        annotations = [{"path": _safe_text(item.get("path"), 180),
+                                        "line": item.get("start_line") if type(item.get("start_line")) is int else None,
+                                        "message": _safe_text(item.get("message"), 1200)}
+                                       for item in items[:MAX_ANNOTATIONS] if isinstance(item, dict)]
+                except github.Unavailable:
+                    pass
+        output = check.get("output") or {}
+        results.append({
+            "name": _safe_text(check.get("name"), 160),
+            "status": _safe_text(check.get("status"), 40),
+            "conclusion": _safe_text(check.get("conclusion"), 40) or None,
+            "url": _url(check.get("html_url") or check.get("details_url")),
+            "title": _safe_text(output.get("title"), 300) if isinstance(output, dict) else "",
+            "summary": _safe_text(output.get("summary"), 1800) if isinstance(output, dict) else "",
+            "annotations": annotations,
+            "classification": _classification(check.get("conclusion"), [], annotations),
+        })
+    return results, complete
+
+
+def collect(pr_number: int | None, token: str):
+    if not token:
+        raise github.Unavailable("Connect the shared GitHub App for release evidence")
+    main = github.repo_get("/branches/main", token)
+    main_sha = (main.get("commit") or {}).get("sha") if isinstance(main, dict) else None
+    if not _SHA.fullmatch(str(main_sha or "")):
+        raise github.Unavailable("Could not resolve current main commit")
+    pr = None
+    sha = main_sha
+    if pr_number is not None:
+        if type(pr_number) is not int or not 1 <= pr_number <= 1000000000:
+            raise github.Unavailable("Invalid PR number")
+        pr = github.repo_get(f"/pulls/{pr_number}", token)
+        sha = (pr.get("head") or {}).get("sha") if isinstance(pr, dict) else None
+        if (not isinstance(pr, dict) or pr.get("number") != pr_number
+                or (pr.get("base") or {}).get("ref") != "main"
+                or ((pr.get("base") or {}).get("repo") or {}).get("full_name") != github.REPOSITORY
+                or not _SHA.fullmatch(str(sha or ""))):
+            raise github.Unavailable("Could not resolve PR head targeting Sterling main")
+    runs_data = github.repo_get(f"/actions/runs?head_sha={sha}&per_page=100", token)
+    raw_runs = runs_data.get("workflow_runs") if isinstance(runs_data, dict) else None
+    if not isinstance(raw_runs, list):
+        raise github.Unavailable("Workflow evidence is unavailable")
+    # We never silently claim exhaustive workflow coverage from a truncated page.
+    complete = isinstance(runs_data.get("total_count"), int) and runs_data["total_count"] <= len(raw_runs)
+    workflows = []
+    for run in raw_runs[:MAX_RUNS]:
+        if not isinstance(run, dict) or run.get("head_sha") != sha:
+            complete = False
+            continue
+        identifier = run.get("id")
+        jobs = []
+        jobs_complete = False
+        if type(identifier) is int and identifier > 0:
+            try:
+                payload = github.repo_get(f"/actions/runs/{identifier}/jobs?per_page=100", token)
+                raw_jobs = payload.get("jobs") if isinstance(payload, dict) else None
+                if isinstance(raw_jobs, list):
+                    jobs_complete = isinstance(payload.get("total_count"), int) and payload["total_count"] <= len(raw_jobs)
+                    for job in raw_jobs[:MAX_JOBS]:
+                        if not isinstance(job, dict):
+                            jobs_complete = False
+                            continue
+                        steps = [{"name": _safe_text(s.get("name"), 160),
+                                  "status": _safe_text(s.get("status"), 40),
+                                  "conclusion": _safe_text(s.get("conclusion"), 40) or None}
+                                 for s in (job.get("steps") or [])[:100] if isinstance(s, dict)]
+                        jobs.append({
+                            "name": _safe_text(job.get("name"), 180),
+                            "status": _safe_text(job.get("status"), 40),
+                            "conclusion": _safe_text(job.get("conclusion"), 40) or None,
+                            "runner_name": _safe_text(job.get("runner_name"), 80),
+                            "started_at": job.get("started_at"),
+                            "completed_at": job.get("completed_at"),
+                            "steps": steps,
+                            "classification": _classification(job.get("conclusion"), steps, []),
+                            "url": _url(job.get("html_url")),
+                        })
+            except github.Unavailable:
+                jobs_complete = False
+        if not jobs_complete:
+            complete = False
+        workflows.append({
+            "id": identifier,
+            "name": _safe_text(run.get("name"), 180),
+            "status": _safe_text(run.get("status"), 40),
+            "conclusion": _safe_text(run.get("conclusion"), 40) or None,
+            "created_at": run.get("created_at"),
+            "updated_at": run.get("updated_at"),
+            "url": _url(run.get("html_url")),
+            "jobs": jobs,
+            "jobs_complete": jobs_complete,
+            "classification": _classification(run.get("conclusion"), [], []),
+        })
+    if len(raw_runs) > MAX_RUNS:
+        complete = False
+    checks, checks_complete = _checks(sha, token)
+    if not checks_complete:
+        complete = False
+    try:
+        required = github.repo_get("/branches/main/protection/required_status_checks", token)
+        if not isinstance(required, dict):
+            raise ValueError()
+        required_names = sorted(set(
+            str(x.get("context")) for x in required.get("checks", [])
+            if isinstance(x, dict) and isinstance(x.get("context"), str)
+        ) | set(str(x) for x in required.get("contexts", []) if isinstance(x, str)))
+    except (github.Unavailable, TypeError, ValueError):
+        required_names = None  # Never treat missing policy permission as zero checks.
+    status_data = github.repo_get(f"/commits/{sha}/status?per_page=100", token)
+    raw_status = status_data.get("statuses") if isinstance(status_data, dict) else None
+    if not isinstance(raw_status, list):
+        raise github.Unavailable("Commit status evidence is unavailable")
+    if not isinstance(status_data.get("total_count"), int) or status_data["total_count"] > len(raw_status):
+        complete = False
+    statuses = []
+    for status in raw_status[:100]:
+        if isinstance(status, dict):
+            statuses.append({
+                "name": _safe_text(status.get("context"), 160),
+                "status": _safe_text(status.get("state"), 40),
+                "description": _safe_text(status.get("description"), 500),
+                "url": _url(status.get("target_url")),
+            })
+    return {
+        "repository": github.REPOSITORY,
+        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "stale": False,
+        "main_sha": main_sha,
+        "target": "main" if pr_number is None else f"pr:{pr_number}",
+        "head_sha": sha,
+        "pr": None if pr is None else {
+            "number": pr_number, "draft": pr.get("draft") is True,
+            "state": _safe_text(pr.get("state"), 30),
+            "merged": pr.get("merged") is True,
+            "updated_at": pr.get("updated_at"),
+            "merge_sha": pr.get("merge_commit_sha") if pr.get("merged") else None,
+        },
+        "complete": complete,
+        "required_checks": required_names,
+        "workflows": workflows,
+        "check_runs": checks,
+        "commit_statuses": statuses,
+    }
