@@ -357,3 +357,47 @@ async def test_nfo_research_does_not_call_classic_chain_reader(monkeypatch):
     assert payload["research_adapter_version"] == 1
     research.assert_awaited_once()
     original.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_extended_research_refuses_unobserved_option_greeks(monkeypatch):
+    """Research-only: missing quote IV cannot manufacture directional delta."""
+    from app.api.v1.endpoints import kite as endpoint
+
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+    ]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    quotes=_quotes("BFO","SENSEX")
+    for quote in quotes.values():
+        quote.pop("implied_volatility")
+    get_quote=AsyncMock(return_value=quotes)
+    monkeypatch.setattr(client,"get_quote",get_quote)
+
+    instrument=_index(underlying="SENSEX",spot_symbol="BSE:SENSEX")
+    raw=await client.get_research_option_chain(instrument)
+    assert len(raw)==2
+    assert all(o.mark_iv==0 and o.delta==0 for o in raw)
+
+    async def fake_run(_user, fn):
+        return await fn(client)
+    monkeypatch.setattr(endpoint,"_run",fake_run)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:instrument)
+    result=await endpoint.research_option_chain(underlying="SENSEX",user=object())
+    rows=next(iter(result["chain"].values()))
+    assert len(rows)==1
+    for leg in (rows[0]["call"],rows[0]["put"]):
+        assert leg is not None
+        assert leg["oi"]>0
+        assert leg["iv"]==0
+        assert all(leg[greek] is None for greek in ("delta","theta","vega","gamma"))
+
+    # Even nonfinite upstream IV values must not turn into finite-looking Greeks.
+    for quote in quotes.values():
+        quote["implied_volatility"]=float("nan")
+    raw=await client.get_research_option_chain(instrument)
+    assert len(raw)==2
+    assert all(o.mark_iv==0 and o.delta==0 for o in raw)
