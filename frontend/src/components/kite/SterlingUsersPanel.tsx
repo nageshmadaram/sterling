@@ -1,17 +1,20 @@
 import { useState } from 'react';
+import type {AccountTier} from '../admin/AccessTopology';
 import { Glyph } from '../../art/glyphs/Glyph';
 import {InitialAccessFields,newAccess,type InitialAccess} from '../admin/InitialAccess';
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useIsSimulation } from '../../store/useViewStore';
-export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string };
-export type Draft = { id?: string; username: string; password: string; repeat: string; role: 'admin' | 'user'; active: boolean; primary?: boolean; access?:InitialAccess };
+export type User = { id: string; username: string; role: 'admin' | 'user'; tier?:AccountTier|null; active: boolean; password_set: boolean; primary: boolean; photo?: string };
+export type Draft = { id?: string; username: string; password: string; repeat: string; role: 'admin' | 'user'; tier?:AccountTier|null; active: boolean; primary?: boolean; access?:InitialAccess };
 
 export type List = { current_user_id: string; users: User[] };
 
 const BASE = '/api/v1/auth/users';
 const KEY  = ['sterling-users'];
+const tierLabel=(tier:AccountTier|null|undefined)=>tier==='basic'?'Sterling Basic':tier==='pro'?'Sterling Pro':tier==='pro_plus'?'Sterling Pro+':'Tier unverified';
+const basicAccess=():InitialAccess=>{const access=newAccess();return {...access,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}};};
 
 /** Do not silently strip permissions to accommodate an old API. */
 export function explainSterlingUserError(message: string): string {
@@ -22,6 +25,7 @@ export function explainSterlingUserError(message: string): string {
       'Nothing was created; deploy the matching backend release and retry. ' +
       'Permissions were not removed from the request.';
   }
+  if (/extra_forbidden/i.test(message)&&/tier/i.test(message))return 'This Sterling backend does not support server-enforced account tiers. No user was changed. Deploy the matching reviewed backend before retrying.';
   return message;
 }
 
@@ -68,9 +72,8 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
         <div className="bac-header-text">
           <div className="bac-header-name">
             {user.username}
-            {user.role === 'admin' && (
-              <span className="bac-badge-active sup-badge-admin"><ShieldIcon /> Admin</span>
-            )}
+            {user.role === 'admin' ? <span className="bac-badge-active sup-badge-admin"><ShieldIcon /> Administrator</span>:
+             <span className="sup-badge-you">{tierLabel(user.tier)}</span>}
             {isYou && <span className="sup-badge-you">You</span>}
           </div>
           <div className="bac-header-meta">
@@ -104,7 +107,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             <div className="sup-detail-grid">
               <span className="bac-key-label">Username</span><span>{user.username}</span>
               <span className="bac-key-label">Role</span>
-              <span>{user.role === 'admin' ? 'Administrator' : 'User'}</span>
+              <span>{user.role === 'admin' ? 'Designated Administrator' : tierLabel(user.tier)}</span>
               <span className="bac-key-label">Status</span>
               <span className={user.active ? 'bac-ok' : 'bac-err'}>{user.active ? 'Login enabled' : 'Login suspended'}</span>
             </div>
@@ -140,15 +143,15 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   const qc         = useQueryClient();
   const query      = useQuery({ queryKey: KEY, queryFn: () => api.get<List>(BASE), enabled: !simulation });
 
-  const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',active:true,access:newAccess()}:null);
+  const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',tier:'basic',active:true,access:basicAccess()}:null);
   const [visible, setVisible] = useState(false);
   const [error,   setError]   = useState('');
   const [notice,  setNotice]  = useState('');
 
   const save = useMutation({
     mutationFn: (v: Draft) => {
-      const {id,username,password,role,active}=v;
-      const body={username:username.trim(),password,role,active,...(!id&&v.access?{features:v.access.features,configuration:v.access.configuration,visibility:v.access.visibility}:{})};
+      const {id,username,password,role,active,tier}=v;
+      const body={username:username.trim(),password,role,active,...(role==='user'&&tier?{tier}:{}),...(!id&&v.access?{features:v.access.features,configuration:v.access.configuration,visibility:v.access.visibility}:{})};
       return id ? api.put<User>(`${BASE}/${encodeURIComponent(id)}`, body)
                 : api.post<User>(BASE, body);
     },
@@ -179,7 +182,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   const openEdit = (user?: User) => {
     setError(''); setNotice(''); setVisible(false);
     setDraft({ id: user?.id, username: user?.username || '', password: '', repeat: '',
-               role: user?.role || 'user', active: user?.active ?? true, ...(!user?{access:newAccess()}:{}) });
+               role: user?.role || 'user', tier:user?.tier??(!user?'basic':null),active: user?.active ?? true, ...(!user?{access:basicAccess()}:{}) });
   };
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
@@ -244,6 +247,9 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               if ((!draft.id || draft.password) && draft.password.length < 12) { setError('Use at least 12 characters for the password.'); return; }
               if (draft.id === query.data?.current_user_id &&
                   !window.confirm('Update your Sterling login? Existing app sessions will be signed out. Your broker session stays connected.')) return;
+              if(!draft.id&&draft.role==='user'&&!draft.tier){setError('Select an account tier before creating the login.');return;}
+              if(draft.tier==='basic'&&draft.access?.features.kite){setError('Sterling Basic cannot access Kite.');return;}
+              if(draft.tier!=='pro_plus'&&draft.access&&Object.values(draft.access.configuration).some(x=>x.grants.length>0)){setError('Delegated configuration actions require explicit Pro+ approval.');return;}
               save.mutate(draft);
             }}
           >
@@ -253,9 +259,20 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
                 onChange={e => patch({ username: e.target.value })} />
             </label>
 
-            <p className="bac-muted">
-              {draft.role === 'admin' ? 'Designated Sterling administrator' : 'Personal Sterling account'}
-            </p>
+            <p className="bac-muted">{draft.role==='admin'?'Designated Sterling administrator':'One personal Sterling login. Tier does not grant broker execution, secret reveal, system administration or deployment.'}</p>
+            {draft.role!=='admin'&&<label className="bac-label">Account type
+              <select className="bac-input" value={draft.tier||''} required={!draft.id} disabled={busy}
+                onChange={event=>{
+                  const tier=event.target.value as AccountTier;
+                  patch({tier,...(!draft.id?{access:tier==='basic'?basicAccess():newAccess()}: {})});
+                }}>
+                {!draft.tier&&<option value="">Not returned by server — choose explicitly</option>}
+                <option value="basic">Sterling Basic · Radio / TV only</option>
+                <option value="pro">Sterling Pro · Admin-approved workspace access</option>
+                <option value="pro_plus">Sterling Pro+ · Eligible for explicit editing grants</option>
+              </select>
+              <small>Changing tier never automatically grants Kite, integration privileges or trading authority.</small>
+            </label>}
 
             <label className="bac-label">
               {draft.id ? 'New password (blank keeps existing)' : 'Password'}
@@ -284,7 +301,8 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               Login enabled
             </label>
 
-            {!draft.id&&draft.access&&<InitialAccessFields value={draft.access} onChange={access=>patch({access})}/>}
+            {!draft.id&&draft.access&&<InitialAccessFields value={draft.access} onChange={access=>patch({access})}
+               canKite={draft.tier!=='basic'} canConfigure={draft.tier==='pro_plus'}/>}
 
             {save.error && <p className="bac-err" role="alert">✗ {explainSterlingUserError((save.error as Error).message)}</p>}
 
