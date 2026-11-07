@@ -68,6 +68,7 @@ def _scheduler(tmp_path, calls, **overrides):
     backup_artifact = SimpleNamespace(
         db_path=tmp_path / "backup.db",
         checksum_path=tmp_path / "backup.db.sha256",
+        directory=tmp_path / "backups",
     )
 
     def backup_fn(**kwargs):
@@ -236,13 +237,6 @@ def test_incomplete_full_backup_does_not_mark_session_complete_or_hide_alerts(
         dispatcher=dispatcher,
         augment_backup_fn=augmentation,
     )
-    # Supply the source directory expected by the augmentation layer.
-    original = scheduler.backup_fn
-    scheduler.backup_fn = lambda **kwargs: SimpleNamespace(
-        **vars(original(**kwargs)),
-        directory=tmp_path / "backups",
-    )
-
     first = scheduler.run_due(now_ist=_dt(15, 40))
     assert first.status == "PARTIAL_FAILURE"
     assert first.backup_ok is False
