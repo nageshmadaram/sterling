@@ -134,3 +134,58 @@ for(const width of [390,1440])test(`selected-user GitHub admin tab at ${width} u
  expect(submitted).toBeNull();
  await expect(detail.getByRole('button',{name:'Open this user’s access settings'})).toBeVisible();
 });
+
+
+// PR release control extends the existing Pull Requests page. This synthetic
+// browser scenario never merges, deploys, restarts a broker or calls live GitHub.
+for(const width of [390,1440])test(`release control at ${width}: draft + no-runner evidence stay fail closed`,async({page})=>{
+ await page.setViewportSize({width,height:1100});
+ await mockGuidelinesApp(page,'stellar-dark',false,false,true);
+ const data=fixture(); data.inventory.pull_requests[0].draft=true;
+ data.inventory.draft_count=1;
+ const observed=new Date().toISOString();
+ const source=(target:'main'|'pr:541')=>({
+  repository:'nageshmadaram/sterling',main_sha:SHA,
+  target,head_sha:target==='main'?SHA:HEAD,fetched_at:observed,stale:false,complete:true,
+  rulesets_checked:false,ruleset_requires_review:true,merge_queue_required:false,
+  pr:target==='main'?null:{number:541,draft:true,state:'open',merged:false,
+   mergeable:true,mergeable_state:'clean',updated_at:observed,merged_at:null,merge_sha:null},
+  required_checks:['Work record'],check_runs:[],commit_statuses:[],
+  workflows:[{id:42,name:'Work record',status:'completed',conclusion:'failure',created_at:observed,
+   updated_at:observed,url:'https://github.com/nageshmadaram/sterling/actions/runs/42',
+   jobs_complete:true,classification:'unclassified',jobs:[{
+    name:'Work record',status:'completed',conclusion:'failure',runner_name:'',
+    started_at:null,completed_at:null,steps:[],classification:'unclassified',
+    url:'https://github.com/nageshmadaram/sterling/actions/jobs/99',
+   }]}],
+ });
+ await page.route('**/api/v1/ops/pull-request-report',route=>route.fulfill({json:data.inventory}));
+ await page.route('**/api/v1/ops/delivery-view',route=>route.fulfill({json:data.delivery}));
+ await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+  connected:true,configured:true,can_configure:false,can_merge:false,access_allowed:true,error:null,
+ }}));
+ await page.route('**/api/v1/ops/release-control*',route=>route.fulfill({
+  json:source(route.request().url().includes('pr_number=541')?'pr:541':'main'),
+ }));
+ await page.goto('/kite');
+ const trigger=page.getByRole('button',{name:'Open navigation',exact:true});
+ if(await trigger.isVisible())await trigger.click();
+ await openPullRequests(page);
+ const control=page.getByRole('region',{name:'Release control and validation'});
+ await expect(control.getByRole('heading',{name:'Release control'})).toBeVisible();
+ await control.getByRole('combobox',{name:'Release control target'}).selectOption('pr:541');
+ await expect(control.getByText('DRAFT · DO NOT MERGE')).toBeVisible();
+ await expect(control.getByText('Draft PR must remain unmerged.')).toBeVisible();
+ await expect(control.getByText('No executed steps reported for this job.',{exact:false})).toHaveCount(0);
+ const ci=control.getByRole('region',{name:'Workflow and job diagnostics'});
+ await ci.getByText('Work record',{exact:true}).first().click();
+ await expect(ci.getByText('No executed steps reported for this job.',{exact:false})).toBeVisible();
+ await expect(ci.getByText('unclassified',{exact:true}).first()).toBeVisible();
+ await expect(control.getByText('Live broker authorization')).toBeVisible();
+ await expect(control.getByText('Required checks / rulesets')).toBeVisible();
+ await control.getByRole('checkbox',{name:'I inspected the currently resolved exact head SHA.'}).check();
+ await expect(control.getByText('1 / 9 noted on this page only.',{exact:false})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ const audit=await new AxeBuilder({page}).include('.release-control').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+ expect(audit.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
+});
