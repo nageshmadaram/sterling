@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {api} from '../../utils/api';
 import {Glyph} from '../../art/glyphs/Glyph';
 import type {FutureUnderlying} from './model';
@@ -140,7 +140,7 @@ export function AllFuturesBoard({universe,complete,onInspect}:{
         {ordered.map(row=><div role="listitem" key={row.key}
           className="options-lab-market-cell"
           data-direction={row.movePct>0?'up':row.movePct<0?'down':'flat'}
-          style={{'--market-intensity':Math.min(44,Math.round(Math.abs(row.movePct)*7+8))+'%'} as React.CSSProperties}>
+          style={{'--market-intensity':Math.min(44,Math.round(Math.abs(row.movePct)*7+8))+'%'} as CSSProperties}>
           <button type="button"
             className="options-lab-market-tile" data-direction={row.movePct>0?'up':row.movePct<0?'down':'flat'}
             onClick={()=>onInspect(row.underlying)} aria-label={'Inspect '+row.underlying+' futures and OI'} title={'Inspect '+row.underlying+' research chain'}>
