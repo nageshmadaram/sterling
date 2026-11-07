@@ -15,7 +15,13 @@ export type List = { current_user_id: string; users: User[] };
 
 const BASE = '/api/v1/auth/users';
 const KEY  = ['sterling-users'];
-const newBasicAccess=():InitialAccess=>{const access=newAccess();access.visibility.kite=false;return access;};
+const newBasicAccess=():InitialAccess=>{
+ const access=newAccess();
+ access.visibility.kite=false;
+ access.features.radio=true;
+ access.features.tv=true;
+ return access;
+};
 
 /** Do not silently strip permissions to accommodate an old API. */
 export function explainSterlingUserError(message: string): string {
