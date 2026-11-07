@@ -1,0 +1,149 @@
+import {useMemo, useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {api} from '../../utils/api';
+import {useKiteOptionChain} from '../../hooks/useKiteOptionChain';
+import {Glyph} from '../../art/glyphs/Glyph';
+import {analyzeVisibleChain, futuresUniverse, type DerivativesExchange} from './model';
+import './optionsIntelligence.css';
+
+const REQUEST_CAP = 50000;
+type InstrumentReply = {instruments?: unknown; count?: number};
+type Screen = 'all' | 'chain';
+const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
+const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
+
+function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
+  return api.get<InstrumentReply>('/api/v1/kite/instruments?exchange=' + exchange + '&limit=' + REQUEST_CAP);
+}
+
+export function OptionsIntelligencePane() {
+  const [screen, setScreen] = useState<Screen>('all');
+  const [loadUniverse, setLoadUniverse] = useState(false);
+  const [symbol, setSymbol] = useState('NIFTY 50');
+  const [expiryChoice, setExpiryChoice] = useState('');
+  const [search, setSearch] = useState('');
+  const [exchange, setExchange] = useState<'ALL' | DerivativesExchange>('ALL');
+  const [shown, setShown] = useState(80);
+  const [depth, setDepth] = useState(true);
+  const nfo = useQuery({queryKey:['options-intelligence','instruments','NFO'],
+    queryFn:()=>getContracts('NFO'),enabled:loadUniverse,staleTime:300_000,
+    retry:false,refetchOnWindowFocus:false});
+  const bfo = useQuery({queryKey:['options-intelligence','instruments','BFO'],
+    queryFn:()=>getContracts('BFO'),enabled:loadUniverse,staleTime:300_000,
+    retry:false,refetchOnWindowFocus:false});
+  const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data}),
+    [nfo.data,bfo.data]);
+  const names = useMemo(() => {
+    const term = search.trim().toUpperCase();
+    return universe.items.filter(row=>(exchange==='ALL'||row.exchange===exchange) &&
+      (!term || row.underlying.includes(term) || row.contract.includes(term)));
+  },[search,exchange,universe.items]);
+  const chainQuery = useKiteOptionChain(screen==='chain' && validSymbol(symbol) ? symbol : '');
+  const chain = chainQuery.data;
+  const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
+    ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
+  const metrics = useMemo(() => analyzeVisibleChain(
+    Array.isArray(chain?.chain?.[expiry]) ? chain.chain[expiry] : []),
+    [chain,expiry]);
+  const chartRows = useMemo(() => {
+    if (!metrics) return [];
+    const index = metrics.rows.reduce((best,row,i,all) =>
+      Math.abs(row.strike-(chain?.atm_strike ?? 0)) <
+        Math.abs(all[best].strike-(chain?.atm_strike ?? 0)) ? i : best,0);
+    return metrics.rows.slice(Math.max(0,index-14),Math.max(0,index-14)+29);
+  },[chain?.atm_strike,metrics]);
+  const ceiling = Math.max(1,...chartRows.map(row=>Math.max(row.callOi,row.putOi)));
+  const select = (underlying: string) => {
+    setSymbol(underlying);setExpiryChoice('');setScreen('chain');
+  };
+  return <section className="options-lab" aria-label="Sterling options intelligence">
+    <header className="options-lab-hero">
+      <div><p className="options-lab-eyebrow"><Glyph name="chart" size={16}/> KITE / RESEARCH / ORIGINAL STERLING MODULE</p>
+        <h2>Options Intelligence</h2>
+        <p>Explore exchange-listed futures and inspect option positioning using the existing authenticated KITE data path.</p>
+        <div className="options-lab-tags"><span>Read-only</span><span>Zero order actions</span><span>Original implementation</span></div>
+      </div>
+      <div className="options-lab-orbit" aria-hidden="true"><div className="options-lab-orbit-core">OI</div><i/><i/><i/></div>
+    </header>
+    <nav className="options-lab-tabs" aria-label="Options intelligence views">
+      <button type="button" aria-current={screen==='all'?'page':undefined} onClick={()=>setScreen('all')}>
+        <Glyph name="layers" size={16}/> All F&amp;O</button>
+      <button type="button" aria-current={screen==='chain'?'page':undefined} onClick={()=>setScreen('chain')}>
+        <Glyph name="chart" size={16}/> Chain &amp; OI</button>
+      <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
+    </nav>
+    {screen==='all' ? <div className="options-lab-workspace">
+      <div className="options-lab-overview">
+        <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from NFO and BFO. "All" requires both broker exchange lists without detected truncation.</p></div>
+        <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){void nfo.refetch();void bfo.refetch();}}}
+          disabled={nfo.isFetching||bfo.isFetching} className="options-lab-primary">
+          <Glyph name="refresh" size={15}/>{nfo.isFetching||bfo.isFetching?'Loading instruments…':loadUniverse?'Refresh universe':'Load All F&O'}
+        </button>
+      </div>
+      {loadUniverse && <div role="status" className="options-lab-provenance">
+        {nfo.isFetching||bfo.isFetching?'Broker instrument master is loading.':nfo.isError||bfo.isError
+          ? 'Partial data: at least one exchange request failed.'
+          : universe.complete?'Both exchange listings received below the request cap.':'Coverage not verified; incomplete results are not labelled All.'}
+        {nfo.dataUpdatedAt>0 && bfo.dataUpdatedAt>0 && <span> Fetched {new Date(Math.min(nfo.dataUpdatedAt,bfo.dataUpdatedAt)).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</span>}
+      </div>}
+      {(nfo.isError||bfo.isError) && <p role="alert">Broker instrument listings unavailable. Reconnect KITE and retry; no sample instruments are substituted.</p>}
+      {!loadUniverse && <div className="options-lab-empty">Load the authenticated instrument master to discover F&amp;O symbols. No market data is fetched automatically.</div>}
+      {loadUniverse && <>
+        <div className="options-lab-filters">
+          <label>Search underlying<input type="search" value={search} placeholder="NIFTY, RELIANCE, SENSEX…" onChange={event=>{setSearch(event.target.value);setShown(80);}}/></label>
+          <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
+        </div>
+        <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {universe.complete?'(snapshot coverage verified)':'(coverage unverified)'}</div>
+        <div className="options-lab-universe">
+          {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
+            className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
+            <strong>{item.underlying}</strong><small>{item.exchange} · nearest future {item.expiry}</small><Glyph name="arrow-right" size={15}/></button>)}
+        </div>
+        {shown<names.length && <button type="button" className="options-lab-secondary" onClick={()=>setShown(value=>value+80)}>Show more ({names.length-shown} remaining)</button>}
+        {universe.notes.map(note=><p className="options-lab-note" key={note}>{note}</p>)}
+      </>}
+    </div> : <div className="options-lab-workspace">
+      <div className="options-lab-overview">
+        <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
+        <label className="options-lab-symbol-input">Underlying<input aria-label="Underlying symbol" value={symbol}
+          maxLength={50} onChange={event=>{setSymbol(event.target.value.toUpperCase());setExpiryChoice('');}}/></label>
+      </div>
+      {!validSymbol(symbol) && <p role="alert">Use a valid exchange underlying symbol.</p>}
+      {chainQuery.isFetching && <p role="status">Fetching strikes from the connected KITE account…</p>}
+      {chainQuery.isError && <p role="alert">Option chain unavailable. {chainQuery.error?.message ?? 'Broker data missing.'} No synthetic prices shown.</p>}
+      {chain && <div className="options-lab-provenance">
+        Source: Sterling KITE option-chain endpoint · Last response {new Date(chainQuery.dataUpdatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Coverage: returned strikes/expiries only
+      </div>}
+      {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
+        {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
+      </select></label>}
+      {metrics ? <>
+        <div className="options-lab-metrics" data-depth={depth}>
+          <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>
+          <div><span>Put OI</span><strong>{fmt(metrics.putOi)}</strong></div>
+          <div><span>Put / call OI</span><strong>{metrics.pcr==null?'Unavailable':metrics.pcr.toFixed(3)}</strong></div>
+          <div><span>Visible-strike max pain</span><strong>{metrics.maxPainVisible==null?'Unavailable':fmt(metrics.maxPainVisible)}</strong></div>
+          <div><span>Call OI wall</span><strong>{metrics.callWall==null?'Unavailable':fmt(metrics.callWall)}</strong></div>
+          <div><span>Put OI wall</span><strong>{metrics.putWall==null?'Unavailable':fmt(metrics.putWall)}</strong></div>
+        </div>
+        <div className="options-lab-graph" data-depth={depth}>
+          <h3>Open-interest geometry <small>Up to 29 near-ATM strikes · no synthetic data</small></h3>
+          <div className="options-lab-legend"><span>Call OI</span><span>Put OI</span></div>
+          <div className="options-lab-bars" role="img" aria-label="Call and put open interest by strike for selected expiry">
+            {chartRows.map(row=><div className="options-lab-strike" key={row.strike}>
+              <span className="options-lab-call" title={'Call OI '+fmt(row.callOi)} style={{height:(100*row.callOi/ceiling)+'%'}}/>
+              <span className="options-lab-put" title={'Put OI '+fmt(row.putOi)} style={{height:(100*row.putOi/ceiling)+'%'}}/>
+              <small>{fmt(row.strike)}</small>
+            </div>)}
+          </div>
+        </div>
+        <p className="options-lab-note">OI/PCR, walls and max pain use only returned strikes. Full-market GEX requires independently verified lot sizes, Greeks and convention; order flow requires synchronized futures observations. Neither is inferred from incomplete data.</p>
+      </> : chainQuery.isSuccess && <p role="alert">No trustworthy OI metrics for this expiry. Invalid or missing inputs are rejected.</p>}
+    </div>}
+    <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
+      <p>Available: interactive All F&amp;O discovery, exchange/search filters, per-symbol expiry selection, visible-strike OI, PCR, OI walls and limited max pain.</p>
+      <p>Not yet available: synchronized market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>
+      <p>No POST/PUT/PATCH/DELETE endpoint, order ticket, account mutation, key vault, or broker execution integration is present in this research module.</p>
+    </details>
+  </section>;
+}
