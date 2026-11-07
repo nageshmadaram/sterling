@@ -76,3 +76,6 @@
 .options-lab-flow-bar i{display:block;background:#d66b7e;height:100%;border-radius:99px}
 .options-lab-flow-bar[data-positive=true] i{background:#54b6bc}
 @media(max-width:640px){.options-lab-flow{overflow-x:auto}.options-lab-flow-head,.options-lab-flow-row{min-width:590px}.options-lab-flow-head,.options-lab-flow-row{padding:11px 12px}}
+
+.options-lab-symbol-search{display:flex;gap:10px;align-items:flex-end;justify-content:flex-end;flex-wrap:wrap;max-width:100%}
+.options-lab-symbol-search .options-lab-primary{flex-shrink:0}
