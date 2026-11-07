@@ -1,3 +1,5 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarQueryState} from '../stellar/StellarWorkspaceUI';
 import React, { useState } from 'react';
 import {
   useKiteMfHoldings, useKiteMfOrders, useKiteMfSips, usePlaceKiteMfOrder, useCancelKiteMfOrder,
@@ -27,6 +29,7 @@ function MfFundPicker({ value, onPick }: { value: string; onPick: (sym: string, 
   return (
     <div style={{ position: 'relative' }}>
       <input
+        aria-label="Search mutual funds"
         style={S.input}
         value={open ? q : value}
         placeholder="Search fund…"
@@ -52,9 +55,13 @@ function MfFundPicker({ value, onPick }: { value: string; onPick: (sym: string, 
 }
 
 export function MutualFundsPane() {
-  const { data: holdings } = useKiteMfHoldings(true);
-  const { data: orders } = useKiteMfOrders(true);
-  const { data: sips } = useKiteMfSips(true);
+  const stellar = useStellarTheme();
+  const holdingsQuery = useKiteMfHoldings(true);
+  const { data: holdings } = holdingsQuery;
+  const ordersQuery = useKiteMfOrders(true);
+  const { data: orders } = ordersQuery;
+  const sipsQuery = useKiteMfSips(true);
+  const { data: sips } = sipsQuery;
   const placeMf = usePlaceKiteMfOrder();
   const cancelMf = useCancelKiteMfOrder();
   const placeSip = usePlaceKiteMfSip();
@@ -64,18 +71,18 @@ export function MutualFundsPane() {
   const [sip, setSip] = useState({ tradingsymbol: '', fundName: '', amount: '', frequency: 'monthly', instalments: '' });
 
   return (
-    <div style={{ padding: '24px 32px' }}>
-      <div style={S.card}>
-        <div style={S.title}>PLACE MF ORDER</div>
+    <div className="st-mf-page" style={{ padding: '24px 32px' }}>
+      <section className="st-artifact-card" style={S.card}>
+        <h2 className="st-artifact-title" style={S.title}>PLACE MF ORDER</h2>
         <div style={S.grid}>
-          <div><label style={S.label}>FUND/ISIN</label><input style={S.input} value={mf.tradingsymbol} onChange={(e) => setMf((s) => ({ ...s, tradingsymbol: e.target.value }))} placeholder="e.g. INF209K01XI3" /></div>
+          <div><label style={S.label}>FUND/ISIN</label><input aria-label="Fund or ISIN" style={S.input} value={mf.tradingsymbol} onChange={(e) => setMf((s) => ({ ...s, tradingsymbol: e.target.value }))} placeholder="e.g. INF209K01XI3" /></div>
           <div><label style={S.label}>TYPE</label>
-            <select style={S.input} value={mf.transaction_type} onChange={(e) => setMf((s) => ({ ...s, transaction_type: e.target.value }))}>
+            <select aria-label="Mutual fund order side" style={S.input} value={mf.transaction_type} onChange={(e) => setMf((s) => ({ ...s, transaction_type: e.target.value }))}>
               {['BUY', 'SELL'].map((x) => <option key={x}>{x}</option>)}
             </select>
           </div>
-          <div><label style={S.label}>AMOUNT (₹)</label><input style={S.input} value={mf.amount} onChange={(e) => setMf((s) => ({ ...s, amount: e.target.value, quantity: '' }))} placeholder="500" /></div>
-          <div><label style={S.label}>OR QTY (units)</label><input style={S.input} value={mf.quantity} onChange={(e) => setMf((s) => ({ ...s, quantity: e.target.value, amount: '' }))} placeholder="10" /></div>
+          <div><label style={S.label}>AMOUNT (₹)</label><input aria-label="Mutual fund amount" inputMode="decimal" style={S.input} value={mf.amount} onChange={(e) => setMf((s) => ({ ...s, amount: e.target.value, quantity: '' }))} placeholder="500" /></div>
+          <div><label style={S.label}>OR QTY (units)</label><input aria-label="Mutual fund units" inputMode="decimal" style={S.input} value={mf.quantity} onChange={(e) => setMf((s) => ({ ...s, quantity: e.target.value, amount: '' }))} placeholder="10" /></div>
         </div>
         <div style={{ display: 'flex', gap: 10, marginTop: 12, alignItems: 'center' }}>
           <button
@@ -86,18 +93,19 @@ export function MutualFundsPane() {
               transaction_type: mf.transaction_type,
               ...(mf.amount.trim() ? { amount: Number(mf.amount) } : { quantity: Number(mf.quantity) || 1 }),
             })}
-          >PlACE ORDER</button>
+          >Place order</button>
           {placeMf.isSuccess && <span style={{ color: 'var(--k-green)', fontSize: 11 }}>✓ Order placed</span>}
           {placeMf.error && <span style={{ color: 'var(--k-red-strong)', fontSize: 11 }}>✗ {placeMf.error.message}</span>}
         </div>
         <div style={{ ...S.hint, marginTop: 8 }}>Orders execute at next NAV. Use either amount (₹) or quantity (units), not both.</div>
-      </div>
+      </section>
 
-      <div style={S.card}>
-        <div style={S.title}>MF HOLDINGS</div>
-        {(!holdings || holdings.length === 0) && <div style={S.hint}>No mutual fund holdings.</div>}
+      <section className="st-artifact-card" style={S.card}>
+        <h2 className="st-artifact-title" style={S.title}>MF HOLDINGS</h2>
+        {stellar && <StellarQueryState label="mutual fund holdings" hasData={holdings != null} error={holdingsQuery.error} fetching={holdingsQuery.isFetching} retry={holdingsQuery.refetch}/>}
+        {(!stellar ? (!holdings || holdings.length === 0) : (holdings != null && !holdingsQuery.error && holdings.length === 0)) && <div style={S.hint}>No mutual fund holdings.</div>}
         {holdings && holdings.length > 0 && (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
               <th style={S.th}>Fund</th><th style={{ ...S.th, textAlign: 'right' }}>Units</th>
               <th style={{ ...S.th, textAlign: 'right' }}>Avg</th><th style={{ ...S.th, textAlign: 'right' }}>LTP</th>
@@ -119,13 +127,14 @@ export function MutualFundsPane() {
             </tbody>
           </table>
         )}
-      </div>
+      </section>
 
-      <div style={S.card}>
-        <div style={S.title}>MF ORDERS</div>
-        {(!orders || orders.length === 0) && <div style={S.hint}>No mutual fund orders.</div>}
+      <section className="st-artifact-card" style={S.card}>
+        <h2 className="st-artifact-title" style={S.title}>MF ORDERS</h2>
+        {stellar && <StellarQueryState label="mutual fund orders" hasData={orders != null} error={ordersQuery.error} fetching={ordersQuery.isFetching} retry={ordersQuery.refetch}/>}
+        {(!stellar ? (!orders || orders.length === 0) : (orders != null && !ordersQuery.error && orders.length === 0)) && <div style={S.hint}>No mutual fund orders.</div>}
         {orders && orders.length > 0 && (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
               <th style={S.th}>Fund</th><th style={S.th}>Type</th>
               <th style={{ ...S.th, textAlign: 'right' }}>Amount</th><th style={S.th}>Status</th><th style={S.th} />
@@ -149,10 +158,10 @@ export function MutualFundsPane() {
             </tbody>
           </table>
         )}
-      </div>
+      </section>
 
-      <div style={S.card}>
-        <div style={S.title}>START SIP</div>
+      <section className="st-artifact-card" style={S.card}>
+        <h2 className="st-artifact-title" style={S.title}>START SIP</h2>
         <div style={S.grid}>
           <div style={{ gridColumn: 'span 2' }}>
             <label style={S.label}>FUND</label>
@@ -181,13 +190,14 @@ export function MutualFundsPane() {
           {placeSip.error && <span style={{ color: 'var(--k-red-strong)', fontSize: 11 }}>✗ {placeSip.error.message}</span>}
         </div>
         <div style={{ ...S.hint, marginTop: 8 }}>Blank instalments = run until cancelled. SIP debits execute at the next cycle's NAV.</div>
-      </div>
+      </section>
 
-      <div style={S.card}>
-        <div style={S.title}>ACTIVE SIPs</div>
-        {(!sips || sips.length === 0) && <div style={S.hint}>No active SIPs.</div>}
+      <section className="st-artifact-card" style={S.card}>
+        <h2 className="st-artifact-title" style={S.title}>ACTIVE SIPs</h2>
+        {stellar && <StellarQueryState label="active SIPs" hasData={sips != null} error={sipsQuery.error} fetching={sipsQuery.isFetching} retry={sipsQuery.refetch}/>}
+        {(!stellar ? (!sips || sips.length === 0) : (sips != null && !sipsQuery.error && sips.length === 0)) && <div style={S.hint}>No active SIPs.</div>}
         {sips && sips.length > 0 && (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
               <th style={S.th}>Fund</th><th style={{ ...S.th, textAlign: 'right' }}>Amount</th>
               <th style={S.th}>Frequency</th><th style={S.th}>Status</th><th style={{ ...S.th, textAlign: 'right' }} />
@@ -217,7 +227,7 @@ export function MutualFundsPane() {
             </tbody>
           </table>
         )}
-      </div>
+      </section>
     </div>
   );
 }

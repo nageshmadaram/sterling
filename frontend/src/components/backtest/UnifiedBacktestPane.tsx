@@ -241,7 +241,7 @@ export function UnifiedBacktestPane() {
   if (strategy === 'ema_trend') return <EmaTrendBacktestPanel onBack={() => setStrategy('supertrend')} />;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', background: 'var(--k-surface-4)', overflow: 'hidden' }}>
+    <div className="st-backtest-page" style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%', background: 'var(--k-surface-4)', overflow: 'hidden' }}>
       {/* ── Top Bar: Presets & Real Data Status ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 20px', background: 'var(--k-bg)', borderBottom: `1px solid ${k.border}`, flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -273,9 +273,9 @@ export function UnifiedBacktestPane() {
       </div>
 
       {/* ── Main Content Area ── */}
-      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+      <div className="st-backtest-split" style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {/* ── Left Sidebar: Strategy & Parameters Config ── */}
-        <div style={{ width: 360, background: 'var(--k-bg)', borderRight: `1px solid ${k.border}`, padding: '18px 20px', overflowY: 'auto', flexShrink: 0 }}>
+        <div className="st-backtest-config" style={{ width: 360, background: 'var(--k-bg)', borderRight: `1px solid ${k.border}`, padding: '18px 20px', overflowY: 'auto', flexShrink: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--k-ink-1)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
             ⚙️ Strategy & Universe Config
           </div>
@@ -288,6 +288,7 @@ export function UnifiedBacktestPane() {
             <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 6 }}>
               <button
                 type="button"
+                aria-pressed={dynamicMode}
                 onClick={() => setDynamicMode(true)}
                 style={{
                   padding: '7px 8px',
@@ -308,6 +309,7 @@ export function UnifiedBacktestPane() {
               </button>
               <button
                 type="button"
+                aria-pressed={!dynamicMode}
                 onClick={() => setDynamicMode(false)}
                 style={{
                   padding: '7px 8px',
@@ -763,7 +765,7 @@ export function UnifiedBacktestPane() {
         </div>
 
         {/* ── Right Main Surface: Metrics, Charts, Trades, Monte Carlo ── */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 20 }}>
+        <div className="st-backtest-results" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 20 }}>
           {!result && !runMutation.isPending && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--k-ink-6)' }}>
               <Icons8Illustration motif="market-analysis" width={140} height={140} animated />
@@ -1015,7 +1017,7 @@ export function UnifiedBacktestPane() {
 
                 {activeTab === 'trades' && (
                   <div style={{ overflowX: 'auto' }}>
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, textAlign: 'left' }}>
+                    <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, textAlign: 'left' }}>
                       <thead>
                         <tr style={{ background: '#f8f9fa', borderBottom: `2px solid ${k.border}`, color: 'var(--k-ink-4)' }}>
                           <th style={{ padding: '8px 10px' }}>#</th>

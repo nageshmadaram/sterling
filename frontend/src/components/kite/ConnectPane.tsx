@@ -1,3 +1,4 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
 import { useConfigurationCapabilities, configurationAllowed } from '../../hooks/useConfigurationCapabilities';
 import { FeedTestSettings } from './FeedTestSettings';
 import { PushSettings } from './PushSettings';
@@ -1122,6 +1123,7 @@ function SectionHeading({ title, description }: { title: string; description: st
 }
 
 export function ConnectPane() {
+  const stellar = useStellarTheme();
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
   const brokerSettings = configurationAllowed(configuration, 'brokers');
@@ -1209,12 +1211,12 @@ export function ConnectPane() {
   }, [section]);
 
   return (
-    <div className="kite-settings-hub" style={{
+    <div className={`kite-settings-hub${stellar ? ' st-settings-page' : ''}`} style={{
       width: '100%', height: '100%', minHeight: '100%', boxSizing: 'border-box',
       padding: 0, background: 'var(--k-bg)', display: 'flex', flexDirection: 'column',
       overflow: 'hidden',
     }}>
-      <header className="settings-page-header"><h1>{page.label}</h1></header>
+      <header className="settings-page-header">{stellar ? <div><p className="st-eyebrow">{page.group}</p><h2>{page.label}</h2><p>{page.pageDescription}</p></div> : <h1>{page.label}</h1>}</header>
 
       <label className="mobile-settings-picker">Settings section
         <select aria-label="Settings section" value={section} onChange={event => select(event.target.value as ConnectSection)}>
@@ -1225,7 +1227,7 @@ export function ConnectPane() {
         flex: 1, minHeight: 0, width: '100%',
         display: 'grid', gridTemplateColumns: '220px minmax(0, 1fr)', gap: 0, alignItems: 'stretch',
       }}>
-        <nav aria-label="Kite settings sections" style={{
+        <nav className="st-settings-navigation" aria-label="Kite settings sections" style={{
           background: 'var(--k-bg)', borderRight: '1px solid var(--k-border)', padding: '10px 8px 16px',
           overflowY: 'auto', minHeight: 0,
         }}>
@@ -1266,7 +1268,7 @@ export function ConnectPane() {
           })}
         </nav>
 
-        <main ref={mainRef} style={{
+        <main className="st-settings-editor" ref={mainRef} style={{
           minWidth: 0, minHeight: 0, overflowY: 'auto',
           padding: '24px 32px 116px', background: 'var(--k-bg)',
         }}>

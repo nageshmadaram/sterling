@@ -1,3 +1,5 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarFundsOverview} from '../stellar/StellarFundsOverview';
 import { fmtMoney } from '../../lib/format';
 import React from 'react';
 import { useKiteMargins } from '../../hooks/useKite';
@@ -55,10 +57,13 @@ function SegmentTable({ seg, info }: { seg: string; info: any }) {
 }
 
 export function FundsPane() {
-  const { data: margins, isLoading, error } = useKiteMargins(true);
+  const stellar = useStellarTheme();
+  const { data: margins, isLoading, error, isFetching, dataUpdatedAt = 0, refetch } = useKiteMargins(true);
   
   const eq = margins?.equity;
   const com = margins?.commodity;
+
+  if (stellar) return <StellarFundsOverview data={margins} loading={isLoading} error={error} fetching={isFetching} updatedAt={dataUpdatedAt} retry={refetch}/>;
 
   return (
     <div className="funds-pane" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--k-bg)', color: 'var(--k-text)', fontFamily: 'inherit' }}>

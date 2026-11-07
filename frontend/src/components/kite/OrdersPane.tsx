@@ -1,3 +1,6 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarSectionTabs, StellarSummary, StellarSnapshot, StellarToolbar} from '../stellar/StellarWorkspaceUI';
+import {StellarEmpty, StellarSegmented} from '../stellar/StellarUI';
 import {BrokerReadStatus} from './BrokerReadStatus';
 import {useSavedSelection} from '../../hooks/useSavedSelection';
 import { formatInstrument } from '../../lib/instrument';
@@ -44,7 +47,11 @@ function statusStyle(status: string): React.CSSProperties {
 const MODIFIABLE_STATUSES = new Set(['OPEN', 'TRIGGER PENDING']);
 
 function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
-  const { data: orders, error, refetch, isFetching } = useKiteOrders(true);
+  const stellar = useStellarTheme();
+  const { options: icons8 } = useIcons8Experience();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState('all');
+  const { data: orders, error, refetch, isFetching, dataUpdatedAt = 0 } = useKiteOrders(true);
   const cancelOrder = useCancelKiteOrder();
   const [modifyOrder, setModifyOrder] = useState<any | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -57,12 +64,19 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
     }
   }, [orders, modifyOrder]);
 
+  const working = (orders || []).filter((order: any) => MODIFIABLE_STATUSES.has(order.status)).length;
+  const completed = (orders || []).filter((order: any) => order.status === 'COMPLETE').length;
+  const issues = (orders || []).filter((order: any) => ['CANCELLED','REJECTED'].includes(order.status)).length;
+  const visibleOrders = !stellar ? orders || [] : (orders || []).filter((order: any) => {
+    const matchesStatus = filter === 'all' || (filter === 'working' ? MODIFIABLE_STATUSES.has(order.status) : filter === 'complete' ? order.status === 'COMPLETE' : ['CANCELLED','REJECTED'].includes(order.status));
+    const matchesQuery = [order.tradingsymbol,order.order_id,order.product,order.status,order.transaction_type].some(value => String(value || '').toLowerCase().includes(query.trim().toLowerCase()));
+    return matchesStatus && matchesQuery;
+  });
   const readStatus = <BrokerReadStatus label="orders" error={error} hasData={orders != null} retry={refetch} isFetching={isFetching} />;
   if ((!orders || !orders.length) && (error || orders == null)) return readStatus;
 
-  const { options: icons8 } = useIcons8Experience();
-
   if (!orders || orders.length === 0) {
+    if (stellar) return <StellarEmpty icon="list" title="No orders in this book" detail="Add an instrument from Marketwatch, or stage multiple orders in the basket." action={<button type="button" className="st-button" onClick={onOpenBasket}>Open basket</button>}/>;
     if (icons8.enabled && icons8.illustrations) {
       return (
         <div style={{ marginTop: 60 }}>
@@ -97,16 +111,28 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
 
   // Fallback to table if there are orders
   return (
-    <div style={{ padding: '0 16px' }}>
+    <div className="st-order-ledger" style={{ padding: '0 16px' }}>
+      {stellar && <>
+        <StellarSummary label="Order summary" items={[
+          {label:'All orders',value:error ? '—' : orders.length,detail:'Connected account snapshot'},
+          {label:'Working',value:error ? '—' : working,detail:'Open or trigger pending',tone:working ? 'warning' : 'neutral'},
+          {label:'Completed',value:error ? '—' : completed,detail:'Reported complete',tone:completed ? 'positive' : 'neutral'},
+          {label:'Cancelled / rejected',value:error ? '—' : issues,detail:'Check individual order status'},
+        ]}/>
+        <div className="st-ledger-context"><StellarSnapshot hasData={orders != null} updatedAt={dataUpdatedAt} error={error} fetching={isFetching}/><span>{visibleOrders.length} of {orders.length} orders shown</span></div>
+        <StellarToolbar title="Order ledger"><input name="order-search" type="search" className="st-search-field" aria-label="Search orders" placeholder="Symbol, order ID or product" value={query} onChange={event => setQuery(event.target.value)}/></StellarToolbar>
+        <div className="st-ledger-filters"><StellarSegmented label="Order status" value={filter} onChange={setFilter} options={[{id:'all',label:'All'},{id:'working',label:'Working'},{id:'complete',label:'Complete'},{id:'issues',label:'Cancelled / rejected'}]}/></div>
+      </>}
       {readStatus}
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <div className="st-ledger-scroll"><table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead><tr>
           <th style={S.th}>Time</th><th style={S.th}>Type</th><th style={S.th}>Instrument</th>
           <th style={S.th}>Product</th><th style={S.th}>Qty</th><th style={S.th}>Price</th>
           <th style={S.th}>Status</th><th style={S.th} />
         </tr></thead>
         <tbody>
-          {orders.map((o: any) => (
+          {stellar && !visibleOrders.length && <tr><td colSpan={8}><StellarEmpty title="No matching orders" detail="Change the status filter or search to see other orders." action={<button type="button" className="st-button" onClick={() => {setQuery('');setFilter('all');}}>Clear filters</button>}/></td></tr>}
+          {visibleOrders.map((o: any) => (
             <React.Fragment key={o.order_id}>
             <tr onClick={() => setExpandedId(expandedId === o.order_id ? null : o.order_id)} style={{ cursor: 'pointer' }}>
               <td style={S.td}>{o.order_timestamp}</td>
@@ -114,7 +140,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
                 <span style={{ padding: '2px 6px', background: o.transaction_type === 'BUY' ? 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' : 'var(--kite-europe-danger-bg, rgba(229, 57, 53, 0.1))', borderRadius: 3, fontSize: 11 }}>{o.transaction_type}</span>
               </td>
               <td style={{...S.td, whiteSpace: 'nowrap'}}>
-                <span style={{ color: 'var(--k-text)', marginRight: 8 }}><InstrumentLabel symbol={o.tradingsymbol} /></span>
+                {stellar ? <button type="button" className="st-text-action" aria-label={`Order history for ${formatInstrument(o.tradingsymbol)} ${o.order_id}`} aria-expanded={expandedId === o.order_id} onClick={event => {event.stopPropagation();setExpandedId(expandedId === o.order_id ? null : o.order_id);}}><InstrumentLabel symbol={o.tradingsymbol} /></button> : <span style={{ color: 'var(--k-text)', marginRight: 8 }}><InstrumentLabel symbol={o.tradingsymbol} /></span>}
                 <span style={{ fontSize: 9, color: 'var(--k-dim)', background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 2 }}>{o.exchange || 'NSE'}</span>
               </td>
               <td style={S.td}>{o.product}</td>
@@ -129,8 +155,8 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
               <td style={{ ...S.td, textAlign: 'right' }}>
                 {MODIFIABLE_STATUSES.has(o.status) && (
                   <>
-                    <span onClick={(e) => { e.stopPropagation(); setModifyOrder(o); }} style={{ cursor: 'pointer', color: 'var(--k-blue-kite-fill)', fontSize: 12, marginRight: 12 }}>Modify</span>
-                    <span
+                    <button type="button" className="st-text-action" onClick={(e) => { e.stopPropagation(); setModifyOrder(o); }} style={{ border:0, background:'transparent', padding:0, cursor: 'pointer', color: 'var(--k-blue-kite-fill)', fontSize: 12, marginRight: 12 }}>Modify</button>
+                    <button type="button" className="st-text-action" disabled={cancelOrder.isPending}
                       onClick={(e) => {
                         e.stopPropagation();
                         if (cancelOrder.isPending) return;
@@ -138,10 +164,10 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
                           cancelOrder.mutate({ id: o.order_id, variety: o.variety });
                         }
                       }}
-                      style={{ cursor: cancelOrder.isPending ? 'not-allowed' : 'pointer', color: 'var(--k-red)', fontSize: 12, opacity: cancelOrder.isPending ? 0.6 : 1 }}
+                      style={{ border:0, background:'transparent', padding:0, cursor: cancelOrder.isPending ? 'not-allowed' : 'pointer', color: 'var(--k-red)', fontSize: 12, opacity: cancelOrder.isPending ? 0.6 : 1 }}
                     >
                       Cancel
-                    </span>
+                    </button>
                   </>
                 )}
               </td>
@@ -150,7 +176,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
             </React.Fragment>
           ))}
         </tbody>
-      </table>
+      </table></div>
       {modifyOrder && <ModifyOrderModal order={modifyOrder} onClose={() => setModifyOrder(null)} />}
     </div>
   );
@@ -158,6 +184,8 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
 
 function BasketsPane({ onOpenBasket }: { onOpenBasket: () => void }) {
   const count = useKiteBasketStore((s) => s.entries.length);
+  const stellar = useStellarTheme();
+  if (stellar) return <StellarEmpty icon="layers" title={count ? `${count} order${count === 1 ? '' : 's'} staged` : 'Your basket is empty'} detail="Review and edit staged orders in the basket before submitting them." action={<button type="button" className="st-button" onClick={onOpenBasket}>Open basket</button>}/>;
   if (count === 0) {
     return (
       <div style={S.emptyContainer}>
@@ -206,7 +234,7 @@ function SipPane() {
       )}
 
       {sips.length > 0 && (
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead><tr>
             <th style={S.th}>Fund</th><th style={S.th}>Amount</th><th style={S.th}>Frequency</th>
             <th style={S.th}>Instalments</th><th style={S.th}>Status</th><th style={S.th} />
@@ -252,15 +280,18 @@ function SipPane() {
 }
 
 export function OrdersPane({ onOpenBasket }: { onOpenBasket?: () => void }) {
-  const [tab, setTab] = useSavedSelection<string>('workspace.ordersTab','orders');
+  const stellar = useStellarTheme();
+  const [savedTab, setTab] = useSavedSelection<string>('workspace.ordersTab','orders');
   const tabs = ['orders', 'gtt', 'baskets', 'sip', 'alerts'];
+  const tab = tabs.includes(savedTab) ? savedTab : 'orders';
 
   const tabLabels: Record<string, string> = {
     orders: 'Orders', gtt: 'GTT', baskets: 'Baskets', sip: 'SIP', alerts: 'Alerts'
   };
 
   return (
-    <div className="orders-page" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--k-bg)', color: 'var(--k-text)' }}>
+    <div className={`orders-page${stellar ? ' st-section-page' : ''}`} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--k-bg)', color: 'var(--k-text)' }}>
+      {stellar ? <StellarSectionTabs label="Order sections" value={tab} options={tabs.map(id => ({id,label:tabLabels[id]}))} onChange={setTab} panelId="order-section-panel"/> : <>
       <div style={{ padding: '0 32px', borderBottom: '1px solid var(--k-surface-hover)', marginTop: 12 }}>
         <h2 style={{ fontSize: 24, fontWeight: 400, color: 'var(--k-text)', margin: '0 0 24px 0' }}>Orders</h2>
         <div className="orders-page-tabs" role="tablist" aria-label="Order sections" style={{ display: 'flex', gap: 32, marginBottom: -1 }}>
@@ -293,7 +324,9 @@ export function OrdersPane({ onOpenBasket }: { onOpenBasket?: () => void }) {
           ))}
         </div>
       </div>
-      <div id="order-section-panel" role="tabpanel" aria-labelledby={`order-tab-${tab}`} style={{ flex: 1, overflow: 'auto', padding: '24px 32px' }}>
+      </>}
+
+      <div id="order-section-panel" role="tabpanel" aria-label={stellar ? tabLabels[tab] : undefined} aria-labelledby={stellar ? undefined : `order-tab-${tab}`} className="st-section-content" style={{ flex: 1, overflow: 'auto', padding: '24px 32px' }}>
         {tab === 'orders' && <OrdersSubPane onOpenBasket={onOpenBasket ?? (() => {})} />}
         {tab === 'gtt' && <GttPane />}
         {tab === 'baskets' && <BasketsPane onOpenBasket={onOpenBasket ?? (() => {})} />}

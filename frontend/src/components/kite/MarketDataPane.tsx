@@ -1,3 +1,5 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarSectionTabs} from '../stellar/StellarWorkspaceUI';
 import React, { useState } from 'react';
 import { useKiteInstrumentSearch, useKiteQuote, useKiteOhlc, useKiteHistorical, useKiteWatchlist } from '../../hooks/useKite';
 import { useDebounced } from '../../hooks/useDebounced';
@@ -94,7 +96,7 @@ function QuoteCard({ symbols }: { symbols: string[] }) {
           {q.depth && (
             <div style={{ marginTop: 8 }}>
               <div style={S.label}>Market depth</div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 4 }}>
+              <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 4 }}>
                 <thead><tr><th style={S.th}>Bid</th><th style={{ ...S.th, textAlign: 'right' }}>Qty</th><th style={S.th}>Ask</th><th style={{ ...S.th, textAlign: 'right' }}>Qty</th></tr></thead>
                 <tbody>
                   {Array.from({ length: 5 }).map((_, i) => (
@@ -130,7 +132,7 @@ function OhlcCard({ symbols }: { symbols: string[] }) {
         return (
           <div key={sym} style={{ border: `1px solid var(--k-border)`, borderRadius: 4, padding: 12, marginBottom: 10, background: 'var(--k-surface)' }}>
             <span style={{ fontWeight: 800, color: 'var(--k-text)', fontSize: 14 }}>{sym}</span>
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
+            <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
               <thead><tr>
                 <th style={S.th}>Interval</th><th style={{ ...S.th, textAlign: 'right' }}>Open</th><th style={{ ...S.th, textAlign: 'right' }}>High</th><th style={{ ...S.th, textAlign: 'right' }}>Low</th><th style={{ ...S.th, textAlign: 'right' }}>Close</th>
                 <th style={{ ...S.th, textAlign: 'right' }}>Volume</th><th style={{ ...S.th, textAlign: 'right' }}>OI</th>
@@ -206,7 +208,7 @@ function HistoricalCard() {
           <div style={{ ...S.hint, marginBottom: 6 }}>{Array.isArray(data) ? `${data.length} candles` : Object.keys(data).length > 0 ? 'Data loaded' : 'No data'}</div>
           {Array.isArray(data) && data.length > 0 && (
             <div style={{ overflow: 'auto', maxHeight: 420 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr>
                   <th style={S.th}>Time</th><th style={{ ...S.th, textAlign: 'right' }}>Open</th><th style={{ ...S.th, textAlign: 'right' }}>High</th><th style={{ ...S.th, textAlign: 'right' }}>Low</th><th style={{ ...S.th, textAlign: 'right' }}>Close</th>
                   <th style={{ ...S.th, textAlign: 'right' }}>Volume</th><th style={{ ...S.th, textAlign: 'right' }}>OI</th>
@@ -234,6 +236,7 @@ function HistoricalCard() {
 }
 
 export function MarketDataPane() {
+  const stellar = useStellarTheme();
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebounced(query, 300);
   const search = useKiteInstrumentSearch(debouncedQuery);
@@ -246,10 +249,11 @@ export function MarketDataPane() {
   };
 
   return (
-    <div style={{ padding: '24px 32px' }}>
-      <div style={S.card}>
-        <div style={S.title}>SEARCH & SELECT</div>
+    <div className="st-market-data-page" style={{ padding: '24px 32px' }}>
+      <section className="st-artifact-card" style={S.card}>
+        <h2 className="st-artifact-title" style={S.title}>Search & select</h2>
         <input
+          aria-label="Search market instruments"
           style={S.search}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -288,22 +292,24 @@ export function MarketDataPane() {
           <div style={{ marginTop: 10, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={S.hint}>{selected.length} selected:</span>
             {selected.map((s) => (
-              <span key={s} style={{ background: 'var(--k-surface)', color: 'var(--k-blue-kite-fill)', border: `1px solid var(--k-blue-kite)`, borderRadius: 2, padding: '2px 8px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }} onClick={() => toggleSymbol(s)}>{s} ✕</span>
+              <button type="button" aria-label={`Remove ${s}`} key={s} style={{ background: 'var(--k-surface)', color: 'var(--k-blue-kite-fill)', border: `1px solid var(--k-blue-kite)`, borderRadius: 2, padding: '2px 8px', fontSize: 10, fontWeight: 600, cursor: 'pointer' }} onClick={() => toggleSymbol(s)}>{s} ✕</button>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      <div style={S.card}>
-        <div style={S.tabRow}>
+      <section className="st-artifact-card" style={S.card}>
+        {stellar ? <StellarSectionTabs label="Market data view" value={tab} options={[{id:'quote',label:'Full quote'},{id:'ohlc',label:'OHLC'},{id:'historical',label:'Historical'}]} onChange={setTab} panelId="stellar-market-data-panel"/> : <div style={S.tabRow}>
           <button style={tabStyle(tab === 'quote')} onClick={() => setTab('quote')}>FULL QUOTE</button>
           <button style={tabStyle(tab === 'ohlc')} onClick={() => setTab('ohlc')}>OHLC</button>
           <button style={tabStyle(tab === 'historical')} onClick={() => setTab('historical')}>HISTORICAL</button>
-        </div>
+        </div>}
+        <div id={stellar ? 'stellar-market-data-panel' : undefined} role={stellar ? 'tabpanel' : undefined} aria-label={stellar ? tab : undefined}>
         {tab === 'quote' && <QuoteCard symbols={selected} />}
         {tab === 'ohlc' && <OhlcCard symbols={selected} />}
         {tab === 'historical' && <HistoricalCard />}
-      </div>
+        </div>
+      </section>
     </div>
   );
 }

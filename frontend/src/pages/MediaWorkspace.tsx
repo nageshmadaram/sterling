@@ -52,11 +52,10 @@ export default function MediaWorkspace({ feature, active = true }: { feature: 't
     window.dispatchEvent(new CustomEvent(`sterling-${feature}-command`,{detail:{action:'shortcut',value:(event.shiftKey&&['n','p'].includes(key)?'shift+':'')+key}}));
   };document.addEventListener('keydown',onKey);return()=>document.removeEventListener('keydown',onKey);},[feature,active]);
   return <main className={`workspace-media${stellarLayout?' stellar-media-workspace':''}`} aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
-    {stellarLayout && <div className="stellar-media-studio" aria-hidden="true">
-      <span className="stellar-eyebrow">STERLING / {feature === 'tv' ? 'SPACE' : 'ECHO'}</span>
-      <strong>{feature === 'tv' ? 'Watch studio' : 'Listen studio'}</strong>
-      <span>{feature === 'tv' ? 'Live TV & library' : 'Radio & music'}</span>
-    </div>}
+    {stellarLayout && <header className="stellar-media-studio">
+      <div><p className="st-eyebrow">{feature === 'tv' ? 'SPACE / TELEVISION' : 'ECHO / RADIO'}</p><h1>{feature === 'tv' ? 'Your watch studio' : 'Your listening room'}</h1></div>
+      <p>{feature === 'tv' ? 'Discover channels, manage your queue and watch live.' : 'Discover stations, build your queue and keep listening.'}</p>
+    </header>}
     {active && toolbar && createPortal(
       <MediaHeaderControls kind={feature} query={state.query} onQuery={value => command('search', value)} onFeatures={() => command('more')} settingsInAccountMenu={!!menuHost} />,
       toolbar)}

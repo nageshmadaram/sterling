@@ -53,7 +53,7 @@ export function LiveOperationsPanel() {
     null;
 
   return (
-    <div data-testid="live-operations" style={{ padding: 10, minWidth: 0 }}>
+    <div className="st-operations-page" data-testid="live-operations" style={{ padding: 10, minWidth: 0 }}>
       <div role={identity.data?.compatible ? 'status' : 'alert'} style={{ padding: 8, fontSize: 12 }}>
         Release compatibility: {identity.isError ? 'UNKNOWN — backend identity unavailable' : !identity.data ? 'checking' : identity.data.compatible ? 'matched' : identity.data.blockers?.join(', ') || 'UNKNOWN — incomplete identity response'}
         <div>Backend startup: {identity.data?.checkout_sha_at_start || 'unknown'} · Frontend: {import.meta.env.VITE_BUILD_SHA || 'unknown'}</div>
