@@ -1,6 +1,6 @@
 import {InterfaceGuidelinesToggle} from './InterfaceGuidelinesToggle';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useSterlingProfile } from './kite/ProfileMenu';
+import { useSterlingProfile,profileTierLabel } from './kite/ProfileMenu';
 import { useTheme, useSetTheme } from '../store/useStore';
 import { useAppearance } from '../appearance/store';
 import { useIcons8Experience } from '../store/useIcons8Experience';
@@ -41,7 +41,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   async function logout(){setBusy(true);try{await signOutThisBrowser(disconnectPushDevice);window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const name=profile.data?.display_name||profile.data?.username||'Account';
   const initial=name.slice(0,1).toUpperCase();
-  const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'Sterling account':'View profile'}</small></span></>;
+  const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{profile.data?.tier?profileTierLabel(profile.data.tier):'Account type unverified'}</small></span></>;
   const isPreset=(id:string)=>appearance.settings.preset===id;
   return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" onClick={()=>{
       const current=dialog.current;
