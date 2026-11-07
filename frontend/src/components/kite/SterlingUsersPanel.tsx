@@ -5,7 +5,8 @@ import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useIsSimulation } from '../../store/useViewStore';
-export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string };
+export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string;
+ account_type?: 'administrator'|'sterling_basic'|'sterling_pro'|'sterling_pro_plus'|'suspended'|'custom' };
 export type Draft = { id?: string; username: string; password: string; repeat: string; role: 'admin' | 'user'; active: boolean; primary?: boolean; access?:InitialAccess };
 
 export type List = { current_user_id: string; users: User[] };
@@ -44,6 +45,11 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
   const [imgError, setImgError]  = useState(false);
   const isYou    = user.id === currentId;
   const isPrimary = user.primary;
+  const tierLabel:Record<NonNullable<User['account_type']>,string>={
+    administrator:'Administrator',sterling_basic:'Sterling Basic',sterling_pro:'Sterling Pro',
+    sterling_pro_plus:'Sterling Pro+',suspended:'Suspended',custom:'Custom / restricted',
+  };
+  const tier=user.account_type?tierLabel[user.account_type]:'Tier unverified';
   // Priority: saved photo → Gravatar identicon
   const avatarUrl = user.photo || '';
 
@@ -72,6 +78,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
               <span className="bac-badge-active sup-badge-admin"><ShieldIcon /> Admin</span>
             )}
             {isYou && <span className="sup-badge-you">You</span>}
+            <span className="admin-tier-badge">{tier}</span>
           </div>
           <div className="bac-header-meta">
             <span className={`bac-status-pill${user.active ? ' is-on' : ' is-off'}`}>
@@ -104,7 +111,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             <div className="sup-detail-grid">
               <span className="bac-key-label">Username</span><span>{user.username}</span>
               <span className="bac-key-label">Role</span>
-              <span>{user.role === 'admin' ? 'Administrator' : 'User'}</span>
+              <span>{tier} (stored role: {user.role})</span>
               <span className="bac-key-label">Status</span>
               <span className={user.active ? 'bac-ok' : 'bac-err'}>{user.active ? 'Login enabled' : 'Login suspended'}</span>
             </div>
