@@ -105,6 +105,8 @@ export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, t
   const [tab, setTab] = useState<InstrumentTab>(initialTab);
   // Research-display selection only: order-capable option-chain tabs stay KITE.
   const oiVersion = useExperienceOptions(s=>s.options.featureVersions.chain);
+  // Contract identifiers are not underlying names; do not guess a research chain.
+  const oiResearchUnderlying = navigatorUnderlyingForSymbol(symbol);
 
   useEffect(() => {
     setTab(initialTab);
@@ -148,7 +150,7 @@ export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, t
         {tab === 'chart' && (signalData?.strategy === 'ema_trend' ? <EmaTrendChart symbol={symbol} mode={signalData.emaTrendMode || 'swing'} signalId={signalData.emaTrendSignalId} configRevision={signalData.emaTrendConfigRevision} /> : <ChartView symbol={symbol} onSymbolChange={onSymbolChange} trailTarget={trailTarget} signalData={signalData} />)}
         {tab === 'option-chain' && <OptionChainView symbol={symbol} />}
         {tab === 'oi-change' && <OIView symbol={symbol} mode="change" />}
-        {tab === 'open-interest' && (oiVersion==='enhanced' ? <React.Suspense fallback={<div role="status" style={{padding:16,color:k.dim}}>Loading original OI research…</div>}><EnhancedResearchOi key={symbol} initialScreen="chain" researchSurface="instrument-oi" initialSymbol={symbol.includes(':')?symbol.split(':')[1]:symbol}/></React.Suspense> : <OIView symbol={symbol} mode="total" />)}
+        {tab === 'open-interest' && (oiVersion==='enhanced' ? (oiResearchUnderlying ? <React.Suspense fallback={<div role="status" style={{padding:16,color:k.dim}}>Loading original OI research…</div>}><EnhancedResearchOi key={symbol} initialScreen="chain" researchSurface="instrument-oi" initialSymbol={oiResearchUnderlying}/></React.Suspense> : <p role="status" style={{padding:16,color:k.dim}}>Sterling Enhanced OI requires an identifiable NSE/BSE underlying; an options or futures contract cannot be used as an underlying automatically. Choose an underlying chart or select KITE in Settings → Feature Versions.</p>) : <OIView symbol={symbol} mode="total" />)}
         {tab === 'fundamentals' && (
           <div style={{ padding: 32, textAlign: 'center', color: k.dim }}>Fundamentals data not available.</div>
         )}
