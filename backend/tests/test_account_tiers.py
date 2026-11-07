@@ -149,3 +149,27 @@ def test_admin_and_pro_plus_labels_are_not_live_execution_grants(accounts):
     # Existing execution admission depends on separate enabled Kite access and
     # an independent broker authorization path, never on the tier itself.
     assert policy.entry_refusal(member.id)
+
+
+def test_pro_sql_configuration_grant_cannot_be_stashed_for_later_upgrade(accounts):
+    member = make_user("pro-sql", "pro")
+    with pytest.raises(sqlite3.IntegrityError, match="Pro"):
+        with db._conn() as c:
+            c.execute("""INSERT INTO user_configuration_grants
+                 VALUES(?,?,?,?,?,?,?)""",
+              (member.id, "brokers", "update", "own", None, "default", 0))
+    operator_credentials.manage("default", "update", member.username, "",
+        target_id=member.id, tier="pro_plus")
+    assert not configuration.read(member.id)["sections"]["brokers"]["grants"]
+    # A later upgrade never resurrects permissions that Pro never had.
+
+
+def test_basic_never_persists_visible_kite_even_from_older_api_defaults(accounts):
+    member = operator_credentials.manage("default", "add", "basic-old-api",
+        "Synthetic-member-password-123", tier="basic",
+        features={"kite":False,"radio":True,"tv":True},
+        visibility={"kite":True,"radio":True,"tv":True})
+    with db._conn() as c:
+        row=c.execute("SELECT visible FROM user_workspace_visibility WHERE user_id=? AND feature='kite'", (member.id,)).fetchone()
+    assert row["visible"]==0
+    assert policy.read(member.id).visibility["kite"] is False
