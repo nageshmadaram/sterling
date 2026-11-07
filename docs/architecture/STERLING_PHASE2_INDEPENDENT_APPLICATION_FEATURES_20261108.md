@@ -26,6 +26,8 @@ Paths:
 - `frontend/src/features/independent-research/IndependentExpiryPayoffWorkbench.tsx`
 - `frontend/src/features/independent-research/IndependentExpiryPayoffWorkbench.test.tsx`
 - `frontend/src/features/independent-research/expiryPayoff.css`
+- `frontend/src/features/independent-research/scenarioGrid.ts`
+- `frontend/src/features/independent-research/scenarioGrid.test.ts`
 
 **Inputs:** one user-entered underlying/expiry for all legs, explicit long/short call/put direction, strike, premium per underlying unit, integer contracts, units/contract, INR entry fee for every leg; optional scenario expiry price and separately specified finite chart maximum. Input is manually supplied, not authenticated or exchange-verified.
 
@@ -51,7 +53,8 @@ Status vocabulary: `SOURCE-ONLY` = authored and awaiting tests; `SPEC` = defined
 | Deterministic multi-leg expiry payoff, break-evens, risk bounds | SOURCE-ONLY | Run model/UI tests; independent financial formula review and device QA |
 | Strategy parameter templates, spreads, collars, straddles and condors | SPEC | Type-safe original template expansion with explicit broker lots/fees, never imply order approval |
 | Exercise, assignment, physical settlement and capital/margin engine | SPEC | Jurisdiction/segment-specific contracts, independent financial review |
-| Scenario matrix and stress model | SPEC | Separate intrinsic value from probabilistic shock/volatility models |
+| Explicit expiry-price scenario matrix and per-leg attribution | SOURCE-ONLY | Tests authored; every scenario is entered by the operator, not inferred |
+| Probabilistic scenario/stress model | SPEC | Separate intrinsic value from distributional shock/volatility models; rates, volatility and return assumptions require independent evidence |
 | Greeks, IV calculation and theoretical premium | SPEC | Documented rates/dividends/time conventions, self-authored numerical solver, derivative tests |
 | Implied-volatility smile/surface and rank | SPEC | Independent data/IV derivation with provenance, gaps and no fake completeness |
 | NFO/BFO stock/contract master and roll calendar | SPEC | Canonical validated broker interface after Phase 1; calendar/expiry changes verified |
@@ -96,3 +99,10 @@ Phase 2 independent branch --> original source/tests + code provenance
 ```
 
 **Hard stops:** all Phase 2 research is read-only and explicitly separated from Canonical SELL, broker order placement, risk gates, global live switch, Greeks fail-closed and SHADOW execution mode. Do not merge automatically because CI reports a status; only *executed* passing jobs and independent acceptance can authorize production change. No local Cloudflare publication is possible from a GitHub source commit alone.
+
+
+### Parallel scenario matrix — original model addition
+
+`scenarioGrid.ts` accepts only 1–24 explicitly supplied, unique, finite nonnegative underlying expiry prices. It reuses the same audited pure expiry-payoff function for each leg and each scenario, then reports exact total P&L with individual leg attribution in a keyboard-accessible table; it does not use a probability distribution, historical shocks, generated percentages, or market quotes. Invalid strings (including blanks, negative, NaN, nonnumbers, duplicate prices, or excessive counts) are rejected rather than rounded or guessed. `scenarioGrid.test.ts` and the workbench UI test provide source-level regression coverage.
+
+**Scope clarification:** The Phase 2 source is still **not exposed in a shipped app**. The UI can be integrated behind an explicit, reviewed independent research entry point only after Phase 1's authentication, theme, mobile/navigation and source-contract acceptance. Neither PR #568 nor a dashboard status certifies order execution safety, trade profitability, or operational production readiness.
