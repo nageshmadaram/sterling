@@ -145,6 +145,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
      {flow.jobs.map((job,j)=><article className="release-control-job" key={j}>
       <div><strong>{job.name}</strong><span>{job.conclusion||job.status}</span><span>{job.classification}</span></div>
       <p>Runner: {job.runner_name||'Not reported'} · Started {date(job.started_at)} · Completed {date(job.completed_at)}</p>
+      {job.steps.length===0&&<p className="release-control-failure">No executed steps reported for this job. Runner/startup status and application failure cause remain unverified.</p>}
       {job.steps.filter(s=>s.conclusion==='failure'||s.conclusion==='timed_out').map((step,k)=>
        <p key={k} className="release-control-failure">Failed step: <strong>{step.name}</strong> · {step.conclusion}</p>)}
       <details><summary>All reported steps ({job.steps.length})</summary><ul>{job.steps.map((step,k)=><li key={k}>{step.name} · {step.conclusion||step.status}</li>)}</ul></details>
