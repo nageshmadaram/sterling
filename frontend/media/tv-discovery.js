@@ -30,9 +30,9 @@
  if(stage){
   const explore=document.createElement('section');explore.id='tv-explore';stage.after(explore);discovery.mountCanvas(explore);
   const desktop=document.createElement('nav');desktop.className='sd-discovery-nav';desktop.setAttribute('aria-label','TV sections');
-  desktop.innerHTML='<button type="button" data-discovery-route="home">All</button><button type="button" data-discovery-route="telugu">Telugu</button><button type="button" data-discovery-open>Discover</button>';stage.before(desktop);
+  desktop.innerHTML='<button type="button" data-discovery-route="home">All</button><button type="button" data-discovery-route="telugu">Telugu</button><button type="button" data-discovery-open>Explore</button>';stage.before(desktop);
   const tabs=document.querySelector('#tv-mobile-shell .tm-tabs');
-  if(tabs){const button=document.createElement('button');button.type='button';button.dataset.discoveryOpen='';button.textContent='Discover';tabs.querySelector('[data-tm-action=telugu]')?.after(button);}
+  if(tabs){const button=document.createElement('button');button.type='button';button.dataset.discoveryOpen='';button.textContent='Explore';tabs.querySelector('[data-tm-action=telugu]')?.after(button);}
   let marker='';
   const close=()=>{document.body.removeAttribute('data-discovery-section');for(const b of document.querySelectorAll('[data-discovery-open]'))b.setAttribute('aria-pressed','false');};
   document.addEventListener('click',event=>{

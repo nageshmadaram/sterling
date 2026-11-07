@@ -6,8 +6,8 @@
      stations of one network, plus "same language, new sound" and "same sound,
      elsewhere" sections. Every pick carries the reason it was chosen.
    - Explore canvas: three linked lenses instead of filter fields.
-     Atlas (where), Voices (which language, in its own script), Orbit (what is
-     alike). Choices compose into one trail and one shelf. */
+     Globe (where), Voices (which language, in its own script), Orbit (what is
+     alike). Details stay hidden until a place or language is chosen. */
 (()=>{
  const D=window.SterlingDiscoveryData;if(!D)return;
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,6 +18,82 @@
  // Sterling Glyphs (CSS masks from /media/glyphs.css).
  const svgIcon=name=>`<i class="sg sg-${name}" aria-hidden="true"></i>`;
  const ICON={atlas:'globe',voices:'chat',orbit:'astro',shuffle:'shuffle',play:'play',close:'close',back:'chevron-left'};
+
+ // The geographic renderer is independent of station indexes and playback.
+ const Earth=(()=>{
+  const RAD=Math.PI/180,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),wrap=n=>((n+180)%360+360)%360-180;
+  function basis(lon,lat){const a=lon*RAD,b=lat*RAD,sa=Math.sin(a),ca=Math.cos(a),sb=Math.sin(b),cb=Math.cos(b);return [ca,0,-sa,-sb*sa,cb,-sb*ca,cb*sa,sb,cb*ca];}
+  function project(lat,lon,view){const m=basis(view.lon,view.lat),a=lon*RAD,b=lat*RAD,w=[Math.cos(b)*Math.sin(a),Math.sin(b),Math.cos(b)*Math.cos(a)];return {x:w[0]*m[0]+w[1]*m[1]+w[2]*m[2],y:w[0]*m[3]+w[1]*m[4]+w[2]*m[5],z:w[0]*m[6]+w[1]*m[7]+w[2]*m[8]};}
+  function unproject(x,y,view){const z2=1-x*x-y*y;if(z2<0)return null;const z=Math.sqrt(z2),m=basis(view.lon,view.lat),w=[m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z];return {lat:Math.asin(clamp(w[1],-1,1))/RAD,lon:Math.atan2(w[0],w[2])/RAD};}
+  let geometry=null;
+  function regions(){if(geometry)return geometry;return geometry=(D.earthRegions||[]).filter(([iso])=>D.countryByIso(iso)).map(([iso,polys])=>[iso,polys.map(poly=>poly.map(ring=>{let last=ring[0][0];const points=ring.map(([lng,lat])=>{let lon=lng;while(lon-last>180)lon-=360;while(lon-last< -180)lon+=360;last=lon;return [lon,lat];});const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);return {points,minX:Math.min(...xs),maxX:Math.max(...xs),minY:Math.min(...ys),maxY:Math.max(...ys)};}))]);}
+  function contains(ring,lon,lat){const x=lon+360*Math.round(((ring.minX+ring.maxX)/2-lon)/360);if(x<ring.minX||x>ring.maxX||lat<ring.minY||lat>ring.maxY)return false;let hit=false;const p=ring.points;for(let i=0,j=p.length-1;i<p.length;j=i++){const [xi,yi]=p[i],[xj,yj]=p[j];if((yi>lat)!==(yj>lat)&&x<(xj-xi)*(lat-yi)/(yj-yi)+xi)hit=!hit;}return hit;}
+  function countryAt(lat,lon){for(const [iso,polys] of regions())if(polys.some(poly=>contains(poly[0],lon,lat)&&!poly.slice(1).some(r=>contains(r,lon,lat))))return iso;return '';}
+  function create(host,onCountry){
+   let canvas,gl=null,ctx=null,program=null,texture=null,uniforms=null,pixels=null,imageReady=false,frame=0,active=true,animation=null,selection='',panel=false,disposed=false,lastSoftware=0;
+   const view={lon:65,lat:18,zoom:1},pointers=new Map(),inputCleanups=[];let gesture=null,multi=false,moved=false;
+   const marker=document.createElement('span');marker.className='sd-earth-marker';marker.hidden=true;marker.setAttribute('aria-hidden','true');
+   const hover=document.createElement('span');hover.className='sd-earth-hover';hover.hidden=true;
+   const fallback=document.createElement('p');fallback.className='sd-earth-unavailable';fallback.hidden=true;fallback.textContent='Globe unavailable. Search for a country.';
+   host.append(marker,hover,fallback);
+   const image=new Image();image.decoding='async';
+   const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+   function layout(){const w=Math.max(1,host.clientWidth||600),h=Math.max(1,host.clientHeight||500),mobile=w<700,side=panel&&!mobile?Math.min(340,w*.36):0,bottom=panel&&mobile?Math.min(h*.42,310):0;return {w,h,cx:(w-side)/2,cy:(h-bottom)/2+(mobile?20:12),r:Math.min(w-side,h-bottom)*.405*view.zoom};}
+   function schedule(){if(disposed||!active||frame)return;frame=requestAnimationFrame(draw);}
+   function compile(type,source){const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS)){gl.deleteShader(shader);throw Error('Globe shader unavailable');}return shader;}
+   function initialize(){
+    canvas=document.createElement('canvas');canvas.dataset.earthCanvas='';canvas.tabIndex=0;canvas.setAttribute('role','application');canvas.setAttribute('aria-label','Earth globe. Drag or use arrow keys to rotate. Plus and minus zoom. Enter selects the centre country.');host.prepend(canvas);
+    try{gl=canvas.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:true,powerPreference:'low-power'});}catch{}
+    if(gl)try{
+     const vertex=compile(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}');
+     const fragment=compile(gl.FRAGMENT_SHADER,`precision highp float;uniform vec2 resolution;uniform vec2 centre;uniform float radius;uniform mat3 rotation;uniform sampler2D earth;uniform float ready;void main(){vec2 pixel=gl_FragCoord.xy;vec2 q=(pixel-centre)/radius;float d=dot(q,q);vec3 bg=mix(vec3(.010,.019,.035),vec3(.023,.045,.078),clamp(1.-length((pixel-resolution*.5)/resolution),0.,1.));float halo=exp(-abs(sqrt(d)-1.)*48.)*.35;vec3 color=bg+vec3(.09,.3,.55)*halo;if(d<1.){vec3 n=vec3(q,sqrt(max(0.,1.-d)));vec3 w=rotation*n;vec2 uv=vec2(atan(w.x,w.z)/6.28318530718+.5,.5-asin(clamp(w.y,-1.,1.))/3.14159265359);vec3 land=texture2D(earth,uv).rgb;float light=.58+.5*max(0.,dot(n,normalize(vec3(-.35,.45,1.))));color=mix(vec3(.025,.14,.26),land,ready)*light;float rim=pow(1.-n.z,3.)*.33;color=mix(color,vec3(.1,.36,.6),rim);}gl_FragColor=vec4(color,1.);}`);
+     program=gl.createProgram();gl.attachShader(program,vertex);gl.attachShader(program,fragment);gl.linkProgram(program);gl.deleteShader(vertex);gl.deleteShader(fragment);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error('Globe program unavailable');gl.useProgram(program);
+     const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1]),gl.STATIC_DRAW);const attr=gl.getAttribLocation(program,'a');gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,2,gl.FLOAT,false,0,0);
+     uniforms=Object.fromEntries(['resolution','centre','radius','rotation','ready'].map(k=>[k,gl.getUniformLocation(program,k)]));texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([5,30,60]));canvas.dataset.renderer='webgl';
+    }catch{gl=null;canvas.remove();canvas=null;}
+    if(!gl){if(!canvas){canvas=document.createElement('canvas');canvas.dataset.earthCanvas='';canvas.tabIndex=0;canvas.setAttribute('role','application');canvas.setAttribute('aria-label','Earth globe. Arrow keys rotate; plus and minus zoom; Enter selects.');host.prepend(canvas);}try{ctx=canvas.getContext('2d');}catch{}canvas.dataset.renderer=ctx?'software':'unavailable';fallback.hidden=Boolean(ctx);}
+    canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();inputCleanups.splice(0).forEach(clean=>clean());gl=null;program=null;texture=null;ctx=null;canvas.remove();canvas=null;initializeSoftware();});
+    bindInput();schedule();
+   }
+   function initializeSoftware(){canvas=document.createElement('canvas');canvas.dataset.earthCanvas='';canvas.dataset.renderer='software';canvas.tabIndex=0;canvas.setAttribute('role','application');canvas.setAttribute('aria-label','Earth globe. Arrow keys rotate; plus and minus zoom; Enter selects.');host.prepend(canvas);try{ctx=canvas.getContext('2d');}catch{}fallback.hidden=Boolean(ctx);if(!ctx)canvas.dataset.renderer='unavailable';pointers.clear();bindInput();schedule();}
+   function ensurePixels(){if(pixels||!imageReady)return;const source=document.createElement('canvas');source.width=image.width;source.height=image.height;const context=source.getContext('2d');if(context){context.drawImage(image,0,0);pixels=context.getImageData(0,0,image.width,image.height).data;}}
+   function draw(time){
+    frame=0;if(disposed||!active||!host.isConnected)return;
+    if(animation){const t=clamp((time-animation.start)/450,0,1),ease=1-Math.pow(1-t,3);view.lon=animation.from.lon+animation.delta*ease;view.lat=animation.from.lat+(animation.to.lat-animation.from.lat)*ease;view.zoom=animation.from.zoom+(animation.to.zoom-animation.from.zoom)*ease;if(t===1)animation=null;}
+    const box=layout(),density=gl?Math.min(window.devicePixelRatio||1,1.5,1280/box.w):Math.min(1,360/box.w),w=Math.max(1,Math.round(box.w*density)),h=Math.max(1,Math.round(box.h*density));
+    if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+    const m=basis(view.lon,view.lat);
+    if(gl){gl.viewport(0,0,w,h);gl.useProgram(program);gl.uniform2f(uniforms.resolution,w,h);gl.uniform2f(uniforms.centre,box.cx*density,(box.h-box.cy)*density);gl.uniform1f(uniforms.radius,box.r*density);gl.uniformMatrix3fv(uniforms.rotation,false,new Float32Array(m));gl.uniform1f(uniforms.ready,imageReady?1:0);gl.drawArrays(gl.TRIANGLES,0,6);}
+    else if(ctx){
+     if(time-lastSoftware<60&&animation){schedule();return;}lastSoftware=time;ensurePixels();const out=ctx.createImageData(w,h),a=out.data,r=box.r*density,cx=box.cx*density,cy=box.cy*density;
+     for(let y=0;y<h;y++)for(let x=0;x<w;x++){const at=(y*w+x)*4,nx=(x-cx)/r,ny=(cy-y)/r,d=nx*nx+ny*ny;a[at]=3;a[at+1]=7;a[at+2]=13;a[at+3]=255;if(d>1)continue;const nz=Math.sqrt(1-d),wx=m[0]*nx+m[3]*ny+m[6]*nz,wy=m[1]*nx+m[4]*ny+m[7]*nz,wz=m[2]*nx+m[5]*ny+m[8]*nz;let color=[6,38,66];if(pixels){const u=clamp(Math.floor((Math.atan2(wx,wz)/(Math.PI*2)+.5)*image.width),0,image.width-1),v=clamp(Math.floor((.5-Math.asin(clamp(wy,-1,1))/Math.PI)*image.height),0,image.height-1),i=(v*image.width+u)*4;color=[pixels[i],pixels[i+1],pixels[i+2]];}const shade=.58+.5*Math.max(0,(-.35*nx+.45*ny+nz)/1.15);a[at]=Math.min(255,color[0]*shade);a[at+1]=Math.min(255,color[1]*shade);a[at+2]=Math.min(255,color[2]*shade);}
+     ctx.putImageData(out,0,0);
+    }
+    const c=D.countryByIso(selection),p=c?project(c.lat,c.lon,view):null;marker.hidden=!p||p.z<=0;if(p&&p.z>0){marker.style.left=(box.cx+p.x*box.r)+'px';marker.style.top=(box.cy-p.y*box.r)+'px';}
+    canvas.dataset.longitude=view.lon.toFixed(2);canvas.dataset.latitude=view.lat.toFixed(2);canvas.dataset.zoom=view.zoom.toFixed(2);if(animation)schedule();
+   }
+   function pick(clientX,clientY){const r=canvas.getBoundingClientRect(),b=layout(),point=unproject((clientX-r.left-b.cx)/b.r,(b.cy-(clientY-r.top))/b.r,view);return point?countryAt(point.lat,point.lon):'';}
+   function bindInput(){
+    canvas.addEventListener('pointerdown',event=>{if(event.button!==0)return;canvas.focus({preventScroll:true});animation=null;pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});canvas.setPointerCapture?.(event.pointerId);multi=pointers.size>1;moved=false;gesture={x:event.clientX,y:event.clientY,lon:view.lon,lat:view.lat,zoom:view.zoom,start:performance.now(),distance:pointers.size===2?distance():0};hover.hidden=true;});
+    function distance(){const p=[...pointers.values()];return p.length===2?Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y):0;}
+    canvas.addEventListener('pointermove',event=>{
+     if(!pointers.has(event.pointerId)){if(event.pointerType==='mouse'){const iso=pick(event.clientX,event.clientY),c=D.countryByIso(iso);hover.hidden=!c;if(c){const r=host.getBoundingClientRect();hover.textContent=c.name;hover.style.left=clamp(event.clientX-r.left+12,8,r.width-140)+'px';hover.style.top=clamp(event.clientY-r.top+12,8,r.height-35)+'px';}}return;}
+     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});if(pointers.size>1){multi=true;moved=true;if(!gesture.distance){gesture.distance=distance();gesture.zoom=view.zoom;}view.zoom=clamp(gesture.zoom*distance()/Math.max(1,gesture.distance),.85,3.5);}else{const dx=event.clientX-gesture.x,dy=event.clientY-gesture.y;if(Math.hypot(dx,dy)>4)moved=true;view.lon=wrap(gesture.lon-dx*.32/view.zoom);view.lat=clamp(gesture.lat+dy*.28/view.zoom,-85,85);}schedule();
+    });
+    const finish=event=>{if(!pointers.has(event.pointerId))return;const select=event.type==='pointerup'&&!moved&&!multi&&performance.now()-gesture.start<700;pointers.delete(event.pointerId);if(select){const iso=pick(event.clientX,event.clientY);if(iso)onCountry(iso);}if(pointers.size){const p=[...pointers.values()][0];gesture={x:p.x,y:p.y,lon:view.lon,lat:view.lat,zoom:view.zoom,start:performance.now(),distance:0};}else gesture=null;};
+    canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);canvas.addEventListener('lostpointercapture',event=>{pointers.delete(event.pointerId);if(!pointers.size)gesture=null;});canvas.addEventListener('pointerleave',()=>{hover.hidden=true;});
+    canvas.addEventListener('wheel',event=>{if(document.activeElement!==canvas||event.ctrlKey)return;event.preventDefault();animation=null;view.zoom=clamp(view.zoom*Math.exp(-event.deltaY*.0015),.85,3.5);schedule();},{passive:false});
+    // Own globe navigation before the document's capture-phase playback shortcuts.
+    const targetCanvas=canvas,keydown=event=>{if(event.target!==targetCanvas)return;const key=event.key;if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','=','-','_','Enter',' ','Home'].includes(key))return;event.preventDefault();event.stopPropagation();animation=null;if(key==='ArrowLeft')view.lon=wrap(view.lon-8/view.zoom);if(key==='ArrowRight')view.lon=wrap(view.lon+8/view.zoom);if(key==='ArrowUp')view.lat=clamp(view.lat+8/view.zoom,-85,85);if(key==='ArrowDown')view.lat=clamp(view.lat-8/view.zoom,-85,85);if(key==='+'||key==='=')view.zoom=clamp(view.zoom*1.2,.85,3.5);if(key==='-'||key==='_')view.zoom=clamp(view.zoom/1.2,.85,3.5);if(key==='Home')Object.assign(view,{lon:65,lat:18,zoom:1});if(key==='Enter'||key===' '){const iso=countryAt(view.lat,view.lon);if(iso)onCountry(iso);}schedule();};
+    window.addEventListener('keydown',keydown,true);inputCleanups.push(()=>window.removeEventListener('keydown',keydown,true));
+   }
+   initialize();image.onload=()=>{imageReady=true;if(gl){gl.bindTexture(gl.TEXTURE_2D,texture);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);}schedule();};image.onerror=()=>{imageReady=false;schedule();};if(D.earthTexture)image.src=D.earthTexture;
+   const observer=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;observer?.observe(host);
+   return {setSelection(iso,showPanel){panel=Boolean(showPanel);if(selection===iso){schedule();return;}selection=iso||'';const c=D.countryByIso(selection);if(c){const to={lon:c.lon,lat:c.lat,zoom:['ru','ca','us','cn','au','br'].includes(c.iso)?1.18:1.5};if(reduced())Object.assign(view,to);else animation={from:{...view},to,delta:wrap(to.lon-view.lon),start:performance.now()};}schedule();},setVisible(value){active=Boolean(value);if(!active&&frame){cancelAnimationFrame(frame);frame=0;}if(active)schedule();},zoom(factor){animation=null;view.zoom=clamp(view.zoom*factor,.85,3.5);schedule();},getView:()=>({...view}),destroy(){disposed=true;inputCleanups.splice(0).forEach(clean=>clean());if(frame)cancelAnimationFrame(frame);observer?.disconnect();if(gl){gl.deleteTexture(texture);gl.deleteProgram(program);}host.replaceChildren();}};
+  }
+  return {project,unproject,countryAt,create};
+ })();
+ window.SterlingEarth=Earth;
 
  function create(adapter){
   const noun=adapter.noun||'station',nouns=adapter.nouns||noun+'s',uid='sd-'+(adapter.kind||'media');
@@ -125,7 +201,7 @@
    const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).slice(0,5).map(([l])=>l);
    neighbourCache.set(lang,out);return out;
   }
-  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=24,placeLimit=6,voiceLimit=6,filtersOpen=false,orbitCards=[],searchTimer=0,searchPending=false,countryRequest=null,countryToken=0,composing=false,mapOpen=true,orbitAnchor=null,orbitShown='';
+  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=24,voiceLimit=6,filtersOpen=false,orbitCards=[],searchTimer=0,searchPending=false,countryRequest=null,countryToken=0,searchActive=0,globe=null,composing=false,orbitAnchor=null,orbitShown='';
   const selections=new Map();let selectionIndex='';
   function selection(ix,omit=[]){
    if(selectionIndex!==ix.key){selections.clear();selectionIndex=ix.key;}
@@ -139,64 +215,6 @@
     &&(!q||(country?p.iso===country.iso:tokens.every(token=>p.search.includes(token)))));
    // Selections are shared by map counts, choices and results in this render.
    if(selections.size>24)selections.clear();selections.set(key,list);return list;
-  }
-  const CONTINENTS={AS:'Asia',EU:'Europe',AF:'Africa',NA:'North America',SA:'South America',OC:'Oceania'};
-  function geography(ix){
-   const c=D.countryByIso(state.iso),rows=selection(ix,['lang','tag']),next=state.iso?(state.region?'city':'region'):'iso';
-   const counts=new Map();
-   for(const p of rows){const key=next==='iso'?p.iso:p[next+'Key'];if(!key)continue;const label=next==='iso'?D.countryByIso(key)?.name:placeTitle(p[next]);if(!label)continue;const entry=counts.get(key)||{label,n:0};entry.n++;counts.set(key,entry);}
-   // A known country must remain searchable even when its source has no
-   // stations loaded. Keep zero counts honest rather than returning silence.
-   if(next==='iso')for(const country of (D.countries?.()||[])){
-    if(state.zoom&&country.continent!==state.zoom)continue;
-    const q=fold(state.query),exact=D.country(q);
-    if(q&&!(exact?exact.iso===country.iso:q.split(' ').every(t=>fold(country.name+' '+country.iso).includes(t))))continue;
-    if(!counts.has(country.iso))counts.set(country.iso,{label:country.name,n:0});
-   }
-   const crumb=(level,label)=>`<button type="button" data-place="${level}" aria-label="Back to ${esc(label)}">${esc(label)}</button>`;
-   const trail=[crumb('world','World'),state.zoom&&crumb('continent',CONTINENTS[state.zoom]),c&&crumb('country',D.flag(c.iso)+' '+c.name),state.region&&crumb('region',placeTitle(state.region)),state.city&&`<strong aria-current="location">${esc(placeTitle(state.city))}</strong>`].filter(Boolean).join('<span aria-hidden="true">/</span>');
-   const root=!state.iso&&!state.zoom&&!state.query,nextLabel=next==='region'?'States':next==='city'?'Cities':root?'Regions':'Countries';
-   const preferred=['in','jp','cn','us','gb','au'];
-   const ordered=[...counts].sort((a,b)=>b[1].n-a[1].n||(!a[1].n?((preferred.indexOf(a[0])+1||99)-(preferred.indexOf(b[0])+1||99)):0)||a[1].label.localeCompare(b[1].label));
-   const chips=root?Object.entries(CONTINENTS).map(([key,label])=>`<button type="button" data-zoom="${key}">${label}</button>`).join(''):ordered.slice(0,placeLimit).map(([key,{label,n}])=>`<button type="button" data-${next}="${esc(key)}">${next==='iso'?D.flag(key)+' ':''}${esc(label)}${n?`<small>${n.toLocaleString()}</small>`:''}</button>`).join('');
-   const missing=state.iso&&!state.city?rows.filter(p=>!p[next+'Key']).length:0;
-   const choices=state.lens==='atlas'&&!state.city&&(root||counts.size);
-   return `<section class="sd-geography" aria-label="Location choices"><nav class="sd-breadcrumb" aria-label="Selected location">${trail}</nav>${choices?`<div class="sd-next"><h3>${nextLabel}</h3><div class="sd-places" aria-label="${nextLabel}">${chips}${!root&&counts.size>placeLimit?`<button type="button" class="sd-place-more" data-more-places>More ${nextLabel.toLowerCase()} <small>+${counts.size-placeLimit}</small></button>`:''}</div></div>`:''}${missing&&state.lens==='atlas'?`<p class="sd-location-note">${missing.toLocaleString()} ${esc(missing===1?noun:nouns)} ${missing===1?'has':'have'} no ${next==='region'?'state / region':'city'} details.</p>`:''}</section>`;
-
-  }
-  const VIEW={W:1000,H:470,top:80,bottom:-58};
-  const project=(lat,lon)=>[(lon+180)/360*VIEW.W,(VIEW.top-lat)/(VIEW.top-VIEW.bottom)*VIEW.H];
-  // Rough continent outlines (lon,lat), sampled into a dotted land backdrop once.
-  const LAND=['-168,66 -162,70 -140,70 -125,72 -95,73 -80,73 -62,62 -55,52 -66,45 -70,42 -76,35 -81,31 -80,25 -82,29 -90,30 -97,27 -97,21 -92,18 -88,15 -83,9 -78,8 -80,7 -86,12 -92,14 -100,17 -105,20 -110,24 -115,30 -118,34 -124,40 -124,48 -130,54 -138,59 -150,60 -158,57 -165,60',
-   '-73,78 -60,82 -30,83 -20,80 -20,72 -40,65 -45,60 -52,64 -58,70 -68,76','-24,64 -14,64 -14,66 -22,66',
-   '-80,9 -72,12 -62,10 -52,5 -50,0 -35,-5 -35,-9 -39,-15 -41,-22 -48,-26 -53,-34 -58,-38 -63,-41 -65,-47 -68,-52 -72,-54 -75,-50 -74,-42 -71,-30 -70,-18 -76,-14 -81,-6 -80,1 -78,7',
-   '-10,36 -9,43 -2,44 -4,48 2,51 5,53 8,54 8,57 5,58 5,62 12,66 18,70 28,71 40,68 60,69 60,55 50,46 40,46 36,45 29,41 26,40 22,37 20,40 16,38 12,44 8,44 3,42 0,38 -6,36',
-   '-6,50 1,51 2,53 -1,55 -2,58 -5,58 -6,56 -5,54 -3,52','-10,52 -6,52 -6,55 -10,54',
-   '-17,15 -17,21 -13,27 -10,30 -6,35 10,37 11,33 20,31 25,32 32,31 34,28 38,22 43,12 51,12 51,10 44,1 40,-3 40,-10 40,-15 35,-20 35,-25 32,-28 28,-33 20,-35 18,-32 15,-27 12,-17 13,-11 12,-5 9,-1 9,4 5,5 -4,5 -8,4 -13,8 -15,11','44,-25 47,-25 50,-15 49,-12 44,-17',
-   '26,40 36,36 35,32 34,28 39,21 43,13 45,13 52,16 57,19 59,23 56,26 51,24 48,29 50,30 56,27 61,25 67,24 70,21 73,16 77,8 80,13 80,16 87,21 92,22 94,18 98,16 98,8 100,4 104,1 103,8 100,13 105,9 109,12 108,17 106,20 110,21 117,23 122,30 121,33 119,38 122,41 127,40 129,35 130,43 140,48 141,53 135,55 140,60 155,60 162,58 160,62 170,64 180,66 180,72 150,72 140,73 110,77 100,79 80,73 70,73 60,69 60,55 50,46 40,46 36,45 29,41',
-   '130,31 132,34 135,34 140,35 141,38 142,43 145,44 141,45 139,40 136,37 132,35','80,6 82,7 81,9 80,9','95,5 98,4 106,-6 104,-5 100,-1','109,1 115,5 119,5 118,1 116,-4 111,-3','105,-6 114,-7 114,-8 106,-7','131,-1 141,-2 150,-10 141,-9 137,-5','120,18 122,18 124,12 126,7 122,7 120,12',
-   '114,-22 114,-34 118,-35 124,-34 131,-31 138,-35 141,-38 147,-38 150,-37 153,-31 153,-25 146,-19 142,-11 136,-12 136,-15 130,-12 126,-14 122,-17','172,-34 175,-37 178,-38 176,-42 172,-45 167,-46 171,-41'].map(ring=>ring.split(' ').map(pt=>pt.split(',').map(Number)));
-  let landDots='';
-  function land(){
-   if(landDots)return landDots;
-   const inside=(lon,lat,poly)=>{let hit=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)hit=!hit;}return hit;};
-   const dots=[];for(let y=4;y<VIEW.H;y+=9)for(let x=4;x<VIEW.W;x+=9){const lon=x/VIEW.W*360-180,lat=VIEW.top-y/VIEW.H*(VIEW.top-VIEW.bottom);if(LAND.some(poly=>inside(lon,lat,poly)))dots.push(`M${x} ${y}h0`);}
-   return landDots=`<path class="sd-land" d="${dots.join('')}"/>`;
-  }
-  const ZOOMS={all:[0,0,1000,470],AS:[560,40,420,300],EU:[440,20,200,150],AF:[420,150,260,280],NA:[40,20,380,250],SA:[230,220,220,250],OC:[760,230,240,200]};
-  function atlas(ix){
-   const counts=new Map();for(const p of selection(ix,['iso','region','city']))if(p.iso)counts.set(p.iso,(counts.get(p.iso)||0)+1);
-   const current=adapter.current?.(),here=current?profile(current).iso:'';
-   const rows=[...counts].map(([iso,n])=>({c:D.countryByIso(iso),n})).filter(r=>r.c).sort((a,b)=>b.n-a.n);
-   const max=rows[0]?.n||1,view=ZOOMS[state.zoom||'all'],scale=view[2]/1000;
-   const lines=[];for(let lon=-150;lon<=180;lon+=30){const [x]=project(0,lon);lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${VIEW.H}"/>`);}for(let lat=60;lat>=-40;lat-=20){const [,y]=project(lat,0);lines.push(`<line x1="0" y1="${y}" x2="${VIEW.W}" y2="${y}"/>`);}
-   // Larger countries first; a label is drawn only where it does not collide.
-   const placed=[],mapWidth=canvas?.querySelector('.sd-stage')?.clientWidth||Math.max(260,(canvas?.clientWidth||1000)-36),font=14/Math.min(mapWidth/view[2],(window.innerWidth<=720?170:200)/view[3]),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
-   const dots=rows.map(({c,n})=>{const [x,y]=project(c.lat,c.lon),r=(3+Math.sqrt(n/max)*26)*Math.max(.45,scale);const on=state.iso===c.iso,live=here===c.iso;
-    let label='';const w=(c.name.length+3)*font*.56,box=[x-w/2,y-r-4-font,x+w/2,y-r-4];
-    if((on||placed.length<(state.zoom?26:16))&&inView(x,y)&&!placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1])){placed.push(box);label=`<text y="${(-r-4).toFixed(1)}" style="font-size:${font.toFixed(1)}px">${D.flag(c.iso)} ${esc(c.name)}</text>`;}
-    return `<g class="sd-node${on?' is-on':''}${live?' is-live':''}" data-iso="${c.iso}" role="button" tabindex="0" aria-label="${esc(c.name)}, ${n.toLocaleString()} ${n===1?noun:nouns}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${r.toFixed(1)}"/>${live?`<circle class="sd-pulse" r="${(r+4).toFixed(1)}"/>`:''}${label}</g>`;}).join('');
-   return `<div class="sd-atlas"><svg viewBox="${view.join(' ')}" role="group" aria-label="${esc(nouns)} by country"><g class="sd-grid">${lines.join('')}</g>${land()}${dots}</svg><p class="sd-legend">${rows.length} ${rows.length===1?'country':'countries'} · bubble size = loaded ${nouns}${state.lang?' in '+esc(D.nativeName(state.lang)):''}</p></div>`;
   }
   function voices(ix){
    const m=new Map();for(const p of selection(ix,['lang']))for(const l of p.langs)m.set(l,(m.get(l)||0)+1);
@@ -216,41 +234,54 @@
    const node=(r,i,n,radius,k)=>{const a=-Math.PI/2+i*2*Math.PI/n+(k*.35),x=cx+Math.cos(a)*radius,y=cx+Math.sin(a)*radius,s=[30,24,19][k];const p=profile(r.item);
     return `<g class="sd-orb" role="button" tabindex="0" data-key="${esc(r.key)}" data-reason="${esc(r.reason)}" aria-label="${esc(p.title)}: ${esc(r.reason)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${s+3}" class="sd-orb-ring"/><image href="${esc(art(r.item))}" x="${-s}" y="${-s}" width="${s*2}" height="${s*2}" clip-path="url(#${uid}-c${k})" preserveAspectRatio="xMidYMid slice"/></g>`;};
    const body=rings.map((list,k)=>list.map((r,i)=>node(r,i,list.length,R[k],k)).join('')).join('');
-   return `<div class="sd-orbit"><svg viewBox="0 0 ${size} ${size}" role="group" aria-label="${esc(nouns)} similar to ${esc(anchor.title)}"><defs>${[30,24,19].map((s,k)=>`<clipPath id="${uid}-c${k}"><circle r="${s}"/></clipPath>`).join('')}<clipPath id="${uid}-core"><circle r="48"/></clipPath></defs>${R.map((r,k)=>`<circle class="sd-ring" cx="${cx}" cy="${cx}" r="${r}"/><text class="sd-ring-label" x="${cx}" y="${cx+r+15}">${['Closest','Similar','Further out'][k]}</text>`).join('')}<g class="sd-core" transform="translate(${cx} ${cx})"><circle r="52"/><image href="${esc(art(anchorRaw))}" x="-48" y="-48" width="96" height="96" clip-path="url(#${uid}-core)" preserveAspectRatio="xMidYMid slice"/></g>${body}</svg><div class="sd-orbit-caption" aria-live="polite"><strong>${esc(anchor.title)}</strong><span>Closer = more alike. Hover or focus a ${esc(noun)} to see why; select it to play and re-centre.</span></div></div>`;
+   return `<div class="sd-orbit"><svg viewBox="0 0 ${size} ${size}" role="group" aria-label="${esc(nouns)} similar to ${esc(anchor.title)}"><defs>${[30,24,19].map((s,k)=>`<clipPath id="${uid}-c${k}"><circle r="${s}"/></clipPath>`).join('')}<clipPath id="${uid}-core"><circle r="48"/></clipPath></defs>${R.map((r,k)=>`<circle class="sd-ring" cx="${cx}" cy="${cx}" r="${r}"/><text class="sd-ring-label" x="${cx}" y="${cx+r+15}">${['Closest','Similar','Further out'][k]}</text>`).join('')}<g class="sd-core" transform="translate(${cx} ${cx})"><circle r="52"/><image href="${esc(art(anchorRaw))}" x="-48" y="-48" width="96" height="96" clip-path="url(#${uid}-core)" preserveAspectRatio="xMidYMid slice"/></g>${body}</svg><div class="sd-orbit-caption" aria-live="polite"><strong>${esc(anchor.title)}</strong><span>Choose a ${esc(noun)} to play.</span></div></div>`;
+  }
+  function suggestions(ix){
+   const q=fold(state.query);if(!q)return '';
+   const exact=D.country(q),tokens=q.split(' '),countries=(D.countries?.()||[]).filter(c=>exact?c.iso===exact.iso:tokens.every(t=>fold(c.name+' '+c.iso).includes(t))).sort((a,b)=>(ix.byIso.get(b.iso)?.length||0)-(ix.byIso.get(a.iso)?.length||0)).slice(0,5);
+   const stations=exact?[]:selection(ix).slice(0,Math.max(0,5-countries.length));
+   const countryRows=countries.map(c=>`<button type="button" role="option" id="${uid}-option-${c.iso}" data-iso="${c.iso}"><strong>${esc(c.name)}</strong><small>${(ix.byIso.get(c.iso)?.length||0)?(ix.byIso.get(c.iso).length.toLocaleString()+' '+esc(nouns)):'Country'}</small></button>`).join('');
+   const stationRows=stations.map(p=>`<button type="button" role="option" class="sd-card sd-search-station" id="${uid}-option-${esc(p.key)}" data-key="${esc(p.key)}" aria-label="Play ${esc(p.title)}"><strong>${esc(p.title)}</strong><small>${esc(D.countryByIso(p.iso)?.name||D.title(p.langs[0])||noun)}</small></button>`).join('');
+   return countryRows+stationRows||'<p class="sd-empty">No matches</p>';
   }
   function shelf(ix){
-   const active=state.iso||state.zoom||state.lang||state.tag||state.query||state.lens==='orbit';
-   if(!active)return `<section class="sd-shelf is-idle"><p>${state.lens==='voices'?'Choose a language to find '+esc(nouns)+'.':'Choose a region or search for a country to explore '+esc(nouns)+'.'}</p></section>`;
-   const list=selection(ix),ranked=state.lens==='orbit'&&!state.query?orbitCards:list;
-   const title=state.lens==='orbit'?'Similar picks':D.title(nouns);
-   const notice=countryNotice(),filterCount=Number(Boolean(state.lang))+Number(Boolean(state.tag));
+   const active=state.iso||state.lang||state.tag||state.region||state.city||state.lens==='orbit';
+   if(!active||state.query)return '';
+   const list=selection(ix),ranked=state.lens==='orbit'?orbitCards:list;
+   const title=state.iso?D.countryByIso(state.iso)?.name:state.lang?D.nativeName(state.lang):state.lens==='orbit'?'Similar picks':'Results';
+   const subtitle=[state.region&&placeTitle(state.region),state.city&&placeTitle(state.city)].filter(Boolean).join(' · ');
+   const notice=countryNotice(),filterCount=['lang','tag','region','city'].filter(k=>state[k]).length;
    let fields='';
    if(filtersOpen){
-    const languages=new Map(),tags=new Map();for(const p of selection(ix,['lang','tag']))for(const l of p.langs)languages.set(l,(languages.get(l)||0)+1);for(const p of selection(ix,['tag']))for(const tag of p.tags)tags.set(tag,(tags.get(tag)||0)+1);
-    if(state.lang&&!languages.has(state.lang))languages.set(state.lang,0);if(state.tag&&!tags.has(state.tag))tags.set(state.tag,0);
-    const languageOptions=[...languages].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).map(([l,n])=>`<option value="${esc(l)}"${state.lang===l?' selected':''}>${esc(D.nativeName(l))}${D.nativeName(l)!==D.title(l)?' · '+esc(D.title(l)):''} (${n.toLocaleString()})</option>`).join('');
-    const categoryOptions=[...tags].sort((a,b)=>b[1]-a[1]).map(([tag,n])=>`<option value="${esc(tag)}"${state.tag===tag?' selected':''}>${esc(D.title(tag))} (${n.toLocaleString()})</option>`).join('');
-    fields=`<label>Language<select aria-label="Language" data-discovery-filter="lang"><option value="">All languages</option>${languageOptions}</select></label><label>Category<select aria-label="Category" data-discovery-filter="tag"><option value="">All categories</option>${categoryOptions}</select></label>${filterCount?'<button type="button" data-reset-filters>Clear</button>':''}`;
+    const languages=new Map(),tags=new Map(),regions=new Map(),cities=new Map();
+    const add=(m,k,label)=>{if(!k)return;const row=m.get(k)||{label,n:0};row.n++;m.set(k,row);};
+    for(const p of selection(ix,['lang','tag']))for(const l of p.langs)add(languages,l,D.nativeName(l)+(D.nativeName(l)!==D.title(l)?' · '+D.title(l):''));
+    for(const p of selection(ix,['tag']))for(const tag of p.tags)add(tags,tag,D.title(tag));
+    for(const p of selection(ix,['lang','tag','region','city']))add(regions,p.regionKey,placeTitle(p.region));
+    for(const p of selection(ix,['lang','tag','city']))add(cities,p.cityKey,placeTitle(p.city));
+    const field=(key,label,rows,first)=>{if(state[key]&&!rows.has(state[key]))rows.set(state[key],{label:key==='lang'?D.title(state[key]):placeTitle(state[key]),n:0});return `<label>${label}<select aria-label="${label}" data-discovery-filter="${key}"><option value="">${first}</option>${[...rows].sort((a,b)=>(key==='lang'?languageOrder(a[0],b[0]):0)||b[1].n-a[1].n).map(([value,row])=>`<option value="${esc(value)}"${state[key]===value?' selected':''}>${esc(row.label)} (${row.n.toLocaleString()})</option>`).join('')}</select></label>`;};
+    fields=field('lang','Language',languages,'All languages')+field('tag','Category',tags,'All categories')+(state.iso&&regions.size?field('region','State / region',regions,'All regions'):'')+(state.iso&&cities.size?field('city','City',cities,'All cities'):'')+(state.iso&&!regions.size&&!cities.size?'<p class="sd-location-note">Location detail is not supplied.</p>':'')+(filterCount?'<button type="button" data-reset-filters>Clear filters</button>':'');
    }
-   const cards=ranked.slice(0,shelfLimit).map(p=>{const c=D.countryByIso(p.iso),meta=[p.langs[0]&&D.title(p.langs[0]),p.tags[0]&&D.title(p.tags[0]),!state.iso&&c?.name].filter(Boolean);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(art(p.raw))}"><strong>${esc(p.title)}</strong><small>${esc(meta.join(' · '))}</small><i class="sg sg-play" aria-hidden="true"></i></button>`;}).join('');
-   return `<section class="sd-shelf" aria-label="${esc(D.title(nouns))} results"><div class="sd-shelf-head"><div><h3>${esc(title||'Results')} <small>${ranked.length.toLocaleString()}</small></h3></div><button type="button" class="sd-filter-toggle" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="${uid}-filters">${svgIcon('sliders')} Filters${filterCount?` <small>${filterCount}</small>`:''}</button></div><div id="${uid}-filters" class="sd-filter-panel"${filtersOpen?'':' hidden'}>${fields}</div>${notice}${filterCount&&!filtersOpen?`<p class="sd-active-filters">${esc([state.lang&&D.title(state.lang),state.tag&&D.title(state.tag)].filter(Boolean).join(' · '))}</p>`:''}<div class="sd-cards">${cards||(!notice?'<p class="sd-empty">No matches in the loaded catalogue.</p>':'')}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show more ${esc(nouns)}</button>`:''}</section>`;
+   const cards=ranked.slice(0,shelfLimit).map(p=>`<button type="button" class="sd-card" data-key="${esc(p.key)}" aria-label="Play ${esc(p.title)}"><strong>${esc(p.title)}</strong><small>${esc([p.langs[0]&&D.title(p.langs[0]),p.tags[0]&&D.title(p.tags[0])].filter(Boolean).join(' · '))}</small><span aria-hidden="true">▶</span></button>`).join('');
+   return `<div class="sd-detail-head"><div><h3 id="${uid}-detail-title">${esc(title||'Results')}</h3><p>${subtitle?esc(subtitle)+' · ':''}${ranked.length.toLocaleString()} ${esc(ranked.length===1?noun:nouns)}</p></div><button type="button" data-close-place aria-label="Close place">×</button></div><div class="sd-detail-tools"><button type="button" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="${uid}-filters">Filters${filterCount?' ('+filterCount+')':''}</button></div><div id="${uid}-filters" class="sd-filter-panel"${filtersOpen?'':' hidden'}>${fields}</div>${notice}<div class="sd-cards">${cards||(!notice?`<p class="sd-empty">No ${esc(nouns)} loaded</p>`:'')}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>More ${esc(nouns)}</button>`:''}`;
   }
   let canvasKey='',canvasVisible=false,canvasAnchor='';
+  function chooseCountry(iso){const country=D.countryByIso(iso);if(!country)return;Object.assign(state,{lens:'atlas',iso,zoom:country.continent,region:'',city:'',lang:'',tag:'',query:''});shelfLimit=24;filtersOpen=false;searchActive=0;renderCanvas();ensureCountry();canvas.querySelector('.sd-detail-head h3')?.focus({preventScroll:true});}
   function renderCanvas(){
    if(!canvas?.isConnected||searchPending||composing)return;const ix=build();canvasKey=ix.key;const current=adapter.current?.();canvasAnchor=current?adapter.key(current):'';
-   const lenses=[['atlas','Atlas','Places'],['voices','Voices','Languages'],['orbit','Orbit','Similar picks']];
-   if(!canvas.querySelector('[data-discovery-search]'))canvas.innerHTML=`<header class="sd-head"><div><h2>Discover</h2><p data-discovery-stats></p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" id="${uid}-${k}" aria-controls="${uid}-panel" data-lens="${k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header><div class="sd-search-bar"><label class="sd-search"><span class="sd-sr-only">Search countries, states, cities or ${esc(nouns)}</span><input type="search" data-discovery-search autocomplete="off" placeholder="Search places or ${esc(nouns)}" maxlength="160"></label><button type="button" class="sd-map-toggle" data-toggle-map></button></div><p class="sd-search-status sd-sr-only" data-search-status role="status" aria-live="polite"></p><div class="sd-content" data-discovery-content></div>`;
-   canvas.querySelector('[data-discovery-stats]').textContent=ix.list.length.toLocaleString()+' '+nouns+' · '+ix.byIso.size+(ix.byIso.size===1?' country':' countries');
+   if(!canvas.querySelector('[data-discovery-search]')){
+    canvas.innerHTML=`<div class="sd-head sd-sr-only"><h2>Explore</h2><p data-discovery-stats></p></div><div class="sd-earth-scene"><div class="sd-earth-host" data-earth-host></div><div class="sd-earth-toolbar"><label><span class="sd-sr-only">Search countries, states, cities or ${esc(nouns)}</span><input type="search" role="combobox" aria-autocomplete="list" aria-controls="${uid}-options" aria-expanded="false" data-discovery-search autocomplete="off" placeholder="Search Earth" maxlength="160"></label><label class="sd-view"><span class="sd-sr-only">Explore view</span><select aria-label="Explore view" data-explore-view><option value="atlas">Globe</option><option value="voices">Voices</option><option value="orbit">Orbit</option></select></label></div><div class="sd-search-options" id="${uid}-options" role="listbox" aria-label="Search results" data-search-options hidden></div><p class="sd-search-status sd-sr-only" data-search-status role="status" aria-live="polite"></p><div class="sd-alternate" data-alternate hidden></div><section class="sd-shelf sd-result-panel" data-result-panel aria-label="${esc(D.title(nouns))} results" hidden></section><div class="sd-earth-controls"><button type="button" data-earth-zoom="in" aria-label="Zoom in">+</button><button type="button" data-earth-zoom="out" aria-label="Zoom out">−</button></div><a class="sd-earth-credit" href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/" target="_blank" rel="noopener noreferrer" title="Historical NASA Blue Marble imagery; country picking uses Natural Earth geometry.">NASA Earth Observatory</a></div>`;
+    globe=Earth.create(canvas.querySelector('[data-earth-host]'),chooseCountry);
+   }
+   canvas.querySelector('[data-discovery-stats]').textContent=ix.list.length.toLocaleString()+' '+nouns+' · '+ix.byIso.size+' countries';
    const input=canvas.querySelector('[data-discovery-search]');if(input.value!==state.query)input.value=state.query;
-   for(const tab of canvas.querySelectorAll('[role=tab]')){const on=tab.dataset.lens===state.lens;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;}
-   // Search has a stable input node and renders only bounded results. The map
-   // and similarity scoring are unnecessary while a text query is active.
-   const hideMap=state.lens==='atlas'&&!mapOpen;const mapToggle=canvas.querySelector('[data-toggle-map]');mapToggle.hidden=state.lens!=='atlas';mapToggle.textContent=mapOpen?'Hide map':'Show map';mapToggle.setAttribute('aria-expanded',String(mapOpen));
-   const stage=hideMap?'':state.lens==='voices'?voices(ix):state.lens==='orbit'?orbit(ix):atlas(ix);
-   const content=canvas.querySelector('[data-discovery-content]'),scroll=content.querySelector('.sd-places')?.scrollTop||0;
-   content.innerHTML=`<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}"${hideMap?' hidden':''}>${stage}</div>${geography(ix)}${shelf(ix)}`;
-   if(content.querySelector('.sd-places'))content.querySelector('.sd-places').scrollTop=scroll;
-   content.inert=false;content.removeAttribute('aria-busy');canvas.querySelector('[data-search-status]').textContent=state.query?'Matches for “'+state.query+'”':'';
+   const options=canvas.querySelector('[data-search-options]');options.innerHTML=suggestions(ix);options.hidden=!state.query;input.setAttribute('aria-expanded',String(!options.hidden));
+   const rows=options.querySelectorAll('[role=option]');searchActive=Math.min(searchActive,Math.max(0,rows.length-1));rows.forEach((row,i)=>row.setAttribute('aria-selected',String(i===searchActive)));if(!options.hidden&&rows[searchActive])input.setAttribute('aria-activedescendant',rows[searchActive].id);else input.removeAttribute('aria-activedescendant');
+   const alternate=canvas.querySelector('[data-alternate]');alternate.hidden=state.lens==='atlas';if(state.lens!=='atlas')alternate.innerHTML=state.lens==='voices'?voices(ix):orbit(ix);
+   const content=canvas.querySelector('[data-result-panel]'),scroll=content.scrollTop,focused=content.contains(document.activeElement)?document.activeElement:null,focusId=focused?.id,focusData=focused?[...focused.attributes].find(a=>a.name.startsWith('data-')):null,detail=shelf(ix);content.innerHTML=detail;content.hidden=!detail;content.scrollTop=scroll;content.inert=false;content.removeAttribute('aria-busy');content.querySelector('h3')?.setAttribute('tabindex','-1');if(focused){const next=focusId?document.getElementById(focusId):focusData?[...content.querySelectorAll('['+focusData.name+']')].find(e=>e.getAttribute(focusData.name)===focusData.value):null;next?.focus({preventScroll:true});}
+   canvas.querySelector('[data-explore-view]').value=state.lens;canvas.querySelector('[data-earth-host]').hidden=state.lens!=='atlas';canvas.querySelector('.sd-earth-controls').hidden=state.lens!=='atlas';canvas.querySelector('.sd-earth-credit').hidden=state.lens!=='atlas';
+   canvas.querySelector('.sd-earth-scene').dataset.hasPanel=String(Boolean(detail));canvas.querySelector('.sd-earth-scene').dataset.lens=state.lens;
+   globe.setSelection(state.iso,Boolean(detail));globe.setVisible(state.lens==='atlas'&&canvasVisible);canvas.querySelector('[data-search-status]').textContent=state.query?'Matches for “'+state.query+'”':state.iso?(D.countryByIso(state.iso)?.name||'')+' selected':'';
   }
   function selectedCountry(){return state.iso||D.country(state.query)?.iso||'';}
   function ensureCountry(){
@@ -276,29 +307,19 @@
   function onCanvasClick(event){
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
    if(searchPending)flushSearch();
-   if(t.dataset.lens){state.lens=t.dataset.lens;orbitAnchor=null;}
-   else if(t.dataset.zoom){Object.assign(state,{zoom:t.dataset.zoom==='all'?'':t.dataset.zoom,iso:'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
-   else if(t.dataset.iso){mapOpen=false;Object.assign(state,{iso:t.dataset.iso,zoom:D.countryByIso(t.dataset.iso)?.continent||'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
-   else if(t.dataset.region){mapOpen=false;Object.assign(state,{region:t.dataset.region,city:'',query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
-   else if(t.dataset.city){mapOpen=false;Object.assign(state,{city:t.dataset.city,query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
-   else if(t.dataset.place){const level=t.dataset.place;Object.assign(state,{city:'',query:'',lang:'',tag:''});if(level!=='region')state.region='';if(['world','continent'].includes(level))state.iso='';if(level==='world'){state.zoom='';mapOpen=true;}shelfLimit=24;placeLimit=6;}
-   else if(t.dataset.lang){state.lang=state.lang===t.dataset.lang?'':t.dataset.lang;shelfLimit=24;placeLimit=6;}
-   else if(t.dataset.tag){state.tag=state.tag===t.dataset.tag?'':t.dataset.tag;shelfLimit=24;placeLimit=6;}
-   else if(t.dataset.clear){const k=t.dataset.clear;state[k]='';if(['zoom','iso'].includes(k)){state.region='';state.city='';if(k==='zoom')state.iso='';}shelfLimit=24;}
-   else if('morePlaces' in t.dataset){placeLimit+=12;}
+   if(t.dataset.iso){chooseCountry(t.dataset.iso);return;}
+   else if(t.dataset.lang){state.lang=state.lang===t.dataset.lang?'':t.dataset.lang;shelfLimit=24;}
    else if('moreVoices' in t.dataset){voiceLimit+=12;}
    else if('toggleFilters' in t.dataset){filtersOpen=!filtersOpen;}
-   else if('resetFilters' in t.dataset){state.lang='';state.tag='';shelfLimit=24;}
+   else if('resetFilters' in t.dataset){state.lang='';state.tag='';state.region='';state.city='';shelfLimit=24;}
    else if('retryCountry' in t.dataset){ensureCountry();return;}
-   else if('toggleMap' in t.dataset){mapOpen=!mapOpen;}
-   else if('resetDiscovery' in t.dataset){mapOpen=true;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:'',query:''});placeLimit=6;shelfLimit=24;}
+   else if('closePlace' in t.dataset){Object.assign(state,{iso:'',zoom:'',region:'',city:'',lang:'',tag:'',query:''});countryToken++;countryRequest=null;filtersOpen=false;if(state.lens==='orbit')state.lens='atlas';renderCanvas();canvas.querySelector('[data-discovery-search]').focus({preventScroll:true});return;}
+   else if(t.dataset.earthZoom){globe.zoom(t.dataset.earthZoom==='in'?1.2:1/1.2);return;}
    else if('more' in t.dataset){shelfLimit+=24;}
-   else if('playAll' in t.dataset){const list=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(list);const ps=ix.list.filter(p=>set.has(p.key)).sort((a,b)=>list.indexOf(a.key)-list.indexOf(b.key));if(ps[0])adapter.play(ps[0].raw,ps.map(p=>p.raw));return;}
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
    else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24,pool:selection(ix)}).map(r=>r.item)]);}}
    else return;
-   renderCanvas();if(t.dataset.iso)ensureCountry();
-   if(t.dataset.iso||t.dataset.zoom||t.dataset.region||t.dataset.city){const heading=canvas.querySelector('.sd-next h3,.sd-shelf h3');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
+   renderCanvas();
   }
   function onCanvasHover(event){
    const orb=event.target.closest?.('.sd-orb');const cap=canvas.querySelector('.sd-orbit-caption');if(!orb||!cap)return;
@@ -306,13 +327,25 @@
   }
   function mountCanvas(el){
    canvas=el;el.classList.add('sd-canvas');el.setAttribute('aria-label','Explore '+nouns);
-   const search=event=>{if(event.target.matches('[data-discovery-search]')){state.query=event.target.value.slice(0,160);mapOpen=false;filtersOpen=false;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;selections.clear();clearTimeout(searchTimer);searchPending=true;const content=canvas.querySelector('[data-discovery-content]');content.inert=true;content.setAttribute('aria-busy','true');canvas.querySelector('[data-search-status]').textContent='Searching…';searchTimer=setTimeout(flushSearch,90);}};
+   const search=event=>{if(event.target.matches('[data-discovery-search]')){state.query=event.target.value.slice(0,160);filtersOpen=false;searchActive=0;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:''});shelfLimit=24;selections.clear();clearTimeout(searchTimer);searchPending=true;canvas.querySelector('[data-search-options]').hidden=true;canvas.querySelector('[data-result-panel]').hidden=true;event.target.setAttribute('aria-expanded','false');event.target.removeAttribute('aria-activedescendant');canvas.querySelector('[data-search-status]').textContent='Searching…';searchTimer=setTimeout(flushSearch,90);}};
    el.addEventListener('compositionstart',()=>{composing=true;clearTimeout(searchTimer);});el.addEventListener('input',event=>{if(!event.isComposing&&!composing)search(event);});el.addEventListener('compositionend',event=>{composing=false;search(event);});
-   el.addEventListener('change',event=>{const key=event.target.dataset.discoveryFilter;if(!['lang','tag'].includes(key))return;state[key]=event.target.value;shelfLimit=24;renderCanvas();canvas.querySelector('[data-discovery-filter="'+key+'"]')?.focus({preventScroll:true});});
+   el.addEventListener('change',event=>{
+    if(event.target.matches('[data-explore-view]')){state.lens=event.target.value;state.query='';orbitAnchor=null;renderCanvas();return;}
+    const key=event.target.dataset.discoveryFilter;if(!['lang','tag','region','city'].includes(key))return;state[key]=event.target.value;if(key==='region')state.city='';shelfLimit=24;renderCanvas();canvas.querySelector('[data-discovery-filter="'+key+'"]')?.focus({preventScroll:true});
+   });
+   el.addEventListener('keydown',event=>{
+    if(event.target.matches('[data-discovery-search]')&&['ArrowDown','ArrowUp','Enter','Escape'].includes(event.key)){
+     event.preventDefault();event.stopPropagation();if(searchPending)flushSearch();const options=[...canvas.querySelectorAll('[data-search-options] [role=option]')];
+     if(event.key==='Escape'){state.query='';renderCanvas();return;}
+     if(event.key==='Enter'){options[searchActive]?.click();return;}
+     if(options.length){searchActive=(searchActive+(event.key==='ArrowDown'?1:-1)+options.length)%options.length;options.forEach((row,i)=>row.setAttribute('aria-selected',String(i===searchActive)));event.target.setAttribute('aria-activedescendant',options[searchActive].id);}return;
+    }
+    if(event.key==='Escape'&&!canvas.querySelector('[data-result-panel]').hidden){event.preventDefault();event.stopPropagation();canvas.querySelector('[data-close-place]')?.click();}
+   });
    el.addEventListener('click',onCanvasClick);el.addEventListener('pointerover',onCanvasHover);el.addEventListener('focusin',onCanvasHover);
-   el.addEventListener('keydown',event=>{if(event.target.matches('[role=tab]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tabs=[...el.querySelectorAll('[role=tab]')],at=tabs.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(at+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[next].click();el.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});return;}if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role="button"]')){event.preventDefault();event.target.click();}});
+
    // Draw only while on screen; the catalogue keeps streaming in meanwhile.
-   if('IntersectionObserver' in window)new IntersectionObserver(entries=>{canvasVisible=entries.some(e=>e.isIntersecting);if(canvasVisible&&(canvasKey!==indexKey||!canvas.innerHTML||canvasKey!==build().key))renderCanvas();},{rootMargin:'200px'}).observe(el);
+   if('IntersectionObserver' in window)new IntersectionObserver(entries=>{canvasVisible=entries.some(e=>e.isIntersecting);globe?.setVisible(canvasVisible&&state.lens==='atlas');if(canvasVisible&&(canvasKey!==indexKey||!canvas.innerHTML||canvasKey!==build().key))renderCanvas();},{rootMargin:'200px'}).observe(el);
    else{canvasVisible=true;idle(renderCanvas);}
   }
 
