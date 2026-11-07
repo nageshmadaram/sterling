@@ -628,37 +628,41 @@ The KITE To-do database is available only from Sterling's authenticated local ru
   "title": "Sterling Phase 1 Classic + Extended original research; Phase 2 independent feature coverage",
   "branch": "feature/options-intelligence-cleanroom-20261108",
   "goal": "Phase 1: preserve and finish Classic Sterling plus opt-in original Sterling Extended features. Phase 2 only after acceptance: independently build any remaining reference-inspired application features, without copying restricted source. Licensing/data permissions remain external release gates.",
-  "scope": "Phase 1 Classic unchanged by default; Extended-only original All F&O, Futures Flow, observed IV strike smile, per-feature selectors and dedicated authenticated NFO/BFO research read contract with strict provenance. Trading/execution pipeline unchanged.",
+  "scope": "Phase 1 Classic unchanged by default; Extended-only original All F&O broker-master enumeration, source-verified NFO/BFO futures breadth, safe empty-name futures identification, read-only BFO options, timestamp-expiring IV/OI charts, per-feature selectors, original navigation. No broker order changes.",
   "blocker": "Live KITE To-do/authenticated runtime, local typecheck/Vitest/Playwright, owner-pref round trip, independent legal/data entitlement review and runner-based CI remain unavailable in this GitHub-only session. Source reference apps are personal-use and noncommercial licensed; direct embedding is excluded.",
   "plan": [
-    "Complete Phase 1 Classic+Extended build/acceptance before beginning Phase 2 full independent feature migration.",
-    "Preserve exact native KITE endpoint/hook and nine-icon rail; isolate expanded navigation and all additional research behind Extended Version OFF-by-default.",
-    "Use only the versioned read-only /research-option-chain endpoint for Enhanced research, source/adapter provenance, owner account query scoping and strict missing-data handling.",
-    "Extend original Sterling visuals with observed strike IV, market breadth and valid time-aligned positioning without third-party code.",
-    "Finish remaining independently specified Phase 1 capabilities, run actual CI/pytest/TypeScript/Vitest/browser/mobile and obtain independent risk review.",
-    "Keep legal/data permissions listed for release approval; defer legal policy work per user but do not import restricted code."
+    "Complete Phase 1 Classic and Extended Sterling; preserve original KITE endpoint, hooks and nine-icon rail when Extended OFF.",
+    "Use dedicated authenticated research-futures endpoint: enumerate every returned NFO/BFO broker instrument-master row, attest source/scope and reject malformed/cross-exchange records; no text-search count can prove coverage.",
+    "Recover futures with empty Kite name only when their YY-MMM-FUT tradingsymbol suffix exactly matches the official expiry; never infer an unrecognized underlying.",
+    "Demand broker quote timestamps and OI for isolated Enhanced chains; expire the whole snapshot from oldest source timestamp within five minutes and allow manual refresh only.",
+    "Test source contracts, real KITE brokerage account isolation and NFO/BFO API readiness, TypeScript/Vitest/Python, mobile/browser E2E, backup/restore and independent safety review.",
+    "Only if all Phase 1 criteria pass for one immutable head SHA, consider merge and controlled deployment with compatibility and Cloudflare publication evidence. Never interpret UI/CI failure without runner as success.",
+    "Keep reference-code licensing and market-data rights pending release review; never copy unapproved third-party source or authorize live orders."
   ],
   "verification": [
-    "Compare Classic GET /api/v1/kite/option-chain JSON response and original React hook against main; assert exact six keys, same NFO reader and existing 15s update behavior.",
-    "With Extended ON, call authenticated GET /api/v1/kite/research-option-chain: assert research_adapter_version=1 and correct NFO/BFO exchange; old/unconfigured backend must return 503 and never substitute Classic.",
-    "Switch KITE account while Extended research query mounted: verify all cached data is account scoped and no prior account chain remains visible.",
-    "Direct-entry SENSEX before loading All F&O requires BFO-attested research response. Incorrect/absent source exchange blocks metrics.",
-    "Settings Extended OFF shows only parent toggle, original nine-icon 48px KITE rail, and no Commercial Use control; ON reveals expanded/collapsible nav and original research options.",
-    "Compare IV visual to option-chain input: every plotted call/put value is reported, positive, finite and expires with query; invalid or missing strikes create gaps and never interpolate.",
-    "Run backend pytest, frontend TypeScript/Vitest, authenticated BFO/NFO smoke, mobile/keyboard/contrast, and independent risk/licensing/source review on working CI before any merge or deployment."
+    "Run exact committed head through TypeScript, Vitest, backend pytest, security scan, identity and release-record gates, mobile browser E2E and independent reviewer.",
+    "On authenticated KITE, load NFO/BFO research-futures and compare with complete daily broker instrument master, including empty-name NIFTY futures, expiries, exchanges and malformed row failure semantics.",
+    "Verify full quote exchange `timestamp` is preserved and old/missing OI/IV snapshots disappear, even when the frontend cache has data; manual refresh cannot fabricate source fields.",
+    "Switch between KITE broker accounts; verify no old futures list, research chain, IV or quote sample remains in memory, cache or visible UI.",
+    "Confirm all original KITE navigation/order screens stay intact with Extended OFF; with Extended ON, only independent read-only visuals appear.",
+    "Verify independent risk review and live-execution NO-GO, backup/restore, release SHA/frontend/backend compatibility, Cloudflare publication, and legal/market-data approval before controlled production promotion.",
+    "Keep PR #567 draft and deployment blocked until every actual test and review passes; automation watches for verified readiness rather than bypassing gates."
   ],
   "validation": [
-    "Source-level audit found a Classic regression: the shared /option-chain endpoint had been modified for BFO. Restored the exact Classic six-field response and native KITE hook; isolated /research-option-chain with explicit adapter-version and exchange metadata.",
-    "Source-level audit found Classic rail used all navigation items even when Extended was disabled. Restored original nine-item labels and 48px rail; complete collapsible navigation remains Extended-only.",
-    "Added broker-account-scoped Extended research hook, no auto-polling; BFO direct SENSEX requires source-attested BFO before loading any futures universe.",
-    "Added original observed-IV smile SVG with strike inspector, no interpolation/fabricated quote, plus model/test sources. Partial/missing IV remains explicit.",
-    "Added offline API tests for exact Classic response, research fallback 503, NFO/BFO venue isolation, React query identity, IV model gaps and Classic rail restoration. These tests have NOT executed.",
-    "Kept existing KITE strategy/risk get_option_chain NFO-only; restored original underlying-name matching semantics in Classic path.",
-    "No merge, backend deploy, Cloudflare publish, live order authorization or complete licensing clearance. CI/typecheck/pytest/browser/mobile and broker QA remain unverified."
+    "Reviewed current draft PR #567 and confirmed all available GitHub Actions frontend/backend test jobs still fail before runner allocation (runner_id=0, steps=0); Travis queued. These are not executed application test outcomes.",
+    "Replaced capped search-instruments FUT request with separate authenticated GET /api/v1/kite/research-futures sourced from all returned instrument-master rows; source and count attestations constrain coverage to the broker master only.",
+    "Required NFO/BFO, exact FUT segment, source scope, positive master-row count, consistent returned counts and validated expiry; malformed rows make coverage unverified.",
+    "Updated NFO/BFO research queries to broker-account-specific cache keys and account-status readiness, with account reset tests.",
+    "Verified from official Kite Connect docs that futures instrument name may be empty; added strict YY-MMM-FUT month/year/expiry validation for missing-name underlyings.",
+    "Verified from official Kite Connect docs that full quote has timestamp and OI but not a documented implied_volatility value; the IV chart shows unavailable rather than fabricating an IV.",
+    "Added strict Extended-only quote source-time parsing and 5-minute expiry, preserved original Classic option quote path, and tested missing/future/stale source values.",
+    "Updated frontend research UI to invalidate expired oldest broker timestamps and expose manual refresh, with tests. No runtime tests or independent acceptance executed.",
+    "Created hourly Sterling Phase 1 Release Gate automation monitoring PR #567; it cannot imply approval, merge or deploy.",
+    "Source branch only, unchanged broker safety authority, PR unmerged and Cloudflare unpublished."
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "Draft PR #567 source-only. Classic endpoint/rail separation, Extended option research hook, original IV view and regression sources committed; full CI, browser/device, broker and independent review not run. Unmerged, undeployed, unpublished. Live execution NO-GO.",
+  "delivery_status": "Draft PR #567, source commits only. All F&O enumeration, empty broker FUT-name parsing and source quote freshness improved; tests authored but not executed due CI runner failures. Travis queued. Hourly release-readiness watch created. Unmerged, undeployed, unpublished; live execution NO-GO.",
   "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
   "updated_at": "2026-11-08 IST"
 }
@@ -789,3 +793,16 @@ User detail: Classic KITE rail now uses original nine icons; full collapsible me
 User detail: Introduced independently developed observed IV call/put strike plot with no interpolation, and tests for route, venue, broker account, graph gaps and navigation.
 Why it matters: Independent research must not alter native trading paths, mix accounts/exchanges or imply unavailable observations.
 Delivery status: Draft PR #567 only; tests not executed on a runner, no merge, deployment, Cloudflare or live broker authorization. Legal/data review deferred, not waived.
+
+
+### Phase 1 authenticated All F&O and conditional release update — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: pending authenticated KITE To-do reconciliation.
+User summary: Continue Sterling Phase 1; merge and deploy only once implementation and all independent acceptance criteria pass.
+User detail: Added full returned broker-master NFO/BFO FUT enumeration, source/scope/count proof and invalid-row fail-closed handling; scoped to broker accounts.
+User detail: Broker docs permit empty FUT names; only verified year/month/expiry tradingsymbol fallback is used.
+User detail: Added strict broker-source timestamps for Extended chain quotes and automatic five-minute expiry of cached metrics with manual refresh.
+User detail: GitHub CI frontend/backend jobs currently show no runner and no executed steps; Travis queued. An hourly Phase 1 release gate watch is active, but will not automatically merge or deploy unverified code.
+Why it matters: The features must not confuse broker search truncation, omitted futures symbols, missing provider fields or stale quotes with full live-market evidence.
+Delivery status: PR #567 draft, unmerged and unpublished; validation, independent safety, market-data entitlement, broker and device verification pending. Live orders remain unauthorized.
