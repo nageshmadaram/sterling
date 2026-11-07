@@ -1,7 +1,7 @@
 # Phase 2 isolated payoff research verification — 8 November 2026
 
 Evidence classification: **executed isolated-source tests, not integrated release CI**  
-Scope: `feature/sterling-independent-research-phase2-20261108` source code through `c3c9d199239b75bd3601c1b5c66b1d457d269b46`.  
+Scope: `feature/sterling-independent-research-phase2-20261108` source code through `a071aae9ac8736cf06888fcf169358f355cde326`.  
 Execution environment: isolated Simular Box workspace `/workspace/sterling-phase2-qa`, **not** the user's Ubuntu Sterling runtime or Cloudflare environment.
 
 ## Reproducible checks and outcome
@@ -14,10 +14,10 @@ cd /workspace/sterling-phase2-qa
 ./node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers=1 --reporter=dot
 ```
 
-Observed: `TYPESCRIPT_EXIT=0`, `VITEST_EXIT=0`, **four test files passed; 33 tests passed; zero failed**, latest run 2026-11-08 ~04:35 IST (Simular Box runtime 2026-11-07 23:05 UTC). Dependency versions used: Node `v24.21.0`, TypeScript `5.9.3`, Vitest `5.0.3`. The main Sterling frontend declares TypeScript `^7.0.2`, so its **exact-dependency typecheck remains unverified**.
+Observed: `TYPESCRIPT_EXIT=0`, `VITEST_EXIT=0`, **four test files passed; 34 tests passed; zero failed**, latest run 2026-11-08 ~04:38 IST (Simular Box runtime 2026-11-07 23:08 UTC). Dependency versions used: Node `v24.21.0`, TypeScript `5.9.3`, Vitest `5.0.3`. The main Sterling frontend declares TypeScript `^7.0.2`, so its **exact-dependency typecheck remains unverified**.
 
 Executed committed suite composition:
-- `expiryPayoff.test.ts` — 16 tests, including 80 seeded portfolio price-sweep cross-checks, exact decimal premium cancellation, interval-vs-isolated roots, dynamic fees/units, unlimited tail bounds, sub-1e-8 input rejection and deterministic chart coordinate generation.
+- `expiryPayoff.test.ts` — 17 tests, including 80 seeded portfolio price-sweep cross-checks and 400 fixed-point chart-endpoint cases, exact decimal premium cancellation, interval-vs-isolated roots, dynamic fees/units, unlimited tail bounds, sub-1e-8 input rejection and deterministic chart coordinate generation.
 - `IndependentExpiryPayoffWorkbench.test.tsx` — 9 tests, including required manual input, whitespace-only symbol rejection, sub-paise display fidelity, blank template skeletons, non-destructive confirmation and manual scenario table.
 - `scenarioGrid.test.ts` — 5 tests, including manual-only scenario prices, exact per-leg attribution, duplicates, invalid numeric values and unsupported precision.
 - `payoffTemplates.test.ts` — 3 tests, including six leg-direction patterns, no invented strikes/premiums/lots/fees, detached fresh object generation and invalid template identity rejection.
