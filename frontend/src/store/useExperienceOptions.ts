@@ -11,7 +11,7 @@ export const NAV_OPTIONS = [
 export const MOBILE_BAR_ITEMS = [
   ['dashboard','Home'],['signals','Signals'],['watchlist','Watchlist'],
   ['terminal','Terminal'],['replay','Replay'],['orders','Orders'],
-  ['positions','Positions'],['holdings','Holdings'],['pcr','PCR'],
+  ['positions','Positions'],['holdings','Holdings'],['pcr','PCR'],['options-intelligence','Options'],
   ['backtest','Backtest'],['data','Data'],['more','More'],['astro','Astrology'],
   ['connect','Settings'],['help','Help'],
 ] as const;
