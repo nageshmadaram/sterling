@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
+import {useEffect,useRef,useState,type CSSProperties} from 'react';
 import {api} from '../../utils/api';
 import {Glyph} from '../../art/glyphs/Glyph';
 import type {FutureUnderlying} from './model';
@@ -38,17 +38,15 @@ export function AllFuturesBoard({universe,complete,onInspect}:{
   const pending=scopedUniverse.filter(row=>!seen.has(row.exchange+':'+row.contract));
   const remaining=pending.length;
   const retryable=retryableFutureKeys(scopedUniverse,attempted,quotes,clock);
-  const observation=useMemo(
-    ()=>Object.values(quotes).filter(row=>keysSet.has(row.key)),
-    // Keys depend on the broker instrument list; the parent remounts on master refresh.
-    [quotes,universe],
-  );
+  // Derive on each scope/pin change. A memo keyed only by quotes/universe
+  // would leak non-pinned rows into the pinned-only visualization.
+  const observation=Object.values(quotes).filter(row=>keysSet.has(row.key));
   const stats=marketBreadth(observation,clock);
   const exchangeSplit=observedExchangeBreadth(observation,clock);
   const ordered=observation.filter(row=>clock-row.asOf<=5*60_000&&row.asOf<=clock+30_000)
     .sort((a,b)=>b.movePct-a.movePct||a.key.localeCompare(b.key));
   const attemptedCount=keys.filter(key=>seen.has(key)).length;
-  const allObserved=complete && scopedUniverse.length>0 && attemptedCount===scopedUniverse.length &&
+  const allObserved=complete && !pinnedOnly && scopedUniverse.length>0 && attemptedCount===scopedUniverse.length &&
     stats.observed===scopedUniverse.length;
   const capture=async()=>{
     if(busy||pending.length===0)return;
