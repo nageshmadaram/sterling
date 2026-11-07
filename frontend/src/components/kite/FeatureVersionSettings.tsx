@@ -20,6 +20,7 @@ const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:st
 
 export function FeatureVersionSettings(){
   const versions=useExperienceOptions(s=>s.options.featureVersions);
+  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const sync=usePreferenceSync();
   const update=useExperienceOptions(s=>s.update);
@@ -32,10 +33,26 @@ export function FeatureVersionSettings(){
     <header>
       <div>
         <h3>Feature Versions</h3>
-        <p>Choose the existing KITE experience or Sterling Enhanced research, feature by feature. Commercial Use mode restricts components based on recorded licence eligibility. It does not modify broker sessions, data permissions, orders, or execution authority.</p>
+        <p>Classic Sterling stays unchanged by default. Enable Extended Version to reveal new Sterling research features, version choices and commercial-use restrictions. Broker sessions, orders and execution controls remain independent.</p>
       </div>
-      <button type="button" className="feature-version-reset" onClick={reset}>Reset recommended</button>
+      {extendedVersionEnabled&&<button type="button" className="feature-version-reset" onClick={reset}>Reset recommended</button>}
     </header>
+    <section className="feature-version-extended" aria-label="Extended Version configuration">
+      <div className="feature-version-commercial-head">
+        <h4>Extended Version</h4>
+        <label className="feature-version-commercial-toggle">
+          <input type="checkbox" name="extended-version-mode"
+            checked={extendedVersionEnabled}
+            onChange={event=>update({extendedVersionEnabled:event.target.checked})}/>
+          <span>{extendedVersionEnabled?'Enabled — expanded research available':'Disabled — Classic Sterling'}</span>
+        </label>
+      </div>
+      <p>{extendedVersionEnabled
+        ?'New research modules and independent KITE / Sterling Enhanced choices are available below, subject to licence eligibility.'
+        :'Classic Sterling is active. New research modules, Commercial Use configuration and feature-version selectors are hidden. Their saved preferences will be restored if Extended Version is enabled again.'}</p>
+    </section>
+    <div role="status" className="feature-version-sync">{sync.state==='saved'?'Saved to your account database.':sync.state==='pending'?'Changes queued for account synchronization.':sync.state==='error'?sync.error:'Checking account preference synchronization…'}{sync.state==='error'&&<button type="button" onClick={()=>void flushPreferences()}>Retry save</button>}</div>
+    {extendedVersionEnabled&&<>
     <section className="feature-version-commercial" aria-label="Commercial use and licensing">
       <div className="feature-version-commercial-head">
         <h4>Commercial Use</h4>
@@ -64,7 +81,6 @@ export function FeatureVersionSettings(){
         :'Personal-use configuration active. This does not authorize embedding either reference repository or sharing its protected source.'}</p>
       <p>Legal limitation: this setting is not a commercial licence or regulatory approval, cannot retroactively legalize copied code, and does not certify broker/exchange market-data rights or other Sterling dependencies. Commercial deployment requires an independent full-app inventory, permission records, and backend enforcement for any future restricted service.</p>
     </section>
-    <div role="status" className="feature-version-sync">{sync.state==='saved'?'Saved to your account database.':sync.state==='pending'?'Changes queued for account synchronization.':sync.state==='error'?sync.error:'Checking account preference synchronization…'}{sync.state==='error'&&<button type="button" onClick={()=>void flushPreferences()}>Retry save</button>}</div>
     <div className="feature-version-grid">
       {FEATURES.map(feature=>{
         const kiteAllowed=capabilityAllowed(RESEARCH_LICENSE_IDS[feature.id].kite,commercialUseEnabled);
@@ -101,5 +117,6 @@ export function FeatureVersionSettings(){
       </fieldset>
     </div>
     <p className="feature-version-legal">Licence inventory: the original Option Hub and Order Flow source bundles are marked reference-only and blocked in both modes. Any future implementation using protected source requires written integration permission and a recorded review before access. Legal boundary: “Sterling Enhanced” means independently developed functionality informed by public capability descriptions, not third-party licensed software, branding, charts or datasets. Exchange market-data rights and broker authorizations require separate review. Settings are saved using Sterling's existing owner-scoped experience preferences.</p>
+    </>}
   </section>;
 }
