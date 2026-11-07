@@ -1220,7 +1220,13 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
 
     async def _build(c):
         spot = await c.get_index_price(inst)
-        raw = await c.get_option_chain(inst)
+        if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:"):
+            # Research-only BFO path. Do not widen the NFO-only
+            # strategy/risk get_option_chain interface.
+            research_reader = getattr(c, "get_research_option_chain", None)
+            raw = await research_reader(inst) if research_reader else []
+        else:
+            raw = await c.get_option_chain(inst)
         return float(spot or 0.0), raw
 
     spot, raw = await _run(user, _build)
