@@ -5,11 +5,11 @@ import type {KiteOptionChain} from './useKiteOptionChain';
 /**
  * Separate read-only Extended Sterling API contract.
  * Classic KITE continues to use useKiteOptionChain and /option-chain unchanged.
- * The research endpoint must attest both its exchange and stricter source path.
+ * The research endpoint must attest both its exchange and stricter read-only adapter contract.
  */
 export type ResearchOptionChain = KiteOptionChain & {
   option_exchange:'NFO'|'BFO';
-  research_source_verified:true;
+  research_adapter_version:1;
 };
 
 export function useKiteResearchOptionChain(symbol:string,enabled:boolean,accountId:string) {
