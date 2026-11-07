@@ -1,0 +1,133 @@
+/**
+ * Original Sterling-only, read-only options research math.
+ * No source, assets, formulas-as-code, or vendor datasets imported from third-party apps.
+ */
+export type DerivativesExchange = 'NFO' | 'BFO';
+
+export type FutureUnderlying = {
+  key: string;
+  underlying: string;
+  exchange: DerivativesExchange;
+  expiry: string;
+  contract: string;
+};
+
+type InstrumentRecord = {
+  exchange?: unknown;
+  segment?: unknown;
+  instrument_type?: unknown;
+  name?: unknown;
+  expiry?: unknown;
+  tradingsymbol?: unknown;
+};
+
+export function indiaMarketDate(now = new Date()): string {
+  const fields = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const field = (type: string) => fields.find(item => item.type === type)?.value ?? '';
+  return [field('year'), field('month'), field('day')].join('-');
+}
+
+/**
+ * Use the authenticated broker instrument master instead of maintaining
+ * a copyrighted or rapidly ageing list of F&O constituents.
+ * A universe is COMPLETE only when both responses are known untruncated.
+ */
+export function futuresUniverse(
+  payloads: Partial<Record<DerivativesExchange, unknown>>,
+  today = indiaMarketDate(),
+  requestCap = 50000,
+): {items: FutureUnderlying[]; complete: boolean; notes: string[]} {
+  const notes: string[] = [];
+  const best = new Map<string, FutureUnderlying>();
+  let complete = true;
+  for (const exchange of ['NFO', 'BFO'] as const) {
+    const payload = payloads[exchange] as {instruments?: unknown; count?: unknown} | undefined;
+    const rows = Array.isArray(payload?.instruments) ? payload.instruments as InstrumentRecord[] : null;
+    if (!rows) {
+      complete = false;
+      notes.push(exchange + ' instrument listing unavailable');
+      continue;
+    }
+    if (rows.length >= requestCap) {
+      complete = false;
+      notes.push(exchange + ' response reached the request cap; results may be truncated');
+    }
+    if (typeof payload?.count === 'number' && payload.count !== rows.length) {
+      complete = false;
+      notes.push(exchange + ' response count mismatch');
+    }
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue;
+      if (String(row.instrument_type ?? '').toUpperCase() !== 'FUT') continue;
+      if (String(row.exchange ?? exchange).toUpperCase() !== exchange) continue;
+      const underlying = String(row.name ?? '').trim().toUpperCase();
+      const contract = String(row.tradingsymbol ?? '').trim();
+      const expiry = String(row.expiry ?? '').slice(0, 10);
+      if (!/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying) || !contract ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(expiry) || expiry < today) continue;
+      const key = exchange + ':' + underlying;
+      const previous = best.get(key);
+      if (!previous || expiry < previous.expiry) {
+        best.set(key, {key, exchange, underlying, expiry, contract});
+      }
+    }
+  }
+  return {items: [...best.values()].sort((a, b) =>
+    a.underlying.localeCompare(b.underlying) || a.exchange.localeCompare(b.exchange)),
+    complete, notes};
+}
+
+export type OiLeg = {oi: number} | null | undefined;
+export type OiStrike = {strike: number; call?: OiLeg; put?: OiLeg};
+export type OiRow = {strike: number; callOi: number; putOi: number};
+export type OiMetrics = {
+  rows: OiRow[];
+  callOi: number;
+  putOi: number;
+  pcr: number | null;
+  maxPainVisible: number | null;
+  callWall: number | null;
+  putWall: number | null;
+};
+
+function validOi(leg: OiLeg): boolean {
+  return leg == null || (Number.isSafeInteger(leg.oi) && leg.oi >= 0);
+}
+
+/** Calculations apply ONLY to the returned strikes; not to the full exchange book. */
+export function analyzeVisibleChain(input: readonly OiStrike[]): OiMetrics | null {
+  if (!Array.isArray(input) || input.length === 0) return null;
+  const rows: OiRow[] = [];
+  const seen = new Set<number>();
+  for (const entry of input) {
+    if (!entry || !Number.isFinite(entry.strike) || entry.strike <= 0 ||
+        seen.has(entry.strike) || !validOi(entry.call) || !validOi(entry.put)) return null;
+    seen.add(entry.strike);
+    rows.push({strike: entry.strike, callOi: entry.call?.oi ?? 0, putOi: entry.put?.oi ?? 0});
+  }
+  rows.sort((a,b) => a.strike - b.strike);
+  const callOi = rows.reduce((sum,row) => sum + row.callOi, 0);
+  const putOi = rows.reduce((sum,row) => sum + row.putOi, 0);
+  if (!Number.isSafeInteger(callOi) || !Number.isSafeInteger(putOi)) return null;
+  const total = callOi + putOi;
+  if (!Number.isSafeInteger(total)) return null;
+  const callWall = callOi ? rows.reduce((a,b) => b.callOi > a.callOi ? b : a).strike : null;
+  const putWall = putOi ? rows.reduce((a,b) => b.putOi > a.putOi ? b : a).strike : null;
+  let maxPainVisible: number | null = null;
+  if (total > 0) {
+    let minLoss = Infinity;
+    for (const settlement of rows) {
+      let loss = 0;
+      for (const position of rows) {
+        loss += position.callOi * Math.max(settlement.strike - position.strike, 0);
+        loss += position.putOi * Math.max(position.strike - settlement.strike, 0);
+      }
+      if (!Number.isFinite(loss)) return null;
+      if (loss < minLoss) {minLoss = loss; maxPainVisible = settlement.strike;}
+    }
+  }
+  return {rows, callOi, putOi, pcr: callOi > 0 ? putOi / callOi : null,
+    maxPainVisible, callWall, putWall};
+}
