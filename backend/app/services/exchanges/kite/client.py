@@ -1559,9 +1559,9 @@ class KiteClient(TradingExchangeAdapter):
                 measured_oi = q.get("oi")
                 if (
                     type(measured_oi) not in (int, float)
-                    or not isfinite(measured_oi)
                     or measured_oi < 0
                     or measured_oi > (2**53 - 1)
+                    or not isfinite(measured_oi)
                     or int(measured_oi) != measured_oi
                 ):
                     continue
