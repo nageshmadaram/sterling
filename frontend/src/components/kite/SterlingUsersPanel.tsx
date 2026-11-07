@@ -15,6 +15,7 @@ export type List = { current_user_id: string; users: User[] };
 
 const BASE = '/api/v1/auth/users';
 const KEY  = ['sterling-users'];
+const newBasicAccess=():InitialAccess=>{const access=newAccess();access.visibility.kite=false;return access;};
 
 /** Do not silently strip permissions to accommodate an old API. */
 export function explainSterlingUserError(message: string): string {
@@ -144,7 +145,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   const qc         = useQueryClient();
   const query      = useQuery({ queryKey: KEY, queryFn: () => api.get<List>(BASE), enabled: !simulation });
 
-  const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',tier:'basic',active:true,access:newAccess()}:null);
+  const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',tier:'basic',active:true,access:newBasicAccess()}:null);
   const [visible, setVisible] = useState(false);
   const [error,   setError]   = useState('');
   const [notice,  setNotice]  = useState('');
@@ -184,7 +185,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
     setError(''); setNotice(''); setVisible(false);
     setDraft({ id: user?.id, username: user?.username || '', password: '', repeat: '',
                role: user?.role || 'user',tier:user?.tier&&user.tier!=='admin'?user.tier:'basic',
-               active: user?.active ?? true, ...(!user?{access:newAccess()}:{}) });
+               active: user?.active ?? true, ...(!user?{access:newBasicAccess()}:{}) });
   };
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
