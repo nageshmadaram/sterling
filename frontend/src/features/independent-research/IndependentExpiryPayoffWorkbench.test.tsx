@@ -1,0 +1,77 @@
+// @vitest-environment jsdom
+import {afterEach,describe,expect,it} from 'vitest';
+import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {IndependentExpiryPayoffWorkbench} from './IndependentExpiryPayoffWorkbench';
+
+afterEach(()=>cleanup());
+
+function configureOneCall(){
+  fireEvent.change(screen.getByRole('textbox',{name:'Strategy underlying'}),{
+    target:{value:'NIFTY'},
+  });
+  fireEvent.change(screen.getByLabelText('Strategy expiry date'),{
+    target:{value:'2026-12-31'},
+  });
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 strike'}),{
+    target:{value:'100'},
+  });
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 premium'}),{
+    target:{value:'10'},
+  });
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 lot size'}),{
+    target:{value:'1'},
+  });
+}
+
+describe('Standalone Sterling independent expiry payoff workbench',()=>{
+  it('starts empty and does not claim live prices, contracts or risk',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    expect(screen.getByRole('heading',{name:'Expiry payoff laboratory'})).toBeTruthy();
+    expect(screen.getByText(/Enter a valid underlying and common expiry/)).toBeTruthy();
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+    expect(screen.queryByRole('img',{name:/Expiry payoff in Indian rupees/})).toBeNull();
+    expect(screen.getByRole('textbox',{name:'Strategy underlying'}).getAttribute('value')).toBe('');
+  });
+  it('shows analytic tail risk only when all manual values and common expiry are present',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    expect(screen.getByText('Unbounded +∞')).toBeTruthy();
+    expect(screen.getByText('₹110.00')).toBeTruthy();
+    fireEvent.change(screen.getByRole('spinbutton',{name:'Payoff chart maximum price'}),{
+      target:{value:'150'},
+    });
+    expect(screen.getByRole('img',{name:/Expiry payoff in Indian rupees/})).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox',{name:'Leg 1 position'}),{
+      target:{value:'short'},
+    });
+    expect(screen.getByText('Unbounded −∞')).toBeTruthy();
+    fireEvent.change(screen.getByRole('spinbutton',{name:'Scenario expiry price'}),{
+      target:{value:'150'},
+    });
+    expect(screen.getByText('−₹40.00')).toBeTruthy();
+  });
+  it('rejects invalid entered premiums and disables results when a new leg is incomplete',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 premium'}),{
+      target:{value:'-1'},
+    });
+    expect(screen.getByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+    fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 premium'}),{
+      target:{value:'10'},
+    });
+    expect(screen.getByText('Unbounded +∞')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Add option leg'}));
+    expect(screen.getByText(/Enter a valid underlying and common expiry/)).toBeTruthy();
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+  });
+  it('requires explicit common contract expiry instead of silently mixing legs',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.change(screen.getByLabelText('Strategy expiry date'),{
+      target:{value:''},
+    });
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+  });
+});
