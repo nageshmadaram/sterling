@@ -87,8 +87,9 @@ This is a register, not a claim of exhaustive application coverage.
 **A — Conditional high-severity auth boundary (mitigated in draft):**
 `core/auth.py` previously recognized a `*.trycloudflare.com` Host for the
 anonymous nonproduction identity while proxy-to-backend TCP traffic may appear
-as loopback. This change requires a loopback Host for that fallback. An
-explicit remote-development override still exists and must remain disabled;
+as loopback. This change requires both loopback Host and loopback Origin for anonymous
+development access (mutation and WebSocket origins). An explicit
+remote-development override still exists and must remain disabled;
 a proxy that rewrites public Host to localhost requires its own separate
 verified ingress/auth check. Validate the real public request path.
 
@@ -135,3 +136,22 @@ This session uses GitHub source access only and could not execute the full
 repo's Python tests, Vitest, TypeScript production build, Playwright,
 mobile/media QA, live broker tests or independent release verification.
 Those remain **UNVERIFIED**, and this PR must remain draft until tested.
+
+## 7. Follow-up technical debt and failure modes
+
+- **N+1 policy reads:** the administrator directory and login-account list
+  resolve independent user policies per row. Measure cost at scale and migrate
+  to transactional batch snapshot reads without mixing revisions.
+- **Reverse proxy canonical host:** if an external proxy rewrites the public
+  Host to `localhost`, the backend cannot distinguish the public audience
+  using peer/Host alone. Ingress must enforce bearer auth and strip untrusted
+  identity headers. The explicit `STERLING_DEV_AUTH_ALLOW_REMOTE` override
+  bypasses loopback checks and must never be enabled for published instances.
+- **Tier label reconciliation:** if the API is older than this branch or a
+  policy snapshot is absent, the UI shows **Tier unverified** rather than
+  guessing a plan. A custom set of actual grants displays
+  **Custom / restricted**.
+- **3D interaction:** use the CSS transform-only model as progressive
+  enhancement. A future true WebGL/GLTF asset must be optional, inert for
+  authorization, bounded in memory/GPU work, accessible, lazy and disabled
+  for reduced-motion or low-power devices.
