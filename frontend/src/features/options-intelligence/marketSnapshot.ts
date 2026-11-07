@@ -54,3 +54,23 @@ export function marketBreadth(rows:readonly MarketQuote[],now=Date.now()):Market
     leader:n?sorted[n-1]:null,laggard:n?sorted[0]:null,
   };
 }
+
+/**
+ * An attempted futures contract is retryable if no fresh quote remains.
+ * Retrying only affected contracts avoids discarding valid earlier observations.
+ */
+export function retryableFutureKeys(
+  futures:readonly FutureUnderlying[],
+  attempted:readonly string[],
+  quotes:Readonly<Record<string,MarketQuote>>,
+  now=Date.now(),
+):string[] {
+  const attemptedSet=new Set(attempted);
+  return futures.map(row=>row.exchange+':'+row.contract).filter(key=>{
+    if(!attemptedSet.has(key))return false;
+    const quote=quotes[key];
+    return !quote||!isFreshFutureQuote({
+      contract:key,price:quote.price,oi:quote.oi,asOf:quote.asOf,
+    },now);
+  });
+}
