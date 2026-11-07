@@ -58,3 +58,15 @@ export function compareFutureQuotes(previous: FuturesObservation | undefined, cu
   else if(pricePct<0 && oiChange<0)state='long unwinding';
   return {state,pricePct,oiChange,oiPct:previous.oi>0?100*oiChange/previous.oi:null,startedAt:previous.asOf,endedAt:current.asOf};
 }
+
+/** Only present a comparison while the most recent broker observation remains
+ * fresh and is exactly the observation used to produce the comparison.
+ */
+export function isVisibleFlowComparison(
+  comparison:FlowComparison|undefined,
+  latest:FuturesObservation|undefined,
+  now=Date.now(),
+):boolean {
+  return comparison!==undefined && latest!==undefined &&
+    comparison.endedAt===latest.asOf && isFreshFutureQuote(latest,now);
+}
