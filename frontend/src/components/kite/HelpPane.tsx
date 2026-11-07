@@ -1,3 +1,4 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
 import React from 'react';
 import { BORDER, MUTED, Section, TEXT } from './kiteSettingsPrimitives';
 import { k } from '../../styles/kiteUI';
@@ -13,6 +14,7 @@ function Row({ term, children }: { term: string; children: React.ReactNode }) {
 
 /** Short operator reference for the four live strategies and the safety controls. */
 export function HelpPane() {
+  const stellar = useStellarTheme();
   return (
     <div className="kite-settings-hub help-page" style={{ width: '100%', boxSizing: 'border-box', padding: '28px 30px 48px', background: 'var(--k-surface-sunken-2)', minHeight: '100%', fontFamily: k.fontFamily }}>
       <div style={{ maxWidth: 960, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -24,10 +26,11 @@ export function HelpPane() {
         </div>
 
         <section style={{ background: 'var(--k-bg)', border: `1px solid ${BORDER}`, borderRadius: 9, overflow: 'hidden', boxShadow: '0 1px 2px rgba(0,0,0,.025)' }}>
-          <Section title="Using Sterling on your phone" description="Your same account and workspace." summary="Navigation · layout · installation" defaultOpen>
-            <Row term="Navigation">Home, Signals and Watchlist appear in the mobile bar by default. Tap the Status arrow to expand the footer, select or reorder shortcuts (including Terminal and Replay), or reset the bar. More than five shortcuts scroll sideways. Menu also opens Orders, Positions, Holdings, funds and other pages.</Row>
-            <Row term="Settings">Menu → Settings. Choose a section from the Settings section list, including Price Rules and Sterling Users.</Row>
-            <Row term="Layout">Menu → Mobile app style for one screen at a time, or Full app style for the desktop docks. Your choice is saved on this device.</Row>
+          <Section title={stellar ? "Using your Stellar workspace" : "Using Sterling on your phone"} description="Your same account and workspace." summary="Navigation · layout · installation" defaultOpen>
+            <Row term="Navigation">{stellar ? "Use the top workspace chooser for KITE, Echo and Space. Open Trading, Research or System in the left sidebar to select a module. On phones, open navigation from the header. System starts collapsed; your section choices are saved." : "Home, Signals and Watchlist appear in the mobile bar by default. Tap the Status arrow to expand the footer, select or reorder shortcuts (including Terminal and Replay), or reset the bar. More than five shortcuts scroll sideways. Menu also opens Orders, Positions, Holdings, funds and other pages."}</Row>
+            <Row term="Settings">{stellar ? "Expand System → Settings, then choose a section from its local rail or phone section selector. Use Account & appearance for your profile, security and appearance." : "Menu → Settings. Choose a section from the Settings section list, including Price Rules and Sterling Users."}</Row>
+            <Row term="Layout">{stellar ? "Use Workspace, Watchlist, Signals, Terminal and Replay to focus a view. Comfortable / Compact changes data density. View controls the adjacent research and activity panels; preferences are saved on this device." : "Menu → Mobile app style for one screen at a time, or Full app style for the desktop docks. Your choice is saved on this device."}</Row>
+            {stellar && <Row term="Keyboard">Ctrl+K or Command+K opens commands. Arrow keys change section tabs; Escape closes a dialog and restores focus. Use Tab to reach ledger actions and filters.</Row>}
             <Row term="Install">Menu → Install app. Follow your browser’s confirmation using the HTTPS app address. The backend must keep running for live data and trading.</Row>
           </Section>
           <Section title="Arming automatic entry" description="Two switches, both required." summary="Master ALGO + strategy" defaultOpen>

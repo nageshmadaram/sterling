@@ -148,3 +148,33 @@ for(const width of [390,1440])test(`Atlas search stays responsive with 50,000 st
  await expect(explore).toBeVisible();await explore.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  await page.screenshot({path:`test-results/media/discovery-flow-${width}.png`,animations:'disabled'});await cdp.detach();
 });
+
+for(const width of [390,1440])test(`Country search loads stations before the bulk directory: ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:900});const frame=await openPlayer(page,'radio',{catalogSourcesVersion:5});
+ await frame.locator(width<1024?'#sp-mchip-discover':'#sp-chip-discover').click();
+ let releaseSlow=()=>{},primary=0,secondary=0;
+ await page.route('https://slow.fixture/playlist',async route=>{await new Promise<void>(resolve=>{releaseSlow=resolve;});await route.fulfill({contentType:'audio/x-mpegurl',headers:{'access-control-allow-origin':'*'},body:'#EXTM3U'});});
+ await page.route('**/json/stations?**',route=>route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'[]'}));
+ await page.route('**/json/stations/bycountrycodeexact/JP?**',route=>{
+  if(new URL(route.request().url()).hostname==='de1.api.radio-browser.info'){primary++;return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},body:'Unavailable'});}
+  secondary++;return route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify([{stationuuid:'priority-jp',name:'Priority Tokyo News',url_resolved:'https://fixture.invalid/tokyo',country:'Japan',countrycode:'JP',state:'Tokyo',city:'Tokyo',language:'Japanese',tags:'news'}])});
+ });
+ const before=await frame.locator('body').evaluate(()=>{const w=window as any;w.__prioritySources=[{id:'slow',name:'Slow source',url:'https://slow.fixture/playlist',kind:'m3u',enabled:true},{id:'radio-browser',name:'World directory',url:'https://de1.api.radio-browser.info/json/stations',kind:'directory',enabled:true}];w.eval('appConfig.catalogSources=window.__prioritySources;void radioCatalog.reload(appConfig.catalogSources)');return w.eval('activeStream?.id');});
+ const explore=frame.locator('#radio-explore');await explore.getByRole('searchbox').fill('Japan');
+ await expect(explore.locator('.sd-card strong')).toHaveText(['Priority Tokyo News']);
+ expect(primary).toBe(1);expect(secondary).toBe(1);
+ const state=await frame.locator('body').evaluate(()=>{const w=window as any;return w.eval('({loading:radioCatalog.snapshot().loading,slow:radioCatalog.snapshot().sources.find(s=>s.id==="slow").status,worldDone:radioCatalog.snapshot().sources.find(s=>s.id==="radio-browser").done,playing:activeStream?.id})');});
+ expect(state).toEqual({loading:true,slow:'loading',worldDone:false,playing:before});
+ await explore.locator('.sd-geography [data-iso=jp]').click();await expect(explore.locator('[data-region=tokyo]')).toBeVisible();
+ await expect(explore.locator('.sd-card strong')).toHaveText(['Priority Tokyo News']);expect(primary).toBe(1);expect(secondary).toBe(1);
+ releaseSlow();
+});
+
+test('Country loading offers retry without changing sources or playback',async({page})=>{
+ const frame=await openPlayer(page,'radio',{catalogSourcesVersion:5});await frame.locator('#sp-mchip-discover').click();
+ let offline=true;await page.route('**/json/stations/bycountrycodeexact/JP?**',route=>route.fulfill({status:offline?503:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:offline?'Unavailable':JSON.stringify([{stationuuid:'retry-jp',name:'Retry Tokyo',url_resolved:'https://fixture.invalid/retry',country:'Japan',countrycode:'JP',language:'Japanese'}])}));
+ let releaseBulk=()=>{};await page.route('**/json/stations?**',async route=>{await new Promise<void>(resolve=>{releaseBulk=resolve;});await route.fulfill({contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:'[]'});});
+ await frame.locator('body').evaluate(()=>{const w=window as any;w.eval('appConfig.catalogSources=[{id:"radio-browser",name:"World directory",url:"https://de1.api.radio-browser.info/json/stations",kind:"directory",enabled:true}];void radioCatalog.reload(appConfig.catalogSources)');});
+ const explore=frame.locator('#radio-explore');await explore.getByRole('searchbox').fill('Japan');await expect(explore.getByRole('button',{name:'Retry country'})).toBeVisible();
+ offline=false;await explore.getByRole('button',{name:'Retry country'}).click();await expect(explore.locator('.sd-card strong')).toHaveText(['Retry Tokyo']);await expect(explore.getByRole('button',{name:'Retry country'})).toHaveCount(0);releaseBulk();
+});

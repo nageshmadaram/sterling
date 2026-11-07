@@ -1,3 +1,4 @@
+import {StellarTradeDialog} from '../stellar/StellarTradeDialog';
 import { fmtMoney } from '../../lib/format';
 import React, { useEffect, useRef, useState } from 'react';
 import { k } from '../../styles/kiteUI';
@@ -75,12 +76,10 @@ export function BasketPane({ onClose }: { onClose: () => void }) {
   const allPlaced = entries.length > 0 && entries.every((e) => e.status === 'placed');
 
   return (
-    <>
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.06)', zIndex: 1100 }} />
-      <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: 620, maxWidth: '92vw', maxHeight: '80vh', display: 'flex', flexDirection: 'column', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 1101, fontFamily: k.fontFamily }}>
+    <StellarTradeDialog label="Order basket" onClose={onClose} legacyStyle={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: 620, maxWidth: '92vw', maxHeight: '80vh', display: 'flex', flexDirection: 'column', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 1101, fontFamily: k.fontFamily }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--k-surface-hover)' }}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 500, color: 'var(--k-text)' }}>Basket <span style={{ color: 'var(--k-dim)', fontWeight: 400 }}>({entries.length})</span></h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 18, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
+          <button type="button" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 18, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
         </div>
 
         {variety === 'amo' && (
@@ -124,7 +123,6 @@ export function BasketPane({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </div>
-      </div>
-    </>
+    </StellarTradeDialog>
   );
 }

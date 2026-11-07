@@ -22,7 +22,7 @@ export class KitePaneErrorBoundary extends React.Component<Props, State> {
     if (!error) return this.props.children;
     const chunkFailed = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(error.message);
     return (
-      <div role="alert" aria-label="KITE pane unavailable" style={{
+      <div className="st-pane-error" role="alert" aria-label="KITE pane unavailable" style={{
         display: 'flex', flexDirection: 'column', alignItems: 'center',
         justifyContent: 'center', padding: 24, gap: 12,
         minHeight: 150, background: 'var(--k-bg)', color: 'var(--k-text)',

@@ -125,7 +125,7 @@
    const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).slice(0,5).map(([l])=>l);
    neighbourCache.set(lang,out);return out;
   }
-  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=36,placeLimit=24,searchTimer=0,searchPending=false,composing=false,mapOpen=true,orbitAnchor=null,orbitShown='';
+  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=36,placeLimit=24,searchTimer=0,searchPending=false,countryRequest=null,countryToken=0,composing=false,mapOpen=true,orbitAnchor=null,orbitShown='';
   const selections=new Map();let selectionIndex='';
   function selection(ix,omit=[]){
    if(selectionIndex!==ix.key){selections.clear();selectionIndex=ix.key;}
@@ -240,11 +240,30 @@
    const hideMap=state.lens==='atlas'&&!mapOpen;const mapToggle=canvas.querySelector('[data-toggle-map]');mapToggle.hidden=state.lens!=='atlas';mapToggle.textContent=mapOpen?'Hide map':'Show map';mapToggle.setAttribute('aria-expanded',String(mapOpen));
    const stage=hideMap?'':state.lens==='voices'?voices(ix):state.lens==='orbit'?orbit(ix):atlas(ix);
    const content=canvas.querySelector('[data-discovery-content]'),scroll=content.querySelector('.sd-places')?.scrollTop||0;
-   content.innerHTML=`<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}"${hideMap?' hidden':''}>${stage}</div>${geography(ix)}${shelf(ix)}`;
+   content.innerHTML=`<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}"${hideMap?' hidden':''}>${stage}</div>${geography(ix)}${countryNotice()}${shelf(ix)}`;
    if(content.querySelector('.sd-places'))content.querySelector('.sd-places').scrollTop=scroll;
    content.inert=false;content.removeAttribute('aria-busy');canvas.querySelector('[data-search-status]').textContent=state.query?'Matches for “'+state.query+'”':'';
   }
-  function flushSearch(){clearTimeout(searchTimer);searchPending=false;renderCanvas();}
+  function selectedCountry(){return state.iso||D.country(state.query)?.iso||'';}
+  function ensureCountry(){
+   const iso=selectedCountry();if(!iso||!adapter.ensureCountry)return;
+   if(countryRequest?.iso===iso&&countryRequest.status==='loading')return;
+   const token=++countryToken;countryRequest={iso,status:'loading'};renderCanvas();
+   Promise.resolve().then(()=>adapter.ensureCountry(iso)).then(result=>{
+    if(token!==countryToken||selectedCountry()!==iso)return;
+    countryRequest={iso,status:result?.status||'error'};if(['loaded','partial'].includes(countryRequest.status))catalogueChanged();else renderCanvas();
+   },()=>{if(token===countryToken){countryRequest={iso,status:'error'};renderCanvas();}});
+  }
+  function countryNotice(){
+   if(!countryRequest||selectedCountry()!==countryRequest.iso)return '';
+   const name=esc(D.countryByIso(countryRequest.iso)?.name||countryRequest.iso),status=countryRequest.status;
+   if(status==='loading')return `<p class="sd-country-status" role="status">Loading ${name} stations directly from the enabled world directory…</p>`;
+   if(['error','cancelled'].includes(status))return `<div class="sd-country-status" role="status">The country directory could not finish loading. Your loaded stations remain available. <button type="button" class="sd-more" data-retry-country>Retry country</button></div>`;
+   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return '<p class="sd-country-status">Enable the world directory in Station sources to load this country.</p>';
+   if(status==='empty')return `<p class="sd-country-status" role="status">The enabled world directory returned no working stations for ${name}.</p>`;
+   return '';
+  }
+  function flushSearch(){clearTimeout(searchTimer);searchPending=false;renderCanvas();ensureCountry();}
   const playKey=(key,list)=>{const ix=build();const p=ix.list.find(x=>x.key===key);if(p)adapter.play(p.raw,(list||[p]).map(x=>x.raw));};
   function onCanvasClick(event){
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
@@ -260,6 +279,7 @@
    else if(t.dataset.clear){const k=t.dataset.clear;state[k]='';if(['zoom','iso'].includes(k)){state.region='';state.city='';if(k==='zoom')state.iso='';}shelfLimit=36;}
    else if('morePlaces' in t.dataset){placeLimit+=24;}
    else if('resetFilters' in t.dataset){state.lang='';state.tag='';shelfLimit=36;}
+   else if('retryCountry' in t.dataset){ensureCountry();return;}
    else if('toggleMap' in t.dataset){mapOpen=!mapOpen;}
    else if('resetDiscovery' in t.dataset){mapOpen=true;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:'',query:''});placeLimit=24;shelfLimit=36;}
    else if('more' in t.dataset){shelfLimit+=36;}
@@ -267,7 +287,7 @@
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
    else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24,pool:selection(ix)}).map(r=>r.item)]);}}
    else return;
-   renderCanvas();
+   renderCanvas();if(t.dataset.iso)ensureCountry();
    if(t.dataset.iso||t.dataset.zoom||t.dataset.region||t.dataset.city){const heading=canvas.querySelector('.sd-place-heading h3');heading.tabIndex=-1;heading.focus({preventScroll:true});}
   }
   function onCanvasHover(event){

@@ -1,3 +1,6 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarSectionTabs, StellarToolbar, StellarQueryState} from '../stellar/StellarWorkspaceUI';
+import {StellarEmpty, StellarBadge} from '../stellar/StellarUI';
 import React, { useState } from 'react';
 import { useKiteAuctions, useKiteIPOs, useKiteCorporateActions } from '../../hooks/useKite';
 import { InstrumentLabel } from './InstrumentLabel';
@@ -30,11 +33,13 @@ const EmptySvg = () => (
 );
 
 export function BidsPane() {
+  const stellar = useStellarTheme();
+  const [query, setQuery] = useState('');
   const [tab, setTab] = useState<'ipo' | 'gsec' | 'auctions' | 'corporate_actions' | 'sse_ipo'>('ipo');
   
-  const { data: auctions, isLoading: isLoadingAuctions } = useKiteAuctions(tab === 'auctions');
-  const { data: iposData, isLoading: isLoadingIpos } = useKiteIPOs(tab === 'ipo');
-  const { data: corpActions, isLoading: isLoadingCorp } = useKiteCorporateActions(tab === 'corporate_actions');
+  const { data: auctions, isLoading: isLoadingAuctions, error: auctionError, isFetching: auctionFetching, refetch: retryAuctions } = useKiteAuctions(tab === 'auctions');
+  const { data: iposData, isLoading: isLoadingIpos, error: ipoError, isFetching: ipoFetching, refetch: retryIpos } = useKiteIPOs(tab === 'ipo');
+  const { data: corpActions, isLoading: isLoadingCorp, error: corporateError, isFetching: corporateFetching, refetch: retryCorporate } = useKiteCorporateActions(tab === 'corporate_actions');
   
   const tabs = [
     { id: 'ipo', label: 'IPO' },
@@ -45,6 +50,32 @@ export function BidsPane() {
   ] as const;
 
   const ipos = iposData || [];
+
+  if (stellar) {
+    const source = tab === 'ipo' ? iposData : tab === 'auctions' ? auctions : corpActions;
+    const error = tab === 'ipo' ? ipoError : tab === 'auctions' ? auctionError : corporateError;
+    const fetching = tab === 'ipo' ? ipoFetching : tab === 'auctions' ? auctionFetching : corporateFetching;
+    const retry = tab === 'ipo' ? retryIpos : tab === 'auctions' ? retryAuctions : retryCorporate;
+    const supported = ['ipo','auctions','corporate_actions'].includes(tab);
+    const shown = (source || []).filter((item: any) => [item.symbol,item.tradingsymbol,item.name,item.type].some(value => String(value || '').toLowerCase().includes(query.trim().toLowerCase())));
+    const label = tabs.find(item => item.id === tab)!.label;
+    return <section className="st-bids-page st-section-page" aria-label="Bids and corporate actions">
+      <StellarSectionTabs label="Bid sections" value={tab} options={tabs} onChange={next => {setTab(next);setQuery('');}} panelId="stellar-bids-panel"/>
+      <div className="st-section-content" role="tabpanel" id="stellar-bids-panel" aria-label={label}>
+        {supported ? <>
+          <StellarToolbar title={label} count={source == null || error ? '—' : source.length}><input name="bid-search" type="search" aria-label={`Search ${label}`} className="st-search-field" placeholder="Search instrument or company" value={query} onChange={event => setQuery(event.target.value)}/></StellarToolbar>
+          <StellarQueryState label={label} hasData={source != null} error={error} fetching={fetching} retry={retry}/>
+          {source != null && (shown.length ? <div className="st-ledger-scroll"><table className="st-ledger-table">
+            <thead><tr>{(tab === 'ipo' ? ['Instrument','Dates','Price (₹)','Minimum amount (₹)','Status'] : tab === 'auctions' ? ['Instrument','Quantity','Price (₹)','Status'] : ['Company / type','Starts','Ends','Offer price (₹)']).map(heading => <th scope="col" key={heading}>{heading}</th>)}</tr></thead>
+            <tbody>{shown.map((item: any, index: number) => <tr key={`${item.symbol || item.tradingsymbol}:${index}`}>
+              {tab === 'ipo' ? <><td>{item.symbol}<small className="st-cell-detail">{item.name}</small></td><td>{item.dates ?? '—'}</td><td>{item.price ?? '—'}</td><td>{item.minAmount ?? '—'}<small className="st-cell-detail">{item.qty}</small></td><td><StellarBadge>{item.status || 'Unknown'}</StellarBadge></td></> : tab === 'auctions' ? <><td><InstrumentLabel symbol={item.tradingsymbol}/></td><td>{item.quantity ?? '—'}</td><td>{item.price ?? '—'}</td><td>{item.status || 'Unknown'}</td></> : <><td>{item.symbol}<small className="st-cell-detail">{item.type}</small></td><td>{item.startsAt ?? '—'}</td><td>{item.endsOn ?? '—'}</td><td>{item.offerPrice ?? '—'}</td></>}
+            </tr>)}</tbody>
+          </table></div> : !error && <StellarEmpty title={query.trim() ? 'No matching instruments' : `No ${label.toLowerCase()} reported`} detail={query.trim() ? 'Try a different company or instrument name.' : 'The connected feed returned an empty result.'} action={query.trim() ? <button type="button" className="st-button" onClick={() => setQuery('')}>Clear search</button> : undefined}/>)}
+          <p className="st-ledger-note">Availability follows the connected feed. Submit applications and corporate-action instructions through your broker.</p>
+        </> : <StellarEmpty title={`Manage ${label.toLowerCase()} through your broker`} detail="This view does not receive an availability feed for this section. Check the connected broker’s application for current offerings."/>}
+      </div>
+    </section>;
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--k-bg)', color: 'var(--k-text)' }}>

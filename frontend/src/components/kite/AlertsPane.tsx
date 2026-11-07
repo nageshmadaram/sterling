@@ -1,3 +1,6 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarSummary, StellarToolbar, StellarQueryState} from '../stellar/StellarWorkspaceUI';
+import {StellarEmpty, StellarSegmented} from '../stellar/StellarUI';
 import React, { useState, useEffect } from 'react';
 import { useKiteAlerts, useKiteAlertHistory } from '../../hooks/useKite';
 import type { KiteAlert } from '../../types/kite';
@@ -34,7 +37,9 @@ function TriggeredCount({ uuid }: { uuid: string }) {
 }
 
 export function AlertsPane() {
-  const { data: allAlerts } = useKiteAlerts(true);
+  const stellar = useStellarTheme();
+  const { data: allAlerts, error, refetch, isFetching } = useKiteAlerts(true);
+  const [status, setStatus] = useState('all');
   const [query, setQuery] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -51,6 +56,35 @@ export function AlertsPane() {
   const alerts = query.trim()
     ? allAlerts?.filter((a) => a.name?.toLowerCase().includes(query.trim().toLowerCase()))
     : allAlerts;
+
+  if (stellar) {
+    const shown = (alerts || []).filter(alert => status === 'all' || (alert.status || '').toLowerCase() === status);
+    const enabledCount = allAlerts?.filter(alert => (alert.status || '').toLowerCase() === 'enabled').length;
+    return <section className="st-alerts-ledger st-trading-ledger" aria-label="Price alerts">
+      <StellarSummary label="Alert summary" items={[
+        {label:'Price alerts',value:allAlerts == null || error ? '—' : allAlerts.length,detail:'Connected account'},
+        {label:'Enabled',value:allAlerts == null || error ? '—' : enabledCount,detail:'Broker-reported status',tone:'positive'},
+      ]}/>
+      <StellarToolbar title="Alert rules" count={allAlerts == null || error ? '—' : allAlerts.length}>
+        <input name="alert-search" type="search" className="st-search-field" aria-label="Search alerts" placeholder="Search alert names" value={query} onChange={event => setQuery(event.target.value)}/>
+        <button type="button" className="st-button st-button-primary" onClick={() => setCreateOpen(true)}><Glyph name="plus" size={14}/>New alert</button>
+      </StellarToolbar>
+      <div className="st-ledger-filters"><StellarSegmented label="Alert status" value={status} onChange={setStatus} options={[{id:'all',label:'All'},{id:'enabled',label:'Enabled'},{id:'disabled',label:'Disabled'}]}/><span>{shown.length} shown</span></div>
+      <StellarQueryState label="Alerts" hasData={allAlerts != null} error={error} fetching={isFetching} retry={refetch}/>
+      {allAlerts != null && (!error || allAlerts.length > 0) && <div className="st-ledger-scroll"><table className="st-ledger-table"><thead><tr><th scope="col">Name / condition</th><th scope="col">Status</th><th scope="col">Type</th><th scope="col">Triggered</th><th scope="col">Created</th></tr></thead><tbody>
+        {!shown.length && <tr><td colSpan={5}><StellarEmpty icon="bell" title={query.trim() || status !== 'all' ? 'No matching alerts' : 'No price alerts'} detail={query.trim() || status !== 'all' ? 'Adjust the search or status filter to see other rules.' : 'Create a rule to track a price condition on an instrument.'} action={query.trim() || status !== 'all' ? <button type="button" className="st-button" onClick={() => {setQuery('');setStatus('all');}}>Clear filters</button> : undefined}/></td></tr>}
+        {shown.map(alert => {
+          const date = alert.created_at ? new Date(alert.created_at as string) : null;
+          return <tr key={alert.uuid}><td><button type="button" className="st-text-action" onClick={() => setEditingAlert(alert)}>{alert.name}</button><small className="st-cell-detail">{[alert.lhs_tradingsymbol,alert.lhs_attribute,alert.operator,alert.rhs_constant].join(' ')}</small></td>
+            <td><Pill type={(alert.status || '').toLowerCase() === 'enabled' ? 'enabled' : 'disabled'}>{alert.status?.toUpperCase() || 'UNKNOWN'}</Pill></td>
+            <td><Pill type={(alert as any).alert_type === 'ato' ? 'ato' : 'simple'}>{(alert as any).alert_type === 'ato' ? 'ATO' : 'SIMPLE'}</Pill></td>
+            <td>{expandedId === alert.uuid ? <TriggeredCount uuid={alert.uuid}/> : <button type="button" className="st-text-action" onClick={() => setExpandedId(alert.uuid)}>Show</button>}</td>
+            <td>{date && Number.isFinite(date.getTime()) ? date.toISOString().split('T')[0] : '—'}</td></tr>;
+        })}
+      </tbody></table></div>}
+      {createOpen && <CreateAlertModal onClose={() => setCreateOpen(false)}/>}{editingAlert && <EditAlertModal alert={editingAlert} onClose={() => setEditingAlert(null)}/>}
+    </section>;
+  }
 
   return (
     <div style={{ background: 'var(--k-bg)', height: '100%', padding: '24px 32px' }}>

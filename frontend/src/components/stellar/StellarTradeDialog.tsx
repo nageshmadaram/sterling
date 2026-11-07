@@ -1,0 +1,18 @@
+import {useRef, type CSSProperties, type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
+import {useModalLayer} from '../../hooks/useModalLayer';
+import {useStellarTheme} from './useStellarTheme';
+
+/** Presentation and focus only; form state and submit handlers remain with each owner. */
+export function StellarTradeDialog({label, onClose, legacyStyle, children}: {
+  label: string; onClose: () => void; legacyStyle: CSSProperties; children: ReactNode;
+}) {
+  const stellar = useStellarTheme();
+  const panel = useRef<HTMLDivElement>(null);
+  useModalLayer(stellar, panel, onClose);
+  if (!stellar) return <><div onMouseDown={onClose} style={{position:'fixed',inset:0,background:'var(--kite-europe-backdrop-soft, rgba(0,0,0,0.06))',zIndex:1100}}/>
+    <div style={legacyStyle}>{children}</div></>;
+  return createPortal(<div className="st-modal-backdrop st-dialog-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
+    <div ref={panel} className="st-trade-dialog" data-dialog={label} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>{children}</div>
+  </div>, document.body);
+}

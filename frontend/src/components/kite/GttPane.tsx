@@ -1,3 +1,6 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarToolbar, StellarQueryState} from '../stellar/StellarWorkspaceUI';
+import {StellarEmpty} from '../stellar/StellarUI';
 import React, { useState, useEffect } from 'react';
 import { useKiteGtts } from '../../hooks/useKite';
 import { InstrumentLabel } from './InstrumentLabel';
@@ -29,7 +32,8 @@ function gttStatusStyle(status: string): React.CSSProperties {
 const GTT_MODIFIABLE_STATUSES = new Set(['active']);
 
 export function GttPane() {
-  const { data: gtts } = useKiteGtts(true);
+  const stellar = useStellarTheme();
+  const { data: gtts, error, refetch, isFetching } = useKiteGtts(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [optionsGtt, setOptionsGtt] = useState<any | null>(null);
   const isLive = useIsLiveKiteAccount();
@@ -41,6 +45,16 @@ export function GttPane() {
       setOptionsGtt(null);
     }
   }, [gtts, optionsGtt]);
+
+  if (stellar) return <section className="st-gtt-ledger st-trading-ledger" aria-label="GTT triggers">
+    <StellarToolbar title="Good till triggered" count={gtts == null || error ? '—' : gtts.length}>
+      {!isLive && <button type="button" className="st-button" onClick={() => setCreateOpen(true)}>Create new GTT</button>}
+    </StellarToolbar>
+    {isLive && <p className="st-ledger-note">{LIVE_ONLY_IN_KITE} <a href={KITE_WEB_URL} target="_blank" rel="noreferrer">Open in Kite</a></p>}
+    <StellarQueryState label="GTT triggers" hasData={gtts != null} error={error} fetching={isFetching} retry={refetch}/>
+    {gtts != null && (gtts.length ? <div className="st-ledger-scroll"><table className="st-ledger-table"><thead><tr><th scope="col">ID</th><th scope="col">Instrument</th><th scope="col">Type</th><th scope="col">Status</th><th scope="col"><span className="st-sr-only">Actions</span></th></tr></thead><tbody>{gtts.map((g: any) => <tr key={g.id}><td>{g.id}</td><td><InstrumentLabel symbol={g.condition?.tradingsymbol ?? ''} fallback="—"/></td><td>{g.type}</td><td><span className="st-product-badge" style={gttStatusStyle(g.status)}>{g.status}</span></td><td>{!isLive && <button type="button" className="st-text-action" onClick={() => setOptionsGtt(g)}>Options</button>}</td></tr>)}</tbody></table></div> : !error && <StellarEmpty icon="bell" title="No GTT triggers" detail="Broker-reported triggers will appear here. Live-account changes are managed in Kite."/>)}
+    {createOpen && !isLive && <CreateGttModal onClose={() => setCreateOpen(false)}/>}{optionsGtt && !isLive && <GttOptionsModal gtt={optionsGtt} onClose={() => setOptionsGtt(null)}/>}
+  </section>;
 
   return (
     <>
