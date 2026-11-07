@@ -119,3 +119,21 @@ Original Sterling CSS perspective illustration, responsive cards, calibrated bar
 ## 8. Actual validation and delivery status
 
 At document creation, source code and tests were added to an isolated branch using GitHub access. No successful local build, Vitest, Playwright, browser/device QA, end-to-end feed verification, independent review, live tracker write, merge, runtime deployment, published Cloudflare build or restored backup is established. Those remain blockers. Scope is an initial safe research implementation, not end-to-end parity for both upstream applications.
+
+
+## 9. Additional 2026 compliance research and unresolved legal gates
+
+Official sources checked on 2026-11-08:
+- NSE Data Sharing & Usage Policy: https://www.nseindia.com/static/market-data/nse-data-policy
+- NSE current algorithm trading service information (updated May 2026): https://betanseapi.nseindia.com/static/trade/platform-services-non-neat-decision-support-tools-algorithm-trading
+- Zerodha Kite Connect terms: https://kite.trade/terms/
+- Zerodha Kite Connect FAQ: https://support.zerodha.com/category/trading-and-markets/general-kite/kite-api/articles/kite-connect-api-faqs
+
+Facts requiring release review:
+1. NSE's policy governs display, dissemination, redistribution and non-display processing; redistribution is not automatically allowed by obtaining a market-data subscription. The actual subscriber agreement and intended end users determine permissions.
+2. Kite Connect terms restrict public display, third-party redistribution, API rate limits, and usage of live market data for virtual/mock trading applications. An authenticated Cloudflare URL or a personal API subscription does not automatically authorize public product-wide market data distribution.
+3. The broader Sterling application has simulation features. Whether those existing workflows combine real Kite data with virtual trading is a SEPARATE, UNVERIFIED legal risk that needs investigation. This new research module explicitly disables its broker data reads in Sterling's Simulation book; it does not certify other pre-existing modules.
+4. NSE/SEBI retail algo framework includes broker/exchange implementation and approval requirements. Read-only analytics are not an algo order service, but later automated orders, shared access, customer-facing advisory functions or vendor operations may change regulatory status. Do not assume that copying an upstream hotkey trading terminal would be permissible.
+5. Confirm permissions for each account, number of end users, feed, derivation, live quote display, subscription quota, remote access, retention, and backup before commercial release. The precise licence entitlements are UNKNOWN here.
+
+Release acceptance: qualified legal review of source rights and market data, broker agreement mapping, exchange implementation standard applicability, and independent safety approval. No conclusion that Sterling is legally compliant has been reached.
