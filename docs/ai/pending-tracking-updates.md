@@ -601,7 +601,9 @@ The KITE To-do runtime is not accessible from the connected GitHub-only interfac
     "Historical November 6 backup restore-check FAILED with missing checksum/schema/row-count evidence and an observations database checksum mismatch; no repair claimed.",
     "Release/deployment remains unverified; live broker execution stays blocked and all history remains intact."
   ],
-  "reconciliation": "When authenticated Sterling KITE To-do is reachable, find or create the matching item; save this scope, evidence, branch and PR, then read the saved record back and replace pending linkage while preserving history."
+  "reconciliation": "When authenticated Sterling KITE To-do is reachable, find or create the matching item; save this scope, evidence, branch and PR, then read the saved record back and replace pending linkage while preserving history.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/565",
+  "delivery_status": "PR #565 is ready for review on its feature branch, not deployed. GitHub workflows report failure with no executed job steps; source tests and live restore remain unverified."
 }
 ```
 
@@ -611,5 +613,5 @@ User detail: Keep verified evidence snapshots and all historical data; failed au
 
 Why it matters: Operators will not mistake an incomplete or unverified backup for a recoverable daily copy.
 
-Delivery status: Source fix on a feature branch; tests, CI, independent review, runtime deployment and fresh backup restore validation pending. Live trading remains blocked.
+Delivery status: PR #565 ready for review; no runtime deployment. GitHub check runs report failures with no executed job steps; application tests, independent review and fresh backup restoration remain unverified. Live trading remains blocked.
 
