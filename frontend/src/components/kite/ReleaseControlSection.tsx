@@ -171,7 +171,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
     <tbody>{gates.map(g=><tr key={g.id}><th scope="row">{g.title}</th><td><State state={g.state}/></td><td>{g.source}</td><td>{g.reason}</td></tr>)}</tbody>
    </table></div>
    {observations?.runtime&&<div className="release-control-sites"><strong>Independent origin probes</strong>
-    {observations.runtime.sites.map(site=><div key={site.id}><span>{site.id}</span><code>{shortSha(site.sha)}</code><span>{site.verified&&!stale?'Observed build identity':'Unverified / stale'}</span>
+    {observations.runtime.sites.map(site=><div key={site.id}><span>{site.id}</span><code>{shortSha(site.sha)}</code><span>{site.verified&&!stale&&!delivery.isError?'Observed build identity':'Unverified / stale'}</span>
      {validOrigin(site.url)?<a href={site.url!} target="_blank" rel="noopener noreferrer">Open origin</a>:<span>{site.url?'Origin link not allowlisted':'URL unavailable'}</span>}</div>)}
     <p>Backend {shortSha(observations.runtime.backend_sha)} · compatibility {observations.runtime.compatibility_proof?'record supplied; exact match evaluated above':'not proven'} · no automatic rollout implied.</p>
    </div>}
