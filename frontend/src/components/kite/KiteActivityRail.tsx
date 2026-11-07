@@ -153,7 +153,7 @@ export function KiteActivityRail({
           title="Zerodha Kite Account & Session"
           aria-label="Kite Account Status"
           style={{
-            width: 36,
+            width: expanded?'100%':36,
             height: 36,
             borderRadius: 7,
             border: 0,
@@ -163,7 +163,9 @@ export function KiteActivityRail({
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'center',
+            justifyContent:expanded?'flex-start':'center',
+            gap:10,
+            paddingLeft:expanded?10:0,
           }}
         >
           <NavigationIcon id="account" size={18} />{expanded&&<span style={{fontSize:12}}>Broker status</span>}
