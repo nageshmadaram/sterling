@@ -19,6 +19,8 @@ describe('Sterling futures flow evidence gates',()=>{
     expect(compareFutureQuotes(prev,{...prev,price:101,oi:1040})).toBeNull();
     expect(compareFutureQuotes(prev,{...prev,asOf:prev.asOf-1000,price:101,oi:1040})).toBeNull();
     expect(compareFutureQuotes(prev,{...prev,contract:'NFO:ABCDEC',asOf:prev.asOf+1000,price:101,oi:1040})).toBeNull();
+    expect(compareFutureQuotes(prev,{...prev,asOf:Date.parse('2026-11-09T09:31:00+05:30'),price:101,oi:1040})).toBeNull();
+    expect(compareFutureQuotes(prev,{...prev,asOf:prev.asOf+7*60*60*1000,price:101,oi:1040})).toBeNull();
   });
   it.each([
     [101,1100,'long build-up'],
