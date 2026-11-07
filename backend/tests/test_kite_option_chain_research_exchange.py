@@ -204,7 +204,7 @@ async def test_authenticated_read_endpoint_uses_separate_bfo_research_reader(mon
     ))
     response=await endpoint.research_option_chain(underlying="SENSEX",user=object())
     assert response["option_exchange"]=="BFO"
-    assert response["research_source_verified"] is True
+    assert response["research_adapter_version"] == 1
     assert response["expiries"]==[]
     bfo.assert_awaited_once()
     original.assert_not_awaited()
@@ -255,7 +255,7 @@ async def test_original_kite_option_chain_keeps_its_legacy_reader_and_shape(monk
         "underlying","spot","atm_strike","strike_step","expiries","chain",
     }
     assert "option_exchange" not in legacy
-    assert "research_source_verified" not in legacy
+    assert "research_adapter_version" not in legacy
     original.assert_awaited_once()
     research.assert_not_awaited()
 
@@ -278,6 +278,6 @@ async def test_nfo_research_does_not_call_classic_chain_reader(monkeypatch):
     ))
     payload=await endpoint.research_option_chain(underlying="NIFTY",user=object())
     assert payload["option_exchange"]=="NFO"
-    assert payload["research_source_verified"] is True
+    assert payload["research_adapter_version"] == 1
     research.assert_awaited_once()
     original.assert_not_awaited()
