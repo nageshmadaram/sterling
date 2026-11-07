@@ -615,3 +615,51 @@ Why it matters: Operators will not mistake an incomplete or unverified backup fo
 
 Delivery status: PR #565 ready for review; no runtime deployment. GitHub check runs report failures with no executed job steps; application tests, independent review and fresh backup restoration remain unverified. Live trading remains blocked.
 
+
+
+## Options Intelligence and Futures Flow clean-room research slice — 8 November 2026
+
+The KITE To-do database is available only from Sterling's authenticated local runtime, which is not connected in this GitHub-only session. This pending record MUST be reconciled with the real To-do item once that runtime is available. This is not a saved live To-do ID or permission to deploy.
+
+```sterling-work-record
+{
+  "id": "pending:options-intelligence-cleanroom-20261108",
+  "status": "pending",
+  "title": "Create independently implemented Options Intelligence and Futures Flow research surfaces",
+  "branch": "feature/options-intelligence-cleanroom-20261108",
+  "goal": "Adapt publicly described options and order-flow research capabilities into Sterling using original logic, existing authenticated KITE APIs and a collapsible left nav, without importing restricted licensed source.",
+  "scope": "Frontend KITE research modules, original F&O and OI models, timestamp-verified futures flow, responsive CSS, navigation, unit tests and legal/architecture register. No backend writes, broker execution, external feeds, historical data deletion, legacy backups or release changes.",
+  "blocker": "Live KITE To-do database, local frontend test runtime, browser/device QA and independent review are unavailable through this connected GitHub-only interface. Upstream source is personal-use / noncommercial licensed and direct embedding is excluded.",
+  "plan": [
+    "Audit both source licenses and feature catalogs, map target to Sterling and document unacceptable duplication/redistribution.",
+    "Implement read-only All F&O universe, option-chain analytics and bounded futures price/OI comparisons with fail-closed provenance.",
+    "Use original dimensional UI, existing single KITE nav, expandable classic rail, mobile-safe styles and new tests.",
+    "Run build, unit, E2E, auth, accessibility and legal data-rights acceptance before any merge or publication.",
+    "Keep full upstream feature parity backlog independent of this first slice."
+  ],
+  "verification": [
+    "Open KITE, expand/collapse the left sidebar in classic or Stellar layouts, and select Research > Options Intelligence. Confirm only a single sidebar exists.",
+    "On All F&O manually load instruments; verify NFO/BFO, filters and incomplete coverage warnings when an exchange is disabled or errors.",
+    "Select an underlying and expiry; verify OI strike chart, put/call ratio, visible-strike max pain, and no fake metrics when data is absent.",
+    "On Futures Flow manually capture a timestamped baseline and another quote; verify four classifications only when exchange, contract and broker timestamp are comparable.",
+    "Run frontend npm build and focused Vitest/Playwright checks on a compatible local checkout; confirm broker order count and kill switch do not change.",
+    "Have an independent reviewer approve license/market-data rights, regression evidence and deployment gates before any merge or frontend publication."
+  ],
+  "validation": [
+    "GitHub source audit verified restrictive Option Hub Personal Use Licence 1.0 and Order Flow PolyForm Noncommercial Licence 1.0.0, with third-party media and market-data notices.",
+    "Created original Sterling-only TypeScript research modules, CSS graphics and unit-test fixtures, with no upstream code or assets copied.",
+    "Verified target paths for existing authenticated KITE instrument, quote and option-chain GET endpoints; no order mutation was introduced.",
+    "Frontend build, Vitest, Playwright, browser/device QA, runtime broker output, auth/tenant security, license counsel and live KITE To-do update: NOT RUN or UNVERIFIED in GitHub-only session.",
+    "No merge, no backend deploy, no Cloudflare publication, no live execution authorization."
+  ],
+  "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history."
+}
+```
+
+User summary: Begin independent Sterling-native F&O discovery, option-chain positioning and futures flow research.
+
+User detail: Original read-only analytics, source-coverage warnings, timestamp checks, optional dimensional graphics and expanded/collapsed KITE nav, without transplanting third-party code or broker execution.
+
+Why it matters: A licensed-safe implementation path can improve Sterling's research functions while preventing fabricated market signals or duplicate live order flows.
+
+Delivery status: Isolated source branch only; tests, independent review, merge, deployment and runtime verification pending.
