@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {KiteActivityRail} from './KiteActivityRail';
 import {normalizeExperienceOptions,useExperienceOptions} from '../../store/useExperienceOptions';
 
@@ -28,17 +28,17 @@ describe('Classic KITE rail vs Extended collapsible navigation',()=>{
     const view=render(<KiteActivityRail activeNav="dashboard"
       onNavClick={onNav} onOpenCommandPalette={()=>{}}
       onOpenCustomizeLayout={()=>{}}/>);
-    useExperienceOptions.getState().update({extendedVersionEnabled:true});
+    act(()=>useExperienceOptions.getState().update({extendedVersionEnabled:true});})
     expect(screen.getByRole('button',{name:'Options Intelligence'})).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:'Expand Kite navigation'}));
     expect(view.container.querySelector('aside')?.style.width).toBe('230px');
     fireEvent.click(screen.getByRole('button',{name:'Options Intelligence'}));
     expect(onNav).toHaveBeenCalledWith('options-intelligence');
-    useExperienceOptions.getState().update({extendedVersionEnabled:false});
+    act(()=>useExperienceOptions.getState().update({extendedVersionEnabled:false});})
     expect(view.container.querySelector('aside')?.style.width).toBe('48px');
     expect(screen.queryByRole('button',{name:'Options Intelligence'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Collapse Kite navigation'})).toBeNull();
-    useExperienceOptions.getState().update({extendedVersionEnabled:true});
+    act(()=>useExperienceOptions.getState().update({extendedVersionEnabled:true});})
     expect(view.container.querySelector('aside')?.style.width).toBe('230px');
   });
 });
