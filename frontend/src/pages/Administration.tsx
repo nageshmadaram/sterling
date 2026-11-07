@@ -6,6 +6,7 @@ import {useConfigurationCapabilities} from '../hooks/useConfigurationCapabilitie
 import {GitHubSetupHelp} from '../components/github/GitHubSetupHelp';
 import {GitHubConnections,AssignedGitHub} from '../components/admin/GitHubConnections';
 import {AccessEditor} from '../components/admin/AccessEditor';
+import {observedTier,hasDelegatedEditing} from '../components/admin/InitialAccess';
 import {AccessRequests,type AccessRequest} from '../components/admin/AccessRequests';
 import {CentralConnections,BrokerCard} from '../components/admin/CentralConnections';
 import {BotLink, SystemTelegramBot, TelegramRecipients, UserTelegram, type Target} from '../components/admin/CentralIntegrations';
@@ -18,13 +19,15 @@ import '../styles/administration.css';
 
 type Feature='kite'|'radio'|'tv';
 type Activity={browser:string;os:string;device:string;ip:string;country:string;last_seen_ms:number;last_login_ms:number|null;online:boolean};
-type Person=User&{features:Record<Feature,boolean>;revision:number;online:boolean;last_login_ms:number|null;activity:Activity[];brokers:KiteAccount[];telegram:Target[]};
+type Person=User&{features:Record<Feature,boolean>;revision:number;online:boolean;last_login_ms:number|null;activity:Activity[];brokers:KiteAccount[];telegram:Target[];
+ configuration?:Record<string,{visible:boolean;grants:{action:string;resource_id:string;expires_at_ms:number|null}[]}>};
 type Directory={users:Person[];brokers:KiteAccount[];current_user_id:string};
 type Section='github'|'people'|'requests'|'brokers'|'telegram'|'accounts';
 type Detail='github'|'overview'|'access'|'brokers'|'telegram'|'activity';
 const features:Feature[]=['kite','radio','tv'];
 const names:Record<Feature,string>={kite:'Kite',radio:'Echo',tv:'Space'};
 const time=(value:number|null)=>value?new Date(value).toLocaleString():'Not recorded';
+function tierFor(person:Person){return observedTier(person,hasDelegatedEditing(person.configuration));}
 function Avatar({person}:{person:Person}){return person.photo?<img className="directory-avatar" src={person.photo} alt=""/>:<span className="directory-avatar" aria-hidden="true">{person.username.slice(0,2).toUpperCase()}</span>;}
 
 export default function Administration(){
@@ -35,11 +38,11 @@ export default function Administration(){
   const inbox=useQuery({queryKey:['admin-access-requests'],queryFn:()=>api.get<{requests:AccessRequest[]}>('/api/v1/admin/access-requests'),refetchInterval:10000,enabled:allowed});
   useStartupPending(capabilities.isLoading||(allowed&&directory.isLoading));
   const [selected,setSelected]=useState(''),[checked,setChecked]=useState<string[]>([]);
-  const [ascending,setAscending]=useState(true);
+  const [ascending,setAscending]=useState(true),[tierFilter,setTierFilter]=useState<string>('all');
   const [search,setSearch]=useState(''),[status,setStatus]=useState('all'),[creating,setCreating]=useState(false),[createKey,setCreateKey]=useState(0);
   const [section,setSection]=useState<Section>('people'),[detail,setDetail]=useState<Detail>('overview'),[personOpen,setPersonOpen]=useState(false);
   const users=directory.data?.users||[],person=users.find(user=>user.id===selected);
-  const shown=users.filter(user=>(status==='all'||(status==='active'?user.active:!user.active))&&[user.username,user.id,...user.brokers.map(b=>b.kite_user_id||b.label)].join(' ').toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>(ascending?1:-1)*a.username.localeCompare(b.username));
+  const shown=users.filter(user=>(tierFilter==='all'||tierFor(user)===tierFilter)&&(status==='all'||(status==='active'?user.active:!user.active))&&[user.username,user.id,...user.brokers.map(b=>b.kite_user_id||b.label)].join(' ').toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>(ascending?1:-1)*a.username.localeCompare(b.username));
   const pending=inbox.data?.requests.filter(request=>request.status==='pending')||[];
   const selectedUsers=users.filter(user=>user.active&&checked.includes(user.id));
   useEffect(()=>{if(users.length&&!users.some(user=>user.id===selected))setSelected(users[0].id);},[users,selected]);
@@ -69,6 +72,34 @@ export default function Administration(){
     </nav>
     <div className="admin-content">
     <section className="admin-summary" aria-label="Administration overview"><div><strong>{users.length}</strong><span>Total users</span></div><div><strong>{users.filter(u=>u.active).length}</strong><span>Active logins</span></div><div><strong>{users.filter(u=>u.online).length}</strong><span>Online now</span></div><button onClick={()=>void chooseSection('requests')}><strong>{pending.length}</strong><span>Pending requests</span></button></section>
+    <section className="admin-account-hero" aria-label="Account architecture">
+      <div className="admin-account-hero-copy">
+        <span className="admin-hero-eyebrow">ACCESS ARCHITECTURE · SINGLE OPERATOR</span>
+        <h2>One administrator. Three Sterling experiences.</h2>
+        <p>Account tiers represent observed grants, not standalone authority. All permission changes are verified and persisted by Sterling's server.</p>
+        <div className="admin-tier-legend">
+          <span>Administrator <b>1 designated identity</b></span>
+          <span>Pro+ <b>Scoped configuration edits</b></span>
+          <span>Pro <b>Granted workspaces</b></span>
+          <span>Basic <b>Echo + Space</b></span>
+        </div>
+      </div>
+      <div className="admin-account-model" role="img" aria-label="Layered access illustration: administrator governs Pro Plus, Pro and Basic capabilities; server-side enforcement remains authoritative.">
+        <div className="admin-model-stage">
+          <div className="admin-model-base"></div>
+          <div className="admin-model-slab admin-model-slab-basic"><strong>BASIC</strong><small>MEDIA</small></div>
+          <div className="admin-model-slab admin-model-slab-pro"><strong>PRO</strong><small>WORKSPACES</small></div>
+          <div className="admin-model-slab admin-model-slab-plus"><strong>PRO+</strong><small>SCOPED EDIT</small></div>
+          <div className="admin-model-core"><span>ADMIN</span></div>
+        </div>
+      </div>
+    </section>
+    <section className="admin-tier-statistics" aria-label="Observed Sterling account tiers">
+     {(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended'] as const).map(tier=>
+      <button type="button" key={tier} onClick={()=>{setSearch('');setStatus(tier==='Suspended'?'suspended':'all');setSection('people');setPersonOpen(false);setTierFilter(tierFilter===tier?'all':tier);}}>
+        <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
+      </button>)}
+    </section>
 
     {directory.error&&<p role="alert">{directory.error.message} <button onClick={()=>void directory.refetch()}>Retry</button></p>}
     {section==='people'&&selectedUsers.length>0&&<section className="directory-bulk" aria-label="Bulk access"><header><h2>{selectedUsers.length} selected</h2><button type="button" onClick={()=>setChecked([])}>Clear</button></header>{features.map(feature=><div key={feature}><strong>{names[feature]}</strong><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,true)}>Enable</button><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,false)}>Revoke</button></div>)}{bulk.error&&<p role="alert">{bulk.error.message}</p>}{bulk.isSuccess&&<p role="status">Access updated for {bulk.data.updated} users.</p>}</section>}
@@ -76,12 +107,12 @@ export default function Administration(){
     <div className="directory-layout">
       <section className="directory-people" aria-label="User directory">
         <div className="directory-list-heading"><div><h2>People</h2><span>{shown.length} {shown.length===1?'account':'accounts'}</span></div><button type="button" aria-label={ascending?'Sort names descending':'Sort names ascending'} onClick={()=>setAscending(value=>!value)}>Name {ascending?'↑':'↓'}</button></div>
-        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label></div>
+        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label><label>Account tier<select value={tierFilter} onChange={e=>setTierFilter(e.target.value)}><option value="all">All tiers</option>{(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended'] as const).map(tier=><option key={tier} value={tier}>{tier}</option>)}</select></label></div>
         <label className="directory-select-all"><input type="checkbox" disabled={bulk.isPending} checked={shown.some(user=>user.active)&&shown.filter(user=>user.active).every(user=>checked.includes(user.id))} onChange={event=>setChecked(event.target.checked?shown.filter(user=>user.active).map(user=>user.id):[])}/>Select all</label>
         {!shown.length&&<p className="admin-empty">{users.length?'No users match your search.':'No users to display.'}</p>}
         {shown.map(user=><div className={`directory-person ${selected===user.id?'selected':''}`} key={user.id}>
           <input aria-label={`Select ${user.username}`} type="checkbox" disabled={!user.active||bulk.isPending} checked={checked.includes(user.id)} onChange={event=>setChecked(event.target.checked?[...checked,user.id]:checked.filter(id=>id!==user.id))}/>
-          <button type="button" aria-pressed={selected===user.id} onClick={()=>void chooseUser(user.id)}><Avatar person={user}/><span className="directory-person-text"><strong>{user.username}</strong><span className="directory-presence" data-online={user.online}>{!user.active?'Suspended':user.online?'Online':'Offline'}</span><span className="directory-grants">{user.primary?<b>Administrator</b>:features.filter(feature=>user.features[feature]).map(feature=><b key={feature}>{names[feature]}</b>)}</span></span></button>
+          <button type="button" aria-pressed={selected===user.id} onClick={()=>void chooseUser(user.id)}><Avatar person={user}/><span className="directory-person-text"><strong>{user.username}</strong><span className="directory-presence" data-online={user.online}>{!user.active?'Suspended':user.online?'Online':'Offline'}</span><span className="directory-grants"><b className="admin-tier-badge" data-tier={tierFor(user)}>{tierFor(user)}</b>{!user.primary&&features.filter(feature=>user.features[feature]).map(feature=><b key={feature}>{names[feature]}</b>)}</span></span></button>
         </div>)}
       </section>
       <section className="directory-detail" aria-label="Selected user">
@@ -89,7 +120,7 @@ export default function Administration(){
 
         {!person&&!directory.isLoading&&<div className="admin-empty"><h2>Select a user</h2><p>Review workspace access, settings permissions, connections and activity.</p></div>}
         {person&&<>
-          <header className="directory-user-heading"><Avatar person={person}/><div><h2>{person.username}</h2><span>{person.primary?'Administrator':person.active?'Active account':'Suspended'}</span></div><span className="directory-presence" data-online={person.online}>{person.online?'Online':'Offline'}</span></header>
+          <header className="directory-user-heading"><Avatar person={person}/><div><h2>{person.username}</h2><span>{tierFor(person)} · {person.active?'Active login':'Suspended login'}</span></div><span className="directory-presence" data-online={person.online}>{person.online?'Online':'Offline'}</span></header>
           <nav className="directory-detail-tabs" aria-label="User management">{([['overview','Overview'],['access','Access'],['brokers',`Brokers · ${person.brokers.length}`],['telegram',`Telegram · ${person.telegram.length}`],['github','GitHub'],['activity','Activity']] as const).map(([id,label])=><button type="button" key={id} aria-current={detail===id?'page':undefined} onClick={()=>void chooseDetail(id)}>{label}</button>)}</nav>
           {pending.some(request=>request.user_id===person.id)&&<AccessRequests requests={pending.filter(request=>request.user_id===person.id)}/>}
           {detail==='overview'&&<div className="directory-overview">
