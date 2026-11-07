@@ -28,7 +28,7 @@ export type FeatureVersions = Record<ResearchFeature,ResearchVersion>;
 export const DEFAULT_FEATURE_VERSIONS: FeatureVersions = {
   pcr:'kite', // historical PcrPane stays the default
   fno:'enhanced', // All F&O has no functionally equivalent historical KITE roster
-  chain:'enhanced', // research-only metrics; KITE OI tab is narrower
+  chain:'kite', // preserve historical KITE instrument OI by default; Enhanced is opt-in
 };
 export function normalizeFeatureVersions(input:unknown):FeatureVersions {
   const raw = input && typeof input==='object' && !Array.isArray(input) ?
@@ -36,7 +36,7 @@ export function normalizeFeatureVersions(input:unknown):FeatureVersions {
   return {
     pcr:raw.pcr==='enhanced'?'enhanced':'kite',
     fno:raw.fno==='kite'?'kite':'enhanced',
-    chain:raw.chain==='kite'?'kite':'enhanced',
+    chain:raw.chain==='enhanced'?'enhanced':'kite',
   };
 }
 export type TickerContent = 'graph'|'pcr'|'both'|'badge'|'detail'|'price';
