@@ -154,6 +154,19 @@ def test_dev_mutation_with_foreign_origin_is_refused(dev_env):
     assert null_origin.status_code == 403
 
 
+@pytest.mark.parametrize("public_origin", [
+    "https://example-tunnel.trycloudflare.com",
+    "http://192.168.1.20:5174",
+    "https://configured.example.test",
+])
+def test_anonymous_dev_mutation_refuses_nonloopback_origin(dev_env, public_origin):
+    client = TestClient(_app(), client=("127.0.0.1", 1234))
+    response = client.post("/mutate", headers={
+        "Host": "localhost:8000", "Origin": public_origin,
+    })
+    assert response.status_code == 403
+
+
 def test_dev_mutation_with_local_origin_is_allowed(dev_env):
     client = TestClient(_app(), client=("127.0.0.1", 1234))
     for origin in ("http://localhost:5173", "http://127.0.0.1:3000", "http://[::1]:5173"):
