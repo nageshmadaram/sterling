@@ -150,3 +150,33 @@ async def test_existing_trading_chain_remains_nfo_only_for_bse_instrument(monkey
     nfo.assert_awaited_once()
     bfo.assert_not_awaited()
     quote.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_bfo_research_does_not_fill_missing_open_interest_with_zero(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+    ]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    quotes=_quotes("BFO","SENSEX")
+    quotes["BFO:SENSEXFIXTURECE"].pop("oi")
+    monkeypatch.setattr(client,"get_quote",AsyncMock(return_value=quotes))
+
+    rows=await client.get_research_option_chain(_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    assert len(rows)==1
+    assert rows[0].option_type=="put"
+    assert rows[0].open_interest==800.0
+
+    for missing_oi in (None,-1,1.2,float("nan"),float("inf"),2**65):
+        bad=_quotes("BFO","SENSEX")
+        bad["BFO:SENSEXFIXTURECE"]["oi"]=missing_oi
+        bad["BFO:SENSEXFIXTUREPE"]["oi"]=missing_oi
+        monkeypatch.setattr(client,"get_quote",AsyncMock(return_value=bad))
+        assert await client.get_research_option_chain(_index(
+            underlying="SENSEX",spot_symbol="BSE:SENSEX"
+        ))==[]
