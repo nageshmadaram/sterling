@@ -15,6 +15,7 @@ import './optionsIntelligence.css';
 
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
 const KiteOiView=lazy(()=>import('../../components/kite/OIView').then(m=>({default:m.OIView})));
+const AllFuturesBoard=lazy(()=>import('./AllFuturesBoard').then(m=>({default:m.AllFuturesBoard})));
 const REQUEST_CAP = 10000;
 type InstrumentReply = {instruments?: unknown; count?: number};
 type Screen = 'all' | 'chain' | 'flow';
@@ -117,7 +118,8 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
           <label>Search underlying<input type="search" value={search} placeholder="NIFTY, RELIANCE, SENSEX…" onChange={event=>{setSearch(event.target.value);setShown(80);}}/></label>
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
-        <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(snapshot coverage verified)':'(coverage unverified)'}</div>
+        <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(instrument-list snapshot received)':'(coverage unverified)'}</div>
+        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={(broker.data?.account_id??'unknown')+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={universe.items} complete={coverageComplete} onInspect={select}/></Suspense>}
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
             className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
@@ -168,7 +170,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       </> : chainQuery.isSuccess && <p role="alert">No trustworthy OI metrics for this expiry. Invalid or missing inputs are rejected.</p>}
     </div>}
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
-      <p>Available: interactive All F&amp;O discovery, exchange/search filters, per-symbol expiry selection, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
+      <p>Available: interactive All F&amp;O discovery, bounded manually sampled futures breadth, exchange/search filters, per-symbol expiry selection, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
       <p>Not yet available: continuous market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>
       <p>The independently developed research views make GET requests only and never authorize an order or change trade settings. When you select the existing KITE market-data view, its original local watchlist interactions remain available. Neither mode bypasses backend access controls.</p>
     </details>
