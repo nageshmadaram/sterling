@@ -627,46 +627,39 @@ The KITE To-do database is available only from Sterling's authenticated local ru
   "status": "pending",
   "title": "Independent Sterling Options Intelligence, All F&O and Commercial Use gate",
   "branch": "feature/options-intelligence-cleanroom-20261108",
-  "goal": "Preserve Classic Sterling as default; Extended Version opt-in reveals independently built research and KITE/Enhanced choices. Commercial Use controls appear only within Extended and restrict incompatible third-party features; no restricted source is imported.",
-  "scope": "Sterling original All F&O futures breadth, validated broker quote snapshots, optional dimension charts, PCR and OI variants, owner-scoped Commercial Use preference, central license registry with deny-by-default runtime gating, documentation and tests. Third-party sources remain reference-only; no broker/execution backend changes.",
+  "goal": "Extend the existing Sterling application behind OFF-by-default Extended Version with independently written research features; compare KITE and reference capabilities and preserve broker safety. Legal clearance is deferred, not granted.",
+  "scope": "Original Extended-only All F&O universe and source-verified market breadth with scope-consistent filters, observed heatmap, NFO/BFO exchange split, temporary pins, futures flow freshness gates, Classic navigation unchanged and selective KITE/Enhanced preferences.",
   "blocker": "Live KITE To-do/authenticated runtime, local typecheck/Vitest/Playwright, owner-pref round trip, independent legal/data entitlement review and runner-based CI remain unavailable in this GitHub-only session. Source reference apps are personal-use and noncommercial licensed; direct embedding is excluded.",
   "plan": [
-    "Independently implement described All F&O research workflows with verified KITE data, bounded quote requests and explicit incomplete/stale labeling.",
-    "Keep existing KITE baselines and independently selectable Sterling Enhanced PCR, OI and instrument discovery.",
-    "Persist Commercial Use as an intended-use setting, inspect a registry of feature origins and permissions, and deny absent/unknown/restricted modules in either mode; preserve broker safety.",
-    "Audit third-party software, bundled assets and data rights application-wide; require build-time exclusion and server-side enforcement for any future restricted code.",
-    "Execute typecheck, Vitest, Playwright, mobile, owner preference sync, broker auth and independent legal/security review before any merge or deploy.",
-    "Extend the canonical broker option-chain reader for BFO only after explicit exchange-correct client fixtures, source-authorized QA and independent risk review; do not claim this parity in the draft."
+    "Preserve Classic Sterling and keep Extended Version OFF by default. In Extended, show both native KITE and genuinely implemented Sterling Enhanced choices.",
+    "Make All F&O filters, broker quote batches, visual summaries and comparison denominators refer to the same source-backed scope.",
+    "Support original Cards/Heatmap, optional temporary pins and exchange-split breadth with no fabricated sector or participant flow metrics.",
+    "Require the latest source quote to remain fresh and match the comparison timestamp before displaying futures positioning conclusions.",
+    "Continue independently implementing matrix gaps: correct BFO chain adapter, authorized index/sector membership, genuine history and analytics. Keep legal review parked until release consideration.",
+    "Execute TypeScript, Vitest, Playwright/mobile/browser, broker account cache tests and independent code review on functioning runners before merge/publish."
   ],
   "verification": [
-    "With Extended Version OFF by default, confirm no Commercial Use checkbox or KITE/Enhanced radios are mounted in Settings; existing KITE trading, PCR/OI and navigation remain unchanged.",
-    "Toggle Extended Version ON: Commercial Use checkbox, licence inventory, new research routes and per-feature selectors appear. Toggle Commercial Use ON and verify restricted reference modules remain unavailable.",
-    "Toggle Extended Version OFF again: Commercial Use control and new research selectors disappear; account preference, commercial restriction and version choices are saved without changing broker execution.",
-    "Re-enable Extended Version: previous Commercial Use and per-feature choices are restored; no previously selected extended-only navigation remains visible in Classic.",
-    "Verify Classic KITE activity rail, Stellar sidebar, mobile shortcut list, command palette, default startup page, browser history and deep-link events cannot surface extended-only modules.",
-    "Open Options Intelligence > All F&O, load current NFO and BFO future lists, sample price/OI quote batches manually, and verify observed-only breadth counts, medians and warnings for missing/stale data.",
-    "Inspect a valid underlying and option expiry; ensure unknown OI legs cannot yield false PCR/walls/max-pain. Test in broker-live and simulation contexts.",
-    "Run TypeScript, Vitest and browser E2E on real runner, inspect backend authorization/license and market-data entitlements, obtain independent legal and safety review before any release.",
-    "Select a discovered BFO-only futures name in All F&O; ensure no NFO option-chain substitute appears and explicit BFO backend gap is shown while BFO futures quotes remain accessible.",
-    "In All F&O, scan a batch with stale or missing data; use Retry unavailable and verify other fresh observations remain intact."
+    "With Extended Version OFF confirm no new research nav entry and no NFO/BFO instrument request.",
+    "With Extended ON and authenticated KITE book, load All F&O and set exchange BFO and search; inspect scoped quote request keys and sampled denominator (never NFO values).",
+    "Scan NFO then BFO then ALL without remount; verify only visible fresh source quotes count in breadth, and previously measured observations remain available when reselecting their scope.",
+    "Toggle Cards and Heatmap; verify identical numbers and keyboard/ARIA navigation, and no external image/sector/feed imports.",
+    "Pin one observed future and select Pinned only; other futures disappear from count, medians and tiles; unpin and inspect exit behavior.",
+    "Verify source timestamp expiry removes outdated price/OI quadrants and table rows without resetting broker session or altering order controls.",
+    "Run frontend typecheck, focused unit tests, browser/mobile Playwright, owner-session and brokerage-data validation; legal licensing remains pending approval."
   ],
   "validation": [
-    "Implemented Extended Version OFF-by-default in owner-scoped ExperienceOptions, plus central Classic research and navigation admission gates.",
-    "Settings feature controls are React-conditionally mounted only if Extended Version ON; the Commercial Use toggle and third-party inventory are absent from Classic.",
-    "Adjusted default startup section and navigation customization to suppress Extended-only entries in Classic while preserving stored preferences.",
-    "Added settings/component and central mode/router regression test sources, NOT EXECUTED.",
-    "Verified PR #567 remains draft and source-only, unmerged/unpublished; current branch includes new original F&O breadth, license policy, and controls.",
-    "Read reference LICENSE and COMMERCIAL-LICENSE: Option Hub personal-use, Order Flow PolyForm Noncommercial; source bundles are catalogued reference-only and inaccessible.",
-    "No source merge, no Cloudflare publishing, no backend or broker order changes; live broker execution remains NO-GO.",
-    "Original futures All F&O tile board implemented with ≤25 manual broker quote batches, observed-only medians, freshness validation, and selective failed/expired quote retry. Unit tests added, NOT RUN.",
-    "Identified main KITE broker client option-chain restriction to NFO-OPT and NFO quotes; BFO-only research chains now explicitly blocked in the draft instead of inventing numbers. BFO chain parity NOT IMPLEMENTED.",
-    "CI at commit cda7e8d8... reported runner_id=0 and steps=[] for Frontend Type Check and Vitest. No application test run, root cause unknown.",
-    "TypeScript, Vitest, Playwright, broker live data, market-data permissions and independent legal/security review remain NOT EXECUTED / UNVERIFIED.",
-    "No merge, backend deploy, Cloudflare publication or broker-execution authorization."
+    "Reviewed GitHub PR #567 and existing All F&O/FuturesFlow source against KITE quote endpoint and public feature descriptions.",
+    "Fixed one real mismatch: search/exchange filter previously changed the underlying list but not the All F&O breadth scanner; now both follow the same filtered futures scope.",
+    "Added read-only Cards/Heatmap, temporary pin/unpin and Pinned-only selection, observed NFO/BFO split bars and explicit partial-coverage caveats.",
+    "Fixed pinned-only stale memoization; quote observations and computed breadth now update immediately when the pin filter changes.",
+    "Fixed missing Extended Version gate on BFO instrument query; no BFO/NFO list loading when Extended OFF.",
+    "Fixed stale positioning classifications remaining visible beyond broker source timestamp freshness window, with matching comparison source time required.",
+    "Authored new component and model regression tests, but NO TypeScript/Vitest/Playwright or broker-data acceptance execution was possible through current GitHub-only connector.",
+    "Live broker execution unchanged, source branch draft, unmerged, undeployed, unpublished. Third-party licence/market-data review is deferred rather than approved."
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "Draft PR #567, unmerged and not deployed. Parent Extended toggle + nested Commercial Use UX committed; frontend checks and independent review not completed. Live broker NO-GO.",
+  "delivery_status": "Draft PR #567, source committed only; All F&O visuals/filter integrity and futures freshness implemented but not test-executed. No merge, backend restart, Cloudflare publish or live-order authorization.",
   "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
   "updated_at": "2026-11-08 IST"
 }
@@ -761,3 +754,15 @@ User detail: Commercial restrictions and research selections remain saved and re
 User detail: Classic navigation, app start section and configurable destination lists now omit Extended-only links. Test source added; actual CI and browser acceptance still pending.
 Why it matters: Preserve existing Sterling behavior and avoid surfacing controls that cannot affect Classic use.
 Delivery status: Draft PR #567 only, source commits, not merged or deployed. Broker execution remains NO-GO.
+
+
+### All F&O visual and data-integrity continuation — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: pending live To-do reconciliation
+User summary: Continue original Extended-only Sterling All F&O research rather than working on deferred licensing review.
+User detail: Search/exchange scope now applies consistently to instrument discovery and broker quote breadth, with source-labeled heatmap and NFO/BFO observed summaries.
+User detail: Added temporary observed-future pins and fixed a pinned-only data filter bug that previously retained unrelated quotes.
+User detail: Future positioning quadrants and table classifications expire with source timestamps; BFO master query now respects the Extended Version gate.
+Why it matters: Filters, visual summaries and risk-relevant research interpretations must not present data outside their declared scope or temporal validity.
+Delivery status: Draft GitHub source only; TypeScript/Vitest/browser/mobile and independent acceptance remain UNVERIFIED. Not merged or published. Legal review deferred until release gate.
