@@ -75,6 +75,15 @@ describe('SterlingKiteEnginePane — TODAY ONLY toggle', () => {
     localStorage.clear();
   });
 
+  it('keeps the closed settings panel separate from the navigation drawer',()=>{
+    const {container}=renderPane();
+    const panel=container.querySelector('[data-signal-table-settings]');
+    expect(panel).toHaveClass('supertrend-settings-drawer');
+    expect(panel).not.toHaveClass('st-drawer');
+    expect(panel).toHaveStyle({gridTemplateRows:'0fr'});
+    expect(container.querySelector('.sterling-signal-board')).not.toBeNull();
+  });
+
   it('renders the TODAY ONLY toggle switch', () => {
     renderPane();
     expect(screen.getByRole('switch', { name: /TODAY ONLY/i })).toBeInTheDocument();

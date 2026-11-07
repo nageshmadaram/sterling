@@ -1433,16 +1433,16 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
         @keyframes st-spin { to { transform: rotate(360deg); } }
         .st-pulse { animation: st-pulse 1.5s ease-in-out infinite; }
         @keyframes st-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
-        .st-drawer { transition: grid-template-rows .22s ease; }
+        .supertrend-settings-drawer { transition: grid-template-rows .22s ease; }
         .st-signal-in { animation: none; }
         @keyframes st-signal-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
         @media (prefers-reduced-motion: reduce) {
-          .st-spin, .st-pulse, .st-drawer, .st-signal-in { animation: none !important; transition: none !important; }
+          .st-spin, .st-pulse, .supertrend-settings-drawer, .st-signal-in { animation: none !important; transition: none !important; }
         }
       `}</style>
 
       {/* Table-only preferences. Trading logic is configured in Connect → Engine. */}
-      <div data-signal-table-settings className="st-drawer" style={{ display: 'grid', gridTemplateRows: settingsOpen ? '1fr' : '0fr' }}>
+      <div data-signal-table-settings className="supertrend-settings-drawer" style={{ display: 'grid', gridTemplateRows: settingsOpen ? '1fr' : '0fr' }}>
         <div style={{ overflow: 'hidden' }}>
           {settingsOpen && (
             <SignalTableSettingsPanel />
