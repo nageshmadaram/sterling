@@ -8,6 +8,7 @@ import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS, useExperienceOptions} from '../../store/useExperienceOptions';
+import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import { notificationDestination } from '../../lib/notificationDestination';
@@ -144,6 +145,7 @@ export function KiteTab() {
   const Layout = stellar ? StellarKiteLayout : KiteLayout;
   const preferredSection = useKiteSettings((s) => s.defaultSection);
   const featureVersions=useExperienceOptions(s=>s.options.featureVersions);
+  const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const params = new URLSearchParams(window.location.search);
   const notificationNav = params.get('view') === 'live' ? notificationDestination(params.get('notification')) : null;
   const userNavigatedRef = useRef(Boolean(notificationNav) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
@@ -271,7 +273,7 @@ export function KiteTab() {
   } else {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
-    else if (nav === 'pcr') content = featureVersions.pcr === 'enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane />;
+    else if (nav === 'pcr') content = effectiveLicensedResearchVersion('pcr',featureVersions.pcr,commercialUseEnabled)==='enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane />;
     else if (nav === 'options-intelligence') content = <OptionsIntelligencePane />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
