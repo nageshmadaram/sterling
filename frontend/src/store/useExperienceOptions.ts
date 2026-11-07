@@ -18,6 +18,27 @@ export const MOBILE_BAR_ITEMS = [
 export type MobileBarId = typeof MOBILE_BAR_ITEMS[number][0];
 export const DEFAULT_MOBILE_BAR_VISIBLE: readonly MobileBarId[] = ['dashboard','signals','watchlist'];
 
+/** Original Sterling-KITE and independently developed research implementations.
+ * Exactly one version is active per feature; data-source and execution authority
+ * never change as a consequence of this display-only preference.
+ */
+export type ResearchVersion = 'kite'|'enhanced';
+export type ResearchFeature = 'pcr'|'fno'|'chain';
+export type FeatureVersions = Record<ResearchFeature,ResearchVersion>;
+export const DEFAULT_FEATURE_VERSIONS: FeatureVersions = {
+  pcr:'kite', // historical PcrPane stays the default
+  fno:'enhanced', // All F&O has no functionally equivalent historical KITE roster
+  chain:'enhanced', // research-only metrics; KITE OI tab is narrower
+};
+export function normalizeFeatureVersions(input:unknown):FeatureVersions {
+  const raw = input && typeof input==='object' && !Array.isArray(input) ?
+    input as Record<string,unknown> : {};
+  return {
+    pcr:raw.pcr==='enhanced'?'enhanced':'kite',
+    fno:raw.fno==='kite'?'kite':'enhanced',
+    chain:raw.chain==='kite'?'kite':'enhanced',
+  };
+}
 export type TickerContent = 'graph'|'pcr'|'both'|'badge'|'detail'|'price';
 export type SpectrumProduct = 'kite'|'simulation'|'tv'|'radio';
 export type SpectrumLayout = 'cycle'|'separate';
@@ -36,6 +57,7 @@ export type ExperienceOptions = {
   pcrMetric: 'oi'|'volume'|'changeOi';
   pcrTimestamp: boolean;
   pcrRatio: boolean;
+  featureVersions: FeatureVersions;
   /** cycle = one toggle through enabled destinations; separate = side-by-side buttons. */
   spectrumLayout: SpectrumLayout;
   spectrumVisible: SpectrumVisible;
@@ -53,6 +75,7 @@ export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   mobilePnlVisible: false,
   tickerLayout: 'classic', tickerContent: 'graph',
   pcrMetric: 'oi', pcrTimestamp: true, pcrRatio: true,
+  featureVersions: {...DEFAULT_FEATURE_VERSIONS},
   spectrumLayout: 'cycle',
   spectrumVisible: { kite: true, simulation: true, tv: true, radio: true },
   spectrumOrder: [...SPECTRUM_ORDER],
@@ -149,6 +172,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
       ? raw.pcrMetric as ExperienceOptions['pcrMetric'] : 'oi',
     pcrTimestamp: raw.pcrTimestamp !== false,
     pcrRatio: raw.pcrRatio !== false,
+    featureVersions: normalizeFeatureVersions(raw.featureVersions),
     spectrumLayout: raw.spectrumLayout === 'separate' ? 'separate' : 'cycle',
     spectrumVisible, spectrumOrder: order,
     spectrumHome,
