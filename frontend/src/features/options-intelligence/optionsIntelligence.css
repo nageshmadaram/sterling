@@ -113,3 +113,29 @@
 
 .options-lab-tabs>.options-lab-version-link{margin-left:auto;color:var(--lab-muted);border-style:dashed}
 .options-lab-tabs>.options-lab-version-link+.options-lab-depth{margin-left:0}
+
+
+/* Native Sterling sampled futures breadth. Independently authored, no upstream assets. */
+.options-lab-market-board{min-width:0;padding:clamp(12px,2vw,20px);border:1px solid var(--lab-border);border-radius:16px;background:var(--lab-bg)}
+.options-lab-market-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.options-lab-market-head h3{margin:0 0 5px;font-size:17px}
+.options-lab-market-head p{margin:0;max-width:680px;color:var(--lab-muted);font-size:12px;line-height:1.5}
+.options-lab-market-actions{display:flex;flex-wrap:wrap;gap:9px}
+.options-lab-market-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:10px;margin:14px 0}
+.options-lab-market-stats>div{display:flex;flex-direction:column;gap:7px;border:1px solid var(--lab-border);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--lab-bg) 80%,var(--lab-text) 3%)}
+.options-lab-market-stats small{font-size:11px;color:var(--lab-muted)}
+.options-lab-market-stats strong{font-size:clamp(17px,2vw,23px);font-variant-numeric:tabular-nums}
+.options-lab-market-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));gap:10px;margin:14px 0}
+.options-lab-market-tile{font:inherit;color:var(--lab-text);cursor:pointer;border:1px solid var(--lab-border);border-radius:12px;background:var(--lab-bg);display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:9px;padding:13px;min-width:0;min-height:134px}
+.options-lab-market-title{display:flex;justify-content:space-between;gap:5px;align-items:baseline;overflow-wrap:anywhere}
+.options-lab-market-title strong{font-size:12px;min-width:0}
+.options-lab-market-title small,.options-lab-market-foot,.options-lab-market-time{color:var(--lab-muted);font-size:10px}
+.options-lab-market-delta{font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
+.options-lab-market-tile[data-direction=up] .options-lab-market-delta{color:#54b6bc}
+.options-lab-market-tile[data-direction=down] .options-lab-market-delta{color:#e68b8b}
+.options-lab-market-meter{display:block;height:6px;width:100%;background:color-mix(in srgb,var(--lab-muted) 18%,transparent);border-radius:999px;overflow:hidden}
+.options-lab-market-meter i{display:block;height:100%;background:#54b6bc;border-radius:inherit}
+.options-lab-market-tile[data-direction=down] .options-lab-market-meter i{background:#e68b8b}
+.options-lab-market-tile:focus-visible{outline:2px solid var(--accent-primary,#50a8e5);outline-offset:3px}
+@media(max-width:460px){.options-lab-market-actions{width:100%}.options-lab-market-actions button{flex:1}.options-lab-market-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr))}}
+@media(prefers-reduced-motion:reduce){.options-lab-market-tile{transition:none}}
