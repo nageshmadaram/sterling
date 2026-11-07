@@ -221,7 +221,7 @@
 .st-trade-dialog>div:first-child {padding:18px 20px!important;border-bottom:1px solid var(--border-subtle)!important;background:var(--bg-card)}
 .st-trade-dialog h3 {font-size:var(--st-type-callout)!important;font-weight:650!important;letter-spacing:-.02em}
 .st-trade-dialog label {font-size:var(--st-type-body)!important;line-height:1.7!important}
-.st-trade-dialog :is(input,select) {max-width:100%;min-height:34px;border-color:var(--border-default)!important;border-radius:var(--st-control-radius)!important;font:var(--st-type-callout)/1.4 var(--st-mono)!important}
+.st-trade-dialog :is(input:is(:not([type]),[type=text],[type=search],[type=number],[type=password],[type=email],[type=url],[type=date],[type=time]),select) {max-width:100%;min-height:34px;border-color:var(--border-default)!important;border-radius:var(--st-control-radius)!important;font:var(--st-type-callout)/1.4 var(--st-mono)!important}
 .st-trade-dialog button {font:550 var(--st-type-body)/1.4 var(--st-font);min-height:32px;border-radius:var(--st-control-radius)!important}
 .st-trade-dialog [aria-label="Close dialog"] {display:grid;place-items:center;width:32px;min-width:32px;padding:0}
 :root:is([data-appearance=stellar],[data-appearance=stellar-dark]) .sterling-order-ticket {font-variant-numeric:tabular-nums;filter:none}
@@ -261,7 +261,7 @@
   .stellar-app .help-page .help-definition-row {grid-template-columns:minmax(0,1fr)!important;gap:5px!important}
   .stellar-app .st-settings-page .settings-page-header {padding:16px;min-height:auto}
   .stellar-app :is(.st-search-field,.st-ledger-actions>input,.portfolio-search input,.st-mf-page input,.st-mf-page select,.st-market-data-page input,.st-market-data-page select) {font-size:16px!important}
-  .st-trade-dialog :is(input,select) {font-size:16px!important}
+  .st-trade-dialog :is(input:is(:not([type]),[type=text],[type=search],[type=number],[type=password],[type=email],[type=url],[type=date],[type=time]),select) {font-size:16px!important}
   .st-dialog-backdrop {padding:12px;align-items:flex-start;padding-top:5dvh}
   .st-dialog,.st-trade-dialog {max-height:90dvh}
   .st-dialog>header,.st-dialog-content {padding:18px}
@@ -271,3 +271,35 @@
   .stellar-app :is(.st-section-tabs button,.st-ledger-actions>button,.st-text-action,.st-table-sort) {min-height:40px}
   .stellar-app .positions-page .pos-more {min-width:36px;min-height:36px}
 }
+
+/* Row actions are portalled outside clipping ledgers and keep native trade handlers. */
+.st-action-menu {position:fixed;z-index:var(--st-layer-dropdown);width:min(230px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;padding:5px;background:var(--bg-floating);color:var(--text-primary);border:1px solid var(--border-default);border-radius:var(--st-control-radius);box-shadow:var(--shadow-md);font:var(--st-type-body)/1.5 var(--st-font)}
+.st-action-menu [role=menuitem] {display:flex;align-items:center;gap:10px;width:100%;min-height:34px;padding:8px 10px;text-align:left;border:1px solid transparent;border-radius:var(--st-radius-xs);background:transparent;color:var(--text-primary);font:inherit;cursor:pointer;transition:background-color var(--st-motion),border-color var(--st-motion)}
+.st-action-menu [role=menuitem]>svg {color:var(--text-muted);flex:none}
+.st-action-menu [role=menuitem]:is(:hover,:focus-visible) {background:var(--accent-soft);color:var(--st-accent);border-color:var(--border-default)}
+.st-action-menu [role=menuitem][data-separator=true] {margin-top:5px;border-top-color:var(--border-subtle)}
+.st-action-menu [role=menuitem]:disabled {opacity:.5;cursor:not-allowed}
+.st-detail-snapshot {margin-bottom:18px}
+.st-trade-dialog[data-dialog$="analytics"] {width:min(720px,100%)}
+.st-trade-dialog .st-analytics-metrics {display:grid!important;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px!important;margin-bottom:22px}
+.st-trade-dialog .st-analytics-stat {min-width:0;padding:14px;border:1px solid var(--border-subtle);border-radius:var(--st-control-radius);background:var(--bg-card)}
+.st-trade-dialog .st-analytics-stat>div:first-child {font:600 var(--st-type-caption)/1.6 var(--st-font)!important;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted)!important}
+.st-trade-dialog .st-analytics-stat>div:last-child {font-family:var(--st-mono);overflow-wrap:anywhere}
+.st-trade-dialog[data-dialog="Display settings"] {width:min(430px,100%)}
+.st-trade-dialog[data-dialog="Display settings"]>.st-display-settings {padding:20px!important;border:0!important;background:var(--bg-floating)}
+@media(pointer:coarse) {.st-action-menu [role=menuitem] {min-height:42px}}
+
+.st-position-depth {margin-top:24px;padding-top:20px;border-top:1px solid var(--border-subtle)}
+.st-position-depth>header {display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.st-position-depth h3 {font-size:var(--st-type-body);font-weight:650;margin:0}
+.st-position-depth>header>span {font-size:var(--st-type-caption);color:var(--text-muted)}
+.st-position-depth>.st-snapshot {display:flex;margin-bottom:12px;font-size:var(--st-type-caption)}
+.st-position-depth .st-empty {min-height:130px;padding:16px}
+.st-depth-scroll {overflow:auto;border:1px solid var(--border-subtle);border-radius:var(--st-control-radius)}
+.st-depth-table {width:100%;min-width:320px;border-collapse:collapse;font:var(--st-type-body)/1.5 var(--st-mono);font-variant-numeric:tabular-nums}
+.st-depth-table :is(th,td) {padding:9px 12px;text-align:right;border-bottom:1px solid var(--border-subtle);white-space:nowrap}
+.st-depth-table th {font:600 var(--st-type-caption)/1.5 var(--st-font);letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary);background:var(--bg-subtle)}
+.st-depth-table tbody tr:last-child td {border-bottom:0}
+.st-depth-table [data-side=bid] {color:var(--st-positive)}
+.st-depth-table [data-side=ask] {color:var(--st-negative)}
+.st-position-depth .st-read-error {padding:12px;border:1px solid var(--border-subtle);border-radius:var(--st-control-radius);font-size:var(--st-type-body);margin-bottom:12px}

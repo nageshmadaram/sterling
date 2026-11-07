@@ -1,3 +1,4 @@
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useId, useRef, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
@@ -39,8 +40,8 @@ export function StellarToolbar({title, count, children}: {title: string; count?:
 }
 
 /** This describes the existing query observation, never a new transport or safety state. */
-export function StellarSnapshot({updatedAt, error, fetching, hasData}: {updatedAt: number; error?: unknown; fetching?: boolean; hasData: boolean}) {
-  const fresh = useObservationFreshness(updatedAt, STELLAR_ACCOUNT_MAX_AGE_MS);
+export function StellarSnapshot({updatedAt, error, fetching, hasData, maxAge = STELLAR_ACCOUNT_MAX_AGE_MS}: {updatedAt: number; error?: unknown; fetching?: boolean; hasData: boolean; maxAge?: number}) {
+  const fresh = useObservationFreshness(updatedAt, maxAge);
   const label = !hasData ? error ? 'Unavailable' : 'Awaiting data' : error || !fresh ? 'Last known snapshot' : 'Broker snapshot';
   return <span className="st-snapshot" title={hasData && updatedAt > 0 ? `Last successful fetch: ${new Date(updatedAt).toLocaleString()}` : 'No successful fetch time available'}>
     <StellarBadge tone={error || (hasData && !fresh) ? 'warning' : 'neutral'} dot>{label}</StellarBadge>
@@ -60,6 +61,7 @@ export function StellarDialog({title, caption, onClose, children}: {title: strin
   const ref = useRef<HTMLElement>(null);
   const id = useId();
   useModalLayer(true, ref, onClose);
+  useMobileBackLayer(true, onClose, 'stellar-details');
   return createPortal(<div className="st-modal-backdrop st-dialog-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) onClose();}}>
     <section ref={ref} className="st-dialog" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
       <header><div><p className="st-eyebrow">POSITION DETAILS</p><h2 id={id}>{title}</h2>{caption && <p>{caption}</p>}</div>
