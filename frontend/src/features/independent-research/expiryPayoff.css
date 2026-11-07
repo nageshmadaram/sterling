@@ -64,3 +64,11 @@
 @media(max-width:960px){.independent-payoff-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:450px){.independent-payoff-fields{grid-template-columns:minmax(0,1fr)}.independent-payoff-summary{grid-template-columns:minmax(0,1fr)}.independent-payoff-heading{gap:10px}}
 @media(prefers-reduced-motion:reduce){.independent-payoff *{animation:none!important;transition:none!important}}
+
+
+.independent-payoff-context{display:grid;grid-template-columns:repeat(2,minmax(0,240px)) minmax(200px,1fr);align-items:end;gap:12px;margin:0 0 14px;padding:14px;border:1px solid var(--ind-payoff-border);background:var(--ind-payoff-surface);border-radius:13px}
+.independent-payoff-context label{display:flex;flex-direction:column;gap:7px;font-size:11px;font-weight:620;color:var(--ind-payoff-muted);min-width:0}
+.independent-payoff-context input{background:var(--ind-payoff-bg);border:1px solid var(--ind-payoff-border);border-radius:8px;color:var(--ind-payoff-text);font:inherit;min-height:39px;padding:8px 10px;width:100%;box-sizing:border-box}
+.independent-payoff-context p{font-size:10px;line-height:1.6;color:var(--ind-payoff-muted);margin:0}
+@media(max-width:840px){.independent-payoff-context{grid-template-columns:repeat(2,minmax(0,1fr))}.independent-payoff-context p{grid-column:1/-1}}
+@media(max-width:470px){.independent-payoff-context{grid-template-columns:minmax(0,1fr)}.independent-payoff-context p{grid-column:auto}}
