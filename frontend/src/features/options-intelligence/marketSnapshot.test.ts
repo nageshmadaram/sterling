@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {marketBreadth,parseMarketQuote} from './marketSnapshot';
+import {marketBreadth,parseMarketQuote,retryableFutureKeys} from './marketSnapshot';
 import type {FutureUnderlying} from './model';
 
 const NOW=Date.parse('2026-11-08T10:00:00+05:30');
@@ -19,6 +19,23 @@ describe('original Sterling futures breadth snapshot',()=>{
     expect(parseMarketQuote(row,q(110,100,'2026-11-08 09:40:00'),NOW)).toBeNull();
     expect(parseMarketQuote(row,{...q(110,100),oi:null},NOW)).toBeNull();
     expect(parseMarketQuote(row,{...q(110,100),timestamp:null},NOW)).toBeNull();
+  });
+  it('retries only attempted missing or expired futures quotes',()=>{
+    const newer:FutureUnderlying={...row,contract:'TESTDEC',expiry:'2026-12-31'};
+    const third:FutureUnderlying={...row,contract:'TESTJAN',expiry:'2027-01-28'};
+    const current=parseMarketQuote(row,q(110,100),NOW)!;
+    const old=parseMarketQuote(newer,q(101,100),NOW)!;
+    expect(retryableFutureKeys([row,newer,third],
+      ['NFO:TESTNOV','NFO:TESTDEC'],
+      {'NFO:TESTNOV':current,'NFO:TESTDEC':old},NOW)).toEqual([]);
+    expect(retryableFutureKeys([row,newer,third],
+      ['NFO:TESTNOV','NFO:TESTDEC'],
+      {'NFO:TESTNOV':current},NOW)).toEqual(['NFO:TESTDEC']);
+    expect(retryableFutureKeys([row,newer,third],
+      ['NFO:TESTNOV','NFO:TESTDEC'],
+      {'NFO:TESTNOV':current,'NFO:TESTDEC':old},NOW+6*60_000))
+      .toEqual(['NFO:TESTNOV','NFO:TESTDEC']);
+    expect(retryableFutureKeys([row,newer,third],[],{},NOW)).toEqual([]);
   });
   it('ranks and aggregates only fresh observed quotes, no unobserved stocks',()=>{
     const a=parseMarketQuote(row,q(110,100),NOW)!;
