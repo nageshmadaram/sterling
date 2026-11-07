@@ -121,6 +121,22 @@ def migrate(c: sqlite3.Connection) -> None:
         WHEN NEW.feature='kite' AND NEW.enabled=1 AND EXISTS(
             SELECT 1 FROM user_account_tiers t WHERE t.user_id=NEW.user_id AND t.tier='basic')
         BEGIN SELECT RAISE(ABORT,'Sterling Basic cannot receive Kite'); END""")
+    # Downgrades through scripts/SQL must not leave dormant grants that
+    # spring back to life after a later upgrade. These are protective DB
+    # invariants; operator-initiated changes still create the audit/outbox.
+    for event in ("INSERT", "UPDATE OF tier"):
+        suffix = "insert" if event == "INSERT" else "update"
+        c.execute(f"""CREATE TRIGGER IF NOT EXISTS account_tier_revoke_{suffix}
+            AFTER {event} ON user_account_tiers BEGIN
+              DELETE FROM user_configuration_grants
+                WHERE user_id=NEW.user_id AND NEW.tier<>'pro_plus';
+              UPDATE user_configuration_sections SET visible=0
+                WHERE user_id=NEW.user_id AND NEW.tier='basic';
+              UPDATE user_feature_grants SET enabled=0
+                WHERE user_id=NEW.user_id AND feature='kite' AND NEW.tier='basic';
+              UPDATE user_workspace_visibility SET visible=0
+                WHERE user_id=NEW.user_id AND feature='kite' AND NEW.tier='basic';
+            END""")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(5,'Sterling Basic / Pro / Pro+ entitlements')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
     from app.services.auth.configuration_policy import migrate as migrate_configuration
