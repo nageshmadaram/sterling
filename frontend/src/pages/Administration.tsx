@@ -45,7 +45,7 @@ export default function Administration(){
   const inbox=useQuery({queryKey:['admin-access-requests'],queryFn:()=>api.get<{requests:AccessRequest[]}>('/api/v1/admin/access-requests'),refetchInterval:10000,enabled:allowed});
   useStartupPending(capabilities.isLoading||(allowed&&directory.isLoading));
   const [selected,setSelected]=useState(''),[checked,setChecked]=useState<string[]>([]);
-  const [ascending,setAscending]=useState(true),[tierFilter,setTierFilter]=useState<string>('all');
+  const [ascending,setAscending]=useState(true),[tierFilter,setTierFilter]=useState<string>('all'),[modelExpanded,setModelExpanded]=useState(false);
   const [search,setSearch]=useState(''),[status,setStatus]=useState('all'),[creating,setCreating]=useState(false),[createKey,setCreateKey]=useState(0);
   const [section,setSection]=useState<Section>('people'),[detail,setDetail]=useState<Detail>('overview'),[personOpen,setPersonOpen]=useState(false);
   const users=directory.data?.users||[],person=users.find(user=>user.id===selected);
@@ -91,14 +91,16 @@ export default function Administration(){
           <span>Basic <b>Echo + Space</b></span>
         </div>
       </div>
-      <div className="admin-account-model" role="img" aria-label="Layered access illustration: administrator governs Pro Plus, Pro and Basic capabilities; server-side enforcement remains authoritative.">
-        <div className="admin-model-stage">
+      <div className="admin-account-model">
+        <div className="admin-model-stage" data-expanded={modelExpanded} role="img" aria-label="Layered permissions: Basic media, Pro workspaces, Pro Plus scoped editing, and a separate single administrator. No tier permits live trading.">
           <div className="admin-model-base"></div>
           <div className="admin-model-slab admin-model-slab-basic"><strong>BASIC</strong><small>MEDIA</small></div>
           <div className="admin-model-slab admin-model-slab-pro"><strong>PRO</strong><small>WORKSPACES</small></div>
           <div className="admin-model-slab admin-model-slab-plus"><strong>PRO+</strong><small>SCOPED EDIT</small></div>
           <div className="admin-model-core"><span>ADMIN</span></div>
         </div>
+        <button className="admin-model-toggle" type="button" aria-pressed={modelExpanded}
+          onClick={()=>setModelExpanded(value=>!value)}>{modelExpanded?'Collapse layers':'Explore access layers'}</button>
       </div>
     </section>
     <section className="admin-tier-statistics" aria-label="Observed Sterling account tiers">
