@@ -43,6 +43,10 @@ def request_access(user_id, feature):
             c.execute('BEGIN IMMEDIATE')
             if not c.execute('SELECT 1 FROM users WHERE id=? AND is_active=1', (user_id,)).fetchone():
                 raise PermissionError('An active Sterling account is required.')
+            if feature == 'kite' and c.execute(
+                "SELECT 1 FROM user_account_tiers WHERE user_id=? AND tier='basic'", (user_id,)
+            ).fetchone():
+                raise PermissionError('Sterling Basic has Radio and TV access only.')
             if c.execute('SELECT 1 FROM user_feature_grants WHERE user_id=? AND feature=? AND enabled=1', (user_id,feature)).fetchone():
                 return {'feature': feature, 'status': 'granted'}
             # Hiding a restricted workspace must also prevent direct/API requests:
@@ -78,6 +82,10 @@ def decide(actor, request_id, decision):
             now=_now_ms()
             if decision=='approved':
                 target=row['user_id'];feature=row['feature']
+                if feature == 'kite' and c.execute(
+                    "SELECT 1 FROM user_account_tiers WHERE user_id=? AND tier='basic'", (target,)
+                ).fetchone():
+                    raise PermissionError('Change the account tier before approving Kite access.')
                 # Older pending requests cannot grant a workspace the admin
                 # subsequently hid from the member. Make it visible first.
                 visibility=c.execute('SELECT visible FROM user_workspace_visibility WHERE user_id=? AND feature=?',
