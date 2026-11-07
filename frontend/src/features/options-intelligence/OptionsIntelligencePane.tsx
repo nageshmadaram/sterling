@@ -56,16 +56,21 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     const timer=setInterval(()=>setResearchClock(Date.now()),30_000);
     return ()=>clearInterval(timer);
   },[extendedVersionEnabled,screen]);
+  // A disabled exchange must neither trigger broker requests nor expose cached rows.
+  const enabledExchanges = readKiteExchanges();
+  const nfoEnabled = enabledExchanges.includes('NFO');
+  const bfoEnabled = enabledExchanges.includes('BFO');
   const nfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','NFO'],
-    queryFn:()=>getContracts('NFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('NFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && nfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
-    queryFn:()=>getContracts('BFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('BFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
-  const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data}),
-    [nfo.data,bfo.data]);
-  const enabledExchanges = readKiteExchanges();
-  const coverageComplete = universe.complete && enabledExchanges.includes('NFO') && enabledExchanges.includes('BFO');
+  const universe = useMemo(() => futuresUniverse({
+    NFO:nfoEnabled ? nfo.data : undefined,
+    BFO:bfoEnabled ? bfo.data : undefined,
+  }),[nfo.data,bfo.data,nfoEnabled,bfoEnabled]);
+  const coverageComplete = universe.complete && nfoEnabled && bfoEnabled;
   const names = useMemo(() => {
     const term = search.trim().toUpperCase();
     return universe.items.filter(row=>(exchange==='ALL'||row.exchange===exchange) &&
