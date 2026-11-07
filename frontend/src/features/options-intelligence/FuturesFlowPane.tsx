@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {FlowQuadrantChart} from './FlowQuadrantChart';
-import {compareFutureQuotes,isFreshFutureQuote,parseFutureQuote,type FlowComparison,type FuturesObservation} from './futuresFlow';
+import {compareFutureQuotes,isFreshFutureQuote,isVisibleFlowComparison,parseFutureQuote,type FlowComparison,type FuturesObservation} from './futuresFlow';
 import type {FutureUnderlying} from './model';
 const fmt=(value:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(value);
 const BATCH_SIZE=25;
@@ -33,7 +33,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
     // A previously verified comparison stops being current when the latest
     // broker quote expires; do not leave stale positioning labels visible.
     const latest=last?.quotes[key];
-    return comparison&&latest&&isFreshFutureQuote(latest,clock)
+    return isVisibleFlowComparison(comparison,latest,clock)
       ?[{key,name:row.underlying,exchange:row.exchange,...comparison}]:[];
   });
   const maxAbs=Math.max(0.01,...points.map(row=>Math.abs(row.pricePct)));
