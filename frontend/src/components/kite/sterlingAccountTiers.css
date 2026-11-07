@@ -1,0 +1,27 @@
+/* Isometric tier chooser: native controls, no WebGL/remote assets, reduced-motion safe. */
+.sterling-tier-studio{min-width:0;border:1px solid var(--k-border,rgba(124,146,170,.28));border-radius:18px;padding:18px;margin:12px 0;background:linear-gradient(130deg,rgba(115,151,214,.08),transparent 62%)}
+.sterling-tier-studio legend{font-weight:750;padding:0 8px}
+.sterling-tier-studio>p{font-size:12px;line-height:1.6;color:var(--k-muted,var(--k-text));margin:6px 0 16px}
+.sterling-tier-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.sterling-tier-card{font:inherit;color:var(--k-text,inherit);background:var(--k-surface,var(--k-panel,transparent));border:1px solid var(--k-border,rgba(124,146,170,.35));border-radius:16px;min-height:170px;padding:18px 12px 15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;cursor:pointer;position:relative;isolation:isolate;box-shadow:0 8px 22px rgba(10,23,49,.09);transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease}
+.sterling-tier-card:hover{transform:perspective(850px) rotateX(5deg) translateY(-4px);box-shadow:0 18px 32px rgba(10,23,49,.18)}
+.sterling-tier-card:focus-visible{outline:3px solid var(--k-accent,#e17b2b);outline-offset:3px}
+.sterling-tier-card[data-selected=true]{border:2px solid var(--k-accent,#e17b2b);box-shadow:0 12px 28px rgba(166,90,37,.18),inset 0 0 0 1px rgba(231,141,67,.08)}
+.sterling-tier-card strong{font-size:14px;line-height:1.3;font-weight:750;white-space:normal}
+.sterling-tier-card small{font-size:11px;line-height:1.35;color:var(--k-muted,inherit)}
+.sterling-tier-depth{width:72px;height:62px;position:relative;display:grid;place-items:center;transform-style:preserve-3d;transform:perspective(320px) rotateX(53deg) rotateZ(-39deg);transition:transform .3s ease}
+.sterling-tier-depth>span,.sterling-tier-depth i{position:absolute;inset:9px 13px;border-radius:12px;border:1px solid rgba(255,255,255,.46);background:linear-gradient(125deg,#ffb778,#e17942 65%,#a85028);box-shadow:3px 6px 14px rgba(114,64,26,.24)}
+.sterling-tier-depth>span{display:grid;place-items:center;color:#fff;font-size:21px;font-weight:800;transform:translateZ(16px);z-index:3}
+.sterling-tier-depth i:nth-child(2){transform:translateZ(8px);opacity:.78}
+.sterling-tier-depth i:nth-child(3){transform:translateZ(0);opacity:.58}
+.sterling-tier-card[data-selected=true] .sterling-tier-depth{transform:perspective(320px) rotateX(48deg) rotateZ(-35deg) translateZ(8px)}
+.sterling-tier-card:nth-child(2) .sterling-tier-depth>span,.sterling-tier-card:nth-child(2) .sterling-tier-depth i{background:linear-gradient(120deg,#82b8ed,#3976be 65%,#245289)}
+.sterling-tier-card:nth-child(3) .sterling-tier-depth>span,.sterling-tier-card:nth-child(3) .sterling-tier-depth i{background:linear-gradient(120deg,#b8a4ef,#7752cd 65%,#45338f)}
+.sterling-tier-scope{padding:12px 14px;margin-top:13px;border:1px dashed var(--k-border,rgba(124,146,170,.35));border-radius:11px;font-size:12px;line-height:1.55;color:var(--k-text,inherit)}
+.sterling-tier-label{font-size:10px;font-weight:750;padding:3px 8px;border-radius:999px;border:1px solid var(--k-border,rgba(124,146,170,.35));white-space:nowrap}
+.sterling-tier-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.sterling-tier-overview>button{display:flex;align-items:center;gap:12px;text-align:left;padding:13px;border-radius:13px;border:1px solid var(--k-border,rgba(124,146,170,.28));background:var(--k-surface,transparent);color:inherit;cursor:pointer}
+.sterling-tier-overview strong{font-size:15px}
+.sterling-tier-overview small{display:block;font-size:11px;opacity:.7;margin-top:2px}
+@media(max-width:680px){.sterling-tier-grid{grid-template-columns:1fr}.sterling-tier-card{min-height:112px;flex-direction:row;justify-content:flex-start;text-align:left;flex-wrap:wrap;padding:12px}.sterling-tier-card small{flex-basis:100%;padding-left:82px}.sterling-tier-depth{width:64px;height:48px}.sterling-tier-overview{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.sterling-tier-card,.sterling-tier-depth{transition:none}.sterling-tier-card:hover{transform:none}.sterling-tier-card[data-selected=true] .sterling-tier-depth{transform:perspective(320px) rotateX(53deg) rotateZ(-39deg)}}
