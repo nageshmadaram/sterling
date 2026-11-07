@@ -194,6 +194,46 @@ def collect(pr_number: int | None, token: str):
         ) | set(str(x) for x in required.get("contexts", []) if isinstance(x, str)))
     except (github.Unavailable, TypeError, ValueError):
         required_names = None  # Never treat missing policy permission as zero checks.
+    rulesets_checked = False
+    ruleset_requires_review = False
+    merge_queue_required = False
+    try:
+        rules = github.repo_get("/rules/branches/main", token)
+        if not isinstance(rules, list):
+            raise ValueError("Rule set response is not a list")
+        rulesets_checked = True
+        additional = set()
+        for rule in rules:
+            if not isinstance(rule, dict):
+                rulesets_checked = False
+                continue
+            rule_type = rule.get("type")
+            if rule_type == "merge_queue":
+                merge_queue_required = True
+            if rule_type == "pull_request":
+                ruleset_requires_review = True
+            if rule_type == "required_status_checks":
+                parameters = rule.get("parameters")
+                if not isinstance(parameters, dict):
+                    rulesets_checked = False
+                    continue
+                checks_data = parameters.get("required_status_checks", [])
+                if not isinstance(checks_data, list):
+                    rulesets_checked = False
+                    continue
+                for item in checks_data:
+                    if isinstance(item, dict) and isinstance(item.get("context"), str):
+                        additional.add(item["context"])
+                    else:
+                        rulesets_checked = False
+        if required_names is not None:
+            required_names = sorted(set(required_names) | additional)
+        elif additional:
+            # Rule names are visible but branch policy remains unavailable;
+            # do not imply the union is exhaustive.
+            rulesets_checked = False
+    except (github.Unavailable, ValueError, TypeError):
+        rulesets_checked = False
     status_data = github.repo_get(f"/commits/{sha}/status?per_page=100", token)
     raw_status = status_data.get("statuses") if isinstance(status_data, dict) else None
     if not isinstance(raw_status, list):
@@ -228,6 +268,9 @@ def collect(pr_number: int | None, token: str):
         },
         "complete": complete,
         "required_checks": required_names,
+        "rulesets_checked": rulesets_checked,
+        "ruleset_requires_review": ruleset_requires_review,
+        "merge_queue_required": merge_queue_required,
         "workflows": workflows,
         "check_runs": checks,
         "commit_statuses": statuses,
