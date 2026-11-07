@@ -36,8 +36,8 @@ export function StrategyBoardFooter({ name, children, onReset }: {
     || (React.isValidElement<{ role?: string }>(c) && c.props.role === 'alert'))));
   const hasHistory = name === 'Gamma Unwind';
   return <>
-    {(notes.length > 0 || hasHistory) && <section className="sb-strategy-footer sb-strategy-notes" aria-label={`${name} status`} style={{ display: 'flex', flexWrap: hasHistory ? 'wrap' : 'nowrap', gap: 10, alignItems: 'center', padding: '4px 12px', fontSize: 11, color: 'var(--k-dim)', whiteSpace: hasHistory ? 'normal' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
-      {hasHistory && <button type="button" className="sb-tool" aria-label="Gamma history and coverage" aria-expanded={open} onClick={() => setOpen(true)} style={{ flexShrink: 0 }}>History</button>}
+    {(notes.length > 0 || hasHistory) && <section className="sb-strategy-footer sb-strategy-notes" aria-label={`${name} status`} style={{ display: 'flex', flexWrap: 'nowrap', gap: 10, alignItems: 'center', padding: hasHistory ? 0 : '4px 12px', fontSize: 11, color: 'var(--k-dim)', whiteSpace: hasHistory ? 'normal' : 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>
+      {hasHistory && <button type="button" className="sb-tool" aria-label="Gamma history and coverage" aria-expanded={open} onClick={() => setOpen(true)} style={{ flexShrink: 0, color: 'inherit' }}>History</button>}
       {!open && notes}
     </section>}
     {open && createPortal(<div className="strategy-options-backdrop" onClick={e => { if (e.target === e.currentTarget) close(); }}>
