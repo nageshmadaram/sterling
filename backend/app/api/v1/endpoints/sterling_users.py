@@ -67,7 +67,8 @@ class UserEdit(BaseModel):
 
 class UserCreate(UserEdit):
     visibility: FeatureGrants = Field(default_factory=lambda: FeatureGrants(kite=True,tv=True,radio=True))
-    features: FeatureGrants = Field(default_factory=lambda: FeatureGrants(kite=False,tv=False,radio=False))
+    # A new Basic account has media access; trading remains opt-in and tier-gated.
+    features: FeatureGrants = Field(default_factory=lambda: FeatureGrants(kite=False,tv=True,radio=True))
     configuration: dict[str, InitialSection] = Field(default_factory=dict)
 
 
