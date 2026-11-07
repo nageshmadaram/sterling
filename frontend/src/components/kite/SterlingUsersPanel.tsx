@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { Glyph } from '../../art/glyphs/Glyph';
 import {InitialAccessFields,newAccess,type InitialAccess} from '../admin/InitialAccess';
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
+import './sterlingAccountTiers.css';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useIsSimulation } from '../../store/useViewStore';
-export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string };
-export type Draft = { id?: string; username: string; password: string; repeat: string; role: 'admin' | 'user'; active: boolean; primary?: boolean; access?:InitialAccess };
+export type AccountTier = 'basic'|'pro'|'pro_plus';
+export const TIER_LABELS:Record<AccountTier,string>={basic:'Sterling Basic',pro:'Sterling Pro',pro_plus:'Sterling Pro+'};
+export type User = { id: string; username: string; role: 'admin' | 'user'; tier?: AccountTier|'admin'; active: boolean; password_set: boolean; primary: boolean; photo?: string };
+export type Draft = { id?: string; username: string; password: string; repeat: string; role: 'admin' | 'user'; tier:AccountTier; active: boolean; primary?: boolean; access?:InitialAccess };
 
 export type List = { current_user_id: string; users: User[] };
 
@@ -71,7 +74,8 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             {user.role === 'admin' && (
               <span className="bac-badge-active sup-badge-admin"><ShieldIcon /> Admin</span>
             )}
-            {isYou && <span className="sup-badge-you">You</span>}
+            {user.role==='user'&&<span className="sterling-tier-label">{TIER_LABELS[user.tier&&user.tier!=='admin'?user.tier:'basic']}</span>}
+            {isYou && <span className="sup-badge-you">You</span>
           </div>
           <div className="bac-header-meta">
             <span className={`bac-status-pill${user.active ? ' is-on' : ' is-off'}`}>
@@ -104,7 +108,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             <div className="sup-detail-grid">
               <span className="bac-key-label">Username</span><span>{user.username}</span>
               <span className="bac-key-label">Role</span>
-              <span>{user.role === 'admin' ? 'Administrator' : 'User'}</span>
+              <span>{user.role === 'admin' ? 'Sterling Admin · singleton' : TIER_LABELS[user.tier&&user.tier!=='admin'?user.tier:'basic']}</span>
               <span className="bac-key-label">Status</span>
               <span className={user.active ? 'bac-ok' : 'bac-err'}>{user.active ? 'Login enabled' : 'Login suspended'}</span>
             </div>
@@ -140,15 +144,15 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   const qc         = useQueryClient();
   const query      = useQuery({ queryKey: KEY, queryFn: () => api.get<List>(BASE), enabled: !simulation });
 
-  const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',active:true,access:newAccess()}:null);
+  const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',tier:'basic',active:true,access:newAccess()}:null);
   const [visible, setVisible] = useState(false);
   const [error,   setError]   = useState('');
   const [notice,  setNotice]  = useState('');
 
   const save = useMutation({
     mutationFn: (v: Draft) => {
-      const {id,username,password,role,active}=v;
-      const body={username:username.trim(),password,role,active,...(!id&&v.access?{features:v.access.features,configuration:v.access.configuration,visibility:v.access.visibility}:{})};
+      const {id,username,password,role,tier,active}=v;
+      const body={username:username.trim(),password,role,active,...(role==='user'?{tier}:{}) ,...(!id&&v.access?{features:v.access.features,configuration:v.access.configuration,visibility:v.access.visibility}:{})};
       return id ? api.put<User>(`${BASE}/${encodeURIComponent(id)}`, body)
                 : api.post<User>(BASE, body);
     },
@@ -179,7 +183,8 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   const openEdit = (user?: User) => {
     setError(''); setNotice(''); setVisible(false);
     setDraft({ id: user?.id, username: user?.username || '', password: '', repeat: '',
-               role: user?.role || 'user', active: user?.active ?? true, ...(!user?{access:newAccess()}:{}) });
+               role: user?.role || 'user',tier:user?.tier&&user.tier!=='admin'?user.tier:'basic',
+               active: user?.active ?? true, ...(!user?{access:newAccess()}:{}) });
   };
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
@@ -254,8 +259,34 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
             </label>
 
             <p className="bac-muted">
-              {draft.role === 'admin' ? 'Designated Sterling administrator' : 'Personal Sterling account'}
+              {draft.role === 'admin' ? 'Designated Sterling administrator · not transferable' : 'Account type and permissions are assigned by the administrator.'}
             </p>
+            {draft.role==='user'&&<fieldset className="sterling-tier-studio" aria-label="Sterling account type">
+              <legend>Account type</legend>
+              <p>Choose a tier. Workspaces and configuration rights still require separate explicit grants.</p>
+              <div className="sterling-tier-grid">{(['basic','pro','pro_plus'] as const).map((tier,index)=>
+                <button type="button" key={tier} className="sterling-tier-card" data-selected={draft.tier===tier}
+                  aria-pressed={draft.tier===tier}
+                  onClick={() => patch({tier, ...(!draft.id&&draft.access?{access:{
+                    ...draft.access,
+                    features:{...draft.access.features,kite:tier==='basic'?false:draft.access.features.kite},
+                    visibility:{...draft.access.visibility,kite:tier==='basic'?false:draft.access.visibility.kite},
+                    configuration: tier==='pro_plus'?draft.access.configuration:
+                     Object.fromEntries(Object.entries(draft.access.configuration).map(([key,entry])=>[key,
+                      tier==='basic'?{visible:false,grants:[]}:{...entry,grants:[]}])) as InitialAccess['configuration'],
+                  }}:{})})}>
+                  <span className="sterling-tier-depth" aria-hidden="true"><span>{index+1}</span><i/><i/></span>
+                  <strong>{TIER_LABELS[tier]}</strong>
+                  <small>{tier==='basic'?'Echo + Space only':tier==='pro'?'Admin-enabled viewing':'Delegated editing + access'}</small>
+                </button>)}</div>
+              <div className="sterling-tier-scope" role="status">
+                <strong>{TIER_LABELS[draft.tier]}</strong> · {draft.tier==='basic'?
+                'Kite and all configuration surfaces denied. Radio/TV require active grants.':draft.tier==='pro'?
+                'Admin-enabled workspaces; no configuration mutation grants.':
+                'Admin-enabled workspaces and explicitly delegated, tenant-scoped configuration actions. Live trading remains blocked.'}
+              </div>
+              {!!draft.id&&<p className="bac-muted">Changing a tier revokes incompatible grants and signs out existing sessions. Re-enable eligible access in the Access editor after saving.</p>}
+            </fieldset>}
 
             <label className="bac-label">
               {draft.id ? 'New password (blank keeps existing)' : 'Password'}
@@ -284,7 +315,8 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               Login enabled
             </label>
 
-            {!draft.id&&draft.access&&<InitialAccessFields value={draft.access} onChange={access=>patch({access})}/>}
+            {!draft.id&&draft.access&&<InitialAccessFields value={draft.access} onChange={access=>patch({access})}
+              allowKite={draft.tier!=='basic'} allowDelegation={draft.tier==='pro_plus'} allowConfiguration={draft.tier!=='basic'}/>} 
 
             {save.error && <p className="bac-err" role="alert">✗ {explainSterlingUserError((save.error as Error).message)}</p>}
 
