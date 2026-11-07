@@ -4,6 +4,7 @@ Never sends requests to Zerodha and never enables an order path. Fixture
 quotes are explicit test data; no runtime synthetic option prices.
 """
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -180,3 +181,51 @@ async def test_bfo_research_does_not_fill_missing_open_interest_with_zero(monkey
         assert await client.get_research_option_chain(_index(
             underlying="SENSEX",spot_symbol="BSE:SENSEX"
         ))==[]
+
+
+@pytest.mark.asyncio
+async def test_authenticated_read_endpoint_uses_separate_bfo_research_reader(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    bfo=AsyncMock(return_value=[])
+    original=AsyncMock(return_value=[])
+    fake=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=80000.0),
+        get_option_chain=original,
+        get_research_option_chain=bfo,
+    )
+
+    async def _run_fake(_user,build):
+        return await build(fake)
+
+    monkeypatch.setattr(endpoint,"_run",_run_fake)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    response=await endpoint.option_chain(underlying="SENSEX",user=object())
+    assert response["option_exchange"]=="BFO"
+    assert response["expiries"]==[]
+    bfo.assert_awaited_once()
+    original.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_bfo_endpoint_without_research_capability_fails_closed(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    original=AsyncMock(return_value=[])
+    fake=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=80000.0),
+        get_option_chain=original,
+    )
+
+    async def _run_fake(_user,build):
+        return await build(fake)
+
+    monkeypatch.setattr(endpoint,"_run",_run_fake)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    response=await endpoint.option_chain(underlying="SENSEX",user=object())
+    assert response["option_exchange"]=="BFO"
+    assert response["expiries"]==[]
+    assert response["chain"]=={}
+    original.assert_not_awaited()
