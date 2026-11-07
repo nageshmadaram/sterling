@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react';
 import {api} from '../../utils/api';
 import {Glyph} from '../../art/glyphs/Glyph';
 import type {FutureUnderlying} from './model';
-import {marketBreadth,parseMarketQuote,retryableFutureKeys,type MarketQuote} from './marketSnapshot';
+import {marketBreadth,observedExchangeBreadth,parseMarketQuote,retryableFutureKeys,type MarketQuote} from './marketSnapshot';
 
 const BATCH=25;
 const fmt=(n:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(n);
@@ -44,6 +44,7 @@ export function AllFuturesBoard({universe,complete,onInspect}:{
     [quotes,universe],
   );
   const stats=marketBreadth(observation,clock);
+  const exchangeSplit=observedExchangeBreadth(observation,clock);
   const ordered=observation.filter(row=>clock-row.asOf<=5*60_000&&row.asOf<=clock+30_000)
     .sort((a,b)=>b.movePct-a.movePct||a.key.localeCompare(b.key));
   const attemptedCount=keys.filter(key=>seen.has(key)).length;
@@ -135,6 +136,19 @@ export function AllFuturesBoard({universe,complete,onInspect}:{
         <div><small>Unchanged</small><strong>{stats.flat}</strong></div>
         <div><small>Median change · observed</small>
           <strong>{stats.medianPct==null?'—':(stats.medianPct>=0?'+':'')+stats.medianPct.toFixed(2)+'%'}</strong></div>
+      </div>
+      <div className="options-lab-market-exchanges" role="group" aria-label="Observed exchange-by-exchange futures breadth">
+        {exchangeSplit.map(({exchange,breadth})=><section key={exchange}
+          className="options-lab-market-exchange" aria-label={exchange+' sampled futures breadth'}>
+          <header><strong>{exchange}</strong><span>Observed {breadth.observed}</span>
+            <span>Median {breadth.medianPct==null?'—':(breadth.medianPct>=0?'+':'')+breadth.medianPct.toFixed(2)+'%'}</span></header>
+          <div className="options-lab-market-exchange-meter" aria-hidden="true">
+            <i data-direction="up" style={{width:100*breadth.up/breadth.observed+'%'}}/>
+            <i data-direction="flat" style={{width:100*breadth.flat/breadth.observed+'%'}}/>
+            <i data-direction="down" style={{width:100*breadth.down/breadth.observed+'%'}}/>
+          </div>
+          <small>Advancing {breadth.up} · unchanged {breadth.flat} · declining {breadth.down}</small>
+        </section>)}
       </div>
       <div className="options-lab-market-grid" data-mode={viewMode} role="list" aria-label="Observed futures movers">
         {ordered.map(row=><div role="listitem" key={row.key}
