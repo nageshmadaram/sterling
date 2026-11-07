@@ -136,12 +136,12 @@ export function futuresUniverse(
  */
 export function futuresUniverseForEnabledExchanges(
   payloads:Partial<Record<DerivativesExchange,unknown>>,
-  enabled:readonly string[],
+  enabled:Readonly<Record<DerivativesExchange,boolean>>,
   today=indiaMarketDate(),
 ):ReturnType<typeof futuresUniverse> {
   return futuresUniverse({
-    NFO:enabled.includes('NFO') ? payloads.NFO : undefined,
-    BFO:enabled.includes('BFO') ? payloads.BFO : undefined,
+    NFO:enabled.NFO ? payloads.NFO : undefined,
+    BFO:enabled.BFO ? payloads.BFO : undefined,
   },today);
 }
 
