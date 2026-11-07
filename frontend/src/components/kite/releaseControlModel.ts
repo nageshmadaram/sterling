@@ -62,9 +62,11 @@ export function releaseGates(
  const statuses=new Map<string,string>();
  for(const c of evidence.commit_statuses)if(!statuses.has(c.name))statuses.set(c.name,c.status);
  const required=evidence.required_checks;
- const requiredOk=required!==null&&required.every(name=>
-  evidence.check_runs.some(c=>c.name===name&&terminal(c.status,c.conclusion))||
-  statuses.get(name)==='success');
+ const requiredOk=required!==null&&required.every(name=>{
+  const matches=evidence.check_runs.filter(c=>c.name===name);
+  // An older success must never mask a newer failed rerun with the same context.
+  return matches.length>0?matches.every(c=>terminal(c.status,c.conclusion)):statuses.get(name)==='success';
+ });
  const proof=delivery?.runtime.compatibility_proof;
  const compat=!!delivery&&!!proof&&proof.status==='verified'&&proof.frontend_sha===evidence.head_sha&&
   proof.backend_sha===delivery.runtime.backend_sha&&
