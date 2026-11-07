@@ -16,6 +16,19 @@ describe('Sterling independent options research math',()=>{
     expect(got.items.map(x=>x.key)).toEqual(['NFO:NIFTY','BFO:SENSEX']);
     expect(got.items[0].contract).toBe('NIFTYNOV');
   });
+  it('rejects malformed expiry dates and false-complete empty exchange results',()=>{
+    const bfo={count:1,instruments:[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEX26NOV',expiry:'2026-11-26'}]};
+    const badNfo={count:1,instruments:[{exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTY26NOV',expiry:'2026-13-40'}]};
+    const found=futuresUniverse({NFO:badNfo,BFO:bfo},'2026-11-08');
+    expect(found.complete).toBe(false);
+    expect(found.items.map(row=>row.underlying)).toEqual(['SENSEX']);
+    expect(futuresUniverse({NFO:{count:0,instruments:[]},BFO:bfo},'2026-11-08').complete).toBe(false);
+  });
+  it('requires a trustworthy exchange response count',()=>{
+    const nfo={instruments:[{exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'}]};
+    const bfo={count:1,instruments:[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEXNOV',expiry:'2026-11-26'}]};
+    expect(futuresUniverse({NFO:nfo,BFO:bfo},'2026-11-08').complete).toBe(false);
+  });
   it('never claims complete All coverage when an exchange is missing',()=>{
     expect(futuresUniverse({NFO:{count:0,instruments:[]}},'2026-11-08').complete).toBe(false);
   });
