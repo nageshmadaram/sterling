@@ -1,4 +1,4 @@
-import {useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {FlowQuadrantChart} from './FlowQuadrantChart';
@@ -14,18 +14,27 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
   const [batch,setBatch]=useState(0);
   const [fetching,setFetching]=useState(false);
   const [error,setError]=useState('');
+  const [clock,setClock]=useState(()=>Date.now());
   const [focusedKey,setFocusedKey]=useState<string|null>(null);
   const [last,setLast]=useState<Snapshot|null>(null);
   const lastRef=useRef<Snapshot|null>(null);
   const requestGeneration=useRef(0);
+  useEffect(()=>{
+    const timer=setInterval(()=>setClock(Date.now()),30_000);
+    return ()=>{clearInterval(timer);requestGeneration.current++;};
+  },[]);
   const [comparisons,setComparisons]=useState<Record<string,FlowComparison>>({});
   const matched=useMemo(()=>universe.filter(row=>row.underlying.includes(filter.trim().toUpperCase())),[filter,universe]);
   const start=batch*BATCH_SIZE;
   const selected=matched.slice(start,start+BATCH_SIZE);
   const symbols=selected.map(row=>row.exchange+':'+row.contract);
   const points=selected.flatMap(row=>{
-    const key=row.exchange+':'+row.contract,quote=comparisons[key];
-    return quote?[{key,name:row.underlying,exchange:row.exchange,...quote}]:[];
+    const key=row.exchange+':'+row.contract,comparison=comparisons[key];
+    // A previously verified comparison stops being current when the latest
+    // broker quote expires; do not leave stale positioning labels visible.
+    const latest=last?.quotes[key];
+    return comparison&&latest&&isFreshFutureQuote(latest,clock)
+      ?[{key,name:row.underlying,exchange:row.exchange,...comparison}]:[];
   });
   const maxAbs=Math.max(0.01,...points.map(row=>Math.abs(row.pricePct)));
   const sample=async()=>{
@@ -54,6 +63,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
         if(outcome)compared[key]=outcome;
       }
       lastRef.current=next;
+      setClock(next.at);
       setLast(next);
       setComparisons(compared);
     }catch(cause){if(generation===requestGeneration.current)setError(cause instanceof Error?cause.message:'Futures quote request failed.');}
@@ -80,7 +90,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
         {Array.from({length:Math.ceil(matched.length/BATCH_SIZE)},(_,index)=><option value={index} key={index}>Contracts {index*BATCH_SIZE+1}–{Math.min(matched.length,(index+1)*BATCH_SIZE)}</option>)}
       </select></label>
     </div>}
-    {last&&!points.length&&<div className="options-lab-empty">Baseline stored in memory. Capture another snapshot after the broker publishes a newer quote timestamp. Unchanged or missing timestamps produce no directional classification.</div>}
+    {last&&!points.length&&<div className="options-lab-empty">No current comparable positioning sample is available. A previously valid comparison may have expired; capture a fresh pair of broker-timestamped quotes. Unchanged or missing timestamps produce no directional classification.</div>}
     {points.length>0&&<>
       <div className="options-lab-count">Verified consecutive quote observations: {points.length} / {selected.length} sampled contracts. Comparisons only use the same expiry contract.</div>
       <FlowQuadrantChart rows={points} selected={focusedKey} onSelect={setFocusedKey}/>
