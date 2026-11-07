@@ -6,6 +6,7 @@ quotes are explicit test data; no runtime synthetic option prices.
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from fastapi import HTTPException
 
 import pytest
 
@@ -201,8 +202,9 @@ async def test_authenticated_read_endpoint_uses_separate_bfo_research_reader(mon
     monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
         underlying="SENSEX",spot_symbol="BSE:SENSEX"
     ))
-    response=await endpoint.option_chain(underlying="SENSEX",user=object())
+    response=await endpoint.research_option_chain(underlying="SENSEX",user=object())
     assert response["option_exchange"]=="BFO"
+    assert response["research_source_verified"] is True
     assert response["expiries"]==[]
     bfo.assert_awaited_once()
     original.assert_not_awaited()
@@ -224,8 +226,58 @@ async def test_bfo_endpoint_without_research_capability_fails_closed(monkeypatch
     monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
         underlying="SENSEX",spot_symbol="BSE:SENSEX"
     ))
-    response=await endpoint.option_chain(underlying="SENSEX",user=object())
-    assert response["option_exchange"]=="BFO"
-    assert response["expiries"]==[]
-    assert response["chain"]=={}
+    with pytest.raises(HTTPException) as exc:
+        await endpoint.research_option_chain(underlying="SENSEX",user=object())
+    assert exc.value.status_code == 503
+    original.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_original_kite_option_chain_keeps_its_legacy_reader_and_shape(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    original=AsyncMock(return_value=[])
+    research=AsyncMock(return_value=[])
+    client=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=80000.0),
+        get_option_chain=original,
+        get_research_option_chain=research,
+    )
+
+    async def fake_run(_user, fn):
+        return await fn(client)
+
+    monkeypatch.setattr(endpoint,"_run",fake_run)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    legacy=await endpoint.option_chain(underlying="SENSEX",user=object())
+    assert set(legacy)=={
+        "underlying","spot","atm_strike","strike_step","expiries","chain",
+    }
+    assert "option_exchange" not in legacy
+    assert "research_source_verified" not in legacy
+    original.assert_awaited_once()
+    research.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_nfo_research_does_not_call_classic_chain_reader(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    original=AsyncMock(return_value=[])
+    research=AsyncMock(return_value=[])
+    client=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=25000.0),
+        get_option_chain=original,
+        get_research_option_chain=research,
+    )
+    async def fake_run(_user, fn):
+        return await fn(client)
+    monkeypatch.setattr(endpoint,"_run",fake_run)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="NIFTY",spot_symbol="NSE:NIFTY 50"
+    ))
+    payload=await endpoint.research_option_chain(underlying="NIFTY",user=object())
+    assert payload["option_exchange"]=="NFO"
+    assert payload["research_source_verified"] is True
+    research.assert_awaited_once()
     original.assert_not_awaited()
