@@ -47,6 +47,12 @@ describe('Sterling All F&O scoped board',()=>{
     expect(screen.getByText(/Attempted 2\/2 scoped futures/)).toBeTruthy();
     expect(screen.getByText('+10.00%')).toBeTruthy();
     expect(screen.getByText('-5.00%')).toBeTruthy();
+    // The same source quotes must re-scope immediately when Pinned only changes.
+    fireEvent.click(screen.getByRole('checkbox',{name:/Pinned only/}));
+    expect(screen.getByText('+10.00%')).toBeTruthy();
+    expect(screen.queryByText('-5.00%')).toBeNull();
+    expect(screen.getByText(/Attempted 1\/1 scoped futures/)).toBeTruthy();
+    expect(screen.getByText(/Advancing/)).toBeTruthy();
   });
 
   it('has no synthetic observations before broker batches, even when the full universe is present',()=>{
