@@ -35,3 +35,13 @@ Live broker orders: NO-GO.
 - No new live broker pipeline, order path, loss-limit override, Greeks bypass or changing SHADOW semantics.
 - No use of an unverified market quote, fee, lot-size, model distribution or exchange constituent list to infer a real trading signal.
 - No phase completion, merge, deployment or Cloudflare publication claim until executed CI and independent evidence support that exact immutable SHA.
+
+
+## Current continuation checkpoint: actual isolated verification
+
+- Source work complete for **this package only**: exact INR payoff engine, isolated break-even and flat-zero regions, explicit scenario attribution, six price-free/quantity-free original strategy skeletons and a guarded manual-entry UI.
+- Confirmed numerical defect: binary decimal residual invalidated a truly cancelling portfolio; failing red-team case reproduced and then fixed with BigInt 8dp fixed-point arithmetic. Chart-only coordinates use deterministic rounding; all supplied quantities requiring finer than eight decimal places are rejected rather than silently rounded.
+- Confirmed semantic defect: zero-profit intervals incorrectly appeared as isolated break-even roots; test added and corrected. Whitespace-only underlyings and sub-paise misleading UI formatting corrected.
+- Isolated source verification on Simular Box: TypeScript `5.9.3` typecheck exit 0; Vitest `5.0.3`: **33 tests passed in four suites**, including 80 seeded payoff portfolios and UI replacement confirmation. These are real executed tests, not source-written-only claims.
+- Full Sterling TS7 build and app-level CI/Travis, authenticated broker, Playwright/mobile, finance/security independent review, and Phase 1 integration are **still pending**. No main merge, deployment, live execution or Cloudflare publication.
+- QA transcript/limitations: `docs/qa/phase2-payoff-isolated-validation-20261108.md`.
