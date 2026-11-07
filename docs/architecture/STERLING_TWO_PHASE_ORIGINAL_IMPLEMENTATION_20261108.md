@@ -65,3 +65,15 @@ Additional Phase 1 deliverable: independently coded observed call/put IV smile b
 The left KITE rail in Classic remains the original nine destinations at 48px. The full collapsible navigation is exclusive to Extended.
 
 Offline API contract, Classic/Extended navigation, account query isolation and volatility model tests were authored but have not executed. No release acceptance is claimed.
+
+
+## Post-audit corrective checkpoint: research isolation and unknown Greeks
+
+Source correction checkpoint (8 November 2026), draft PR #567 only:
+
+- Futures Flow's component identity now includes the authenticated account and both NFO/BFO broker-master query update timestamps. Replacing the instrument universe remounts the local quote-comparison state instead of retaining comparisons across an updated contract listing.
+- Each manual Futures Flow quote request obtains a new generation ID. A slower prior request cannot replace a newer snapshot.
+- The Extended option-chain client no longer seeds research delta with the Classic heuristic. IV that is absent, nonfinite, negative or outside the admitted source range cannot be used as a model input. Extended response Greeks are `null` when no model-enriched observation exists; Classic's original response contract and shared trading reader remain unchanged.
+- Added an offline regression case checking missing/nonfinite IV and unavailable research Greeks. Its presence in source is **not** evidence that pytest executed.
+
+**Outstanding stop conditions:** Manual TypeScript/build/Vitest, backend tests, real authenticated NFO/BFO source acceptance, account switching, mobile/media E2E, backup-and-restore, independent security/risk and legal/data rights approval, deployed backend compatibility, and Cloudflare publication preflight remain unverified. CI/CD may be bypassed as an automation mechanism only with equivalent recorded manual release evidence. No merge, deploy, publication or live broker execution authorization is established by these source commits.
