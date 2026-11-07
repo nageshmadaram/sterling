@@ -52,7 +52,7 @@ describe('Sterling All F&O scoped board',()=>{
     expect(screen.getByText('+10.00%')).toBeTruthy();
     expect(screen.queryByText('-5.00%')).toBeNull();
     expect(screen.getByText(/Attempted 1\/1 scoped futures/)).toBeTruthy();
-    expect(screen.getByText(/Advancing/)).toBeTruthy();
+    expect(screen.getAllByText(/Advancing/).length).toBeGreaterThan(0);
   });
 
   it('has no synthetic observations before broker batches, even when the full universe is present',()=>{
