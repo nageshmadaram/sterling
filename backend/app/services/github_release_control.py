@@ -97,6 +97,21 @@ def _checks(sha, token):
     return results, complete
 
 
+def _pr_snapshot(pr, pr_number):
+    if pr is None:
+        return None
+    return {
+        "number": pr_number, "draft": pr.get("draft") is True,
+        "state": _safe_text(pr.get("state"), 30),
+        "merged": pr.get("merged") is True,
+        "mergeable": pr.get("mergeable") if isinstance(pr.get("mergeable"), bool) else None,
+        "mergeable_state": _safe_text(pr.get("mergeable_state"), 40),
+        "updated_at": pr.get("updated_at"),
+        "merged_at": pr.get("merged_at") if pr.get("merged") else None,
+        "merge_sha": pr.get("merge_commit_sha") if pr.get("merged") else None,
+    }
+
+
 def collect(pr_number: int | None, token: str):
     if not token:
         raise github.Unavailable("Connect the shared GitHub App for release evidence")
@@ -123,7 +138,12 @@ def collect(pr_number: int | None, token: str):
     with _CACHE_LOCK:
         cached = _EVIDENCE_CACHE.get(cache_key)
         if cached and time.monotonic() - cached[0] <= _CACHE_TTL_SECONDS:
-            return copy.deepcopy(cached[1])
+            snapshot = copy.deepcopy(cached[1])
+            # Draft, review and merge state can change without any head change.
+            # Reuse only CI observations: PR lifecycle is fetched anew above.
+            snapshot["pr"] = _pr_snapshot(pr, pr_number)
+            snapshot["main_sha"] = main_sha
+            return snapshot
     runs_data = github.repo_get(f"/actions/runs?head_sha={sha}&per_page=100", token)
     raw_runs = runs_data.get("workflow_runs") if isinstance(runs_data, dict) else None
     if not isinstance(raw_runs, list):
@@ -256,16 +276,7 @@ def collect(pr_number: int | None, token: str):
         "main_sha": main_sha,
         "target": "main" if pr_number is None else f"pr:{pr_number}",
         "head_sha": sha,
-        "pr": None if pr is None else {
-            "number": pr_number, "draft": pr.get("draft") is True,
-            "state": _safe_text(pr.get("state"), 30),
-            "merged": pr.get("merged") is True,
-            "mergeable": pr.get("mergeable") if isinstance(pr.get("mergeable"), bool) else None,
-            "mergeable_state": _safe_text(pr.get("mergeable_state"), 40),
-            "updated_at": pr.get("updated_at"),
-            "merged_at": pr.get("merged_at") if pr.get("merged") else None,
-            "merge_sha": pr.get("merge_commit_sha") if pr.get("merged") else None,
-        },
+        "pr": _pr_snapshot(pr, pr_number),
         "complete": complete,
         "required_checks": required_names,
         "rulesets_checked": rulesets_checked,
