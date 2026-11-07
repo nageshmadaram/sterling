@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analyzeVisibleChain,expectedResearchOptionExchange,freshResearchSourceTime,futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
+import {analyzeVisibleChain,expectedResearchOptionExchange,freshResearchSourceTime,futuresUniverse,researchFutureUnderlying,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
 
 const master=(exchange:'NFO'|'BFO',instruments:Array<Record<string,unknown>>,extra:Record<string,unknown>={})=>({
   exchange,source:'authenticated_broker_instrument_master',
@@ -10,6 +10,31 @@ const master=(exchange:'NFO'|'BFO',instruments:Array<Record<string,unknown>>,ext
 });
 
 describe('Sterling independent options research math',()=>{
+  it('resolves empty Kite futures names only with a matching contract expiry',()=>{
+    expect(researchFutureUnderlying('','NIFTY26NOVFUT','2026-11-26')).toBe('NIFTY');
+    expect(researchFutureUnderlying(null,'SENSEX26NOVFUT','2026-11-27')).toBe('SENSEX');
+    expect(researchFutureUnderlying('','M&M26NOVFUT','2026-11-26')).toBe('M&M');
+    expect(researchFutureUnderlying('','NIFTY26DECFUT','2026-11-26')).toBeNull();
+    expect(researchFutureUnderlying('','NIFTY25NOVFUT','2026-11-26')).toBeNull();
+    expect(researchFutureUnderlying('','FAKEFUT','2026-11-26')).toBeNull();
+    expect(researchFutureUnderlying('','NIFTY26NOVFUT','2026-13-40')).toBeNull();
+    expect(researchFutureUnderlying('NIFTY','NIFTY26NOVFUT','2026-11-26')).toBe('NIFTY');
+  });
+  it('keeps zero-name futures from broker masters without claiming unverified contracts',()=>{
+    const payload=master('NFO',[
+      {exchange:'NFO',instrument_type:'FUT',name:'',tradingsymbol:'NIFTY26NOVFUT',expiry:'2026-11-26'},
+    ]);
+    const bfo=master('BFO',[
+      {exchange:'BFO',instrument_type:'FUT',name:'',tradingsymbol:'SENSEX26NOVFUT',expiry:'2026-11-27'},
+    ]);
+    const got=futuresUniverse({NFO:payload,BFO:bfo},'2026-11-08');
+    expect(got.complete).toBe(true);
+    expect(got.items.map(row=>row.underlying)).toEqual(['NIFTY','SENSEX']);
+    const mismatch=master('NFO',[
+      {exchange:'NFO',instrument_type:'FUT',name:'',tradingsymbol:'NIFTY26DECFUT',expiry:'2026-11-26'},
+    ]);
+    expect(futuresUniverse({NFO:mismatch,BFO:bfo},'2026-11-08').complete).toBe(false);
+  });
   it('discovers both exchanges from valid active futures and picks the nearest expiry',()=>{
     const got=futuresUniverse({
       NFO:master('NFO',[
