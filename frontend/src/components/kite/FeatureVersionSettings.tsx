@@ -10,7 +10,7 @@ const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:st
   {id:'chain',name:'Open interest / chain view',
     kite:'Existing KITE open-interest view and contract selection',
     enhanced:'Original research-only OI metrics and dimensional strike chart',
-    difference:'Switches the KITE instrument Open Interest research tab and the Options Intelligence OI view, not the original option-chain order ticket or OI Change tab. KITE baselines and Enhanced returned-strike analytics are different.',recommended:'kite'},
+    difference:'Switches the instrument Open Interest research tab and Options Intelligence OI view only. The original order-capable option-chain and OI Change tabs remain KITE. Enhanced OI requires a valid underlying, not an option contract.',recommended:'kite'},
   {id:'fno',name:'F&O instrument discovery',
     kite:'Existing KITE market-data search, quotes and watchlist tools',
     enhanced:'All F&O active-futures discovery from validated NFO/BFO listings',
