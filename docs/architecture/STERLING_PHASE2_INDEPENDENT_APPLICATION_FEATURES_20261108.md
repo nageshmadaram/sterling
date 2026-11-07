@@ -106,3 +106,25 @@ Phase 2 independent branch --> original source/tests + code provenance
 `scenarioGrid.ts` accepts only 1–24 explicitly supplied, unique, finite nonnegative underlying expiry prices. It reuses the same audited pure expiry-payoff function for each leg and each scenario, then reports exact total P&L with individual leg attribution in a keyboard-accessible table; it does not use a probability distribution, historical shocks, generated percentages, or market quotes. Invalid strings (including blanks, negative, NaN, nonnumbers, duplicate prices, or excessive counts) are rejected rather than rounded or guessed. `scenarioGrid.test.ts` and the workbench UI test provide source-level regression coverage.
 
 **Scope clarification:** The Phase 2 source is still **not exposed in a shipped app**. The UI can be integrated behind an explicit, reviewed independent research entry point only after Phase 1's authentication, theme, mobile/navigation and source-contract acceptance. Neither PR #568 nor a dashboard status certifies order execution safety, trade profitability, or operational production readiness.
+
+
+## Whole-application independence is larger than option analytics
+
+The initial payoff workbench is only the first **new original research module**. The user's full Phase 2 goal applies across Sterling, not just the two reference options apps. The following cross-workspace surfaces also require source provenance and regression acceptance; no entries below are marked complete merely because analogous screens may exist in main.
+
+| Sterling surface | Phase 2 independent audit or implementation obligation |
+|---|---|
+| KITE workspace | Authenticated broker read-only data, positions, orders, risk-state displays, existing signals, original option chain, PCR, watchlist, instrument panel, terminal, replay, alerts and settings |
+| Snapback / Gamma-Unwind / SuperTrend / EMA | Independent signal data contracts, deterministic evaluation, regression fixtures, time alignment, no profit certification, live routing prohibited |
+| Echo radio | Station catalogue/source permissions, play/pause/queue, stream fallback, delisting, volume, audio quality/equalizer and keyboard/touch handling |
+| Space television | Channel catalogue/source permissions, guide/EPG lifecycle, delisting, player error recovery, fullscreen/touch and mobile playback |
+| Profile, workspaces and themes | Identity and owner-scoped settings, circular avatar, light/dark themes, accessibility, icons/assets inventory, modal focus and persistence |
+| Mobile shell | Header, bottom navigation, route restoration, modal touch containment, responsive tables, offline/stale indicators and performance |
+| Notifications and Telegram | Authenticated event source, deduplication, retries, click-through, delivery reconciliation and tenant isolation |
+| Security / compliance | Credentials, API authn/authz, row isolation, rate limits, fail-closed deployment, backups and tested restore, budget/spending controls |
+| Hosting / release control | Immutable SHA, backend/UI compatibility, CI/Travis executed gates, local process health, Cloudflare publication provenance and rollback |
+| Advanced original research suite | All F&O, BFO source chain, expiry payoff, stress matrix, IV/Greeks, sector, options flow, historical studies, portfolio, backtest and journaling |
+
+For every artifact, future acceptance must capture `source owner → inputs → permitted data rights → state/side effects → tests → signed reviewer → immutable release SHA`. Missing evidence is **UNKNOWN**, not "independently owned" by declaration. Reusing existing Sterling's canonical execution and security infrastructure is intentional; building an unrelated second broker/order system would be a safety regression.
+
+**Parallel development restriction:** Phase 2 can add isolated, original functionality while Phase 1 CI is blocked, but integration of any new navigation/workspace/media flow must wait for a validated Phase 1 baseline to avoid two simultaneous changes to shared production surfaces.
