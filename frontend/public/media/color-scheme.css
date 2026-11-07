@@ -262,6 +262,60 @@ html:is([data-material="stellar"],[data-material="stellar-dark"])
 /* Stellar studio layout for the first-party Library skin.
    Operates on the actual current player DOM; never touch artwork, album/video
    overlays, HLS controls, stream elements or radio/tv transport state. */
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+:is(.sd-canvas,.sd-stage) {
+  border-radius:var(--sm-radius,12px);
+  background:var(--sm-surface);
+  box-shadow:none;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-canvas {
+  padding:20px;
+  border:1px solid var(--sm-border);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-head h2 {
+  font-weight:650;
+  letter-spacing:-.025em;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses {
+  gap:3px;
+  padding:3px;
+  border:1px solid var(--sm-border);
+  border-radius:var(--sm-radius,8px);
+  background:var(--sm-bg);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button {
+  border:1px solid transparent;
+  border-radius:var(--sm-radius,8px);
+  transition:background-color 150ms,border-color 150ms;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button[aria-selected="true"] {
+  border-color:var(--sm-border);
+  box-shadow:none;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+:is(.sd-voice,.sd-row,.sd-reshuffle,.sd-zoom button) {
+  border-radius:var(--sm-radius,8px);
+  transition:background-color 150ms,border-color 150ms;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec header {
+  padding-bottom:9px;
+  border-bottom:1px solid var(--sm-border);
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec h3 {
+  font-size:11px;
+  font-weight:650;
+  letter-spacing:.07em;
+  text-transform:uppercase;
+}
+html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec header small {
+  font-family:ui-monospace,monospace;
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:640px) {
+  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-canvas {padding:14px}
+  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses {max-width:100%;overflow-x:auto}
+  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button {flex-shrink:0}
+}
 html:is([data-material="stellar"],[data-material="stellar-dark"])
 body.mode-library #library-app > header {
   background-color:var(--sm-surface)!important;

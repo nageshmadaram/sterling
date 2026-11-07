@@ -13,6 +13,7 @@ import './styles/webInterfaceGuidelines.css';
 import './styles/magic.css';
 import './styles/stellar.css';
 import './styles/stellarLayout.css';
+import './styles/stellarProduct.css';
 import './styles/kiteAnimations.css';
 // SDL chrome last: it must win over legacy and theme stylesheets.
 import './sdl/chrome.css';

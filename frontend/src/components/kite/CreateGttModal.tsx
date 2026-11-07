@@ -1,3 +1,4 @@
+import {StellarTradeDialog} from '../stellar/StellarTradeDialog';
 import React, { useState } from 'react';
 import { k } from '../../styles/kiteUI';
 import { usePlaceKiteGtt } from '../../hooks/useKite';
@@ -45,12 +46,10 @@ export function CreateGttModal({ onClose }: { onClose: () => void }) {
   );
 
   return (
-    <>
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.06)', zIndex: 1100 }} />
-      <div style={{ position: 'fixed', top: 80, left: '50%', transform: 'translateX(-50%)', width: 420, maxHeight: '80vh', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 1101, fontFamily: k.fontFamily }}>
+    <StellarTradeDialog label="Create GTT" onClose={onClose} legacyStyle={{ position: 'fixed', top: 80, left: '50%', transform: 'translateX(-50%)', width: 420, maxHeight: '80vh', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 1101, fontFamily: k.fontFamily }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: `1px solid ${k.border}` }}>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 500, color: 'var(--k-text)' }}>New GTT trigger</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 18, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
+          <button type="button" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 18, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
         </div>
         <div style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', gap: 10 }}>
@@ -75,7 +74,6 @@ export function CreateGttModal({ onClose }: { onClose: () => void }) {
             {place.isPending ? '…' : 'Create GTT'}
           </button>
         </div>
-      </div>
-    </>
+    </StellarTradeDialog>
   );
 }

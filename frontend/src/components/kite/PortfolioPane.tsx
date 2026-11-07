@@ -1,3 +1,6 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarSummary} from '../stellar/StellarWorkspaceUI';
+import {StellarEmpty} from '../stellar/StellarUI';
 import {BrokerReadStatus} from './BrokerReadStatus';
 import { fmtMoney, fmtPnl } from '../../lib/format';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -160,7 +163,7 @@ function AuctionsSection() {
         Auctions <span style={{ color: COLORS.muted }}>({auctions.length})</span>
       </h2>
       <div className="portfolio-table-scroll">
-        <table className="portfolio-table" style={{ minWidth: 620 }}>
+        <table className="portfolio-table st-ledger-table" style={{ minWidth: 620 }}>
           <thead><tr><th style={S.th}>Instrument</th><th style={S.th}>Auction #</th><th style={{ ...S.th, textAlign: 'right' }}>Qty</th><th style={{ ...S.th, textAlign: 'right' }}>Last price</th></tr></thead>
           <tbody>{auctions.map((auction: any, index: number) => (
             <tr key={`${auction.tradingsymbol}-${index}`}>
@@ -188,11 +191,8 @@ function ProductPill({ product }: { product: string }) {
 function SortHeader({ label, sortKey, currentSort, onSort, style }: any) {
   const active = currentSort.key === sortKey && currentSort.dir;
   return (
-    <th style={{ ...style, cursor: sortKey ? 'pointer' : 'default', userSelect: 'none' }} onClick={() => sortKey && onSort(sortKey)} className={sortKey ? 'sort-header' : undefined}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: style.textAlign === 'right' ? 'flex-end' : 'flex-start' }}>
-        {label}
-        {sortKey && <span className={`sort-icon ${active ? 'active' : ''}`} aria-hidden>{active ? (currentSort.dir === 'asc' ? '▲' : '▼') : '↕'}</span>}
-      </div>
+    <th style={{ ...style, userSelect: 'none' }} aria-sort={sortKey ? active ? currentSort.dir === 'asc' ? 'ascending' : 'descending' : 'none' : undefined} className={sortKey ? 'sort-header' : undefined}>
+      {sortKey ? <button type="button" className="st-table-sort" onClick={() => onSort(sortKey)} style={{border:0,background:'transparent',color:'inherit',font:'inherit',padding:0,cursor:'pointer',display:'inline-flex',alignItems:'center',gap:4}}>{label}<span className={`sort-icon ${active ? 'active' : ''}`} aria-hidden>{active ? (currentSort.dir === 'asc' ? '▲' : '▼') : '↕'}</span></button> : label}
     </th>
   );
 }
@@ -229,6 +229,7 @@ function PositionBreakdown({ positions }: { positions: any[] }) {
 }
 
 export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
+  const stellar = useStellarTheme();
   const { data: holdings, error: holdingsError, refetch: retryHoldings, isFetching: fetchingHoldings } = useKiteHoldings(true);
   const { data: positionResponse, error: positionsError, refetch: retryPositions, isFetching: fetchingPositions } = useKitePositions(true);
   const rawPositions = (positionResponse?.net ?? []).filter((p: any) => num(p.quantity) !== 0 || num(p.pnl) !== 0);
@@ -414,7 +415,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
   ]));
 
   return (
-    <div className="portfolio-pane">
+    <div className={`portfolio-pane${stellar ? ' st-trading-ledger' : ''}`}>
       <style>{`
         .portfolio-pane { width:100%; min-height:100%; box-sizing:border-box; padding:18px 24px 34px; color:${COLORS.text}; }
         .portfolio-pane * { box-sizing:border-box; }
@@ -493,7 +494,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
           {!positions.length ? (!positionsError && positionResponse != null ? <div style={S.hint}>No open positions.</div> : null) : (
             <>
               <div className="portfolio-table-scroll">
-                <table className="portfolio-table" style={{ minWidth: 780 }}>
+                <table className="portfolio-table st-ledger-table" style={{ minWidth: 780 }}>
                   <colgroup><col style={{ width: 42 }} /><col style={{ width: 84 }} /><col style={{ width: '31%' }} /><col style={{ width: 82 }} /><col style={{ width: 94 }} /><col style={{ width: 94 }} /><col style={{ width: 118 }} /><col style={{ width: 88 }} /></colgroup>
                   <thead><tr>
                     <th style={{ ...S.th, textAlign: 'center', paddingLeft: 6, paddingRight: 6 }}><input aria-label="Select all visible positions" type="checkbox" checked={allVisibleSelected} onChange={toggleAllPos} disabled={!selectablePosIds.length} /></th>
@@ -553,7 +554,13 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
 
       {showHoldings && (
         <section className="portfolio-section">
-          <div className="portfolio-toolbar">
+          {stellar && <StellarSummary label="Holdings summary" items={[
+            {label:'Invested',value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsInvestment,false),detail:'Reported cost basis'},
+            {label:'Current value',value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsVal,false),detail:'Broker holding prices'},
+            {label:"Day’s P&L",value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsDayPnl),detail:'All holdings',tone:holdings == null || holdingsError ? 'neutral' : totalHoldingsDayPnl > 0 ? 'positive' : totalHoldingsDayPnl < 0 ? 'negative' : 'neutral'},
+            {label:'Total P&L',value:holdings == null || holdingsError ? '—' : formatMoney(totalHoldingsPnl),detail:'Before charges',tone:holdings == null || holdingsError ? 'neutral' : totalHoldingsPnl > 0 ? 'positive' : totalHoldingsPnl < 0 ? 'negative' : 'neutral'},
+          ]}/>}
+          <div className="portfolio-toolbar st-ledger-toolbar">
             <h2 className="portfolio-title">Holdings <span>({holdings == null || holdingsError ? '—' : holdings.length})</span></h2>
             <div className="portfolio-tools">
               <div className="portfolio-search"><SearchIcon /><input aria-label="Search holdings" placeholder="Search" value={holdQuery} onChange={(event) => setHoldQuery(event.target.value)} /></div>
@@ -563,9 +570,9 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
             </div>
           </div>
           <BrokerReadStatus label="holdings" error={holdingsError} hasData={holdings != null} retry={retryHoldings} isFetching={fetchingHoldings} />
-          {!holdings?.length ? (!holdingsError && holdings != null ? <div style={S.hint}>No equity holdings.</div> : null) : (
+          {!holdings?.length ? (!holdingsError && holdings != null ? stellar ? <StellarEmpty icon="holdings" title="No equity holdings" detail="The connected broker has not reported equity holdings for this book."/> : <div style={S.hint}>No equity holdings.</div> : null) : (
             <div className="portfolio-table-scroll">
-              <table className="portfolio-table" style={{ minWidth: 820 }}>
+              <table className="portfolio-table st-ledger-table" style={{ minWidth: 820 }}>
                 <thead><tr>
                   <SortHeader label="Instrument" sortKey="tradingsymbol" currentSort={holdSort} onSort={(key: string) => toggleSort(setHoldSort, key)} style={S.th} />
                   <SortHeader label="Qty" sortKey="quantity" currentSort={holdSort} onSort={(key: string) => toggleSort(setHoldSort, key)} style={{ ...S.th, textAlign: 'right' }} />
@@ -576,7 +583,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                   <SortHeader label="Net chg." sortKey="netChg" currentSort={holdSort} onSort={(key: string) => toggleSort(setHoldSort, key)} style={{ ...S.th, textAlign: 'right' }} />
                   <SortHeader label="Day chg." sortKey="dayChg" currentSort={holdSort} onSort={(key: string) => toggleSort(setHoldSort, key)} style={{ ...S.th, textAlign: 'right' }} />
                 </tr></thead>
-                <tbody>{sortedHoldings.map((h: any, index: number) => {
+                <tbody>{stellar && !sortedHoldings.length && <tr><td colSpan={8}><StellarEmpty title="No matching holdings" detail="Try another symbol or clear your search." action={<button type="button" className="st-button" onClick={() => setHoldQuery('')}>Clear search</button>}/></td></tr>}{sortedHoldings.map((h: any, index: number) => {
                   const pnl = num(h.pnl);
                   const currentValue = num(h.quantity) * num(h.last_price);
                   const netChange = num(h.average_price) ? (num(h.last_price) - num(h.average_price)) / num(h.average_price) * 100 : 0;

@@ -1,3 +1,6 @@
+import {StellarSectionTabs} from '../stellar/StellarWorkspaceUI';
+import {StellarSkeleton} from '../stellar/StellarUI';
+import {useStellarTheme} from '../stellar/useStellarTheme';
 import {useAppearance} from '../../appearance/store';
 import {useTheme} from '../../store/useStore';
 import {isActiveStellarAppearance} from '../../styles/stellarTheme';
@@ -88,10 +91,12 @@ const MORE_TABS: { id: MoreTab; label: string }[] = [
   { id: 'price-rules', label: 'Price Rules' },
 ];
 
-function MorePane({ activeTab, onTabChange }: { activeTab: MoreTab; onTabChange: (t: MoreTab) => void }) {
+function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; onTabChange: (t: MoreTab) => void }) {
+  const stellar = useStellarTheme();
+  const activeTab = MORE_TABS.some(tab => tab.id === savedTab) ? savedTab : 'bids';
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <div className="more-tabs" role="tablist" aria-label="Additional account sections" style={{ display: 'flex', borderBottom: `1px solid ${k.border}`, background: k.bg, flexShrink: 0 }}>
+    <div className={stellar ? 'st-section-page st-markets-page' : undefined} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      {stellar ? <StellarSectionTabs label="Additional account sections" value={activeTab} options={MORE_TABS} onChange={onTabChange} panelId="stellar-markets-panel"/> : <div className="more-tabs" role="tablist" aria-label="Additional account sections" style={{ display: 'flex', borderBottom: `1px solid ${k.border}`, background: k.bg, flexShrink: 0 }}>
         {MORE_TABS.map((t) => {
           const active = activeTab === t.id;
           return (
@@ -114,9 +119,9 @@ function MorePane({ activeTab, onTabChange }: { activeTab: MoreTab; onTabChange:
             </button>
           );
         })}
-      </div>
-      <div style={{ flex: 1, overflow: 'auto' }}>
-        <Suspense fallback={<StartupOrLoader><div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div></StartupOrLoader>}>
+      </div>}
+      <div className="st-section-content" id={stellar ? 'stellar-markets-panel' : undefined} role={stellar ? 'tabpanel' : undefined} aria-label={stellar ? MORE_TABS.find(tab => tab.id === activeTab)?.label : undefined} style={{ flex: 1, overflow: 'auto' }}>
+        <Suspense fallback={<StartupOrLoader>{stellar ? <StellarSkeleton lines={6}/> : <div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div>}</StartupOrLoader>}>
           {activeTab === 'bids' && <BidsPane />}
           {activeTab === 'funds' && <FundsPane />}
           {activeTab === 'mf' && <MutualFundsPane />}
@@ -306,7 +311,7 @@ export function KiteTab() {
             </TickerStartupBoundary></div>
           }
           content={<KitePaneErrorBoundary resetKey={`${nav}|${moreTab}|${instrumentView?.symbol ?? ''}|${setupView?.token ?? ''}|${detailView?.token ?? ''}|${boardDetail?.id ?? ''}`}>
-            <Suspense fallback={<StartupOrLoader><div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div></StartupOrLoader>}>{content}</Suspense>
+            <Suspense fallback={<StartupOrLoader>{stellar ? <StellarSkeleton lines={6}/> : <div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div>}</StartupOrLoader>}>{content}</Suspense>
           </KitePaneErrorBoundary>}
           onBasketClick={() => setBasketOpen(true)}
           basketCount={basketCount}
@@ -316,7 +321,7 @@ export function KiteTab() {
         <PendingGttProtectionWatcher />
         <KiteSessionGuard onOpenAccountSettings={() => openSettingsSection('account')} />
         <KiteAuthOverlay />
-        <Suspense fallback={<StartupOrLoader><div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div></StartupOrLoader>}>
+        <Suspense fallback={<StartupOrLoader>{stellar ? <StellarSkeleton lines={6}/> : <div role="status" className="kite-section-loading"><Icons8Loader scenario="workspace-data" size="small" /></div>}</StartupOrLoader>}>
         {isOpen && options && <OrderWindow options={options} onClose={closeOrderWindow} />}
         {basketOpen && <BasketPane onClose={() => setBasketOpen(false)} />}
         </Suspense>

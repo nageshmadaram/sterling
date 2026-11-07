@@ -55,3 +55,23 @@ of the neutral theme and navigation accent. Missing values never become zero.
    unknown, failed, stale and disconnected responses are explicit.
 7. Actual test/build results and any unavailable checks are recorded separately
    from these proposed user checks. No live broker actions are part of QA.
+
+
+## Product presentation contract — 7 November 2026
+
+The independent app shell remains the only Stellar composition. Trading, Research and System groups are collapsible; System starts closed. The workspace chooser lives in the header. This pass extends the architecture into the domain-owned views. Ordinary themes retain their presentation.
+
+| Reference mechanism | Sterling surfaces | Presentation contract |
+| --- | --- | --- |
+| Context header and segmented navigation | All KITE modules, order sections, Markets tools, settings | One page title; concise purpose; keyboard-operable sections; native controls with selected states |
+| Metric strips | Positions, holdings, orders, funds | Derived solely from the existing snapshot; missing/error values explicit; units and scope stated |
+| Hairline ledger tables | Positions, holdings, orders, GTT, SIP, alerts, bids, data | Shared density, sticky labels, tabular numbers, accessible actions, horizontally contained overflow |
+| Split-pane surfaces | PCR, astrology, historical research, settings, administration | Consistent surfaces and gutters; retain functional chart/grid geometries; stack constrained columns on narrow viewports |
+| State surfaces | Broker reads, module loading, empty and filtered results | Distinguish unavailable/loading from an observed empty result; provide existing retry/reset/navigation actions |
+| Dialog and toolbar anatomy | Order entry/modification, baskets, notifications, account | Consistent fields, boundaries, action hierarchy, focus rings and viewport constraints; keep existing submit and confirmation guards |
+| Media workspace | Echo and Space host and hosted discovery/player artifacts | Preserve persistent players, geographic discovery, queue/volume behavior and hosted-only command integration |
+| Operational artifacts | To-do, pull requests, release history, Help | Dense legible filters, structured sections and disclosures; preserve real provenance and write permissions |
+
+Implementation choices: preserve the stateful domain components and rebuild their presentation slots. A second router or data-query layer would risk drafts, authenticated state and mutation ownership. Use explicit component classes and shared primitives; do not infer application state by inspecting the DOM. New controls must invoke an existing owner or operate on the current local view. No decorative market values or inert product actions.
+
+Verification requires regression coverage of filters and keyboard operation, unavailable data, theme isolation and trading mutations. Automated source/build checks cannot certify rendered visual quality. Browser verification is currently restricted and must remain explicitly unverified.
