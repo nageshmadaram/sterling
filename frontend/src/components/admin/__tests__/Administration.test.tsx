@@ -75,3 +75,38 @@ it('does not offer GitHub access changes for an inactive selected user',async()=
  expect(await screen.findByText(/This account is inactive/)).toBeVisible();
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
+
+it('renders a semantic interactive authorization model without changing any grant',async()=>{
+ show();
+ await screen.findByRole('heading',{name:'Member'});
+ expect(screen.getByRole('heading',{name:'One administrator. Three Sterling experiences.'})).toBeVisible();
+ const toggle=screen.getByRole('button',{name:'Explore access layers'});
+ expect(toggle).toHaveAttribute('aria-pressed','false');
+ fireEvent.click(toggle);
+ expect(screen.getByRole('button',{name:'Collapse layers'})).toHaveAttribute('aria-pressed','true');
+ expect(api.patch).not.toHaveBeenCalled();
+ expect(api.put).not.toHaveBeenCalled();
+});
+it('labels only server-certified tiers and filters by them',async()=>{
+ const base=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>url==='/api/v1/admin/directory'
+  ?{users:[{...member,account_type:'sterling_basic',features:{kite:false,radio:true,tv:true}}],brokers:[]}
+  :base(url));
+ show();
+ await screen.findByRole('heading',{name:'Member'});
+ expect(screen.getAllByText('Sterling Basic').length).toBeGreaterThan(0);
+ fireEvent.change(screen.getByRole('combobox',{name:'Account tier'}),{target:{value:'Sterling Pro+'}});
+ expect(screen.getByText('No users match your search.')).toBeVisible();
+ expect(api.put).not.toHaveBeenCalled();
+});
+it('offers initial account templates but does not send them until Save user',async()=>{
+ show();
+ fireEvent.click(await screen.findByRole('button',{name:'Add user'}));
+ const tier=screen.getByRole('button',{name:/Sterling Basic.*Apply template/});
+ fireEvent.click(tier);
+ expect(tier).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByRole('checkbox',{name:'Allow kite access'})).not.toBeChecked();
+ expect(screen.getByRole('checkbox',{name:'Allow tv access'})).toBeChecked();
+ expect(screen.getByRole('checkbox',{name:'Allow radio access'})).toBeChecked();
+ expect(api.post).not.toHaveBeenCalled();
+});
