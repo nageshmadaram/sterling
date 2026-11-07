@@ -1122,6 +1122,24 @@ async def instruments(exchange: str = "", query: str = "", limit: int = 50,
     return {"exchange": exchange, "query": query, "count": len(rows), "instruments": rows}
 
 
+@router.get("/research-futures")
+async def research_futures(exchange: str = Query(...), user: UserContext = Depends(get_current_user)):
+    """Extended-only, account-authenticated read of all futures in the returned
+    NFO/BFO Kite instrument master. Does not authorize orders or redistribute
+    the raw options/equities master.
+    """
+    if exchange not in ("NFO", "BFO"):
+        raise HTTPException(400, "Research futures exchange must be NFO or BFO")
+
+    async def _read(c):
+        reader = getattr(c, "get_research_futures_universe", None)
+        if not callable(reader):
+            raise HTTPException(503, "Exchange-complete futures research reader is not available on this backend")
+        return await reader(exchange)
+
+    return await _run(user, _read)
+
+
 @router.get("/instruments/lots")
 async def instrument_lots(symbols: str = "", user: UserContext = Depends(get_current_user)):
     """Bulk lot-size lookup: ?symbols=BFO:SENSEX...,NSE:INFY → {symbol: lot_size}.
