@@ -92,9 +92,8 @@ export function futuresUniverse(
     complete, notes};
 }
 
-/** The legacy broker option-chain handler currently reads NFO-OPT only.
- * A BFO-only discovered futures underlying cannot be treated as supported.
- * This is a read-only research admission guard, not a broker execution setting.
+/** A BFO-only future requires BFO-specific chain provenance, not an
+ * unlabelled NFO response. This is a read-only research admission guard.
  */
 export function isBfoOnlyResearchUnderlying(
   underlying:string,universe:readonly FutureUnderlying[],
@@ -102,6 +101,15 @@ export function isBfoOnlyResearchUnderlying(
   const symbol=underlying.trim().toUpperCase();
   return universe.some(row=>row.exchange==='BFO'&&row.underlying===symbol)
     && !universe.some(row=>row.exchange==='NFO'&&row.underlying===symbol);
+}
+
+/** Accept an older, unlabelled NFO chain only for the existing NFO path.
+ * BFO must be explicitly attested by the updated canonical backend contract.
+ */
+export function verifiedOptionChainVenue(expected:'NFO'|'BFO',reported:unknown):boolean {
+  return expected==='BFO'
+    ? reported==='BFO'
+    : reported===undefined||reported==='NFO';
 }
 
 export type OiLeg = {oi: number} | null | undefined;
