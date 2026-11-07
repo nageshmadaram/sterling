@@ -1,0 +1,82 @@
+# Sterling Feature Versions — three-way capability comparison and engineering decisions
+
+Date: 2026-11-08 IST · Target: draft PR #567 · Source-only, not yet build-verified
+
+## Method: what “best” means
+
+Compare three inputs for **every feature**: (A) existing Sterling KITE behavior in main; (B) publicly documented Option Hub feature/interaction design; (C) publicly documented Order Flow feature/interaction design. When available, evaluate actual target code and reference feature boundaries. **Do not copy** either reference repo's original code, UI, datasets, artwork or documentation into Sterling. “Sterling Enhanced” is an independently engineered option, never an embedded third-party build.
+
+Decision hierarchy:
+
+1. **Legal eligibility:** original code, correct attribution if required, permitted data usage, no proprietary third-party redistribution. A disallowed direct transplant is ineligible regardless of perceived quality.
+2. **Execution safety / tenant isolation:** preserve KITE canonical execution and fail-closed controls; do not create duplicate brokers, orders, stops or bypassable UI flags.
+3. **Mathematical and data quality:** exchange date/time, provenance, completeness, stale state, model conventions, Greeks contract multiplier, correct null behavior, source timestamps and reproducibility.
+4. **Functional completeness:** actual working feature surfaces, not promised README feature count.
+5. **Efficiency:** bounded exchange data, broker quota, deterministic state, cache invalidation, device responsiveness.
+6. **Usability:** screen-reader controls, mobile layout, original dimensional graphics, opt-in settings and familiar Sterling design.
+7. **Maintainability:** authoritative configuration, fixtures, unit/E2E coverage, independent review and release evidence.
+
+No numerical ranking is assigned without comparable, reproducible tests. “Reference strength” below means a documented feature concept, **not** verified superiority.
+
+## Per-feature decisions
+
+| Functional feature | Existing Sterling / KITE | Option Hub reference | Order Flow reference | Sterling selection | User-selectable now? |
+|---|---|---|---|---|---|
+| Overall application shell | Existing KITE/Stellar workspace, access/tenant controls | Route registry, page cards | Focused single-board shell | **KEEP KITE** authority/navigation | No |
+| Expand/collapse left menu | Existing Stellar and classic rail | Sidebar + command palette | Single-board nav | **UPGRADE KITE** original rail | No separate app fork |
+| Dashboard and index cards | KITE dashboard, market and account context | Dashboard with index summary | Sector-wide board | **KEEP KITE**; optional independent market research board later | Not yet |
+| Watchlist persistence | KITE account/watchlist tools | Watchlist overview | Stock pinning | **KEEP KITE** persistence/identity | Not yet |
+| Market/earnings calendar | No equivalent verified | Events calendar | None documented | **DESIGN NEW** licensed event service | No; pending |
+| Option chain | KITE instrument/chain view | Strike/Greek filters, 0DTE | Per-stock options panel | **KEEP KITE** broker data; enhance research display | **Yes**: KITE OI view / Enhanced |
+| OI totals and call/put walls | KITE OIView, PCR desk | OI analysis, walls | Per-name writer zones | **HYBRID** broker data + independent visible-strike math | **Yes**: KITE / Enhanced chain |
+| PCR | KITE PCR desk (session grid) | Per-expiry PCR and history | Relevant per-stock positioning | **KEEP KITE DEFAULT**, offer Enhanced expiry-specific alternative | **Yes** |
+| Max pain | KITE instrument-chain footer | Max-pain curve | Writer zones | **UPGRADE** conservative visible-strike calculation | Within Enhanced chain |
+| “All” F&O universe | KITE symbol search, not full-universe certificate | F&O screener | All F&O switch | **ENHANCED DEFAULT** discovery; KITE search remains option | **Yes** (different coverage) |
+| Futures price and OI quadrant | Broker futures quotes available | Futures build-up/rollover | Four price/OI classes | **BUILD ORIGINAL** timestamp-validated flow | Enhanced-only; no KITE equivalent |
+| Whole-market flow timeline | Existing individual signals/market data, no verified whole-market tape | Options flow | Synchronized futures curves, tunnels and tiles | **DESIGN NEW** licensed feed + validated history | No; pending |
+| Sector medians/split | Existing KITE index context | Dashboard markets | Sector medians, breadth | **DESIGN NEW** licensed metadata and quorum rules | No; pending |
+| Stock hover/pin drilldown | KITE chart/instrument detail | Contract detail | Flow detail with source rationale | **KEEP KITE CHART**, enhance from real futures/OI | No; pending |
+| Futures roll/basis | Historical data endpoints | Futures rollover | Futures snapshot/day path | **DESIGN NEW** time-aligned rolling series | No; pending |
+| Intraday price and OI history | Kite historical and quote; gaps unverified | Option chain history | 1m/5m drilldown | **KEEP KITE PROVIDER** with source freshness, never reconstruct synthetic intraday as genuine | No |
+| GEX/DEX/VEX/CEX | Existing KITE Greeks hard gate | Gamma and exposure surfaces | OI zoning, no exposure engine | **RESEARCH NEW** verified sign/multiplier conventions; never alter hard gate | No; pending |
+| IV rank/percentile/term curve | KITE quotes and pricing code | Volatility tools | No equivalent | **RESEARCH NEW** Black-76/BSM comparative fixtures, risk-free/dividend inputs | No; pending |
+| Straddle/strangle/0DTE | Existing KITE options tickets/charts | Expiry/straddle research | Per-name strike zones | **BUILD ORIGINAL** analytics without broker order actions | No; pending |
+| FII/DII positioning | Existing reporting scope unknown | Participant-wise datasets | Sector-weighted sentiment | **RESEARCH NEW** official legally licensed lagged data | No; pending |
+| Strategy builder/payoff | KITE order surfaces, trade rules | Multi-leg payoff builder | Not an execution feature | **BUILD ORIGINAL RESEARCH**, separate from canonical SELL | No; pending |
+| Optimizer | Existing Sterling strategies, no verified parity | Strategy ranking & budgets | No optimizer | **KEEP KITE RISK ENGINE**, design independent offline-only analyzer | No; pending |
+| Backtest/replay | UnifiedBacktest, replay contracts | Historical backtest | Recorded-session replay | **KEEP KITE/STERLING REPLAY**; add rigor, bias controls, source attestations | No; pending |
+| Trading/order placement | KITE authenticated canonical order engine | 1Cliq beta, Dhan-specific server | No orders | **KEEP KITE ONLY; EXCLUDE upstream execution** | **Never** by research version |
+| Protective SL/TP/kill switch | Sterling fail-closed authority, NO-GO live routing | Beta exit alerts/arming | No orders | **KEEP KITE ONLY**; cannot be changed from Feature Versions | No |
+| Broker session and credentials | Sterling existing Zerodha Kite | Multi-broker key vault | Optional Upstox/HTTP provider | **KEEP KITE CANONICAL**, adapters only after independent security review | No |
+| Trading fees/margin | KITE broker fields/charges | Calculators | No equivalent | **KEEP KITE** source, benchmark offline models independently | No |
+| Positions/orders/P&L | KITE account-scoped and guarded | Positions, journal/paper | No orders | **KEEP KITE** | No |
+| Alerts/Telegram | Existing Sterling delivery | Price/IV/OI alerts | Flow names/conviction | **KEEP KITE** delivery; future read-only derived alerts require validated source | No |
+| Journal | Existing tracking / unknown journal parity | Trade journal | No equivalent | **DESIGN ORIGINAL** without copying trade records | No; pending |
+| Learning | Sterling help | Learning modules/quizzes | In-product guide | **ORIGINAL EDUCATION** using non-copyright material | No; pending |
+| Source labels and freshness | Existing KITE statuses; new strict checks | Live/delayed/sample | Demo/recorded/archive annotations | **UPGRADE** explicit original provenance. Never silently use sample prices. | Applies to Enhanced |
+| Mobile responsiveness | Sterling existing mobile layouts | Documented mobile screenshots | Documented phone layout | **KEEP STERLING TOKENS**, add responsive native graphics and acceptance | No |
+| Dimensional flow charts | Original Sterling styling/plots | Chart-oriented research | Tunnel + scatter visual concept | **BUILD ORIGINAL SVG/CSS**, no copied design assets | Enhanced-only |
+| Data licensing | Existing Kite/NSE contractual rights must be verified | Personal Use Licence | PolyForm Noncommercial | **NO DIRECT EMBEDDING**; independently written logic + separate feed rights | Not a toggle |
+
+## Available Settings → Feature Versions controls (draft implementation)
+
+1. **PCR / put-call positioning:** KITE PCR desk (default) vs independent Enhanced per-expiry chain metrics. This toggles the actual PCR navigation, not a cosmetic badge.
+2. **OI / chain:** KITE existing OI view vs independent Enhanced chain/OI research. Both use the existing authenticated broker data pipeline. Original KITE view may have an unrelated historical placeholder behavior; the Enhanced wrapper blocks it when the chain has not returned valid expiries.
+3. **F&O discovery:** KITE existing instrument-search/quotes/watchlist vs Enhanced full-futures discovery (not identical functionality). Default Enhanced inside Options Intelligence because native KITE has no equivalent certified 'All' roster.
+4. **Futures positioning:** Enhanced only. The KITE radio is disabled and accurately explains no equivalent exists.
+
+Preferences are stored in the existing Sterling ExperienceOptions payload, normalized on read and synchronized through the established owner-scoped account preferences mechanism. An invalid or historical selection fails back to a valid version. Research display selection **never** alters live-entry, route authorization, broker credentials or kill-switch state.
+
+## Unverified acceptance gates
+
+- [ ] TypeScript build, Vitest component/model/store suite and Playwright navigation coverage.
+- [ ] Account switch/query cache invalidation and service role boundaries for both versions.
+- [ ] Confirm KITE OI fallbacks do not display placeholder/synthetic data when chain unavailable in the new research surface.
+- [ ] Validate KITE discovery only claims instrument search and Enhanced completeness only after both exchange listings are validated.
+- [ ] Test settings persistence through sign-in/sign-out, cross-device preference hydration, no lost outbox writes.
+- [ ] Keyboard, collapsed nav, high-contrast theme, mobile 320–1440px, reduced-motion QA.
+- [ ] Independent legal and licensed market-data review.
+- [ ] Independent reviewer, green required CI and deployment compatibility before merge.
+- [ ] Maintain draft PR and NO-GO live execution.
+
+This matrix is a **feature-selection specification**, not a claim that the complete Option Hub or Order Flow apps have been ported or that any trading feature has better predictive performance.
