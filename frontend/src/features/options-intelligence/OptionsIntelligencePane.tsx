@@ -17,6 +17,7 @@ import './optionsIntelligence.css';
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
 const KiteOiView=lazy(()=>import('../../components/kite/OIView').then(m=>({default:m.OIView})));
 const AllFuturesBoard=lazy(()=>import('./AllFuturesBoard').then(m=>({default:m.AllFuturesBoard})));
+const VolatilitySmilePane=lazy(()=>import('./VolatilitySmilePane').then(m=>({default:m.VolatilitySmilePane})));
 const REQUEST_CAP = 10000;
 type InstrumentReply = {instruments?: unknown; count?: number};
 type Screen = 'all' | 'chain' | 'flow';
@@ -184,9 +185,13 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         </div>
         <p className="options-lab-note">The dimensional geometry shows the same underlying OI values without changing calculations; inclination and rotation are visual only. OI/PCR, walls and max pain use only returned strikes. Full-market GEX requires independently verified lot sizes, Greeks and convention; order flow requires synchronized futures observations. Neither is inferred from incomplete data.</p>
       </> : chainQuery.isSuccess && <p role="alert">No trustworthy OI metrics for this expiry. Invalid or missing inputs are rejected.</p>}
-    </div>}
+      {effectiveChainVersion==='enhanced'&&chain&&expiry&&Array.isArray(chain.chain?.[expiry])&&
+        <Suspense fallback={<p role="status">Loading observed volatility analysis…</p>}>
+          <VolatilitySmilePane key={symbol+':'+expiry} rows={chain.chain[expiry]} expiry={expiry}/>
+        </Suspense>}
+    </div>
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
-      <p>Available: interactive All F&amp;O discovery, bounded manually sampled futures breadth, exchange/search filters, per-symbol expiry selection, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
+      <p>Available: interactive All F&amp;O discovery, bounded manually sampled futures breadth, exchange/search filters, per-symbol expiry selection, observed IV-by-strike visualization, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
       <p>Not yet available: continuous market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>
       <p>The independently developed research views make GET requests only and never authorize an order or change trade settings. When you select the existing KITE market-data view, its original local watchlist interactions remain available. Neither mode bypasses backend access controls.</p>
     </details>
