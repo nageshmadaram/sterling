@@ -353,12 +353,14 @@ failed and no live item was created. Do not initialize a substitute database.
     "Publication candidate on current main/backend 7883eab4709e: all 3128 runnable frontend tests passed, zero failed, including 24 focused freshness/dashboard/mobile checks. Production build, application type check, Stellar source guard and direct asset audit passed. Unsupported safeguard endpoints remain unverified rather than being labelled as expired snapshots. Final source compatibility and publication observations are recorded in the associated source PR."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Prior Stellar implementation and current GitHub/SuperTrend fixes remain deployed. This post-release freshness correction passed integrated validation on main/backend 7883eab4709e; the associated source PR is the current record of its immutable proof, merge and served-release activation. Rendered browser QA and live tracker reconciliation remain restricted.",
+  "delivery_status": "Original Stellar and current GitHub/SuperTrend fixes are deployed. Freshness correction PR #549 is the current delivery record for its validated source, immutable compatibility proof, merge and served-release activation. The PR delivery status is updated before handoff; rendered browser QA and live tracker reconciliation remain restricted.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
   "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e",
   "pr_urls": [
     "https://github.com/nageshmadaram/sterling/pull/543",
-    "https://github.com/nageshmadaram/sterling/pull/544"
+    "https://github.com/nageshmadaram/sterling/pull/544",
+    "https://github.com/nageshmadaram/sterling/pull/545",
+    "https://github.com/nageshmadaram/sterling/pull/549"
   ],
   "deployed_source_commit": "47707429e03657e4a9ebff7036c84544468cebd3",
   "delivery_observed_at_utc": "2026-11-06T19:52:44.652389+00:00",
@@ -392,8 +394,10 @@ failed and no live item was created. Do not initialize a substitute database.
     "theme_source_guard": "passed",
     "direct_asset_audit": "passed",
     "browser_and_independent_http": "unverified: restricted environment",
-    "live_tracker": "unavailable: runtime database/recovery paths inaccessible"
-  }
+    "live_tracker": "unavailable: runtime database/recovery paths inaccessible",
+    "compatibility_proof": "Verified immutable backend/client source identity against running backend 7883eab4709e on candidate 72d9d60e26bc."
+  },
+  "freshness_source_pr": "https://github.com/nageshmadaram/sterling/pull/549"
 }
 ```
 
