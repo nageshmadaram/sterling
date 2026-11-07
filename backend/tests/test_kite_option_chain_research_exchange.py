@@ -11,7 +11,7 @@ from fastapi import HTTPException
 import pytest
 
 from app.schemas.instruments import InstrumentMeta
-from app.services.exchanges.kite.client import KiteClient
+from app.services.exchanges.kite.client import KiteClient, _research_option_matches_underlying
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -212,6 +212,52 @@ async def test_research_quotes_require_fresh_provider_timestamp_not_server_recei
         assert await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))==[]
     assert oldest<min(row.last_updated_ms for row in current)
     assert all(row.last_updated_ms<=int(datetime.now(IST).timestamp()*1000) for row in current)
+
+
+def test_research_empty_option_names_require_exact_monthly_contract_identity():
+    expiry="2026-11-26"
+    row=_row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000)
+    row.update(name="",tradingsymbol="SENSEX26NOV80000CE")
+    assert _research_option_matches_underlying(row,"SENSEX")
+    assert not _research_option_matches_underlying(row,"SENSEX50")
+    assert not _research_option_matches_underlying({**row,"expiry":"2026-12-24"},"SENSEX")
+    assert not _research_option_matches_underlying({**row,"strike":81000},"SENSEX")
+    assert not _research_option_matches_underlying({**row,"tradingsymbol":"SENSEX26N2680000CE"},"SENSEX")
+    assert not _research_option_matches_underlying({**row,"tradingsymbol":"SENSEX26NOV80000PE"},"SENSEX")
+
+
+@pytest.mark.asyncio
+async def test_bfo_research_uses_validated_monthly_option_symbols_when_broker_name_blank(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    fragment=datetime.strptime(expiry,"%Y-%m-%d").strftime("%y%b").upper()
+    ce="SENSEX"+fragment+"80000CE"
+    pe="SENSEX"+fragment+"80000PE"
+    rows=[]
+    for side,symbol in (("CE",ce),("PE",pe)):
+        record=_row(underlying="SENSEX",option_exchange="BFO",
+                    side=side,expiry=expiry,strike=80000)
+        record.update(name="",tradingsymbol=symbol)
+        rows.append(record)
+    # A similarly-prefixed different underlying must not be admitted.
+    extra=_row(underlying="SENSEX50",option_exchange="BFO",
+               side="CE",expiry=expiry,strike=80000)
+    extra.update(name="",tradingsymbol="SENSEX50"+fragment+"80000CE")
+    rows.append(extra)
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=rows))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    sample=_quotes("BFO","SENSEX")
+    buy=sample.pop("BFO:SENSEXFIXTURECE")
+    sell=sample.pop("BFO:SENSEXFIXTUREPE")
+    get_quote=AsyncMock(return_value={"BFO:"+ce:buy,"BFO:"+pe:sell})
+    monkeypatch.setattr(client,"get_quote",get_quote)
+    result=await client.get_research_option_chain(_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    assert len(result)==2
+    assert {r.instrument_name for r in result}=={ce,pe}
+    supplied=get_quote.await_args.args[0]
+    assert set(supplied)=={"BFO:"+ce,"BFO:"+pe}
 
 
 @pytest.mark.asyncio
