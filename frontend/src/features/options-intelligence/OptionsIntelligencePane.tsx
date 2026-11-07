@@ -168,7 +168,7 @@ export function OptionsIntelligencePane({initialScreen='all'}:{initialScreen?:'a
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
       <p>Available: interactive All F&amp;O discovery, exchange/search filters, per-symbol expiry selection, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
       <p>Not yet available: continuous market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>
-      <p>No POST/PUT/PATCH/DELETE endpoint, order ticket, account mutation, key vault, or broker execution integration is present in this research module.</p>
+      <p>The independently developed research views make GET requests only and never authorize an order or change trade settings. When you select the existing KITE market-data view, its original local watchlist interactions remain available. Neither mode bypasses backend access controls.</p>
     </details>
   </section>;
 }
