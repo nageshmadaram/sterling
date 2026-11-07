@@ -11,7 +11,7 @@ import {readKiteExchanges} from '../../utils/kiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
-import {analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverse, type DerivativesExchange} from './model';
+import {analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
@@ -66,10 +66,9 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
     queryFn:()=>getContracts('BFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
-  const universe = useMemo(() => futuresUniverse({
-    NFO:nfoEnabled ? nfo.data : undefined,
-    BFO:bfoEnabled ? bfo.data : undefined,
-  }),[nfo.data,bfo.data,nfoEnabled,bfoEnabled]);
+  const universe = useMemo(() => futuresUniverseForEnabledExchanges(
+    {NFO:nfo.data,BFO:bfo.data}, {NFO:nfoEnabled,BFO:bfoEnabled},
+  ),[nfo.data,bfo.data,nfoEnabled,bfoEnabled]);
   const coverageComplete = universe.complete && nfoEnabled && bfoEnabled;
   const names = useMemo(() => {
     const term = search.trim().toUpperCase();
