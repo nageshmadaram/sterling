@@ -125,7 +125,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
         <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(instrument-list snapshot received)':'(coverage unverified)'}</div>
-        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={(broker.data?.account_id??'unknown')+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={universe.items} complete={coverageComplete} onInspect={select}/></Suspense>}
+        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={(broker.data?.account_id??'unknown')+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
             className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
