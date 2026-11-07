@@ -110,3 +110,6 @@
 .options-quadrant-point:focus circle,.options-quadrant-point[data-selected=true] circle{stroke:var(--lab-text);stroke-width:3;filter:drop-shadow(0 0 4px #fff5)}
 .options-lab-flow-row[data-selected=true]{background:color-mix(in srgb,var(--lab-muted) 11%,transparent)}
 @media(prefers-reduced-motion:reduce){.options-quadrant-point circle{transition:none}}
+
+.options-lab-tabs>.options-lab-version-link{margin-left:auto;color:var(--lab-muted);border-style:dashed}
+.options-lab-tabs>.options-lab-version-link+.options-lab-depth{margin-left:0}
