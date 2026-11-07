@@ -67,6 +67,11 @@ def manage(actor_id: str, action: str, username: str, password: str, *, target_i
                 raise ValueError('Enable the section before granting actions.')
     if action == 'add' and chosen_tier == 'basic' and features is not None and features.get('kite'):
         raise ValueError('Sterling Basic cannot receive Kite.')
+    # Presentation visibility must not retain a dormant Kite flag for Basic,
+    # even when an older API client sends the former all-visible defaults.
+    effective_visibility = dict(visibility or {})
+    if action == 'add' and chosen_tier == 'basic':
+        effective_visibility['kite'] = False
     if action == 'add' and configuration is not None:
         if chosen_tier == 'basic' and any(entry['visible'] or entry['grants'] for entry in configuration.values()):
             raise ValueError('Sterling Basic cannot access administration or configuration sections.')
@@ -119,7 +124,7 @@ def manage(actor_id: str, action: str, username: str, password: str, *, target_i
                               (candidate.id, feature, int((features or {}).get(feature, False)), actor_id, candidate.updated_at_ms))
                 for feature in account_policy.FEATURES:
                     c.execute('INSERT INTO user_workspace_visibility(user_id,feature,visible) VALUES(?,?,?)',
-                              (candidate.id, feature, int((visibility or {}).get(feature, True))))
+                              (candidate.id, feature, int(effective_visibility.get(feature, True))))
                 for section, policy in (configuration or {}).items():
                     c.execute('INSERT INTO user_configuration_sections VALUES(?,?,?)', (candidate.id, section, int(policy['visible'])))
                     for grant in policy['grants']:
@@ -128,7 +133,7 @@ def manage(actor_id: str, action: str, username: str, password: str, *, target_i
             from app.services.auth.account_policy import audit
             event_id = audit(c, actor_id, candidate.id, 'user.' + action,
                   {'username': target.username, 'role': target.role, 'tier': previous_tier, 'active': target.is_active} if target else {},
-                  {'username': candidate.username, 'role': candidate.role, 'tier': chosen_tier if chosen_role != 'admin' else 'admin', 'active': candidate.is_active, **({'features': features or dict.fromkeys(account_policy.FEATURES, False), 'configuration': configuration or {}, 'visibility': visibility or dict.fromkeys(account_policy.FEATURES, True)} if action == 'add' else {})},
+                  {'username': candidate.username, 'role': candidate.role, 'tier': chosen_tier if chosen_role != 'admin' else 'admin', 'active': candidate.is_active, **({'features': features or dict.fromkeys(account_policy.FEATURES, False), 'configuration': configuration or {}, 'visibility': {f: effective_visibility.get(f, True) for f in account_policy.FEATURES}} if action == 'add' else {})},
                   candidate.updated_at_ms)
             if policy_revision is not None:
                 c.execute('INSERT INTO auth_event_outbox(event_id,user_id,revision) VALUES(?,?,?)', (event_id,candidate.id,policy_revision))
