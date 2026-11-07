@@ -826,26 +826,44 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             return reject('LOADED_MANAGER_SOURCE_MISMATCH')
 
     def css_mirror_proven(path):
-        # The export hook embeds shared CSS into standalone HTML. Admit only
-        # this exact, immutable substitution, never an arbitrary HTML/JS delta.
-        # Full backend/contract identity and loaded-manager proof above remain
-        # mandatory. No working-tree files or generator code are executed.
-        css_path='frontend/public/media/color-scheme.css'
-        old_css=git('show',f'{backend_sha}:{css_path}')
-        new_css=git('show',f'{ui_sha}:{css_path}')
+        # Standalone HTML is not executed by the web/backend publisher, but
+        # still requires exact proof. Normalize only these reviewed asset
+        # blocks against immutable Git blobs; never run an exporter or trust
+        # generated working-tree files. Any other markup/JS delta fails closed.
+        shared=('frontend/public/media/color-scheme.css',
+                'frontend/media/discovery.css','frontend/media/discovery.js')
+        radio=('frontend/media/radio-catalog.js','frontend/media/radio-directory.js',
+               'frontend/media/radio-tv-layout.js')
+        television=('frontend/media/tv-discovery.js',)
+        assets=shared+(radio if path=='sterling-radio/sterling-radio.html' else television)
         old_html=git('show',f'{backend_sha}:{path}')
         new_html=git('show',f'{ui_sha}:{path}')
-        if any(value is None for value in (old_css,new_css,old_html,new_html)):
-            return False
-        if not old_css or not new_css or old_css==new_css:
-            return False
-        if any(re.search(br'</style|<script',css,re.IGNORECASE) for css in (old_css,new_css)):
-            return False
-        old_block=b'<style>\n'+old_css+b'\n</style>'
-        new_block=b'<style>\n'+new_css+b'\n</style>'
-        if old_html.count(old_block)!=1 or new_html.count(new_block)!=1:
-            return False
-        return old_html.replace(old_block,b'\x00VERIFIED_MEDIA_CSS\x00',1)==new_html.replace(new_block,b'\x00VERIFIED_MEDIA_CSS\x00',1)
+        if old_html is None or new_html is None:return False
+        changed=False
+        for asset in assets:
+            old=git('show',f'{backend_sha}:{asset}')
+            new=git('show',f'{ui_sha}:{asset}')
+            if old==new:continue
+            if not old or not new:return False
+            if asset.endswith('.css'):
+                if any(re.search(br'</style|<script',css,re.IGNORECASE) for css in (old,new)):
+                    return False
+                old_block=b'<style>\n'+old+b'\n</style>'
+                new_block=b'<style>\n'+new+b'\n</style>'
+            else:
+                old=old.replace(b'</script',b'<\\/script')
+                new=new.replace(b'</script',b'<\\/script')
+                if any(re.search(br'</script',js,re.IGNORECASE) for js in (old,new)):
+                    return False
+                old_block=b'<script>\n'+old+b'\n</script>'
+                new_block=b'<script>\n'+new+b'\n</script>'
+            if old_html.count(old_block)!=1 or new_html.count(new_block)!=1:
+                return False
+            marker=b'\x00VERIFIED_MEDIA_ASSET:'+asset.encode()+b'\x00'
+            old_html=old_html.replace(old_block,marker,1)
+            new_html=new_html.replace(new_block,marker,1)
+            changed=True
+        return changed and old_html==new_html
 
     for path in paths:
         if not path:
