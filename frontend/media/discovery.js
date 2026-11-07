@@ -125,7 +125,7 @@
    const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).slice(0,5).map(([l])=>l);
    neighbourCache.set(lang,out);return out;
   }
-  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=36,placeLimit=24,searchTimer=0,searchPending=false,countryRequest=null,countryToken=0,composing=false,mapOpen=true,orbitAnchor=null,orbitShown='';
+  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=24,placeLimit=6,voiceLimit=6,filtersOpen=false,orbitCards=[],searchTimer=0,searchPending=false,countryRequest=null,countryToken=0,composing=false,mapOpen=true,orbitAnchor=null,orbitShown='';
   const selections=new Map();let selectionIndex='';
   function selection(ix,omit=[]){
    if(selectionIndex!==ix.key){selections.clear();selectionIndex=ix.key;}
@@ -153,11 +153,15 @@
     if(q&&!(exact?exact.iso===country.iso:q.split(' ').every(t=>fold(country.name+' '+country.iso).includes(t))))continue;
     if(!counts.has(country.iso))counts.set(country.iso,{label:country.name,n:0});
    }
-   const crumb=(level,label)=>`<div class="sd-step"><span>${{continent:'Continent',country:'Country',region:'State / region'}[level]||'Location'}</span><button type="button" data-place="${level}" aria-label="Change ${esc(label)}">${esc(label)}</button></div>`;
-   const trail=['<button type="button" data-place="world">World</button>',state.zoom&&crumb('continent',CONTINENTS[state.zoom]),c&&crumb('country',D.flag(c.iso)+' '+c.name),state.region&&crumb('region',placeTitle(state.region)),state.city&&`<div class="sd-step" aria-current="location"><span>City</span><strong>${esc(placeTitle(state.city))}</strong></div>`].filter(Boolean).join('');
-   const chips=!state.iso&&!state.zoom&&!state.query?Object.entries(CONTINENTS).map(([key,label])=>{const n=ix.list.filter(p=>p.continent===key).length;return `<button type="button" data-zoom="${key}">${label}<small>${n.toLocaleString()}</small></button>`;}).join(''):[...counts].sort((a,b)=>b[1].n-a[1].n||a[1].label.localeCompare(b[1].label)).slice(0,placeLimit).map(([key,{label,n}])=>`<button type="button" data-${next}="${esc(key)}">${next==='iso'?D.flag(key)+' ':''}${esc(label)}<small>${n.toLocaleString()}</small></button>`).join('');
+   const crumb=(level,label)=>`<button type="button" data-place="${level}" aria-label="Back to ${esc(label)}">${esc(label)}</button>`;
+   const trail=[crumb('world','World'),state.zoom&&crumb('continent',CONTINENTS[state.zoom]),c&&crumb('country',D.flag(c.iso)+' '+c.name),state.region&&crumb('region',placeTitle(state.region)),state.city&&`<strong aria-current="location">${esc(placeTitle(state.city))}</strong>`].filter(Boolean).join('<span aria-hidden="true">/</span>');
+   const root=!state.iso&&!state.zoom&&!state.query,nextLabel=next==='region'?'States':next==='city'?'Cities':root?'Regions':'Countries';
+   const preferred=['in','jp','cn','us','gb','au'];
+   const ordered=[...counts].sort((a,b)=>b[1].n-a[1].n||(!a[1].n?((preferred.indexOf(a[0])+1||99)-(preferred.indexOf(b[0])+1||99)):0)||a[1].label.localeCompare(b[1].label));
+   const chips=root?Object.entries(CONTINENTS).map(([key,label])=>`<button type="button" data-zoom="${key}">${label}</button>`).join(''):ordered.slice(0,placeLimit).map(([key,{label,n}])=>`<button type="button" data-${next}="${esc(key)}">${next==='iso'?D.flag(key)+' ':''}${esc(label)}${n?`<small>${n.toLocaleString()}</small>`:''}</button>`).join('');
    const missing=state.iso&&!state.city?rows.filter(p=>!p[next+'Key']).length:0;
-   return `<section class="sd-geography" aria-label="Location choices"><nav class="sd-breadcrumb" aria-label="Selected location">${trail}</nav><div class="sd-place-heading"><h3>${state.query?'Matching countries':state.city?'Selected city':next==='region'?(counts.size?'Choose a state or region':'No state or region details supplied'):next==='city'?(counts.size?'Choose a city':'No city details supplied'):state.zoom?'Choose a country in '+CONTINENTS[state.zoom]:'Choose a continent'}</h3>${counts.size?`<span>${counts.size.toLocaleString()} ${counts.size===1?'place':'places'}</span>`:''}</div><div class="sd-places" aria-label="${state.city?'Selected city':next==='region'?'States and regions':next==='city'?'Cities':'Countries and continents'}">${state.city?'':chips}</div>${missing?`<p class="sd-location-note">${missing.toLocaleString()} ${esc(missing===1?noun:nouns)} ${missing===1?'has':'have'} no ${next==='region'?'state / region':'city'} listed by the source. ${missing===1?'It stays':'They stay'} in this location’s results.</p>`:''}${!rows.length?'<p class="sd-empty">No matches in the loaded catalogue. Try another place or check station sources in player settings.</p>':''}${!state.city&&counts.size>placeLimit&&(state.iso||state.zoom||state.query)?`<button type="button" class="sd-more" data-more-places>Show ${Math.min(24,counts.size-placeLimit)} more places</button>`:''}</section>`;
+   const choices=state.lens==='atlas'&&!state.city&&(root||counts.size);
+   return `<section class="sd-geography" aria-label="Location choices"><nav class="sd-breadcrumb" aria-label="Selected location">${trail}</nav>${choices?`<div class="sd-next"><h3>${nextLabel}</h3><div class="sd-places" aria-label="${nextLabel}">${chips}${!root&&counts.size>placeLimit?`<button type="button" class="sd-place-more" data-more-places>More ${nextLabel.toLowerCase()} <small>+${counts.size-placeLimit}</small></button>`:''}</div></div>`:''}${missing&&state.lens==='atlas'?`<p class="sd-location-note">${missing.toLocaleString()} ${esc(missing===1?noun:nouns)} ${missing===1?'has':'have'} no ${next==='region'?'state / region':'city'} details.</p>`:''}</section>`;
 
   }
   const VIEW={W:1000,H:470,top:80,bottom:-58};
@@ -187,7 +191,7 @@
    const max=rows[0]?.n||1,view=ZOOMS[state.zoom||'all'],scale=view[2]/1000;
    const lines=[];for(let lon=-150;lon<=180;lon+=30){const [x]=project(0,lon);lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${VIEW.H}"/>`);}for(let lat=60;lat>=-40;lat-=20){const [,y]=project(lat,0);lines.push(`<line x1="0" y1="${y}" x2="${VIEW.W}" y2="${y}"/>`);}
    // Larger countries first; a label is drawn only where it does not collide.
-   const placed=[],mapWidth=canvas?.querySelector('.sd-stage')?.clientWidth||Math.max(260,(canvas?.clientWidth||1000)-36),font=14/Math.min(mapWidth/view[2],(window.innerWidth<=720?200:300)/view[3]),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
+   const placed=[],mapWidth=canvas?.querySelector('.sd-stage')?.clientWidth||Math.max(260,(canvas?.clientWidth||1000)-36),font=14/Math.min(mapWidth/view[2],(window.innerWidth<=720?170:200)/view[3]),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
    const dots=rows.map(({c,n})=>{const [x,y]=project(c.lat,c.lon),r=(3+Math.sqrt(n/max)*26)*Math.max(.45,scale);const on=state.iso===c.iso,live=here===c.iso;
     let label='';const w=(c.name.length+3)*font*.56,box=[x-w/2,y-r-4-font,x+w/2,y-r-4];
     if((on||placed.length<(state.zoom?26:16))&&inView(x,y)&&!placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1])){placed.push(box);label=`<text y="${(-r-4).toFixed(1)}" style="font-size:${font.toFixed(1)}px">${D.flag(c.iso)} ${esc(c.name)}</text>`;}
@@ -198,15 +202,16 @@
    const m=new Map();for(const p of selection(ix,['lang']))for(const l of p.langs)m.set(l,(m.get(l)||0)+1);
    const langs=[...m].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]);
    const current=adapter.current?.(),mine=current?profile(current).langs:[];
-   const tiles=langs.slice(0,30).map(([l,n],i)=>`<button type="button" class="sd-voice${i<3?' is-xl':i<9?' is-l':''}${state.lang===l?' is-on':''}${mine.includes(l)?' is-live':''}" data-lang="${esc(l)}" aria-pressed="${state.lang===l}"><span class="sd-script${[...D.nativeName(l)].length>8?' is-long':''}" lang="${esc(l.slice(0,2))}">${esc(D.nativeName(l))}</span><span class="sd-voice-meta">${esc(D.title(l))} · ${n.toLocaleString()}</span></button>`).join('');
-   const near=state.lang?languageNeighbours(state.lang,ix).filter(l=>m.has(l)):[];
-   return `<div class="sd-voices">${tiles||'<p class="sd-empty">No languages here yet.</p>'}</div>${near.length?`<div class="sd-bridge"><span>Neighbouring voices</span>${near.map(l=>`<button type="button" data-lang="${esc(l)}">${esc(D.nativeName(l))}<small>${esc(D.title(l))}</small></button>`).join('')}</div>`:''}`;
+   const tiles=langs.slice(0,voiceLimit).map(([l,n],i)=>`<button type="button" class="sd-voice${i<3?' is-xl':i<9?' is-l':''}${state.lang===l?' is-on':''}${mine.includes(l)?' is-live':''}" data-lang="${esc(l)}" aria-pressed="${state.lang===l}"><span class="sd-script${[...D.nativeName(l)].length>8?' is-long':''}" lang="${esc(l.slice(0,2))}">${esc(D.nativeName(l))}</span><span class="sd-voice-meta">${esc(D.title(l))} · ${n.toLocaleString()}</span></button>`).join('');
+   return `<div class="sd-voices">${tiles||'<p class="sd-empty">No languages in this location.</p>'}</div>${langs.length>voiceLimit?'<button type="button" class="sd-more" data-more-voices>More languages</button>':''}`;
+
   }
   function orbit(ix){
+   orbitCards=[];
    const selected=selection(ix),candidate=orbitAnchor||adapter.current?.();
    const anchorRaw=selected.find(p=>p.raw===candidate)?.raw||selected[0]?.raw;if(!anchorRaw)return '<p class="sd-empty">No matches in this location and language.</p>';
    const anchor=profile(anchorRaw);orbitShown=anchor.key;const pool=selected.slice(0,2500);
-   const ring=related(anchorRaw,{limit:24,pool,lambda:.6});
+   const ring=related(anchorRaw,{limit:24,pool,lambda:.6});orbitCards=ring.map(r=>profile(r.item));
    const rings=[ring.slice(0,6),ring.slice(6,14),ring.slice(14,24)],R=[118,200,280],size=640,cx=size/2;
    const node=(r,i,n,radius,k)=>{const a=-Math.PI/2+i*2*Math.PI/n+(k*.35),x=cx+Math.cos(a)*radius,y=cx+Math.sin(a)*radius,s=[30,24,19][k];const p=profile(r.item);
     return `<g class="sd-orb" role="button" tabindex="0" data-key="${esc(r.key)}" data-reason="${esc(r.reason)}" aria-label="${esc(p.title)}: ${esc(r.reason)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="${s+3}" class="sd-orb-ring"/><image href="${esc(art(r.item))}" x="${-s}" y="${-s}" width="${s*2}" height="${s*2}" clip-path="url(#${uid}-c${k})" preserveAspectRatio="xMidYMid slice"/></g>`;};
@@ -214,25 +219,28 @@
    return `<div class="sd-orbit"><svg viewBox="0 0 ${size} ${size}" role="group" aria-label="${esc(nouns)} similar to ${esc(anchor.title)}"><defs>${[30,24,19].map((s,k)=>`<clipPath id="${uid}-c${k}"><circle r="${s}"/></clipPath>`).join('')}<clipPath id="${uid}-core"><circle r="48"/></clipPath></defs>${R.map((r,k)=>`<circle class="sd-ring" cx="${cx}" cy="${cx}" r="${r}"/><text class="sd-ring-label" x="${cx}" y="${cx+r+15}">${['Closest','Similar','Further out'][k]}</text>`).join('')}<g class="sd-core" transform="translate(${cx} ${cx})"><circle r="52"/><image href="${esc(art(anchorRaw))}" x="-48" y="-48" width="96" height="96" clip-path="url(#${uid}-core)" preserveAspectRatio="xMidYMid slice"/></g>${body}</svg><div class="sd-orbit-caption" aria-live="polite"><strong>${esc(anchor.title)}</strong><span>Closer = more alike. Hover or focus a ${esc(noun)} to see why; select it to play and re-centre.</span></div></div>`;
   }
   function shelf(ix){
-   const list=selection(ix);
-   // The index already orders popularity. Never sort the entire catalogue on input.
-   const ranked=list;
-   const sounds=new Map();for(const p of list)for(const t of p.tags)if(t!==state.tag)sounds.set(t,(sounds.get(t)||0)+1);
-   const soundChips=[...sounds].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([t])=>`<button type="button" data-tag="${esc(t)}" aria-pressed="${state.tag===t}">${esc(D.title(t))}</button>`).join('');
-   const groups=new Map();for(const p of ranked.slice(0,shelfLimit)){const category=D.title(p.tags[0]||(!['directory','telugu','tamil'].includes(p.facet)&&p.facet)||'Other '+nouns);if(!groups.has(category))groups.set(category,[]);groups.get(category).push(p);}
-   const card=p=>{const cc=D.countryByIso(p.iso);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(art(p.raw))}"><strong>${esc(p.title)}</strong><small>${esc([cc&&D.flag(cc.iso)+' '+cc.name,p.langs[0]&&D.title(p.langs[0]),placeTitle(p.city||p.region)].filter(Boolean).join(' · '))}</small></button>`;};
-   const cards=[...groups].map(([label,ps])=>`<section class="sd-category"><h3>${esc(label)}</h3><div class="sd-cards">${ps.map(card).join('')}</div></section>`).join('');
-   const languages=new Map();for(const p of selection(ix,['lang','tag']))for(const l of p.langs)languages.set(l,(languages.get(l)||0)+1);
-   const languageChips=[...languages].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).slice(0,12).map(([l,n])=>`<button type="button" data-lang="${esc(l)}" aria-pressed="${state.lang===l}">${esc(D.nativeName(l))}${D.nativeName(l)!==D.title(l)?' · '+esc(D.title(l)):''}<small>${n.toLocaleString()}</small></button>`).join('');
-   return `<section class="sd-shelf" aria-label="${esc(D.title(nouns))} results"><div class="sd-shelf-head"><div><h3>${state.city?esc(placeTitle(state.city)):state.region?esc(placeTitle(state.region)):state.iso?esc(D.countryByIso(state.iso)?.name||''):state.zoom?CONTINENTS[state.zoom]:state.query?'Search results':'All '+esc(nouns)}</h3><p role="status">${list.length.toLocaleString()} ${list.length===1?esc(noun):esc(nouns)} · most popular first</p></div><button type="button" class="sd-play-all" data-play-all${ranked.length?'':' disabled'}>${svgIcon(ICON.play)}Play results</button></div>${languageChips?`<div class="sd-places sd-language-chips" aria-label="Languages in this location">${languageChips}</div>`:''}${soundChips?`<div class="sd-sounds" aria-label="Narrow by sound">${soundChips}</div>`:''}${state.lang||state.tag?`<button type="button" class="sd-more" data-reset-filters>Clear language and category filters</button>`:''}<div class="sd-categories">${cards||'<p class="sd-empty">No stations or channels match. Try a country name, another spelling or clear the filters.</p>'}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show ${Math.min(36,ranked.length-shelfLimit)} more</button>`:''}</section>`;
-
+   const active=state.iso||state.zoom||state.lang||state.tag||state.query||state.lens==='orbit';
+   if(!active)return `<section class="sd-shelf is-idle"><p>${state.lens==='voices'?'Choose a language to find '+esc(nouns)+'.':'Choose a region or search for a country to explore '+esc(nouns)+'.'}</p></section>`;
+   const list=selection(ix),ranked=state.lens==='orbit'&&!state.query?orbitCards:list;
+   const title=state.lens==='orbit'?'Similar picks':D.title(nouns);
+   const notice=countryNotice(),filterCount=Number(Boolean(state.lang))+Number(Boolean(state.tag));
+   let fields='';
+   if(filtersOpen){
+    const languages=new Map(),tags=new Map();for(const p of selection(ix,['lang','tag']))for(const l of p.langs)languages.set(l,(languages.get(l)||0)+1);for(const p of selection(ix,['tag']))for(const tag of p.tags)tags.set(tag,(tags.get(tag)||0)+1);
+    if(state.lang&&!languages.has(state.lang))languages.set(state.lang,0);if(state.tag&&!tags.has(state.tag))tags.set(state.tag,0);
+    const languageOptions=[...languages].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).map(([l,n])=>`<option value="${esc(l)}"${state.lang===l?' selected':''}>${esc(D.nativeName(l))}${D.nativeName(l)!==D.title(l)?' · '+esc(D.title(l)):''} (${n.toLocaleString()})</option>`).join('');
+    const categoryOptions=[...tags].sort((a,b)=>b[1]-a[1]).map(([tag,n])=>`<option value="${esc(tag)}"${state.tag===tag?' selected':''}>${esc(D.title(tag))} (${n.toLocaleString()})</option>`).join('');
+    fields=`<label>Language<select aria-label="Language" data-discovery-filter="lang"><option value="">All languages</option>${languageOptions}</select></label><label>Category<select aria-label="Category" data-discovery-filter="tag"><option value="">All categories</option>${categoryOptions}</select></label>${filterCount?'<button type="button" data-reset-filters>Clear</button>':''}`;
+   }
+   const cards=ranked.slice(0,shelfLimit).map(p=>{const c=D.countryByIso(p.iso),meta=[p.langs[0]&&D.title(p.langs[0]),p.tags[0]&&D.title(p.tags[0]),!state.iso&&c?.name].filter(Boolean);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(art(p.raw))}"><strong>${esc(p.title)}</strong><small>${esc(meta.join(' · '))}</small><i class="sg sg-play" aria-hidden="true"></i></button>`;}).join('');
+   return `<section class="sd-shelf" aria-label="${esc(D.title(nouns))} results"><div class="sd-shelf-head"><div><h3>${esc(title||'Results')} <small>${ranked.length.toLocaleString()}</small></h3></div><button type="button" class="sd-filter-toggle" data-toggle-filters aria-expanded="${filtersOpen}" aria-controls="${uid}-filters">${svgIcon('sliders')} Filters${filterCount?` <small>${filterCount}</small>`:''}</button></div><div id="${uid}-filters" class="sd-filter-panel"${filtersOpen?'':' hidden'}>${fields}</div>${notice}${filterCount&&!filtersOpen?`<p class="sd-active-filters">${esc([state.lang&&D.title(state.lang),state.tag&&D.title(state.tag)].filter(Boolean).join(' · '))}</p>`:''}<div class="sd-cards">${cards||(!notice?'<p class="sd-empty">No matches in the loaded catalogue.</p>':'')}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show more ${esc(nouns)}</button>`:''}</section>`;
   }
   let canvasKey='',canvasVisible=false,canvasAnchor='';
   function renderCanvas(){
    if(!canvas?.isConnected||searchPending||composing)return;const ix=build();canvasKey=ix.key;const current=adapter.current?.();canvasAnchor=current?adapter.key(current):'';
    const lenses=[['atlas','Atlas','Places'],['voices','Voices','Languages'],['orbit','Orbit','Similar picks']];
-   if(!canvas.querySelector('[data-discovery-search]'))canvas.innerHTML=`<header class="sd-head"><div><h2>Discover</h2><p data-discovery-stats></p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" id="${uid}-${k}" aria-controls="${uid}-panel" data-lens="${k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header><div class="sd-search-bar"><label class="sd-search"><span>Search countries, states, cities or ${esc(nouns)}</span><input type="search" data-discovery-search autocomplete="off" placeholder="Try India, Japan or Hyderabad" maxlength="160"></label></div><div class="sd-toolbar"><button type="button" class="sd-more" data-toggle-map></button><button type="button" class="sd-more" data-reset-discovery>Reset discovery</button></div><p class="sd-search-status" data-search-status role="status" aria-live="polite"></p><div class="sd-content" data-discovery-content></div>`;
-   canvas.querySelector('[data-discovery-stats]').textContent=ix.list.length.toLocaleString()+' '+nouns+' loaded · '+ix.byIso.size+(ix.byIso.size===1?' country':' countries')+' with stations';
+   if(!canvas.querySelector('[data-discovery-search]'))canvas.innerHTML=`<header class="sd-head"><div><h2>Discover</h2><p data-discovery-stats></p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" id="${uid}-${k}" aria-controls="${uid}-panel" data-lens="${k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header><div class="sd-search-bar"><label class="sd-search"><span class="sd-sr-only">Search countries, states, cities or ${esc(nouns)}</span><input type="search" data-discovery-search autocomplete="off" placeholder="Search places or ${esc(nouns)}" maxlength="160"></label><button type="button" class="sd-map-toggle" data-toggle-map></button></div><p class="sd-search-status sd-sr-only" data-search-status role="status" aria-live="polite"></p><div class="sd-content" data-discovery-content></div>`;
+   canvas.querySelector('[data-discovery-stats]').textContent=ix.list.length.toLocaleString()+' '+nouns+' · '+ix.byIso.size+(ix.byIso.size===1?' country':' countries');
    const input=canvas.querySelector('[data-discovery-search]');if(input.value!==state.query)input.value=state.query;
    for(const tab of canvas.querySelectorAll('[role=tab]')){const on=tab.dataset.lens===state.lens;tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;}
    // Search has a stable input node and renders only bounded results. The map
@@ -240,7 +248,7 @@
    const hideMap=state.lens==='atlas'&&!mapOpen;const mapToggle=canvas.querySelector('[data-toggle-map]');mapToggle.hidden=state.lens!=='atlas';mapToggle.textContent=mapOpen?'Hide map':'Show map';mapToggle.setAttribute('aria-expanded',String(mapOpen));
    const stage=hideMap?'':state.lens==='voices'?voices(ix):state.lens==='orbit'?orbit(ix):atlas(ix);
    const content=canvas.querySelector('[data-discovery-content]'),scroll=content.querySelector('.sd-places')?.scrollTop||0;
-   content.innerHTML=`<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}"${hideMap?' hidden':''}>${stage}</div>${geography(ix)}${countryNotice()}${shelf(ix)}`;
+   content.innerHTML=`<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}"${hideMap?' hidden':''}>${stage}</div>${geography(ix)}${shelf(ix)}`;
    if(content.querySelector('.sd-places'))content.querySelector('.sd-places').scrollTop=scroll;
    content.inert=false;content.removeAttribute('aria-busy');canvas.querySelector('[data-search-status]').textContent=state.query?'Matches for “'+state.query+'”':'';
   }
@@ -257,10 +265,10 @@
   function countryNotice(){
    if(!countryRequest||selectedCountry()!==countryRequest.iso)return '';
    const name=esc(D.countryByIso(countryRequest.iso)?.name||countryRequest.iso),status=countryRequest.status;
-   if(status==='loading')return `<p class="sd-country-status" role="status">Loading ${name} stations directly from the enabled world directory…</p>`;
-   if(['error','cancelled'].includes(status))return `<div class="sd-country-status" role="status">The country directory could not finish loading. Your loaded stations remain available. <button type="button" class="sd-more" data-retry-country>Retry country</button></div>`;
-   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return '<p class="sd-country-status">Enable the world directory in Station sources to load this country.</p>';
-   if(status==='empty')return `<p class="sd-country-status" role="status">The enabled world directory returned no working stations for ${name}.</p>`;
+   if(status==='loading')return `<p class="sd-country-status" role="status">Loading ${name} stations…</p>`;
+   if(['error','cancelled'].includes(status))return `<div class="sd-country-status" role="status">Couldn’t load more stations. <button type="button" class="sd-more" data-retry-country>Retry country</button></div>`;
+   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return '<p class="sd-country-status">The world directory is off. Enable it in Station sources.</p>';
+   if(status==='empty')return `<p class="sd-country-status" role="status">No working stations returned for ${name}.</p>`;
    return '';
   }
   function flushSearch(){clearTimeout(searchTimer);searchPending=false;renderCanvas();ensureCountry();}
@@ -269,26 +277,28 @@
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
    if(searchPending)flushSearch();
    if(t.dataset.lens){state.lens=t.dataset.lens;orbitAnchor=null;}
-   else if(t.dataset.zoom){Object.assign(state,{zoom:t.dataset.zoom==='all'?'':t.dataset.zoom,iso:'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=36;placeLimit=24;}
-   else if(t.dataset.iso){Object.assign(state,{iso:t.dataset.iso,zoom:D.countryByIso(t.dataset.iso)?.continent||'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=36;placeLimit=24;}
-   else if(t.dataset.region){Object.assign(state,{region:t.dataset.region,city:'',query:'',lang:'',tag:''});shelfLimit=36;placeLimit=24;}
-   else if(t.dataset.city){Object.assign(state,{city:t.dataset.city,query:'',lang:'',tag:''});shelfLimit=36;placeLimit=24;}
-   else if(t.dataset.place){const level=t.dataset.place;Object.assign(state,{city:'',query:'',lang:'',tag:''});if(level!=='region')state.region='';if(['world','continent'].includes(level))state.iso='';if(level==='world')state.zoom='';shelfLimit=36;placeLimit=24;}
-   else if(t.dataset.lang){state.lang=state.lang===t.dataset.lang?'':t.dataset.lang;shelfLimit=36;placeLimit=24;}
-   else if(t.dataset.tag){state.tag=state.tag===t.dataset.tag?'':t.dataset.tag;shelfLimit=36;placeLimit=24;}
-   else if(t.dataset.clear){const k=t.dataset.clear;state[k]='';if(['zoom','iso'].includes(k)){state.region='';state.city='';if(k==='zoom')state.iso='';}shelfLimit=36;}
-   else if('morePlaces' in t.dataset){placeLimit+=24;}
-   else if('resetFilters' in t.dataset){state.lang='';state.tag='';shelfLimit=36;}
+   else if(t.dataset.zoom){Object.assign(state,{zoom:t.dataset.zoom==='all'?'':t.dataset.zoom,iso:'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
+   else if(t.dataset.iso){mapOpen=false;Object.assign(state,{iso:t.dataset.iso,zoom:D.countryByIso(t.dataset.iso)?.continent||'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
+   else if(t.dataset.region){mapOpen=false;Object.assign(state,{region:t.dataset.region,city:'',query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
+   else if(t.dataset.city){mapOpen=false;Object.assign(state,{city:t.dataset.city,query:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;}
+   else if(t.dataset.place){const level=t.dataset.place;Object.assign(state,{city:'',query:'',lang:'',tag:''});if(level!=='region')state.region='';if(['world','continent'].includes(level))state.iso='';if(level==='world'){state.zoom='';mapOpen=true;}shelfLimit=24;placeLimit=6;}
+   else if(t.dataset.lang){state.lang=state.lang===t.dataset.lang?'':t.dataset.lang;shelfLimit=24;placeLimit=6;}
+   else if(t.dataset.tag){state.tag=state.tag===t.dataset.tag?'':t.dataset.tag;shelfLimit=24;placeLimit=6;}
+   else if(t.dataset.clear){const k=t.dataset.clear;state[k]='';if(['zoom','iso'].includes(k)){state.region='';state.city='';if(k==='zoom')state.iso='';}shelfLimit=24;}
+   else if('morePlaces' in t.dataset){placeLimit+=12;}
+   else if('moreVoices' in t.dataset){voiceLimit+=12;}
+   else if('toggleFilters' in t.dataset){filtersOpen=!filtersOpen;}
+   else if('resetFilters' in t.dataset){state.lang='';state.tag='';shelfLimit=24;}
    else if('retryCountry' in t.dataset){ensureCountry();return;}
    else if('toggleMap' in t.dataset){mapOpen=!mapOpen;}
-   else if('resetDiscovery' in t.dataset){mapOpen=true;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:'',query:''});placeLimit=24;shelfLimit=36;}
-   else if('more' in t.dataset){shelfLimit+=36;}
+   else if('resetDiscovery' in t.dataset){mapOpen=true;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:'',query:''});placeLimit=6;shelfLimit=24;}
+   else if('more' in t.dataset){shelfLimit+=24;}
    else if('playAll' in t.dataset){const list=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(list);const ps=ix.list.filter(p=>set.has(p.key)).sort((a,b)=>list.indexOf(a.key)-list.indexOf(b.key));if(ps[0])adapter.play(ps[0].raw,ps.map(p=>p.raw));return;}
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
    else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24,pool:selection(ix)}).map(r=>r.item)]);}}
    else return;
    renderCanvas();if(t.dataset.iso)ensureCountry();
-   if(t.dataset.iso||t.dataset.zoom||t.dataset.region||t.dataset.city){const heading=canvas.querySelector('.sd-place-heading h3');heading.tabIndex=-1;heading.focus({preventScroll:true});}
+   if(t.dataset.iso||t.dataset.zoom||t.dataset.region||t.dataset.city){const heading=canvas.querySelector('.sd-next h3,.sd-shelf h3');if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}}
   }
   function onCanvasHover(event){
    const orb=event.target.closest?.('.sd-orb');const cap=canvas.querySelector('.sd-orbit-caption');if(!orb||!cap)return;
@@ -296,8 +306,9 @@
   }
   function mountCanvas(el){
    canvas=el;el.classList.add('sd-canvas');el.setAttribute('aria-label','Explore '+nouns);
-   const search=event=>{if(event.target.matches('[data-discovery-search]')){state.query=event.target.value.slice(0,160);mapOpen=false;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:''});shelfLimit=36;placeLimit=24;selections.clear();clearTimeout(searchTimer);searchPending=true;const content=canvas.querySelector('[data-discovery-content]');content.inert=true;content.setAttribute('aria-busy','true');canvas.querySelector('[data-search-status]').textContent='Searching…';searchTimer=setTimeout(flushSearch,90);}};
+   const search=event=>{if(event.target.matches('[data-discovery-search]')){state.query=event.target.value.slice(0,160);mapOpen=false;filtersOpen=false;Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:''});shelfLimit=24;placeLimit=6;selections.clear();clearTimeout(searchTimer);searchPending=true;const content=canvas.querySelector('[data-discovery-content]');content.inert=true;content.setAttribute('aria-busy','true');canvas.querySelector('[data-search-status]').textContent='Searching…';searchTimer=setTimeout(flushSearch,90);}};
    el.addEventListener('compositionstart',()=>{composing=true;clearTimeout(searchTimer);});el.addEventListener('input',event=>{if(!event.isComposing&&!composing)search(event);});el.addEventListener('compositionend',event=>{composing=false;search(event);});
+   el.addEventListener('change',event=>{const key=event.target.dataset.discoveryFilter;if(!['lang','tag'].includes(key))return;state[key]=event.target.value;shelfLimit=24;renderCanvas();canvas.querySelector('[data-discovery-filter="'+key+'"]')?.focus({preventScroll:true});});
    el.addEventListener('click',onCanvasClick);el.addEventListener('pointerover',onCanvasHover);el.addEventListener('focusin',onCanvasHover);
    el.addEventListener('keydown',event=>{if(event.target.matches('[role=tab]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tabs=[...el.querySelectorAll('[role=tab]')],at=tabs.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(at+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[next].click();el.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});return;}if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role="button"]')){event.preventDefault();event.target.click();}});
    // Draw only while on screen; the catalogue keeps streaming in meanwhile.
