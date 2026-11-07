@@ -1,5 +1,6 @@
 import {useUnsavedDraftGuard} from '../kite/config/unsavedDraftGuard';
 import {type AccountTier,TIER_LABELS} from '../kite/SterlingUsersPanel';
+import {EntitlementTopology} from './EntitlementTopology';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
@@ -111,6 +112,7 @@ export function AccessEditor({ userId,username='',active=true,tier='pro',adminis
 }) {
   const query = useQuery({ queryKey: ['admin-configuration', userId], queryFn: () => api.get<ConfigurationCapabilities>(`${BASE}/${encodeURIComponent(userId)}/configuration-access`) });
   return <div className="admin-access">
+    <EntitlementTopology userId={userId} tier={tier}/>
     {!administrator&&tier!=='admin'&&<TierEditor key={userId} userId={userId} username={username} active={active} tier={tier}/>}
     <FeatureEditor userId={userId} /><h2>Settings permissions</h2>
     {query.isLoading && <p role="status">Loading settings access…</p>}
