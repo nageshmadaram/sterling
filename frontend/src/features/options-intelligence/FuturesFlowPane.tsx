@@ -57,9 +57,9 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
       setLast(next);
       setComparisons(compared);
     }catch(cause){if(generation===requestGeneration.current)setError(cause instanceof Error?cause.message:'Futures quote request failed.');}
-    finally{setFetching(false);}
+    finally{if(generation===requestGeneration.current)setFetching(false);}
   };
-  const reset=()=>{requestGeneration.current++;setComparisons({});lastRef.current=null;setLast(null);setError('');setFocusedKey(null);};
+  const reset=()=>{requestGeneration.current++;setComparisons({});lastRef.current=null;setLast(null);setError('');setFocusedKey(null);setFetching(false);};
   const selectFilter=(value:string)=>{setFilter(value);setBatch(0);reset();};
   const changeBatch=(value:number)=>{setBatch(value);reset();};
   return <div className="options-lab-workspace">
