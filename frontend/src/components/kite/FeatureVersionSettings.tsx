@@ -33,7 +33,7 @@ export function FeatureVersionSettings(){
     <header>
       <div>
         <h3>Feature Versions</h3>
-        <p>Classic Sterling stays unchanged by default. Enable Extended Version to reveal new Sterling research features, version choices and commercial-use restrictions. Broker sessions, orders and execution controls remain independent.</p>
+        <p>Classic Sterling stays unchanged by default. Enable Extended Version to access additional research features and version choices. Broker sessions, orders and execution controls remain independent.</p>
       </div>
       {extendedVersionEnabled&&<button type="button" className="feature-version-reset" onClick={reset}>Reset recommended</button>}
     </header>
@@ -49,7 +49,7 @@ export function FeatureVersionSettings(){
       </div>
       <p>{extendedVersionEnabled
         ?'New research modules and independent KITE / Sterling Enhanced choices are available below, subject to licence eligibility.'
-        :'Classic Sterling is active. New research modules, Commercial Use configuration and feature-version selectors are hidden. Their saved preferences will be restored if Extended Version is enabled again.'}</p>
+        :'Classic Sterling is active. Additional research modules and settings are hidden. Saved preferences will be restored if Extended Version is enabled again.'}</p>
     </section>
     <div role="status" className="feature-version-sync">{sync.state==='saved'?'Saved to your account database.':sync.state==='pending'?'Changes queued for account synchronization.':sync.state==='error'?sync.error:'Checking account preference synchronization…'}{sync.state==='error'&&<button type="button" onClick={()=>void flushPreferences()}>Retry save</button>}</div>
     {extendedVersionEnabled&&<>
