@@ -1,6 +1,6 @@
 import {useExperienceOptions, DEFAULT_FEATURE_VERSIONS, type ResearchFeature, type ResearchVersion} from '../../store/useExperienceOptions';
 import {usePreferenceSync,flushPreferences} from '../../appearance/preferences';
-import {capabilityAllowed,effectiveLicensedResearchVersion,RESEARCH_LICENSE_IDS} from '../../store/licensePolicy';
+import {capabilityAllowed,effectiveLicensedResearchVersion,LICENSE_CAPABILITIES,RESEARCH_LICENSE_IDS} from '../../store/licensePolicy';
 import './featureVersionSettings.css';
 
 const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:string;difference:string;recommended:ResearchVersion}[] = [
@@ -47,6 +47,18 @@ export function FeatureVersionSettings(){
         </label>
       </div>
       <p>When enabled, third-party features without recorded commercial integration permission are disabled at Sterling's registered feature entrypoints. Independently authored Sterling features remain selectable. Unknown or unreviewed third-party components are denied in either mode, rather than assumed legal for personal use.</p>
+      <p className="feature-version-commercial-inventory">Installed restricted-reference modules: <strong>0</strong>. There is currently nothing to turn off from the two reference applications; their source bundles remain excluded. The toggle guards future licence-controlled integrations and is not a legal-compliance certification.</p>
+      <details className="feature-version-commercial-details">
+        <summary>View license-controlled reference inventory</summary>
+        <ul>
+          {Object.entries(LICENSE_CAPABILITIES)
+            .filter(([,item])=>item.origin==='third-party')
+            .map(([id,item])=><li key={id}>
+              <strong>{item.title}</strong> — {capabilityAllowed(id,commercialUseEnabled)?'Permitted':'Blocked'} ({item.distribution==='reference-only'?'reference description only; no imported software':'implementation requires written licence grant'})
+            </li>)}
+        </ul>
+        <p>To add any new third-party module, audit its licence and all dependent assets, obtain any required written commercial permission, exclude forbidden code from distributed builds and enforce the policy on the backend as well as in Settings.</p>
+      </details>
       <p role="status" className="feature-version-commercial-status">{commercialUseEnabled
         ?'Commercial restrictions active in this browser. No upstream Option Hub / Order Flow code bundles have been installed or authorized.'
         :'Personal-use configuration active. This does not authorize embedding either reference repository or sharing its protected source.'}</p>
