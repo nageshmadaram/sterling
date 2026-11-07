@@ -69,14 +69,14 @@
     for(const prefix of ['sp-chip-','sp-mchip-']){
       const all=$(prefix+'all'),telugu=$(prefix+'te');if(!all||!telugu)continue;
       all.after(telugu);
-      const button=telugu.cloneNode(false);button.id=prefix+'discover';button.removeAttribute('data-radio-click');button.removeAttribute('data-radio-arg');button.textContent='Discover';button.setAttribute('aria-pressed','false');
+      const button=telugu.cloneNode(false);button.id=prefix+'discover';button.removeAttribute('data-radio-click');button.removeAttribute('data-radio-arg');button.textContent='Explore';button.setAttribute('aria-pressed','false');
       button.addEventListener('click',()=>loadCategory('discover'));telugu.after(button);
     }
     const bands=mountBandChips;mountBandChips=function(...args){const result=bands.apply(this,args);for(const prefix of ['sp-chip-','sp-mchip-'])$(prefix+'te')?.after($(prefix+'discover'));return result;};
     const category=loadCategory;loadCategory=function(cat,...args){
       const result=category.call(this,cat,...args),on=cat==='discover';
       for(const prefix of ['sp-chip-','sp-mchip-']){const button=$(prefix+'discover');if(button){button.setAttribute('aria-pressed',String(on));button.className=$(prefix+'te').className;}}
-      if(on){root.dataset.radioView='discovery';setHeadings('Discover stations');discovery.renderCanvas();}
+      if(on){root.dataset.radioView='discovery';setHeadings('Explore stations');discovery.renderCanvas();}
       return result;
     };
     let discoverySnapshot=null;

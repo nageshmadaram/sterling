@@ -54,7 +54,7 @@ export default function MediaWorkspace({ feature, active = true }: { feature: 't
   return <main className={`workspace-media${stellarLayout?' stellar-media-workspace':''}`} aria-label={feature === 'tv' ? 'Space workspace' : 'Echo workspace'}>
     {stellarLayout && <header className="stellar-media-studio">
       <div><p className="st-eyebrow">{feature === 'tv' ? 'SPACE / TELEVISION' : 'ECHO / RADIO'}</p><h1>{feature === 'tv' ? 'Your watch studio' : 'Your listening room'}</h1></div>
-      <p>{feature === 'tv' ? 'Discover channels, manage your queue and watch live.' : 'Discover stations, build your queue and keep listening.'}</p>
+      <p>{feature === 'tv' ? 'Explore channels, manage your queue and watch live.' : 'Explore stations, build your queue and keep listening.'}</p>
     </header>}
     {active && toolbar && createPortal(
       <MediaHeaderControls kind={feature} query={state.query} onQuery={value => command('search', value)} onFeatures={() => command('more')} settingsInAccountMenu={!!menuHost} />,
