@@ -1273,10 +1273,10 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
             "ltp": round(o.mark_price, 2),
             "oi": round(o.open_interest, 2),
             "iv": round(o.mark_iv, 2),
-            "delta": round(o.delta, 2),
-            "theta": round(o.theta, 2),
-            "vega": round(o.vega, 2),
-            "gamma": round(o.gamma, 4),
+            "delta": round(o.delta, 2) if not research or o.greeks_enriched else None,
+            "theta": round(o.theta, 2) if not research or o.greeks_enriched else None,
+            "vega": round(o.vega, 2) if not research or o.greeks_enriched else None,
+            "gamma": round(o.gamma, 4) if not research or o.greeks_enriched else None,
             "symbol": o.instrument_name,
         }
         strikes = by_expiry.setdefault(o.expiry_date, {})
