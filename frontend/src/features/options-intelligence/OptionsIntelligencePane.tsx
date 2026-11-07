@@ -9,14 +9,14 @@ import {FuturesFlowPane} from './FuturesFlowPane';
 import {analyzeVisibleChain, futuresUniverse, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
-const REQUEST_CAP = 50000;
+const REQUEST_CAP = 10000;
 type InstrumentReply = {instruments?: unknown; count?: number};
 type Screen = 'all' | 'chain' | 'flow';
 const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
 const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
 
 function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
-  return api.get<InstrumentReply>('/api/v1/kite/instruments?exchange=' + exchange + '&limit=' + REQUEST_CAP);
+  return api.get<InstrumentReply>('/api/v1/kite/instruments?exchange=' + exchange + '&query=FUT&limit=' + REQUEST_CAP);
 }
 
 export function OptionsIntelligencePane() {
@@ -33,13 +33,13 @@ export function OptionsIntelligencePane() {
   const [depth, setDepth] = useState(true);
   const [tilt, setTilt] = useState(24);
   const [yaw, setYaw] = useState(-8);
-  const nfo = useQuery({queryKey:['options-intelligence','instruments','NFO'],
+  const nfo = useQuery({queryKey:['kite-options-intelligence','instruments','NFO'],
     queryFn:()=>getContracts('NFO'),enabled:loadUniverse && brokerResearch,staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
-  const bfo = useQuery({queryKey:['options-intelligence','instruments','BFO'],
+  const bfo = useQuery({queryKey:['kite-options-intelligence','instruments','BFO'],
     queryFn:()=>getContracts('BFO'),enabled:loadUniverse && brokerResearch,staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
-  const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data}),
+  const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data},undefined,REQUEST_CAP),
     [nfo.data,bfo.data]);
   const enabledExchanges = readKiteExchanges();
   const coverageComplete = universe.complete && enabledExchanges.includes('NFO') && enabledExchanges.includes('BFO');
