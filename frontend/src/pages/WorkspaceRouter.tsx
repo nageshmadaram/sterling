@@ -27,8 +27,14 @@ const KiteRuntime = lazy(() => import('./KiteRuntime'));
 const Administration = lazy(() => import('./Administration'));
 export type Feature = Workspace;
 type Destination = Feature | 'home' | 'hub' | 'administration';
-export type SessionPolicy = { user_id: string; username: string; role: string; administrator: boolean; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
+export type SessionPolicy = { user_id: string; username: string; role: string; tier?:'admin'|'basic'|'pro'|'pro_plus'; administrator: boolean; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
 const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
+// Client-side defense in depth only; every API and media document is separately
+// subject to server authorization. Do not turn tiers into trade approvals.
+export const effectiveSessionFeatures=(session:SessionPolicy | undefined):Record<Feature,boolean>=>({
+ kite:!!session&&session.tier!=='basic'&&!!session.features.kite,
+ radio:!!session?.features.radio,tv:!!session?.features.tv,
+});
 function readDestination(): Destination { const path = window.location.pathname; return path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
@@ -64,6 +70,7 @@ export function WorkspaceRouter() {
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   // Administrators land in management; feature grants never determine management authority.
+  const effectiveFeatures=effectiveSessionFeatures(session);
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
   // Preserve the existing administrator default landing on '/', but make the
@@ -99,20 +106,20 @@ export function WorkspaceRouter() {
 
   // Cycle only explicitly granted workspaces; never bypass a per-user grant.
   const cycleWorkspace = useCallback(() => {
-    const enabled = FEATURES.filter(feature => session?.features[feature] && session?.visibility?.[feature] !== false);
+    const enabled = FEATURES.filter(feature => effectiveFeatures[feature] && session?.visibility?.[feature] !== false);
     if (!enabled.length) { setChooserOpen(true); return; }
     const index = enabled.indexOf(current as Feature);
     navigate(enabled[(index + 1) % enabled.length]);
-  }, [current, navigate, session]);
+  }, [current, navigate, session, effectiveFeatures.kite, effectiveFeatures.radio, effectiveFeatures.tv]);
 
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
   const stellarLayout = isActiveStellarAppearance(appearance.preset, theme);
   const onStellarHub = stellarLayout && session?.administrator ? () => navigate('hub') : undefined;
-  const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={onStellarHub} />;
+  const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={effectiveFeatures} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={onStellarHub} />;
   // Modal uses the reference design; keep the full workspace hub on /.
   const dialogChooser = session && <WorkspaceChooser
-    features={session.features} visibility={session.visibility}
+    features={effectiveFeatures} visibility={session.visibility}
     administrator={session.administrator} onSelect={navigate}
     onAdmin={() => navigate('administration')} onHome={onStellarHub} dialogMode
     currentWorkspace={FEATURES.includes(current as Feature) ? current as Feature : undefined}
@@ -122,12 +129,17 @@ export function WorkspaceRouter() {
   // must fail closed even when entered directly or via browser history.
   const allowed = current === 'home' ||
     (current === 'administration' ? !!session?.administrator :
-      !!session?.features[current] && session?.visibility?.[current] !== false);
+      !!effectiveFeatures[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
-    session?.features[feature] && session?.visibility?.[feature] !== false);
+    effectiveFeatures[feature] && session?.visibility?.[feature] !== false);
   const page = <>
     {policy.isLoading ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
+      !allowed && current==='kite' && session.tier==='basic' ? <main className="workspace-access-state">
+        <button type="button" className="bac-btn workspace-access-back" onClick={()=>navigate('home')}>← Back to workspaces</button>
+        <p className="workspace-eyebrow">STERLING BASIC</p><h1>Echo and Space are your workspaces</h1>
+        <p>Kite is not available on Basic accounts. Ask the Sterling administrator to change your account type and independently grant Kite access. Account type alone does not authorize trading.</p>
+      </main> :
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>Administrator access required</h1><button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <MediaDeck current={current} session={session}/>
