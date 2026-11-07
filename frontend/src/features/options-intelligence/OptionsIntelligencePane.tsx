@@ -124,7 +124,7 @@ export function OptionsIntelligencePane({initialScreen='all'}:{initialScreen?:'a
         {shown<names.length && <button type="button" className="options-lab-secondary" onClick={()=>setShown(value=>value+80)}>Show more ({names.length-shown} remaining)</button>}
         {universe.notes.map(note=><p className="options-lab-note" key={note}>{note}</p>)}
       </>}
-    </div> : screen==='flow' ? <FuturesFlowPane universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : <div className="options-lab-workspace">
+    </div> : screen==='flow' ? <FuturesFlowPane key={broker.data?.account_id ?? 'unidentified-account'} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
         <form className="options-lab-symbol-search" onSubmit={event=>{event.preventDefault();if(validSymbol(symbolInput)){setSymbol(symbolInput);setExpiryChoice('');}}}>
