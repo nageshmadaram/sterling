@@ -32,7 +32,9 @@ export function indiaMarketDate(now = new Date()): string {
 /**
  * Use the authenticated broker instrument master instead of maintaining
  * a copyrighted or rapidly ageing list of F&O constituents.
- * A universe is COMPLETE only when both responses are known untruncated.
+ * A universe is complete relative to the returned broker master only if the
+ * dedicated untruncated research endpoint attests scanning every returned
+ * master row. It is NOT independently verified exchange-wide membership.
  */
 function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -43,28 +45,34 @@ function validDate(value: string): boolean {
 export function futuresUniverse(
   payloads: Partial<Record<DerivativesExchange, unknown>>,
   today = indiaMarketDate(),
-  requestCap = 50000,
 ): {items: FutureUnderlying[]; complete: boolean; notes: string[]} {
   const notes: string[] = [];
   const best = new Map<string, FutureUnderlying>();
   let complete = true;
   for (const exchange of ['NFO', 'BFO'] as const) {
-    const payload = payloads[exchange] as {instruments?: unknown; count?: unknown} | undefined;
+    const payload = payloads[exchange] as {instruments?: unknown; count?: unknown;
+      exchange?:unknown;source?:unknown;listing_scope?:unknown;master_rows?:unknown} | undefined;
     const rows = Array.isArray(payload?.instruments) ? payload.instruments as InstrumentRecord[] : null;
     if (!rows) {
       complete = false;
       notes.push(exchange + ' instrument listing unavailable');
       continue;
     }
-    if (rows.length >= requestCap) {
+    if (payload?.source !== 'authenticated_broker_instrument_master' ||
+        payload?.listing_scope !== 'all_rows_in_returned_broker_master' ||
+        payload?.exchange !== exchange) {
       complete = false;
-      notes.push(exchange + ' response reached the request cap; results may be truncated');
+      notes.push(exchange + ' listing lacks a verified untruncated broker-master enumeration contract');
     }
-    if (typeof payload?.count !== 'number' || !Number.isSafeInteger(payload.count) || payload.count !== rows.length) {
+    if (typeof payload?.count !== 'number' || !Number.isSafeInteger(payload.count) ||
+        payload.count !== rows.length || typeof payload?.master_rows !== 'number' ||
+        !Number.isSafeInteger(payload.master_rows) || payload.master_rows < rows.length ||
+        payload.master_rows <= 0) {
       complete = false;
-      notes.push(exchange + ' response count missing or inconsistent');
+      notes.push(exchange + ' returned broker-master counts are missing or inconsistent');
     }
     let validFutures = 0;
+    let invalidFutures = 0;
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
       if (String(row.instrument_type ?? '').toUpperCase() !== 'FUT') continue;
@@ -74,13 +82,18 @@ export function futuresUniverse(
       const expiry = String(row.expiry ?? '').slice(0, 10);
       if (!/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying) ||
           !/^[A-Z0-9._&-]{2,100}$/.test(contract) ||
-          !validDate(expiry) || expiry < today) continue;
+          !validDate(expiry)) {invalidFutures++;continue;}
+      if (expiry < today) continue;
       validFutures++;
       const key = exchange + ':' + underlying;
       const previous = best.get(key);
       if (!previous || expiry < previous.expiry) {
         best.set(key, {key, exchange, underlying, expiry, contract});
       }
+    }
+    if (invalidFutures) {
+      complete = false;
+      notes.push(exchange + ' has '+invalidFutures+' malformed futures records; listing may be incomplete');
     }
     if (validFutures === 0) {
       complete = false;
