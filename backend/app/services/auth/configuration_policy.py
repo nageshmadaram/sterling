@@ -56,26 +56,30 @@ def migrate(c: sqlite3.Connection) -> None:
 
 
 def _read(c, user_id: str, now: int) -> dict:
-    row = c.execute('''SELECT u.is_active, p.revision,
+    row = c.execute('''SELECT u.is_active, p.revision, t.tier,
         EXISTS(SELECT 1 FROM platform_admin a WHERE a.user_id=u.id AND u.role='admin') AS administrator
-        FROM users u LEFT JOIN account_policy_revisions p ON p.user_id=u.id WHERE u.id=?''', (user_id,)).fetchone()
+        FROM users u LEFT JOIN account_policy_revisions p ON p.user_id=u.id
+        LEFT JOIN user_account_tiers t ON t.user_id=u.id WHERE u.id=?''', (user_id,)).fetchone()
     active = bool(row and row['is_active'] == 1)
     administrator = bool(active and row['administrator'])
+    # Historic test/script identities have no tier row, but no capability is
+    # inferred unless a resource-specific grant already exists.
+    tier = 'admin' if administrator else (row['tier'] or 'pro_plus' if row else 'basic')
     visible = {r['section']: bool(r['visible']) for r in c.execute(
         'SELECT section,visible FROM user_configuration_sections WHERE user_id=?', (user_id,))}
     grants = c.execute('''SELECT section,action,resource_id,expires_at_ms FROM user_configuration_grants
         WHERE user_id=? AND (expires_at_ms IS NULL OR (typeof(expires_at_ms)='integer' AND expires_at_ms>?))
         ORDER BY section,action,resource_id''', (user_id, now)).fetchall()
     return {'user_id': user_id, 'revision': int(row['revision'] or 0) if row else 0,
-            'administrator': administrator, 'active': active,
+            'administrator': administrator, 'active': active, 'tier': tier,
             'sections': {section: {
-                'visible': active and (administrator or visible.get(section, False)),
+                'visible': active and tier != 'basic' and (administrator or visible.get(section, False)),
                 # Reveal remains unavailable even if an imported grant says yes.
                 'grants': ([{'action': action, 'resource_id': 'own', 'expires_at_ms': None}
                             for action in ACTIONS if action != 'reveal'] if administrator else
                            [{'action': r['action'], 'resource_id': r['resource_id'], 'expires_at_ms': r['expires_at_ms']}
                             for r in grants if r['section'] == section and r['action'] in DELEGABLE_ACTIONS[section]
-                            and active and visible.get(section, False)])
+                            and active and tier == 'pro_plus' and visible.get(section, False)])
             } for section in SECTIONS}}
 
 
@@ -103,6 +107,8 @@ def require(user_id: str, section: Section, action: Action | None = None,
         raise PermissionError('This operation requires the designated administrator.')
     if action is None or policy['administrator']:
         return policy
+    if policy['tier'] != 'pro_plus':
+        raise PermissionError('Only Sterling Pro+ may use explicitly delegated configuration editing actions.')
     if action not in DELEGABLE_ACTIONS[section]:
         raise PermissionError('This action cannot be delegated for this section.')
     # 'own' is a scope, not a wildcard for other users. Endpoint ownership checks
@@ -157,6 +163,10 @@ def replace_section(actor_id: str, user_id: str, section: Section, *, visible: b
             before = _read(c, user_id, now)
             if before['administrator']:
                 raise ValueError('Administrator configuration authority cannot be delegated or hidden.')
+            if before['tier'] == 'basic' and (visible or grants):
+                raise ValueError('Sterling Basic has media access only.')
+            if before['tier'] != 'pro_plus' and grants:
+                raise ValueError('Configuration editing may be delegated only to Sterling Pro+.')
             if before['revision'] != expected_revision:
                 raise account_policy.PolicyConflict('Account policy changed; reload before saving.')
             c.execute('''INSERT INTO user_configuration_sections VALUES(?,?,?)
