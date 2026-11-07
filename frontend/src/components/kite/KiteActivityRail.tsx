@@ -12,7 +12,22 @@ interface KiteActivityRailProps {
   onOpenCustomizeLayout: () => void;
 }
 
-const RAIL_ITEMS: Array<{id: NavItem;label: string}> = NAV_OPTIONS.map(([id,label])=>({id,label}));
+const CLASSIC_RAIL_ITEMS: Array<{ id: NavItem; label: string; icon: string }> = [
+  { id: 'dashboard', label: 'Main Dashboard', icon: '📊' },
+  { id: 'positions', label: 'Positions', icon: '💼' },
+  { id: 'orders', label: 'Orders', icon: '📝' },
+  { id: 'holdings', label: 'Holdings', icon: '🏛' },
+  { id: 'astro', label: 'Astrology', icon: '🔮' },
+  { id: 'pcr', label: 'PCR Analytics', icon: '📈' },
+  { id: 'backtest', label: 'Backtest', icon: '🔬' },
+  { id: 'data', label: 'Data Lake', icon: '💾' },
+  // Without this entry MorePane — Operations, Bids, Funds, Mutual Funds, Alerts — is
+  // reachable only by changing the default section in settings or by dispatching
+  // a kite-nav-click event. There is no way to click to it.
+  { id: 'more', label: 'More', icon: '⋯' },
+];
+
+const EXTENDED_RAIL_ITEMS: Array<{id:NavItem;label:string}> = NAV_OPTIONS.map(([id,label])=>({id,label}));
 
 export function KiteActivityRail({
   activeNav,
@@ -36,7 +51,7 @@ export function KiteActivityRail({
         borderRight: '1px solid var(--k-border-strong-4, #272c34)',
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'stretch',
+        alignItems: railExpanded ? 'stretch' : 'center',
         padding: '8px 0',
         zIndex: 140,
         userSelect: 'none',
@@ -72,7 +87,7 @@ export function KiteActivityRail({
       </div>
       {/* Main Activity Rail Navigation Items */}
       <div style={{ flex: 1, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', display: 'flex', flexDirection: 'column', gap: 4, width: '100%', alignItems:railExpanded ?'stretch':'center', padding:railExpanded ?'0 8px':0 }}>
-        {orderedNavigation(RAIL_ITEMS,navOptions).map((item) => {
+        {orderedNavigation(navOptions.extendedVersionEnabled ? EXTENDED_RAIL_ITEMS : CLASSIC_RAIL_ITEMS,navOptions).map((item) => {
           const active = activeNav === item.id;
           return (
             <button
