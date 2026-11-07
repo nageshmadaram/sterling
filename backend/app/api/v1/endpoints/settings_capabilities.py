@@ -25,6 +25,7 @@ class CapabilitiesResponse(BaseModel):
     revision: int
     administrator: bool
     active: bool
+    tier: str
     sections: dict[configuration_policy.Section, SectionCapabilities]
 
 
