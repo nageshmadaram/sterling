@@ -628,37 +628,37 @@ The KITE To-do database is available only from Sterling's authenticated local ru
   "title": "Sterling Phase 1 Classic + Extended original research; Phase 2 independent feature coverage",
   "branch": "feature/options-intelligence-cleanroom-20261108",
   "goal": "Phase 1: preserve and finish Classic Sterling plus opt-in original Sterling Extended features. Phase 2 only after acceptance: independently build any remaining reference-inspired application features, without copying restricted source. Licensing/data permissions remain external release gates.",
-  "scope": "Existing KITE and Sterling UX unchanged by default; Extended-only All F&O, source-verified futures breadth, 3D charts, per-feature selectors, read-only BFO research adapter, timestamped positioning, original UI, model/backend tests and deployment gating. No new broker execution.",
+  "scope": "Phase 1 Classic unchanged by default; Extended-only original All F&O, Futures Flow, observed IV strike smile, per-feature selectors and dedicated authenticated NFO/BFO research read contract with strict provenance. Trading/execution pipeline unchanged.",
   "blocker": "Live KITE To-do/authenticated runtime, local typecheck/Vitest/Playwright, owner-pref round trip, independent legal/data entitlement review and runner-based CI remain unavailable in this GitHub-only session. Source reference apps are personal-use and noncommercial licensed; direct embedding is excluded.",
   "plan": [
-    "Finish Phase 1 functionality and acceptance before starting a separate Phase 2 feature-independence migration.",
-    "Preserve Classic OFF-by-default and nested Commercial Use; never delete saved user preferences or broaden broker execution.",
-    "Continue original market-wide All F&O, option chain/PCR/OI/flow UI on canonical authenticated broker market-data GET paths, including precise source/provenance and stale/missing-data handling.",
-    "Use a standalone BFO research client reader and exchange-attested response; keep canonical trading/risk get_option_chain NFO-only.",
-    "Implement the remaining Phase 1 gaps against independent requirements and verified public/data specifications; do not copy Option Hub/Order Flow source/assets.",
-    "Run Python pytest, frontend TypeScript/Vitest, browser/mobile E2E, profile/tenant/provider and independent security review; only with real CI evidence consider merge and publish.",
-    "Defer legal policy review to release acceptance, but do not introduce any unlicensed source or claim commercial authorization meanwhile."
+    "Complete Phase 1 Classic+Extended build/acceptance before beginning Phase 2 full independent feature migration.",
+    "Preserve exact native KITE endpoint/hook and nine-icon rail; isolate expanded navigation and all additional research behind Extended Version OFF-by-default.",
+    "Use only the versioned read-only /research-option-chain endpoint for Enhanced research, source/adapter provenance, owner account query scoping and strict missing-data handling.",
+    "Extend original Sterling visuals with observed strike IV, market breadth and valid time-aligned positioning without third-party code.",
+    "Finish remaining independently specified Phase 1 capabilities, run actual CI/pytest/TypeScript/Vitest/browser/mobile and obtain independent risk review.",
+    "Keep legal/data permissions listed for release approval; defer legal policy work per user but do not import restricted code."
   ],
   "verification": [
-    "Python offline tests verify BFO reader uses BFO master and quote symbols; original NFO strategy/risk method never gains BFO access.",
-    "Test malformed, missing, negative, fractional, infinite/NaN or oversized OI: BFO research rejects it, without producing fake zero.",
-    "API contract tests verify BFO read-only reader and optional exchange provenance; older clients lacking BFO method return empty result and never call NFO substitute.",
-    "Frontend verifies BFO option_exchange metadata before displaying BFO chain; mismatched/old backends block research OI, and original KITE OI is not claimed BFO-verified.",
-    "Extended Version OFF: no new research nav/data requests; Classic KITE remains intact. ON: new research only, commercial setting nested and existing safety gates intact.",
-    "Re-run standalone unit tests, full typechecks, authenticated browser tests, source/asset inventory, BFO broker acceptance, and original NFO risk smoke tests on a real runner before release.",
-    "Phase 2 stays backlog-only until all Phase 1 acceptance and independent review complete."
+    "Compare Classic GET /api/v1/kite/option-chain JSON response and original React hook against main; assert exact six keys, same NFO reader and existing 15s update behavior.",
+    "With Extended ON, call authenticated GET /api/v1/kite/research-option-chain: assert research_adapter_version=1 and correct NFO/BFO exchange; old/unconfigured backend must return 503 and never substitute Classic.",
+    "Switch KITE account while Extended research query mounted: verify all cached data is account scoped and no prior account chain remains visible.",
+    "Direct-entry SENSEX before loading All F&O requires BFO-attested research response. Incorrect/absent source exchange blocks metrics.",
+    "Settings Extended OFF shows only parent toggle, original nine-icon 48px KITE rail, and no Commercial Use control; ON reveals expanded/collapsible nav and original research options.",
+    "Compare IV visual to option-chain input: every plotted call/put value is reported, positive, finite and expires with query; invalid or missing strikes create gaps and never interpolate.",
+    "Run backend pytest, frontend TypeScript/Vitest, authenticated BFO/NFO smoke, mobile/keyboard/contrast, and independent risk/licensing/source review on working CI before any merge or deployment."
   ],
   "validation": [
-    "Source-only draft PR #567 contains original Sterling research modules, with no checked-in direct upstream Option Hub or Order Flow implementation paths.",
-    "Added isolated research-only KiteClient.get_research_option_chain for BFO: the original get_option_chain delegates to NFO-only path for strategy/risk callers.",
-    "Added additive BFO option_exchange provenance and fail-closed source verification in Enhanced UI; missing/invalid BFO OI rejected, no synthetic zeros.",
-    "Added offline Python/client/API exchange isolation tests and frontend venue tests. Tests have not successfully run through a working CI runner.",
-    "Existing user work plan formalized in docs/architecture/STERLING_TWO_PHASE_ORIGINAL_IMPLEMENTATION_20261108.md with implementation/gap matrix.",
-    "Live trading authorization unchanged; no main merge, backend restart or Cloudflare deployment. Licensing review remains deferred, not cleared."
+    "Source-level audit found a Classic regression: the shared /option-chain endpoint had been modified for BFO. Restored the exact Classic six-field response and native KITE hook; isolated /research-option-chain with explicit adapter-version and exchange metadata.",
+    "Source-level audit found Classic rail used all navigation items even when Extended was disabled. Restored original nine-item labels and 48px rail; complete collapsible navigation remains Extended-only.",
+    "Added broker-account-scoped Extended research hook, no auto-polling; BFO direct SENSEX requires source-attested BFO before loading any futures universe.",
+    "Added original observed-IV smile SVG with strike inspector, no interpolation/fabricated quote, plus model/test sources. Partial/missing IV remains explicit.",
+    "Added offline API tests for exact Classic response, research fallback 503, NFO/BFO venue isolation, React query identity, IV model gaps and Classic rail restoration. These tests have NOT executed.",
+    "Kept existing KITE strategy/risk get_option_chain NFO-only; restored original underlying-name matching semantics in Classic path.",
+    "No merge, backend deploy, Cloudflare publish, live order authorization or complete licensing clearance. CI/typecheck/pytest/browser/mobile and broker QA remain unverified."
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "Source commits in draft PR #567 only. Phase 1 active, Phase 2 not begun. Backend/frontend test runs, real KITE data, independent review, legal/market-data clearance, merge and publication are unverified or pending. Broker execution NO-GO.",
+  "delivery_status": "Draft PR #567 source-only. Classic endpoint/rail separation, Extended option research hook, original IV view and regression sources committed; full CI, browser/device, broker and independent review not run. Unmerged, undeployed, unpublished. Live execution NO-GO.",
   "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
   "updated_at": "2026-11-08 IST"
 }
@@ -777,3 +777,15 @@ User detail: BFO unknown OI is not treated as zero; offline backend/frontend reg
 User detail: Third-party app source is not ported. Legal/market-data/licence approval is deferred, not bypassed by rewriting.
 Why it matters: Independent feature authorship requires correct source provenance and preserves trading-system risk authority while advancing feature completeness.
 Delivery status: Draft PR #567, source-only, tests and independent acceptance pending; not merged or deployed. Live broker execution NO-GO.
+
+
+### Classic isolation + observed-IV continuation — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable; live KITE To-do cannot be edited via GitHub connector.
+User summary: Continue Phase 1 Sterling + Extended while keeping Phase 2 fully independent feature work separate.
+User detail: Restored the Classic six-key /option-chain endpoint and original KITE hook; independent /research-option-chain serves Enhanced OI/PCR with exchange and adapter version, read-only.
+User detail: Classic KITE rail now uses original nine icons; full collapsible menu only when Extended is on.
+User detail: Introduced independently developed observed IV call/put strike plot with no interpolation, and tests for route, venue, broker account, graph gaps and navigation.
+Why it matters: Independent research must not alter native trading paths, mix accounts/exchanges or imply unavailable observations.
+Delivery status: Draft PR #567 only; tests not executed on a runner, no merge, deployment, Cloudflare or live broker authorization. Legal/data review deferred, not waived.
