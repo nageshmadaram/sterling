@@ -203,7 +203,9 @@ def dev_identity_refusal(
     origin = (origin or "").strip()
     if origin and (method.upper() not in _SAFE_METHODS):
         origin_host = (urlsplit(origin).hostname or "").lower()
-        if not origin_host or not _is_recognized_host(origin_host, configured):
+        # For anonymous development access, public tunnel and LAN origins
+        # are never a substitute for a local authenticated operator session.
+        if not origin_host or not _is_loopback_name(origin_host):
             return (status.HTTP_403_FORBIDDEN, "Cross-origin request refused")
     return None
 
