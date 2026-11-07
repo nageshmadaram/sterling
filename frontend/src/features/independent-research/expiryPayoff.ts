@@ -50,6 +50,50 @@ function uniqueSorted(values:readonly number[]):number[]{
 function validAmount(value:number,min:number,max:number):boolean{
   return typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max;
 }
+/**
+ * Exact fixed-point arithmetic for manual INR research inputs. A number
+ * entered as 0.1 is parsed as decimal 0.1 (not binary floating-point
+ * 0.10000000000000000555...), with precision capped at 8 decimal places.
+ *
+ * Values requiring >8 fractional digits fail closed instead of being silently
+ * rounded to an assumed tick size. No BigInt escapes into JSON/API objects.
+ */
+const INR_SCALE=100_000_000n;
+const MAX_SAFE_INR_SCALED=BigInt(Number.MAX_SAFE_INTEGER)*INR_SCALE;
+function toScaledInr(value:number):bigint|null{
+  if(typeof value!=='number'||!Number.isFinite(value))return null;
+  if(value===0)return 0n;
+  const parts=value.toString().match(/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);
+  if(!parts)return null;
+  const digits=BigInt(parts[2]+(parts[3]??''));
+  const exponent=Number(parts[4]??'0');
+  const shift=8+exponent-(parts[3]?.length??0);
+  if(!Number.isSafeInteger(shift)||Math.abs(shift)>64)return null;
+  const sign=parts[1]==='-'?-1n:1n;
+  if(shift>=0)return sign*digits*(10n**BigInt(shift));
+  const divisor=10n**BigInt(-shift);
+  return digits%divisor===0n?sign*(digits/divisor):null;
+}
+function signedMagnitude(value:bigint):bigint{return value<0n?-value:value;}
+function exactPayoffScaled(legs:readonly PayoffLeg[],price:number):bigint|null{
+  const spot=toScaledInr(price);
+  if(spot===null)return null;
+  let total=0n;
+  for(const leg of legs){
+    const strike=toScaledInr(leg.strike);
+    const premium=toScaledInr(leg.premiumPerUnit);
+    const fee=toScaledInr(leg.entryFeeInr);
+    if(strike===null||premium===null||fee===null)return null;
+    const intrinsic=leg.right==='call'
+      ?(spot>strike?spot-strike:0n)
+      :(strike>spot?strike-spot:0n);
+    const quantity=BigInt(leg.contracts)*BigInt(leg.unitsPerContract);
+    const direction=leg.side==='long'?1n:-1n;
+    total+=direction*(intrinsic-premium)*quantity-fee;
+  }
+  return signedMagnitude(total)<=MAX_SAFE_INR_SCALED?total:null;
+}
+
 function validated(legs:readonly PayoffLeg[]):string[]{
   const errors:string[]=[];
   if(!Array.isArray(legs)||legs.length===0||legs.length>MAX_LEGS)
@@ -69,17 +113,17 @@ function validated(legs:readonly PayoffLeg[]):string[]{
       errors.push(label+'right must be call or put.');
     if(leg.side!=='long'&&leg.side!=='short')
       errors.push(label+'side must be long or short.');
-    if(!validAmount(leg.strike,0.01,1e8))
-      errors.push(label+'positive finite strike required.');
-    if(!validAmount(leg.premiumPerUnit,0,1e7))
-      errors.push(label+'nonnegative finite premium per unit required.');
+    if(!validAmount(leg.strike,0.01,1e8)||toScaledInr(leg.strike)===null)
+      errors.push(label+'positive finite strike with at most 8 decimal places required.');
+    if(!validAmount(leg.premiumPerUnit,0,1e7)||toScaledInr(leg.premiumPerUnit)===null)
+      errors.push(label+'nonnegative finite premium with at most 8 decimal places required.');
     if(!Number.isSafeInteger(leg.contracts)||leg.contracts<1||leg.contracts>1000)
       errors.push(label+'contracts must be an integer between 1 and 1000.');
     if(!Number.isSafeInteger(leg.unitsPerContract)||leg.unitsPerContract<1||
       leg.unitsPerContract>100_000)
       errors.push(label+'units per contract must be an integer between 1 and 100000.');
-    if(!validAmount(leg.entryFeeInr,0,1e8))
-      errors.push(label+'explicit entry fees must be finite and nonnegative.');
+    if(!validAmount(leg.entryFeeInr,0,1e8)||toScaledInr(leg.entryFeeInr)===null)
+      errors.push(label+'explicit entry fees must be finite, nonnegative and have at most 8 decimal places.');
     if(Number.isSafeInteger(leg.contracts)&&Number.isSafeInteger(leg.unitsPerContract)){
       aggregateUnits+=leg.contracts*leg.unitsPerContract;
     }
@@ -89,15 +133,8 @@ function validated(legs:readonly PayoffLeg[]):string[]{
 }
 export function expiryPayoffAt(legs:readonly PayoffLeg[],price:number):number|null{
   if(validated(legs).length||!validAmount(price,0,1e8))return null;
-  let pnl=0;
-  for(const leg of legs){
-    const intrinsic=leg.right==='call'?
-      Math.max(price-leg.strike,0):Math.max(leg.strike-price,0);
-    const sign=leg.side==='long'?1:-1;
-    pnl+=sign*(intrinsic-leg.premiumPerUnit)*
-      leg.contracts*leg.unitsPerContract-leg.entryFeeInr;
-  }
-  return Number.isFinite(pnl)&&Math.abs(pnl)<=Number.MAX_SAFE_INTEGER?pnl:null;
+  const scaled=exactPayoffScaled(legs,price);
+  return scaled===null?null:Number(scaled)/Number(INR_SCALE);
 }
 
 /** Analytical extrema and all zero crossings over physical expiry prices
@@ -163,7 +200,9 @@ export function analyzeExpiryPayoff(legs:readonly PayoffLeg[]):PayoffAnalysis{
   const minimum=Math.min(...values),maximum=Math.max(...values);
   const unlimitedProfit=tailSlope>0;
   const unlimitedLoss=tailSlope<0;
-  const totalEntryFeesInr=positions.reduce((n,leg)=>n+leg.entryFeeInr,0);
+  const totalEntryFeesInr=Number(positions.reduce(
+    (sum,leg)=>sum+toScaledInr(leg.entryFeeInr)!,0n,
+  ))/Number(INR_SCALE);
   return{ok:true,result:{
     legs:positions,breakEvenPrices:breakEvenPrices.sort((a,b)=>a-b),
     flatZeroRanges,bestPnlInr:unlimitedProfit?null:maximum,
