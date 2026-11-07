@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,describe,expect,it} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
-import {useExperienceOptions,normalizeExperienceOptions} from '../../../store/useExperienceOptions';
+import {useExperienceOptions,normalizeExperienceOptions,readExperienceOptions,EXPERIENCE_KEY} from '../../../store/useExperienceOptions';
 import {FeatureVersionSettings} from '../FeatureVersionSettings';
 
 const selected=(feature:string,version:string):HTMLInputElement=>{
@@ -10,7 +10,7 @@ const selected=(feature:string,version:string):HTMLInputElement=>{
   return radio;
 };
 describe('Settings / Feature Versions',()=>{
-  beforeEach(()=>{useExperienceOptions.setState({options:normalizeExperienceOptions({})});});
+  beforeEach(()=>{localStorage.removeItem(EXPERIENCE_KEY);useExperienceOptions.setState({options:normalizeExperienceOptions({})});});
   afterEach(()=>{cleanup();});
   it('defaults existing PCR to KITE and new analyses to Sterling Enhanced',()=>{
     render(<FeatureVersionSettings/>);
@@ -31,6 +31,8 @@ describe('Settings / Feature Versions',()=>{
     expect(useExperienceOptions.getState().options.featureVersions).toEqual({
       pcr:'enhanced',chain:'enhanced',fno:'enhanced',
     });
+    expect(readExperienceOptions().featureVersions).toEqual({pcr:'enhanced',chain:'enhanced',fno:'enhanced'});
+    expect(localStorage.getItem(EXPERIENCE_KEY)).toContain('"featureVersions"');
   });
   it('supports restoring all recommended defaults',()=>{
     render(<FeatureVersionSettings/>);
