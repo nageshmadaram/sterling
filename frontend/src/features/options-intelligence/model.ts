@@ -34,6 +34,12 @@ export function indiaMarketDate(now = new Date()): string {
  * a copyrighted or rapidly ageing list of F&O constituents.
  * A universe is COMPLETE only when both responses are known untruncated.
  */
+function validDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value;
+}
+
 export function futuresUniverse(
   payloads: Partial<Record<DerivativesExchange, unknown>>,
   today = indiaMarketDate(),
@@ -54,24 +60,31 @@ export function futuresUniverse(
       complete = false;
       notes.push(exchange + ' response reached the request cap; results may be truncated');
     }
-    if (typeof payload?.count === 'number' && payload.count !== rows.length) {
+    if (!Number.isSafeInteger(payload?.count) || payload?.count !== rows.length) {
       complete = false;
-      notes.push(exchange + ' response count mismatch');
+      notes.push(exchange + ' response count missing or inconsistent');
     }
+    let validFutures = 0;
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
       if (String(row.instrument_type ?? '').toUpperCase() !== 'FUT') continue;
       if (String(row.exchange ?? exchange).toUpperCase() !== exchange) continue;
       const underlying = String(row.name ?? '').trim().toUpperCase();
-      const contract = String(row.tradingsymbol ?? '').trim();
+      const contract = String(row.tradingsymbol ?? '').trim().toUpperCase();
       const expiry = String(row.expiry ?? '').slice(0, 10);
-      if (!/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying) || !contract ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(expiry) || expiry < today) continue;
+      if (!/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying) ||
+          !/^[A-Z0-9._&-]{2,100}$/.test(contract) ||
+          !validDate(expiry) || expiry < today) continue;
+      validFutures++;
       const key = exchange + ':' + underlying;
       const previous = best.get(key);
       if (!previous || expiry < previous.expiry) {
         best.set(key, {key, exchange, underlying, expiry, contract});
       }
+    }
+    if (validFutures === 0) {
+      complete = false;
+      notes.push(exchange + ' has no validated active futures in this snapshot');
     }
   }
   return {items: [...best.values()].sort((a, b) =>
