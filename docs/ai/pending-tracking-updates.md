@@ -457,11 +457,13 @@ Delivery status: Local implementation validated; merge and local/dev/Cloudflare 
     "Perform isolated backup/restore proof and independent review; confirm live-broker remains NO-GO and no merge/deploy is triggered."
   ],
   "validation": [
-    "Source changes committed to isolated feature branch; GitHub create/update operations verified by returned commit SHAs.",
-    "Frontend unit test and backend synthetic unit test source added but NOT executed in this session.",
-    "No production build, browser/mobile QA, real GitHub App route check, restore rehearsal, independent reviewer, backend rollout or origin HTTP verification has been performed.",
-    "No merge or deployment requested/performed; PR must remain draft pending validation."
+    "GitHub draft PR #556 remains open and unmerged. All implementation and review changes are on feat/release-control-workflow-20261107; no production rollout authorized.",
+    "Source audit fixed nested response validation, provider status and ruleset gating, exact-check annotation binding, safe read-only route authorization and 30-second exact-SHA CI caching.",
+    "Added frontend model tests, backend synthetic authorization/cache/merge-queue tests and Playwright phone/desktop evidence scenario; test source only, NOT executed in this session.",
+    "At previous inspected head 85d0e54e8207 GitHub reported failing workflow conclusions with sampled jobs missing executed steps. Logs unavailable. Cause remains unclassified.",
+    "Production build, pytest, Vitest, Playwright, physical phone/media, live backend API, backup/restore, independent review, compatibility proof and served-origin publication remain unverified."
   ],
-  "reconciliation": "When the authenticated KITE To-do backend is available, find or create the matching item, transfer goal/scope/plan/checklist/validation and branch/PR identity, read back the saved record, then update this pending record with real ID while preserving history."
+  "reconciliation": "When the authenticated KITE To-do backend is available, find or create the matching item, transfer goal/scope/plan/checklist/validation and branch/PR identity, read back the saved record, then update this pending record with real ID while preserving history.",
+  "delivery_status": "Draft source only; no merge, deployment or broker authorization. Backend changes require separate controlled rollout."
 }
 ```
