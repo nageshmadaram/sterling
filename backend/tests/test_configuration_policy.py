@@ -227,65 +227,49 @@ async def test_all_provider_credential_writes_are_default_denied(identities, mon
     assert not writes
 
 
-def test_github_assignment_delegation_revocation_and_tenant_isolation(identities, monkeypatch):
+def test_github_shared_connection_enforces_admin_ownership(identities, monkeypatch):
     from app.api.v1.endpoints import pull_request_report as report
     from app.services import github_delivery as g
     admin, member = identities
-    monkeypatch.setenv("STERLING_SECRET_KEY", "synthetic-github-key-" + "x" * 40)
-    monkeypatch.delenv("STERLING_GITHUB_CLIENT_ID", raising=False)
-    monkeypatch.setattr(g, "_RUNTIME_CACHE", {})
-    monkeypatch.setattr(g, "runtime_snapshot", lambda: {})
-    monkeypatch.setattr(g, "_request", lambda *a, **kw: {"device_code":"synthetic-private-code", "user_code":"ABCD-EFGH", "verification_uri":"https://github.com/login/device", "expires_in":900,"interval":5})
-    app=FastAPI();app.include_router(report.router,prefix="/api/v1")
-    actor=[admin];app.dependency_overrides[get_current_user]=lambda:actor[0]
-    with TestClient(app) as client:
-        assigned="/api/v1/ops/github-connections/member"
-        assert client.put(assigned,json={"client_id":"Iv1.assignedClient"}).status_code==200
-        assert g.client_id("member")=="Iv1.assignedClient"
-        assert not g.client_id("other")
-        actor[0]=member
-        assert client.get("/api/v1/ops/github-connection").json()["access_allowed"] is False
-        assert client.post("/api/v1/ops/github-connection/start").status_code==403
-        assert client.put(assigned,json={"client_id":"Iv1.stolenClient"}).status_code==403
-        grant(section="integrations")
-        status=client.get("/api/v1/ops/github-connection").json()
-        assert status["can_configure"] is True and status["access_allowed"] is True
-        assert client.put("/api/v1/ops/github-connection/config",json={"client_id":"Iv1.memberClient"}).status_code==200
-        assert not g.client_id("other")
-        assert client.post("/api/v1/ops/github-connection/start").status_code==200
-        g._save("member", "auth", {"token": "synthetic-member-token", "expires_at": None})
-        monkeypatch.setattr(g, "repository_snapshot", lambda uid: pytest.fail("Revoked private GitHub data must never be read"))
-        policy.replace_section("default","member","integrations",visible=False,grants=[],expected_revision=policy.read("member")["revision"])
-        assert client.post("/api/v1/ops/github-connection/poll").status_code==403
-        assert client.put("/api/v1/ops/github-connection/config",json={"client_id":"Iv1.deniedClient"}).status_code==403
-        assert client.get("/api/v1/ops/delivery-view").json()["github"] is None
-        assert client.delete("/api/v1/ops/github-connection").status_code==200
-        actor[0]=UserContext(user_id="member",role="admin")
-        assert client.get(assigned).status_code==403  # role label is not designated-admin authority
-        actor[0]=UserContext(user_id="sim:default",role="admin",view="simulation",owner_uid="default")
-        assert client.put(assigned,json={"client_id":"Iv1.simClient"}).status_code==403
-        assert client.post("/api/v1/ops/github-connection/start").status_code==403
-        assert client.delete("/api/v1/ops/github-connection").status_code==403
-
-
-def test_github_delegation_expiry_and_inactive_target_fail_closed(identities, monkeypatch):
-    from app.api.v1.endpoints import pull_request_report as report
-    from app.services import github_delivery as g
-    admin,member=identities
-    monkeypatch.delenv("STERLING_GITHUB_CLIENT_ID", raising=False)
-    app=FastAPI();app.include_router(report.router,prefix="/api/v1")
+    calls=[]
+    monkeypatch.setattr(report.app_connection,'configure',lambda *a:calls.append(a))
+    monkeypatch.setattr(report.app_connection,'disconnect',lambda:calls.append('disconnect'))
+    monkeypatch.setattr(report.app_connection,'status',lambda:{'connected':True,'configured':True,'managed_by_admin':True,'error':None})
+    monkeypatch.setattr(g,'runtime_snapshot',lambda:{})
+    monkeypatch.setattr(g,'repository_snapshot',lambda uid:{'shared':True})
+    app=FastAPI();app.include_router(report.router,prefix='/api/v1')
     actor=[member];app.dependency_overrides[get_current_user]=lambda:actor[0]
-    grant(section="integrations",action="create")
+    body={'client_id':'Iv1.sharedClient','private_key':'synthetic-key'}
     with TestClient(app) as client:
-        assert client.put("/api/v1/ops/github-connection/config",json={"client_id":"Iv1.memberClient"}).status_code==200
-        assert client.put("/api/v1/ops/github-connection/config",json={"client_id":"Iv1.otherClient"}).status_code==403
-        grant(section="integrations",action="update",resource="github")
-        assert client.get("/api/v1/ops/github-connection").json()["can_configure"] is True
-        with db._conn() as c:c.execute("UPDATE user_configuration_grants SET expires_at_ms=1 WHERE user_id='member'")
-        assert client.put("/api/v1/ops/github-connection/config",json={"client_id":"Iv1.otherClient"}).status_code==403
+        assert client.get('/api/v1/ops/github-connection').json()['access_allowed'] is False
+        # Prior Add/Edit/Merge grants do not delegate any shared GitHub authority.
+        grant(section='integrations',action='create')
+        grant(section='integrations',action='update',resource='github')
+        grant(section='integrations',action='merge',resource='github')
+        status=client.get('/api/v1/ops/github-connection')
+        assert status.headers['cache-control']=='no-store, private'
+        assert status.json()['connected'] and not status.json()['can_configure'] and not status.json()['can_merge']
+        assert client.get('/api/v1/ops/delivery-view').json()['github']=={'shared':True}
+        for actor_value in [member,UserContext(user_id='member',role='admin'),UserContext(user_id='sim:default',role='admin',view='simulation',owner_uid='default')]:
+            actor[0]=actor_value
+            assert client.put('/api/v1/ops/github-connection/config',json=body).status_code==403
+            assert client.delete('/api/v1/ops/github-connection').status_code==403
+            assert client.post('/api/v1/ops/github-connection/start').status_code==403
+            assert client.post('/api/v1/ops/github-connection/poll').status_code==403
+            assert client.put('/api/v1/ops/github-connections/member',json=body).status_code==403
+        assert not calls
         actor[0]=admin
-        with db._conn() as c:c.execute("UPDATE users SET is_active=0 WHERE id='other'")
-        assert client.put("/api/v1/ops/github-connections/other",json={"client_id":"Iv1.inactiveClient"}).status_code==422
+        assert client.put('/api/v1/ops/github-connection/config',json=body).status_code==200
+        assert client.post('/api/v1/ops/github-connection/start').status_code==410
+        assert client.post('/api/v1/ops/github-connection/poll').status_code==410
+        assert client.put('/api/v1/ops/github-connections/member',json=body).status_code==410
+        assert client.delete('/api/v1/ops/github-connection').status_code==200
+        assert calls==[('Iv1.sharedClient','synthetic-key'),'disconnect']
+        actor[0]=member
+        actor[0]=member
+        policy.replace_section('default','member','integrations',visible=False,grants=[],expected_revision=policy.read('member')['revision'])
+        assert client.get('/api/v1/ops/delivery-view').json()['github'] is None
+        assert not client.get('/api/v1/ops/github-connection').json()['access_allowed']
 
 
 def test_github_configuration_routes_use_scoped_policy_and_unrelated_ops_keep_feature_guard():
@@ -328,7 +312,7 @@ def test_merge_endpoint_requires_separate_grant_and_denies_revoked_calls(identit
     monkeypatch.setattr(github_merge,'merge',lambda *args:calls.append(args) or {'status':'merged','merge_sha':'b'*40})
     monkeypatch.setattr(github_merge,'public_preview',lambda *args:{'can_merge':True})
     app=FastAPI();app.include_router(report.router,prefix='/api/v1')
-    app.dependency_overrides[get_current_user]=lambda:member
+    actor=[member];app.dependency_overrides[get_current_user]=lambda:actor[0]
     data={'expected_head_sha':'a'*40,'manual_ci':True,'reason':'CI execution unavailable today'}
     with TestClient(app) as client:
         assert client.post('/api/v1/ops/github-merge/542',json=data).status_code==403
@@ -336,8 +320,12 @@ def test_merge_endpoint_requires_separate_grant_and_denies_revoked_calls(identit
         assert client.get('/api/v1/ops/github-merge/542').status_code==403
         grant(section='integrations',action='merge',resource='github')
         assert client.post('/api/v1/ops/github-merge/542',json={**data,'force':True}).status_code==422
+        assert client.post('/api/v1/ops/github-merge/542',json=data).status_code==403
+        assert not calls
+        actor[0]=admin
         assert client.post('/api/v1/ops/github-merge/542',json=data).status_code==200
-        assert calls==[('member',542,'a'*40,True,'CI execution unavailable today')]
+        assert calls==[('default',542,'a'*40,True,'CI execution unavailable today')]
+        actor[0]=member
         policy.replace_section('default','member','integrations',visible=False,grants=[],expected_revision=policy.read('member')['revision'])
         assert client.post('/api/v1/ops/github-merge/542',json=data).status_code==403
         assert len(calls)==1

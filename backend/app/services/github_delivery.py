@@ -1,9 +1,10 @@
-"""Read-only delivery evidence and per-user GitHub device authorization.
+"""Delivery evidence using the administrator-managed GitHub App.
 
-Fixed-origin transport and encrypted user authorization. The sole repository
+Fixed-origin transport and encrypted installation authorization. The sole repository
 write is a head-pinned merge, exposed only by the separately authorized merge
 service. No deploy, broker, restart or arbitrary-URL operation is available.
-Device codes and access tokens stay encrypted on the server, never in reports.
+Legacy per-user helpers are dormant: HTTP routes reject device sign-in.
+Installation tokens stay in server memory; private keys stay encrypted.
 """
 from __future__ import annotations
 
@@ -143,13 +144,23 @@ def configure(uid, value):
 
 
 def token_for(uid):
+    from app.services.github_app_connection import token
+    return token()
+
+
+def connection_status(uid):
+    from app.services.github_app_connection import status
+    return status()
+
+
+def _legacy_token_for(uid):
     auth = _load(uid, "auth")
     if auth.get("expires_at") and time.time() >= auth["expires_at"]:
         return ""
     return str(auth.get("token") or "")
 
 
-def connection_status(uid):
+def _legacy_connection_status(uid):
     try:
         auth = _load(uid, "auth")
         configured = bool(client_id(uid))
@@ -300,10 +311,10 @@ def _external_url(value):
 
 
 def repository_snapshot(uid):
+    token = token_for(uid)
+    if not token:
+        return None
     with _REPO_LOCK:
-        token = token_for(uid)
-        if not token:
-            return None
         previous = _REPO_CACHE.get(uid)
         fingerprint = hashlib.sha256(token.encode()).hexdigest()
         if previous and previous["credential"] == fingerprint and time.monotonic() - previous["at"] < 60:

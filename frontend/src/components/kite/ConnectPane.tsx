@@ -1052,7 +1052,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
 const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
   { id: 'account', label: 'Broker accounts', eyebrow: 'Sterling users & linked brokers', group: 'Connection',
     pageDescription: 'Manage app users and broker sign-in.' },
-  { id: 'github', label: 'GitHub', eyebrow: 'Repository connection', group: 'Connection', pageDescription: 'Connect GitHub with access granted by your administrator.' },
+  { id: 'github', label: 'GitHub', eyebrow: 'Repository connection', group: 'Connection', pageDescription: 'View the GitHub connection managed by your administrator. No separate GitHub sign-in is needed.' },
   { id: 'truedata', label: 'TrueData Feed', eyebrow: 'Market data connection', group: 'Connection',
     pageDescription: 'TrueData credentials for historical and live market data.' },
   { id: 'diagnostics', label: 'Feed & API Checklist', eyebrow: 'Kite & TrueData health', group: 'Connection',

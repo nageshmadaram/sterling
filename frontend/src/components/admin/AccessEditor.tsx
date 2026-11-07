@@ -51,13 +51,13 @@ function SectionEditor({ userId, section, policy }: { userId: string; section: C
     else if(JSON.stringify(incoming)===JSON.stringify(original))setExpectedRevision(policy.revision);
   },[policy]);
 
-  const eligibleActions: ConfigurationAction[] = section === 'telegram' ? ['recipients', 'test'] : section === 'brokers' ? ['create', 'update'] : ['create', 'update', 'test', 'merge'];
+  const eligibleActions: ConfigurationAction[] = section === 'telegram' ? ['recipients', 'test'] : section === 'brokers' ? ['create', 'update'] : ['create', 'update', 'test'];
   const save = useMutation({ mutationFn: () => api.put<ConfigurationCapabilities>(`${BASE}/${encodeURIComponent(userId)}/configuration-access`,
     { section, visible, grants:visible?grants:[], expected_revision: expectedRevision }),
     onSuccess: data => { setOriginal(data.sections[section]);setVisible(data.sections[section].visible);setGrants(data.sections[section].grants.map(({action,resource_id,expires_at_ms})=>({action,resource_id,expires_at_ms})));setExpectedRevision(data.revision);qc.setQueryData(['admin-configuration', userId], data); void qc.invalidateQueries({ queryKey: ['admin-features', userId] }); void qc.invalidateQueries({ queryKey: ['sterling-configuration-capabilities'] }); } });
   return <form className="admin-section" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
     <h3>{section === 'brokers' ? 'Broker settings' : section === 'telegram' ? 'Telegram settings' : 'Integration settings'}</h3>
-    {section==='integrations'&&<p>Includes GitHub connections. Enable Visible so the user can connect; allow Add/Edit connections if they may save their own Client ID. GitHub sign-in approval always belongs to that user.</p>}
+    {section==='integrations'&&<p>For GitHub, Visible permits shared PR and CI viewing with a Sterling login. GitHub setup and merging stay admin-only; Add/Edit applies to other integrations.</p>}
     <label><input type="checkbox" checked={visible} onChange={e => setVisible(e.target.checked)} /> Visible</label>
 
     {visible && <fieldset disabled={save.isPending}><legend>Allowed actions</legend>

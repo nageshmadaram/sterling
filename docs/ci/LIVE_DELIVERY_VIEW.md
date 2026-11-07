@@ -12,7 +12,7 @@ PR changes the commit being followed.
   static build probes are cached for 10 seconds on the server.
 - Authenticated GitHub snapshots are cached for 60 seconds, scoped to the
   Sterling user and credential. A failed refresh retains a labeled stale
-  snapshot. Disconnect/expired authorization never reuses a prior report.
+  snapshot. Disconnect/failed credential renewal never reuses a prior report.
 - The server probes local 5180, dev 5174 and the current supervisor-recorded
   `https://*.trycloudflare.com` address independently. No public URL is hardcoded.
   Arbitrary origins, redirects and credential-bearing URLs are not probed.
@@ -34,51 +34,53 @@ PR changes the commit being followed.
   permission means unknown, not no requirements; additional rulesets may apply.
   Skipped checks and failed-to-start runners are not reported as test passes.
 
-## One-time GitHub App setup
+## One administrator-managed GitHub App
 
-An operator registers one GitHub App at https://github.com/settings/apps/new:
+Only the designated platform administrator configures, disconnects and merges.
+Ordinary Sterling users need Integration settings > Visible and the Kite
+workspace to view private PR/CI data. They do not register an App, obtain a
+Client ID, sign into GitHub or receive repository write permissions. Historical
+Add/Edit/Merge grants do not delegate these GitHub operations.
 
-1. Choose a unique name such as Sterling Delivery View. Set Homepage URL to
-   `https://github.com/nageshmadaram`, the stable account profile; a dedicated
-   website is not required. Leave Callback URL and Setup URL empty.
-   The homepage is descriptive and never routes the device sign-in.
-2. Disable webhooks and "Request user authorization during installation".
-   Enable **Device Flow**. This connection does not use an OAuth callback URL,
-   so a changing Cloudflare hostname does not require re-registration.
-3. Set **Contents**, **Pull requests**, **Actions**, **Checks**, and **Commit statuses** repository
-   permissions to **Read-only**. Keep Metadata access. Administration Read-only
-   is optional, solely for displaying branch-protection requirements.
-4. Restrict installation to the owner account, then install for only
-   `nageshmadaram/sterling`. Do not grant write permissions for this view.
-5. The designated administrator uses Administration > Users > Access >
-   Integration settings. Enable Visible to permit GitHub connection use, and
-   Add/Edit connections if that person may save their own public Client ID.
-   These are the same durable, revocable configuration permissions used for
-   broker/integration settings. No automatic grants are created by deployment.
-   Administration > GitHub assigns a public Client ID to a selected active user;
-   it never authorizes GitHub on the user's behalf. Permitted users can save
-   their own ID in Settings > GitHub or Pull Requests > First-time setup.
-   Use the public Client ID (starts `Iv1.` or `Iv23`), not a numeric App ID,
-   client secret, private key or personal token. Each user's override belongs
-   only to that account. Existing server/shared IDs remain fallback defaults;
-   a user's override never changes another user's connection. Changing the ID
-   clears that user's pending sign-in and authorization, requiring approval again.
-6. The backend must have its existing strong `STERLING_SECRET_KEY` and working
-   Fernet encryption. No development-key or base64 fallback is accepted for
-   storing GitHub authorization. Do not change a live host's encryption key
-   casually: other saved credentials may use that key.
+1. The repository owner signs into GitHub as nageshmadaram and registers or
+   opens an existing App at https://github.com/settings/apps. The admin UI
+   always shows registration and management links to the administrator.
+2. Use `https://github.com/nageshmadaram` as Homepage URL. Leave Callback and
+   Setup URLs empty, turn off webhooks and user authorization on installation.
+   Device Flow is unnecessary. Changing Cloudflare URLs does not affect auth.
+3. Grant repository Contents read/write; Pull requests, Actions, Checks, Commit
+   statuses and Administration read-only. Install on the owner account and
+   select only sterling. Approve permission updates for an existing App.
+4. In App settings copy the public Client ID (Iv1. or Iv23), and generate and
+   download a private-key PEM. In Sterling > Administration > GitHub, enter the
+   Client ID, choose the PEM file, then Test & save shared connection. Never
+   paste a private key into a chat. Files are limited to 20 KB and RSA >=2048.
+5. Sterling verifies the installation and repository-scoped read permissions
+   before replacing a working connection. The existing strong
+   `STERLING_SECRET_KEY` and Fernet encryption are required; do not rotate the
+   server encryption key casually because other saved credentials use it.
+6. Grant readers Visible through Users > Access > Integration settings. The
+   selected-user GitHub tab explains and links to these access controls. It
+   does not accept per-user credentials. Other providers' delegation remains.
 
-Each Sterling user then clicks **Connect GitHub**, confirms the short code on
-GitHub's approval page, and approves access. Sterling polls at GitHub's minimum
-interval, increases the interval for `slow_down`, and handles expiry/denial.
-Private device codes and access tokens remain encrypted server-side under that
-user's identity. Responses expose only the user-facing code and connection
-state. The browser never receives an access token or stores one locally.
+The server signs short-lived RS256 App JWTs using the Client ID issuer and
+requests installation tokens for only nageshmadaram/sterling. Viewing uses a
+read-only token; explicit admin merge uses a separate Contents write token.
+Tokens live only in server memory and renew before expiry. Keys are encrypted
+at rest. Neither private keys, App JWTs nor installation tokens enter responses
+or browser storage. The file field clears after each save attempt. Failed
+replacement leaves the prior working configuration intact.
 
-Disconnect erases Sterling's saved token and pending grant. Revoking access on
-GitHub is separate; use the GitHub App authorization settings for that. Expired
-access tokens require reconnecting. This implementation does not silently
-refresh credentials or request broader repository access.
+GitHub attributes merges to the App; Sterling's durable audit identifies the
+requesting administrator. Existing branch protections and provider identities
+remain authoritative, including SHA-pinned merge and verified-result checks.
+The in-flow manual continuation only handles advisory CI, never required rules.
+
+Disconnect deletes the shared encrypted key and clears in-memory credentials
+and repository caches. Uninstall the App or revoke its key on GitHub to revoke
+access there too. Historical personal device credentials remain dormant;
+production reads never fall back to them. Legacy device-flow and per-user
+assignment routes reject writes. Nothing automatically creates user access.
 
 ## Rollout and verification
 
@@ -88,39 +90,34 @@ activating it on a broker-owning process. Never add these runtime files to the
 test-only deployment exemptions. An older backend gets an explicit unavailable
 view; no sample progress is substituted.
 
-1. Run `backend/tests/test_github_delivery.py`, the existing report tests and
+1. Run `backend/tests/test_github_app_connection.py`, `backend/tests/test_github_delivery.py`, the existing report tests and
    route-auth coverage. They use synthetic authorization and mock HTTP.
 2. Run the DeliveryFlowView/report/layout frontend tests, production build,
    and `playwright.delivery.config.ts`. Browser tests use explicit mock data,
    both themes, phone/desktop widths, reduced motion and accessibility checks.
-3. After approved backend rollout, complete App setup and connect a real user.
-   Verify private inventory, real provider checks, freshness, per-user access
-   and reconnect/disconnect. Live GitHub authorization cannot be certified by
+3. After approved backend rollout, complete the shared App setup as administrator.
+   Verify private inventory, real provider checks, freshness, viewer access
+   and key replacement/disconnect. Live GitHub authorization cannot be certified by
    the synthetic tests or by a connection held by a development agent.
 4. Compare observed local/dev/Cloudflare SHAs to the actual main release. Verify
    queued/failing/mismatched/unreachable/stale states without enabling trading.
 
 Deployment, process control and broker actions are not exposed. Local verification does not establish a real GitHub merge or live deployment.
 
-## Delegated configuration and revocation
+## Access and revocation
 
-The server rechecks Integration settings visibility and scoped Add/Edit grants
-on every relevant call, including device polling and private report reads.
-An ordinary user cannot select another user ID. The administrator target routes
-require designated-administrator authority and an active target. Simulation
-views cannot read or change live GitHub configuration. Revoked access hides
-GitHub data even when an old credential remains saved; own-account disconnect
-remains available outside simulation for credential cleanup. Public Client IDs
-are safe to display; device codes/access tokens remain encrypted and private.
+Every private read rechecks Integration visibility. Every configuration,
+disconnect and merge call requires designated-administrator authority from the
+server policy, including service-level checks immediately before merging.
+Role labels and historical delegated grants do not confer administrator access.
+Simulation views cannot read or change live GitHub configuration. Revoking
+Visible hides private GitHub data even while the shared connection remains.
+Existing encrypted personal credentials are neither used nor deleted by rollout.
 
 ## Explicit merge and manual advisory-CI continuation
 
-Read-only viewing remains the default. To merge from Sterling, the registered
-GitHub App additionally needs Contents: Read and write and Administration:
-Read-only; approve updated installation permissions and reconnect. The
-user must already have repository permission on GitHub. The designated Sterling
-admin separately grants Integration settings > Merge GitHub PRs (own or github
-scope). Add/Edit configuration alone does not authorize merging.
+Only the designated Sterling admin can merge from Sterling. Repository read
+access is shared with permitted viewers; no personal GitHub login is required.
 
 Select an open PR in the delivery diagram, expand Continue manually inside the
 CI checks step, then Review merge readiness. The controls and recorded manual
@@ -145,6 +142,6 @@ SHA. A transport timeout is never retried automatically or labeled successful
 unless GitHub independently confirms it. Manual continuation stays visible for
 the selected PR without changing the diagram's CI status.
 
-The scoped-grant table migration copies existing grants unchanged; no user
-automatically receives merge permission. Test migration and denial boundaries
-before a controlled backend rollout. No real merge is performed by tests.
+No database migration or automatic user grants are needed for this revision.
+Historical grant rows remain intact but do not authorize GitHub configuration
+or merge. No real merge is performed by tests.

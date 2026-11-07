@@ -18,6 +18,10 @@ TOKEN = "synthetic-github-user-access"
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     monkeypatch.setattr(report, "require_configuration", lambda *a, **kw: {})
+    # Historical encrypted device records remain dormant; these unit tests cover
+    # their storage helpers only. Production HTTP no longer exposes device flow.
+    monkeypatch.setattr(g, "token_for", g._legacy_token_for)
+    monkeypatch.setattr(g, "connection_status", g._legacy_connection_status)
     store, calls = {}, []
     clock = SimpleNamespace(now=1000.0)
     monkeypatch.setattr(g, "time", SimpleNamespace(time=lambda: clock.now, monotonic=lambda: clock.now))
@@ -207,24 +211,17 @@ def test_runtime_refuses_arbitrary_public_probe_and_stale_supervisor_activity(wo
     assert probed == ["http://127.0.0.1:5180", "http://127.0.0.1:5174"]
 
 
-def test_routes_require_app_auth_and_users_configure_only_themselves(world, monkeypatch):
+def test_routes_require_sterling_auth(world):
     app = FastAPI();app.include_router(report.router, prefix="/api/v1")
     def signed_out():
         from fastapi import HTTPException
         raise HTTPException(401, "Sign in")
     app.dependency_overrides[get_current_user] = signed_out
     with TestClient(app) as client:
-        assert client.put("/api/v1/ops/github-connection/config", json={"client_id": "Iv1.syntheticClient"}).status_code == 401
+        assert client.put("/api/v1/ops/github-connection/config", json={"client_id":"Iv1.syntheticClient","private_key":"synthetic"}).status_code == 401
         assert client.get("/api/v1/ops/github-connection").status_code == 401
         assert client.get("/api/v1/ops/delivery-view").status_code == 401
         assert client.post("/api/v1/ops/github-connection/start").status_code == 401
-        app.dependency_overrides[get_current_user] = lambda: UserContext(user_id="alice", role="user")
-        assert client.put("/api/v1/ops/github-connection/config", json={"client_id": "Iv1.syntheticClient"}).status_code == 200
-        assert g.client_id("alice") == "Iv1.syntheticClient"
-        assert not g.client_id("bob")
-        status = client.get("/api/v1/ops/github-connection")
-        assert status.headers["cache-control"] == "no-store, private"
-        assert status.json()["can_configure"] is True
 
 
 @pytest.mark.parametrize("mutation", [None, "frontend", "backend", "method", "future", "source", "bootstrap"])
