@@ -75,7 +75,7 @@ async def test_bfo_chain_uses_bfo_master_and_quote_symbols_not_nfo(monkeypatch):
     monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
     monkeypatch.setattr(client,"get_quote",get_quote)
 
-    result=await client.get_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+    result=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
 
     load.assert_awaited_once_with("BFO")
     load_nfo.assert_not_awaited()
@@ -124,7 +124,29 @@ async def test_bfo_missing_or_cross_exchanged_options_fail_closed(monkeypatch):
     quote=AsyncMock(return_value=_quotes("NFO","SENSEX"))
     monkeypatch.setattr(client,"get_quote",quote)
 
-    result=await client.get_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+    result=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
 
     assert result==[]
+    quote.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_existing_trading_chain_remains_nfo_only_for_bse_instrument(monkeypatch):
+    """The explicit BFO research extension must not alter strategy/risk data."""
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    nfo=AsyncMock(return_value=[])
+    bfo=AsyncMock()
+    quote=AsyncMock()
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    monkeypatch.setattr(client,"_load_nfo_instruments",nfo)
+    monkeypatch.setattr(client._instruments,"load",bfo)
+    monkeypatch.setattr(client,"get_quote",quote)
+
+    original=await client.get_option_chain(_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+
+    assert original==[]
+    nfo.assert_awaited_once()
+    bfo.assert_not_awaited()
     quote.assert_not_awaited()
