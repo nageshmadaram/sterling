@@ -2,7 +2,7 @@
 import type {DeliverySnapshot} from './DeliveryFlowView';
 
 export type ReleaseState='verified'|'stale'|'unverified'|'blocked';
-export type FailureClass='infrastructure/no-runner'|'application-test'|'unclassified';
+export type FailureClass='infrastructure/no-runner'|'test-step-failed'|'application-test'|'unclassified';
 export type ReleaseStep={name:string;status:string;conclusion:string|null};
 export type ReleaseJob={name:string;status:string;conclusion:string|null;runner_name:string;
   steps:ReleaseStep[];classification:FailureClass;url:string|null;started_at:string|null;completed_at:string|null};
@@ -30,7 +30,7 @@ const iso=(value:unknown):value is string=>str(value)&&Number.isFinite(Date.pars
 const optionalIso=(value:unknown):value is string|null=>value===null||iso(value);
 const num=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0;
 const failureClass=(value:unknown):value is FailureClass=>
- value==='infrastructure/no-runner'||value==='application-test'||value==='unclassified';
+ value==='infrastructure/no-runner'||value==='test-step-failed'||value==='application-test'||value==='unclassified';
 const link=(value:unknown):value is string|null=>optionalStr(value); // Link rendering applies a separate allowlist.
 const step=(value:unknown):value is ReleaseStep=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion);
 const job=(value:unknown):value is ReleaseJob=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion)&&
@@ -170,8 +170,11 @@ export function nextSafeActions(gates:Gate[],evidence:ReleaseEvidence|null){
  if(allJobs.some(j=>j.classification==='infrastructure/no-runner')||
     evidence?.workflows.some(w=>w.classification==='infrastructure/no-runner'))
   actions.push('Restore CI runner/billing/capacity; obtain executed jobs before diagnosing application tests.');
- if(allJobs.some(j=>j.classification==='application-test'))
-  actions.push('Reproduce the named failing test step on the exact head; fix only that failure and rerun.');
+ if(allJobs.some(j=>j.classification==='test-step-failed'))
+  actions.push('Read the executed test-step log before attributing its failure to a test assertion or application code.');
+ if(allJobs.some(j=>j.classification==='application-test')||
+    evidence?.check_runs.some(c=>c.classification==='application-test'))
+  actions.push('Reproduce the provider-documented assertion at this exact head, then fix only the confirmed defect.');
  if(get('ci')?.state!=='verified')actions.push('Inspect incomplete Actions/Travis checks, exact failed steps and logs; rerun at the same head.');
  if(get('required')?.state!=='verified')actions.push('Read active branch rules and resolve every required check; never infer a waiver.');
  if(get('compat')?.state!=='verified')actions.push('Generate matching immutable-source or ancestry proof against the running backend without restarting it.');
