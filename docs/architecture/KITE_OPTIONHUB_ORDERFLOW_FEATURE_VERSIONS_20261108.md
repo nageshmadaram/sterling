@@ -137,3 +137,18 @@ Source-only mitigation committed in this draft:
 The original All F&O board also now supports retrying only failed or expired sampled futures quotes; valid observations are preserved. CSS/accessibility for tile list items was corrected. Tests were authored but not run.
 
 **Current evidence:** no assigned GitHub Actions runners for tested PR heads; TypeScript, Vitest, broker validation and device E2E remain UNVERIFIED. PR remains DRAFT, unmerged, undeployed, unpublished.
+
+## Extended Version parent switch — 8 November 2026
+
+The operator clarified that **Classic Sterling is the unconditional default** and that commercial-use configuration belongs **inside Extended Version**, never beside it when the extended layer is off.
+
+- `extendedVersionEnabled=false` by default. Existing trading flows, KITE research views and Classic 48px left rail remain authoritative. Extended-only Options Intelligence navigation is excluded from the rail, Stellar/mobile navigation, command palette, homepage/default selection and deep-link admission.
+- `KITE → Settings → Feature Versions` always exposes the **Extended Version** parent checkbox so the operator can enable the additional research layer.
+- **Only when Extended Version is on** does React mount the **Commercial Use** checkbox, restricted-reference inventory, independent KITE/Enhanced radio choices, Futures Flow details and reset controls. This is not merely CSS hiding. The account preference status remains visible in both modes.
+- Turning Extended Version off does **not clear** a previously selected Commercial Use restriction or stored KITE/Enhanced choice. They are dormant for extended research while Classic remains active; re-enabling Extended restores both preferences. Unapproved third-party modules remain unavailable regardless of mode.
+- Original Sterling view selection is resolved centrally when Extended is off, even if an earlier saved preference requested Enhanced. No broker execution permissions or data-distribution rights are changed.
+- Regression sources added for initial hidden Commercial Use controls, visibility after opt-in, persistence across opt-out/re-enable, original research routing, and Classic navigation settings visibility. CI and browser/mobile execution remain unverified.
+
+**Legal qualification:** The extended switch does not authorize embedding personal-use or PolyForm Noncommercial code. A commercial-use restriction is not a blanket commercial clearance for Sterling's broker/data/other dependency obligations.
+
+**Release state:** Draft PR only. TypeScript, Vitest, Playwright, authenticated account preference round-trip, security review, and legal validation must pass before merge or publication.
