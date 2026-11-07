@@ -14,7 +14,8 @@ export type ReleaseCheck={name:string;status:string;conclusion:string|null;url:s
   annotations:{path:string;line:number|null;message:string}[]};
 export type ReleaseEvidence={repository:'nageshmadaram/sterling';fetched_at:string;stale:boolean;
   main_sha:string;target:string;head_sha:string;complete:boolean;required_checks:string[]|null;
-  pr:null|{number:number;draft:boolean;state:string;merged:boolean;updated_at:string|null;merge_sha:string|null};
+  pr:null|{number:number;draft:boolean;state:string;merged:boolean;mergeable:boolean|null;mergeable_state:string;
+  updated_at:string|null;merged_at:string|null;merge_sha:string|null};
   workflows:ReleaseWorkflow[];check_runs:ReleaseCheck[];
   commit_statuses:{name:string;status:string;description:string;url:string|null}[]};
 export type Gate={id:string;title:string;state:ReleaseState;reason:string;source:string};
@@ -45,6 +46,7 @@ export function releaseGates(
  const unavailable=(id:string,title:string,reason:string,source:string):Gate=>({id,title,state:'unverified',reason,source});
  if(!evidence)return [
   unavailable('head','Current head','Current SHA not resolved by release-control endpoint.','GitHub'),
+  unavailable('merge','PR merge readiness','Current merge conflicts, draft state and review are unknown.','GitHub'),
   unavailable('ci','CI execution','Workflow/job evidence unavailable.','GitHub'),
   unavailable('required','Required checks','Policy cannot be verified.','GitHub'),
   unavailable('compat','Frontend/backend','Matching publisher proof unavailable.','Publisher'),
@@ -77,6 +79,15 @@ export function releaseGates(
  return [
   {id:'head',title:'Current source identity',state:stale?'stale':'verified',
     reason:stale?'Evidence and inventory differ or have expired. Refresh before decisions.':`Resolved ${shortSha(evidence.head_sha)} for ${evidence.target}.`,source:'GitHub'},
+  {id:'merge',title:'PR merge readiness',state:stale?'stale':!evidence.pr?'verified':
+    evidence.pr.merged?'verified':evidence.pr.draft||evidence.pr.state!=='open'||evidence.pr.mergeable===false?'blocked':'unverified',
+    reason:!evidence.pr?'Selected commit is already on main; this is not production approval.':
+     evidence.pr.merged?'Source is merged only; no deployment or approval inferred.':
+     evidence.pr.draft?'Draft PR must remain unmerged.':
+     evidence.pr.state!=='open'?'PR is not open.':
+     evidence.pr.mergeable===false?'GitHub reports a merge blocker or conflict ('+evidence.pr.mergeable_state+').':
+     'Open PR: review, policy rules and current mergeability still require the existing admin-only merge preview.',
+    source:'GitHub PR / merge preview'},
   {id:'ci',title:'CI workflows / jobs',state:stale?'stale':failed?'blocked':ciSuccess?'verified':unknown,
     reason:failed?'A provider recorded failure; inspect executed steps before classifying.':
       ciSuccess?'All returned workflows and jobs succeeded with executed steps. Coverage is bounded.':
@@ -105,6 +116,8 @@ export function nextSafeActions(gates:Gate[],evidence:ReleaseEvidence|null){
  const get=(id:string)=>gates.find(g=>g.id===id);
  if(get('head')?.state!=='verified')actions.push('Refresh GitHub and resolve the exact current main or PR head SHA.');
  if(evidence?.pr?.draft)actions.push('Keep this draft PR unmerged; complete review and evidence separately.');
+ if(evidence?.pr?.mergeable===false&&!evidence.pr.draft)
+  actions.push('Resolve GitHub merge conflicts or out-of-date branch state; recheck the current head.');
  const allJobs=evidence?.workflows.flatMap(w=>w.jobs)||[];
  if(allJobs.some(j=>j.classification==='infrastructure/no-runner')||
     evidence?.workflows.some(w=>w.classification==='infrastructure/no-runner'))
