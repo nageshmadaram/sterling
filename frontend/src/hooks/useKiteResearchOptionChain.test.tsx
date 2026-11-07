@@ -13,7 +13,7 @@ describe('independent Sterling research-only chain hook',()=>{
   beforeEach(()=>{
     get.mockReset();
     get.mockResolvedValue({underlying:'SENSEX',option_exchange:'BFO',
-      research_source_verified:true,spot:80000,atm_strike:80000,strike_step:100,
+      research_adapter_version:1,spot:80000,atm_strike:80000,strike_step:100,
       expiries:[],chain:{}});
     client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
   });
