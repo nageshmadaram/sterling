@@ -1,4 +1,4 @@
-import {analyzeExpiryPayoff,expiryPayoffAt,type PayoffLeg} from './expiryPayoff';
+import {analyzeExpiryPayoff,expiryPayoffAt,validExpiryScenarioPrice,type PayoffLeg} from './expiryPayoff';
 
 export type ScenarioItem={
   expiryPrice:number;
@@ -22,8 +22,8 @@ export function evaluateExpiryScenarioGrid(
   const seen=new Set<number>();
   const rows:ScenarioItem[]=[];
   for(const price of prices){
-    if(typeof price!=='number'||!Number.isFinite(price)||price<0||price>1e8)
-      return{ok:false,error:'Every scenario expiry price must be finite, nonnegative and within the research range.'};
+    if(!validExpiryScenarioPrice(price))
+      return{ok:false,error:'Every scenario price must be finite, nonnegative, within the research range, and have at most eight decimal places.'};
     if(seen.has(price))
       return{ok:false,error:'Scenario expiry prices must be distinct.'};
     seen.add(price);
@@ -45,7 +45,7 @@ export function parseScenarioPrices(raw:string):number[]|null{
     const trimmed=token.trim();
     if(!/^(?:\d+)(?:\.\d+)?$/.test(trimmed))return null;
     const price=Number(trimmed);
-    if(!Number.isFinite(price)||price<0||price>1e8)return null;
+    if(!validExpiryScenarioPrice(price))return null;
     result.push(price);
   }
   return result;
