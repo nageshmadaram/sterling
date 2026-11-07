@@ -168,3 +168,16 @@ Engineering changes committed to draft PR #567 in this continuation:
 Known restrictions deliberately not represented as completed: authoritative NIFTY 50 index membership, sector taxonomy and medians, participant/order-side flows, broker-native option writer conviction, historical replay, BFO option-chain adapter, paid/hosted market-data use, and all upstream app capabilities. These require independent source and acceptance evidence before claims of parity.
 
 Implementation remains frontend GET-only, in Extended Version opt-in, with broker live execution NO-GO and draft source unmerged. Third-party licensing review is **deferred by user** and remains an unresolved release prerequisite rather than a blocker to original offline research development.
+
+
+## Phase 1 → Phase 2 decision and BFO source-only adapter (8 November 2026)
+
+The latest user priority is **complete Classic Sterling and Extended Sterling first; only then begin full independent Sterling feature implementation**. See `docs/architecture/STERLING_TWO_PHASE_ORIGINAL_IMPLEMENTATION_20261108.md` for explicit acceptance gates and gaps.
+
+**Clean-room rule:** no copied Option Hub or Order Flow source, UI assets, fonts, logos, fixtures or commercial software bundles. Original Sterling calculations and visuals are implemented using existing authorised KITE data paths and their own tests. External software and market-data permissions remain separate release gates. A rewrite does not guarantee that every use is legally cleared.
+
+**BFO historical audit superseded for this draft only:** an earlier checkpoint correctly found that the deployed/current main broker adapter is NFO-only. The new *unreleased* draft now introduces `KiteClient.get_research_option_chain` with an exchange-correct BFO instrument master and quote key path, while `KiteClient.get_option_chain` remains NFO-only for existing risk/trading callers. The `GET /api/v1/kite/option-chain` endpoint chooses the isolated BFO reader for a BSE-backed index and includes an additive `option_exchange` response key. The Extended research UI rejects BFO data from unlabelled/old or contradictory backend responses; the original KITE OI view remains unverified for BFO. BFO research rejects missing/invalid OI rather than converting it to zero. No new broker write endpoint or trading authority was added.
+
+**Offline regression sources** `backend/tests/test_kite_option_chain_research_exchange.py` verify correct BFO and NFO quote/master selection, unchanged NFO trading API, missing/invalid OI, and endpoint routing. Frontend model tests verify BFO exchange metadata is required. **These tests have not executed on a functioning CI runner and do not establish live BFO availability or broker/exchange permission.** Add authenticated session, actual BFO provider data, Greeks/multiplier, role/tenant and UI E2E verification before acceptance.
+
+**Project release guard:** this PR stays draft, unmerged, unpublished, and live execution remains NO-GO. Deferred licensing review must be revisited before commercial release or distribution; it cannot be satisfied by the Commercial Use checkbox alone.
