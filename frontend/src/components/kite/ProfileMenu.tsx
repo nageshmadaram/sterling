@@ -22,7 +22,8 @@ const Icons8ProfileSection = lazy(() =>
 const AppearanceSettings = lazy(() =>
   import('./AppearanceSettings').then(module => ({default: module.AppearanceSettings})));
 
-type Profile = { username: string; display_name: string; photo: string; role: string; user_id: string };
+type Profile = { username: string; display_name: string; photo: string; role: string; tier?:'admin'|'basic'|'pro'|'pro_plus'; user_id: string };
+export const profileTierLabel=(tier:Profile['tier'])=>tier==='admin'?'Sterling Admin':tier==='pro_plus'?'Sterling Pro+':tier==='pro'?'Sterling Pro':tier==='basic'?'Sterling Basic':'Account type unavailable';
 
 export function useSterlingProfile() {
   return useQuery({ queryKey: ['sterling-profile'], queryFn: () => api.get<Profile>('/api/v1/auth/profile'), staleTime: 30000 });
@@ -322,7 +323,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <div className="profile-hero-meta">
                     <div className="profile-hero-name">{name || username || 'Your Name'}</div>
                     {q.data?.username && <div className="profile-hero-username">@{q.data.username}</div>}
-                    {q.data?.role && <span className="profile-role-badge">{q.data.role}</span>}
+                    {q.data?.role && <span className="profile-role-badge">{q.data.tier?profileTierLabel(q.data.tier):'Account tier unverified'}</span>}
                   </div>
                 </div>
 
