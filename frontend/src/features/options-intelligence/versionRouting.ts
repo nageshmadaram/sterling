@@ -11,8 +11,8 @@ import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
  */
 export type ResearchSurface = 'pcr'|'chain-oi'|'instrument-oi';
 export function effectiveResearchVersion(
-  surface:ResearchSurface, versions:FeatureVersions, commercialUse=false,
+  surface:ResearchSurface, versions:FeatureVersions, commercialUse=false, extendedVersionEnabled=true,
 ):ResearchVersion|null {
-  if(surface==='pcr')return effectiveLicensedResearchVersion('pcr',versions.pcr,commercialUse);
-  return effectiveLicensedResearchVersion('chain',versions.chain,commercialUse);
+  if(surface==='pcr')return effectiveLicensedResearchVersion('pcr',versions.pcr,commercialUse,extendedVersionEnabled);
+  return effectiveLicensedResearchVersion('chain',versions.chain,commercialUse,extendedVersionEnabled);
 }
