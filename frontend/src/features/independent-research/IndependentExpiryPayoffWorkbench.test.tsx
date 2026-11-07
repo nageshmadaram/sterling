@@ -48,7 +48,7 @@ describe('Standalone Sterling independent expiry payoff workbench',()=>{
     fireEvent.change(screen.getByRole('spinbutton',{name:'Scenario expiry price'}),{
       target:{value:'150'},
     });
-    expect(screen.getByText('−₹40.00')).toBeTruthy();
+    expect(screen.getByText('-₹40.00')).toBeTruthy();
   });
   it('rejects invalid entered premiums and disables results when a new leg is incomplete',()=>{
     render(<IndependentExpiryPayoffWorkbench/>);
