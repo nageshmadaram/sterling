@@ -40,10 +40,17 @@ const plain=(number:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigit
 export function IndependentExpiryPayoffWorkbench(){
   const [drafts,setDrafts]=useState<Draft[]>(()=>[newDraft(1)]);
   const [nextId,setNextId]=useState(2);
+  const [underlying,setUnderlying]=useState('');
+  const [expiryDate,setExpiryDate]=useState('');
   const [scenarioPrice,setScenarioPrice]=useState('');
   const [rangeMax,setRangeMax]=useState('');
   const [showMethod,setShowMethod]=useState(false);
-  const filled=drafts.every(draft=>FIELD_NAMES.every(field=>draft[field].trim()!==''));
+  const validUnderlying=/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying);
+  const validExpiry=/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)&&
+    Number.isFinite(Date.parse(expiryDate+'T00:00:00Z'))&&
+    new Date(expiryDate+'T00:00:00Z').toISOString().slice(0,10)===expiryDate;
+  const filled=validUnderlying&&validExpiry&&
+    drafts.every(draft=>FIELD_NAMES.every(field=>draft[field].trim()!==''));
   const legs=useMemo(()=>drafts.map(toLeg),[drafts]);
   const analysis=useMemo(()=>filled?analyzeExpiryPayoff(legs):null,[filled,legs]);
   const result=analysis?.ok?analysis.result:null;
@@ -81,6 +88,20 @@ export function IndependentExpiryPayoffWorkbench(){
       </div>
       <span className="independent-payoff-tag">Research only</span>
     </header>
+    <section className="independent-payoff-context" aria-label="Explicit strategy identity">
+      <label>Underlying identifier (all legs)
+        <input aria-label="Strategy underlying" value={underlying} maxLength={50}
+          placeholder="Enter one underlying"
+          onChange={e=>setUnderlying(e.target.value.toUpperCase())}/>
+      </label>
+      <label>Common contract expiry
+        <input aria-label="Strategy expiry date" type="date" value={expiryDate}
+          onChange={e=>setExpiryDate(e.target.value)}/>
+      </label>
+      <p>All legs are defined against this one explicitly declared underlying and
+        expiry. Neither is checked against a broker, listing or contract master.
+        Do not combine instruments from different underlying assets or dates.</p>
+    </section>
     <div className="independent-payoff-layout">
       <section className="independent-payoff-panel" aria-label="Option strategy legs">
         <div className="independent-payoff-panel-heading"><h3>Option legs</h3>
@@ -143,8 +164,8 @@ export function IndependentExpiryPayoffWorkbench(){
         <div className="independent-payoff-panel-heading"><h3>Expiry risk envelope</h3>
           <span>Analytical · S ≥ 0</span></div>
         {!filled&&<p role="status" className="independent-payoff-empty">
-          Enter the required values for every leg to calculate an expiry payoff.
-          No example trades or placeholder premiums are inserted.</p>}
+          Enter a valid underlying and common expiry plus the required fields
+          for every leg. No example trades, lots or premiums are inserted.</p>}
         {analysis&&!analysis.ok&&<div role="alert" className="independent-payoff-errors">
           {analysis.errors.map((error,i)=><p key={i}>{error}</p>)}
         </div>}
@@ -226,8 +247,8 @@ export function IndependentExpiryPayoffWorkbench(){
             early exercise or assignment, physical settlement, slippage, price impact,
             financing, corporate actions, taxes, unstated brokerage, probability and
             time-to-expiry valuation. Mixed underlying contracts or expiries are
-            not validated automatically: all legs must refer to the same specified
-            underlying and expiry for this analysis to be meaningful.</p>
+            externally validated. The declared common underlying and expiry
+            are user-specified only and cannot prove contract existence.</p>
         </div>}
       </section>
     </div>
