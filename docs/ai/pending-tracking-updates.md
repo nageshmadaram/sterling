@@ -569,3 +569,47 @@ User detail: Reuse existing account management and fine-grained backend entitlem
 Why it matters: Users can understand and request the correct experience without conflating UI labels with authorization.
 
 Delivery status: Draft source only; test execution, independent review, backend release and mobile QA pending.
+
+## Scheduled backup integrity fail-closed — 8 November 2026
+
+The KITE To-do runtime is not accessible from the connected GitHub-only interface; the task is tracked here pending live reconciliation. Existing historical market data, backups, broker exposure, and SAFE_MODE are not modified. The operational deployment remains blocked by a failed isolated restore proof, unresolved external broker exposure, and storage-related safe mode.
+
+```sterling-work-record
+{
+  "id": "pending:backup-ops-integrity-20261108",
+  "status": "pending",
+  "title": "Reject incomplete scheduled backup recovery sets",
+  "branch": "fix/backup-ops-fail-closed-20261108",
+  "goal": "Do not report a daily Snapback package complete when backup augmentation failed or the required database/artifact coverage is missing.",
+  "scope": "Postmarket Snapback backup result, alerting, session completion and regression fixtures; no broker routing, trading authorization, deletions, or production restart.",
+  "blocker": "The live Sterling KITE To-do backend is local to the operator machine and cannot be read or updated through the connected GitHub interface.",
+  "plan": [
+    "Fail the scheduled backup stage when augmentation raises or reports missing databases or coverage gaps.",
+    "Leave existing evidence snapshots and old backups intact and preserve alert and retry semantics.",
+    "Add regression tests for missing databases, missing artifacts and exceptions.",
+    "Require independent backup restoration, broker exposure review and controlled backend approval before deployment."
+  ],
+  "verification": [
+    "Run backend/.venv/bin/python -m pytest -q backend/tests/unit/test_snapback_ops_scheduler.py backend/tests/unit/test_snapback_ops_finalization_gate.py from the correct Python import root on an isolated checkout; pass only if all tests succeed.",
+    "Induce augmentation failure in an isolated test run and verify PARTIAL_FAILURE, backup_failed alert, and no package_complete marker, then retry.",
+    "On the real host, verify a fresh immutable backup with restore-check PASSED and retain SAFE_MODE and kill switch throughout; do not infer success from source merge.",
+    "Verify the exact backend runtime SHA and public/frontend SHA match the approved release after a separately authorized coordinated deployment."
+  ],
+  "validation": [
+    "GitHub source review identified that augmentation errors and missing required backup content were logged but did not set backup_ok to false.",
+    "Regression tests added for the fail-closed result and retry; tests and CI have not been executed at the new head in this GitHub-only session.",
+    "Historical November 6 backup restore-check FAILED with missing checksum/schema/row-count evidence and an observations database checksum mismatch; no repair claimed.",
+    "Release/deployment remains unverified; live broker execution stays blocked and all history remains intact."
+  ],
+  "reconciliation": "When authenticated Sterling KITE To-do is reachable, find or create the matching item; save this scope, evidence, branch and PR, then read the saved record back and replace pending linkage while preserving history."
+}
+```
+
+User summary: Scheduled backups with missing files or coverage no longer count as completed daily recovery packages.
+
+User detail: Keep verified evidence snapshots and all historical data; failed augmentation raises the backup alert, leaves the package incomplete, and allows a later retry.
+
+Why it matters: Operators will not mistake an incomplete or unverified backup for a recoverable daily copy.
+
+Delivery status: Source fix on a feature branch; tests, CI, independent review, runtime deployment and fresh backup restore validation pending. Live trading remains blocked.
+
