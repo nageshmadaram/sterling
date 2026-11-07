@@ -10,6 +10,8 @@ import type {KiteOptionChain} from './useKiteOptionChain';
 export type ResearchOptionChain = KiteOptionChain & {
   option_exchange:'NFO'|'BFO';
   research_adapter_version:1;
+  /** Oldest broker-source timestamp among returned option legs. Null if none. */
+  oldest_quote_timestamp_ms:number|null;
 };
 
 export function useKiteResearchOptionChain(symbol:string,enabled:boolean,accountId:string) {
