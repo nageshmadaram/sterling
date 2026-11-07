@@ -88,6 +88,23 @@ describe('Standalone Sterling independent expiry payoff workbench',()=>{
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(screen.queryByRole('table')).toBeNull();
   });
+  it('refuses whitespace-only underlying and does not silently infer an instrument',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.change(screen.getByRole('textbox',{name:'Strategy underlying'}),{
+      target:{value:'   '},
+    });
+    expect(screen.getByText(/Enter a valid underlying and common expiry/)).toBeTruthy();
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+  });
+  it('does not round away a sub-paise loss in the displayed risk envelope',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 premium'}),{
+      target:{value:'0.00000001'},
+    });
+    expect(screen.getByText('-₹0.00000001')).toBeTruthy();
+  });
   it('requires explicit common contract expiry instead of silently mixing legs',()=>{
     render(<IndependentExpiryPayoffWorkbench/>);
     configureOneCall();
