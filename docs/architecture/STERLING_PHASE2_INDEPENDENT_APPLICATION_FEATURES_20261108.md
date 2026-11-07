@@ -128,3 +128,14 @@ The initial payoff workbench is only the first **new original research module**.
 For every artifact, future acceptance must capture `source owner → inputs → permitted data rights → state/side effects → tests → signed reviewer → immutable release SHA`. Missing evidence is **UNKNOWN**, not "independently owned" by declaration. Reusing existing Sterling's canonical execution and security infrastructure is intentional; building an unrelated second broker/order system would be a safety regression.
 
 **Parallel development restriction:** Phase 2 can add isolated, original functionality while Phase 1 CI is blocked, but integration of any new navigation/workspace/media flow must wait for a validated Phase 1 baseline to avoid two simultaneous changes to shared production surfaces.
+
+
+## Phase 2 continued implementation and independently executed module tests — 8 November 2026
+
+**More original functionality added to this parallel workstream:** `payoffTemplates.ts` provides six selectable, detached option leg-direction structures; the standalone React workbench offers a pattern selection and a non-destructive confirmation step before replacing manually entered data. These patterns define only call/put and long/short positions: strike, premium, lot size, contract quantity, fee, exchange and execution action are not provided or inferred. Structure names require independently verified actual strike ordering and common underlying/expiry before use as finance research.
+
+**Hard financial-mathematics repairs:** the payoff engine now uses exact decimal-to-8dp fixed-point BigInt arithmetic for entered INR prices, premiums and fees, rejecting inputs requiring higher precision. Former false-zero profit intervals from `0.1+0.2-0.3` decimal cancellation are eliminated. Zero-profit ranges are first merged and then excluded from isolated break-even points. Internally generated chart coordinates quantize to the 8dp research grid; manually supplied inputs are never silently rounded. Small real losses are rendered with enough decimals to avoid `₹0.00` mislabelling. Underlying identifiers containing only spaces fail validation.
+
+**Actual isolated-source test evidence:** see `docs/qa/phase2-payoff-isolated-validation-20261108.md`. In an isolated Simular Box test workspace using Node 24.21, TypeScript 5.9.3 and Vitest 5.0.3, `tsc --noEmit` and the 33-test suite across four Phase 2 source test files **executed successfully**. Includes a deterministic 80-portfolio adversarial property sweep. This is stronger than authored-but-unrun tests, but it does **not** establish full Sterling TS7 compatibility, GitHub PR CI, deployment readiness or independent financial and security acceptance.
+
+Phase 1 PR #567 remains the integration prerequisite. This PR is deliberately not connected to the production navigation, broker session, trade execution or Cloudflare publisher; Phase 2 remains incomplete, draft and unmerged.
