@@ -52,7 +52,9 @@ def _scheduler(tmp_path, calls, *, evidence_complete=True, finalize_result=None)
         source_db=tmp_path / "src.db", backup_root=tmp_path / "backups",
         freeze_record=tmp_path / "f.md", report_root=tmp_path / "reports",
         state_path=tmp_path / "state.json",
-        backup_fn=backup_fn, verify_backup_fn=verify_fn, report_fn=report_fn,
+        backup_fn=backup_fn, verify_backup_fn=verify_fn,
+        augment_backup_fn=lambda *_a, **_k: SimpleNamespace(missing=(), gaps=()),
+        report_fn=report_fn,
         health_fn=health_fn, dispatcher=SimpleNamespace(
             dispatch=lambda alerts, now=None: SimpleNamespace(
                 sent=len(list(alerts)), suppressed=0, failed=0,
