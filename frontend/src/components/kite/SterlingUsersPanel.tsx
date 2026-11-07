@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type {AccountTier} from '../admin/AccessTopology';
+import {accountTierName,isAccountTier,type AccountTier} from '../../types/accountTier';
 import { Glyph } from '../../art/glyphs/Glyph';
 import {InitialAccessFields,newAccess,type InitialAccess} from '../admin/InitialAccess';
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
@@ -13,7 +13,6 @@ export type List = { current_user_id: string; users: User[] };
 
 const BASE = '/api/v1/auth/users';
 const KEY  = ['sterling-users'];
-const tierLabel=(tier:AccountTier|null|undefined)=>tier==='basic'?'Sterling Basic':tier==='pro'?'Sterling Pro':tier==='pro_plus'?'Sterling Pro+':'Tier unverified';
 const basicAccess=():InitialAccess=>{const access=newAccess();return {...access,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}};};
 
 /** Do not silently strip permissions to accommodate an old API. */
@@ -73,7 +72,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
           <div className="bac-header-name">
             {user.username}
             {user.role === 'admin' ? <span className="bac-badge-active sup-badge-admin"><ShieldIcon /> Administrator</span>:
-             <span className="sup-badge-you">{tierLabel(user.tier)}</span>}
+             <span className="sup-badge-you">{accountTierName(user.tier)}</span>}
             {isYou && <span className="sup-badge-you">You</span>}
           </div>
           <div className="bac-header-meta">
@@ -107,7 +106,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             <div className="sup-detail-grid">
               <span className="bac-key-label">Username</span><span>{user.username}</span>
               <span className="bac-key-label">Role</span>
-              <span>{user.role === 'admin' ? 'Designated Administrator' : tierLabel(user.tier)}</span>
+              <span>{user.role === 'admin' ? 'Designated Administrator' : accountTierName(user.tier)}</span>
               <span className="bac-key-label">Status</span>
               <span className={user.active ? 'bac-ok' : 'bac-err'}>{user.active ? 'Login enabled' : 'Login suspended'}</span>
             </div>
@@ -151,7 +150,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   const save = useMutation({
     mutationFn: (v: Draft) => {
       const {id,username,password,role,active,tier}=v;
-      const body={username:username.trim(),password,role,active,...(role==='user'&&tier?{tier}:{}),...(!id&&v.access?{features:v.access.features,configuration:v.access.configuration,visibility:v.access.visibility}:{})};
+      const body={username:username.trim(),password,role,active,...(role==='user'&&isAccountTier(tier)?{tier}:{}),...(!id&&v.access?{features:v.access.features,configuration:v.access.configuration,visibility:v.access.visibility}:{})};
       return id ? api.put<User>(`${BASE}/${encodeURIComponent(id)}`, body)
                 : api.post<User>(BASE, body);
     },
