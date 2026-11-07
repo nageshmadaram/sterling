@@ -1,4 +1,5 @@
 """Administrator user management; no passwords or hashes in API responses."""
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ConfigDict, StrictBool
 from app.core.auth import UserContext, get_current_user
@@ -29,7 +30,8 @@ def _photo(user_id: str) -> str:
 
 
 def public(user):
-    return {'id': user.id, 'username': user.username, 'role': user.role, 'active': user.is_active,
+    return {'id': user.id, 'username': user.username, 'role': user.role,
+            'tier': account_policy.read(user.id).tier, 'active': user.is_active,
             'password_set': bool(user.password_hash), 'primary': user.id == 'default',
             'photo': _photo(user.id)}
 
@@ -59,6 +61,7 @@ class UserEdit(BaseModel):
     username:str=Field(min_length=3,max_length=64)
     password:str=''
     role:str='user'
+    tier: Literal['basic','pro','pro_plus'] | None = None
     active:bool=True
 
 
@@ -70,7 +73,7 @@ class UserCreate(UserEdit):
 
 def save(user,body,action,target_id=None):
     admin(user)
-    try:return public(operator_credentials.manage(user.user_id,action,body.username,body.password,target_id=target_id,role=body.role,active=body.active, **({'features': body.features.model_dump(), 'configuration': {k:v.model_dump() for k,v in body.configuration.items()}, 'visibility': body.visibility.model_dump()} if isinstance(body,UserCreate) else {})))
+    try:return public(operator_credentials.manage(user.user_id,action,body.username,body.password,target_id=target_id,role=body.role,active=body.active,tier=body.tier, **({'features': body.features.model_dump(), 'configuration': {k:v.model_dump() for k,v in body.configuration.items()}, 'visibility': body.visibility.model_dump()} if isinstance(body,UserCreate) else {})))
     except ValueError as exc:raise HTTPException(422,str(exc)) from None
     except PermissionError:raise HTTPException(403,'Sterling administrator access required.') from None
     except RuntimeError as exc:raise HTTPException(503,str(exc)) from None
@@ -109,7 +112,7 @@ class FeatureEdit(BaseModel):
 
 def policy_public(policy):
     return {'user_id': policy.user_id, 'revision': policy.revision,
-            'active': policy.active, 'administrator': policy.administrator,
+            'active': policy.active, 'administrator': policy.administrator, 'tier': policy.tier,
             'features': policy.features,
             'visibility': policy.visibility}
 
