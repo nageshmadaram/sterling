@@ -1,0 +1,5 @@
+file,button_elements,form_elements,input_elements,overlay_candidates,evidence
+backend/app/media_templates/tv.html,79,0,13,2,static_document_inventory_only
+backend/app/media_templates/radio.html,81,0,11,2,static_document_inventory_only
+sterling-iptv/sterling-iptv.html,79,0,13,2,static_document_inventory_only
+sterling-radio/sterling-radio.html,81,0,11,2,static_document_inventory_only

@@ -62,7 +62,7 @@
 .st-number,.st-index,.st-header-time,.st-pulse-tail,.st-metric strong,.st-data-table td,.st-meter output,.st-allocation dd,.st-chart-axis,.st-portfolio-totals dd{font-family:var(--st-mono);font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
 .st-micro,.st-eyebrow,.st-nav-label,.st-command-group{font-size:var(--st-type-caption);font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
 .st-eyebrow{margin:0 0 7px;display:flex;gap:10px;align-items:center}
-.st-eyebrow span{color:var(--border-strong)}
+.st-eyebrow span{color:var(--text-muted)}
 .st-index{color:var(--text-muted);font-size:var(--st-type-caption);letter-spacing:.06em;flex:none}
 .st-button,.st-icon-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;border:1px solid var(--border-default);border-radius:var(--st-control-radius);background:var(--bg-card);color:var(--text-primary);padding:7px 11px;font:600 var(--st-type-body)/1.4 var(--st-font);text-decoration:none;white-space:nowrap}
 .st-button:hover,.st-icon-button:hover{border-color:var(--border-strong);background:var(--bg-subtle)}

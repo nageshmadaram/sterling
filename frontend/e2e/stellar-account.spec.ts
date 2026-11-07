@@ -1,5 +1,9 @@
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {expect, test, type Page} from '@playwright/test';
+
 import {auditVisibleThemeContrast} from './fixtures/themeContrastAudit';
+
+test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
 async function accountFixture(page: Page, mode: 'stellar' | 'stellar-dark') {
   const base = mode === 'stellar' ? 'light' : 'dark';

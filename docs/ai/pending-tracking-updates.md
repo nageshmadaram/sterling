@@ -577,7 +577,7 @@ The KITE To-do runtime is not accessible from the connected GitHub-only interfac
 ```sterling-work-record
 {
   "id": "pending:backup-ops-integrity-20261108",
-  "status": "pending",
+  "status": "reconciled",
   "title": "Reject incomplete scheduled backup recovery sets",
   "branch": "fix/backup-ops-fail-closed-20261108",
   "goal": "Do not report a daily Snapback package complete when backup augmentation failed or the required database/artifact coverage is missing.",
@@ -601,9 +601,11 @@ The KITE To-do runtime is not accessible from the connected GitHub-only interfac
     "Historical November 6 backup restore-check FAILED with missing checksum/schema/row-count evidence and an observations database checksum mismatch; no repair claimed.",
     "Release/deployment remains unverified; live broker execution stays blocked and all history remains intact."
   ],
-  "reconciliation": "When authenticated Sterling KITE To-do is reachable, find or create the matching item; save this scope, evidence, branch and PR, then read the saved record back and replace pending linkage while preserving history.",
+  "reconciliation": "Live KITE tracker available: item6d7fc656512a created and read back. Preserve pending reference and historical evidence; current recovery work remains pending controlled review.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/565",
-  "delivery_status": "PR #565 is ready for review on its feature branch, not deployed. GitHub workflows report failure with no executed job steps; source tests and live restore remain unverified."
+  "delivery_status": "PR565 merged and included in deployed PR566 release5c609eb1.33 isolated prerequisite tests passed. Actual full restore check FAILED frozen release identity mismatch; recovery remains NO-GO and is tracked in6d7fc656512a.",
+  "todo_id": "6d7fc656512a",
+  "previous_delivery_status": "PR #565 is ready for review on its feature branch, not deployed. GitHub workflows report failure with no executed job steps; source tests and live restore remain unverified."
 }
 ```
 
