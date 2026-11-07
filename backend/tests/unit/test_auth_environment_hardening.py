@@ -133,6 +133,19 @@ def test_dev_header_identity_allows_loopback_host_names(dev_env, host):
     assert client.get("/who", headers={"Host": host}).status_code == 200
 
 
+@pytest.mark.parametrize("public_host", [
+    "example-tunnel.trycloudflare.com",
+    "192.168.1.5",
+    "my-dev.example.test",
+])
+def test_proxy_loopback_peer_cannot_grant_anonymous_admin(dev_env, public_host):
+    # A local reverse proxy reaches Uvicorn from 127.0.0.1, but its Host
+    # identifies a non-local audience. Only signed JWTs may traverse it.
+    client = TestClient(_app(), client=("127.0.0.1", 1234))
+    assert client.get("/who", headers={"Host": public_host}).status_code == 401
+    assert client.post("/mutate", headers={"Host": public_host}).status_code == 401
+
+
 def test_dev_mutation_with_foreign_origin_is_refused(dev_env):
     client = TestClient(_app(), client=("127.0.0.1", 1234))
     refused = client.post("/mutate", headers={"Origin": "https://evil.example"})
