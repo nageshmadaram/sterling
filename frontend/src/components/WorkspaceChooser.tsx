@@ -67,7 +67,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
         <h1>Choose your workspace</h1>
       </div>}
       <div className="chooser-options">
-        {options.filter(option => visibility?.[option.id] !== false).map((option,index) => {
+        {options.filter(option => visibility?.[option.id] !== false).map(option => {
           const isAllowed = !!features[option.id];
           return (
             <WorkspaceDestination
@@ -79,7 +79,6 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
               aria-current={dialogMode && currentWorkspace === option.id ? 'page' : undefined}
             >
               <div className="chooser-card-top">
-                {!dialogMode && <span className="chooser-card-ordinal" aria-hidden="true">0{index+1}</span>}
                 <span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true">
                   {dialogMode ? (
                     <WorkspaceDialogIcon workspace={option.id} />
