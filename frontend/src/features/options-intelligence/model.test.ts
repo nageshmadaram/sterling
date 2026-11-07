@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analyzeVisibleChain,futuresUniverse,isBfoOnlyResearchUnderlying} from './model';
+import {analyzeVisibleChain,futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
 
 describe('Sterling independent options research math',()=>{
   it('discovers both exchanges from valid active futures and picks the nearest expiry',()=>{
@@ -31,6 +31,15 @@ describe('Sterling independent options research math',()=>{
     expect(isBfoOnlyResearchUnderlying('NIFTY',[bfo,nfo])).toBe(false);
     expect(isBfoOnlyResearchUnderlying('SENSEX',[bfo,{...nfo,key:'NFO:SENSEX',underlying:'SENSEX'}])).toBe(false);
     expect(isBfoOnlyResearchUnderlying('SENSEX',[])).toBe(false);
+  });
+  it('requires BFO exchange provenance while retaining original unlabelled NFO read compatibility',()=>{
+    expect(verifiedOptionChainVenue('BFO','BFO')).toBe(true);
+    expect(verifiedOptionChainVenue('BFO','NFO')).toBe(false);
+    expect(verifiedOptionChainVenue('BFO',undefined)).toBe(false);
+    expect(verifiedOptionChainVenue('BFO','unknown')).toBe(false);
+    expect(verifiedOptionChainVenue('NFO','NFO')).toBe(true);
+    expect(verifiedOptionChainVenue('NFO',undefined)).toBe(true);
+    expect(verifiedOptionChainVenue('NFO','BFO')).toBe(false);
   });
   it('requires a trustworthy exchange response count',()=>{
     const nfo={instruments:[{exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'}]};
