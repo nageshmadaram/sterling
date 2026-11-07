@@ -1,3 +1,5 @@
+import {indiaMarketDate} from './model';
+
 /**
  * Sterling-original futures positioning model. No inference from price-only ticks.
  * A pair is comparable only for the same contract with different broker timestamps.
@@ -37,7 +39,9 @@ export function compareFutureQuotes(previous: FuturesObservation | undefined, cu
       !Number.isSafeInteger(previous.oi) || previous.oi < 0 ||
       !Number.isSafeInteger(current.oi) || current.oi < 0 ||
       !Number.isFinite(previous.asOf) || !Number.isFinite(current.asOf) ||
-      previous.asOf >= current.asOf) return null;
+      previous.asOf >= current.asOf ||
+      current.asOf - previous.asOf > 6.5 * 60 * 60 * 1000 ||
+      indiaMarketDate(new Date(previous.asOf)) !== indiaMarketDate(new Date(current.asOf))) return null;
   const pricePct=100*(current.price-previous.price)/previous.price;
   const oiChange=current.oi-previous.oi;
   if (!Number.isFinite(pricePct) || !Number.isSafeInteger(oiChange)) return null;
