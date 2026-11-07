@@ -186,7 +186,8 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   };
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
-  useUnsavedDraftGuard('admin-user-form',!!draft&&(!!draft.username||!!draft.password||!!draft.access&&JSON.stringify(draft.access)!==JSON.stringify(newAccess())));
+  useUnsavedDraftGuard('admin-user-form',!!draft&&(!!draft.username||!!draft.password||(!draft.id&&draft.tier!=='basic')||
+    !!draft.access&&JSON.stringify(draft.access)!==JSON.stringify(draft.tier==='basic'?basicAccess():newAccess())));
   const busy  = save.isPending || remove.isPending;
   const locked = draft?.id === query.data?.current_user_id
               || query.data?.users.some(u => u.id === draft?.id && u.primary);
