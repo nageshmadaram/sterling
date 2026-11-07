@@ -1315,6 +1315,11 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
             "BFO" if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:") else "NFO"
         )
         reply["research_adapter_version"] = 1
+        # A source-timestamped lower bound; the browser must expire this
+        # research snapshot independently of React Query cache lifetime.
+        reply["oldest_quote_timestamp_ms"] = min(
+            (o.last_updated_ms for o in raw), default=None
+        )
     return reply
 
 
