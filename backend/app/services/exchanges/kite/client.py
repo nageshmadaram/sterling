@@ -108,6 +108,35 @@ def _parse_kite_ts(ts_str) -> int:
         return int(time.time() * 1000)
 
 
+def _research_option_matches_underlying(row: dict, underlying: str) -> bool:
+    """Strict fallback for empty broker option names on monthly contracts.
+
+    A broker-supplied nonempty name is authoritative. When missing, require
+    the FULL YYMMM-strike-CE/PE symbol to agree with the instrument expiry,
+    type and strike. Unrecognized weekly formats remain unavailable rather
+    than allowing a prefix-only SENSEX vs SENSEX50 match.
+    """
+    name = str(row.get("name") or "").strip().upper()
+    if name:
+        return name == underlying
+    try:
+        expiry = datetime.strptime(str(row["expiry"]), "%Y-%m-%d")
+        strike = float(row["strike"])
+        option_type = str(row["instrument_type"]).upper()
+        symbol = str(row["tradingsymbol"]).strip().upper()
+        if not isfinite(strike) or strike <= 0 or not strike.is_integer():
+            return False
+        if option_type not in ("CE", "PE"):
+            return False
+        expected = (
+            underlying + expiry.strftime("%y%b").upper()
+            + str(int(strike)) + option_type
+        )
+        return symbol == expected
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return False
+
+
 def _research_quote_source_ms(value, now_ms: int) -> Optional[int]:
     """Strict source-time gate for read-only Extended research.
 
@@ -1579,7 +1608,10 @@ class KiteClient(TradingExchangeAdapter):
         max_strike_delta = spot * 0.20
         filtered: List[Dict] = []
         for row in all_instruments:
-            if str(row.get("name", "")).upper() != name_filter:
+            if allow_bfo:
+                if not _research_option_matches_underlying(row, name_filter):
+                    continue
+            elif str(row.get("name", "")).upper() != name_filter:
                 continue
             if row.get("instrument_type", "") not in ("CE", "PE"):
                 continue
