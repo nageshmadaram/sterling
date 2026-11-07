@@ -22,12 +22,14 @@ export function KiteActivityRail({
 }: KiteActivityRailProps) {
   const navOptions=useExperienceOptions(s=>s.options);
   const [expanded,setExpanded]=useState(()=>{try{return localStorage.getItem('sterling:kite:rail-expanded')==='true';}catch{return false;}});
+  // The new wide rail is an Extended Version feature. Classic is always 48px.
+  const railExpanded=navOptions.extendedVersionEnabled && expanded;
   const toggle=()=>setExpanded(previous=>{const next=!previous;try{localStorage.setItem('sterling:kite:rail-expanded',String(next));}catch{}return next;});
   return (
     <aside
       aria-label="Kite navigation"
       style={{
-        width: expanded ? 230 : 48,
+        width: railExpanded ? 230 : 48,
         flexShrink: 0,
         height: '100%',
         background: 'var(--k-surface-3, #181b20)',
@@ -40,7 +42,7 @@ export function KiteActivityRail({
         userSelect: 'none',
       }}
     >
-      <div style={{display:'flex',flexDirection:expanded?'row':'column',justifyContent:expanded?'space-between':'center',alignItems:'center',padding:'0 7px',gap:5}}>
+      <div style={{display:'flex',flexDirection:railExpanded ?'row':'column',justifyContent:railExpanded ?'space-between':'center',alignItems:'center',padding:'0 7px',gap:5}}>
       {/* Top Logo / Brand Icon */}
       <button
         type="button"
@@ -66,10 +68,10 @@ export function KiteActivityRail({
         <NavigationIcon id="command" size={18} />
       </button>
 
-      <button type="button" onClick={toggle} aria-expanded={expanded} aria-label={expanded?'Collapse Kite navigation':'Expand Kite navigation'} title={expanded?'Collapse navigation':'Expand navigation'} style={{width:expanded?34:28,height:34,marginBottom:12,border:0,background:'transparent',color:'var(--k-dim)',cursor:'pointer',display:'grid',placeItems:'center',borderRadius:8}}><NavigationIcon id={expanded?'minimize':'maximize'} size={16}/></button>
+      {navOptions.extendedVersionEnabled&&<button type="button" onClick={toggle} aria-expanded={railExpanded} aria-label={railExpanded ?'Collapse Kite navigation':'Expand Kite navigation'} title={railExpanded ?'Collapse navigation':'Expand navigation'} style={{width:railExpanded ?34:28,height:34,marginBottom:12,border:0,background:'transparent',color:'var(--k-dim)',cursor:'pointer',display:'grid',placeItems:'center',borderRadius:8}}><NavigationIcon id={railExpanded ?'minimize':'maximize'} size={16}/></button>}
       </div>
       {/* Main Activity Rail Navigation Items */}
-      <div style={{ flex: 1, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', display: 'flex', flexDirection: 'column', gap: 4, width: '100%', alignItems:expanded?'stretch':'center', padding:expanded?'0 8px':0 }}>
+      <div style={{ flex: 1, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', display: 'flex', flexDirection: 'column', gap: 4, width: '100%', alignItems:railExpanded ?'stretch':'center', padding:railExpanded ?'0 8px':0 }}>
         {orderedNavigation(RAIL_ITEMS,navOptions).map((item) => {
           const active = activeNav === item.id;
           return (
@@ -82,7 +84,7 @@ export function KiteActivityRail({
               title={item.label}
               aria-label={item.label}
               style={{
-                width: expanded ? '100%' : 38,
+                width: railExpanded ? '100%' : 38,
                 flexShrink:0,
                 minHeight: 38,
                 borderRadius: 8,
@@ -93,9 +95,9 @@ export function KiteActivityRail({
                 cursor: 'pointer',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: expanded ? 'flex-start' : 'center',
+                justifyContent: railExpanded ? 'flex-start' : 'center',
                 gap:10,
-                padding: expanded ? '0 10px' : 0,
+                padding: railExpanded ? '0 10px' : 0,
                 textAlign:'left',
                 position: 'relative',
                 transition: 'color .15s ease, background-color .15s ease',
@@ -115,21 +117,21 @@ export function KiteActivityRail({
                 />
               )}
               <NavigationIcon id={item.id}/>
-              {expanded&&<span style={{fontSize:12,fontWeight:active?700:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{item.label}</span>}
+              {railExpanded&&<span style={{fontSize:12,fontWeight:active?700:500,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{item.label}</span>}
             </button>
           );
         })}
       </div>
 
       {/* Bottom Actions: Customize Layout & Kite Account */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: expanded?'stretch':'center', width: '100%', padding: expanded?'8px 8px 0':'8px 0 0', borderTop: '1px solid var(--k-border-2)' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: railExpanded ?'stretch':'center', width: '100%', padding: railExpanded ?'8px 8px 0':'8px 0 0', borderTop: '1px solid var(--k-border-2)' }}>
         <button
           type="button"
           onClick={onOpenCustomizeLayout}
           title="Customize Workspace Layout"
           aria-label="Customize Layout"
           style={{
-            width: expanded?'100%':36,
+            width: railExpanded ?'100%':36,
             height: 36,
             borderRadius: 7,
             border: 0,
@@ -139,12 +141,12 @@ export function KiteActivityRail({
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            justifyContent:expanded?'flex-start':'center',
+            justifyContent:railExpanded ?'flex-start':'center',
             gap:10,
-            paddingLeft:expanded?10:0,
+            paddingLeft:railExpanded ?10:0,
           }}
         >
-          <NavigationIcon id="settings" size={18} />{expanded&&<span style={{fontSize:12}}>Customize layout</span>}
+          <NavigationIcon id="settings" size={18} />{railExpanded&&<span style={{fontSize:12}}>Customize layout</span>}
         </button>
 
         <button
@@ -153,7 +155,7 @@ export function KiteActivityRail({
           title="Zerodha Kite Account & Session"
           aria-label="Kite Account Status"
           style={{
-            width: expanded?'100%':36,
+            width: railExpanded ?'100%':36,
             height: 36,
             borderRadius: 7,
             border: 0,
@@ -163,12 +165,12 @@ export function KiteActivityRail({
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
-            justifyContent:expanded?'flex-start':'center',
+            justifyContent:railExpanded ?'flex-start':'center',
             gap:10,
-            paddingLeft:expanded?10:0,
+            paddingLeft:railExpanded ?10:0,
           }}
         >
-          <NavigationIcon id="account" size={18} />{expanded&&<span style={{fontSize:12}}>Broker status</span>}
+          <NavigationIcon id="account" size={18} />{railExpanded&&<span style={{fontSize:12}}>Broker status</span>}
         </button>
       </div>
     </aside>
