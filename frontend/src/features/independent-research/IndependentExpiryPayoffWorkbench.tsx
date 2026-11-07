@@ -12,7 +12,7 @@ type Draft={
 };
 const newDraft=(id:number):Draft=>({
   id:'leg-'+id,right:'call',side:'long',strike:'',premiumPerUnit:'',
-  contracts:'1',unitsPerContract:'',entryFeeInr:'0',
+  contracts:'',unitsPerContract:'',entryFeeInr:'',
 });
 const FIELD_NAMES:readonly (keyof Pick<Draft,'strike'|'premiumPerUnit'|'contracts'|'unitsPerContract'|'entryFeeInr'>)[]=[
   'strike','premiumPerUnit','contracts','unitsPerContract','entryFeeInr',
