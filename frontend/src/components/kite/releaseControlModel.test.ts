@@ -30,7 +30,7 @@ describe('release-control fail-closed gates',()=>{
  it('never treats green source/CI/sites as independent approval or broker authorization',()=>{
   const gates=releaseGates(fixture(),runtime(),HEAD,false,Date.parse(NOW));
   for(const key of ['head','ci','required','compat','sites'])expect(gates.find(g=>g.id===key)?.state).toBe('verified');
-  for(const key of ['mobile','media','backup','review'])expect(gates.find(g=>g.id===key)?.state).toBe('unverified');
+  for(const key of ['deploy','mobile','media','backup','review'])expect(gates.find(g=>g.id===key)?.state).toBe('unverified');
   expect(gates.find(g=>g.id==='broker')?.state).toBe('blocked');
  });
  it('detects exact-head changes and stale observations',()=>{
