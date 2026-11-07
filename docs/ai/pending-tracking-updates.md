@@ -625,40 +625,39 @@ The KITE To-do database is available only from Sterling's authenticated local ru
 {
   "id": "pending:options-intelligence-cleanroom-20261108",
   "status": "pending",
-  "title": "Sterling clean-room Options Intelligence and selectable KITE/Enhanced Feature Versions",
+  "title": "Independent Sterling Options Intelligence, All F&O and Commercial Use gate",
   "branch": "feature/options-intelligence-cleanroom-20261108",
-  "goal": "Compare upstream Option Hub and Order Flow capabilities against Sterling KITE and implement legally independent research; let operator select KITE/Enhanced per supported feature without changing broker execution.",
-  "scope": "Frontend version-select settings and user preferences, KITE and enhanced OI/PCR routing, authenticated futures universe, validated price/OI data, original charts, navigation and tests. No backend or broker execution changes.",
-  "blocker": "Live KITE To-do database, local frontend test runtime, browser/device QA and independent review are unavailable through this connected GitHub-only interface. Upstream source is personal-use / noncommercial licensed and direct embedding is excluded.",
+  "goal": "Build original Sterling F&O analysis and selectable KITE/Enhanced research while restricting unauthorized third-party integrations under an explicit Commercial Use mode.",
+  "scope": "Sterling original All F&O futures breadth, validated broker quote snapshots, optional dimension charts, PCR and OI variants, owner-scoped Commercial Use preference, central license registry with deny-by-default runtime gating, documentation and tests. Third-party sources remain reference-only; no broker/execution backend changes.",
+  "blocker": "Live KITE To-do/authenticated runtime, local typecheck/Vitest/Playwright, owner-pref round trip, independent legal/data entitlement review and runner-based CI remain unavailable in this GitHub-only session. Source reference apps are personal-use and noncommercial licensed; direct embedding is excluded.",
   "plan": [
-    "Preserve KITE PCR and KITE Open Interest defaults; allow independently selected Enhanced PCR and Enhanced OI without replacing original order-capable chain.",
-    "Reject missing OI legs; guard broker access, current quote timestamps, session/account switches, unknown underlying contracts and incomplete exchange coverage.",
-    "Use a documented three-way KITE / Option Hub / Order Flow capability comparison to choose keep, independent upgrade, independent build or exclude; no code/assets/data copied.",
-    "Run TypeScript, Vitest, Playwright, owner preference round-trip, accessibility/mobile, broker quota and legal data-rights acceptance when an actual runner/environment is available.",
-    "Keep the PR draft, execution NO-GO and publication blocked until independent review and required evidence."
+    "Independently implement described All F&O research workflows with verified KITE data, bounded quote requests and explicit incomplete/stale labeling.",
+    "Keep existing KITE baselines and independently selectable Sterling Enhanced PCR, OI and instrument discovery.",
+    "Persist Commercial Use as an intended-use setting, inspect a registry of feature origins and permissions, and deny absent/unknown/restricted modules in either mode; preserve broker safety.",
+    "Audit third-party software, bundled assets and data rights application-wide; require build-time exclusion and server-side enforcement for any future restricted code.",
+    "Execute typecheck, Vitest, Playwright, mobile, owner preference sync, broker auth and independent legal/security review before any merge or deploy."
   ],
   "verification": [
-    "Settings > Feature Versions: switch PCR KITE ↔ Enhanced; verify the PCR navigation opens the selected version and state persists after reload.",
-    "Set PCR Enhanced with OI KITE, then PCR KITE with OI Enhanced; confirm the per-feature choices cannot override one another.",
-    "In an NSE index/equity instrument, choose Open Interest and KITE/Enhanced; confirm original order-capable Option chain and OI Change tabs never switch.",
-    "On an NFO/BFO derivative contract with Enhanced OI, verify no underlying is guessed and a clear explanation appears.",
-    "On Enhanced chain, omit either call or put leg; verify unknown OI prevents PCR/walls/max pain instead of being treated as zero. Explicit zero is accepted.",
-    "On Futures Flow, compare two timestamped broker snapshots; verify four classes and rejection of stale, unchanged, missing or cross-contract data.",
-    "Check role/account switch, mobile and desktop layout, keyboard navigation, no broker writes and no disabled safety gates.",
-    "Complete TypeScript, focused Vitest, Playwright, authenticated owner preferences, legal/data license and independent review before any release."
+    "Open KITE Settings > Feature Versions, toggle Commercial Use and reload; verify saved state and preservation of each research-version preference.",
+    "Check both commercial and personal-use configurations: reference Option Hub/Order Flow source bundles are never accessible, unknown modules remain blocked, and Sterling-original alternatives remain available.",
+    "Choose PCR Enhanced with KITE OI and vice versa; confirm one feature preference does not override another or alter original order-capable Option chain.",
+    "Open Options Intelligence > All F&O, load current NFO and BFO future lists, sample price/OI quote batches manually, and verify observed-only breadth counts, medians and warnings for missing/stale data.",
+    "Inspect a valid underlying and option expiry; ensure unknown OI legs cannot yield false PCR/walls/max-pain. Test in broker-live and simulation contexts.",
+    "Inspect mobile 320,375,768 and desktop 1440 px, keyboard and reduced motion. Ensure no duplicate sidebar or noncanonical order path.",
+    "Run TypeScript, Vitest and browser E2E on real runner, inspect backend authorization/license and market-data entitlements, obtain independent legal and safety review before any release."
   ],
   "validation": [
-    "Inspected PR #567 and current main through GitHub: draft unmerged, deployment not attempted, source changes only.",
-    "Inspected prior GitHub Actions failed Frontend Type Check and Vitest jobs: runner_id=0, steps=[] and 2–3 second duration; tests did not execute.",
-    "Verified existing owner-scoped preference key allowlist supports ExperienceOptions; added local preference persistence and independent router test sources, NOT RUN.",
-    "Added missing OI-leg rejection and safeguards preventing replacement of the KITE order-capable chain ticket.",
-    "Real build, Vitest, Playwright, broker session, owner round-trip, mobile QA and independent review remain NOT EXECUTED / UNVERIFIED.",
-    "No merge, no backend deploy, no Cloudflare publication or broker-execution authorization."
+    "Verified PR #567 remains draft and source-only, unmerged/unpublished; current branch includes new original F&O breadth, license policy, and controls.",
+    "Read reference LICENSE and COMMERCIAL-LICENSE: Option Hub personal-use, Order Flow PolyForm Noncommercial; source bundles are catalogued reference-only and inaccessible.",
+    "Added policy unit tests and Settings checkbox component test; added strict market snapshot unit test sources. Actual TypeScript/Vitest/Playwright are NOT RUN.",
+    "GitHub CI inspected at head 843fac89: Frontend Type Check and Vitest jobs failed with runner_id=0 and zero steps; no app tests executed. Travis queued. Root infrastructure cause unknown.",
+    "Owner preference sync, broker/exchange feed contract authorization, full-app dependency and asset licence inventory, mobile E2E, backend protected module enforcement and independent review are UNVERIFIED.",
+    "No source merge, no Cloudflare publishing, no backend or broker order changes; live broker execution remains NO-GO."
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "Draft PR #567 only; source commits and test sources added. No merge or deployment. Await runner execution, QA, licensing and independent review.",
-  "ci_evidence": "Previous head 2d4ba495... GitHub CI had no runners/steps for failed jobs. Travis PR queued. Reverify on latest head after subsequent changes; root infrastructure cause unknown.",
+  "delivery_status": "DRAFT PR #567 / source code only. Not merged/deployed/published; full licensing and runtime release approval unverified.",
+  "ci_evidence": "At PR head 843fac89, GitHub Actions CI run 42413919333 Frontend Type Check and Vitest had runner_id=0, steps=[]; Travis queued. These represent no-runner checks, not application-test verdicts.",
   "updated_at": "2026-11-08 IST"
 }
 ```
@@ -712,3 +711,18 @@ User detail: Added regression tests for router and preference persistence, but r
 Why it matters: Research customization must never silently change trading controls or publish false numerical conclusions.
 
 Delivery status: PR #567 draft, unmerged and unpublished. GitHub CI failed before runner execution, browser QA/legal review still pending.
+
+
+### Commercial Use settings and All F&O breadth — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable (authenticated local KITE To-do cannot be reached through GitHub connector).
+Tracking record: docs/ai/pending-tracking-updates.md
+
+User summary: Add selectable commercial-use restrictions without importing restricted source and expand original All F&O with validated quote-only breadth.
+User detail: Commercial Use enables a deny-by-default registry for unapproved third-party modules, while keeping Sterling-original research choices.
+User detail: The two MrChartist repositories remain reference-only, blocked in both modes. The switch does not confer rights, and commercial data/vendor entitlement review remains independent.
+User detail: All F&O now includes manually fetched fresh-quote futures tiles and observed-only breadth metrics. No live order path or market data import was added.
+Why it matters: Prevent unlicensed source integrations and misleading or fabricated market-wide claims while retaining independently engineered research features.
+
+Delivery status: Draft PR #567 only. Tests, full-app licence/SBOM review, legal clearance, merge, deployment and Cloudflare publication pending. Broker live execution NO-GO.
