@@ -457,14 +457,17 @@ Delivery status: Local implementation validated; merge and local/dev/Cloudflare 
     "All tests and an actual mobile/media acceptance pass before PR readiness; no trading/order path changes."
   ],
   "validation": [
-    "GitHub source files inspected and edited on isolated feature branch; no local private-repository clone in this execution context.",
-    "Regression test source updated for tier templates, account classification, admin UI, grant changes and non-loopback Host refusal; execution NOT performed.",
-    "No real account, credential, broker, position, database row or deployment modified.",
-    "Live broker routing unauthorized; draft branch not merged; runtime, accessibility, visual and performance verification remain outstanding."
+    "Private GitHub repository source inspected; 18 source/test/document paths modified as a first audit slice; no runtime user/credential or trading writes performed.",
+    "Draft PR #559 created; it is open and unmerged. Latest inspected pre-tracking-update head was 6be2f2254febfddbe02d1d981beacd2b5426fd70.",
+    "Existing CI provider returned failure conclusions on draft head; sampled Work record, CI and Web Interface Guidelines failed jobs returned no executed steps. Root cause unknown, not a proven application assertion failure.",
+    "Source regression tests were added for Basic/Pro/Pro+ presets, singleton admin and grant-derived tier, login account listing, admin UX filtering, and anonymous proxied Host rejection. None executed in this GitHub-only session.",
+    "Missing executable repo checkout: pytest, Vitest, TypeScript build, Playwright, actual media/mobile acceptance, penetration QA, independent review, backup/restore and deployment are all unverified.",
+    "Release status: draft source only; no merge, deploy, backend restart, Cloudflare publication, live broker authorization, or safety gate changes."
   ],
   "reconciliation": "When authorized Sterling KITE To-do runtime becomes accessible, find or create the matching real item, transfer this goal/plan/verification, read the saved item back, and record the real ID while preserving this audit history.",
-  "delivery_status": "Unmerged draft implementation source only. Runtime tests and production approval unverified; backend change means no frontend-only promotion.",
-  "audit": "docs/architecture/ACCOUNT_TIERS_UX_AUDIT_20261107.md"
+  "delivery_status": "Draft PR #559, backend-inclusive code changes unmerged and undeployed. Runtime/CI runner results and independent approval pending. Live broker NO-GO.",
+  "audit": "docs/architecture/ACCOUNT_TIERS_UX_AUDIT_20261107.md",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/559"
 }
 ```
 
