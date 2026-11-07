@@ -316,22 +316,24 @@ failed and no live item was created. Do not initialize a substitute database.
   "id": "pending:stellar-reference-shell-20261106",
   "status": "pending",
   "title": "Rebuild Stellar presentation architecture from the reference",
-  "branch": "docs/stellar-delivery-evidence-20261106",
+  "branch": "fix/stellar-observation-freshness-20261107",
   "goal": "Provide a complete institutional application shell and data workspace exclusively for Stellar Light and Dark.",
   "scope": "Stellar shell, navigation, command palette, telemetry, KITE workspace and dashboard, shared module surfaces, home, account, administration and media chrome; preserve all API and execution owners.",
-  "blocker": "The configured operator runtime cannot initialize the live tracker database: OperationalError: attempt to write a readonly database. The database and safe-mode paths are outside the writable environment.",
+  "blocker": "The configured tracker command cannot open the real runtime database from this restricted session; its safe-mode recovery staging path is read-only. This session error is not evidence that the running database is unavailable.",
   "plan": [
     "Inspect the reference URL and five supplied screenshots and publish a component mapping before implementation.",
     "Replace the mounted Stellar application, terminal and dock hierarchy with independent shell and workspace components.",
     "Introduce isolated design tokens, grouped navigation, global commands, truthful telemetry and density controls.",
     "Rebuild the dashboard and common presentation surfaces while retaining existing domain components and authenticated actions.",
     "Validate theme isolation, authorization, missing and stale data, keyboard operation, responsive geometry, build and regression coverage.",
-    "Bind hosted media command forwarding in a frontend Vite extension; keep standalone exports as exact CSS-only mirrors so the existing publisher proof remains unchanged."
+    "Bind hosted media command forwarding in a frontend Vite extension; keep standalone exports as exact CSS-only mirrors so the existing publisher proof remains unchanged.",
+    "Audit the current deployed main and expire cached Stellar portfolio and safeguard observations in the presentation when refreshes stop, preserving all domain queries and execution controls."
   ],
   "verification": [
     "1. Sign into a validation build, open Account > Appearance and select Stellar or Stellar Dark; observe one sidebar, contextual header and pulse strip with no legacy terminal or docks.",
     "2. Navigate through granted workspaces and KITE modules; use Ctrl+K or Command+K, collapse the sidebar and change density; observe working controls and persisted preferences.",
-    "3. Check disconnected and unavailable data, phone navigation, account settings and a non-Stellar theme; unknown values remain explicit and the original theme restores."
+    "3. Check disconnected and unavailable data, phone navigation, account settings and a non-Stellar theme; unknown values remain explicit and the original theme restores.",
+    "4. In an isolated validation session, stop successful refreshes after receiving data: after 35 seconds control/market observations become unknown, after 65 seconds account snapshots are marked stale, and after 185 seconds calendar snapshots are marked stale. Reconfirming data restores current labels; cached amounts and execution controls remain unchanged."
   ],
   "validation": [
     "Integrated with current main 69963c92cbbb9f55a8a70cc3d6f5023a5d1e6214, preserving the GitHub setup and in-flow pull-request delivery features. All 3098 runnable frontend tests passed, zero failed.",
@@ -342,15 +344,23 @@ failed and no live item was created. Do not initialize a substitute database.
     "Deployment preflight refreshed: runtime now serves main 69963c92cbbb with backend/UI parity and no publisher error. Available disk rose above 2 GiB. Runtime control command still fails with OSError(errno=30), and direct localhost verification is denied by EPERM.",
     "Source PR #543 merged as fe10d5f3db706c2444dace91e4915929b6a53544; main and dev synchronized. Publisher correctly blocked the initial standalone script delta with BACKEND_SOURCE_PROOF_REQUIRED_PRESERVE_RUNNING_BACKEND.",
     "Publication follow-up restores the shared standalone script bytes and emits the Stellar command extension only in hosted Vite dev and build assets. Protected media URL/cookies, sandbox, CSP and private API boundary remain unchanged.",
-    "Final follow-up validation: 3107 runnable frontend tests passed, zero failed; 50 publisher regression tests passed. Application and Vite-extension type checks, production build, Stellar source guard and direct asset audit passed. Immutable-source compatibility verified 69963c92cbbb -> 70a1ec432d2b; hosted-only output and standalone isolation assertions passed."
+    "Final follow-up validation: 3107 runnable frontend tests passed, zero failed; 50 publisher regression tests passed. Application and Vite-extension type checks, production build, Stellar source guard and direct asset audit passed. Immutable-source compatibility verified 69963c92cbbb -> 70a1ec432d2b; hosted-only output and standalone isolation assertions passed.",
+    "7 November continuation: runtime activated 47e72c485cf1 with no release error. Preserving PR #546 administration changes. Direct HTTP remains EPERM/DNS restricted; default Playwright executable is missing and installed Snap Chromium fails to launch. Live tracker again fails to open the real database; safe-mode staging is read-only, so no live item was saved.",
+    "Freshness follow-up: 20 focused tests passed, zero failed, covering deadline expiry, renewed observations, return from background, invalid/future timestamps, timer cleanup and real QueryClient cached data. Production build and application type check passed; broader regression and source compatibility checks are in progress.",
+    "Post-release full frontend regression on 47e72c485cf1 plus the freshness correction: 3122 passed, zero failed. Immutable-source compatibility against running backend 69963c92cbbb passed. Integrating current main b63c50cac9d8 preserves PR #548 responsive SuperTrend mobile signal cards before final regression and publication.",
+    "Final integrated freshness validation: 3125 runnable frontend tests passed, zero failed; 23 focused freshness/dashboard/mobile tests passed. The first integrated run exposed two inherited mobile test selectors counting a group header as a contract leg; corrected selectors preserve PR #548 behavior. Production build, application types, Stellar source guard, direct assets and diff checks passed. Three subprocess-dependent checks and rendered browser/independent HTTP checks remain environment-restricted.",
+    "Main advanced to 7883eab4709e (shared GitHub App setup); supervisor reports both frontend and backend active at that SHA without release error. Integrating it preserves that deployment and PR #548. The freshness change still adds no backend or transport delta; final integrated checks use 7883eab4709e as the compatibility baseline.",
+    "Publication candidate on current main/backend 7883eab4709e: all 3128 runnable frontend tests passed, zero failed, including 24 focused freshness/dashboard/mobile checks. Production build, application type check, Stellar source guard and direct asset audit passed. Unsupported safeguard endpoints remain unverified rather than being labelled as expired snapshots. Final source compatibility and publication observations are recorded in the associated source PR."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Application source PRs #543 and #544 are merged and deployed; main and dev were synchronized at the observed source SHA. This documentation-only follow-up preserves that application source and records the observed evidence. Live tracker reconciliation and rendered browser QA remain pending.",
+  "delivery_status": "Original Stellar and current GitHub/SuperTrend fixes are deployed. Freshness correction PR #549 is the current delivery record for its validated source, immutable compatibility proof, merge and served-release activation. The PR delivery status is updated before handoff; rendered browser QA and live tracker reconciliation remain restricted.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
   "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e",
   "pr_urls": [
     "https://github.com/nageshmadaram/sterling/pull/543",
-    "https://github.com/nageshmadaram/sterling/pull/544"
+    "https://github.com/nageshmadaram/sterling/pull/544",
+    "https://github.com/nageshmadaram/sterling/pull/545",
+    "https://github.com/nageshmadaram/sterling/pull/549"
   ],
   "deployed_source_commit": "47707429e03657e4a9ebff7036c84544468cebd3",
   "delivery_observed_at_utc": "2026-11-06T19:52:44.652389+00:00",
@@ -374,7 +384,20 @@ failed and no live item was created. Do not initialize a substitute database.
     "cloudflare_ready_reported_by_supervisor": true,
     "independent_http_verification": "Unavailable in this session: localhost requests return EPERM and the web fetch tool cannot access the public tunnel.",
     "rendered_browser_qa": "Unverified because Chromium/listener/file-preview execution is restricted."
-  }
+  },
+  "freshness_validation": {
+    "base_sha": "7883eab4709ed1b9ba1a51eaa61871aadcdb350c",
+    "frontend_tests_passed": 3128,
+    "frontend_tests_failed": 0,
+    "focused_tests_passed": 24,
+    "production_build": "passed",
+    "theme_source_guard": "passed",
+    "direct_asset_audit": "passed",
+    "browser_and_independent_http": "unverified: restricted environment",
+    "live_tracker": "unavailable: runtime database/recovery paths inaccessible",
+    "compatibility_proof": "Verified immutable backend/client source identity against running backend 7883eab4709e on candidate 72d9d60e26bc."
+  },
+  "freshness_source_pr": "https://github.com/nageshmadaram/sterling/pull/549"
 }
 ```
 

@@ -9,6 +9,8 @@ const NOW = Date.UTC(2026, 7, 21, 5);
 const WIDTH = window.innerWidth;
 const STYLE = useMobileExperience.getState().style;
 const COLUMNS: ColumnId[] = ['instrument', 'entry', 'stop', 'ltp', 'pnl', 'trade', 'chart', 'time'];
+// Group headers intentionally share row styling; they are not contract legs.
+const CONTRACT_ROW = '.sb-row:not(.sb-parent)';
 
 function signal(id: string): BoardSignal {
   return {
@@ -48,9 +50,10 @@ describe('SuperTrend mobile cards', () => {
     );
     const board = container.querySelector('.sterling-signal-board')!;
     expect(board.getAttribute('data-layout')).toBe('mobile-cards');
-    expect(container.querySelectorAll('.sb-row')).toHaveLength(1);
+    expect(container.querySelectorAll('.sb-parent')).toHaveLength(1);
+    expect(container.querySelectorAll(CONTRACT_ROW)).toHaveLength(1);
     expect(container.querySelector('.sb-row-scroll')).toBeNull();
-    const cells = container.querySelector('.sb-row')!.querySelectorAll('[data-cell]');
+    const cells = container.querySelector(CONTRACT_ROW)!.querySelectorAll('[data-cell]');
     expect([...cells].map(cell => cell.getAttribute('data-cell'))).toEqual(COLUMNS);
     expect(container.querySelector('[data-cell=trade] button')).toHaveTextContent('Trade');
   });
@@ -64,14 +67,14 @@ describe('SuperTrend mobile cards', () => {
         openId={null} onToggle={vi.fn()} onToggleGroup={vi.fn()}
         collapsedGroups={new Set()} rowScroll />,
     );
-    expect(container.querySelectorAll('.sb-row')).toHaveLength(1);
+    expect(container.querySelectorAll(CONTRACT_ROW)).toHaveLength(1);
     resize(1200);
     expect(container.querySelector('.sterling-signal-board')?.getAttribute('data-layout')).toBe('desktop-table');
-    expect(container.querySelectorAll('.sb-row')).toHaveLength(2);
+    expect(container.querySelectorAll(CONTRACT_ROW)).toHaveLength(2);
     expect(container.querySelectorAll('.sb-row-scroll')).toHaveLength(2);
     resize(320);
     expect(container.querySelector('.sterling-signal-board')?.getAttribute('data-layout')).toBe('mobile-cards');
-    expect(container.querySelectorAll('.sb-row')).toHaveLength(1);
+    expect(container.querySelectorAll(CONTRACT_ROW)).toHaveLength(1);
     expect(container.querySelector('.sb-row-scroll')).toBeNull();
   });
 

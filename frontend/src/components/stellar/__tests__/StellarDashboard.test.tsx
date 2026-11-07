@@ -1,5 +1,5 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {StellarDashboard} from '../StellarDashboard';
 import {stellarFixtureData,type StellarScenario} from '../../../../e2e/fixtures/stellarFixture';
@@ -59,4 +59,67 @@ it('retains prior holdings on refresh failure and identifies the snapshot as sta
   await client.refetchQueries({queryKey:['kite-holdings']});
   await waitFor(()=>expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('Stale'));
   expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('₹33,080');
+});
+
+it('expires successful cached control observations without changing their values or execution state',async()=>{
+  const client=show();
+  const safeguards=screen.getByRole('region',{name:'Execution safeguards'});
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Status received'));
+  const saved=client.getQueryData(['ops-live-status']);
+  const activity=client.getQueryData(['kite-engine-activity']);
+  await act(async()=>{
+    client.setQueryData(['ops-live-status'],saved,{updatedAt:Date.now()-35_001});
+    client.setQueryData(['kite-engine-activity'],activity,{updatedAt:Date.now()-35_001});
+  });
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Stale snapshot'));
+  expect(within(safeguards).getAllByText('Unknown')).toHaveLength(5);
+  expect(screen.getByRole('region',{name:'Market calendar'})).toHaveTextContent('State unknown');
+  expect(client.getQueryData(['ops-live-status'])).toBe(saved);
+  expect(client.getQueryState(['ops-live-status'])?.status).toBe('success');
+  await act(async()=>{client.setQueryData(['ops-live-status'],saved,{updatedAt:Date.now()});});
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Status received'));
+  expect(within(safeguards).getByText('Off')).toBeInTheDocument();
+});
+
+it('marks aged balances stale and retains cached figures when polling has not produced an error',async()=>{
+  const client=show();
+  const holdings=screen.getByRole('region',{name:'HOLDINGS VALUE'});
+  await waitFor(()=>expect(holdings).toHaveTextContent('₹33,080'));
+  const saved=client.getQueryData(['kite-holdings']);
+  await act(async()=>{
+    for (const key of ['kite-holdings','kite-positions','kite-margins']) {
+      client.setQueryData([key],client.getQueryData([key]),{updatedAt:Date.now()-65_001});
+    }
+  });
+  await waitFor(()=>expect(holdings).toHaveTextContent('Stale'));
+  expect(holdings).toHaveTextContent('₹33,080');
+  expect(screen.getByRole('region',{name:'AVAILABLE MARGIN'})).toHaveTextContent('Stale');
+  expect(screen.getByRole('region',{name:'OPEN POSITION P&L'})).toHaveTextContent('₹240');
+  expect(screen.getByRole('region',{name:'OPEN POSITION P&L'})).toHaveTextContent('Stale');
+  expect(client.getQueryData(['kite-holdings'])).toBe(saved);
+  expect(client.getQueryState(['kite-holdings'])?.status).toBe('success');
+  await act(async()=>{client.setQueryData(['kite-holdings'],saved,{updatedAt:Date.now()});});
+  await waitFor(()=>expect(holdings).not.toHaveTextContent('Stale'));
+});
+
+it('keeps an unsupported safeguard endpoint unverified instead of claiming an expired snapshot',async()=>{
+  const client=show();
+  const safeguards=screen.getByRole('region',{name:'Execution safeguards'});
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Status received'));
+  await act(async()=>{client.setQueryData(['ops-live-status'],{available:false,status:null},{updatedAt:Date.now()-70_000});});
+  await waitFor(()=>expect(safeguards).toHaveTextContent('Unverified'));
+  expect(safeguards).not.toHaveTextContent('Stale snapshot');
+  expect(within(safeguards).getAllByText('Unknown')).toHaveLength(5);
+});
+
+it('does not present a cached broker connection or exchange calendar as freshly confirmed',async()=>{
+  const client=show();
+  await waitFor(()=>expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('₹33,080'));
+  await act(async()=>{
+    client.setQueryData(['kite-status'],client.getQueryData(['kite-status']),{updatedAt:Date.now()-65_001});
+  });
+  await screen.findByText('Broker connection unverified');
+  expect(screen.getByRole('region',{name:'HOLDINGS VALUE'})).toHaveTextContent('Stale');
+  expect(screen.getByRole('region',{name:'Market calendar'})).toHaveTextContent('This snapshot is no longer confirmed fresh');
+  expect(client.getQueryState(['kite-status'])?.status).toBe('success');
 });

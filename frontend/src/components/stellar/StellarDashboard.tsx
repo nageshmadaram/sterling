@@ -6,6 +6,7 @@ import {useEngineActivity} from '../../hooks/useSterlingKiteEngine';
 import {finiteValue, holdingTotals, openPosition, positionPnl, quoteChangePercent, dashboardState, type DashboardState} from '../kite/dashboardData';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {StellarBadge, StellarCard, StellarEmpty, StellarInfo, StellarMeter, StellarSegmented, StellarSkeleton, stellarNumber, type StellarTone} from './StellarUI';
+import {useObservationFreshness, STELLAR_ACCOUNT_MAX_AGE_MS, STELLAR_CONTROL_MAX_AGE_MS, STELLAR_CALENDAR_MAX_AGE_MS} from './useObservationFreshness';
 
 const open = (detail: string) => window.dispatchEvent(new CustomEvent('kite-nav-click', {detail}));
 const symbolOf = (row: Record<string, unknown>) => {
@@ -23,7 +24,7 @@ function SourceState({state, label, retry}: {state: DashboardState; label: strin
   if (state === 'loading') return <StellarSkeleton/>;
   if (state === 'offline') return <StellarEmpty icon="connect" title={`Connect to view ${label}`} detail="Broker data has not been confirmed for this book." action={<button type="button" className="st-button" onClick={() => open('connect')}>Open connections<Glyph name="arrow-right" size={14}/></button>}/>;
   if (state === 'unavailable') return <StellarEmpty title={`${label.charAt(0).toUpperCase() + label.slice(1)} unavailable`} detail="The source could not confirm this data. Missing values are not zero." action={<button type="button" className="st-button" onClick={retry}>Retry<Glyph name="refresh" size={14}/></button>}/>;
-  return state === 'stale' ? <p className="st-inline-warning" role="status"><Glyph name="alert" size={15}/>The latest refresh failed. Previous data remains visible.</p> : null;
+  return state === 'stale' ? <p className="st-inline-warning" role="status"><Glyph name="alert" size={15}/>This snapshot is no longer confirmed fresh. Cached data remains visible.</p> : null;
 }
 
 export function StellarMarketHistory() {
@@ -77,13 +78,21 @@ export function StellarDashboard() {
   const actions = useKiteCorporateActions(connected);
   const activity = useEngineActivity();
   const safety = useLiveStatus();
+  const brokerFresh = useObservationFreshness(status.dataUpdatedAt, STELLAR_ACCOUNT_MAX_AGE_MS);
+  const holdingsFresh = useObservationFreshness(holdings.dataUpdatedAt, STELLAR_ACCOUNT_MAX_AGE_MS);
+  const positionsFresh = useObservationFreshness(positions.dataUpdatedAt, STELLAR_ACCOUNT_MAX_AGE_MS);
+  const marginsFresh = useObservationFreshness(margins.dataUpdatedAt, STELLAR_ACCOUNT_MAX_AGE_MS);
+  const safetyFresh = useObservationFreshness(safety.dataUpdatedAt, STELLAR_CONTROL_MAX_AGE_MS);
+  const activityFresh = useObservationFreshness(activity.dataUpdatedAt, STELLAR_CONTROL_MAX_AGE_MS);
+  const iposFresh = useObservationFreshness(ipos.dataUpdatedAt, STELLAR_CALENDAR_MAX_AGE_MS);
+  const actionsFresh = useObservationFreshness(actions.dataUpdatedAt, STELLAR_CALENDAR_MAX_AGE_MS);
   const [bias,setBias] = useState<'all' | 'positive' | 'negative'>('all');
   const holdingsRows = Array.isArray(holdings.data) ? holdings.data : [];
   const positionRows = Array.isArray(positions.data?.net) ? positions.data.net : [];
-  const holdState = dashboardState({connected,loading:status.isLoading || holdings.isLoading,error:holdings.isError,hasData:Array.isArray(holdings.data)});
-  const positionState = dashboardState({connected,loading:status.isLoading || positions.isLoading,error:positions.isError,hasData:Array.isArray(positions.data?.net)});
-  const marginState = dashboardState({connected,loading:status.isLoading || margins.isLoading,error:margins.isError,hasData:!!margins.data});
-  const calendarState = dashboardState({connected,loading:ipos.isLoading || actions.isLoading,error:ipos.isError || actions.isError,hasData:Array.isArray(ipos.data) || Array.isArray(actions.data)});
+  const holdState = dashboardState({connected,loading:status.isLoading || holdings.isLoading,error:holdings.isError || !holdingsFresh || !brokerFresh,hasData:Array.isArray(holdings.data)});
+  const positionState = dashboardState({connected,loading:status.isLoading || positions.isLoading,error:positions.isError || !positionsFresh || !brokerFresh,hasData:Array.isArray(positions.data?.net)});
+  const marginState = dashboardState({connected,loading:status.isLoading || margins.isLoading,error:margins.isError || !marginsFresh || !brokerFresh,hasData:!!margins.data});
+  const calendarState = dashboardState({connected,loading:ipos.isLoading || actions.isLoading,error:ipos.isError || actions.isError || !iposFresh || !actionsFresh || !brokerFresh,hasData:Array.isArray(ipos.data) || Array.isArray(actions.data)});
   const totals = holdingTotals(holdingsRows);
   const openRows = positionRows.filter(openPosition);
   const pnlValues = openRows.map(positionPnl);
@@ -98,11 +107,12 @@ export function StellarDashboard() {
     .filter(row => row.price !== null && row.change !== null)
     .filter(row => bias === 'all' || (bias === 'positive' ? row.change! > 0 : row.change! < 0))
     .sort((a,b) => Math.abs(b.change!) - Math.abs(a.change!)).slice(0,8);
-  const knownSafety = !safety.isError && safety.data?.available ? safety.data.status : null;
+  const knownSafety = safetyFresh && !safety.isError && safety.data?.available ? safety.data.status : null;
+  const safetyExpired = safety.data?.available === true && safety.dataUpdatedAt > 0 && !safetyFresh;
   const events = [...(Array.isArray(ipos.data) ? ipos.data : []).map(item => ({item,kind:'IPO'})),...(Array.isArray(actions.data) ? actions.data : []).map(item => ({item,kind:'Corporate action'}))].slice(0,5);
-  const marketState = !activity.isError ? activity.data?.market_open : undefined;
+  const marketState = activityFresh && !activity.isError ? activity.data?.market_open : undefined;
   return <div className="st-dashboard" aria-label="Account overview" aria-busy={status.isLoading}>
-    {!connected && <div className="st-connection-notice" role="status"><span className="st-notice-icon"><Glyph name="connect" size={19}/></span><div><strong>{status.isLoading ? 'Checking your broker connection' : status.isError ? 'Broker connection unverified' : status.data?.transient ? 'Broker check unavailable' : 'Connect your broker to complete this overview'}</strong><p>Account figures appear only after the source confirms them.</p></div><button type="button" className="st-button" onClick={() => open('connect')}>Connections<Glyph name="arrow-right" size={14}/></button></div>}
+    {(!connected || !brokerFresh) && <div className="st-connection-notice" role="status"><span className="st-notice-icon"><Glyph name="connect" size={19}/></span><div><strong>{status.isLoading ? 'Checking your broker connection' : status.isError || !brokerFresh ? 'Broker connection unverified' : status.data?.transient ? 'Broker check unavailable' : 'Connect your broker to complete this overview'}</strong><p>Account figures appear only after the source confirms them.</p></div><button type="button" className="st-button" onClick={() => open('connect')}>Connections<Glyph name="arrow-right" size={14}/></button></div>}
     <div className="st-metric-strip"><Metric label="AVAILABLE MARGIN" value={available} detail="Equity account" state={marginState}/><Metric label="MARGIN IN USE" value={used} detail="Equity utilisation" state={marginState}/><Metric label="HOLDINGS VALUE" value={totals.current} detail={holdState === 'ready' ? `${holdingsRows.length} holdings` : stateText[holdState]} state={holdState}/><Metric label="OPEN POSITION P&L" value={pnl} detail={positionState === 'ready' ? `${openRows.length} open positions` : stateText[positionState]} tone={toneOf(pnl)} state={positionState}/></div>
     <div className="st-dashboard-grid">
       <StellarMarketHistory/>
@@ -116,7 +126,7 @@ export function StellarDashboard() {
         {(holdState === 'ready' || holdState === 'stale') && <><dl className="st-portfolio-totals"><div><dt>Invested</dt><dd>{stellarNumber(totals.investment,true)}</dd></div><div><dt>Current value</dt><dd>{stellarNumber(totals.current,true)}</dd></div><div><dt>Unrealised P&amp;L</dt><dd data-tone={toneOf(totals.pnl)}>{stellarNumber(totals.pnl,true)}</dd></div></dl>{holdingsRows.length ? <div className="st-table-scroll"><table className="st-data-table"><caption className="st-sr-only">First five portfolio holdings</caption><thead><tr><th>Instrument</th><th>Quantity</th><th>Last price</th><th>Value</th></tr></thead><tbody>{holdingsRows.slice(0,5).map((row,index) => {const quantity=finiteValue(row.quantity),last=finiteValue(row.last_price ?? row.close_price);return <tr key={`${symbolOf(row)}-${index}`}><th scope="row">{labelOf(row)}<small>{row.exchange || 'Exchange unavailable'}</small></th><td>{stellarNumber(quantity)}</td><td>{stellarNumber(last)}</td><td>{stellarNumber(quantity !== null && last !== null ? quantity * last : null,true)}</td></tr>;})}</tbody></table></div> : <StellarEmpty icon="holdings" title="No holdings returned" detail="The connected account returned an empty holdings list."/>}</>}
         <button type="button" className="st-card-link" onClick={() => open('holdings')}>All holdings<Glyph name="arrow-right" size={14}/></button>
       </StellarCard>
-      <StellarCard index="04" title="Execution safeguards" caption="OBSERVED CONTROL STATE" action={<StellarBadge dot tone={knownSafety ? 'neutral' : 'warning'}>{knownSafety ? 'Status received' : 'Unverified'}</StellarBadge>}>
+      <StellarCard index="04" title="Execution safeguards" caption="OBSERVED CONTROL STATE" action={<StellarBadge dot tone={knownSafety ? 'neutral' : 'warning'}>{knownSafety ? 'Status received' : safetyExpired ? 'Stale snapshot' : 'Unverified'}</StellarBadge>}>
         <div className="st-safeguard-list">{[
           {label:'Live routing',value:knownSafety?.liveExecution === false ? 'Off' : knownSafety?.liveExecution === true ? 'Enabled' : 'Unknown',tone:knownSafety?.liveExecution === true ? 'negative' : knownSafety?.liveExecution === false ? 'positive' : 'warning'},
           {label:'Kill switch',value:knownSafety?.killSwitch === true ? 'Engaged' : knownSafety?.killSwitch === false ? 'Released' : 'Unknown',tone:knownSafety?.killSwitch === true ? 'positive' : 'warning'},
