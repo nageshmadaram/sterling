@@ -5,6 +5,7 @@ const HEAD='a'.repeat(40), OTHER='b'.repeat(40), NOW='2026-11-07T12:00:00.000Z';
 const fixture=():ReleaseEvidence=>({
  repository:'nageshmadaram/sterling',fetched_at:NOW,stale:false,
  target:'main',main_sha:HEAD,head_sha:HEAD,complete:true,pr:null,
+ rulesets_checked:true,ruleset_requires_review:false,merge_queue_required:false,
  required_checks:['unit-tests'],workflows:[{id:123,name:'test',status:'completed',conclusion:'success',
   created_at:NOW,updated_at:NOW,url:null,jobs_complete:true,classification:'unclassified',
   jobs:[{name:'unit-tests',status:'completed',conclusion:'success',runner_name:'runner',url:null,
@@ -64,6 +65,29 @@ describe('release-control fail-closed gates',()=>{
   const value=fixture();
   value.check_runs.push({...value.check_runs[0],conclusion:'failure'});
   expect(releaseGates(value,runtime(),HEAD,false,Date.parse(NOW)).find(g=>g.id==='required')?.state).toBe('blocked');
+ });
+
+ it('rejects nested malformed provider payloads before rendering',()=>{
+  const base=fixture();
+  expect(releaseEvidenceValid({...base,workflows:[{...base.workflows[0],jobs:null}]})).toBe(false);
+  expect(releaseEvidenceValid({...base,check_runs:[{...base.check_runs[0],annotations:[{}]}]})).toBe(false);
+  expect(releaseEvidenceValid({...base,target:'pr:99',pr:null})).toBe(false);
+  expect(releaseEvidenceValid({...base,required_checks:undefined})).toBe(false);
+ });
+ it('keeps branch rules unverified until GitHub rulesets can be read',()=>{
+  const value=fixture();value.rulesets_checked=false;
+  expect(releaseGates(value,runtime(),HEAD,false,Date.parse(NOW)).find(g=>g.id==='required')?.state).toBe('unverified');
+ });
+ it('does not call CI verified when another provider status is pending',()=>{
+  const value=fixture();value.commit_statuses.push({name:'travis',status:'pending',description:'queued',url:null});
+  expect(releaseGates(value,runtime(),HEAD,false,Date.parse(NOW)).find(g=>g.id==='ci')?.state).toBe('unverified');
+ });
+ it('blocks direct merge when a merge queue is required',()=>{
+  const value=fixture();value.target='pr:556';
+  value.pr={number:556,draft:false,state:'open',merged:false,mergeable:true,
+   mergeable_state:'clean',updated_at:NOW,merged_at:null,merge_sha:null};
+  value.merge_queue_required=true;
+  expect(releaseGates(value,runtime(),HEAD,false,Date.parse(NOW)).find(g=>g.id==='merge')?.state).toBe('blocked');
  });
 
 });
