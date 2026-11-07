@@ -59,10 +59,15 @@ describe('Sterling independent options research math',()=>{
     expect(got?.putWall).toBe(100);
     expect(got?.maxPainVisible).toBe(110);
   });
-  it('reports unavailable rather than infinite PCR when there is no call interest',()=>{
-    const got=analyzeVisibleChain([{strike:100,put:{oi:10}},{strike:110,put:{oi:5}}]);
+  it('reports unavailable rather than infinite PCR when reported call interest is explicitly zero',()=>{
+    const got=analyzeVisibleChain([{strike:100,call:{oi:0},put:{oi:10}},{strike:110,call:{oi:0},put:{oi:5}}]);
     expect(got?.pcr).toBeNull();
     expect(got?.callWall).toBeNull();
+  });
+  it('rejects missing call and put legs rather than publishing fabricated zeros',()=>{
+    expect(analyzeVisibleChain([{strike:100,call:null,put:{oi:10}}])).toBeNull();
+    expect(analyzeVisibleChain([{strike:100,call:{oi:10},put:undefined}])).toBeNull();
+    expect(analyzeVisibleChain([{strike:100,call:{oi:10},put:{oi:10}},{strike:110,call:{oi:2}}])).toBeNull();
   });
   it('reports max pain unavailable for zero total interest',()=>{
     const got=analyzeVisibleChain([{strike:100,call:{oi:0},put:{oi:0}}]);
