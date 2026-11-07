@@ -29,7 +29,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
     if(fetching||symbols.length===0)return;
     setFetching(true);setError('');
     try {
-      const url='/api/v1/kite/quote?'+new URLSearchParams(symbols.map(value=>['i',value])).toString();
+      const url='/api/v1/kite/quote?'+new URLSearchParams(symbols.map((value):[string,string]=>['i',value])).toString();
       const raw=await api.get<Record<string,unknown>>(url);
       const next:Snapshot={at:Date.now(),quotes:{}};
       for(const key of symbols){
