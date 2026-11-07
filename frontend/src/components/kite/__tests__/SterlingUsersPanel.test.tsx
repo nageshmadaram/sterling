@@ -55,7 +55,7 @@ it('keeps Basic media only and requires a tier change before Kite can be enabled
  expect(screen.getByLabelText('Allow kite access')).toBeDisabled();
  expect(screen.getByLabelText('Show kite in workspace chooser')).toBeDisabled();
  expect(screen.getByRole('button',{name:/Sterling Basic/})).toHaveAttribute('aria-pressed','true');
- fireEvent.click(screen.getByRole('button',{name:/Sterling Pro$/}));
+ fireEvent.click(screen.getByRole('button',{name:/Sterling Pro(?!\\+)/}));
  expect(screen.getByLabelText('Allow kite access')).not.toBeDisabled();
  expect(screen.getByLabelText('Broker settings')).not.toBeDisabled();
  expect(screen.queryByLabelText('Add connections')).toBeNull();
