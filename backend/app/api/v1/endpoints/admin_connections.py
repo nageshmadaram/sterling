@@ -311,6 +311,10 @@ async def bulk_access(body:BulkAccess,user:UserContext=Depends(get_current_user)
             c.execute('BEGIN IMMEDIATE');transaction_admin(c,user.user_id)
             for item in body.users:
                 if not c.execute('SELECT 1 FROM users WHERE id=? AND is_active=1',(item.user_id,)).fetchone(): raise ValueError('Choose active users.')
+                if body.features.get('kite') and c.execute(
+                    "SELECT 1 FROM user_account_tiers WHERE user_id=? AND tier='basic'", (item.user_id,)
+                ).fetchone():
+                    raise ValueError('Sterling Basic cannot receive Kite. Upgrade the account type first.')
                 row=c.execute('SELECT revision FROM account_policy_revisions WHERE user_id=?',(item.user_id,)).fetchone()
                 if (int(row['revision']) if row else 0)!=item.expected_revision: raise account_policy.PolicyConflict('Access changed; refresh the user list.')
             now=_now_ms()
