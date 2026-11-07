@@ -19,6 +19,7 @@ import hashlib
 import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -118,6 +119,7 @@ def test_the_report_reads_the_verified_backup_not_the_live_database(tmp_path):
     class _Artifact:
         db_path = snapshot_db
         checksum_path = snapshot_db.with_suffix(".sha256")
+        directory = snapshot_db.parent
 
     def report_fn(**kwargs):
         seen.update(kwargs)
@@ -131,6 +133,7 @@ def test_the_report_reads_the_verified_backup_not_the_live_database(tmp_path):
         session_evidence_complete_fn=lambda _d: True,
         backup_fn=lambda **_k: _Artifact(),
         verify_backup_fn=lambda *_a, **_k: True,
+        augment_backup_fn=lambda *_a, **_k: SimpleNamespace(missing=(), gaps=()),
         report_fn=report_fn,
         health_fn=lambda: {"status": "HEALTHY", "healthy": True},
     )
