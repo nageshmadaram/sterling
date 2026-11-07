@@ -71,7 +71,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       effectiveChainVersion==='enhanced' && validSymbol(symbol),
     broker.data?.account_id??'',
   );
-  const chainVenueValid=chainQuery.data?.research_source_verified===true &&
+  const chainVenueValid=chainQuery.data?.research_adapter_version===1 &&
     chainQuery.data?.option_exchange===expectedVenue;
   const chain=chainVenueValid?chainQuery.data:undefined;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
