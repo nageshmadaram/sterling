@@ -30,7 +30,9 @@ const toLeg=(draft:Draft):PayoffLeg=>({
   entryFeeInr:numeric(draft.entryFeeInr),
 });
 const inr=(number:number)=>new Intl.NumberFormat('en-IN',{
-  style:'currency',currency:'INR',maximumFractionDigits:2,
+  style:'currency',currency:'INR',minimumFractionDigits:2,
+  // Do not display a real sub-paise profit/loss or break-even as ₹0.00.
+  maximumFractionDigits:number===Math.round(number*100)/100?2:12,
 }).format(number);
 const plain=(number:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(number);
 
@@ -47,7 +49,7 @@ export function IndependentExpiryPayoffWorkbench(){
   const [scenarioPrices,setScenarioPrices]=useState('');
   const [rangeMax,setRangeMax]=useState('');
   const [showMethod,setShowMethod]=useState(false);
-  const validUnderlying=/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying);
+  const validUnderlying=/^(?=.*[A-Z0-9])[A-Z0-9 .&_/-]{1,50}$/.test(underlying);
   const validExpiry=/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)&&
     Number.isFinite(Date.parse(expiryDate+'T00:00:00Z'))&&
     new Date(expiryDate+'T00:00:00Z').toISOString().slice(0,10)===expiryDate;
@@ -272,6 +274,7 @@ export function IndependentExpiryPayoffWorkbench(){
             Each long leg earns (intrinsic − paid premium) × entered units, and each short
             leg earns (received premium − intrinsic) × entered units. Explicit entry
             fees are subtracted. Results are summed across legs.</p>
+          <p>Up to eight decimal places in manually entered INR amounts are evaluated with integer fixed-point arithmetic; higher precision is rejected, never rounded to zero. Break-even prices may be approximate when the analytical crossing is not a terminating decimal.</p>
           <p>Break-even crossings and possible extreme P&amp;L are calculated on each
             strike interval and the unbounded right tail. Unbounded loss is not
             truncated to the displayed chart window.</p>
@@ -279,7 +282,7 @@ export function IndependentExpiryPayoffWorkbench(){
             early exercise or assignment, physical settlement, slippage, price impact,
             financing, corporate actions, taxes, unstated brokerage, probability and
             time-to-expiry valuation. Mixed underlying contracts or expiries are
-            externally validated. The declared common underlying and expiry
+            not independently validated. The declared common underlying and expiry
             are user-specified only and cannot prove contract existence.</p>
         </div>}
       </section>
