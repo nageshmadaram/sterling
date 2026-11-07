@@ -7,13 +7,20 @@ remains unknown; a workflow conclusion is never interpreted as a test assertion.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import copy
+import hashlib
 import re
+import threading
+import time
 
 from app.services import github_delivery as github
 
 MAX_RUNS = 10
 MAX_JOBS = 100
 MAX_ANNOTATIONS = 20
+_CACHE_TTL_SECONDS = 30
+_CACHE_LOCK = threading.RLock()
+_EVIDENCE_CACHE: dict[tuple[str, str, str], tuple[float, dict]] = {}
 _SHA = re.compile(r"[a-f0-9]{40}\Z")
 
 
@@ -109,6 +116,14 @@ def collect(pr_number: int | None, token: str):
                 or ((pr.get("base") or {}).get("repo") or {}).get("full_name") != github.REPOSITORY
                 or not _SHA.fullmatch(str(sha or ""))):
             raise github.Unavailable("Could not resolve PR head targeting Sterling main")
+    cache_key = ("main" if pr_number is None else f"pr:{pr_number}", sha,
+                 hashlib.sha256(token.encode()).hexdigest())
+    # Each call *first* resolves the current GitHub head. Cache only the
+    # expensive job/annotation snapshot, scoped by exact head and token.
+    with _CACHE_LOCK:
+        cached = _EVIDENCE_CACHE.get(cache_key)
+        if cached and time.monotonic() - cached[0] <= _CACHE_TTL_SECONDS:
+            return copy.deepcopy(cached[1])
     runs_data = github.repo_get(f"/actions/runs?head_sha={sha}&per_page=100", token)
     raw_runs = runs_data.get("workflow_runs") if isinstance(runs_data, dict) else None
     if not isinstance(raw_runs, list):
@@ -194,7 +209,7 @@ def collect(pr_number: int | None, token: str):
                 "description": _safe_text(status.get("description"), 500),
                 "url": _url(status.get("target_url")),
             })
-    return {
+    evidence = {
         "repository": github.REPOSITORY,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "stale": False,
@@ -217,3 +232,9 @@ def collect(pr_number: int | None, token: str):
         "check_runs": checks,
         "commit_statuses": statuses,
     }
+    with _CACHE_LOCK:
+        if len(_EVIDENCE_CACHE) >= 32:
+            oldest = min(_EVIDENCE_CACHE, key=lambda key: _EVIDENCE_CACHE[key][0])
+            _EVIDENCE_CACHE.pop(oldest, None)
+        _EVIDENCE_CACHE[cache_key] = (time.monotonic(), copy.deepcopy(evidence))
+    return evidence
