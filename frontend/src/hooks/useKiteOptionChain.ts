@@ -27,6 +27,8 @@ export interface ChainExpiry {
 
 export interface KiteOptionChain {
   underlying: string;
+  /** Explicit source exchange, absent on older backends. */
+  option_exchange?: 'NFO'|'BFO';
   spot: number;
   atm_strike: number;
   strike_step: number;
