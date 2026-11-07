@@ -308,7 +308,7 @@ def test_standalone_export_requires_exact_immutable_css_proof(history,path,mutat
 @pytest.mark.parametrize('mutation',['exact','unrelated-html','unrelated-script','duplicate','missing','unreviewed-asset','mixed-case-breakout','escaped-script-text'])
 def test_standalone_discovery_assets_require_exact_git_proof(history,path,mutation,capsys):
     repo,_,_=history
-    assets=['frontend/public/media/color-scheme.css','frontend/media/discovery.css','frontend/media/discovery.js']
+    assets=['frontend/public/media/color-scheme.css','frontend/media/discovery.css','frontend/media/discovery.js','frontend/media/discovery-data.js']
     assets+=['frontend/media/radio-catalog.js','frontend/media/radio-directory.js','frontend/media/radio-tv-layout.js'] if 'radio/' in path else ['frontend/media/tv-discovery.js']
     def block(asset,body):
         tag='style' if asset.endswith('.css') else 'script'

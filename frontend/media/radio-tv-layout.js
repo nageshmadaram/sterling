@@ -78,7 +78,20 @@
       if(on){root.dataset.radioView='discovery';setHeadings('Discover stations');discovery.renderCanvas();}
       return result;
     };
-    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){const result=directoryRefresh.apply(this,args);discovery.catalogueChanged();return result;};
+    let discoverySnapshot=null;
+    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){
+      const snapshot=args[0]||radioDirectorySnapshot;
+      // The hidden legacy browser must not rebuild its filters, shelves and
+      // station grids behind Discover while the catalogue streams in.
+      if(appConfig.activeCategory==='discover'&&root.dataset.radioView!=='library'&&!radioSearchQuery.trim()){
+        root.dataset.radioView='discovery';
+        if(snapshot!==discoverySnapshot){discoverySnapshot=snapshot;discovery.catalogueChanged();}
+        return;
+      }
+      const result=directoryRefresh.apply(this,args);
+      if(snapshot!==discoverySnapshot){discoverySnapshot=snapshot;discovery.catalogueChanged();}
+      return result;
+    };
   }
   rail.hidden=true;rail.style.setProperty('display','none','important');
   const nav=app.querySelector('.solid-sp-mob-nav');

@@ -67,7 +67,7 @@ for(const width of [390,1440])for(const preset of ['light','dark','stellar','ste
   });
   await expect(explore.locator('.sd-head p')).toContainText('7 stations');
   await explore.locator('.sd-places [data-zoom=AS]').click();
-  await expect(explore.locator('.sd-places [data-iso]')).toHaveCount(3);
+  await expect(explore.locator('.sd-places [data-iso]')).not.toHaveCount(0);
   await explore.locator('.sd-places [data-iso=in]').click();
   await expect(explore.locator('.sd-card')).toHaveCount(4);
   await expect(explore.locator('.sd-language-chips button').first()).toHaveAttribute('data-lang','telugu');
@@ -88,7 +88,9 @@ for(const width of [390,1440])for(const preset of ['light','dark','stellar','ste
   const relevant=report.violations.filter(v=>v.selector.includes('sd-')||v.selector.includes('radio-explore'));
   expect(relevant).toEqual([]);
   const overflow=await explore.evaluate(el=>el.getBoundingClientRect().right>innerWidth+1);expect(overflow).toBe(false);
-  await page.screenshot({path:`test-results/media/discovery-${preset}-${width}.png`,fullPage:true});
+  await expect(explore).toBeVisible();await explore.locator('.sd-shelf-head').scrollIntoViewIfNeeded();
+  await explore.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await page.screenshot({path:`test-results/media/discovery-${preset}-${width}.png`,animations:'disabled'});
   await frame.locator(width<1024?'#sp-mchip-te':'#sp-chip-te').click();await expect(explore).toBeHidden();
   await frame.locator(width<1024?'#sp-mchip-all':'#sp-chip-all').click();await expect(explore).toBeHidden();
  });
@@ -103,4 +105,46 @@ for(const width of [390,1440])for(const scheme of ['light','dark'] as const)test
  await explore.locator('[data-lens=voices]').click();await expect(explore.locator('.sd-voice').first()).toHaveAttribute('data-lang','telugu');
  const contrast=await frame.locator('html').evaluate(auditVisibleThemeContrast);expect(contrast.violations.filter(v=>v.selector.includes('sd-'))).toEqual([]);
  await frame.locator(width<1024?'.tm-tabs [data-tm-action=telugu]':'.sd-discovery-nav [data-discovery-route=telugu]').click();await expect(explore).toBeHidden();
+});
+
+for(const width of [390,1440])test(`Atlas search stays responsive with 50,000 stations and a downward flow: ${width}`,async({page})=>{
+ test.setTimeout(90_000);await page.setViewportSize({width,height:900});const frame=await openPlayer(page,'radio');
+ await frame.locator(width<1024?'#sp-mchip-discover':'#sp-chip-discover').click();const explore=frame.locator('#radio-explore');
+ await explore.evaluate(()=>{
+  const w=window as any;
+  w.__largeRows=Array.from({length:50_000},(_,i)=>({id:'scale-'+i,title:'Station '+i,country:['India','Japan','China','France','United States'][i%5],region:i%5===0?'Telangana':'',city:i%5===0?'Hyderabad':'',languages:i%3===0?['telugu','english']:['english'],tags:i%2?['news']:['jazz'],pop:50_000-i,category:'directory',streamUrl:'https://fixture.invalid/'+i,artwork:''}));
+  w.eval('radioCatalog.pause();radioCatalog={...radioCatalog,load:async()=>{},resume:async()=>{},reload:async()=>{},pause:()=>{}};clearTimeout(radioRefreshTimer);radioDirectorySnapshot={...radioCatalog.snapshot(),stations:window.__largeRows};radioCatalog.snapshot=()=>radioDirectorySnapshot;MASTER_POOL.splice(0,MASTER_POOL.length,...window.__largeRows)');
+  w.radioDiscovery.catalogueChanged();
+ });
+ await expect(explore.locator('[data-discovery-stats]')).toContainText('50,000 stations');
+ const cdp=await page.context().newCDPSession(page);if(width<1024)await cdp.send('Emulation.setCPUThrottlingRate',{rate:4});
+ await explore.evaluate(el=>{
+  const w=window as any;w.__stableSearch=el.querySelector('input');w.__inputCosts=[];w.__lastInput=0;let start=0;
+  el.addEventListener('input',()=>{start=performance.now();w.__lastInput=start;},true);
+  el.addEventListener('input',()=>w.__inputCosts.push(performance.now()-start));
+  const content=el.querySelector('[data-discovery-content]')!;w.__renders=0;new MutationObserver(()=>w.__renders++).observe(content,{childList:true});
+ });
+ const search=explore.getByRole('searchbox');await search.pressSequentially('Hyderabad Telugu');
+ await expect(explore.locator('.sd-card')).toHaveCount(36);
+ await expect(explore.locator('.sd-search-status')).toHaveText('Matches for “Hyderabad Telugu”');
+ await expect(search).toBeFocused();
+ const measures=await explore.evaluate(el=>{const w=window as any;return {sameInput:el.querySelector('input')===w.__stableSearch,maxInputMs:Math.max(...w.__inputCosts),resultLatencyMs:performance.now()-w.__lastInput,renders:w.__renders,cards:el.querySelectorAll('.sd-card').length};});
+ await test.info().attach('Full catalogue search timing',{body:JSON.stringify(measures,null,2),contentType:'application/json'});
+ expect(measures.sameInput).toBe(true);expect(measures.maxInputMs).toBeLessThan(50);expect(measures.renders).toBeLessThan(6);expect(measures.cards).toBe(36);expect(measures.resultLatencyMs).toBeLessThan(1200);
+ await expect(explore.locator('.sd-stage')).toBeHidden();
+ await search.fill('Japan');await expect(explore.locator('.sd-geography [data-iso=jp]')).toBeVisible();await explore.locator('.sd-geography [data-iso=jp]').click();
+ // Choosing a search match must not insert a map above the choice or move the input.
+ await expect(explore.locator('.sd-stage')).toBeHidden();await expect(search).toHaveValue('');
+ await explore.getByRole('button',{name:'Reset discovery'}).click();await expect(explore.locator('.sd-stage')).toBeVisible();
+ await expect(explore.locator('.sd-zoom')).toHaveCount(0);
+ await explore.locator('.sd-geography [data-zoom=AS]').click();await explore.locator('.sd-geography [data-iso=in]').click();
+ await explore.locator('[data-region=telangana]').click();await explore.locator('[data-city=hyderabad]').click();
+ const order=await explore.evaluate(el=>{
+  const stage=el.querySelector('.sd-stage')!.getBoundingClientRect(),geo=el.querySelector('.sd-geography')!.getBoundingClientRect(),results=el.querySelector('.sd-shelf')!.getBoundingClientRect();
+  const steps=[...el.querySelectorAll('.sd-step')].map(e=>e.getBoundingClientRect().top);
+  return {stageBeforeChoices:stage.bottom<=geo.top+1,choicesBeforeResults:geo.bottom<=results.top+1,steps};
+ });
+ expect(order.stageBeforeChoices).toBe(true);expect(order.choicesBeforeResults).toBe(true);expect(order.steps).toEqual([...order.steps].sort((a,b)=>a-b));
+ await expect(explore).toBeVisible();await explore.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ await page.screenshot({path:`test-results/media/discovery-flow-${width}.png`,animations:'disabled'});await cdp.detach();
 });
