@@ -64,7 +64,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       (!term || row.underlying.includes(term) || row.contract.includes(term)));
   },[search,exchange,universe.items]);
   const bfoResearchExpected=isBfoOnlyResearchUnderlying(symbol,universe.items);
-  const chainQuery = useKiteOptionChain(extendedVersionEnabled && brokerVerified && screen==='chain' && effectiveChainVersion!==null && validSymbol(symbol) ? symbol : '');
+  const chainQuery = useKiteOptionChain(extendedVersionEnabled && brokerVerified && screen==='chain' && effectiveChainVersion!==null && (!bfoResearchExpected||effectiveChainVersion==='enhanced') && validSymbol(symbol) ? symbol : '');
   const chainVenueValid=verifiedOptionChainVenue(bfoResearchExpected?'BFO':'NFO',chainQuery.data?.option_exchange);
   const chain=chainVenueValid?chainQuery.data:undefined;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
@@ -144,7 +144,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         </form>
       </div>
       {!validSymbol(symbolInput) && <p role="alert">Use a valid exchange underlying symbol.</p>}
-      {bfoResearchExpected&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The connected backend has not attested a BFO option-chain response. BFO chain and OI metrics are blocked until an exchange-correct backend is verified. No NFO values are substituted.</p>}
+      {chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">Option-chain exchange provenance is unavailable or conflicts with the selected underlying. Load the All F&amp;O universe and choose a verified underlying; BFO requires an updated backend that explicitly attests BFO data. No mismatched exchange chain or OI metrics are shown.</p>}
       {bfoResearchExpected&&chainQuery.isFetching&&<p role="status" className="options-lab-note">Verifying BFO option-chain source and exchange identity…</p>}
       {chainQuery.isFetching && <p role="status">Fetching strikes from the connected KITE account…</p>}
       {chainQuery.isError && <p role="alert">Option chain unavailable. {chainQuery.error?.message ?? 'Broker data missing.'} No synthetic prices shown.</p>}
