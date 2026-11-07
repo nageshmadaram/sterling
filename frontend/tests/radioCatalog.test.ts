@@ -132,3 +132,11 @@ it('imports all supplied direct stations in five Music Mixes groups and ships no
  const personal={...source,id:'personal',kind:'m3u'};
  expect(serviceApi.normalizeSources([...serviceApi.defaults(),personal]).at(-1).id).toBe('personal');
 });
+it('retains explicit state/city in JSON, playlists and duplicate merges',async()=>{
+ const serviceApi=api();
+ const service=serviceApi.create({seeds:[{id:'seed',title:'Seed',streamUrl:'https://stream.fixture/1.mp3',languages:['telugu'],tags:[],country:'India'}],sources:[{...source,kind:'json'}],fetcher:async()=>response([{...row(1),state:' Telangana ',city:' Hyderabad ',language:'English, Telugu'},{...row(2),region:'Andhra Pradesh',town:'Vijayawada'},row(3)])});
+ await service.load();expect(service.snapshot().stations[0]).toMatchObject({region:'TELANGANA',city:'Hyderabad'});
+ expect(service.snapshot().stations[1]).toMatchObject({region:'ANDHRA PRADESH',city:'Vijayawada'});expect(service.snapshot().stations[2].city).toBe('');
+ const parsed=serviceApi.parsePlaylist('#EXTM3U\n#EXTINF:-1 tvg-country="IN" tvg-state="Telangana" tvg-city="Hyderabad",Fixture\nhttps://stream.fixture/city.mp3',source);
+ expect(parsed[0]).toMatchObject({country:'India',region:'TELANGANA',city:'Hyderabad'});
+});

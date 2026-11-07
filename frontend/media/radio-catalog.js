@@ -39,10 +39,11 @@
   if(!row||typeof row!=='object')return null;
   const stream=url(row.url_resolved||row.streamUrl||row.stream_url||row.url,true),name=String(row.name||row.title||'').trim().slice(0,200);
   if(!stream||!name)return null;
-  const languages=words(row.language||row.languages),tags=words(row.tags||row.group);
-  const country=countryName(row.country||row.countrycode||(source.category==='akashvani'?'India':'')).slice(0,100),region=typeof row.state==='string'?row.state.replace(/\s+/g,' ').trim().toUpperCase().slice(0,60):'';
+  const languages=words(row.language||row.languages).sort((a,b)=>Number(b==='telugu')-Number(a==='telugu')),tags=words(row.tags||row.group);
+  const country=countryName(row.country||row.countrycode||(source.category==='akashvani'?'India':'')).slice(0,100),region=typeof (row.state||row.region)==='string'?(row.state||row.region).replace(/\s+/g,' ').trim().toUpperCase().slice(0,60):'';
+  const city=typeof (row.city||row.town)==='string'?(row.city||row.town).replace(/\s+/g,' ').trim().slice(0,100):'';
   const tuned=window.SterlingRadioBands?.classify({title:name,tags,freqKhz:row.freqKhz},source)||{};
-  return {id:`directory-${String(row.stationuuid||row.id||stream).slice(0,4000)}`,kind:'radio',pop:Number(row.clickcount)||Number(row.votes)||0,band:tuned.band||null,freqKhz:tuned.khz||null,category:source.category||(languages.includes('telugu')?'telugu':languages.includes('tamil')?'tamil':'directory'),title:name,groups:source.group?[source.group]:[],region,
+  return {id:`directory-${String(row.stationuuid||row.id||stream).slice(0,4000)}`,kind:'radio',pop:Number(row.clickcount)||Number(row.votes)||0,band:tuned.band||null,freqKhz:tuned.khz||null,category:source.category||(languages.includes('telugu')?'telugu':languages.includes('tamil')?'tamil':'directory'),title:name,groups:source.group?[source.group]:[],region,city,
    subtitle:[country,languages.slice(0,2).map(word=>word.replace(/\b\w/g,c=>c.toUpperCase())).join(', ')].filter(Boolean).join(' · ')||'Live radio',
    streamUrl:stream,backupUrls:[],artwork:url(row.favicon||row.artwork||row.logo),languages,tags,country,sourceId:source.id,shortFreq:tuned.khz?String(tuned.khz):'LIVE',freqLabel:tuned.khz?`${tuned.khz} kHz`:'Live radio'};
  }
@@ -53,7 +54,7 @@
    const line=raw.trim();if(!line)continue;
    if(line.startsWith('#EXTINF:')){
     const attrs={};for(const match of line.matchAll(/([\w-]+)="([^"]*)"/g))attrs[match[1]]=match[2];
-    const comma=line.search(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);meta={name:comma>=0?line.slice(comma+1):'',favicon:attrs['tvg-logo'],group:attrs['group-title'],language:attrs['tvg-language'],country:attrs['tvg-country']};
+    const comma=line.search(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);meta={name:comma>=0?line.slice(comma+1):'',favicon:attrs['tvg-logo'],group:attrs['group-title'],language:attrs['tvg-language'],country:attrs['tvg-country'],state:attrs['tvg-state'],city:attrs['tvg-city']};
    }else if(line.startsWith('#EXTIMG:'))meta.favicon=line.slice(8).trim();
    else if(line.startsWith('#EXTGENRE:'))meta.group=line.slice(10).trim();
    else if(!line.startsWith('#')){
@@ -91,6 +92,7 @@
     for(const group of row.groups)if(!existing.groups?.includes(group))(existing.groups||(existing.groups=[])).push(group);
     if(state.category&&!CATEGORIES.includes(existing.category))existing.category=state.category;
     if(!existing.region&&row.region)existing.region=row.region;
+    if(!existing.city&&row.city)existing.city=row.city;
     if(row.band&&(!existing.band||(row.freqKhz&&!existing.freqKhz))){existing.band=row.band;if(row.freqKhz)existing.freqKhz=row.freqKhz;}
    }
   }
