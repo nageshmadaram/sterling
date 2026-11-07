@@ -1677,6 +1677,9 @@ class KiteClient(TradingExchangeAdapter):
                     continue
                 mid = (bid + ask) / 2 if bid > 0 and ask > 0 else ltp
                 iv = float(q.get("implied_volatility") or 0.0) / 100.0
+                if allow_bfo and (not isfinite(iv) or iv < 0 or iv > 10):
+                    # Absent/untrustworthy quote IV is unknown, not a model input.
+                    iv = 0.0
                 opt_type = "call" if row["instrument_type"] == "CE" else "put"
                 strike = row["_strike"]
                 moneyness = (spot - strike) / spot
@@ -1686,7 +1689,7 @@ class KiteClient(TradingExchangeAdapter):
                     instrument_name=row["tradingsymbol"], underlying=instrument.underlying,
                     strike=strike, expiry_date=row["expiry"], dte=row["_dte"],
                     option_type=opt_type, bid=bid, ask=ask, mark_price=ltp, mid_price=mid,
-                    mark_iv=iv * 100, delta=delta,
+                    mark_iv=iv * 100, delta=0.0 if allow_bfo else delta,
                     open_interest=float(q.get("oi") or 0.0), volume_24h=float(q.get("volume") or 0.0),
                     last_updated_ms=source_timestamp_ms,
                 ))
