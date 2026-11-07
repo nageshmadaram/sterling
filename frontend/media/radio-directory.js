@@ -118,7 +118,7 @@
    const box=block.querySelector('.radio-sub-chips'),chips=[['','All']];
    if(basePool.length<6000){const zones=new Map();const noZone={...filters,zone:''};for(const station of basePool){const zone=zoneOf(station);if(zone&&match(station,noZone))zones.set(zone,(zones.get(zone)||0)+1);}
     for(const id of Object.keys(ZONES))if(zones.get(id))chips.push(['zone:'+id,`${ZONES[id]} ${zones.get(id).toLocaleString()}`]);}
-   const languages=[...counts.language].sort((a,b)=>b[1]-a[1]),top=languages.slice(0,6).map(([l])=>l),others=languages.slice(6).reduce((n,[,c])=>n+c,0);
+   const languages=[...counts.language].sort((a,b)=>(a[0]==='telugu'?-1:b[0]==='telugu'?1:0)||b[1]-a[1]),top=languages.slice(0,6).map(([l])=>l),others=languages.slice(6).reduce((n,[,c])=>n+c,0);
    // Inside a language section (Telugu, Tamil) every station is in that language: no language chips.
    const languageSection=['telugu','tamil'].includes(getConfig().activeCategory);
    if(!languageSection)for(const [language,count] of languages.slice(0,6))chips.push(['lang:'+language,`${title(language)} ${count.toLocaleString()}`]);
@@ -157,7 +157,7 @@
     block.querySelector('.radio-genre-chips').hidden=['akashvani','telugu','tamil'].includes(getConfig().activeCategory)||INDIAN.has(filters.language);
     for(const field of ['language','country','tag','region']){
      const select=block.querySelector(`[data-filter="${field}"]`);if(doc.activeElement===select)continue;
-     const options=[['',`All ${field==='tag'?'genres':field==='country'?'countries':field==='region'?'states':'languages'}`],...[...counts[field]].sort((a,b)=>a[0].localeCompare(b[0])).map(([key,count])=>[key,`${field==='region'?title(key):key} (${count.toLocaleString()})`])];
+     const options=[['',`All ${field==='tag'?'genres':field==='country'?'countries':field==='region'?'states':'languages'}`],...[...counts[field]].sort((a,b)=>(field==='language'?(a[0]==='telugu'?-1:b[0]==='telugu'?1:0):0)||a[0].localeCompare(b[0])).map(([key,count])=>[key,`${field==='region'?title(key):key} (${count.toLocaleString()})`])];
      select.closest('label').hidden=field==='region'&&!counts.region.size&&!filters.region;
      if(filters[field]&&!options.some(([key])=>key===filters[field]))options.push([filters[field],`${filters[field]} (0)`]);
      const signature=JSON.stringify(options);if(select.dataset.options!==signature){select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));select.dataset.options=signature;}select.value=filters[field]||'';

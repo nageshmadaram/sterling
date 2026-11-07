@@ -34,7 +34,7 @@
   // fallback and the Explore canvas, so suggestions follow the station playing.
   const discovery=window.SterlingDiscovery?.create({kind:'radio',noun:'station',nouns:'stations',
     items:()=>MASTER_POOL,key:s=>s.id,title:s=>s.title,art:s=>getStationIdentityThumbnail(s),
-    country:s=>s.country,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
+    country:s=>s.country,region:s=>s.region,city:s=>s.city,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
     current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
     play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
   window.radioDiscovery=discovery;
@@ -60,10 +60,27 @@
     queueList.replaceChildren(fragment);
   }
   scene.append(column,library);canvas.prepend(scene);
-  // Explore sits directly under the player: Atlas, Voices and Orbit replace the
-  // language/country/genre dropdowns as the way to browse 50k stations.
-  if(discovery){const explore=document.createElement('section');explore.id='radio-explore';scene.after(explore);discovery.mountCanvas(explore);
-    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){const result=directoryRefresh.apply(this,args);discovery.catalogueChanged();return result;};}rail.hidden=true;rail.style.setProperty('display','none','important');
+  const sections=canvas.querySelector('.radio-header-chips');if(sections)scene.before(sections);
+  // Discovery is a first-class section beside All and Telugu, with the same
+  // category navigation, owner-scoped config and back behavior as other chips.
+  if(discovery){
+    const explore=document.createElement('section');explore.id='radio-explore';scene.after(explore);discovery.mountCanvas(explore);
+    for(const prefix of ['sp-chip-','sp-mchip-']){
+      const all=$(prefix+'all'),telugu=$(prefix+'te');if(!all||!telugu)continue;
+      all.after(telugu);
+      const button=telugu.cloneNode(false);button.id=prefix+'discover';button.removeAttribute('data-radio-click');button.removeAttribute('data-radio-arg');button.textContent='Discover';button.setAttribute('aria-pressed','false');
+      button.addEventListener('click',()=>loadCategory('discover'));telugu.after(button);
+    }
+    const bands=mountBandChips;mountBandChips=function(...args){const result=bands.apply(this,args);for(const prefix of ['sp-chip-','sp-mchip-'])$(prefix+'te')?.after($(prefix+'discover'));return result;};
+    const category=loadCategory;loadCategory=function(cat,...args){
+      const result=category.call(this,cat,...args),on=cat==='discover';
+      for(const prefix of ['sp-chip-','sp-mchip-']){const button=$(prefix+'discover');if(button){button.setAttribute('aria-pressed',String(on));button.className=$(prefix+'te').className;}}
+      if(on){root.dataset.radioView='discovery';setHeadings('Discover stations');discovery.renderCanvas();}
+      return result;
+    };
+    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){const result=directoryRefresh.apply(this,args);discovery.catalogueChanged();return result;};
+  }
+  rail.hidden=true;rail.style.setProperty('display','none','important');
   const nav=app.querySelector('.solid-sp-mob-nav');
   for(const [button,name,label] of [...nav.querySelectorAll('button')].map((b,i)=>[b,['home','search','library','plus'][i],['Home','Search','Your Library','Create'][i]])){button.innerHTML=icon(name)+`<span>${label}</span>`;button.setAttribute('aria-label',label);}
   const sheet=$('mobile-player-sheet');

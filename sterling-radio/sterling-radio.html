@@ -549,10 +549,11 @@
   if(!row||typeof row!=='object')return null;
   const stream=url(row.url_resolved||row.streamUrl||row.stream_url||row.url,true),name=String(row.name||row.title||'').trim().slice(0,200);
   if(!stream||!name)return null;
-  const languages=words(row.language||row.languages),tags=words(row.tags||row.group);
-  const country=countryName(row.country||row.countrycode||(source.category==='akashvani'?'India':'')).slice(0,100),region=typeof row.state==='string'?row.state.replace(/\s+/g,' ').trim().toUpperCase().slice(0,60):'';
+  const languages=words(row.language||row.languages).sort((a,b)=>Number(b==='telugu')-Number(a==='telugu')),tags=words(row.tags||row.group);
+  const country=countryName(row.country||row.countrycode||(source.category==='akashvani'?'India':'')).slice(0,100),region=typeof (row.state||row.region)==='string'?(row.state||row.region).replace(/\s+/g,' ').trim().toUpperCase().slice(0,60):'';
+  const city=typeof (row.city||row.town)==='string'?(row.city||row.town).replace(/\s+/g,' ').trim().slice(0,100):'';
   const tuned=window.SterlingRadioBands?.classify({title:name,tags,freqKhz:row.freqKhz},source)||{};
-  return {id:`directory-${String(row.stationuuid||row.id||stream).slice(0,4000)}`,kind:'radio',pop:Number(row.clickcount)||Number(row.votes)||0,band:tuned.band||null,freqKhz:tuned.khz||null,category:source.category||(languages.includes('telugu')?'telugu':languages.includes('tamil')?'tamil':'directory'),title:name,groups:source.group?[source.group]:[],region,
+  return {id:`directory-${String(row.stationuuid||row.id||stream).slice(0,4000)}`,kind:'radio',pop:Number(row.clickcount)||Number(row.votes)||0,band:tuned.band||null,freqKhz:tuned.khz||null,category:source.category||(languages.includes('telugu')?'telugu':languages.includes('tamil')?'tamil':'directory'),title:name,groups:source.group?[source.group]:[],region,city,
    subtitle:[country,languages.slice(0,2).map(word=>word.replace(/\b\w/g,c=>c.toUpperCase())).join(', ')].filter(Boolean).join(' · ')||'Live radio',
    streamUrl:stream,backupUrls:[],artwork:url(row.favicon||row.artwork||row.logo),languages,tags,country,sourceId:source.id,shortFreq:tuned.khz?String(tuned.khz):'LIVE',freqLabel:tuned.khz?`${tuned.khz} kHz`:'Live radio'};
  }
@@ -563,7 +564,7 @@
    const line=raw.trim();if(!line)continue;
    if(line.startsWith('#EXTINF:')){
     const attrs={};for(const match of line.matchAll(/([\w-]+)="([^"]*)"/g))attrs[match[1]]=match[2];
-    const comma=line.search(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);meta={name:comma>=0?line.slice(comma+1):'',favicon:attrs['tvg-logo'],group:attrs['group-title'],language:attrs['tvg-language'],country:attrs['tvg-country']};
+    const comma=line.search(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/);meta={name:comma>=0?line.slice(comma+1):'',favicon:attrs['tvg-logo'],group:attrs['group-title'],language:attrs['tvg-language'],country:attrs['tvg-country'],state:attrs['tvg-state'],city:attrs['tvg-city']};
    }else if(line.startsWith('#EXTIMG:'))meta.favicon=line.slice(8).trim();
    else if(line.startsWith('#EXTGENRE:'))meta.group=line.slice(10).trim();
    else if(!line.startsWith('#')){
@@ -601,6 +602,7 @@
     for(const group of row.groups)if(!existing.groups?.includes(group))(existing.groups||(existing.groups=[])).push(group);
     if(state.category&&!CATEGORIES.includes(existing.category))existing.category=state.category;
     if(!existing.region&&row.region)existing.region=row.region;
+    if(!existing.city&&row.city)existing.city=row.city;
     if(row.band&&(!existing.band||(row.freqKhz&&!existing.freqKhz))){existing.band=row.band;if(row.freqKhz)existing.freqKhz=row.freqKhz;}
    }
   }
@@ -767,7 +769,7 @@
    const box=block.querySelector('.radio-sub-chips'),chips=[['','All']];
    if(basePool.length<6000){const zones=new Map();const noZone={...filters,zone:''};for(const station of basePool){const zone=zoneOf(station);if(zone&&match(station,noZone))zones.set(zone,(zones.get(zone)||0)+1);}
     for(const id of Object.keys(ZONES))if(zones.get(id))chips.push(['zone:'+id,`${ZONES[id]} ${zones.get(id).toLocaleString()}`]);}
-   const languages=[...counts.language].sort((a,b)=>b[1]-a[1]),top=languages.slice(0,6).map(([l])=>l),others=languages.slice(6).reduce((n,[,c])=>n+c,0);
+   const languages=[...counts.language].sort((a,b)=>(a[0]==='telugu'?-1:b[0]==='telugu'?1:0)||b[1]-a[1]),top=languages.slice(0,6).map(([l])=>l),others=languages.slice(6).reduce((n,[,c])=>n+c,0);
    // Inside a language section (Telugu, Tamil) every station is in that language: no language chips.
    const languageSection=['telugu','tamil'].includes(getConfig().activeCategory);
    if(!languageSection)for(const [language,count] of languages.slice(0,6))chips.push(['lang:'+language,`${title(language)} ${count.toLocaleString()}`]);
@@ -806,7 +808,7 @@
     block.querySelector('.radio-genre-chips').hidden=['akashvani','telugu','tamil'].includes(getConfig().activeCategory)||INDIAN.has(filters.language);
     for(const field of ['language','country','tag','region']){
      const select=block.querySelector(`[data-filter="${field}"]`);if(doc.activeElement===select)continue;
-     const options=[['',`All ${field==='tag'?'genres':field==='country'?'countries':field==='region'?'states':'languages'}`],...[...counts[field]].sort((a,b)=>a[0].localeCompare(b[0])).map(([key,count])=>[key,`${field==='region'?title(key):key} (${count.toLocaleString()})`])];
+     const options=[['',`All ${field==='tag'?'genres':field==='country'?'countries':field==='region'?'states':'languages'}`],...[...counts[field]].sort((a,b)=>(field==='language'?(a[0]==='telugu'?-1:b[0]==='telugu'?1:0):0)||a[0].localeCompare(b[0])).map(([key,count])=>[key,`${field==='region'?title(key):key} (${count.toLocaleString()})`])];
      select.closest('label').hidden=field==='region'&&!counts.region.size&&!filters.region;
      if(filters[field]&&!options.some(([key])=>key===filters[field]))options.push([filters[field],`${filters[field]} (0)`]);
      const signature=JSON.stringify(options);if(select.dataset.options!==signature){select.replaceChildren(...options.map(([value,label])=>new Option(label,value)));select.dataset.options=signature;}select.value=filters[field]||'';
@@ -4886,9 +4888,9 @@ html.radio-tv-layout[data-color-scheme="light"],html.radio-tv-layout[data-theme=
 </style>
 <style>
 /* SterlingDiscovery: queue rail + Explore canvas, shared by Radio and TV. */
-:root{--sd-bg:#121212;--sd-surface:#1b1b1f;--sd-surface-2:#26262c;--sd-line:rgba(255,255,255,.08);--sd-text:#f5f5f7;--sd-muted:#a1a1aa;--sd-map:#0d1117;--sd-node:rgba(244,122,58,.28)}
-html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#eef1f5;--sd-line:rgba(15,23,42,.1);--sd-text:#151b26;--sd-muted:#536176;--sd-map:#e9eef5;--sd-node:rgba(22,163,74,.22)}
-.sd-canvas,.sd-queue{--sd-accent:var(--accent,#f47a3a);color:var(--sd-text);font:inherit}
+:root{--sd-bg:var(--bg-canvas,#121212);--sd-surface:var(--surface,#1b1b1f);--sd-surface-2:var(--surface-2,#26262c);--sd-line:var(--border,rgba(255,255,255,.14));--sd-text:var(--text-primary,#f5f5f7);--sd-muted:var(--text-secondary,#b3b3bd);--sd-map:var(--bg-canvas,#121212)}
+html[data-color-scheme=light]{--sd-bg:var(--bg-canvas,#f4f6f9);--sd-surface:var(--surface,#fff);--sd-surface-2:var(--surface-2,#eef1f5);--sd-line:var(--border,#dce1e8);--sd-text:var(--text-primary,#151b26);--sd-muted:var(--text-secondary,#4d5869);--sd-map:var(--media-canvas,#f7f9fc)}
+.sd-canvas,.sd-queue{--sd-accent:var(--accent,#f47a3a);--sd-node:color-mix(in srgb,var(--sd-accent) 24%,transparent);color:var(--sd-text);font:inherit;min-width:0}
 .sd-canvas button,.sd-queue button{font:inherit;color:inherit;cursor:pointer}
 .sd-canvas :focus-visible,.sd-queue :focus-visible{outline:2px solid var(--sd-accent);outline-offset:2px}
 .sd-empty{color:var(--sd-muted);font-size:13px;padding:12px 4px;margin:0}
@@ -4918,7 +4920,7 @@ html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#
 .sd-lenses button span{display:flex;flex-direction:column;line-height:1.15}
 .sd-lenses button strong{font-size:13px}
 .sd-lenses button small{font-size:10.5px;color:var(--sd-muted)}
-.sd-lenses button[aria-selected=true]{background:var(--sd-surface);box-shadow:0 2px 10px rgba(0,0,0,.25);color:var(--sd-accent)}
+.sd-lenses button[aria-selected=true]{background:var(--sd-surface);box-shadow:0 2px 10px rgba(0,0,0,.15);color:var(--sd-text)}
 .sd-stage{position:relative;border-radius:16px;overflow:hidden;background:var(--sd-map);min-height:220px}
 
 /* Atlas */
@@ -4932,10 +4934,10 @@ html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#
 .sd-node text{fill:var(--sd-text);font-weight:600;text-anchor:middle;paint-order:stroke;stroke:var(--sd-map);stroke-width:3px;pointer-events:none}
 .sd-node .sd-pulse{fill:none;stroke:var(--sd-accent);stroke-width:2;animation:sd-pulse 1.8s ease-out infinite;transform-origin:center}
 @keyframes sd-pulse{from{opacity:.9;transform:scale(.9)}to{opacity:0;transform:scale(1.6)}}
-.sd-zoom{position:absolute;left:10px;bottom:10px;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 20px)}
+.sd-zoom{position:relative;padding:10px;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 20px)}
 .sd-zoom button{padding:4px 10px;border-radius:999px;border:1px solid var(--sd-line);background:color-mix(in srgb,var(--sd-surface) 85%,transparent);font-size:11px;font-weight:600;backdrop-filter:blur(6px)}
-.sd-zoom button[aria-pressed=true]{background:var(--sd-accent);color:#08130c;border-color:transparent}
-.sd-legend{position:absolute;right:12px;top:8px;margin:0;font-size:11px;color:var(--sd-muted)}
+.sd-zoom button[aria-pressed=true]{background:var(--sd-surface-2);color:var(--sd-text);border-color:var(--sd-accent)}
+.sd-legend{padding:0 12px 10px;margin:0;font-size:11px;color:var(--sd-muted)}
 
 /* Voices */
 .sd-voices{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));grid-auto-flow:dense;gap:8px;padding:12px}
@@ -4948,8 +4950,8 @@ html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#
 .sd-voice.is-xl .sd-script{font-size:44px}
 .sd-script.is-long{font-size:17px}.sd-voice.is-l .sd-script.is-long{font-size:22px}.sd-voice.is-xl .sd-script.is-long{font-size:32px}
 .sd-voice-meta{font-size:11px;color:var(--sd-muted)}
-.sd-voice.is-on{background:var(--sd-accent);color:#08130c;border-color:transparent}
-.sd-voice.is-on .sd-voice-meta{color:#08130c}
+.sd-voice.is-on{background:var(--sd-surface-2);color:var(--sd-text);border-color:var(--sd-accent)}
+.sd-voice.is-on .sd-voice-meta{color:var(--sd-text)}
 .sd-voice.is-live:not(.is-on){border-color:var(--sd-accent)}
 .sd-bridge{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 12px 12px}
 .sd-bridge>span{font-size:11px;color:var(--sd-muted);margin-right:4px}
@@ -4974,7 +4976,7 @@ html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#
 .sd-shelf.is-idle p{margin:0;font-size:13px;color:var(--sd-muted)}
 .sd-shelf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .sd-trail{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.sd-trail button{display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 12px;border-radius:999px;border:0;background:var(--sd-accent);color:#08130c;font-weight:700;font-size:13px}
+.sd-trail button{outline:1px solid var(--sd-accent);display:inline-flex;align-items:center;gap:6px;padding:6px 10px 6px 12px;border-radius:999px;border:0;background:var(--sd-surface-2);color:var(--sd-text);font-weight:700;font-size:13px}
 .sd-trail>span{font-size:12px;color:var(--sd-muted);margin-left:4px}
 .sd-canvas .sd-play-all{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:999px;border:0;background:var(--sd-text);color:var(--sd-bg);font-weight:700;font-size:13px}
 .sd-canvas .sd-play-all:disabled{opacity:.4}
@@ -5005,6 +5007,65 @@ html[data-color-scheme=light]{--sd-bg:#f4f6f9;--sd-surface:#fff;--sd-surface-2:#
  .sd-legend{display:none}
 }
 @media (prefers-reduced-motion:reduce){.sd-node .sd-pulse{animation:none}.sd-voice,.sd-lenses button,.sd-orb{transition:none}}
+
+/* Section visibility follows the existing navigation view, including Search and Library. */
+html.radio-tv-layout #radio-explore{display:none}
+html.radio-tv-layout[data-radio-view=discovery] #radio-explore{display:block}
+html.radio-tv-layout[data-radio-view=discovery] .radio-watch-scroll>:not(#radio-watch-scene):not(#radio-explore):not(.radio-header-chips){display:none!important}
+.sd-geography{display:grid;gap:12px;margin-bottom:14px;min-width:0}
+.sd-search{display:grid;gap:6px;font-size:12px;font-weight:600;color:var(--sd-text)}
+.sd-search input{box-sizing:border-box;width:100%;min-width:0;border:1px solid var(--sd-line);border-radius:12px;padding:12px 14px;background:var(--sd-surface);color:var(--sd-text);font:inherit;font-size:14px}
+.sd-search input::placeholder{color:var(--sd-muted);opacity:1}
+.sd-breadcrumb,.sd-places{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.sd-breadcrumb button{padding:3px 0;border:0;background:transparent;text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.sd-breadcrumb>span,.sd-location-note{color:var(--sd-muted);font-size:12px}
+.sd-places{max-height:200px;overflow:auto;padding:3px}
+.sd-places button{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--sd-line);border-radius:999px;padding:8px 12px;background:var(--sd-surface);font-size:13px;max-width:100%;overflow-wrap:anywhere}
+.sd-places button:hover,.sd-places button[aria-pressed=true]{border-color:var(--sd-accent);background:var(--sd-surface-2)}
+.sd-places small{font-size:11px;color:var(--sd-muted)}
+.sd-location-note{margin:0;line-height:1.6}
+.sd-language-chips{margin-top:12px}
+.sd-category h3{margin:16px 0 0;font-size:15px;color:var(--sd-text)}
+.sd-canvas button[aria-pressed=true],.sd-canvas .sd-voice.is-on{box-shadow:inset 0 0 0 1px var(--sd-accent)}
+@media(max-width:720px){.sd-canvas{min-width:0}.sd-atlas svg{min-height:200px}.sd-breadcrumb{gap:6px}.sd-places button{padding:7px 10px}.sd-head>div{min-width:0}.sd-lenses{box-sizing:border-box}}
+
+html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true]{background:var(--sd-surface-2)!important;color:var(--sd-text)!important;box-shadow:inset 0 0 0 2px var(--accent,#f47a3a)}
+
+#tv-explore{display:none}
+body[data-discovery-section=true] #tv-explore{display:block}
+body[data-discovery-section=true] :is(#tv-mobile-home,#catalog-section){display:none!important}
+.sd-discovery-nav{display:flex;gap:8px;padding:12px 24px;flex-wrap:wrap}
+.sd-discovery-nav button{border:1px solid var(--sd-line);border-radius:999px;background:var(--sd-surface);color:var(--sd-text);padding:8px 16px;cursor:pointer;font:inherit}
+.sd-discovery-nav button[aria-pressed=true]{outline:2px solid var(--accent,#f47a3a);outline-offset:-2px}
+@media(max-width:1024px){.sd-discovery-nav{display:none}#tv-mobile-shell .tm-tabs{overflow-x:auto;scrollbar-width:none}#tv-mobile-shell .tm-tabs button{flex-shrink:0}}
+
+/* Legacy player header rules must not paint a dark strip in a light canvas. */
+html body #library-app .sd-canvas>.sd-head,html body #app-workspace .sd-canvas>.sd-head{background:var(--sd-surface)!important;color:var(--sd-text)!important;border-radius:12px;padding:10px}
+.sd-row small,.sd-card em{color:var(--sd-muted)}
+
+/* Discover owns the browsing area; the desktop transport and queue are
+   available again from All/Telugu and the persistent mini-player stays usable. */
+html.radio-tv-layout[data-radio-view=discovery] #radio-watch-scene{display:none}
+.sd-places button,.sd-lenses button{min-height:44px}
+.sd-zoom button{min-height:36px}
+.sd-search input{min-height:48px}
+.sd-categories{min-width:0}
+@media(min-width:1100px){.sd-geography{grid-template-columns:minmax(240px,1fr) minmax(260px,1.3fr);align-items:start}.sd-search{grid-row:span 2}.sd-location-note{grid-column:1/-1}.sd-breadcrumb{min-height:28px}.sd-places{align-content:start}}
+
+body[data-discovery-section=true] #player-stage{display:none}
+.sd-discovery-nav{position:sticky;top:0;z-index:10;background:var(--sd-bg)}
+
+.sd-canvas{scroll-margin-top:76px}
+@media(min-width:1100px){
+ html.radio-tv-layout[data-radio-view=discovery] #radio-explore,body[data-discovery-section=true] #tv-explore{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(300px,1fr);gap:18px;scroll-margin-top:140px}
+ .sd-head,.sd-geography{grid-column:1/-1;margin-bottom:0}
+ .sd-stage{grid-column:1;align-self:start}
+ .sd-shelf{grid-column:2;margin-top:0;min-width:0;max-height:680px;overflow-y:auto;padding:2px 8px;scrollbar-width:thin}
+ .sd-shelf.is-idle{padding:24px;border-radius:16px;background:var(--sd-surface-2);line-height:1.6}
+ .sd-shelf .sd-cards{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-columns:auto}
+ .sd-shelf .sd-card img{max-height:130px;object-fit:contain}
+ html.radio-tv-layout .radio-watch-scroll{scroll-padding-top:140px}
+}
 
 </style>
 </head>
@@ -10040,6 +10101,9 @@ sb|Solomon Islands|-9.6|160|OC|`;
 (()=>{
  const D=window.SterlingDiscoveryData;if(!D)return;
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const fold=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+ const placeTitle=value=>D.title(String(value||'').toLocaleLowerCase());
+ const languageOrder=(a,b)=>Number(b==='telugu')-Number(a==='telugu');
  const idle=fn=>(window.requestIdleCallback||(cb=>setTimeout(cb,30)))(fn,{timeout:600});
  // Sterling Glyphs (CSS masks from /media/glyphs.css).
  const svgIcon=name=>`<i class="sg sg-${name}" aria-hidden="true"></i>`;
@@ -10047,20 +10111,21 @@ sb|Solomon Islands|-9.6|160|OC|`;
 
  function create(adapter){
   const noun=adapter.noun||'station',nouns=adapter.nouns||noun+'s',uid='sd-'+(adapter.kind||'media');
-  const profiles=new WeakMap();let index=null,indexKey='',seed=0;
+  let profiles=new WeakMap();let index=null,indexKey='',seed=0,catalogRevision=0;
   function profile(raw){
    let p=profiles.get(raw);if(p)return p;
    const c=D.country(adapter.country(raw));
    const rawTags=adapter.tags(raw)||[];
-   const langs=[...new Set([...(adapter.languages(raw)||[]),...rawTags.filter(D.isLanguage)].map(D.language).filter(Boolean))];
+   const langs=[...new Set([...(adapter.languages(raw)||[]),...rawTags.filter(D.isLanguage)].map(D.language).filter(Boolean))].sort(languageOrder);
+   const region=String(adapter.region?.(raw)||'').trim(),city=String(adapter.city?.(raw)||'').trim();
    const tags=[...new Set(rawTags.filter(t=>!D.isLanguage(t)).map(D.tag).filter(Boolean))].slice(0,12);
-   p={raw,key:adapter.key(raw),title:adapter.title(raw)||'',iso:c?.iso||'',continent:c?.continent||'',langs,tags,network:'',pop:+adapter.pop?.(raw)||0,facet:adapter.facet?.(raw)||''};
+   p={raw,region,city,regionKey:fold(region),cityKey:fold(city),search:fold([adapter.title(raw),c?.name,c?.iso,region,city,...langs,...langs.map(D.nativeName)].join(' ')),key:adapter.key(raw),title:adapter.title(raw)||'',iso:c?.iso||'',continent:c?.continent||'',langs,tags,network:'',pop:+adapter.pop?.(raw)||0,facet:adapter.facet?.(raw)||''};
    profiles.set(raw,p);return p;
   }
   const firstWord=title=>(String(title).toLowerCase().match(/^[\p{L}\p{N}]+(?:\s+[\p{L}\p{N}]+)?/u)||[''])[0];
   function build(){
    const items=adapter.items()||[];
-   const key=items.length+'|'+(items[0]&&adapter.key(items[0]))+'|'+(items.at(-1)&&adapter.key(items.at(-1)));
+   const key=items.length+'|'+(items[0]&&adapter.key(items[0]))+'|'+(items.at(-1)&&adapter.key(items.at(-1)))+'|'+catalogRevision;
    if(index&&key===indexKey)return index;
    const byLang=new Map(),byIso=new Map(),byTag=new Map(),networks=new Map(),list=[];
    const push=(map,k,p)=>{let a=map.get(k);if(!a)map.set(k,a=[]);a.push(p);};
@@ -10145,14 +10210,30 @@ sb|Solomon Islands|-9.6|160|OC|`;
    if(neighbourCache.has(lang))return neighbourCache.get(lang);
    const vector=l=>{const v=new Map();for(const p of (ix.byLang.get(l)||[]).slice(0,4000))if(p.iso)v.set(p.iso,(v.get(p.iso)||0)+1);return v;};
    const base=vector(lang),norm=v=>Math.sqrt([...v.values()].reduce((s,x)=>s+x*x,0))||1,bn=norm(base);
-   const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([l])=>l);
+   const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).slice(0,5).map(([l])=>l);
    neighbourCache.set(lang,out);return out;
   }
-  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:''},shelfLimit=36,orbitAnchor=null,orbitShown='';
-  function selection(ix){
-   let list=state.lang?ix.byLang.get(state.lang)||[]:state.iso?ix.byIso.get(state.iso)||[]:state.tag?ix.byTag.get(state.tag)||[]:ix.list;
-   if(state.iso)list=list.filter(p=>p.iso===state.iso);if(state.lang)list=list.filter(p=>p.langs.includes(state.lang));if(state.tag)list=list.filter(p=>p.tags.includes(state.tag));
-   return list;
+  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=36,orbitAnchor=null,orbitShown='';
+  function selection(ix,omit=[]){
+   const q=fold(state.query),country=D.country(q);
+   return ix.list.filter(p=>(omit.includes('zoom')||!state.zoom||p.continent===state.zoom)
+    &&(omit.includes('iso')||!state.iso||p.iso===state.iso)
+    &&(omit.includes('region')||!state.region||p.regionKey===state.region)
+    &&(omit.includes('city')||!state.city||p.cityKey===state.city)
+    &&(omit.includes('lang')||!state.lang||p.langs.includes(state.lang))
+    &&(omit.includes('tag')||!state.tag||p.tags.includes(state.tag))
+    &&(omit.includes('query')||!q||p.search.includes(q)||(country&&p.iso===country.iso)));
+  }
+  const CONTINENTS={AS:'Asia',EU:'Europe',AF:'Africa',NA:'North America',SA:'South America',OC:'Oceania'};
+  function geography(ix){
+   const c=D.countryByIso(state.iso),rows=selection(ix,['lang','tag']),next=state.iso?(state.region?'city':'region'):'iso';
+   const counts=new Map();
+   for(const p of rows){const key=next==='iso'?p.iso:p[next+'Key'];if(!key)continue;const label=next==='iso'?D.countryByIso(key)?.name:placeTitle(p[next]);if(!label)continue;const entry=counts.get(key)||{label,n:0};entry.n++;counts.set(key,entry);}
+   const crumb=(level,label)=>`<button type="button" data-place="${level}">${esc(label)}</button>`;
+   const trail=[crumb('world','World'),state.zoom&&crumb('continent',CONTINENTS[state.zoom]),c&&crumb('country',D.flag(c.iso)+' '+c.name),state.region&&crumb('region',placeTitle(state.region)),state.city&&`<span aria-current="location">${esc(placeTitle(state.city))}</span>`].filter(Boolean).join('<span aria-hidden="true">›</span>');
+   const chips=!state.iso&&!state.zoom&&!state.query?Object.entries(CONTINENTS).map(([key,label])=>{const n=ix.list.filter(p=>p.continent===key).length;return n?`<button type="button" data-zoom="${key}">${label}<small>${n.toLocaleString()}</small></button>`:'';}).join(''):[...counts].sort((a,b)=>a[1].label.localeCompare(b[1].label)).map(([key,{label,n}])=>`<button type="button" data-${next}="${esc(key)}">${next==='iso'?D.flag(key)+' ':''}${esc(label)}<small>${n.toLocaleString()}</small></button>`).join('');
+   const missing=state.iso&&!state.city?rows.filter(p=>!p[next+'Key']).length:0;
+   return `<div class="sd-geography"><label class="sd-search"><span>Find a country, state, city or ${esc(noun)}</span><input type="search" data-discovery-search autocomplete="off" placeholder="Country, state, city or ${esc(noun)}" value="${esc(state.query)}"></label><nav class="sd-breadcrumb" aria-label="Selected location">${trail}</nav><div class="sd-places" aria-label="${state.city?'Selected city':next==='region'?'States and regions':next==='city'?'Cities':'Countries and continents'}">${state.city?'':chips}</div>${missing?`<p class="sd-location-note">${missing.toLocaleString()} ${esc(missing===1?noun:nouns)} ${missing===1?'has':'have'} no ${next==='region'?'state / region':'city'} listed by their source. ${missing===1?'It remains':'They remain'} in this location’s results; choose a place above to narrow further.</p>`:''}${!rows.length?'<p class="sd-empty">No matches in this location. Try another search or use World to search everywhere.</p>':''}</div>`;
   }
   const VIEW={W:1000,H:470,top:80,bottom:-58};
   const project=(lat,lon)=>[(lon+180)/360*VIEW.W,(VIEW.top-lat)/(VIEW.top-VIEW.bottom)*VIEW.H];
@@ -10175,13 +10256,13 @@ sb|Solomon Islands|-9.6|160|OC|`;
   }
   const ZOOMS={all:[0,0,1000,470],AS:[560,40,420,300],EU:[440,20,200,150],AF:[420,150,260,280],NA:[40,20,380,250],SA:[230,220,220,250],OC:[760,230,240,200]};
   function atlas(ix){
-   const counts=new Map();for(const p of (state.lang?ix.byLang.get(state.lang):state.tag?ix.byTag.get(state.tag):ix.list)||[])if(p.iso)counts.set(p.iso,(counts.get(p.iso)||0)+1);
+   const counts=new Map();for(const p of selection(ix,['iso','region','city']))if(p.iso)counts.set(p.iso,(counts.get(p.iso)||0)+1);
    const current=adapter.current?.(),here=current?profile(current).iso:'';
    const rows=[...counts].map(([iso,n])=>({c:D.countryByIso(iso),n})).filter(r=>r.c).sort((a,b)=>b.n-a.n);
    const max=rows[0]?.n||1,view=ZOOMS[state.zoom||'all'],scale=view[2]/1000;
    const lines=[];for(let lon=-150;lon<=180;lon+=30){const [x]=project(0,lon);lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${VIEW.H}"/>`);}for(let lat=60;lat>=-40;lat-=20){const [,y]=project(lat,0);lines.push(`<line x1="0" y1="${y}" x2="${VIEW.W}" y2="${y}"/>`);}
    // Larger countries first; a label is drawn only where it does not collide.
-   const placed=[],font=12*Math.max(.5,scale),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
+   const placed=[],mapWidth=canvas?.querySelector('.sd-stage')?.clientWidth||Math.max(260,(canvas?.clientWidth||1000)-36)*(window.innerWidth>=1100?.58:1),font=14/Math.min(mapWidth/view[2],440/view[3]),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
    const dots=rows.map(({c,n})=>{const [x,y]=project(c.lat,c.lon),r=(3+Math.sqrt(n/max)*26)*Math.max(.45,scale);const on=state.iso===c.iso,live=here===c.iso;
     let label='';const w=(c.name.length+3)*font*.56,box=[x-w/2,y-r-4-font,x+w/2,y-r-4];
     if((on||placed.length<(state.zoom?26:16))&&inView(x,y)&&!placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1])){placed.push(box);label=`<text y="${(-r-4).toFixed(1)}" style="font-size:${font.toFixed(1)}px">${D.flag(c.iso)} ${esc(c.name)}</text>`;}
@@ -10190,17 +10271,17 @@ sb|Solomon Islands|-9.6|160|OC|`;
    return `<div class="sd-atlas"><svg viewBox="${view.join(' ')}" role="group" aria-label="${esc(nouns)} by country"><g class="sd-grid">${lines.join('')}</g>${land()}${dots}</svg><div class="sd-zoom" aria-label="Zoom to a region">${continents}</div><p class="sd-legend">${rows.length} countries · bubble size = ${nouns}${state.lang?' in '+esc(D.nativeName(state.lang)):''}</p></div>`;
   }
   function voices(ix){
-   let langs;
-   if(state.iso){const m=new Map();for(const p of ix.byIso.get(state.iso)||[])for(const l of p.langs)m.set(l,(m.get(l)||0)+1);langs=[...m].sort((a,b)=>b[1]-a[1]);}
-   else langs=[...ix.byLang].map(([l,a])=>[l,state.tag?a.filter(p=>p.tags.includes(state.tag)).length:a.length]).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
+   const m=new Map();for(const p of selection(ix,['lang']))for(const l of p.langs)m.set(l,(m.get(l)||0)+1);
+   const langs=[...m].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]);
    const current=adapter.current?.(),mine=current?profile(current).langs:[];
    const tiles=langs.slice(0,30).map(([l,n],i)=>`<button type="button" class="sd-voice${i<3?' is-xl':i<9?' is-l':''}${state.lang===l?' is-on':''}${mine.includes(l)?' is-live':''}" data-lang="${esc(l)}" aria-pressed="${state.lang===l}"><span class="sd-script${[...D.nativeName(l)].length>8?' is-long':''}" lang="${esc(l.slice(0,2))}">${esc(D.nativeName(l))}</span><span class="sd-voice-meta">${esc(D.title(l))} · ${n.toLocaleString()}</span></button>`).join('');
-   const near=state.lang?languageNeighbours(state.lang,ix):[];
+   const near=state.lang?languageNeighbours(state.lang,ix).filter(l=>m.has(l)):[];
    return `<div class="sd-voices">${tiles||'<p class="sd-empty">No languages here yet.</p>'}</div>${near.length?`<div class="sd-bridge"><span>Neighbouring voices</span>${near.map(l=>`<button type="button" data-lang="${esc(l)}">${esc(D.nativeName(l))}<small>${esc(D.title(l))}</small></button>`).join('')}</div>`:''}`;
   }
   function orbit(ix){
-   const anchorRaw=orbitAnchor&&profiles.has(orbitAnchor)?orbitAnchor:adapter.current?.()||selection(ix)[0]?.raw;if(!anchorRaw)return '<p class="sd-empty">Play something to see what orbits it.</p>';
-   const anchor=profile(anchorRaw);orbitShown=anchor.key;const pool=state.iso||state.lang||state.tag?selection(ix).slice(0,2500):null;
+   const selected=selection(ix),candidate=orbitAnchor||adapter.current?.();
+   const anchorRaw=selected.find(p=>p.raw===candidate)?.raw||selected[0]?.raw;if(!anchorRaw)return '<p class="sd-empty">No matches in this location and language.</p>';
+   const anchor=profile(anchorRaw);orbitShown=anchor.key;const pool=selected.slice(0,2500);
    const ring=related(anchorRaw,{limit:24,pool,lambda:.6});
    const rings=[ring.slice(0,6),ring.slice(6,14),ring.slice(14,24)],R=[118,200,280],size=640,cx=size/2;
    const node=(r,i,n,radius,k)=>{const a=-Math.PI/2+i*2*Math.PI/n+(k*.35),x=cx+Math.cos(a)*radius,y=cx+Math.sin(a)*radius,s=[30,24,19][k];const p=profile(r.item);
@@ -10210,35 +10291,44 @@ sb|Solomon Islands|-9.6|160|OC|`;
   }
   function shelf(ix){
    const list=selection(ix);const personal=taste();
-   const ranked=state.iso||state.lang||state.tag?list.slice(0,600).map(p=>{let w=Math.log1p(p.pop);for(const t of p.tags)w+=Math.min(.6,(personal.get(t)||0)*.12);return [w,p];}).sort((a,b)=>b[0]-a[0]).map(x=>x[1]):[];
+   const ranked=state.zoom||state.iso||state.lang||state.tag||state.query?list.map(p=>{let w=Math.log1p(p.pop);for(const t of p.tags)w+=Math.min(.6,(personal.get(t)||0)*.12);return [w,p];}).sort((a,b)=>b[0]-a[0]).map(x=>x[1]):[];
    const c=D.countryByIso(state.iso);
-   const trail=[c&&['iso',D.flag(c.iso)+' '+c.name],state.lang&&['lang',D.nativeName(state.lang)+(D.nativeName(state.lang)!==D.title(state.lang)?' · '+D.title(state.lang):'')],state.tag&&['tag',D.title(state.tag)]].filter(Boolean);
-   if(!trail.length)return `<div class="sd-shelf is-idle"><p>Pick a country on the Atlas or a voice to start a trail. Each choice narrows the next lens.</p></div>`;
+   const trail=[state.zoom&&['zoom',CONTINENTS[state.zoom]],state.query&&['query','Search: '+state.query],c&&['iso',D.flag(c.iso)+' '+c.name],state.lang&&['lang',D.nativeName(state.lang)+(D.nativeName(state.lang)!==D.title(state.lang)?' · '+D.title(state.lang):'')],state.tag&&['tag',D.title(state.tag)]].filter(Boolean);
+   if(!trail.length)return `<div class="sd-shelf is-idle"><p>Search for a country, choose a continent on the Atlas or pick a voice. Each choice narrows the next lens.</p></div>`;
    const sounds=new Map();for(const p of list.slice(0,800))for(const t of p.tags)if(t!==state.tag)sounds.set(t,(sounds.get(t)||0)+1);
    const soundChips=[...sounds].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([t])=>`<button type="button" data-tag="${esc(t)}">${esc(D.title(t))}</button>`).join('');
-   const cards=ranked.slice(0,shelfLimit).map(p=>{const cc=D.countryByIso(p.iso);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(adapter.art(p.raw)||'')}"><strong>${esc(p.title)}</strong><small>${esc([cc&&D.flag(cc.iso)+' '+cc.name,p.langs[0]&&D.title(p.langs[0])].filter(Boolean).join(' · '))}</small>${p.tags[0]?`<em>${esc(D.title(p.tags[0]))}</em>`:''}</button>`;}).join('');
-   return `<div class="sd-shelf"><div class="sd-shelf-head"><div class="sd-trail">${trail.map(([k,label])=>`<button type="button" data-clear="${k}" aria-label="Remove ${esc(label)}">${esc(label)}${svgIcon(ICON.close)}</button>`).join('')}<span>${list.length.toLocaleString()} ${list.length===1?esc(noun):esc(nouns)}</span></div><button type="button" class="sd-play-all" data-play-all${ranked.length?'':' disabled'}>${svgIcon(ICON.play)}Play</button></div>${soundChips?`<div class="sd-sounds" aria-label="Narrow by sound">${soundChips}</div>`:''}<div class="sd-cards">${cards||'<p class="sd-empty">Nothing matches every step of this trail.</p>'}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show ${Math.min(36,ranked.length-shelfLimit)} more</button>`:''}</div>`;
+   const groups=new Map();for(const p of ranked.slice(0,shelfLimit)){const category=D.title(p.tags[0]||(!['directory','telugu','tamil'].includes(p.facet)&&p.facet)||'Other '+nouns);if(!groups.has(category))groups.set(category,[]);groups.get(category).push(p);}
+   const card=p=>{const cc=D.countryByIso(p.iso);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(adapter.art(p.raw)||'')}"><strong>${esc(p.title)}</strong><small>${esc([cc&&D.flag(cc.iso)+' '+cc.name,p.langs[0]&&D.title(p.langs[0]),placeTitle(p.city||p.region)].filter(Boolean).join(' · '))}</small></button>`;};
+   const cards=[...groups].map(([label,ps])=>`<section class="sd-category"><h3>${esc(label)}</h3><div class="sd-cards">${ps.map(card).join('')}</div></section>`).join('');
+   const languages=new Map();for(const p of selection(ix,['lang','tag']))for(const l of p.langs)languages.set(l,(languages.get(l)||0)+1);
+   const languageChips=[...languages].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).map(([l,n])=>`<button type="button" data-lang="${esc(l)}" aria-pressed="${state.lang===l}">${esc(D.nativeName(l))} · ${esc(D.title(l))}<small>${n.toLocaleString()}</small></button>`).join('');
+   return `<div class="sd-shelf"><div class="sd-shelf-head"><div class="sd-trail">${trail.map(([k,label])=>`<button type="button" data-clear="${k}" aria-label="Remove ${esc(label)}">${esc(label)}${svgIcon(ICON.close)}</button>`).join('')}<span>${list.length.toLocaleString()} ${list.length===1?esc(noun):esc(nouns)}</span></div><button type="button" class="sd-play-all" data-play-all${ranked.length?'':' disabled'}>${svgIcon(ICON.play)}Play</button></div>${languageChips?`<div class="sd-places sd-language-chips" aria-label="Languages in this location">${languageChips}</div>`:''}${soundChips?`<div class="sd-sounds" aria-label="Narrow by sound">${soundChips}</div>`:''}<div class="sd-categories">${cards||'<p class="sd-empty">Nothing matches every step of this trail.</p>'}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show ${Math.min(36,ranked.length-shelfLimit)} more</button>`:''}</div>`;
   }
-  let canvasKey='',canvasVisible=false;
+  let canvasKey='',canvasVisible=false,canvasAnchor='';
   function renderCanvas(){
-   if(!canvas?.isConnected)return;const ix=build();canvasKey=ix.key;
+   if(!canvas?.isConnected)return;const ix=build();canvasKey=ix.key;const current=adapter.current?.();canvasAnchor=current?adapter.key(current):'';
    const lenses=[['atlas','Atlas','By country'],['voices','Voices','By language'],['orbit','Orbit','By similarity']];
    const stage=state.lens==='voices'?voices(ix):state.lens==='orbit'?orbit(ix):atlas(ix);
-   canvas.innerHTML=`<header class="sd-head"><div><h2>Explore</h2><p>${ix.list.length.toLocaleString()} ${esc(nouns)} · ${ix.byIso.size} countries · ${ix.byLang.size} languages</p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" data-lens="${k}" aria-selected="${state.lens===k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header><div class="sd-stage" data-lens="${state.lens}">${stage}</div>${state.lens==='orbit'?'':shelf(ix)}`;
+   const active=document.activeElement,focusLens=active?.dataset.lens,searchFocus=active?.matches('[data-discovery-search]')&&canvas.contains(active),position=searchFocus?active.selectionStart:null;
+   canvas.innerHTML=`<header class="sd-head"><div><h2>Discover</h2><p>${ix.list.length.toLocaleString()} ${esc(nouns)} · ${ix.byIso.size} countries · ${ix.byLang.size} languages</p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" tabindex="${state.lens===k?0:-1}" id="${uid}-${k}" aria-controls="${uid}-panel" data-lens="${k}" aria-selected="${state.lens===k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header>${geography(ix)}<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}">${stage}</div>${shelf(ix)}`;
+   if(searchFocus){const input=canvas.querySelector('[data-discovery-search]');input.focus({preventScroll:true});if(position!==null)input.setSelectionRange(position,position);}else if(focusLens)canvas.querySelector('[data-lens="'+focusLens+'"][role=tab]')?.focus({preventScroll:true});
   }
   const playKey=(key,list)=>{const ix=build();const p=ix.list.find(x=>x.key===key);if(p)adapter.play(p.raw,(list||[p]).map(x=>x.raw));};
   function onCanvasClick(event){
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
    if(t.dataset.lens){state.lens=t.dataset.lens;orbitAnchor=null;}
-   else if(t.dataset.zoom){state.zoom=t.dataset.zoom==='all'?'':t.dataset.zoom;}
-   else if(t.dataset.iso){state.iso=state.iso===t.dataset.iso?'':t.dataset.iso;if(state.iso&&state.lang&&!(ix.byIso.get(state.iso)||[]).some(p=>p.langs.includes(state.lang)))state.lang='';shelfLimit=36;}
+   else if(t.dataset.zoom){Object.assign(state,{zoom:t.dataset.zoom==='all'?'':t.dataset.zoom,iso:'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.iso){Object.assign(state,{iso:t.dataset.iso,zoom:D.countryByIso(t.dataset.iso)?.continent||'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.region){Object.assign(state,{region:t.dataset.region,city:'',query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.city){Object.assign(state,{city:t.dataset.city,query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.place){const level=t.dataset.place;Object.assign(state,{city:'',query:'',lang:'',tag:''});if(level!=='region')state.region='';if(['world','continent'].includes(level))state.iso='';if(level==='world')state.zoom='';shelfLimit=36;}
    else if(t.dataset.lang){state.lang=state.lang===t.dataset.lang?'':t.dataset.lang;shelfLimit=36;}
    else if(t.dataset.tag){state.tag=state.tag===t.dataset.tag?'':t.dataset.tag;shelfLimit=36;}
-   else if(t.dataset.clear){state[t.dataset.clear]='';}
+   else if(t.dataset.clear){const k=t.dataset.clear;state[k]='';if(['zoom','iso'].includes(k)){state.region='';state.city='';if(k==='zoom')state.iso='';}shelfLimit=36;}
    else if('more' in t.dataset){shelfLimit+=36;}
    else if('playAll' in t.dataset){const list=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(list);const ps=ix.list.filter(p=>set.has(p.key)).sort((a,b)=>list.indexOf(a.key)-list.indexOf(b.key));if(ps[0])adapter.play(ps[0].raw,ps.map(p=>p.raw));return;}
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
-   else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24}).map(r=>r.item)]);}}
+   else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24,pool:selection(ix)}).map(r=>r.item)]);}}
    else return;
    renderCanvas();
   }
@@ -10248,8 +10338,10 @@ sb|Solomon Islands|-9.6|160|OC|`;
   }
   function mountCanvas(el){
    canvas=el;el.classList.add('sd-canvas');el.setAttribute('aria-label','Explore '+nouns);
+   const search=event=>{if(event.target.matches('[data-discovery-search]')){state.query=event.target.value.slice(0,160);Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:''});shelfLimit=36;renderCanvas();}};
+   el.addEventListener('input',event=>{if(!event.isComposing)search(event);});el.addEventListener('compositionend',search);
    el.addEventListener('click',onCanvasClick);el.addEventListener('pointerover',onCanvasHover);el.addEventListener('focusin',onCanvasHover);
-   el.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role="button"]')){event.preventDefault();event.target.click();}});
+   el.addEventListener('keydown',event=>{if(event.target.matches('[role=tab]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tabs=[...el.querySelectorAll('[role=tab]')],at=tabs.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(at+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[next].click();el.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});return;}if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role="button"]')){event.preventDefault();event.target.click();}});
    // Draw only while on screen; the catalogue keeps streaming in meanwhile.
    if('IntersectionObserver' in window)new IntersectionObserver(entries=>{canvasVisible=entries.some(e=>e.isIntersecting);if(canvasVisible&&(canvasKey!==indexKey||!canvas.innerHTML||canvasKey!==build().key))renderCanvas();},{rootMargin:'200px'}).observe(el);
    else{canvasVisible=true;idle(renderCanvas);}
@@ -10275,9 +10367,10 @@ sb|Solomon Islands|-9.6|160|OC|`;
   let pending=0;
   function refresh(){if(pending)return;pending=requestAnimationFrame(()=>{pending=0;renderQueue();const current=adapter.current?.();
    // Orbit follows whatever is playing; a selection made inside Orbit already re-centred it.
-   if(state.lens==='orbit'&&current&&adapter.key(current)!==orbitShown){orbitAnchor=null;if(canvasVisible)renderCanvas();}
-   else if(canvasVisible&&(state.lens==='atlas'||canvasKey!==indexKey))renderCanvas();});}
-  function catalogueChanged(){idle(()=>{const key=build().key;if(railKey!==key)renderQueue();if(canvasVisible&&canvasKey!==key)renderCanvas();});}
+   if(state.lens==='orbit'&&current&&adapter.key(current)!==canvasAnchor){orbitAnchor=null;if(canvasVisible)renderCanvas();}
+   else if(canvasVisible&&(canvasKey!==indexKey||canvasAnchor!==(current?adapter.key(current):'')))renderCanvas();});}
+  let catalogPending=false;
+  function catalogueChanged(){if(catalogPending)return;catalogPending=true;idle(()=>{catalogPending=false;catalogRevision++;index=null;profiles=new WeakMap();const key=build().key;if(railKey!==key)renderQueue();if(canvasVisible&&canvasKey!==key)renderCanvas();});}
   return {related,queue,nextFor,mountCanvas,mountQueue,refresh,catalogueChanged,renderCanvas,state:()=>({...state})};
  }
  window.SterlingDiscovery={create};
@@ -10321,7 +10414,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
   // fallback and the Explore canvas, so suggestions follow the station playing.
   const discovery=window.SterlingDiscovery?.create({kind:'radio',noun:'station',nouns:'stations',
     items:()=>MASTER_POOL,key:s=>s.id,title:s=>s.title,art:s=>getStationIdentityThumbnail(s),
-    country:s=>s.country,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
+    country:s=>s.country,region:s=>s.region,city:s=>s.city,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
     current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
     play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
   window.radioDiscovery=discovery;
@@ -10347,10 +10440,27 @@ sb|Solomon Islands|-9.6|160|OC|`;
     queueList.replaceChildren(fragment);
   }
   scene.append(column,library);canvas.prepend(scene);
-  // Explore sits directly under the player: Atlas, Voices and Orbit replace the
-  // language/country/genre dropdowns as the way to browse 50k stations.
-  if(discovery){const explore=document.createElement('section');explore.id='radio-explore';scene.after(explore);discovery.mountCanvas(explore);
-    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){const result=directoryRefresh.apply(this,args);discovery.catalogueChanged();return result;};}rail.hidden=true;rail.style.setProperty('display','none','important');
+  const sections=canvas.querySelector('.radio-header-chips');if(sections)scene.before(sections);
+  // Discovery is a first-class section beside All and Telugu, with the same
+  // category navigation, owner-scoped config and back behavior as other chips.
+  if(discovery){
+    const explore=document.createElement('section');explore.id='radio-explore';scene.after(explore);discovery.mountCanvas(explore);
+    for(const prefix of ['sp-chip-','sp-mchip-']){
+      const all=$(prefix+'all'),telugu=$(prefix+'te');if(!all||!telugu)continue;
+      all.after(telugu);
+      const button=telugu.cloneNode(false);button.id=prefix+'discover';button.removeAttribute('data-radio-click');button.removeAttribute('data-radio-arg');button.textContent='Discover';button.setAttribute('aria-pressed','false');
+      button.addEventListener('click',()=>loadCategory('discover'));telugu.after(button);
+    }
+    const bands=mountBandChips;mountBandChips=function(...args){const result=bands.apply(this,args);for(const prefix of ['sp-chip-','sp-mchip-'])$(prefix+'te')?.after($(prefix+'discover'));return result;};
+    const category=loadCategory;loadCategory=function(cat,...args){
+      const result=category.call(this,cat,...args),on=cat==='discover';
+      for(const prefix of ['sp-chip-','sp-mchip-']){const button=$(prefix+'discover');if(button){button.setAttribute('aria-pressed',String(on));button.className=$(prefix+'te').className;}}
+      if(on){root.dataset.radioView='discovery';setHeadings('Discover stations');discovery.renderCanvas();}
+      return result;
+    };
+    const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){const result=directoryRefresh.apply(this,args);discovery.catalogueChanged();return result;};
+  }
+  rail.hidden=true;rail.style.setProperty('display','none','important');
   const nav=app.querySelector('.solid-sp-mob-nav');
   for(const [button,name,label] of [...nav.querySelectorAll('button')].map((b,i)=>[b,['home','search','library','plus'][i],['Home','Search','Your Library','Create'][i]])){button.innerHTML=icon(name)+`<span>${label}</span>`;button.setAttribute('aria-label',label);}
   const sheet=$('mobile-player-sheet');

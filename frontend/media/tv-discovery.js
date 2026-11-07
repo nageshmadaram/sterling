@@ -5,10 +5,10 @@
 (()=>{
  if(!window.SterlingDiscovery||typeof playStream!=='function')return;
  // iptv-org ids end in a country code: "ABPNews.in@SD" -> "in".
- const countryOf=ch=>{const m=String(ch.channelId||'').match(/\.([a-z]{2})(?:@|$)/i);return m?m[1].toLowerCase():ch.isIndian?'in':'';};
+ const countryOf=ch=>{if(ch.country||ch.countrycode)return ch.country||ch.countrycode;const m=String(ch.channelId||'').match(/\.([a-z]{2})(?:@|$)/i);return m?m[1].toLowerCase():ch.isIndian?'in':'';};
  const discovery=window.SterlingDiscovery.create({kind:'tv',noun:'channel',nouns:'channels',
   items:()=>allChannels.filter(isChannelVisible),key:ch=>ch.url,title:ch=>ch.name,art:ch=>getChannelPoster(ch),
-  country:countryOf,languages:ch=>[ch.lang],tags:ch=>[ch.group].filter(Boolean),pop:ch=>(ch.verified?50:0)+(+ch.plays||0),facet:ch=>ch.group||'',
+  country:countryOf,region:ch=>ch.region||ch.state,city:ch=>ch.city,languages:ch=>[ch.lang],tags:ch=>[ch.group].filter(Boolean),pop:ch=>(ch.verified?50:0)+(+ch.plays||0),facet:ch=>ch.group||'',
   current:()=>activeChannel,recent:()=>recentHistory,liked:()=>favorites,
   play:(ch,list)=>{playbackQueue=list&&list.length>1?list:[ch];playQueuedChannel(ch);}});
  window.tvDiscovery=discovery;
@@ -25,9 +25,35 @@
   return originalRail.apply(this,args);
  };
 
- // Explore sits directly under the player and replaces dropdown browsing.
+ // All / Telugu / Discover share the same section navigation on each layout.
  const stage=document.getElementById('player-stage');
- if(stage){const explore=document.createElement('section');explore.id='tv-explore';explore.className='px-3 sm:px-4 lg:px-6';stage.after(explore);discovery.mountCanvas(explore);}
+ if(stage){
+  const explore=document.createElement('section');explore.id='tv-explore';stage.after(explore);discovery.mountCanvas(explore);
+  const desktop=document.createElement('nav');desktop.className='sd-discovery-nav';desktop.setAttribute('aria-label','TV sections');
+  desktop.innerHTML='<button type="button" data-discovery-route="home">All</button><button type="button" data-discovery-route="telugu">Telugu</button><button type="button" data-discovery-open>Discover</button>';stage.before(desktop);
+  const tabs=document.querySelector('#tv-mobile-shell .tm-tabs');
+  if(tabs){const button=document.createElement('button');button.type='button';button.dataset.discoveryOpen='';button.textContent='Discover';tabs.querySelector('[data-tm-action=telugu]')?.after(button);}
+  let marker='';
+  const close=()=>{document.body.removeAttribute('data-discovery-section');for(const b of document.querySelectorAll('[data-discovery-open]'))b.setAttribute('aria-pressed','false');};
+  document.addEventListener('click',event=>{
+   const target=event.target.closest('button');if(!target)return;
+   if(target.matches('[data-discovery-open]')){
+    document.querySelector('#tv-mobile-shell [data-tm-action=home]')?.click();
+    marker=document.body.dataset.mediaView;document.body.dataset.discoverySection='true';
+    for(const b of document.querySelectorAll('.tm-tabs button,.sd-discovery-nav button'))b.setAttribute('aria-pressed',String(b.hasAttribute('data-discovery-open')));
+    discovery.renderCanvas();explore.scrollIntoView({block:'start'});
+   }else if(target.dataset.discoveryRoute){close();document.querySelector('#tv-mobile-shell [data-tm-action='+target.dataset.discoveryRoute+']')?.click();}
+   else if(target.closest('.tm-tabs,.tm-context,#category-chips,#tv-mobile-nav')||target.matches('[data-tm-category],[data-tm-action=search]'))close();
+  },true);
+  new MutationObserver(()=>{if(document.body.dataset.discoverySection&&document.body.dataset.mediaView!==marker)close();for(const b of desktop.querySelectorAll('[data-discovery-route]'))b.setAttribute('aria-pressed',String(!document.body.dataset.discoverySection&&b.dataset.discoveryRoute===document.body.dataset.mediaView));}).observe(document.body,{attributes:true,attributeFilter:['data-media-view']});
+ }
+ // Keep Telugu first among concrete languages in both the toolbar and its
+ // copied mobile filter sheet. "All" remains the reset choice.
+ const controls=renderCatalogControls;renderCatalogControls=function(...args){
+  const result=controls.apply(this,args),select=document.getElementById('catalog-lang-select');
+  const telugu=select&&[...select.options].find(option=>option.value.toLowerCase()==='telugu');if(telugu&&select.options[0]!==telugu)select.options[0].after(telugu);
+  return result;
+ };
 
  const originalPlay=playStream;
  playStream=function(...args){const result=originalPlay.apply(this,args);discovery.refresh();return result;};

@@ -11,6 +11,9 @@
 (()=>{
  const D=window.SterlingDiscoveryData;if(!D)return;
  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const fold=value=>String(value||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' ');
+ const placeTitle=value=>D.title(String(value||'').toLocaleLowerCase());
+ const languageOrder=(a,b)=>Number(b==='telugu')-Number(a==='telugu');
  const idle=fn=>(window.requestIdleCallback||(cb=>setTimeout(cb,30)))(fn,{timeout:600});
  // Sterling Glyphs (CSS masks from /media/glyphs.css).
  const svgIcon=name=>`<i class="sg sg-${name}" aria-hidden="true"></i>`;
@@ -18,20 +21,21 @@
 
  function create(adapter){
   const noun=adapter.noun||'station',nouns=adapter.nouns||noun+'s',uid='sd-'+(adapter.kind||'media');
-  const profiles=new WeakMap();let index=null,indexKey='',seed=0;
+  let profiles=new WeakMap();let index=null,indexKey='',seed=0,catalogRevision=0;
   function profile(raw){
    let p=profiles.get(raw);if(p)return p;
    const c=D.country(adapter.country(raw));
    const rawTags=adapter.tags(raw)||[];
-   const langs=[...new Set([...(adapter.languages(raw)||[]),...rawTags.filter(D.isLanguage)].map(D.language).filter(Boolean))];
+   const langs=[...new Set([...(adapter.languages(raw)||[]),...rawTags.filter(D.isLanguage)].map(D.language).filter(Boolean))].sort(languageOrder);
+   const region=String(adapter.region?.(raw)||'').trim(),city=String(adapter.city?.(raw)||'').trim();
    const tags=[...new Set(rawTags.filter(t=>!D.isLanguage(t)).map(D.tag).filter(Boolean))].slice(0,12);
-   p={raw,key:adapter.key(raw),title:adapter.title(raw)||'',iso:c?.iso||'',continent:c?.continent||'',langs,tags,network:'',pop:+adapter.pop?.(raw)||0,facet:adapter.facet?.(raw)||''};
+   p={raw,region,city,regionKey:fold(region),cityKey:fold(city),search:fold([adapter.title(raw),c?.name,c?.iso,region,city,...langs,...langs.map(D.nativeName)].join(' ')),key:adapter.key(raw),title:adapter.title(raw)||'',iso:c?.iso||'',continent:c?.continent||'',langs,tags,network:'',pop:+adapter.pop?.(raw)||0,facet:adapter.facet?.(raw)||''};
    profiles.set(raw,p);return p;
   }
   const firstWord=title=>(String(title).toLowerCase().match(/^[\p{L}\p{N}]+(?:\s+[\p{L}\p{N}]+)?/u)||[''])[0];
   function build(){
    const items=adapter.items()||[];
-   const key=items.length+'|'+(items[0]&&adapter.key(items[0]))+'|'+(items.at(-1)&&adapter.key(items.at(-1)));
+   const key=items.length+'|'+(items[0]&&adapter.key(items[0]))+'|'+(items.at(-1)&&adapter.key(items.at(-1)))+'|'+catalogRevision;
    if(index&&key===indexKey)return index;
    const byLang=new Map(),byIso=new Map(),byTag=new Map(),networks=new Map(),list=[];
    const push=(map,k,p)=>{let a=map.get(k);if(!a)map.set(k,a=[]);a.push(p);};
@@ -116,14 +120,30 @@
    if(neighbourCache.has(lang))return neighbourCache.get(lang);
    const vector=l=>{const v=new Map();for(const p of (ix.byLang.get(l)||[]).slice(0,4000))if(p.iso)v.set(p.iso,(v.get(p.iso)||0)+1);return v;};
    const base=vector(lang),norm=v=>Math.sqrt([...v.values()].reduce((s,x)=>s+x*x,0))||1,bn=norm(base);
-   const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([l])=>l);
+   const out=[...ix.byLang].filter(([l,list])=>l!==lang&&list.length>=3).sort((a,b)=>b[1].length-a[1].length).slice(0,90).map(([l])=>{const v=vector(l);let dot=0;for(const [k,x] of v)dot+=x*(base.get(k)||0);return [l,dot/(bn*norm(v))];}).filter(([,s])=>s>.05).sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).slice(0,5).map(([l])=>l);
    neighbourCache.set(lang,out);return out;
   }
-  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:''},shelfLimit=36,orbitAnchor=null,orbitShown='';
-  function selection(ix){
-   let list=state.lang?ix.byLang.get(state.lang)||[]:state.iso?ix.byIso.get(state.iso)||[]:state.tag?ix.byTag.get(state.tag)||[]:ix.list;
-   if(state.iso)list=list.filter(p=>p.iso===state.iso);if(state.lang)list=list.filter(p=>p.langs.includes(state.lang));if(state.tag)list=list.filter(p=>p.tags.includes(state.tag));
-   return list;
+  let canvas=null,state={lens:'atlas',iso:'',lang:'',tag:'',zoom:'',region:'',city:'',query:''},shelfLimit=36,orbitAnchor=null,orbitShown='';
+  function selection(ix,omit=[]){
+   const q=fold(state.query),country=D.country(q);
+   return ix.list.filter(p=>(omit.includes('zoom')||!state.zoom||p.continent===state.zoom)
+    &&(omit.includes('iso')||!state.iso||p.iso===state.iso)
+    &&(omit.includes('region')||!state.region||p.regionKey===state.region)
+    &&(omit.includes('city')||!state.city||p.cityKey===state.city)
+    &&(omit.includes('lang')||!state.lang||p.langs.includes(state.lang))
+    &&(omit.includes('tag')||!state.tag||p.tags.includes(state.tag))
+    &&(omit.includes('query')||!q||p.search.includes(q)||(country&&p.iso===country.iso)));
+  }
+  const CONTINENTS={AS:'Asia',EU:'Europe',AF:'Africa',NA:'North America',SA:'South America',OC:'Oceania'};
+  function geography(ix){
+   const c=D.countryByIso(state.iso),rows=selection(ix,['lang','tag']),next=state.iso?(state.region?'city':'region'):'iso';
+   const counts=new Map();
+   for(const p of rows){const key=next==='iso'?p.iso:p[next+'Key'];if(!key)continue;const label=next==='iso'?D.countryByIso(key)?.name:placeTitle(p[next]);if(!label)continue;const entry=counts.get(key)||{label,n:0};entry.n++;counts.set(key,entry);}
+   const crumb=(level,label)=>`<button type="button" data-place="${level}">${esc(label)}</button>`;
+   const trail=[crumb('world','World'),state.zoom&&crumb('continent',CONTINENTS[state.zoom]),c&&crumb('country',D.flag(c.iso)+' '+c.name),state.region&&crumb('region',placeTitle(state.region)),state.city&&`<span aria-current="location">${esc(placeTitle(state.city))}</span>`].filter(Boolean).join('<span aria-hidden="true">›</span>');
+   const chips=!state.iso&&!state.zoom&&!state.query?Object.entries(CONTINENTS).map(([key,label])=>{const n=ix.list.filter(p=>p.continent===key).length;return n?`<button type="button" data-zoom="${key}">${label}<small>${n.toLocaleString()}</small></button>`:'';}).join(''):[...counts].sort((a,b)=>a[1].label.localeCompare(b[1].label)).map(([key,{label,n}])=>`<button type="button" data-${next}="${esc(key)}">${next==='iso'?D.flag(key)+' ':''}${esc(label)}<small>${n.toLocaleString()}</small></button>`).join('');
+   const missing=state.iso&&!state.city?rows.filter(p=>!p[next+'Key']).length:0;
+   return `<div class="sd-geography"><label class="sd-search"><span>Find a country, state, city or ${esc(noun)}</span><input type="search" data-discovery-search autocomplete="off" placeholder="Country, state, city or ${esc(noun)}" value="${esc(state.query)}"></label><nav class="sd-breadcrumb" aria-label="Selected location">${trail}</nav><div class="sd-places" aria-label="${state.city?'Selected city':next==='region'?'States and regions':next==='city'?'Cities':'Countries and continents'}">${state.city?'':chips}</div>${missing?`<p class="sd-location-note">${missing.toLocaleString()} ${esc(missing===1?noun:nouns)} ${missing===1?'has':'have'} no ${next==='region'?'state / region':'city'} listed by their source. ${missing===1?'It remains':'They remain'} in this location’s results; choose a place above to narrow further.</p>`:''}${!rows.length?'<p class="sd-empty">No matches in this location. Try another search or use World to search everywhere.</p>':''}</div>`;
   }
   const VIEW={W:1000,H:470,top:80,bottom:-58};
   const project=(lat,lon)=>[(lon+180)/360*VIEW.W,(VIEW.top-lat)/(VIEW.top-VIEW.bottom)*VIEW.H];
@@ -146,13 +166,13 @@
   }
   const ZOOMS={all:[0,0,1000,470],AS:[560,40,420,300],EU:[440,20,200,150],AF:[420,150,260,280],NA:[40,20,380,250],SA:[230,220,220,250],OC:[760,230,240,200]};
   function atlas(ix){
-   const counts=new Map();for(const p of (state.lang?ix.byLang.get(state.lang):state.tag?ix.byTag.get(state.tag):ix.list)||[])if(p.iso)counts.set(p.iso,(counts.get(p.iso)||0)+1);
+   const counts=new Map();for(const p of selection(ix,['iso','region','city']))if(p.iso)counts.set(p.iso,(counts.get(p.iso)||0)+1);
    const current=adapter.current?.(),here=current?profile(current).iso:'';
    const rows=[...counts].map(([iso,n])=>({c:D.countryByIso(iso),n})).filter(r=>r.c).sort((a,b)=>b.n-a.n);
    const max=rows[0]?.n||1,view=ZOOMS[state.zoom||'all'],scale=view[2]/1000;
    const lines=[];for(let lon=-150;lon<=180;lon+=30){const [x]=project(0,lon);lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${VIEW.H}"/>`);}for(let lat=60;lat>=-40;lat-=20){const [,y]=project(lat,0);lines.push(`<line x1="0" y1="${y}" x2="${VIEW.W}" y2="${y}"/>`);}
    // Larger countries first; a label is drawn only where it does not collide.
-   const placed=[],font=12*Math.max(.5,scale),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
+   const placed=[],mapWidth=canvas?.querySelector('.sd-stage')?.clientWidth||Math.max(260,(canvas?.clientWidth||1000)-36)*(window.innerWidth>=1100?.58:1),font=14/Math.min(mapWidth/view[2],440/view[3]),inView=(x,y)=>x>=view[0]&&x<=view[0]+view[2]&&y>=view[1]&&y<=view[1]+view[3];
    const dots=rows.map(({c,n})=>{const [x,y]=project(c.lat,c.lon),r=(3+Math.sqrt(n/max)*26)*Math.max(.45,scale);const on=state.iso===c.iso,live=here===c.iso;
     let label='';const w=(c.name.length+3)*font*.56,box=[x-w/2,y-r-4-font,x+w/2,y-r-4];
     if((on||placed.length<(state.zoom?26:16))&&inView(x,y)&&!placed.some(b=>box[0]<b[2]&&box[2]>b[0]&&box[1]<b[3]&&box[3]>b[1])){placed.push(box);label=`<text y="${(-r-4).toFixed(1)}" style="font-size:${font.toFixed(1)}px">${D.flag(c.iso)} ${esc(c.name)}</text>`;}
@@ -161,17 +181,17 @@
    return `<div class="sd-atlas"><svg viewBox="${view.join(' ')}" role="group" aria-label="${esc(nouns)} by country"><g class="sd-grid">${lines.join('')}</g>${land()}${dots}</svg><div class="sd-zoom" aria-label="Zoom to a region">${continents}</div><p class="sd-legend">${rows.length} countries · bubble size = ${nouns}${state.lang?' in '+esc(D.nativeName(state.lang)):''}</p></div>`;
   }
   function voices(ix){
-   let langs;
-   if(state.iso){const m=new Map();for(const p of ix.byIso.get(state.iso)||[])for(const l of p.langs)m.set(l,(m.get(l)||0)+1);langs=[...m].sort((a,b)=>b[1]-a[1]);}
-   else langs=[...ix.byLang].map(([l,a])=>[l,state.tag?a.filter(p=>p.tags.includes(state.tag)).length:a.length]).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]);
+   const m=new Map();for(const p of selection(ix,['lang']))for(const l of p.langs)m.set(l,(m.get(l)||0)+1);
+   const langs=[...m].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]);
    const current=adapter.current?.(),mine=current?profile(current).langs:[];
    const tiles=langs.slice(0,30).map(([l,n],i)=>`<button type="button" class="sd-voice${i<3?' is-xl':i<9?' is-l':''}${state.lang===l?' is-on':''}${mine.includes(l)?' is-live':''}" data-lang="${esc(l)}" aria-pressed="${state.lang===l}"><span class="sd-script${[...D.nativeName(l)].length>8?' is-long':''}" lang="${esc(l.slice(0,2))}">${esc(D.nativeName(l))}</span><span class="sd-voice-meta">${esc(D.title(l))} · ${n.toLocaleString()}</span></button>`).join('');
-   const near=state.lang?languageNeighbours(state.lang,ix):[];
+   const near=state.lang?languageNeighbours(state.lang,ix).filter(l=>m.has(l)):[];
    return `<div class="sd-voices">${tiles||'<p class="sd-empty">No languages here yet.</p>'}</div>${near.length?`<div class="sd-bridge"><span>Neighbouring voices</span>${near.map(l=>`<button type="button" data-lang="${esc(l)}">${esc(D.nativeName(l))}<small>${esc(D.title(l))}</small></button>`).join('')}</div>`:''}`;
   }
   function orbit(ix){
-   const anchorRaw=orbitAnchor&&profiles.has(orbitAnchor)?orbitAnchor:adapter.current?.()||selection(ix)[0]?.raw;if(!anchorRaw)return '<p class="sd-empty">Play something to see what orbits it.</p>';
-   const anchor=profile(anchorRaw);orbitShown=anchor.key;const pool=state.iso||state.lang||state.tag?selection(ix).slice(0,2500):null;
+   const selected=selection(ix),candidate=orbitAnchor||adapter.current?.();
+   const anchorRaw=selected.find(p=>p.raw===candidate)?.raw||selected[0]?.raw;if(!anchorRaw)return '<p class="sd-empty">No matches in this location and language.</p>';
+   const anchor=profile(anchorRaw);orbitShown=anchor.key;const pool=selected.slice(0,2500);
    const ring=related(anchorRaw,{limit:24,pool,lambda:.6});
    const rings=[ring.slice(0,6),ring.slice(6,14),ring.slice(14,24)],R=[118,200,280],size=640,cx=size/2;
    const node=(r,i,n,radius,k)=>{const a=-Math.PI/2+i*2*Math.PI/n+(k*.35),x=cx+Math.cos(a)*radius,y=cx+Math.sin(a)*radius,s=[30,24,19][k];const p=profile(r.item);
@@ -181,35 +201,44 @@
   }
   function shelf(ix){
    const list=selection(ix);const personal=taste();
-   const ranked=state.iso||state.lang||state.tag?list.slice(0,600).map(p=>{let w=Math.log1p(p.pop);for(const t of p.tags)w+=Math.min(.6,(personal.get(t)||0)*.12);return [w,p];}).sort((a,b)=>b[0]-a[0]).map(x=>x[1]):[];
+   const ranked=state.zoom||state.iso||state.lang||state.tag||state.query?list.map(p=>{let w=Math.log1p(p.pop);for(const t of p.tags)w+=Math.min(.6,(personal.get(t)||0)*.12);return [w,p];}).sort((a,b)=>b[0]-a[0]).map(x=>x[1]):[];
    const c=D.countryByIso(state.iso);
-   const trail=[c&&['iso',D.flag(c.iso)+' '+c.name],state.lang&&['lang',D.nativeName(state.lang)+(D.nativeName(state.lang)!==D.title(state.lang)?' · '+D.title(state.lang):'')],state.tag&&['tag',D.title(state.tag)]].filter(Boolean);
-   if(!trail.length)return `<div class="sd-shelf is-idle"><p>Pick a country on the Atlas or a voice to start a trail. Each choice narrows the next lens.</p></div>`;
+   const trail=[state.zoom&&['zoom',CONTINENTS[state.zoom]],state.query&&['query','Search: '+state.query],c&&['iso',D.flag(c.iso)+' '+c.name],state.lang&&['lang',D.nativeName(state.lang)+(D.nativeName(state.lang)!==D.title(state.lang)?' · '+D.title(state.lang):'')],state.tag&&['tag',D.title(state.tag)]].filter(Boolean);
+   if(!trail.length)return `<div class="sd-shelf is-idle"><p>Search for a country, choose a continent on the Atlas or pick a voice. Each choice narrows the next lens.</p></div>`;
    const sounds=new Map();for(const p of list.slice(0,800))for(const t of p.tags)if(t!==state.tag)sounds.set(t,(sounds.get(t)||0)+1);
    const soundChips=[...sounds].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([t])=>`<button type="button" data-tag="${esc(t)}">${esc(D.title(t))}</button>`).join('');
-   const cards=ranked.slice(0,shelfLimit).map(p=>{const cc=D.countryByIso(p.iso);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(adapter.art(p.raw)||'')}"><strong>${esc(p.title)}</strong><small>${esc([cc&&D.flag(cc.iso)+' '+cc.name,p.langs[0]&&D.title(p.langs[0])].filter(Boolean).join(' · '))}</small>${p.tags[0]?`<em>${esc(D.title(p.tags[0]))}</em>`:''}</button>`;}).join('');
-   return `<div class="sd-shelf"><div class="sd-shelf-head"><div class="sd-trail">${trail.map(([k,label])=>`<button type="button" data-clear="${k}" aria-label="Remove ${esc(label)}">${esc(label)}${svgIcon(ICON.close)}</button>`).join('')}<span>${list.length.toLocaleString()} ${list.length===1?esc(noun):esc(nouns)}</span></div><button type="button" class="sd-play-all" data-play-all${ranked.length?'':' disabled'}>${svgIcon(ICON.play)}Play</button></div>${soundChips?`<div class="sd-sounds" aria-label="Narrow by sound">${soundChips}</div>`:''}<div class="sd-cards">${cards||'<p class="sd-empty">Nothing matches every step of this trail.</p>'}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show ${Math.min(36,ranked.length-shelfLimit)} more</button>`:''}</div>`;
+   const groups=new Map();for(const p of ranked.slice(0,shelfLimit)){const category=D.title(p.tags[0]||(!['directory','telugu','tamil'].includes(p.facet)&&p.facet)||'Other '+nouns);if(!groups.has(category))groups.set(category,[]);groups.get(category).push(p);}
+   const card=p=>{const cc=D.countryByIso(p.iso);return `<button type="button" class="sd-card" data-key="${esc(p.key)}"><img alt="" loading="lazy" decoding="async" src="${esc(adapter.art(p.raw)||'')}"><strong>${esc(p.title)}</strong><small>${esc([cc&&D.flag(cc.iso)+' '+cc.name,p.langs[0]&&D.title(p.langs[0]),placeTitle(p.city||p.region)].filter(Boolean).join(' · '))}</small></button>`;};
+   const cards=[...groups].map(([label,ps])=>`<section class="sd-category"><h3>${esc(label)}</h3><div class="sd-cards">${ps.map(card).join('')}</div></section>`).join('');
+   const languages=new Map();for(const p of selection(ix,['lang','tag']))for(const l of p.langs)languages.set(l,(languages.get(l)||0)+1);
+   const languageChips=[...languages].sort((a,b)=>languageOrder(a[0],b[0])||b[1]-a[1]).map(([l,n])=>`<button type="button" data-lang="${esc(l)}" aria-pressed="${state.lang===l}">${esc(D.nativeName(l))} · ${esc(D.title(l))}<small>${n.toLocaleString()}</small></button>`).join('');
+   return `<div class="sd-shelf"><div class="sd-shelf-head"><div class="sd-trail">${trail.map(([k,label])=>`<button type="button" data-clear="${k}" aria-label="Remove ${esc(label)}">${esc(label)}${svgIcon(ICON.close)}</button>`).join('')}<span>${list.length.toLocaleString()} ${list.length===1?esc(noun):esc(nouns)}</span></div><button type="button" class="sd-play-all" data-play-all${ranked.length?'':' disabled'}>${svgIcon(ICON.play)}Play</button></div>${languageChips?`<div class="sd-places sd-language-chips" aria-label="Languages in this location">${languageChips}</div>`:''}${soundChips?`<div class="sd-sounds" aria-label="Narrow by sound">${soundChips}</div>`:''}<div class="sd-categories">${cards||'<p class="sd-empty">Nothing matches every step of this trail.</p>'}</div>${ranked.length>shelfLimit?`<button type="button" class="sd-more" data-more>Show ${Math.min(36,ranked.length-shelfLimit)} more</button>`:''}</div>`;
   }
-  let canvasKey='',canvasVisible=false;
+  let canvasKey='',canvasVisible=false,canvasAnchor='';
   function renderCanvas(){
-   if(!canvas?.isConnected)return;const ix=build();canvasKey=ix.key;
+   if(!canvas?.isConnected)return;const ix=build();canvasKey=ix.key;const current=adapter.current?.();canvasAnchor=current?adapter.key(current):'';
    const lenses=[['atlas','Atlas','By country'],['voices','Voices','By language'],['orbit','Orbit','By similarity']];
    const stage=state.lens==='voices'?voices(ix):state.lens==='orbit'?orbit(ix):atlas(ix);
-   canvas.innerHTML=`<header class="sd-head"><div><h2>Explore</h2><p>${ix.list.length.toLocaleString()} ${esc(nouns)} · ${ix.byIso.size} countries · ${ix.byLang.size} languages</p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" data-lens="${k}" aria-selected="${state.lens===k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header><div class="sd-stage" data-lens="${state.lens}">${stage}</div>${state.lens==='orbit'?'':shelf(ix)}`;
+   const active=document.activeElement,focusLens=active?.dataset.lens,searchFocus=active?.matches('[data-discovery-search]')&&canvas.contains(active),position=searchFocus?active.selectionStart:null;
+   canvas.innerHTML=`<header class="sd-head"><div><h2>Discover</h2><p>${ix.list.length.toLocaleString()} ${esc(nouns)} · ${ix.byIso.size} countries · ${ix.byLang.size} languages</p></div><div class="sd-lenses" role="tablist" aria-label="Explore by">${lenses.map(([k,label,sub])=>`<button type="button" role="tab" tabindex="${state.lens===k?0:-1}" id="${uid}-${k}" aria-controls="${uid}-panel" data-lens="${k}" aria-selected="${state.lens===k}">${svgIcon(ICON[k])}<span><strong>${label}</strong><small>${sub}</small></span></button>`).join('')}</div></header>${geography(ix)}<div class="sd-stage" id="${uid}-panel" role="tabpanel" aria-labelledby="${uid}-${state.lens}" data-lens="${state.lens}">${stage}</div>${shelf(ix)}`;
+   if(searchFocus){const input=canvas.querySelector('[data-discovery-search]');input.focus({preventScroll:true});if(position!==null)input.setSelectionRange(position,position);}else if(focusLens)canvas.querySelector('[data-lens="'+focusLens+'"][role=tab]')?.focus({preventScroll:true});
   }
   const playKey=(key,list)=>{const ix=build();const p=ix.list.find(x=>x.key===key);if(p)adapter.play(p.raw,(list||[p]).map(x=>x.raw));};
   function onCanvasClick(event){
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
    if(t.dataset.lens){state.lens=t.dataset.lens;orbitAnchor=null;}
-   else if(t.dataset.zoom){state.zoom=t.dataset.zoom==='all'?'':t.dataset.zoom;}
-   else if(t.dataset.iso){state.iso=state.iso===t.dataset.iso?'':t.dataset.iso;if(state.iso&&state.lang&&!(ix.byIso.get(state.iso)||[]).some(p=>p.langs.includes(state.lang)))state.lang='';shelfLimit=36;}
+   else if(t.dataset.zoom){Object.assign(state,{zoom:t.dataset.zoom==='all'?'':t.dataset.zoom,iso:'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.iso){Object.assign(state,{iso:t.dataset.iso,zoom:D.countryByIso(t.dataset.iso)?.continent||'',region:'',city:'',query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.region){Object.assign(state,{region:t.dataset.region,city:'',query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.city){Object.assign(state,{city:t.dataset.city,query:'',lang:'',tag:''});shelfLimit=36;}
+   else if(t.dataset.place){const level=t.dataset.place;Object.assign(state,{city:'',query:'',lang:'',tag:''});if(level!=='region')state.region='';if(['world','continent'].includes(level))state.iso='';if(level==='world')state.zoom='';shelfLimit=36;}
    else if(t.dataset.lang){state.lang=state.lang===t.dataset.lang?'':t.dataset.lang;shelfLimit=36;}
    else if(t.dataset.tag){state.tag=state.tag===t.dataset.tag?'':t.dataset.tag;shelfLimit=36;}
-   else if(t.dataset.clear){state[t.dataset.clear]='';}
+   else if(t.dataset.clear){const k=t.dataset.clear;state[k]='';if(['zoom','iso'].includes(k)){state.region='';state.city='';if(k==='zoom')state.iso='';}shelfLimit=36;}
    else if('more' in t.dataset){shelfLimit+=36;}
    else if('playAll' in t.dataset){const list=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(list);const ps=ix.list.filter(p=>set.has(p.key)).sort((a,b)=>list.indexOf(a.key)-list.indexOf(b.key));if(ps[0])adapter.play(ps[0].raw,ps.map(p=>p.raw));return;}
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
-   else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24}).map(r=>r.item)]);}}
+   else if(t.classList.contains('sd-orb')){const p=ix.list.find(x=>x.key===t.dataset.key);if(p){orbitAnchor=p.raw;adapter.play(p.raw,[p.raw,...related(p.raw,{limit:24,pool:selection(ix)}).map(r=>r.item)]);}}
    else return;
    renderCanvas();
   }
@@ -219,8 +248,10 @@
   }
   function mountCanvas(el){
    canvas=el;el.classList.add('sd-canvas');el.setAttribute('aria-label','Explore '+nouns);
+   const search=event=>{if(event.target.matches('[data-discovery-search]')){state.query=event.target.value.slice(0,160);Object.assign(state,{zoom:'',iso:'',region:'',city:'',lang:'',tag:''});shelfLimit=36;renderCanvas();}};
+   el.addEventListener('input',event=>{if(!event.isComposing)search(event);});el.addEventListener('compositionend',search);
    el.addEventListener('click',onCanvasClick);el.addEventListener('pointerover',onCanvasHover);el.addEventListener('focusin',onCanvasHover);
-   el.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role="button"]')){event.preventDefault();event.target.click();}});
+   el.addEventListener('keydown',event=>{if(event.target.matches('[role=tab]')&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const tabs=[...el.querySelectorAll('[role=tab]')],at=tabs.indexOf(event.target),next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(at+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;tabs[next].click();el.querySelector('[role=tab][aria-selected=true]')?.focus({preventScroll:true});return;}if((event.key==='Enter'||event.key===' ')&&event.target.matches('[role="button"]')){event.preventDefault();event.target.click();}});
    // Draw only while on screen; the catalogue keeps streaming in meanwhile.
    if('IntersectionObserver' in window)new IntersectionObserver(entries=>{canvasVisible=entries.some(e=>e.isIntersecting);if(canvasVisible&&(canvasKey!==indexKey||!canvas.innerHTML||canvasKey!==build().key))renderCanvas();},{rootMargin:'200px'}).observe(el);
    else{canvasVisible=true;idle(renderCanvas);}
@@ -246,9 +277,10 @@
   let pending=0;
   function refresh(){if(pending)return;pending=requestAnimationFrame(()=>{pending=0;renderQueue();const current=adapter.current?.();
    // Orbit follows whatever is playing; a selection made inside Orbit already re-centred it.
-   if(state.lens==='orbit'&&current&&adapter.key(current)!==orbitShown){orbitAnchor=null;if(canvasVisible)renderCanvas();}
-   else if(canvasVisible&&(state.lens==='atlas'||canvasKey!==indexKey))renderCanvas();});}
-  function catalogueChanged(){idle(()=>{const key=build().key;if(railKey!==key)renderQueue();if(canvasVisible&&canvasKey!==key)renderCanvas();});}
+   if(state.lens==='orbit'&&current&&adapter.key(current)!==canvasAnchor){orbitAnchor=null;if(canvasVisible)renderCanvas();}
+   else if(canvasVisible&&(canvasKey!==indexKey||canvasAnchor!==(current?adapter.key(current):'')))renderCanvas();});}
+  let catalogPending=false;
+  function catalogueChanged(){if(catalogPending)return;catalogPending=true;idle(()=>{catalogPending=false;catalogRevision++;index=null;profiles=new WeakMap();const key=build().key;if(railKey!==key)renderQueue();if(canvasVisible&&canvasKey!==key)renderCanvas();});}
   return {related,queue,nextFor,mountCanvas,mountQueue,refresh,catalogueChanged,renderCanvas,state:()=>({...state})};
  }
  window.SterlingDiscovery={create};
