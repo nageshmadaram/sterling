@@ -58,6 +58,8 @@ export type ExperienceOptions = {
   pcrTimestamp: boolean;
   pcrRatio: boolean;
   featureVersions: FeatureVersions;
+  /** Opt-in additive research layer; false preserves existing Sterling UI and flows. */
+  extendedVersionEnabled: boolean;
   /** Intended commercial-use mode restricts licence-ineligible components; never a licence grant. */
   commercialUseEnabled: boolean;
   /** cycle = one toggle through enabled destinations; separate = side-by-side buttons. */
@@ -78,6 +80,7 @@ export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   tickerLayout: 'classic', tickerContent: 'graph',
   pcrMetric: 'oi', pcrTimestamp: true, pcrRatio: true,
   featureVersions: {...DEFAULT_FEATURE_VERSIONS},
+  extendedVersionEnabled: false,
   commercialUseEnabled: false,
   spectrumLayout: 'cycle',
   spectrumVisible: { kite: true, simulation: true, tv: true, radio: true },
@@ -176,6 +179,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     pcrTimestamp: raw.pcrTimestamp !== false,
     pcrRatio: raw.pcrRatio !== false,
     featureVersions: normalizeFeatureVersions(raw.featureVersions),
+    extendedVersionEnabled: raw.extendedVersionEnabled === true,
     commercialUseEnabled: raw.commercialUseEnabled === true,
     spectrumLayout: raw.spectrumLayout === 'separate' ? 'separate' : 'cycle',
     spectrumVisible, spectrumOrder: order,
@@ -204,8 +208,18 @@ export const useExperienceOptions = create<{
     return { options };
   }),
 }));
+/** Extended-only destinations are not exposed in Classic Sterling.
+ * Keep saved ordering and version choices intact so re-enabling restores them.
+ * This is a UI gate, not a backend authorization boundary.
+ */
+export const EXTENDED_NAV_DESTINATIONS:readonly string[]=['options-intelligence'];
+export function canOpenKiteNavigation(id:string,options:ExperienceOptions):boolean {
+  return NAV_OPTIONS.some(([item])=>item===id) &&
+    !options.navHidden.includes(id) &&
+    (options.extendedVersionEnabled||!EXTENDED_NAV_DESTINATIONS.includes(id));
+}
 export function orderedNavigation<T extends {id:string}>(items:T[],options:ExperienceOptions):T[] {
-  const ordered=[...items].filter(i => !options.navHidden.includes(i.id))
+  const ordered=[...items].filter(i => canOpenKiteNavigation(i.id,options))
     .sort((a,b) => options.navOrder.indexOf(a.id)-options.navOrder.indexOf(b.id));
   const changelog=ordered.find(item=>item.id==='changelog');
   const report=ordered.find(item=>item.id==='pr-report');
