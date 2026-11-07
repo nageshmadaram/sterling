@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {compareFutureQuotes,parseFutureQuote,type FuturesObservation} from './futuresFlow';
+import {compareFutureQuotes,isFreshFutureQuote,parseFutureQuote,type FuturesObservation} from './futuresFlow';
 
 describe('Sterling futures flow evidence gates',()=>{
   const prev: FuturesObservation={contract:'NFO:ABCNOV',price:100,oi:1000,asOf:Date.parse('2026-11-06T09:30:00+05:30')};
@@ -14,6 +14,7 @@ describe('Sterling futures flow evidence gates',()=>{
     expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:1.5,timestamp:'2026-11-06T09:31:00+05:30'})).toBeNull();
     expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:null,timestamp:'2026-11-06T09:31:00+05:30'})).toBeNull();
     expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:10,timestamp:'2026-11-06T09:31:00'})).toBeNull();
+    expect(parseFutureQuote('NFO:ABCNOV',{last_price:102,oi:10,last_trade_time:'2026-11-06 09:31:00'})).toBeNull();
   });
   it('rejects unchanged time, backwards time and cross-expiry comparison',()=>{
     expect(compareFutureQuotes(prev,{...prev,price:101,oi:1040})).toBeNull();
@@ -33,6 +34,12 @@ describe('Sterling futures flow evidence gates',()=>{
     const got=compareFutureQuotes(prev,{...prev,price,oi,asOf:prev.asOf+60_000});
     expect(got?.state).toBe(state);
     expect(got?.oiChange).toBe(oi-1000);
+  });
+  it('treats broker observations older than the freshness window as stale',()=>{
+    expect(isFreshFutureQuote(prev,prev.asOf+60_000)).toBe(true);
+    expect(isFreshFutureQuote(prev,prev.asOf+5*60_000+1)).toBe(false);
+    expect(isFreshFutureQuote(prev,prev.asOf-60_000)).toBe(false);
+    expect(isFreshFutureQuote(prev,prev.asOf-15_000)).toBe(true);
   });
   it('returns null when previous OI is zero, not infinity',()=>{
     const got=compareFutureQuotes({...prev,oi:0},{...prev,oi:1000,asOf:prev.asOf+60_000});
