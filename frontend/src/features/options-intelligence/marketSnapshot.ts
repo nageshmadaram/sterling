@@ -74,3 +74,13 @@ export function retryableFutureKeys(
     },now);
   });
 }
+
+
+/** Split only the *observed* quote sample by exchange, never infer a sector. */
+export function observedExchangeBreadth(
+  quotes:readonly MarketQuote[],now=Date.now(),
+):Array<{exchange:'NFO'|'BFO';breadth:MarketBreadth}> {
+  return (['NFO','BFO'] as const).map(exchange=>({
+    exchange,breadth:marketBreadth(quotes.filter(row=>row.exchange===exchange),now),
+  })).filter(group=>group.breadth.observed>0);
+}
