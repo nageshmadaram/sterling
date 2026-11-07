@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analyzeVisibleChain,expectedResearchOptionExchange,futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
+import {analyzeVisibleChain,expectedResearchOptionExchange,freshResearchSourceTime,futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
 
 const master=(exchange:'NFO'|'BFO',instruments:Array<Record<string,unknown>>,extra:Record<string,unknown>={})=>({
   exchange,source:'authenticated_broker_instrument_master',
@@ -84,6 +84,17 @@ describe('Sterling independent options research math',()=>{
       const found=futuresUniverse({NFO:bad,BFO:goodBfo},'2026-11-08');
       expect(found.complete).toBe(false);
     }
+  });
+  it('expires research chain observations by broker source time, not API response time',()=>{
+    const now=Date.parse('2026-11-08T09:45:00+05:30');
+    expect(freshResearchSourceTime(now-30_000,now)).toBe(true);
+    expect(freshResearchSourceTime(now-300_000,now)).toBe(true);
+    expect(freshResearchSourceTime(now-300_001,now)).toBe(false);
+    expect(freshResearchSourceTime(now+30_001,now)).toBe(false);
+    expect(freshResearchSourceTime(undefined,now)).toBe(false);
+    expect(freshResearchSourceTime(0,now)).toBe(false);
+    expect(freshResearchSourceTime(Number.NaN,now)).toBe(false);
+    expect(freshResearchSourceTime('2026-11-08',now)).toBe(false);
   });
   it('rejects any negative, noninteger, missing-finite or duplicate-strike OI',()=>{
     expect(analyzeVisibleChain([{strike:100,call:{oi:-1},put:{oi:1}}])).toBeNull();
