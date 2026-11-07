@@ -14,6 +14,7 @@ export type ReleaseCheck={name:string;status:string;conclusion:string|null;url:s
   annotations:{path:string;line:number|null;message:string}[]};
 export type ReleaseEvidence={repository:'nageshmadaram/sterling';fetched_at:string;stale:boolean;
   main_sha:string;target:string;head_sha:string;complete:boolean;required_checks:string[]|null;
+  rulesets_checked:boolean;ruleset_requires_review:boolean;merge_queue_required:boolean;
   pr:null|{number:number;draft:boolean;state:string;merged:boolean;mergeable:boolean|null;mergeable_state:string;
   updated_at:string|null;merged_at:string|null;merge_sha:string|null};
   workflows:ReleaseWorkflow[];check_runs:ReleaseCheck[];
@@ -55,7 +56,9 @@ export function releaseEvidenceValid(value:unknown):value is ReleaseEvidence {
  if(!obj(value))return false;
  if(value.repository!=='nageshmadaram/sterling'||!str(value.main_sha)||!SHA.test(value.main_sha)||
   !str(value.head_sha)||!SHA.test(value.head_sha)||!iso(value.fetched_at)||
-  typeof value.stale!=='boolean'||typeof value.complete!=='boolean')return false;
+  typeof value.stale!=='boolean'||typeof value.complete!=='boolean'||
+  typeof value.rulesets_checked!=='boolean'||typeof value.ruleset_requires_review!=='boolean'||
+  typeof value.merge_queue_required!=='boolean')return false;
  if(value.target==='main') {
   if(value.pr!==null||value.head_sha!==value.main_sha)return false;
  }else{
@@ -94,7 +97,9 @@ export function releaseGates(
  const failed=evidence.workflows.some(w=>['failure','timed_out','startup_failure','action_required'].includes(w.conclusion||''))||
   evidence.check_runs.some(c=>['failure','timed_out','startup_failure','action_required'].includes(c.conclusion||''))||
   evidence.commit_statuses.some(c=>['failure','error'].includes(c.status));
- const ciSuccess=evidence.complete&&evidence.workflows.length>0&&
+ const checksClear=evidence.check_runs.every(c=>terminal(c.status,c.conclusion))&&
+  evidence.commit_statuses.every(c=>c.status==='success');
+ const ciSuccess=evidence.complete&&checksClear&&evidence.workflows.length>0&&
   evidence.workflows.every(w=>terminal(w.status,w.conclusion)&&w.jobs_complete&&
    w.jobs.length>0&&w.jobs.every(j=>terminal(j.status,j.conclusion)&&j.steps.length>0));
  const statuses=new Map<string,string>();
@@ -116,21 +121,26 @@ export function releaseGates(
   {id:'head',title:'Current source identity',state:stale?'stale':'verified',
     reason:stale?'Evidence and inventory differ or have expired. Refresh before decisions.':`Resolved ${shortSha(evidence.head_sha)} for ${evidence.target}.`,source:'GitHub'},
   {id:'merge',title:'PR merge readiness',state:stale?'stale':!evidence.pr?'verified':
-    evidence.pr.merged?'verified':evidence.pr.draft||evidence.pr.state!=='open'||evidence.pr.mergeable===false?'blocked':'unverified',
+    evidence.pr.merged?'verified':evidence.pr.draft||evidence.pr.state!=='open'||evidence.pr.mergeable===false||
+    evidence.merge_queue_required?'blocked':'unverified',
     reason:!evidence.pr?'Selected commit is already on main; this is not production approval.':
      evidence.pr.merged?'Source is merged only; no deployment or approval inferred.':
      evidence.pr.draft?'Draft PR must remain unmerged.':
      evidence.pr.state!=='open'?'PR is not open.':
      evidence.pr.mergeable===false?'GitHub reports a merge blocker or conflict ('+evidence.pr.mergeable_state+').':
+     evidence.merge_queue_required?'Direct merge is blocked by an active GitHub merge queue rule.':
      'Open PR: review, policy rules and current mergeability still require the existing admin-only merge preview.',
     source:'GitHub PR / merge preview'},
   {id:'ci',title:'CI workflows / jobs',state:stale?'stale':failed?'blocked':ciSuccess?'verified':unknown,
     reason:failed?'A provider recorded failure; inspect executed steps before classifying.':
       ciSuccess?'All returned workflows and jobs succeeded with executed steps. Coverage is bounded.':
       'Workflow/job coverage or execution evidence is incomplete.',source:'Actions / statuses'},
-  {id:'required',title:'Required checks',state:stale?'stale':required===null?'unverified':requiredOk?'verified':'blocked',
+  {id:'required',title:'Required checks / rulesets',state:stale?'stale':required===null?'unverified':
+    !requiredOk?'blocked':evidence.rulesets_checked?'verified':'unverified',
     reason:required===null?'Branch protection unavailable; rulesets may also apply.':
-     requiredOk?`${required.length} branch-protection contexts satisfied; additional rulesets unverified.`:
+     requiredOk?(evidence.rulesets_checked?
+       `${required.length} required contexts satisfied; active branch rulesets also inspected.`:
+       `${required.length} known contexts satisfied; active rulesets remain unverified.`):
      'One or more reported required branch-protection contexts is not passing.',source:'Branch protection'},
   {id:'compat',title:'Frontend / backend compatibility',state:stale?'stale':compat?'verified':'unverified',
     reason:compat?'Exact-source proof matches the observed running backend.':'No fresh publisher proof for this exact source/backend pair.',source:'Publisher'},
