@@ -45,9 +45,10 @@ describe('release-control fail-closed gates',()=>{
  });
  it('holds draft PRs and never treats PR head as published main',()=>{
   const value=fixture();
-  value.target='pr:555';value.pr={number:555,draft:true,state:'open',merged:false,updated_at:NOW,merge_sha:null};
+  value.target='pr:555';value.pr={number:555,draft:true,state:'open',merged:false,mergeable:true,mergeable_state:'clean',updated_at:NOW,merged_at:null,merge_sha:null};
   const gates=releaseGates(value,runtime(),HEAD,false,Date.parse(NOW));
   expect(gates.find(g=>g.id==='sites')?.state).toBe('unverified');
+  expect(gates.find(g=>g.id==='merge')?.state).toBe('blocked');
   expect(nextSafeActions(gates,value).join(' ')).toMatch(/Keep this draft PR unmerged/);
  });
  it('keeps failed tests distinct from successful check statuses',()=>{
