@@ -10,7 +10,7 @@ const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:st
   {id:'chain',name:'Open interest / chain view',
     kite:'Existing KITE open-interest view and contract selection',
     enhanced:'Original research-only OI metrics and dimensional strike chart',
-    difference:'KITE may use an observed-session baseline for OI change; Enhanced uses returned strike snapshots, not full exchange history.',recommended:'enhanced'},
+    difference:'Switches the KITE instrument Open Interest research tab and the Options Intelligence OI view, not the original option-chain order ticket or OI Change tab. KITE baselines and Enhanced returned-strike analytics are different.',recommended:'kite'},
   {id:'fno',name:'F&O instrument discovery',
     kite:'Existing KITE market-data search, quotes and watchlist tools',
     enhanced:'All F&O active-futures discovery from validated NFO/BFO listings',
@@ -29,7 +29,7 @@ export function FeatureVersionSettings(){
     <header>
       <div>
         <h3>Feature Versions</h3>
-        <p>Choose the existing KITE experience or the independently developed Sterling Enhanced research experience, feature by feature. Changes affect presentation only; broker sessions, data permissions, orders, and execution authority are unchanged.</p>
+        <p>Choose the existing KITE experience or the independently developed Sterling Enhanced research experience, feature by feature. Existing KITE research is the default wherever available. Changes affect presentation only; broker sessions, data permissions, orders, and execution authority are unchanged.</p>
       </div>
       <button type="button" className="feature-version-reset" onClick={reset}>Reset recommended</button>
     </header>
