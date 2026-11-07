@@ -33,3 +33,12 @@
 .feature-version-commercial-toggle input{accent-color:var(--k-brand);width:17px;height:17px}
 .feature-version-commercial .feature-version-commercial-status{margin:10px 0;font-weight:650}
 .feature-version-commercial p+p{margin-top:8px}
+
+.feature-version-commercial .feature-version-commercial-inventory{margin:8px 0 10px;font-size:11px}
+.feature-version-commercial-inventory strong{color:var(--k-text)}
+.feature-version-commercial-details{border:1px solid var(--k-border);padding:10px 12px;border-radius:8px;font-size:11px;color:var(--k-ink-5)}
+.feature-version-commercial-details summary{cursor:pointer;color:var(--k-text);font-weight:700;min-height:22px}
+.feature-version-commercial-details ul{margin:12px 0;padding-left:20px}
+.feature-version-commercial-details li{margin:6px 0;line-height:1.5}
+.feature-version-commercial-details li strong{color:var(--k-text)}
+.feature-version-commercial-details summary:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
