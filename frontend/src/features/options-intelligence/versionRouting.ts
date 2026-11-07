@@ -1,4 +1,5 @@
 import type {FeatureVersions,ResearchVersion} from '../../store/useExperienceOptions';
+import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
 
 /**
  * One explicitly selected version per surface.
@@ -9,7 +10,9 @@ import type {FeatureVersions,ResearchVersion} from '../../store/useExperienceOpt
  * features and controls are never swapped through a research view preference.
  */
 export type ResearchSurface = 'pcr'|'chain-oi'|'instrument-oi';
-export function effectiveResearchVersion(surface:ResearchSurface, versions:FeatureVersions):ResearchVersion {
-  if(surface==='pcr') return versions.pcr;
-  return versions.chain;
+export function effectiveResearchVersion(
+  surface:ResearchSurface, versions:FeatureVersions, commercialUse=false,
+):ResearchVersion|null {
+  if(surface==='pcr')return effectiveLicensedResearchVersion('pcr',versions.pcr,commercialUse);
+  return effectiveLicensedResearchVersion('chain',versions.chain,commercialUse);
 }
