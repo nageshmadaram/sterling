@@ -429,3 +429,49 @@ User detail: Replace the old Stellar wrappers and floating docks with a dedicate
 Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
 
 Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Application source PRs #543 and #544 merged and the publisher activated 47707429e036. The atomic release pointer, build/history metadata and supervisor agree; dev is the published alias and the supervisor reports Cloudflare ready. Backend 69963c92cbbb was preserved with immutable-source proof. Independent HTTP and rendered browser verification remain restricted. Live tracker reconciliation remains pending.
+
+
+### Account tiers and dimensional administration UX — 2026-11-07
+
+```sterling-work-record
+{
+  "id": "pending:account-tier-experience-20261107",
+  "status": "pending",
+  "title": "Sterling singleton administration, user account tiers and dimensional UI audit",
+  "branch": "feat/account-tier-experience-20261107",
+  "goal": "Reuse Sterling administration and account management to introduce grant-derived Sterling Basic, Pro and Pro+ experiences, interactive dimensional UX, and a source-evidenced architectural audit without changing trading authority.",
+  "scope": "Backend auth/session tier derivation, admin directory, anonymous dev Host hardening, frontend account templates, admin access visualization, hub tier identification, tests and architecture audit.",
+  "blocker": "KITE To-do configured runtime and authenticated database are not accessible through available GitHub-only connector. No live tracking entry was written; this is a durable pending fallback.",
+  "plan": [
+    "Inspect singleton admin, existing user CRUD, feature/configuration policy and workspace/media boundaries.",
+    "Introduce descriptive tier templates that reuse existing server grants and preserve single admin.",
+    "Create responsive graphical admin visualization, interactive tier cards and directory filters.",
+    "Test admin/user access transitions, negative permissions and anonymous reverse-proxy boundary.",
+    "Audit remaining artifacts, run test suites when runtime is available and require independent review before merge/deploy."
+  ],
+  "verification": [
+    "Admin > Login accounts > Add user: choosing Basic sets Kite disabled/hidden and Echo/Space enabled; Pro enables three workspaces without config writes; Pro+ enables scoped owned configuration actions with no secret reveal or merge delegation.",
+    "Admin > Users: count cards, live server-derived tier labels, tier filters and 3D access-model toggle work on mobile and desktop.",
+    "Authenticated session /auth/me returns account_type derived from current grants; unknown legacy response never creates an elevated tier.",
+    "Cloudflare/LAN Host reaching dev backend over loopback cannot receive anonymous administrator identity; valid bearer-token behavior remains unchanged.",
+    "All tests and an actual mobile/media acceptance pass before PR readiness; no trading/order path changes."
+  ],
+  "validation": [
+    "GitHub source files inspected and edited on isolated feature branch; no local private-repository clone in this execution context.",
+    "Regression test source updated for tier templates, account classification, admin UI, grant changes and non-loopback Host refusal; execution NOT performed.",
+    "No real account, credential, broker, position, database row or deployment modified.",
+    "Live broker routing unauthorized; draft branch not merged; runtime, accessibility, visual and performance verification remain outstanding."
+  ],
+  "reconciliation": "When authorized Sterling KITE To-do runtime becomes accessible, find or create the matching real item, transfer this goal/plan/verification, read the saved item back, and record the real ID while preserving this audit history.",
+  "delivery_status": "Unmerged draft implementation source only. Runtime tests and production approval unverified; backend change means no frontend-only promotion.",
+  "audit": "docs/architecture/ACCOUNT_TIERS_UX_AUDIT_20261107.md"
+}
+```
+
+User summary: Single administrator, grant-derived Sterling Basic/Pro/Pro+ user experiences and advanced interactive access-console design.
+
+User detail: Reuse existing account management and fine-grained backend entitlements, improve visual discoverability with an accessible dimensional model, and harden anonymous proxy identity boundaries. No execution privileges, credential reveal or real account mutation.
+
+Why it matters: Users can understand and request the correct experience without conflating UI labels with authorization.
+
+Delivery status: Draft source only; test execution, independent review, backend release and mobile QA pending.
