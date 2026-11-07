@@ -303,3 +303,38 @@ def test_standalone_export_requires_exact_immutable_css_proof(history,path,mutat
     target=commit(repo,'candidate export delta')
     assert stack.frontend_only_release_compatible(target,old) is (mutation=='css-only')
     if mutation!='css-only':assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+
+@pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
+@pytest.mark.parametrize('mutation',['exact','unrelated-html','unrelated-script','duplicate','missing','unreviewed-asset','mixed-case-breakout','escaped-script-text'])
+def test_standalone_discovery_assets_require_exact_git_proof(history,path,mutation,capsys):
+    repo,_,_=history
+    assets=['frontend/public/media/color-scheme.css','frontend/media/discovery.css','frontend/media/discovery.js']
+    assets+=['frontend/media/radio-catalog.js','frontend/media/radio-directory.js','frontend/media/radio-tv-layout.js'] if 'radio/' in path else ['frontend/media/tv-discovery.js']
+    def block(asset,body):
+        tag='style' if asset.endswith('.css') else 'script'
+        if tag=='script':body=body.replace('</script','<\\/script')
+        return '<'+tag+'>\n'+body+'\n</'+tag+'>'
+    old={asset:('/* '+asset+' */\n.old{}\n' if asset.endswith('.css') else '// '+asset+'\nold();\n') for asset in assets}
+    original='<main>Station player</main>\n<script>unrelated()</script>\n'+'\n'.join(block(a,b) for a,b in old.items())
+    for asset,body in old.items():write(repo,asset,body)
+    write(repo,path,original)
+    baseline=commit(repo,'baseline standalone discovery')
+    new={asset:body.replace('old','new') for asset,body in old.items()}
+    js='frontend/media/discovery.js'
+    if mutation=='mixed-case-breakout':new[js]+='</ScRiPt><script>unreviewed()</script>'
+    if mutation=='escaped-script-text':new[js]+='const text="</script>";\n'
+    after=original
+    for asset,body in new.items():
+        after=after.replace(block(asset,old[asset]),block(asset,body))
+        write(repo,asset,body)
+    if mutation=='unrelated-html':after=after.replace('Station player','Unexpected markup')
+    if mutation=='unrelated-script':after=after.replace('unrelated()','unexpected()')
+    if mutation=='duplicate':after+='\n'+block(js,new[js])
+    if mutation=='missing':after=after.replace(block(js,new[js]),'')
+    if mutation=='unreviewed-asset':
+        write(repo,'frontend/media/other.js','new();')
+        after+='\n<script>new();</script>'
+    write(repo,path,after)
+    target=commit(repo,'candidate embedded discovery')
+    assert stack.frontend_only_release_compatible(target,baseline) is (mutation in {'exact','escaped-script-text'})
+    if mutation not in {'exact','escaped-script-text'}:assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
