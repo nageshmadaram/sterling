@@ -50,7 +50,7 @@ export function releaseGates(
   unavailable('ci','CI execution','Workflow/job evidence unavailable.','GitHub'),
   unavailable('required','Required checks','Policy cannot be verified.','GitHub'),
   unavailable('compat','Frontend/backend','Matching publisher proof unavailable.','Publisher'),
-  unavailable('sites','Deployment / Cloudflare','No release publication inferred.','Runtime'),
+  unavailable('sites','Served-build identities / Cloudflare','No matching served-build identities observed.','Runtime'),
   ...manualGates(),
  ];
  const stale=releaseSnapshotStale(evidence,observedAt,expectedSha,reportStale);
@@ -98,13 +98,15 @@ export function releaseGates(
      'One or more reported required branch-protection contexts is not passing.',source:'Branch protection'},
   {id:'compat',title:'Frontend / backend compatibility',state:stale?'stale':compat?'verified':'unverified',
     reason:compat?'Exact-source proof matches the observed running backend.':'No fresh publisher proof for this exact source/backend pair.',source:'Publisher'},
-  {id:'sites',title:'Local / dev / Cloudflare publication',state:stale?'stale':matching?'verified':'unverified',
-    reason:matching?'All three site probes returned the exact selected main commit.':
+  {id:'sites',title:'Local / dev / Cloudflare build identities',state:stale?'stale':matching?'verified':'unverified',
+    reason:matching?'All three origins serve the selected main commit; deployment completion and approval are separate.':
       'Independent matching served-build identity missing or target is a PR, not the deployed main commit.',source:'Runtime probes'},
   ...manualGates(),
  ];
 }
 function manualGates():Gate[]{return [
+ {id:'deploy',title:'Deployment completion and rollback proof',state:'unverified',
+  reason:'No independent deployment receipt, rollback readiness or release approval is established by observed build IDs.',source:'Release operations'},
  {id:'mobile',title:'Mobile acceptance',state:'unverified',reason:'Real-device responsive, navigation and visual evidence required.',source:'Device QA'},
  {id:'media',title:'Media acceptance',state:'unverified',reason:'Echo / Space playback, navigation and audio-device evidence required.',source:'Media QA'},
  {id:'backup',title:'Backup / restore',state:'unverified',reason:'Timestamped restore rehearsal and integrity evidence required.',source:'Operations'},
@@ -132,5 +134,6 @@ export function nextSafeActions(gates:Gate[],evidence:ReleaseEvidence|null){
   actions.push('Validate phone layout, SuperTrend cards, Radio/TV playback and accessibility; retain evidence.');
  if(get('review')?.state!=='verified')actions.push('Obtain a separate independent review for this exact source SHA.');
  if(get('sites')?.state!=='verified')actions.push('After separate release authorization, compare served-build SHA at local, dev and Cloudflare; do not infer publication.');
+ if(get('deploy')?.state!=='verified')actions.push('Obtain a separate deployment completion receipt and rollback evidence; dashboard observations cannot approve a release.');
  return actions.slice(0,7);
 }
