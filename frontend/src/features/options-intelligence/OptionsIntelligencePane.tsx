@@ -4,6 +4,7 @@ import {api} from '../../utils/api';
 import {useKiteOptionChain} from '../../hooks/useKiteOptionChain';
 import {useKiteStatus} from '../../hooks/useKite';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
+import {effectiveLicensedResearchVersion,capabilityAllowed} from '../../store/licensePolicy';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useView} from '../../store/useViewStore';
 import {readKiteExchanges} from '../../utils/kiteExchanges';
@@ -28,7 +29,9 @@ function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
 
 export function OptionsIntelligencePane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:'all'|'chain'|'flow';researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
   const versions=useExperienceOptions(s=>s.options.featureVersions);
-  const effectiveChainVersion=effectiveResearchVersion(researchSurface,versions);
+  const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
+  const effectiveChainVersion=effectiveResearchVersion(researchSurface,versions,commercialUseEnabled);
+  const effectiveFnoVersion=effectiveLicensedResearchVersion('fno',versions.fno,commercialUseEnabled);
   const book = useView();
   const brokerResearch = book === 'live';
   const broker = useKiteStatus();
@@ -97,7 +100,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       <button type="button" className="options-lab-version-link" onClick={()=>openSettingsSection('featureVersions')}><Glyph name="settings" size={16}/> Feature Versions</button>
       <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
     </nav>
-    {screen==='all' && versions.fno==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
+    {screen==='all' && effectiveFnoVersion===null ? <p role="alert" className="options-lab-empty">No licensed All F&amp;O implementation is available in this usage mode. Change your licence eligibility or choose an allowed feature.</p> : screen==='all' && effectiveFnoVersion==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from NFO and BFO. "All" requires both broker exchange lists without detected truncation.</p></div>
         <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){void nfo.refetch();void bfo.refetch();}}}
@@ -128,7 +131,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         {shown<names.length && <button type="button" className="options-lab-secondary" onClick={()=>setShown(value=>value+80)}>Show more ({names.length-shown} remaining)</button>}
         {universe.notes.map(note=><p className="options-lab-note" key={note}>{note}</p>)}
       </>}
-    </div> : screen==='flow' ? <FuturesFlowPane key={broker.data?.account_id ?? 'unidentified-account'} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : <div className="options-lab-workspace">
+    </div> : screen==='flow' && capabilityAllowed('sterling-flow',commercialUseEnabled) ? <FuturesFlowPane key={broker.data?.account_id ?? 'unidentified-account'} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : screen==='flow' ? <p role="alert" className="options-lab-empty">Futures positioning is disabled in the selected usage mode because no authorized implementation is available.</p> : <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
         <form className="options-lab-symbol-search" onSubmit={event=>{event.preventDefault();if(validSymbol(symbolInput)){setSymbol(symbolInput);setExpiryChoice('');}}}>
@@ -145,7 +148,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
         {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
       </select></label>}
-      {effectiveChainVersion==='kite' ? (chainQuery.isSuccess && metrics !== null && symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
+      {effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (chainQuery.isSuccess && metrics !== null && symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
         <div className="options-lab-metrics" data-depth={depth}>
           <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>
           <div><span>Put OI</span><strong>{fmt(metrics.putOi)}</strong></div>
