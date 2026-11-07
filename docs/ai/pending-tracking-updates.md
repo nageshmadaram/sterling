@@ -378,10 +378,11 @@ failed and no live item was created. Do not initialize a substitute database.
     "Application TypeScript and browser-suite TypeScript, production build, Stellar theme source guard, direct asset audit and whitespace checks passed on the initial bc8e2fb base. All 52 expanded focused tests passed before the final outside-focus case was added; full regression is in progress.",
     "Direct inspection with repository interface rules compared nine changed presentation sources against Git-provided baselines: no new critical findings or rule regressions. No rendered browser pass is claimed. Main advanced to 6e09aa0a85068b375fe9f033cce758dfbb89236b (PR #562 Atlas simplification), which is being preserved before final integrated validation.",
     "Final interaction validation: integrated main 6e09aa0a (PR #562 Atlas interface) and retained PR #561 country loading. All 3202 runnable frontend tests passed, zero failed. The final hidden-owner guard and surrounding controls passed all 54 focused cases. A fresh production build/application TypeScript, browser-suite TypeScript, Stellar source guard, direct asset audit and whitespace checks passed.",
-    "Immutable-source proof verified final code 98d0bdf971df585c704ad4d84399338b090c30b6 against running backend 7883eab4709ed1b9ba1a51eaa61871aadcdb350c. API/build contracts, canonical submit handlers and live-account restrictions remain with their original owners. The host publisher still needs its reviewed UI-only activation path; local acceptance of source compatibility is not proof of deployment."
+    "Immutable-source proof verified final code 98d0bdf971df585c704ad4d84399338b090c30b6 against running backend 7883eab4709ed1b9ba1a51eaa61871aadcdb350c. API/build contracts, canonical submit handlers and live-account restrictions remain with their original owners. The host publisher still needs its reviewed UI-only activation path; local acceptance of source compatibility is not proof of deployment.",
+    "Source PR #563 opened from 1cbc7917cdde. All 18 remote source blobs and tree 3354a1d51ca593cc9e5c534d0241617f34f3f61d match the local validated tree byte-for-byte. The source PR is the canonical post-merge publication record."
   ],
   "reconciliation": "When writable authenticated tracker access returns, find or create the Stellar redesign item, save this plan and final validation and delivery evidence, read it back, then preserve this record as reconciled with its real todo_id.",
-  "delivery_status": "Stellar interaction follow-up implemented and locally validated on current main 6e09aa0a. Source PR, normal SHA-pinned merge, dev sync and authorized publication observations are next. PR #560 activation at e74a5a16cdad is historical delivery evidence; newer source is not yet claimed as deployed.",
+  "delivery_status": "Stellar interaction code and validation are recorded here; PR #563 contains the current delivery observations, maintained before handoff. PR #560 remains the historical product deployment record. This record does not imply live tracker writes or completed rendered browser/independent HTTP checks.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/543",
   "validated_source_commit": "70a1ec432d2b8ce55338b95660daca790c75638e",
   "pr_urls": [
@@ -390,7 +391,8 @@ failed and no live item was created. Do not initialize a substitute database.
     "https://github.com/nageshmadaram/sterling/pull/545",
     "https://github.com/nageshmadaram/sterling/pull/549",
     "https://github.com/nageshmadaram/sterling/pull/552",
-    "https://github.com/nageshmadaram/sterling/pull/560"
+    "https://github.com/nageshmadaram/sterling/pull/560",
+    "https://github.com/nageshmadaram/sterling/pull/563"
   ],
   "deployed_source_commit": "47707429e03657e4a9ebff7036c84544468cebd3",
   "delivery_observed_at_utc": "2026-11-06T19:52:44.652389+00:00",
@@ -481,7 +483,10 @@ failed and no live item was created. Do not initialize a substitute database.
     "remote_ci": "deferred by user",
     "live_tracking": "unavailable in restricted runtime",
     "browser_and_independent_http": "unverified in this session"
-  }
+  },
+  "interaction_source_pr": "https://github.com/nageshmadaram/sterling/pull/563",
+  "interaction_remote_source_sha": "1cbc7917cddeeac03f005bc8ddc55072631e29a8",
+  "interaction_delivery_record": "PR #563 Delivery status is the canonical current merge, dev-sync and publisher activation observation for this interaction pass. It is updated and read back before handoff with exact source/served identities and verification limits."
 }
 ```
 
@@ -501,3 +506,8 @@ The product pass extends the independent Stellar shell through positions, holdin
 Validation: 3,171 runnable frontend tests and 66 publisher regressions passed. Production build and application/browser-suite types, source guard, direct assets and incremental inspection rules passed. Browser rendering, independent HTTP and live-tracker reconciliation remain unverified or inaccessible. The source PR is the canonical final merge/deployment record for this pass.
 
 Source PR for the product pass: https://github.com/nageshmadaram/sterling/pull/560. Its Delivery status contains the final merge, activated build and visibility evidence; rendered browser and independent HTTP checks are explicitly distinguished from publisher observations.
+
+
+### Stellar ledger interactions — 7 November 2026
+
+Source PR: https://github.com/nageshmadaram/sterling/pull/563. This pass resolves menu keyboard/focus/viewport handling, current position and order-editor context, existing quote depth presentation, secondary dialog framing and mobile Back. Five regression checks failed before the fix; the integrated run passed 3,202 runnable frontend tests and the final candidate passed 54 focused cases. Current merge and activated-release evidence is maintained in that PR’s Delivery status. Live tracker reconciliation and rendered browser/independent HTTP checks remain explicitly separate.
