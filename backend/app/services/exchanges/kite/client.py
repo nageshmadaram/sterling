@@ -108,6 +108,26 @@ def _parse_kite_ts(ts_str) -> int:
         return int(time.time() * 1000)
 
 
+def _research_quote_source_ms(value, now_ms: int) -> Optional[int]:
+    """Strict source-time gate for read-only Extended research.
+
+    Unlike _parse_kite_ts (which defaults to local receipt time for legacy
+    clients), this refuses missing/bad provider timestamps. Naive Kite
+    timestamps are in IST; offset-aware ISO timestamps retain their offset.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        instant = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if instant.tzinfo is None:
+            instant = instant.replace(tzinfo=_IST)
+        source_ms = int(instant.timestamp() * 1000)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    # No quote may be presented as live if source is missing, old or future.
+    return source_ms if -30_000 <= now_ms - source_ms <= 5*60_000 else None
+
+
 def _aggregate_4h(candles_1h: List[Candle]) -> List[Candle]:
     """Group 1H candles into 4H buckets, partitioned by trading day in IST."""
     result: List[Candle] = []
@@ -1596,7 +1616,13 @@ class KiteClient(TradingExchangeAdapter):
             q = quotes.get(f"{option_exchange}:{row['tradingsymbol']}", {})
             if not q:
                 continue
+            source_timestamp_ms = now_ms
             if allow_bfo:
+                # Research-only admission: preserve actual source time, never
+                # substitute server receipt time for a missing broker timestamp.
+                source_timestamp_ms = _research_quote_source_ms(q.get("timestamp"), now_ms)
+                if source_timestamp_ms is None:
+                    continue
                 # Research-only admission: absent OI is UNKNOWN, never zero.
                 # Keep the original NFO trading/risk adapter unchanged.
                 measured_oi = q.get("oi")
@@ -1615,6 +1641,8 @@ class KiteClient(TradingExchangeAdapter):
                 bid = float((buy_side[0] if buy_side else {}).get("price") or 0.0)
                 ask = float((sell_side[0] if sell_side else {}).get("price") or 0.0)
                 ltp = float(q.get("last_price") or 0.0)
+                if allow_bfo and (not isfinite(ltp) or ltp <= 0):
+                    continue
                 mid = (bid + ask) / 2 if bid > 0 and ask > 0 else ltp
                 iv = float(q.get("implied_volatility") or 0.0) / 100.0
                 opt_type = "call" if row["instrument_type"] == "CE" else "put"
@@ -1628,7 +1656,7 @@ class KiteClient(TradingExchangeAdapter):
                     option_type=opt_type, bid=bid, ask=ask, mark_price=ltp, mid_price=mid,
                     mark_iv=iv * 100, delta=delta,
                     open_interest=float(q.get("oi") or 0.0), volume_24h=float(q.get("volume") or 0.0),
-                    last_updated_ms=now_ms,
+                    last_updated_ms=source_timestamp_ms,
                 ))
             except (ValueError, TypeError, KeyError):
                 continue
