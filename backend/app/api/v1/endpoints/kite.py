@@ -1209,6 +1209,17 @@ def _resolve_chain_instrument(underlying: str):
 
 @router.get("/option-chain")
 async def option_chain(underlying: str = Query(...), user: UserContext = Depends(get_current_user)):
+    """Unmodified Classic KITE option-chain response and NFO reader."""
+    return await _option_chain_payload(underlying, user, research=False)
+
+
+@router.get("/research-option-chain")
+async def research_option_chain(underlying: str = Query(...), user: UserContext = Depends(get_current_user)):
+    """Extended Sterling read-only chain: strict OI and source-provenance admission."""
+    return await _option_chain_payload(underlying, user, research=True)
+
+
+async def _option_chain_payload(underlying: str, user: UserContext, *, research: bool):
     """Live option chain for an index/stock, grouped by expiry with CE+PE per
     strike and the full Greek vector. Reuses the client's proven get_option_chain
     (strikes within ±20% of spot, nearest 3 expiries) + BSM greek enrichment."""
@@ -1220,16 +1231,17 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
 
     async def _build(c):
         spot = await c.get_index_price(inst)
-        if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:"):
-            # Research-only BFO path. Do not widen the NFO-only
-            # strategy/risk get_option_chain interface.
-            research_reader = getattr(c, "get_research_option_chain", None)
-            raw = await research_reader(inst) if research_reader else []
-        else:
-            raw = await c.get_option_chain(inst)
-        return float(spot or 0.0), raw
+        if not research:
+            # Original path; never change what Classic strategy/UI receives.
+            return float(spot or 0.0), await c.get_option_chain(inst), True
+        reader = getattr(c, "get_research_option_chain", None)
+        if not callable(reader):
+            return float(spot or 0.0), [], False
+        return float(spot or 0.0), await reader(inst), True
 
-    spot, raw = await _run(user, _build)
+    spot, raw, supported = await _run(user, _build)
+    if research and not supported:
+        raise HTTPException(503, "An exchange-aware research option-chain reader is not available on this backend")
     chain = enrich_chain(raw, spot=spot) if spot > 0 else raw
 
     step = float(inst.strike_step or 50.0)
@@ -1271,16 +1283,21 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
             rows.append(r)
         chain_out[exp] = rows
 
-    return {
+    reply = {
         "underlying": inst.index_name,
-        # Explicit exchange provenance; old NFO-only backends omit this field.
-        "option_exchange": ("BFO" if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:") else "NFO"),
         "spot": round(spot, 2),
         "atm_strike": atm_strike,
         "strike_step": step,
         "expiries": expiries,
         "chain": chain_out,
     }
+    if research:
+        # Field exists ONLY on the new research endpoint, never Classic.
+        reply["option_exchange"] = (
+            "BFO" if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:") else "NFO"
+        )
+        reply["research_source_verified"] = True
+    return reply
 
 
 @router.get("/historical")
