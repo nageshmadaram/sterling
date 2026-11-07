@@ -1,7 +1,7 @@
 import {useMemo,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {Glyph} from '../../art/glyphs/Glyph';
-import {compareFutureQuotes,parseFutureQuote,type FlowComparison,type FuturesObservation} from './futuresFlow';
+import {compareFutureQuotes,isFreshFutureQuote,parseFutureQuote,type FlowComparison,type FuturesObservation} from './futuresFlow';
 import type {FutureUnderlying} from './model';
 const fmt=(value:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(value);
 const BATCH_SIZE=25;
@@ -15,6 +15,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
   const [error,setError]=useState('');
   const [last,setLast]=useState<Snapshot|null>(null);
   const lastRef=useRef<Snapshot|null>(null);
+  const requestGeneration=useRef(0);
   const [comparisons,setComparisons]=useState<Record<string,FlowComparison>>({});
   const matched=useMemo(()=>universe.filter(row=>row.underlying.includes(filter.trim().toUpperCase())),[filter,universe]);
   const start=batch*BATCH_SIZE;
@@ -27,17 +28,21 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
   const maxAbs=Math.max(0.01,...points.map(row=>Math.abs(row.pricePct)));
   const sample=async()=>{
     if(fetching||symbols.length===0)return;
+    const generation=requestGeneration.current;
     setFetching(true);setError('');
     try {
       const url='/api/v1/kite/quote?'+new URLSearchParams(symbols.map((value):[string,string]=>['i',value])).toString();
       const raw=await api.get<Record<string,unknown>>(url);
+      if(generation!==requestGeneration.current)return;
       const next:Snapshot={at:Date.now(),quotes:{}};
+      let staleCount=0;
       for(const key of symbols){
         const quote=parseFutureQuote(key,raw?.[key]);
-        if(quote)next.quotes[key]=quote;
+        if(quote && isFreshFutureQuote(quote,next.at))next.quotes[key]=quote;
+        else staleCount++;
       }
       if(!Object.keys(next.quotes).length){
-        setError('No timestamped broker futures quotes were available. The prior sample is preserved.');
+        setError('No current broker-timestamped futures quotes were available ('+staleCount+' invalid/stale). The prior sample is preserved.');
         return;
       }
       const earlier=lastRef.current;
@@ -49,10 +54,10 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
       lastRef.current=next;
       setLast(next);
       setComparisons(compared);
-    }catch(cause){setError(cause instanceof Error?cause.message:'Futures quote request failed.');}
+    }catch(cause){if(generation===requestGeneration.current)setError(cause instanceof Error?cause.message:'Futures quote request failed.');}
     finally{setFetching(false);}
   };
-  const reset=()=>{setComparisons({});lastRef.current=null;setLast(null);};
+  const reset=()=>{requestGeneration.current++;setComparisons({});lastRef.current=null;setLast(null);setError('');};
   const selectFilter=(value:string)=>{setFilter(value);setBatch(0);reset();};
   const changeBatch=(value:number)=>{setBatch(value);reset();};
   return <div className="options-lab-workspace">
@@ -63,7 +68,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
         <Glyph name="refresh" size={15}/>{fetching?'Capturing…':last?'Capture next snapshot':'Capture baseline'}</button>}
     </div>
     <p className="options-lab-provenance" role="status">
-      {complete?'Universe snapshot coverage verified.':'Universe incomplete or not verified.'} Samples at most {BATCH_SIZE} contracts per request; missing OI or timestamps are never imputed.
+      {complete?'Universe snapshot coverage verified.':'Universe incomplete or not verified.'} Samples at most {BATCH_SIZE} contracts per request; missing/stale OI or quote timestamps are never imputed.
       {last&&' Last sample request '+new Date(last.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST.'}
     </p>
     {error&&<p role="alert">{error}</p>}
