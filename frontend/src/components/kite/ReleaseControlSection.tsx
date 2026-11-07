@@ -79,6 +79,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
   const lines:{when:string;label:string;detail:string}[]=[];
   if(evidence){
    if(evidence.pr?.updated_at)lines.push({when:evidence.pr.updated_at,label:'PR changed',detail:'GitHub updated_at; not approval'});
+   if(evidence.pr?.merged_at)lines.push({when:evidence.pr.merged_at,label:'Source merged',detail:'GitHub merge event; no deployment inferred'});
    for(const flow of evidence.workflows.slice(0,8)){
     if(flow.created_at)lines.push({when:flow.created_at,label:'Workflow created',detail:flow.name});
     if(flow.updated_at)lines.push({when:flow.updated_at,label:'Workflow updated',detail:flow.name+' · '+(flow.conclusion||flow.status)});
