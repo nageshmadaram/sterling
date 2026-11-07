@@ -31,7 +31,10 @@ as proof of an application-test failure. The classification is:
 
 - `infrastructure/no-runner`: provider `startup_failure` or an explicit
   annotation stating the runner/job did not start.
-- `application-test`: a failed executed step **named** as a test.
+- `test-step-failed`: an executed step named as a test failed, but a
+  test assertion or application defect has **not** been established.
+- `application-test`: bounded provider diagnostics explicitly identify
+  an assertion failure (not merely a test-named step).
 - `unclassified`: every other unsuccessful or incomplete result.
 
 Only original GitHub/Travis links give complete provider logs. The page
@@ -75,7 +78,8 @@ permissions and refresh errors are exposed as incomplete/unverified.
    displayed names and annotations with original GitHub job logs. For a
    `startup_failure`, confirm `infrastructure/no-runner` but **no**
    application-test failure claim. For a failed test step, confirm the
-   recorded test name. Provider-specific Travis job details absent from
+   recorded test name and classify the cause as unproven until an assertion
+   is visible in the provider evidence. Provider-specific Travis job details absent from
    GitHub remain unverified and link to the provider.
 4. Select a draft PR and confirm it remains blocked from merging in the
    existing administrator-only merge preview. The release-control section
