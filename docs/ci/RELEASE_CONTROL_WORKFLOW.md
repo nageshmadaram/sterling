@@ -23,7 +23,10 @@ never accepted. The response contains no installation credentials.
 The inspector fetches GitHub Actions workflow runs for the selected SHA,
 up to 10 runs and their first 100 jobs, each job's recorded steps, commit
 check runs, bounded failure annotations, commit statuses and available
-main branch-protection contexts. It never interprets a workflow failure
+main branch-protection and active-ruleset contexts. The service resolves
+the current GitHub main/PR head **on every request**, then caches only the
+costly CI observations for up to 30 seconds under the exact SHA and token
+fingerprint. PR draft and merge lifecycle is fetched anew even when CI is cached. It never interprets a workflow failure
 as proof of an application-test failure. The classification is:
 
 - `infrastructure/no-runner`: provider `startup_failure` or an explicit
@@ -44,8 +47,10 @@ permissions and refresh errors are exposed as incomplete/unverified.
   to reject drafts. The new section offers no merge action.
 - Source merged to `main` is not a deployed or approved build.
 - GitHub Actions/Travis results are not interchangeable with runner execution.
-- Required check evidence covers accessible branch protection **only**.
-  Unreadable rulesets or reviewer policies cannot be silently waived.
+- Required check evidence covers accessible branch protection **and**
+  active branch rulesets. If either cannot be inspected, the policy gate stays
+  unverified. Merge queue rules block direct merge; reviewer rules never
+  substitute for a separately signed independent review.
 - Exact publisher `compatibility_proof` must match the selected frontend
   SHA and observed backend SHA to be called verified. No backend restart.
 - Local, dev and Cloudflare probes must return matching **served build IDs**;
@@ -107,11 +112,39 @@ based on the new dashboard.
   responsive CSS, imported from the existing `PullRequestReportPane`.
 - Backend: fixed-repository service `github_release_control.py` and
   permission-gated GET route in the existing operations router.
-- Synthetic tests: `releaseControlModel.test.ts` and
-  `backend/tests/test_github_release_control.py`.
+- Synthetic tests: `releaseControlModel.test.ts`,
+  `backend/tests/test_github_release_control.py`, and browser scenarios in
+  `frontend/e2e/delivery-flow.spec.ts` (phone/desktop, draft, missing job
+  steps, keyboard checklist, accessibility).
+- Strict runtime payload validation refuses nested malformed jobs/checks,
+  unexpected PR identities and absent ruleset metadata. Duplicate check
+  contexts retain their own failure annotations; no older passing record
+  can silently override another recorded failed check.
 - Existing `DeliveryFlowView` query cache/contract is reused; publication
   and compatibility are independent observations and cannot be inferred
   from GitHub check conclusions.
 - If backend route is absent (older runtime), the section displays an
   unavailable state and all critical gates remain unknown/blocked, never
   a synthetic successful release.
+
+## Latest source audit (2026-11-07)
+
+The previous UI parser could accept malformed nested jobs and annotation
+objects. It now validates the full bounded response shape before rendering.
+The release model also refuses to greenlight CI while a distinct provider
+status remains pending, or to declare branch rules satisfied without an
+accessible ruleset result. The previously uncached endpoint's repeated job
+queries are now bounded by exact-source, credential-scoped 30-second caching.
+
+The newest inspected draft PR head at the time of review was
+`85d0e54e8207dd70ac1add5c84b4ff41a713d02e`. GitHub reported
+failing workflows; sampled failed jobs reported no executed steps. This
+does **not** establish an application-test failure or independently prove
+an infrastructure failure. Full runner logs were unavailable; no live
+test result or remote CI success was inferred. Subsequent commits on
+this draft branch require fresh head-SHA checks.
+
+Source and test files were updated via GitHub, but there is no clone of
+the private repository in this execution environment. Therefore no full
+frontend compilation, backend pytest, Playwright run, remote browser,
+deployment, restore rehearsal, or production verification is claimed.
