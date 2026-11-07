@@ -72,8 +72,12 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
  const options=Array.from(titles.entries()).sort((a,b)=>b[0]-a[0]);
  const checkRows=useMemo(()=>{
   if(!evidence)return [];
-  return [...evidence.check_runs.map(c=>({name:c.name,status:c.status,conclusion:c.conclusion,url:c.url,source:'check run'})),
-    ...evidence.commit_statuses.map(c=>({name:c.name,status:c.status,conclusion:c.status,url:c.url,source:'commit status'}))];
+  return [
+    ...evidence.check_runs.map(c=>({name:c.name,status:c.status,conclusion:c.conclusion,url:c.url,source:'check run' as const,
+      annotations:c.annotations,title:c.title,summary:c.summary,description:''})),
+    ...evidence.commit_statuses.map(c=>({name:c.name,status:c.status,conclusion:c.status,url:c.url,source:'commit status' as const,
+      annotations:[],title:'',summary:'',description:c.description})),
+  ];
  },[evidence]);
  const timeline=useMemo(()=>{
   const lines:{when:string;label:string;detail:string}[]=[];
@@ -136,7 +140,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
   <section className="release-control-panel" aria-label="Workflow and job diagnostics">
    <header><h4>CI workflows, jobs and failure evidence</h4><span>Scoped to exact inspected head; Travis job logs require provider access</span></header>
    {!evidence||!evidence.workflows.length?<p className="release-control-empty">No complete GitHub Actions workflow records for this target. Do not infer successful tests.</p>:
-    <div className="release-control-workflows">{evidence.workflows.map((flow,i)=><details key={flow.id||i} open={i===0}>
+    <div className="release-control-workflows">{evidence.workflows.map((flow,i)=><details key={flow.id||i}>
      <summary><strong>{flow.name||'Unnamed workflow'}</strong><span>{rowStatus(flow.conclusion||flow.status)}</span>
       <span>{flow.jobs.length} jobs {flow.jobs_complete?'':'· incomplete'}</span></summary>
      <p>Observed {date(flow.updated_at)} · Classification: {flow.classification}</p>
@@ -154,14 +158,12 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
     </details>)}</div>}
    <details className="release-control-checkruns">
     <summary>Commit checks and provider statuses ({checkRows.length})</summary>
-    {evidence&&<p>Required branch-protection contexts: {evidence.required_checks===null?'unknown / policy not accessible':evidence.required_checks.length?evidence.required_checks.join(', '):'none reported by branch protection; rulesets remain unverified'}</p>}
+    {evidence&&<p>Known branch-protection / ruleset contexts: {evidence.required_checks===null?'unknown / policy not accessible':evidence.required_checks.length?evidence.required_checks.join(', '):'none reported by branch protection; rulesets remain unverified'}</p>}
     {checkRows.map((check,i)=><article key={i}><strong>{check.name}</strong> · {check.source} · {check.conclusion||check.status} · <EvidenceLink url={check.url}>Provider evidence</EvidenceLink>
-     {check.source==='check run'&&evidence?.check_runs.find(c=>c.name===check.name)?.annotations.map((a,j)=>
+     {check.annotations.map((a,j)=>
       <p key={j} className="release-control-failure">{a.path}{a.line?':'+a.line:''} · {a.message}</p>)}
-     {check.source==='check run'&&evidence?.check_runs.find(c=>c.name===check.name)?.summary&&
-      <p>{evidence.check_runs.find(c=>c.name===check.name)?.title}: {evidence.check_runs.find(c=>c.name===check.name)?.summary}</p>}
-     {check.source==='commit status'&&evidence?.commit_statuses.find(c=>c.name===check.name)?.description&&
-      <p>{evidence.commit_statuses.find(c=>c.name===check.name)?.description}</p>}
+     {!!check.summary&&<p>{check.title}: {check.summary}</p>}
+     {!!check.description&&<p>{check.description}</p>}
     </article>)}
    </details>
    <p className="release-control-caption">Classification is conservative: startup/runner failures are distinct from executed failing test steps; everything else remains unclassified until original logs establish the cause.</p>
@@ -182,7 +184,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
     <header><h4>Guided validation checklist</h4><span>Local notes, not approvals</span></header>
     <p>Use these to record personal review progress. Checking a box does not change verified states, publish a build, or authorize a merge.</p>
     <div className="release-control-checklist">{checkItems.map(([id,label])=><label key={id}><input type="checkbox" checked={!!recorded[id]} onChange={e=>setRecorded(v=>({...v,[id]:e.target.checked}))}/><span>{label}</span></label>)}</div>
-    <p>{Object.values(recorded).filter(Boolean).length} / {checkItems.length} noted on this page only. Refreshing or selecting another SHA clears these notes.</p>
+    <p>{Object.values(recorded).filter(Boolean).length} / {checkItems.length} noted on this page only. Selecting another SHA clears these notes; refreshing the same SHA retains them.</p>
    </section>
    <section className="release-control-panel" aria-label="Release timeline">
     <header><h4>Release timeline</h4><button type="button" onClick={()=>setShowAllChecks(v=>!v)}>{showAllChecks?'Condense':'Show detail'}</button></header>
