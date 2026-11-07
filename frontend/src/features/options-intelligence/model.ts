@@ -106,7 +106,9 @@ export type OiMetrics = {
 };
 
 function validOi(leg: OiLeg): boolean {
-  return leg == null || (Number.isSafeInteger(leg.oi) && leg.oi >= 0);
+  // Missing option legs are UNKNOWN, not mathematically equivalent to zero OI.
+  // Refuse whole-chain ratios, walls and max-pain rather than biasing them.
+  return leg != null && Number.isSafeInteger(leg.oi) && leg.oi >= 0;
 }
 
 /** Calculations apply ONLY to the returned strikes; not to the full exchange book. */
