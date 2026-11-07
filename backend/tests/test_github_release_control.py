@@ -179,3 +179,18 @@ def test_http_route_uses_authorized_read_token_and_sets_no_store(monkeypatch):
     result = routes.release_control_evidence(response, pr_number=555, user=object())
     assert result["head_sha"] == B and result["pr"]["draft"] is True
     assert response.headers["Cache-Control"] == "no-store, private"
+
+def test_draft_transition_is_fresh_even_if_job_evidence_is_cached(monkeypatch):
+    state = {"draft": True}
+    def source(path, token):
+        result = fake_get(path, token)
+        if path == "/pulls/555":
+            result["draft"] = state["draft"]
+        return result
+    monkeypatch.setattr(github, "repo_get", source)
+    before = release.collect(555, "synthetic-token")
+    assert before["pr"]["draft"] is True
+    state["draft"] = False
+    after = release.collect(555, "synthetic-token")
+    assert after["pr"]["draft"] is False
+    assert before["head_sha"] == after["head_sha"]
