@@ -11,7 +11,7 @@ from app.core.passwords import verify_password, hash_password
 from app.core.rate_limit import check_login
 from app.core import tokens
 from app.services import db
-from app.services.auth import user_store
+from app.services.auth import user_store, account_policy
 router=APIRouter(prefix='/profile',tags=['profile'])
 
 def table(c):
@@ -27,7 +27,7 @@ def account(ctx):
 def profile(u):
     with db._conn() as c:
         table(c);r=c.execute('SELECT display_name,photo FROM user_profiles WHERE user_id=?',(u.id,)).fetchone()
-    return {'username':u.username,'display_name':r['display_name'] if r else '', 'photo':r['photo'] if r else '', 'role':u.role,'user_id':u.id}
+    return {'username':u.username,'display_name':r['display_name'] if r else '', 'photo':r['photo'] if r else '', 'role':u.role,'tier':account_policy.read(u.id).tier,'user_id':u.id}
 
 @router.get('')
 def get_profile(ctx:UserContext=Depends(get_current_user)):
