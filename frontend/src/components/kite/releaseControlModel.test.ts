@@ -59,4 +59,10 @@ describe('release-control fail-closed gates',()=>{
   expect(gates.find(g=>g.id==='ci')?.state).toBe('blocked');
   expect(nextSafeActions(gates,value).join(' ')).toMatch(/Reproduce the named failing test step/);
  });
+ it('never allows an old matching success to mask another failed required run',()=>{
+  const value=fixture();
+  value.check_runs.push({...value.check_runs[0],conclusion:'failure'});
+  expect(releaseGates(value,runtime(),HEAD,false,Date.parse(NOW)).find(g=>g.id==='required')?.state).toBe('blocked');
+ });
+
 });
