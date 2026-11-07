@@ -58,6 +58,8 @@ export type ExperienceOptions = {
   pcrTimestamp: boolean;
   pcrRatio: boolean;
   featureVersions: FeatureVersions;
+  /** Intended commercial-use mode restricts licence-ineligible components; never a licence grant. */
+  commercialUseEnabled: boolean;
   /** cycle = one toggle through enabled destinations; separate = side-by-side buttons. */
   spectrumLayout: SpectrumLayout;
   spectrumVisible: SpectrumVisible;
@@ -76,6 +78,7 @@ export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   tickerLayout: 'classic', tickerContent: 'graph',
   pcrMetric: 'oi', pcrTimestamp: true, pcrRatio: true,
   featureVersions: {...DEFAULT_FEATURE_VERSIONS},
+  commercialUseEnabled: false,
   spectrumLayout: 'cycle',
   spectrumVisible: { kite: true, simulation: true, tv: true, radio: true },
   spectrumOrder: [...SPECTRUM_ORDER],
@@ -173,6 +176,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     pcrTimestamp: raw.pcrTimestamp !== false,
     pcrRatio: raw.pcrRatio !== false,
     featureVersions: normalizeFeatureVersions(raw.featureVersions),
+    commercialUseEnabled: raw.commercialUseEnabled === true,
     spectrumLayout: raw.spectrumLayout === 'separate' ? 'separate' : 'cycle',
     spectrumVisible, spectrumOrder: order,
     spectrumHome,
