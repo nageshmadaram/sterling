@@ -64,6 +64,11 @@ export default function Administration(){
   async function openCreate(){if(!await leave())return;setCreating(true);setCreateKey(key=>key+1);setSection('accounts');}
   async function chooseSection(next:Section){if((next!==section||next==='people')&&!await leave())return;setSection(next);setCreating(false);if(next==='people'){setPersonOpen(false);setDetail('overview');}}
   async function chooseDetail(next:Detail){if(next!==detail&&!await leave())return;setDetail(next);}
+  async function chooseTier(tier:string){
+    if(!await leave())return;
+    setSearch('');setStatus('all');setSection('people');setCreating(false);setPersonOpen(false);setDetail('overview');
+    setTierFilter(current=>current===tier?'all':tier);
+  }
   async function changeBulk(feature:Feature,enabled:boolean){
     if(!enabled&&!await confirm({title:`Revoke ${names[feature]} access?`,body:selectedUsers.map(user=>user.username).join(', '),confirmLabel:'Revoke access',danger:true}))return;
     bulk.mutate({feature,enabled});
@@ -105,7 +110,7 @@ export default function Administration(){
     </section>
     <section className="admin-tier-statistics" aria-label="Observed Sterling account tiers">
      {(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
-      <button type="button" key={tier} onClick={()=>{setSearch('');setStatus('all');setSection('people');setPersonOpen(false);setTierFilter(tierFilter===tier?'all':tier);}}>
+      <button type="button" key={tier} aria-pressed={tierFilter===tier} onClick={()=>void chooseTier(tier)}>
         <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
       </button>)}
     </section>

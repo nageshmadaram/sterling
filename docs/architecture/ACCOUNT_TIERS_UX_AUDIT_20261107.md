@@ -132,10 +132,11 @@ No real account, broker, token, policy row, strategy, order, position, or
 deployment was modified by this PR. Existing granted users retain their
 grants and identities. No database change is made by the tier view.
 
-This session uses GitHub source access only and could not execute the full
-repo's Python tests, Vitest, TypeScript production build, Playwright,
-mobile/media QA, live broker tests or independent release verification.
-Those remain **UNVERIFIED**, and this PR must remain draft until tested.
+The original source-only pass could not execute tests. Section 8 records the
+subsequent local validation and supersedes the earlier NOT EXECUTED labels only
+for the named suites/scenarios. Real-device media playback, live broker tests,
+backup restoration and independent release verification remain **UNVERIFIED**.
+This PR remains draft; passing local tests does not authorize a release.
 
 ## 7. Follow-up technical debt and failure modes
 
@@ -155,3 +156,99 @@ Those remain **UNVERIFIED**, and this PR must remain draft until tested.
   enhancement. A future true WebGL/GLTF asset must be optional, inert for
   authorization, bounded in memory/GPU work, accessible, lazy and disabled
   for reduced-motion or low-power devices.
+
+
+## 8. Local continuation: verified gaps and executable evidence
+
+Reviewed draft head `5a3d1d73810125af4661102de473b1a9a94b8cba`, then
+integrated main `bc8e2fb882ef0f9407eb80fbeb9ce8a040f42635` in the feature
+branch. This preserves PRs #560/#561 and resolves the pending-tracking-document
+conflict by retaining main's records and the existing account-tier record.
+PR #559 is the sole delivery target, draft and unmerged. No deployment.
+
+### Findings fixed
+
+| Finding | Evidence before fix | Resolution / regression |
+|---|---|---|
+| Anonymous development identity accepted absent/blank Host | Nine parametrized regressions failed for GET, POST and WebSocket checks with empty, whitespace or empty-bracket Host | Require a recognized loopback Host; missing network peer also fails closed. Valid signed bearer still works with absent Host. Existing explicit dev override and live-account refusal remain unchanged. |
+| Tier shortcuts bypassed unsaved-editor navigation guard | Regression could leave a modified access editor without the existing discard dialog | Reuse `leave()` for shortcut navigation. Cancel preserves editor and filter; confirmed discard returns to overview and unmounts the draft. No permissions are submitted by filtering. |
+| Selected tier filter was not exposed as a button state | Tier counters had no selected-state semantics | Add `aria-pressed` plus active border, keeping the existing select and counts. |
+| Mobile administration section rail exceeded content width | Chromium at 320px measured 312px scroll width inside a 310px administration container | Bound the scrolling rail and remove negative inline margins on phones. No overflow in all eight final browser scenarios. |
+| Expanded model clipped authority layers | Final screenshot review and Chromium containment regression showed Pro+ and ADMIN outside the hero at 1440px | Scale and translate the model within its illustration. Verify all layers in both collapsed and expanded states at every tested width/theme. |
+| Initial onboarding test asserted before async navigation finished | Existing focused Vitest failed to find Basic template | Await the template; reset the shared draft guard during test teardown and exercise the actual confirmation provider. |
+
+### Inspected flow and artifact evidence
+
+- `core/auth.py`, `auth.py`, `operator_credentials.py` and `user_store.py`:
+  authenticated context reloads the stored identity and token version. No tier
+  JWT authority is introduced. SQL singleton constraints, password hashing,
+  suspension and invalidation remain the existing mechanisms.
+- `account_policy.py`, `configuration_policy.py`, `settings_capabilities.py`:
+  feature admission and scoped configuration remain separate. Effective policy
+  filters hidden/expired/ineligible configuration grants; descriptive tier
+  does not replace `require_feature` or `require_configuration`.
+- `sterling_users.py`, `admin_connections.py`, `AccessEditor.tsx` and
+  `SterlingUsersPanel.tsx`: existing administration, atomic creation and
+  revision conflicts remain the mutation path. `Administration.tsx` keeps
+  server-certified labels; graphical selection cannot elevate permissions.
+- `feature_access.py`, `media.py`, `WorkspaceRouter.tsx`: unknown private APIs
+  retain default Kite admission, media cookies are finite and feature-bound,
+  workspace visibility does not become a backend entitlement, and simulation
+  cannot inherit live configuration. Existing WebSocket boundary tests pass.
+- Existing credential regressions verify denied writes before provider lookup,
+  tenant-scoped broker lookup, revocation during safety probes, Telegram token
+  restrictions, reveal denial and separate merge rights. No provider call or
+  real broker/credential change is required for these checks.
+
+### Executed validation (integrated branch)
+
+- **158 passed** across `test_account_policy.py`, `test_sterling_users.py`,
+  `unit/test_auth_environment_hardening.py`, `test_configuration_policy.py`,
+  `test_workspace_access.py`, `test_workspace_visibility.py`,
+  `unit/test_auth_endpoint_hardening.py`, `unit/test_production_auth_boundary.py`
+  and `unit/test_route_auth_coverage.py`. Uses disposable SQLite and synthetic
+  credentials; not the entire backend suite.
+- Added three production-auth HTTP journeys: administrator creates each tier,
+  actual password login, `/auth/me`, private API admission, settings editing
+  capability, denied user/admin-policy escalation, denied reveal/merge,
+  radio/TV cookie issuance and document access over HTTPS, refresh, logout,
+  revoked access/refresh tokens and revoked media cookies. Configuration action
+  probes are synthetic adapters; actual credential adapters retain their
+  existing mocked tests. No live provider exercised.
+- **3,190 passed** in the complete frontend Vitest run; no exclusions.
+- Application TypeScript and production Vite build passed. Vite reports an
+  existing large-chunk warning; this is not a performance certification.
+- **8 Playwright scenarios passed**, Chromium, Stellar and Stellar Dark at
+  320/390/768/1440px. Real production build with intercepted APIs/WebSockets:
+  keyboard layer toggle, collapsed/expanded layer containment, reduced motion, tier state/filtering, all templates,
+  cancellation of unsaved creation and horizontal overflow. These do not prove
+  backend behavior or radio/TV streaming. Browser-suite TypeScript passed.
+- `git diff --check` passed. Test deprecation/jsdom diagnostics remain nonfatal.
+
+### CI and tracking diagnosis
+
+At inspected head `5a3d1d73810125af4661102de473b1a9a94b8cba`, six workflows
+report failure. CI backend job `128456850624` and frontend type-check job
+`128456850576` expose no steps. Their check annotations explicitly report:
+account payment failure or spending limit prevented job startup. This is a
+provider/account blocker, not evidence of failed application assertions.
+It requires the repository owner's GitHub billing/spending settings; source
+changes cannot repair it. New-head CI must be rechecked after publication.
+
+No code-review-graph tools are exposed in this session; source inspection was
+the fallback. Configured runtime Python exists, but no authenticated live
+tracker binding is established in this checkout. The tracker listing returned
+an empty checkout-local list, not verified live tracking. No item was saved;
+`pending:account-tier-experience-20261107` remains pending, with its history.
+
+### Remaining acceptance boundaries
+
+Real-device radio/TV playback, fullscreen/PiP and network behavior; deployment
+proxy canonical-Host behavior; production migration/load checks; isolated
+backup restoration; and independent security/release review remain unverified.
+The audit register is sampled coverage, not exhaustive inspection of every
+strategy, route or artifact. Tier labels can reflect separately read policy
+snapshots during a concurrent update; these labels are informational only and
+all actions recheck their own durable policy. Existing N+1 read and ingress
+risks in section 7 remain follow-up work. Draft/unmerged/undeployed; live broker
+routing remains unauthorized.

@@ -181,7 +181,7 @@ def dev_identity_refusal(
     if _remote_dev_auth_allowed():
         return None
 
-    if peer and not _is_loopback_name(peer):
+    if not _is_loopback_name(peer or ""):
         return (
             status.HTTP_401_UNAUTHORIZED,
             "Authentication required (the unauthenticated development identity "
@@ -193,7 +193,7 @@ def dev_identity_refusal(
     # frontend reverse proxies connect to the backend over loopback too.
     # Recognised public/private hostnames remain valid for authenticated JWTs,
     # but may NEVER inherit the anonymous development administrator identity.
-    if host and not _is_loopback_name(host):
+    if not _is_loopback_name(host):
         return (
             status.HTTP_401_UNAUTHORIZED,
             "Authentication required (anonymous development access needs a loopback Host)",

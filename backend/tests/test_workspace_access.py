@@ -405,3 +405,86 @@ def test_health_http_protocol_is_strict_and_scoped(workspace,monkeypatch):
     assert client.post('/api/v1/media/radio/health',json={'action':'restore','key':'station','owner':'other'}).status_code==422
     assert client.post('/api/v1/media/radio/health',json={'action':'restore'}).status_code==422
     assert client.get('/api/v1/media/radio/health').headers['cache-control']=='no-store, private'
+
+
+@pytest.mark.parametrize('tier,kite_enabled,editing', [
+    ('sterling_basic', False, False),
+    ('sterling_pro', True, False),
+    ('sterling_pro_plus', True, True),
+])
+def test_tier_login_media_configuration_and_revocation_journey(workspace, monkeypatch, tier, kite_enabled, editing):
+    """Real login/refresh, HTTP admission and media cookies; no provider calls."""
+    from app.api.v1.endpoints import auth, settings_capabilities
+    from app.core.configuration_access import require_configuration
+    from app.core import tokens
+    from app.services.auth import configuration_policy
+
+    monkeypatch.setenv('ENVIRONMENT', 'production')
+    app = FastAPI(dependencies=[Depends(enforce_feature_access)])
+    app.include_router(auth.router, prefix='/api/v1')
+    app.include_router(settings_capabilities.router, prefix='/api/v1')
+    app.include_router(admin_connections.router, prefix='/api/v1')
+    app.include_router(media.router, prefix='/api/v1')
+
+    @app.get('/api/v1/synthetic-private')
+    async def private():
+        return {'ok': True}
+
+    @app.post('/api/v1/settings/synthetic-broker-update')
+    async def edit_connection(user=Depends(get_current_user)):
+        require_configuration(user, 'brokers', 'update')
+        return {'ok': True}
+
+    admin = user_store.get_by_id('default')
+    headers = {'Authorization': 'Bearer ' + tokens.mint_access(admin.id, admin.username, admin.role, admin.token_version)}
+    features = {'kite': kite_enabled, 'radio': True, 'tv': True}
+    configuration = {
+        'brokers': {'visible': True, 'grants': [
+            {'action': action, 'resource_id': 'own', 'expires_at_ms': None}
+            for action in ('create', 'update')]},
+        'telegram': {'visible': True, 'grants': [
+            {'action': action, 'resource_id': 'own', 'expires_at_ms': None}
+            for action in ('recipients', 'test')]},
+    } if editing else {}
+    with TestClient(app, base_url='https://testserver') as client:
+        created = client.post('/api/v1/auth/users', headers=headers, json={
+            'username': 'journey-user', 'password': 'Synthetic-journey-password-123',
+            'features': features, 'visibility': features, 'configuration': configuration,
+        })
+        assert created.status_code == 200, created.text
+        uid = created.json()['id']
+        login = client.post('/api/v1/auth/login', data={
+            'username': 'journey-user', 'password': 'Synthetic-journey-password-123'})
+        assert login.status_code == 200, login.text
+        session = login.json()
+        user_headers = {'Authorization': 'Bearer ' + session['access_token']}
+        me = client.get('/api/v1/auth/me', headers=user_headers)
+        assert me.status_code == 200 and me.json()['account_type'] == tier
+        assert me.json()['features'] == features and not me.json()['administrator']
+        assert me.headers['cache-control'] == 'no-store, private'
+        assert client.get('/api/v1/synthetic-private', headers=user_headers).status_code == (200 if kite_enabled else 403)
+        assert client.post('/api/v1/settings/synthetic-broker-update', headers=user_headers).status_code == (200 if editing else 403)
+        assert client.get('/api/v1/auth/users', headers=user_headers).status_code == 403
+        assert client.get('/api/v1/auth/users/default/configuration-access', headers=user_headers).status_code == 403
+        assert client.post('/api/v1/auth/users', headers=user_headers, json={
+            'username': 'second-admin', 'password': 'Synthetic-password-123', 'role': 'admin'}).status_code == 403
+        assert client.get('/api/v1/admin/directory', headers=user_headers).status_code == 403
+        own = configuration_policy.read(uid)
+        for section, action in [('brokers', 'reveal'), ('integrations', 'merge')]:
+            with pytest.raises(PermissionError):
+                configuration_policy.require(uid, section, action)
+        assert not own['administrator']
+        for feature in ('radio', 'tv'):
+            assert client.post(f'/api/v1/media/{feature}/access', headers=user_headers).status_code == 200
+            assert client.get(f'/api/v1/media/{feature}/document').status_code == 200
+        # A media cookie never authorizes private APIs without a bearer.
+        assert client.get('/api/v1/synthetic-private').status_code == 401
+        refreshed = client.post('/api/v1/auth/refresh', json={'refresh_token': session['refresh_token']})
+        assert refreshed.status_code == 200
+        # Logout invalidates access/refresh tokens and already-issued media cookies.
+        assert client.post('/api/v1/auth/logout', headers=user_headers).status_code == 200
+        assert client.get('/api/v1/auth/me', headers=user_headers).status_code == 401
+        assert client.post('/api/v1/auth/refresh', json={'refresh_token': session['refresh_token']}).status_code == 401
+        assert client.get('/api/v1/auth/me', headers={'Authorization': 'Bearer ' + refreshed.json()['access_token']}).status_code == 401
+        assert client.get('/api/v1/media/radio/document').status_code == 403
+        assert client.get('/api/v1/media/tv/document').status_code == 403

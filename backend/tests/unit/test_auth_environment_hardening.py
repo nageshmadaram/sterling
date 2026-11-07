@@ -315,3 +315,25 @@ def test_ws_anonymous_identity_refused_while_a_live_account_exists(dev_env, live
         with pytest.raises(WebSocketDisconnect) as denied:
             ws.receive_json()
         assert denied.value.code == 4403
+
+
+@pytest.mark.parametrize('method', ['GET', 'POST', 'WEBSOCKET'])
+@pytest.mark.parametrize('host', ['', ' ', '[]:8000'])
+def test_anonymous_identity_requires_explicit_loopback_host(dev_env, host, method):
+    from app.core.auth import dev_identity_refusal
+    refusal = dev_identity_refusal(peer='127.0.0.1', host_header=host, origin='', method=method)
+    assert refusal is not None and refusal[0] == 401
+
+
+def test_missing_host_does_not_reject_valid_bearer(dev_env):
+    user = user_store.get_by_id('default')
+    access = tokens.mint_access(user.id, user.username, user.role, user.token_version)
+    response = TestClient(_app()).get('/who', headers={'Host': '', 'Authorization': f'Bearer {access}'})
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize('peer', [None, ''])
+def test_anonymous_identity_requires_known_loopback_peer(dev_env, peer):
+    from app.core.auth import dev_identity_refusal
+    refusal = dev_identity_refusal(peer=peer, host_header='localhost:8000', origin='', method='GET')
+    assert refusal is not None and refusal[0] == 401

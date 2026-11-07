@@ -114,7 +114,7 @@
  border:1px solid var(--k-border);border-radius:11px;font-size:12px;font-weight:700}
 .admin-tier-legend b{font-size:10px;font-weight:450;color:var(--admin-muted)}
 .admin-account-model{min-height:244px;display:grid;place-items:center;perspective:850px;pointer-events:none}
-.admin-model-stage{position:relative;width:min(100%,320px);height:226px;transform:rotateX(51deg) rotateZ(-28deg);transform-style:preserve-3d}
+.admin-model-stage{position:relative;width:min(100%,320px);height:226px;transform:translateY(32px) scale(.9) rotateX(51deg) rotateZ(-28deg);transform-style:preserve-3d}
 .admin-model-base,.admin-model-slab,.admin-model-core{position:absolute;left:18%;width:66%;height:85px;display:grid;place-items:center;
  border:1px solid color-mix(in srgb,var(--k-brand) 44%,var(--k-border));border-radius:17px;
  box-shadow:0 15px 29px -16px rgba(0,0,0,.35);transform-style:preserve-3d}
@@ -132,6 +132,7 @@
  border:1px solid var(--k-border);border-radius:13px;background:var(--k-surface-2);color:var(--k-text);
  transition:transform .18s,border-color .18s,box-shadow .18s}
 .admin-tier-statistics button:hover{transform:translateY(-2px);border-color:var(--k-brand);box-shadow:0 10px 20px -17px var(--k-brand)}
+.admin-tier-statistics button[aria-pressed="true"]{border-color:var(--k-brand);box-shadow:inset 0 0 0 1px var(--k-brand)}
 .admin-tier-statistics strong{font-size:25px;font-weight:760;line-height:1}
 .admin-tier-statistics span{font-size:11px;color:var(--admin-muted)}
 .admin-tier-badge{color:var(--k-text)!important;font-weight:700!important;padding:2px 6px;border:1px solid var(--k-border);border-radius:6px}
@@ -175,3 +176,10 @@
  padding:7px 12px;color:var(--k-text);background:var(--k-bg);font-size:11px;font-weight:700}
 .admin-model-toggle:hover{border-color:var(--k-brand)}
 @media(prefers-reduced-motion:reduce){.admin-model-stage,.admin-model-slab,.admin-model-core{transition:none}}
+
+/* Keep the scrolling section rail inside the available mobile content width. */
+@media(max-width:700px){.admin-sections{margin-inline:0;padding-inline:0;max-width:100%}}
+
+/* Expansion must keep every authority layer visible inside the illustration. */
+.admin-model-stage[data-expanded="true"]{transform:translateY(65px) scale(.72) rotateX(51deg) rotateZ(-28deg)}
+@media(max-width:680px){.admin-model-stage[data-expanded="true"]{transform:translateY(45px) scale(.6) rotateX(51deg) rotateZ(-28deg)}}

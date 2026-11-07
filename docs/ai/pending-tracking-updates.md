@@ -480,8 +480,8 @@ Source PR for the product pass: https://github.com/nageshmadaram/sterling/pull/5
   "title": "Sterling singleton administration, user account tiers and dimensional UI audit",
   "branch": "feat/account-tier-experience-20261107",
   "goal": "Reuse Sterling administration and account management to introduce grant-derived Sterling Basic, Pro and Pro+ experiences, interactive dimensional UX, and a source-evidenced architectural audit without changing trading authority.",
-  "scope": "Backend auth/session tier derivation, admin directory, anonymous dev Host hardening, frontend account templates, admin access visualization, hub tier identification, tests and architecture audit.",
-  "blocker": "KITE To-do configured runtime and authenticated database are not accessible through available GitHub-only connector. No live tracking entry was written; this is a durable pending fallback.",
+  "scope": "Backend auth/session tier derivation, admin directory, anonymous dev Host hardening, frontend account templates, admin access visualization, hub tier identification, tests and architecture audit. Continued executable auth/configuration/workspace/media audit; missing Host/peer refusal; guarded tier navigation; selected filter semantics; phone overflow and clipped 3D-model repair; browser acceptance.",
+  "blocker": "Configured backend runtime Python is available, but this checkout has no authenticated live tracker/database binding. The CLI returned an empty checkout-local list, not verified live tracking; no live item was saved. Preserve the pending reference until the real KITE tracker is accessible.",
   "plan": [
     "Inspect singleton admin, existing user CRUD, feature/configuration policy and workspace/media boundaries.",
     "Introduce descriptive tier templates that reuse existing server grants and preserve single admin.",
@@ -502,12 +502,19 @@ Source PR for the product pass: https://github.com/nageshmadaram/sterling/pull/5
     "Existing CI provider returned failure conclusions on draft head; sampled Work record, CI and Web Interface Guidelines failed jobs returned no executed steps. Root cause unknown, not a proven application assertion failure.",
     "Source regression tests were added for Basic/Pro/Pro+ presets, singleton admin and grant-derived tier, login account listing, admin UX filtering, and anonymous proxied Host rejection. None executed in this GitHub-only session.",
     "Missing executable repo checkout: pytest, Vitest, TypeScript build, Playwright, actual media/mobile acceptance, penetration QA, independent review, backup/restore and deployment are all unverified.",
-    "Release status: draft source only; no merge, deploy, backend restart, Cloudflare publication, live broker authorization, or safety gate changes."
+    "Release status: draft source only; no merge, deploy, backend restart, Cloudflare publication, live broker authorization, or safety gate changes.",
+    "Continuation inspected draft head 5a3d1d73810125af4661102de473b1a9a94b8cba. Integrated main bc8e2fb882ef0f9407eb80fbeb9ce8a040f42635 in branch commit 8b7d8270d; preserved both pending tracking records and current Stellar/media changes. PR #559 stays draft, unmerged and undeployed.",
+    "Verified failing regressions before fixes: missing Host admitted anonymous development identity; tier shortcuts bypassed existing unsaved-draft confirmation. Require loopback Host and peer; reuse the existing guard, expose pressed filter state and bound the mobile tab rail.",
+    "Integrated validation: 158 targeted backend tests passed, including all three create/login/refresh/media/logout tier journeys; entire frontend suite 3190 passed with no exclusions; TypeScript and production build passed; browser-suite TypeScript passed.",
+    "Eight Chromium scenarios passed: Stellar and Stellar Dark at 320,390,768,1440px using built assets and intercepted APIs/WebSockets. Covers presets, keyboard model toggle, collapsed/expanded layer containment, reduced motion, filter state, draft cancellation and overflow. Real-device playback and live backend/browser integration remain unverified.",
+    "GitHub check annotations at inspected head confirm backend and frontend type-check jobs never started because account payments failed or spending limit needs increasing. Remote CI remains unavailable, not passed. No billing change attempted.",
+    "Delivery: updated draft source only. No production identity, credentials, orders, routing, safety gate, backend service or publication changed. Pending tracker reconciliation, real media/device acceptance, backup restoration and independent release approval remain."
   ],
   "reconciliation": "When authorized Sterling KITE To-do runtime becomes accessible, find or create the matching real item, transfer this goal/plan/verification, read the saved item back, and record the real ID while preserving this audit history.",
-  "delivery_status": "Draft PR #559, backend-inclusive code changes unmerged and undeployed. Runtime/CI runner results and independent approval pending. Live broker NO-GO.",
+  "delivery_status": "Draft PR #559; source validated locally, unmerged and undeployed. Local tests and mocked browser coverage recorded in audit section 8. Remote CI billing block, live tracker reconciliation, real-device/media acceptance and independent release approval pending. Live broker NO-GO.",
   "audit": "docs/architecture/ACCOUNT_TIERS_UX_AUDIT_20261107.md",
-  "pr_url": "https://github.com/nageshmadaram/sterling/pull/559"
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/559",
+  "validated_base_sha": "bc8e2fb882ef0f9407eb80fbeb9ce8a040f42635"
 }
 ```
 
