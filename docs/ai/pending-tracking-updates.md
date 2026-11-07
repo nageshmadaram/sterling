@@ -429,3 +429,42 @@ User detail: Replace the old Stellar wrappers and floating docks with a dedicate
 Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
 
 Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Application source PRs #543 and #544 merged and the publisher activated 47707429e036. The atomic release pointer, build/history metadata and supervisor agree; dev is the published alias and the supervisor reports Cloudflare ready. Backend 69963c92cbbb was preserved with immutable-source proof. Independent HTTP and rendered browser verification remain restricted. Live tracker reconciliation remains pending.
+
+```sterling-work-record
+{
+  "id": "pending:account-tier-administration-audit-20261107",
+  "status": "pending",
+  "title": "Architectural-grade Sterling Admin, Basic, Pro and Pro+ authority and 3D-inspired UX audit",
+  "branch": "feat/account-tiers-admin-experience-20261107",
+  "goal": "Preserve the sole administrator and fail-closed trading authority while introducing durable Basic/Pro/Pro+ user entitlements and an interactive graphical admin access experience.",
+  "scope": "SQLite account tier migration/guards, auth policy, admin user lifecycle, scoped configuration, broker MFA, access requests, bulk grants, profile/session labels, workspace routing, admin tier visualizations, focused tests and a source-grounded 35-flow audit register.",
+  "blocker": "No authenticated Sterling runtime or configured scripts/sterling_todo.py/backend database is accessible through the available GitHub connector; KITE To-do cannot be saved or read back here. The code-review-graph MCP required by repository instructions is also unavailable.",
+  "plan": [
+    "Inspect current source and authority boundaries before modifying application roles.",
+    "Introduce a separate persisted account-tier layer with Basic media-only, Pro enabled viewing, and Pro+ scoped mutation grants.",
+    "Preserve the singleton administrator; reject tier-driven live broker authority and saved-secret reveal.",
+    "Rework existing Administration/Access/User/Profile UI with accessible graphical isometric tier cards and authorization topology.",
+    "Add synthetic role and downgrade tests and an evidence-level audit register, without making unverifiable release claims.",
+    "Run full CI/QA, authorize migration only after backup/isolated-restore evidence and independent reviewer approval in a separate runtime."
+  ],
+  "verification": [
+    "Open Sterling > Administration > Users. The sole Admin, Pro+, Pro, and Basic filters count server-provided accounts; no additional admin can be created.",
+    "Create a Basic account; verify Kite is disabled/hidden and Echo/Space are granted. Sign in as Basic and verify direct /kite and Kite requests remain forbidden.",
+    "Create Pro with an enabled Kite grant; verify it can view enabled workspaces but cannot edit settings or initiate broker session-token MFA.",
+    "Create Pro+ with an exact tenant-scoped delegated configuration action; verify only assigned resources can be edited and no live trading is enabled.",
+    "Downgrade Pro+ to Basic; verify session revocation, grant removal, broker connections retained, and protected exits unaffected.",
+    "Inspect Account menu and Profile; verify server-authenticated tier labels, accessible tier selector, responsive interactive SVG topology, and reduced-motion behavior.",
+    "Before any real schema migration, run backend/TypeScript/browser tests and document backup+isolated restore and independent review bound to the final SHA."
+  ],
+  "validation": [
+    "Static GitHub source inspection completed for central auth, policy, admin, broker, media and release boundaries; only 35 high-priority flows were sampled and categorized. Source audit created at docs/architecture/2026-11-07-STERLING-ACCOUNT-AUTHORITY-AUDIT.md.",
+    "Committed additive backend tier migration, downgrade revocation triggers, scoped action admission, Basic Kite guards, Pro token-MFA guard and user/session/profile response fields.",
+    "Committed isometric tier cards, interactive permission topology, admin directory filters, Basic direct route guard, and synthetic backend and frontend test changes.",
+    "UNVERIFIED: Python syntax/pytest, TypeScript/Vitest, browser Playwright and accessibility, DB upgrade/rollback, direct HTTP, backup/restore, independent reviewer, backend rollout, served UI or device behavior. No tests were executed in this GitHub-only session.",
+    "NO-GO for live broker execution, global safety gate modifications, merge or deploy."
+  ],
+  "reconciliation": "When Sterling runtime access becomes available, run the configured scripts/sterling_todo.py, create/reconcile a live KITE item with this complete scope and current PR SHA, update the status only after actual test/QA, then read the saved To-do back. Keep the pending record until reconciled.",
+  "delivery_status": "Source-only draft branch; not merged, tested, deployed, approved or authorized for live broker execution.",
+  "pr_url": "pending draft PR creation"
+}
+```
