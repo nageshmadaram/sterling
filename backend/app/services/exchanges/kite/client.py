@@ -1497,7 +1497,7 @@ class KiteClient(TradingExchangeAdapter):
         spot = await self.get_index_price(instrument)
         if spot <= 0:
             return []
-        name_filter = str(instrument.underlying or "").upper()
+        name_filter = str(instrument.underlying or "").upper() if allow_bfo else instrument.underlying
         # Select the existing BFO quote/master path only for BSE-backed indices.
         option_exchange = (
             K.EXCHANGE_BFO if allow_bfo and str(instrument.zerodha_index_symbol or "").upper().startswith("BSE:")
