@@ -27,8 +27,8 @@ export type PayoffResult={
   breakEvenPrices:number[];
   flatZeroRanges:PayoffRange[];
   /** Null means +infinity (max) or -infinity (min), respectively. */
-  maxProfitInr:number|null;
-  maxLossInr:number|null;
+  bestPnlInr:number|null;
+  worstPnlInr:number|null;
   unlimitedProfit:boolean;
   unlimitedLoss:boolean;
   rightTailSlopeInrPerUnit:number;
@@ -153,8 +153,8 @@ export function analyzeExpiryPayoff(legs:readonly PayoffLeg[]):PayoffAnalysis{
   const totalEntryFeesInr=positions.reduce((n,leg)=>n+leg.entryFeeInr,0);
   return{ok:true,result:{
     legs:positions,breakEvenPrices:breakEvenPrices.sort((a,b)=>a-b),
-    flatZeroRanges,maxProfitInr:unlimitedProfit?null:maximum,
-    maxLossInr:unlimitedLoss?null:minimum,
+    flatZeroRanges,bestPnlInr:unlimitedProfit?null:maximum,
+    worstPnlInr:unlimitedLoss?null:minimum,
     unlimitedProfit,unlimitedLoss,rightTailSlopeInrPerUnit:tailSlope,
     totalEntryFeesInr,evaluatedStrikes:strikes,pnlAtZeroInr:values[0],
   }};
