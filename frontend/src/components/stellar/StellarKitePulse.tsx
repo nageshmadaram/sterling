@@ -6,6 +6,7 @@ import {reconnectLiveFeed, streamLastActivityAt} from '../../hooks/useKiteLiveTi
 import {useEngineActivity} from '../../hooks/useSterlingKiteEngine';
 import {useLiveStatus} from '../../hooks/useLiveStatus';
 import {useView} from '../../store/useViewStore';
+import {isObservationFresh, STELLAR_ACCOUNT_MAX_AGE_MS, STELLAR_CONTROL_MAX_AGE_MS} from './useObservationFreshness';
 
 /** Uses the active book's existing queries; never polls an account outside KITE. */
 export function StellarKitePulse() {
@@ -25,12 +26,12 @@ export function StellarKitePulse() {
   }, [status.isFetching, status.isError]);
   useEffect(() => {const timer = window.setInterval(() => setNow(Date.now()), 1000); return () => window.clearInterval(timer);}, []);
   if (!host) return null;
-  const statusFresh = !status.isError && status.dataUpdatedAt > 0 && now - status.dataUpdatedAt < 65_000;
+  const statusFresh = !status.isError && isObservationFresh(status.dataUpdatedAt, STELLAR_ACCOUNT_MAX_AGE_MS, now);
   const connected = statusFresh && status.data?.connected === true;
   const broker = !statusFresh ? 'Broker unverified' : connected ? 'Broker connected' : status.data?.transient ? 'Broker check unavailable' : 'Broker disconnected';
-  const safetyFresh = !safety.isError && safety.dataUpdatedAt > 0 && now - safety.dataUpdatedAt < 35_000;
+  const safetyFresh = !safety.isError && isObservationFresh(safety.dataUpdatedAt, STELLAR_CONTROL_MAX_AGE_MS, now);
   const routing = safetyFresh && safety.data?.available ? safety.data.status.liveExecution : null;
-  const marketOpen = !activity.isError && activity.dataUpdatedAt > 0 && now - activity.dataUpdatedAt < 35_000 ? activity.data?.market_open : undefined;
+  const marketOpen = !activity.isError && isObservationFresh(activity.dataUpdatedAt, STELLAR_CONTROL_MAX_AGE_MS, now) ? activity.data?.market_open : undefined;
   const lastTick = streamLastActivityAt();
   return createPortal(<>
     <span><i className="st-status-dot" data-tone={connected ? 'positive' : 'warning'}/>{view === 'simulation' ? 'Simulation book' : broker}</span>
