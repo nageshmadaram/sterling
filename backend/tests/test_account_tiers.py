@@ -123,3 +123,29 @@ def test_revoked_policy_prevents_approval_of_legacy_basic_kite_request(accounts)
     with pytest.raises(PermissionError, match="Change the account tier"):
         access_requests.decide("default", request["id"], "approved")
     assert policy.read(member.id).features["kite"] is False
+
+
+def test_pro_cannot_start_broker_access_token_mfa_even_if_section_visible(accounts, monkeypatch):
+    from fastapi import HTTPException
+    from app.core.auth import UserContext
+    from app.api.v1.endpoints import kite
+    member = make_user("pro-mfa", "pro", features={"kite": True, "radio": True, "tv": False})
+    configuration.replace_section("default", member.id, "brokers", visible=True,
+        grants=[], expected_revision=policy.read(member.id).revision)
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Read-only Pro reached broker account lookup.")
+    monkeypatch.setattr(kite.kite_accounts, "get", forbidden)
+    with pytest.raises(HTTPException) as denied:
+        kite._owner_token_account(UserContext(user_id=member.id, role="user"), "synthetic-account")
+    assert denied.value.status_code == 403
+
+
+def test_admin_and_pro_plus_labels_are_not_live_execution_grants(accounts):
+    admin = policy.read("default")
+    assert admin.administrator and admin.tier == "admin"
+    member = make_user("plus-no-entry", "pro_plus")
+    assert policy.read(member.id).tier == "pro_plus"
+    assert policy.read(member.id).features["kite"] is False
+    # Existing execution admission depends on separate enabled Kite access and
+    # an independent broker authorization path, never on the tier itself.
+    assert policy.entry_refusal(member.id)
