@@ -42,6 +42,27 @@ function validDate(value: string): boolean {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value;
 }
 
+const FUTURE_MONTH_CODES=[
+  'JAN','FEB','MAR','APR','MAY','JUN',
+  'JUL','AUG','SEP','OCT','NOV','DEC',
+] as const;
+
+/** Kite futures instrument-master names can be empty. The contract name is
+ * usable only if it carries a verifiable YY-MMM-FUT suffix matching the
+ * supplied broker expiry. Never guess a name from an arbitrary ticker.
+ */
+export function researchFutureUnderlying(
+  rawName:unknown,rawContract:unknown,expiry:string,
+):string|null {
+  const name=String(rawName??'').trim().toUpperCase();
+  if(name)return /^[A-Z0-9 .&_/-]{1,50}$/.test(name)?name:null;
+  const contract=String(rawContract??'').trim().toUpperCase();
+  const match=contract.match(/^([A-Z0-9.&_-]+)(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)FUT$/);
+  if(!match||!validDate(expiry))return null;
+  const month=FUTURE_MONTH_CODES[Number(expiry.slice(5,7))-1];
+  return month===match[3]&&expiry.slice(2,4)===match[2] ?match[1]:null;
+}
+
 export function futuresUniverse(
   payloads: Partial<Record<DerivativesExchange, unknown>>,
   today = indiaMarketDate(),
@@ -81,10 +102,10 @@ export function futuresUniverse(
         invalidFutures++;
         continue;
       }
-      const underlying = String(row.name ?? '').trim().toUpperCase();
       const contract = String(row.tradingsymbol ?? '').trim().toUpperCase();
       const expiry = String(row.expiry ?? '').slice(0, 10);
-      if (!/^[A-Z0-9 .&_/-]{1,50}$/.test(underlying) ||
+      const underlying = researchFutureUnderlying(row.name,contract,expiry);
+      if (underlying===null ||
           !/^[A-Z0-9._&-]{2,100}$/.test(contract) ||
           !validDate(expiry)) {invalidFutures++;continue;}
       if (expiry < today) continue;
