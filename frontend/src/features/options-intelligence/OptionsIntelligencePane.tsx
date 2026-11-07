@@ -8,6 +8,7 @@ import {Glyph} from '../../art/glyphs/Glyph';
 import {useView} from '../../store/useViewStore';
 import {readKiteExchanges} from '../../utils/kiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
+import {openSettingsSection} from '../../components/kite/config/registry';
 import {analyzeVisibleChain, futuresUniverse, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
@@ -90,6 +91,7 @@ export function OptionsIntelligencePane({initialScreen='all'}:{initialScreen?:'a
       <button type="button" aria-current={screen==='chain'?'page':undefined} onClick={()=>setScreen('chain')}>
         <Glyph name="chart" size={16}/> Chain &amp; OI</button>
       <button type="button" aria-current={screen==='flow'?'page':undefined} onClick={()=>setScreen('flow')}><Glyph name="trend-up" size={16}/> Futures Flow</button>
+      <button type="button" className="options-lab-version-link" onClick={()=>openSettingsSection('featureVersions')}><Glyph name="settings" size={16}/> Feature Versions</button>
       <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
     </nav>
     {screen==='all' && versions.fno==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
