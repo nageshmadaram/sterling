@@ -18,8 +18,14 @@ function configureOneCall(){
   fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 premium'}),{
     target:{value:'10'},
   });
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 contracts'}),{
+    target:{value:'1'},
+  });
   fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 lot size'}),{
     target:{value:'1'},
+  });
+  fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 entry fee'}),{
+    target:{value:'0'},
   });
 }
 
