@@ -1,0 +1,240 @@
+import {useMemo,useState} from 'react';
+import {
+  analyzeExpiryPayoff,expiryPayoffAt,expiryPayoffSamples,
+  type PayoffLeg,type OptionRight,type PositionSide,
+} from './expiryPayoff';
+import './expiryPayoff.css';
+
+type Draft={
+  id:string;right:OptionRight;side:PositionSide;
+  strike:string;premiumPerUnit:string;contracts:string;
+  unitsPerContract:string;entryFeeInr:string;
+};
+const newDraft=(id:number):Draft=>({
+  id:'leg-'+id,right:'call',side:'long',strike:'',premiumPerUnit:'',
+  contracts:'1',unitsPerContract:'',entryFeeInr:'0',
+});
+const FIELD_NAMES:readonly (keyof Pick<Draft,'strike'|'premiumPerUnit'|'contracts'|'unitsPerContract'|'entryFeeInr'>)[]=[
+  'strike','premiumPerUnit','contracts','unitsPerContract','entryFeeInr',
+];
+function numeric(input:string):number{
+  return input.trim()?Number(input):Number.NaN;
+}
+const toLeg=(draft:Draft):PayoffLeg=>({
+  id:draft.id,right:draft.right,side:draft.side,
+  strike:numeric(draft.strike),
+  premiumPerUnit:numeric(draft.premiumPerUnit),
+  contracts:numeric(draft.contracts),
+  unitsPerContract:numeric(draft.unitsPerContract),
+  entryFeeInr:numeric(draft.entryFeeInr),
+});
+const inr=(number:number)=>new Intl.NumberFormat('en-IN',{
+  style:'currency',currency:'INR',maximumFractionDigits:2,
+}).format(number);
+const plain=(number:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(number);
+
+/** Original Sterling Phase 2 research surface.
+ * This is deliberately standalone: no broker reads/writes, order-ticket
+ * mounting, route integration or dependence on the incomplete Phase 1 code.
+ */
+export function IndependentExpiryPayoffWorkbench(){
+  const [drafts,setDrafts]=useState<Draft[]>(()=>[newDraft(1)]);
+  const [nextId,setNextId]=useState(2);
+  const [scenarioPrice,setScenarioPrice]=useState('');
+  const [rangeMax,setRangeMax]=useState('');
+  const [showMethod,setShowMethod]=useState(false);
+  const filled=drafts.every(draft=>FIELD_NAMES.every(field=>draft[field].trim()!==''));
+  const legs=useMemo(()=>drafts.map(toLeg),[drafts]);
+  const analysis=useMemo(()=>filled?analyzeExpiryPayoff(legs):null,[filled,legs]);
+  const result=analysis?.ok?analysis.result:null;
+  const maxPrice=numeric(rangeMax),spot=numeric(scenarioPrice);
+  const scenario=result&&Number.isFinite(spot)?expiryPayoffAt(legs,spot):null;
+  const points=useMemo(()=>result?expiryPayoffSamples(legs,maxPrice,160):[],
+    [legs,result,maxPrice]);
+  const edit=(id:string,patch:Partial<Draft>)=>setDrafts(rows=>rows.map(row=>
+    row.id===id?{...row,...patch}:row));
+  const add=()=>{
+    if(drafts.length>=16)return;
+    setDrafts(rows=>[...rows,newDraft(nextId)]);
+    setNextId(v=>v+1);
+  };
+  const remove=(id:string)=>{
+    setDrafts(rows=>rows.length===1?rows:rows.filter(row=>row.id!==id));
+  };
+  const plot={
+    width:760,height:280,left:64,right:24,top:24,bottom:236,
+  };
+  const pnlValues=points.map(point=>point.pnlInr);
+  const rawMin=Math.min(0,...pnlValues),rawMax=Math.max(0,...pnlValues);
+  const pad=Math.max(1,(rawMax-rawMin)*0.1);
+  const low=rawMin-pad,high=rawMax+pad;
+  const plotX=(price:number)=>plot.left+price/maxPrice*(plot.width-plot.left-plot.right);
+  const plotY=(value:number)=>plot.bottom-(value-low)/(high-low)*(plot.bottom-plot.top);
+  const line=points.map((point,index)=>
+    (index===0?'M':'L')+plotX(point.price).toFixed(2)+' '+plotY(point.pnlInr).toFixed(2)).join(' ');
+  return <section className="independent-payoff" aria-label="Sterling independent options expiry research">
+    <header className="independent-payoff-heading">
+      <div><p className="independent-payoff-eyebrow">STERLING INDEPENDENT · PHASE 2 RESEARCH</p>
+        <h2>Expiry payoff laboratory</h2>
+        <p>Original, deterministic option payoff analysis from manually entered assumptions.
+          No broker connectivity, positions, order submission or simulated live quotes.</p>
+      </div>
+      <span className="independent-payoff-tag">Research only</span>
+    </header>
+    <div className="independent-payoff-layout">
+      <section className="independent-payoff-panel" aria-label="Option strategy legs">
+        <div className="independent-payoff-panel-heading"><h3>Option legs</h3>
+          <span>{drafts.length}/16</span></div>
+        <p className="independent-payoff-muted">Enter explicit premiums, units per contract and entry fees. No lot size or market price is inferred.</p>
+        {drafts.map((draft,index)=><fieldset className="independent-payoff-leg" key={draft.id}>
+          <legend>Leg {index+1}</legend>
+          <div className="independent-payoff-fields">
+            <label>Position
+              <select aria-label={'Leg '+(index+1)+' position'} value={draft.side}
+                onChange={e=>edit(draft.id,{side:e.target.value as PositionSide})}>
+                <option value="long">Long / buy</option>
+                <option value="short">Short / write</option>
+              </select>
+            </label>
+            <label>Option
+              <select aria-label={'Leg '+(index+1)+' option type'} value={draft.right}
+                onChange={e=>edit(draft.id,{right:e.target.value as OptionRight})}>
+                <option value="call">Call</option>
+                <option value="put">Put</option>
+              </select>
+            </label>
+            <label>Strike (₹)
+              <input aria-label={'Leg '+(index+1)+' strike'} type="number"
+                inputMode="decimal" min="0.01" max="100000000" step="any"
+                value={draft.strike} onChange={e=>edit(draft.id,{strike:e.target.value})}
+                placeholder="Required"/>
+            </label>
+            <label>Premium per unit (₹)
+              <input aria-label={'Leg '+(index+1)+' premium'} type="number"
+                inputMode="decimal" min="0" step="any"
+                value={draft.premiumPerUnit} onChange={e=>edit(draft.id,{premiumPerUnit:e.target.value})}
+                placeholder="Required"/>
+            </label>
+            <label>Contracts / lots
+              <input aria-label={'Leg '+(index+1)+' contracts'} type="number"
+                inputMode="numeric" min="1" step="1"
+                value={draft.contracts} onChange={e=>edit(draft.id,{contracts:e.target.value})}/>
+            </label>
+            <label>Units per contract
+              <input aria-label={'Leg '+(index+1)+' lot size'} type="number"
+                inputMode="numeric" min="1" step="1"
+                value={draft.unitsPerContract} onChange={e=>edit(draft.id,{unitsPerContract:e.target.value})}
+                placeholder="Required"/>
+            </label>
+            <label>Entry fee total (₹)
+              <input aria-label={'Leg '+(index+1)+' entry fee'} type="number"
+                inputMode="decimal" min="0" step="any"
+                value={draft.entryFeeInr} onChange={e=>edit(draft.id,{entryFeeInr:e.target.value})}/>
+            </label>
+          </div>
+          <button type="button" className="independent-payoff-remove"
+            disabled={drafts.length===1} onClick={()=>remove(draft.id)}
+            aria-label={'Remove leg '+(index+1)}>Remove leg</button>
+        </fieldset>)}
+        <button className="independent-payoff-add" type="button"
+          disabled={drafts.length>=16} onClick={add}>Add option leg</button>
+      </section>
+      <section className="independent-payoff-panel" aria-label="Analytical payoff risk">
+        <div className="independent-payoff-panel-heading"><h3>Expiry risk envelope</h3>
+          <span>Analytical · S ≥ 0</span></div>
+        {!filled&&<p role="status" className="independent-payoff-empty">
+          Enter the required values for every leg to calculate an expiry payoff.
+          No example trades or placeholder premiums are inserted.</p>}
+        {analysis&&!analysis.ok&&<div role="alert" className="independent-payoff-errors">
+          {analysis.errors.map((error,i)=><p key={i}>{error}</p>)}
+        </div>}
+        {result&&<>
+          <div className="independent-payoff-summary">
+            <div><small>Best possible expiry P&amp;L</small>
+              <strong>{result.unlimitedProfit?'Unbounded +∞':inr(result.bestPnlInr!)}</strong></div>
+            <div><small>Worst possible expiry P&amp;L</small>
+              <strong>{result.unlimitedLoss?'Unbounded −∞':inr(result.worstPnlInr!)}</strong></div>
+            <div><small>Explicit entry fees</small><strong>{inr(result.totalEntryFeesInr)}</strong></div>
+            <div><small>Call-side right-tail slope</small>
+              <strong>{plain(result.rightTailSlopeInrPerUnit)} ₹ / ₹1</strong></div>
+          </div>
+          <div className="independent-payoff-break-even">
+            <h4>Break-even prices at expiry</h4>
+            {result.breakEvenPrices.length?<p>{result.breakEvenPrices.map(inr).join(' · ')}</p>
+              :<p>No isolated break-even within the supported analytical price domain.</p>}
+            {result.flatZeroRanges.map((range,i)=><p key={i}>
+              Zero-P&amp;L interval: {inr(range.from)} to {range.to===null?'unbounded +∞':inr(range.to)}
+            </p>)}
+          </div>
+        </>}
+        <div className="independent-payoff-scenario">
+          <label>Scenario expiry underlying price (₹)
+            <input aria-label="Scenario expiry price" type="number" min="0" step="any"
+              inputMode="decimal" value={scenarioPrice}
+              onChange={e=>setScenarioPrice(e.target.value)} placeholder="Optional"/>
+          </label>
+          <div role="status">Scenario P&amp;L: <strong>{scenario===null?'Unavailable':inr(scenario)}</strong></div>
+        </div>
+        <div className="independent-payoff-scenario">
+          <label>Maximum chart price (₹)
+            <input aria-label="Payoff chart maximum price" type="number" min="0.01" step="any"
+              inputMode="decimal" value={rangeMax} onChange={e=>setRangeMax(e.target.value)}
+              placeholder="Set chart range"/>
+          </label>
+          <small>Chart range is visual only; unbounded risk is calculated analytically.</small>
+        </div>
+        {result&&points.length>0&&<div className="independent-payoff-chart">
+          <svg viewBox={'0 0 '+plot.width+' '+plot.height} width="100%" role="img"
+            aria-label={'Expiry payoff in Indian rupees over an underlying price range 0 to '+plain(maxPrice)+'. Chart does not limit unbounded risk.'}>
+            {[0,0.25,0.5,0.75,1].map(t=><g key={t}>
+              <line x1={plot.left} x2={plot.width-plot.right}
+                y1={plot.top+(plot.bottom-plot.top)*t} y2={plot.top+(plot.bottom-plot.top)*t}
+                stroke="currentColor" opacity="0.14"/>
+              <text x={plot.left-9} y={plot.top+(plot.bottom-plot.top)*t+4}
+                fill="currentColor" fontSize="11" textAnchor="end">
+                {plain(high-t*(high-low))}
+              </text>
+            </g>)}
+            <line x1={plot.left} x2={plot.width-plot.right}
+              y1={plotY(0)} y2={plotY(0)} stroke="currentColor" opacity="0.6"
+              strokeDasharray="6 5"/>
+            <path d={line} stroke="var(--ind-payoff-line,#3197c7)"
+              strokeWidth="3" fill="none" strokeLinejoin="round" strokeLinecap="round"/>
+            <text x={plot.left} y={plot.height-10} fill="currentColor" fontSize="11">₹0</text>
+            <text x={plot.width-plot.right} y={plot.height-10} textAnchor="end"
+              fill="currentColor" fontSize="11">{inr(maxPrice)}</text>
+            <text x={plot.width/2} y={plot.height-10} textAnchor="middle"
+              fill="currentColor" fontSize="11">Underlying expiry price</text>
+          </svg>
+          <p>Illustrative finite price interval only. The unbounded-loss/profit summary above remains authoritative.</p>
+        </div>}
+        {result&&points.length===0&&<p role="status" className="independent-payoff-muted">
+          Enter a positive maximum chart price to view the finite-range payoff graph.</p>}
+        <button className="independent-payoff-method-button" type="button"
+          aria-expanded={showMethod} onClick={()=>setShowMethod(v=>!v)}>
+          {showMethod?'Hide':'Show'} calculation method and exclusions
+        </button>
+        {showMethod&&<div className="independent-payoff-method">
+          <p>At expiry, each call pays max(S − K, 0); each put pays max(K − S, 0).
+            Each long leg earns (intrinsic − paid premium) × entered units, and each short
+            leg earns (received premium − intrinsic) × entered units. Explicit entry
+            fees are subtracted. Results are summed across legs.</p>
+          <p>Break-even crossings and possible extreme P&amp;L are calculated on each
+            strike interval and the unbounded right tail. Unbounded loss is not
+            truncated to the displayed chart window.</p>
+          <p>Excluded: current market quotes, contract selection, fills, dynamic margin,
+            early exercise or assignment, physical settlement, slippage, price impact,
+            financing, corporate actions, taxes, unstated brokerage, probability and
+            time-to-expiry valuation. Mixed underlying contracts or expiries are
+            not validated automatically: all legs must refer to the same specified
+            underlying and expiry for this analysis to be meaningful.</p>
+        </div>}
+      </section>
+    </div>
+    <p className="independent-payoff-disclaimer">
+      Independent mathematical research. Not a broker order form, trading signal,
+      profitability forecast, live position monitor or approval to execute.
+      No market or personal trading data is transmitted.
+    </p>
+  </section>;
+}
