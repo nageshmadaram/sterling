@@ -15,6 +15,7 @@ from app.services import db
 
 Feature = Literal['kite', 'tv', 'radio']
 FEATURES: tuple[Feature, ...] = ('kite', 'tv', 'radio')
+USER_TIERS = ('basic', 'pro', 'pro_plus')
 
 
 class PolicyUnavailable(RuntimeError):
@@ -100,6 +101,20 @@ def migrate(c: sqlite3.Connection) -> None:
     c.execute('''CREATE TABLE IF NOT EXISTS account_schema_versions (
         version INTEGER PRIMARY KEY, description TEXT NOT NULL
     )''')
+    # Commercial account tiers are not identity roles or broker execution grants.
+    # Existing users with delegated edit rights preserve those rights as Pro+;
+    # other existing users become read-only Pro. New administrator-created
+    # accounts explicitly receive Basic unless an account type is selected.
+    c.execute("""CREATE TABLE IF NOT EXISTS user_account_tiers (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+        tier TEXT NOT NULL CHECK(tier IN ('basic','pro','pro_plus'))
+    )""")
+    c.execute("""INSERT OR IGNORE INTO user_account_tiers(user_id,tier)
+        SELECT u.id, CASE WHEN EXISTS(
+          SELECT 1 FROM user_configuration_grants g WHERE g.user_id=u.id
+        ) THEN 'pro_plus' ELSE 'pro' END
+        FROM users u WHERE u.role='user'""")
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(5,'Sterling Basic / Pro / Pro+ entitlements')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
     from app.services.auth.configuration_policy import migrate as migrate_configuration
     migrate_configuration(c)
@@ -124,6 +139,7 @@ class Policy:
     administrator: bool
     features: dict[str, bool]
     visibility: dict[str, bool]
+    tier: str = 'basic'
 
 
 def read(user_id: str) -> Policy:
@@ -132,18 +148,24 @@ def read(user_id: str) -> Policy:
         with db._conn() as c:
             # One read transaction prevents mixing account and policy revisions.
             c.execute('BEGIN')
-            row = c.execute('''SELECT u.is_active, p.revision,
+            row = c.execute('''SELECT u.is_active, p.revision, t.tier,
                 EXISTS(SELECT 1 FROM platform_admin a WHERE a.user_id=u.id AND u.role='admin') AS administrator
-                FROM users u LEFT JOIN account_policy_revisions p ON p.user_id=u.id WHERE u.id=?''', (user_id,)).fetchone()
+                FROM users u LEFT JOIN account_policy_revisions p ON p.user_id=u.id
+                LEFT JOIN user_account_tiers t ON t.user_id=u.id WHERE u.id=?''', (user_id,)).fetchone()
             grants = c.execute('SELECT feature,enabled FROM user_feature_grants WHERE user_id=?', (user_id,)).fetchall()
             rows_visibility = c.execute('SELECT feature,visible FROM user_workspace_visibility WHERE user_id=?', (user_id,)).fetchall()
         active = bool(row and row['is_active'] == 1)
         stored = {r['feature']: r['enabled'] == 1 for r in grants}
         stored_visibility = {r['feature']: r['visible'] == 1 for r in rows_visibility}
+        administrator = bool(active and row['administrator'])
+        # Missing tier in an old test/script-created identity retains its
+        # pre-migration delegated grants; no feature is enabled by tier alone.
+        tier = 'admin' if administrator else (row['tier'] or 'pro_plus' if row else 'basic')
         return Policy(user_id, int(row['revision'] or 0) if row else 0, active,
-                      bool(active and row['administrator']),
-                      {feature: active and stored.get(feature, False) for feature in FEATURES},
-                      {feature: active and stored_visibility.get(feature, True) for feature in FEATURES})
+                      administrator,
+                      {feature: active and (administrator or tier != 'basic' or feature != 'kite') and stored.get(feature, False) for feature in FEATURES},
+                      {feature: active and (administrator or tier != 'basic' or feature != 'kite') and stored_visibility.get(feature, True) for feature in FEATURES},
+                      tier)
     except sqlite3.Error as exc:
         raise PolicyUnavailable('Account policy could not be loaded; access denied.') from exc
 
@@ -182,8 +204,12 @@ def set_features(actor_id: str, target_id: str, features: dict[str, bool], expec
                 WHERE u.id=? AND u.is_active=1 AND u.role='admin' ''', (actor_id,)).fetchone()
             if not actor:
                 raise PermissionError('Designated administrator access required.')
-            if not c.execute('SELECT 1 FROM users WHERE id=?', (target_id,)).fetchone():
+            target = c.execute("""SELECT u.role,t.tier FROM users u
+                LEFT JOIN user_account_tiers t ON t.user_id=u.id WHERE u.id=?""", (target_id,)).fetchone()
+            if not target:
                 raise ValueError('User not found.')
+            if target['role'] != 'admin' and target['tier'] == 'basic' and features['kite']:
+                raise ValueError('Sterling Basic cannot receive Kite access.')
             row = c.execute('SELECT revision FROM account_policy_revisions WHERE user_id=?', (target_id,)).fetchone()
             revision = int(row['revision']) if row else 0
             if revision != expected_revision:
