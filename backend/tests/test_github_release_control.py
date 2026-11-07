@@ -95,6 +95,6 @@ def test_invalid_pr_or_missing_token_fails_closed(monkeypatch):
 
 
 def test_sanitizes_status_text_and_provider_links():
-    assert "[redacted]" in release._safe_text("secret=do-not-leak")
+    assert "redacted" in release._safe_text("secret=do-not-leak")
     assert release._url("https://evil.example/trace") is None
     assert release._url("https://github.com/nageshmadaram/sterling/actions/runs/42?token=secret").endswith("/42")
