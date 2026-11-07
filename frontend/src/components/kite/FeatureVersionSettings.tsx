@@ -1,4 +1,5 @@
 import {useExperienceOptions, DEFAULT_FEATURE_VERSIONS, type ResearchFeature, type ResearchVersion} from '../../store/useExperienceOptions';
+import {usePreferenceSync,flushPreferences} from '../../appearance/preferences';
 import './featureVersionSettings.css';
 
 const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:string;difference:string;recommended:ResearchVersion}[] = [
@@ -18,6 +19,7 @@ const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:st
 
 export function FeatureVersionSettings(){
   const versions=useExperienceOptions(s=>s.options.featureVersions);
+  const sync=usePreferenceSync();
   const update=useExperienceOptions(s=>s.update);
   const change=(id:ResearchFeature,version:ResearchVersion)=>{
     update({featureVersions:{...versions,[id]:version}});
@@ -31,6 +33,7 @@ export function FeatureVersionSettings(){
       </div>
       <button type="button" className="feature-version-reset" onClick={reset}>Reset recommended</button>
     </header>
+    <div role="status" className="feature-version-sync">{sync.state==='saved'?'Saved to your account database.':sync.state==='pending'?'Changes queued for account synchronization.':sync.state==='error'?sync.error:'Checking account preference synchronization…'}{sync.state==='error'&&<button type="button" onClick={()=>void flushPreferences()}>Retry save</button>}</div>
     <div className="feature-version-grid">
       {FEATURES.map(feature=><fieldset key={feature.id} className="feature-version-card">
         <legend>{feature.name}</legend>
