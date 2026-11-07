@@ -1,0 +1,49 @@
+.access-topology{--atlas-edge:var(--k-border);--atlas-glow:var(--k-brand);margin:0 0 24px;padding:clamp(16px,2.2vw,26px);border:1px solid var(--atlas-edge);border-radius:18px;background:linear-gradient(140deg,var(--k-surface-2) 0%,var(--k-bg) 72%);position:relative;overflow:hidden;isolation:isolate}
+.access-topology:before{content:"";position:absolute;inset:-220px auto auto -120px;width:450px;height:450px;background:radial-gradient(circle,color-mix(in srgb,var(--atlas-glow) 12%,transparent),transparent 70%);pointer-events:none;z-index:-1}
+.access-topology-intro{display:flex;align-items:start;justify-content:space-between;gap:18px;margin-bottom:14px}
+.access-topology-eyebrow{font-weight:750;letter-spacing:.14em;font-size:10px;color:var(--k-brand)}
+.access-topology-intro h2{font-size:clamp(17px,2vw,22px);font-weight:760;letter-spacing:-.03em;margin:6px 0}
+.access-topology-intro p{max-width:72ch;font-size:12px;line-height:1.55;margin:0}
+.access-topology-tools{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.access-topology button{color:inherit;font-family:inherit;cursor:pointer;min-height:42px}
+.access-topology button:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
+.access-topology-tools button{border:1px solid var(--k-border);background:var(--k-bg);padding:8px 13px;border-radius:999px;white-space:nowrap;font-size:12px}
+.access-topology-tools button[aria-pressed=true]{border-color:var(--k-brand);color:var(--k-brand)}
+.access-topology-grid{display:grid;grid-template-columns:minmax(210px,.95fr) minmax(0,1.35fr);gap:clamp(12px,2vw,28px);align-items:center;perspective:900px}
+.access-topology-orbit{position:relative;width:100%;max-width:360px;aspect-ratio:1;margin:auto;transform-style:preserve-3d;transform:rotateX(12deg) rotateY(-13deg);transition:transform .65s cubic-bezier(.2,.8,.2,1)}
+.access-topology-grid[data-depth=false] .access-topology-orbit{transform:none}
+.access-topology-orbit:after{content:"";position:absolute;inset:21%;border-radius:50%;filter:blur(28px);background:color-mix(in srgb,var(--k-brand) 12%,transparent);transform:translateZ(-30px);pointer-events:none}
+.access-topology-orbit-ring{border-radius:50%;position:absolute;inset:9%;border:1px dashed color-mix(in srgb,var(--k-brand) 35%,var(--k-border));transform:translateZ(12px)}
+.access-topology-orbit-ring.ring-inner{inset:24%;border-style:solid;border-color:color-mix(in srgb,var(--k-brand) 40%,var(--k-border));transform:translateZ(22px)}
+.access-topology-orbit-ring.ring-outer:before,.access-topology-orbit-ring.ring-outer:after{content:"";position:absolute;inset:14%;border-radius:50%;border:1px solid color-mix(in srgb,var(--k-brand) 16%,transparent)}
+.access-topology-orbit-core{position:absolute;inset:31%;border-radius:50%;z-index:2;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:3px;color:var(--k-text);border:1px solid color-mix(in srgb,var(--k-brand) 60%,var(--k-border));box-shadow:0 15px 50px color-mix(in srgb,var(--k-brand) 12%,transparent),inset 0 0 24px color-mix(in srgb,var(--k-brand) 8%,transparent);background:var(--k-bg);transform:translateZ(46px)}
+.access-topology-orbit-core span{font-weight:700;letter-spacing:.17em;font-size:9px;color:var(--k-brand)}
+.access-topology-orbit-core strong{font-size:clamp(25px,3vw,42px);font-weight:750;line-height:1.1}
+.access-topology-orbit-core small{font-size:9px;line-height:1.2;max-width:11ch}
+.access-topology-orbit-beacon{position:absolute;display:grid;place-items:center;border:1px solid var(--k-border);background:var(--k-surface-2);box-shadow:0 12px 24px color-mix(in srgb,var(--k-text) 12%,transparent);width:13%;aspect-ratio:1;border-radius:50%;font-weight:800;font-size:clamp(11px,1.25vw,18px);transform:translateZ(64px);z-index:3}
+.beacon-basic{left:8%;top:30%}.beacon-pro{right:8%;top:26%}.beacon-plus{left:46%;bottom:4%}
+.access-topology-selection{display:grid;gap:10px;min-width:0}
+.access-topology-primary{padding:14px;border-radius:12px;border:1px solid var(--k-border);background:var(--k-bg);display:grid;gap:5px}
+.access-topology-primary span,.access-topology-primary small{font-size:11px;color:var(--admin-muted,var(--k-dim))}
+.access-topology-primary strong{font-size:14px;color:var(--k-text)}
+.access-topology-tiers{display:grid;gap:8px}
+.access-topology-tier{width:100%;display:flex;align-items:center;text-align:left;gap:12px;border:1px solid var(--k-border);border-radius:12px;background:var(--k-bg);padding:10px 12px;transition:transform .22s,box-shadow .22s,border-color .22s}
+.access-topology-grid[data-depth=true] .access-topology-tier:hover,.access-topology-grid[data-depth=true] .access-topology-tier:focus-visible{transform:translateY(-3px) rotateX(3deg);box-shadow:0 10px 28px color-mix(in srgb,var(--k-text) 10%,transparent)}
+.access-topology-tier[data-selected=true]{border-color:var(--k-brand);box-shadow:inset 3px 0 0 var(--k-brand);background:color-mix(in srgb,var(--k-brand) 6%,var(--k-bg))}
+.access-topology-tier-symbol{width:40px;height:40px;display:grid;place-items:center;flex:none;border-radius:10px;background:color-mix(in srgb,var(--k-brand) 12%,var(--k-bg));color:var(--k-brand);font-size:23px}
+.access-topology-tier-copy{display:grid;gap:3px;flex:1;min-width:0}
+.access-topology-tier-copy strong{font-size:13px}
+.access-topology-tier-copy small{font-size:11px;color:var(--admin-muted,var(--k-dim))}
+.access-topology-tier-copy em{font-size:10px;font-style:normal;color:var(--k-brand)}
+.access-topology-tier-value{font-size:22px;line-height:1;font-weight:750;font-variant-numeric:tabular-nums}
+.access-topology-unknown{border:1px dashed var(--k-border);border-radius:9px;background:var(--k-bg);padding:12px;font-size:12px;text-align:left;color:var(--k-text)}
+.access-topology-unknown[aria-pressed=true]{border-color:var(--k-brand)}
+.access-topology-foot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:16px;border-top:1px solid var(--k-border);padding-top:16px;gap:12px}
+.access-topology-foot>div{display:grid;gap:5px}
+.access-topology-foot strong{font-size:20px;font-variant-numeric:tabular-nums}
+.access-topology-foot span{font-size:11px;line-height:1.4;color:var(--admin-muted,var(--k-dim))}
+.access-topology-caution{font-size:11px!important;margin:12px 0 0!important;line-height:1.5!important}
+@media(max-width:900px){.access-topology-grid{grid-template-columns:minmax(150px,.7fr) minmax(0,1.3fr)}.access-topology-orbit{max-width:260px}}
+@media(max-width:680px){.access-topology-intro{display:grid}.access-topology-tools{justify-content:flex-start}.access-topology-grid{grid-template-columns:1fr}.access-topology-orbit{width:200px;max-width:100%;margin:0 auto}.access-topology-foot{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.access-topology-tier{min-height:66px}}
+@media(prefers-reduced-motion:reduce){.access-topology-orbit,.access-topology-tier{transition:none!important;transform:none!important}.access-topology-grid[data-depth=true] .access-topology-tier:hover{transform:none;box-shadow:none}}
+@media(forced-colors:active){.access-topology-orbit-ring,.access-topology-orbit-core,.access-topology-tier[data-selected=true]{border-color:Highlight}.access-topology-tier[data-selected=true]{outline:2px solid Highlight}}
