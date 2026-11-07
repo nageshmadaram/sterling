@@ -1,6 +1,10 @@
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {expect,test} from '@playwright/test';
+
 import {mockStellarApp} from './fixtures/stellarFixture';
 import {mockGuidelinesApp} from './fixtures/guidelinesApp';
+
+test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
 test.describe('Application navigation',()=>{
 // Theme, viewport, palette and density contracts live in stellar-architecture.spec.ts.
@@ -22,7 +26,7 @@ test('theme switching preserves the media document and restores ordinary chrome'
   await page.setViewportSize({width:1440,height:960});await mockStellarApp(page);await page.goto('/radio');
   const frame=page.getByTestId('sterling-radio-frame');await expect(frame).toBeAttached();const document=await frame.elementHandle();
   await page.getByRole('button',{name:'Switch to Stellar Dark'}).click();expect(await document!.evaluate(node=>node.isConnected)).toBe(true);
-  await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('dialog',{name:'Account and navigation'}).getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
   const profile=page.getByRole('dialog',{name:'Sterling profile'});await profile.getByRole('button',{name:'light',exact:true}).click();
   await expect(page.getByTestId('stellar-app-shell')).toHaveCount(0);expect(await document!.evaluate(node=>node.isConnected)).toBe(true);
   await profile.getByRole('button',{name:'Close profile',exact:true}).click();await expect(page.locator('.workspace-header')).toBeVisible();
