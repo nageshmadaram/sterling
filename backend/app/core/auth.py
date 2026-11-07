@@ -181,25 +181,30 @@ def dev_identity_refusal(
     if _remote_dev_auth_allowed():
         return None
 
-    if peer and not _is_loopback_name(peer):
+    if not _is_loopback_name(peer or ""):
         return (
             status.HTTP_401_UNAUTHORIZED,
             "Authentication required (the unauthenticated development identity "
             "is limited to loopback clients)",
         )
 
-    configured = _configured_origin_hosts()
     host = _host_header_name(host_header).lower()
-    if host and not _is_recognized_host(host, configured):
+    # A loopback TCP peer does not prove a local caller: the Cloudflare and
+    # frontend reverse proxies connect to the backend over loopback too.
+    # Recognised public/private hostnames remain valid for authenticated JWTs,
+    # but may NEVER inherit the anonymous development administrator identity.
+    if not _is_loopback_name(host):
         return (
             status.HTTP_401_UNAUTHORIZED,
-            "Authentication required (unrecognised Host header)",
+            "Authentication required (anonymous development access needs a loopback Host)",
         )
 
     origin = (origin or "").strip()
     if origin and (method.upper() not in _SAFE_METHODS):
         origin_host = (urlsplit(origin).hostname or "").lower()
-        if not origin_host or not _is_recognized_host(origin_host, configured):
+        # For anonymous development access, public tunnel and LAN origins
+        # are never a substitute for a local authenticated operator session.
+        if not origin_host or not _is_loopback_name(origin_host):
             return (status.HTTP_403_FORBIDDEN, "Cross-origin request refused")
     return None
 

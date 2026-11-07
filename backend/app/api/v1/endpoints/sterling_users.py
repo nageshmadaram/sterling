@@ -38,7 +38,17 @@ def public(user):
 async def list_users(response:Response,user:UserContext=Depends(get_current_user)):
     admin(user)
     response.headers['Cache-Control']='no-store, private'
-    return {'current_user_id':user.user_id,'users':[public(u) for u in user_store.all_users()]}
+    from app.services.auth import configuration_policy
+    members=[]
+    try:
+        for member in user_store.all_users():
+            policy=account_policy.read(member.id)
+            configuration=configuration_policy.read(member.id)
+            members.append({**public(member),
+                'account_type':account_policy.account_type(policy, configuration)})
+    except account_policy.PolicyUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    return {'current_user_id':user.user_id,'users':members}
 
 
 class FeatureGrants(BaseModel):

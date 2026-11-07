@@ -277,8 +277,10 @@ async def directory(response: Response,user: UserContext=Depends(get_current_use
         policy=account_policy.read(target.id)
         with db._conn() as c:
             activity=login_activity.for_user(c,target.id)
+        config = configuration_policy.read(target.id)
         result.append({**public(target),'features':policy.features,'revision':policy.revision,
-            'configuration':configuration_policy.read(target.id),'activity':activity,
+            'account_type':account_policy.account_type(policy, config),
+            'configuration':config,'activity':activity,
             'online':any(bool(row['online']) for row in activity),
             'last_login_ms':max((row['last_login_ms'] or 0 for row in activity),default=0) or None,
             'brokers':[accounts.to_response(a) for a in accounts.live_accounts() if a.user_id==target.id],

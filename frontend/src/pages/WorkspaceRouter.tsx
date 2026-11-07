@@ -27,7 +27,7 @@ const KiteRuntime = lazy(() => import('./KiteRuntime'));
 const Administration = lazy(() => import('./Administration'));
 export type Feature = Workspace;
 type Destination = Feature | 'home' | 'hub' | 'administration';
-export type SessionPolicy = { user_id: string; username: string; role: string; administrator: boolean; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
+export type SessionPolicy = { user_id: string; username: string; role: string; administrator: boolean; account_type?: string; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
 const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
 function readDestination(): Destination { const path = window.location.pathname; return path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 export function WorkspaceRouter() {

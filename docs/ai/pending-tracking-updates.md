@@ -511,3 +511,61 @@ Source PR for the product pass: https://github.com/nageshmadaram/sterling/pull/5
 ### Stellar ledger interactions — 7 November 2026
 
 Source PR: https://github.com/nageshmadaram/sterling/pull/563. This pass resolves menu keyboard/focus/viewport handling, current position and order-editor context, existing quote depth presentation, secondary dialog framing and mobile Back. Five regression checks failed before the fix; the integrated run passed 3,202 runnable frontend tests and the final candidate passed 54 focused cases. Current merge and activated-release evidence is maintained in that PR’s Delivery status. Live tracker reconciliation and rendered browser/independent HTTP checks remain explicitly separate.
+
+### Account tiers and dimensional administration UX — 2026-11-07
+
+```sterling-work-record
+{
+  "id": "pending:account-tier-experience-20261107",
+  "status": "pending",
+  "title": "Sterling singleton administration, user account tiers and dimensional UI audit",
+  "branch": "feat/account-tier-experience-20261107",
+  "goal": "Reuse Sterling administration and account management to introduce grant-derived Sterling Basic, Pro and Pro+ experiences, interactive dimensional UX, and a source-evidenced architectural audit without changing trading authority.",
+  "scope": "Backend auth/session tier derivation, admin directory, anonymous dev Host hardening, frontend account templates, admin access visualization, hub tier identification, tests and architecture audit. Continued executable auth/configuration/workspace/media audit; missing Host/peer refusal; guarded tier navigation; selected filter semantics; phone overflow and clipped 3D-model repair; browser acceptance.",
+  "blocker": "Configured backend runtime Python is available, but this checkout has no authenticated live tracker/database binding. The CLI returned an empty checkout-local list, not verified live tracking; no live item was saved. Preserve the pending reference until the real KITE tracker is accessible.",
+  "plan": [
+    "Inspect singleton admin, existing user CRUD, feature/configuration policy and workspace/media boundaries.",
+    "Introduce descriptive tier templates that reuse existing server grants and preserve single admin.",
+    "Create responsive graphical admin visualization, interactive tier cards and directory filters.",
+    "Test admin/user access transitions, negative permissions and anonymous reverse-proxy boundary.",
+    "Audit remaining artifacts, run test suites when runtime is available and require independent review before merge/deploy."
+  ],
+  "verification": [
+    "Admin > Login accounts > Add user: choosing Basic sets Kite disabled/hidden and Echo/Space enabled; Pro enables three workspaces without config writes; Pro+ enables scoped owned configuration actions with no secret reveal or merge delegation.",
+    "Admin > Users: count cards, live server-derived tier labels, tier filters and 3D access-model toggle work on mobile and desktop.",
+    "Authenticated session /auth/me returns account_type derived from current grants; unknown legacy response never creates an elevated tier.",
+    "Cloudflare/LAN Host reaching dev backend over loopback cannot receive anonymous administrator identity; valid bearer-token behavior remains unchanged.",
+    "All tests and an actual mobile/media acceptance pass before PR readiness; no trading/order path changes."
+  ],
+  "validation": [
+    "Private GitHub repository source inspected; 18 source/test/document paths modified as a first audit slice; no runtime user/credential or trading writes performed.",
+    "Draft PR #559 created; it is open and unmerged. Latest inspected pre-tracking-update head was 6be2f2254febfddbe02d1d981beacd2b5426fd70.",
+    "Existing CI provider returned failure conclusions on draft head; sampled Work record, CI and Web Interface Guidelines failed jobs returned no executed steps. Root cause unknown, not a proven application assertion failure.",
+    "Source regression tests were added for Basic/Pro/Pro+ presets, singleton admin and grant-derived tier, login account listing, admin UX filtering, and anonymous proxied Host rejection. None executed in this GitHub-only session.",
+    "Missing executable repo checkout: pytest, Vitest, TypeScript build, Playwright, actual media/mobile acceptance, penetration QA, independent review, backup/restore and deployment are all unverified.",
+    "Release status: draft source only; no merge, deploy, backend restart, Cloudflare publication, live broker authorization, or safety gate changes.",
+    "Continuation inspected draft head 5a3d1d73810125af4661102de473b1a9a94b8cba. Integrated main bc8e2fb882ef0f9407eb80fbeb9ce8a040f42635 in branch commit 8b7d8270d; preserved both pending tracking records and current Stellar/media changes. PR #559 stays draft, unmerged and undeployed.",
+    "Verified failing regressions before fixes: missing Host admitted anonymous development identity; tier shortcuts bypassed existing unsaved-draft confirmation. Require loopback Host and peer; reuse the existing guard, expose pressed filter state and bound the mobile tab rail.",
+    "Integrated validation: 158 targeted backend tests passed, including all three create/login/refresh/media/logout tier journeys; entire frontend suite 3190 passed with no exclusions; TypeScript and production build passed; browser-suite TypeScript passed.",
+    "Eight Chromium scenarios passed: Stellar and Stellar Dark at 320,390,768,1440px using built assets and intercepted APIs/WebSockets. Covers presets, keyboard model toggle, collapsed/expanded layer containment, reduced motion, filter state, draft cancellation and overflow. Real-device playback and live backend/browser integration remain unverified.",
+    "GitHub check annotations at inspected head confirm backend and frontend type-check jobs never started because account payments failed or spending limit needs increasing. Remote CI remains unavailable, not passed. No billing change attempted.",
+    "Additional source audit found the descriptive tier misclassified accounts with integrations/test or GitHub merge delegation as normal Basic/Pro/Pro+. Updated account_type to classify unexpected visible configuration capabilities and scopes as Custom / restricted; added negative regression tests. Latest code/tests were not rerun in the current GitHub-only session; earlier 158 backend and 3190 frontend passes apply to the previous head only. No CI/CD execution requested.",
+    "2026-11-07 merge readiness: main advanced to 821d9e88551c043a5e85cbbaae7ed4082a84e857 while PR was draft and conflict-dirty. Created a two-parent feature-branch merge c3ff688b604a48c4a5e590b0d69a88cbb94de78b, preserving all 23 main-only changed paths plus all three unique pending records. Verified main is an ancestor (behind=0) and GitHub reports mergeable. Changed PR from draft to ready for independent review, still not merged.",
+    "Latest feature-branch code after the account_type classification fix and integrated main changes has not been retested at its final SHA. GitHub Actions cannot start its jobs due to billing/spending limits. Branch protections could not be inspected because the GitHub app returned 403. No review approvals exist. Backend-inclusive rollout, real ingress canonical Host, mobile media playback, isolated backup/restore and publication remain unverified.",
+    "Delivery: source ready for review only. No production identity, credentials, orders, routing, safety gate, backend service or publication changed. Pending tracker reconciliation, real media/device acceptance, backup restoration and independent release approval remain."
+  ],
+  "reconciliation": "When authorized Sterling KITE To-do runtime becomes accessible, find or create the matching real item, transfer this goal/plan/verification, read the saved item back, and record the real ID while preserving this audit history.",
+  "delivery_status": "PR #559 ready for independent review, mergeable and synchronized to main 821d9e88, but UNMERGED and UNDEPLOYED. Earlier local tests predate the latest fix and merge commit; final-head tests, review, real-device/media, real ingress and isolated backup/restore remain unverified. Remote CI billing block and live tracker reconciliation pending. Live broker NO-GO.",
+  "audit": "docs/architecture/ACCOUNT_TIERS_UX_AUDIT_20261107.md",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/559",
+  "validated_base_sha": "bc8e2fb882ef0f9407eb80fbeb9ce8a040f42635"
+}
+```
+
+User summary: Single administrator, grant-derived Sterling Basic/Pro/Pro+ user experiences and advanced interactive access-console design.
+
+User detail: Reuse existing account management and fine-grained backend entitlements, improve visual discoverability with an accessible dimensional model, and harden anonymous proxy identity boundaries. No execution privileges, credential reveal or real account mutation.
+
+Why it matters: Users can understand and request the correct experience without conflating UI labels with authorization.
+
+Delivery status: Draft source only; test execution, independent review, backend release and mobile QA pending.

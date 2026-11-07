@@ -5,6 +5,10 @@ import {useSterlingProfile} from '../kite/ProfileMenu';
 import {StellarBadge, StellarCard, StellarEmpty} from './StellarUI';
 import type {StellarDestination} from './StellarAppShell';
 
+const tierNames:Record<string,string>={
+ administrator:'Administrator','sterling_pro_plus':'Sterling Pro+','sterling_pro':'Sterling Pro',
+ 'sterling_basic':'Sterling Basic',suspended:'Suspended',custom:'Custom / restricted',
+};
 const descriptions: Record<Workspace,string> = {kite:'Portfolio, market research and execution tools.',radio:'Stations, your listening library and playback controls.',tv:'Live channels, your programme guide and saved content.'};
 export function StellarHub({session, onNavigate}: {session: SessionPolicy; onNavigate: (next: StellarDestination) => unknown}) {
   const profile = useSterlingProfile();
@@ -13,7 +17,7 @@ export function StellarHub({session, onNavigate}: {session: SessionPolicy; onNav
   const name = profile.data?.display_name || profile.data?.username || session.username;
   return <main id="sterling-main" className="st-hub" aria-label="Sterling workspace hub" tabIndex={-1}>
     <header className="st-page-heading"><div><p className="st-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Welcome{name ? `, ${name}` : ' to Sterling'}.</h1><p>Choose where you want to work.</p></div><StellarBadge dot tone="positive">Session verified</StellarBadge></header>
-    <div className="st-hub-summary"><div><span className="st-micro">AVAILABLE WORKSPACES</span><strong>{available.length.toString().padStart(2,'0')}</strong></div><div><span className="st-micro">ACCOUNT</span><strong>{session.administrator ? 'Administrator' : 'Member'}</strong></div><div><span className="st-micro">PRESENTATION</span><strong>Stellar</strong></div></div>
+    <div className="st-hub-summary"><div><span className="st-micro">AVAILABLE WORKSPACES</span><strong>{available.length.toString().padStart(2,'0')}</strong></div><div><span className="st-micro">ACCOUNT</span><strong>{tierNames[session.account_type||'']||'Tier unverified'}</strong></div><div><span className="st-micro">PRESENTATION</span><strong>Stellar</strong></div></div>
     <div className="st-hub-grid">{available.map((workspace,index) => <StellarCard key={workspace} index={`0${index+1}`} title={WORKSPACE_NAMES[workspace]} caption={workspace === 'kite' ? 'TRADING & RESEARCH' : workspace === 'radio' ? 'LISTENING' : 'VIEWING'}><div className={`st-workspace-art st-workspace-art-${workspace}`}><Glyph name={WORKSPACE_GLYPHS[workspace]} size={56}/></div><p>{descriptions[workspace]}</p><button type="button" className="st-button st-button-primary" onClick={() => onNavigate(workspace)}>Open {WORKSPACE_NAMES[workspace]}<Glyph name="arrow-right" size={16}/></button></StellarCard>)}</div>
     {!available.length && <StellarEmpty icon="shield" title="No workspaces assigned" detail={requestable.length ? 'Choose a workspace below to request access. Your administrator reviews each request.' : 'Your account is signed in. Contact your administrator to request workspace access.'}/>}
     {requestable.length > 0 && <StellarCard title="Request workspace access" caption="ADMINISTRATOR APPROVAL REQUIRED"><div className="st-link-rows">{requestable.map(workspace => <button key={workspace} type="button" aria-label={`Request access to ${WORKSPACE_NAMES[workspace]}`} onClick={() => onNavigate(workspace)}><Glyph name={WORKSPACE_GLYPHS[workspace]} size={18}/><span><strong>{WORKSPACE_NAMES[workspace]}</strong><small>Review access and submit a request</small></span><Glyph name="arrow-right" size={15}/></button>)}</div></StellarCard>}

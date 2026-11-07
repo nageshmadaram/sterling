@@ -2,6 +2,8 @@ import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/r
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import Administration from '../../../pages/Administration';
+import {ConfirmProvider} from '../../kite/ConfirmDialog';
+import {resetDraftGuard} from '../../kite/config/unsavedDraftGuard';
 const api=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),patch:vi.fn(),post:vi.fn(),delete:vi.fn()}));
 vi.mock('../../../utils/api',()=>({api}));
 const sections={brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}};
@@ -16,8 +18,8 @@ beforeEach(()=>{vi.resetAllMocks();api.get.mockImplementation(async(url:string)=
  if(url.endsWith('/configuration-access'))return {...capabilities,administrator:false};
  throw Error(url);
 });});
-afterEach(()=>{cleanup();vi.restoreAllMocks();});
-function show(){render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><Administration/></QueryClientProvider>);}
+afterEach(()=>{cleanup();resetDraftGuard();vi.restoreAllMocks();});
+function show(){render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><ConfirmProvider><Administration/></ConfirmProvider></QueryClientProvider>);}
 it('shows access and connection ownership beside a selectable user, without a user combobox',async()=>{show();await screen.findByRole('heading',{name:'Member'});expect(screen.getByRole('combobox',{name:'Account status'})).toBeVisible();expect(screen.getByText('None assigned')).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Activity'}));expect(await screen.findByText('No activity recorded.')).toBeVisible();expect(api.get.mock.calls.every(([url])=>!url.includes('/kite'))).toBe(true);});
 it('submits a bulk grant with the observed policy revision',async()=>{api.patch.mockResolvedValue({updated:1});show();fireEvent.click(await screen.findByLabelText('Select Member'));fireEvent.click(screen.getAllByRole('button',{name:'Enable'})[0]);await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('/api/v1/admin/directory/access',{users:[{user_id:'member',expected_revision:3}],features:{kite:true}}));});
 it('denies ordinary users before fetching the directory',async()=>{api.get.mockResolvedValue({...capabilities,administrator:false});show();await screen.findByRole('alert');expect(api.get).not.toHaveBeenCalledWith('/api/v1/admin/directory');});
@@ -74,4 +76,59 @@ it('does not offer GitHub access changes for an inactive selected user',async()=
  fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
  expect(await screen.findByText(/This account is inactive/)).toBeVisible();
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
+});
+
+it('renders a semantic interactive authorization model without changing any grant',async()=>{
+ show();
+ await screen.findByRole('heading',{name:'Member'});
+ expect(screen.getByRole('heading',{name:'One administrator. Three Sterling experiences.'})).toBeVisible();
+ const toggle=screen.getByRole('button',{name:'Explore access layers'});
+ expect(toggle).toHaveAttribute('aria-pressed','false');
+ fireEvent.click(toggle);
+ expect(screen.getByRole('button',{name:'Collapse layers'})).toHaveAttribute('aria-pressed','true');
+ expect(api.patch).not.toHaveBeenCalled();
+ expect(api.put).not.toHaveBeenCalled();
+});
+it('labels only server-certified tiers and filters by them',async()=>{
+ const base=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>url==='/api/v1/admin/directory'
+  ?{users:[{...member,account_type:'sterling_basic',features:{kite:false,radio:true,tv:true}}],brokers:[]}
+  :base(url));
+ show();
+ await screen.findByRole('heading',{name:'Member'});
+ expect(screen.getAllByText('Sterling Basic').length).toBeGreaterThan(0);
+ fireEvent.change(screen.getByRole('combobox',{name:'Account tier'}),{target:{value:'Sterling Pro+'}});
+ expect(screen.getByText('No users match your search.')).toBeVisible();
+ expect(api.put).not.toHaveBeenCalled();
+});
+it('offers initial account templates but does not send them until Save user',async()=>{
+ show();
+ fireEvent.click(await screen.findByRole('button',{name:'Add user'}));
+ const tier=await screen.findByRole('button',{name:/Sterling Basic.*Apply template/});
+ fireEvent.click(tier);
+ expect(tier).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByRole('checkbox',{name:'Allow kite access'})).not.toBeChecked();
+ expect(screen.getByRole('checkbox',{name:'Allow tv access'})).toBeChecked();
+ expect(screen.getByRole('checkbox',{name:'Allow radio access'})).toBeChecked();
+ expect(api.post).not.toHaveBeenCalled();
+});
+
+
+it('keeps an unsaved access draft when a tier shortcut is cancelled',async()=>{
+ show();
+ await screen.findByRole('heading',{name:'Member'});
+ fireEvent.click(screen.getByRole('button',{name:'Access'}));
+ fireEvent.click(await screen.findByRole('checkbox',{name:'Allow kite access'}));
+ const tiers=screen.getByRole('region',{name:'Observed Sterling account tiers'});
+ fireEvent.click(within(tiers).getByRole('button',{name:/Sterling Basic/}));
+ const dialog=await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'});
+ fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
+ expect(screen.getByRole('checkbox',{name:'Allow kite access'})).toBeChecked();
+ expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('all');
+ fireEvent.click(within(tiers).getByRole('button',{name:/Sterling Basic/}));
+ fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Discard'}));
+ await waitFor(()=>expect(screen.queryByRole('checkbox',{name:'Allow kite access'})).toBeNull());
+ expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('Sterling Basic');
+ expect(within(tiers).getByRole('button',{name:/Sterling Basic/})).toHaveAttribute('aria-pressed','true');
+ expect(api.put).not.toHaveBeenCalled();
 });

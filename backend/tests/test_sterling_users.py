@@ -103,3 +103,26 @@ def test_http_create_accepts_initial_access_and_new_user_can_authenticate(admin)
     from app.services.auth import account_policy,configuration_policy
     assert account_policy.read(user.id).features=={'kite':False,'radio':True,'tv':True}
     configuration_policy.require(user.id,'integrations','test')
+
+
+@pytest.mark.asyncio
+async def test_admin_user_directory_returns_tiers_without_secrets(admin):
+    basic=await api.add_user(api.UserCreate(
+        username='basic-member', password='Synthetic-member-password-123',
+        features={'kite':False,'radio':True,'tv':True},
+        visibility={'kite':False,'radio':True,'tv':True}),admin)
+    plus=await api.add_user(api.UserCreate(
+        username='plus-member', password='Synthetic-member-password-123',
+        features={'kite':True,'radio':True,'tv':True},
+        configuration={'brokers':{'visible':True,'grants':[
+            {'action':'create','resource_id':'own','expires_at_ms':None},
+            {'action':'update','resource_id':'own','expires_at_ms':None}
+        ]}}),admin)
+    response=Response()
+    users=(await api.list_users(response,admin))['users']
+    by_id={user['id']:user for user in users}
+    assert by_id[admin.user_id]['account_type']=='administrator'
+    assert by_id[basic['id']]['account_type']=='sterling_basic'
+    assert by_id[plus['id']]['account_type']=='sterling_pro_plus'
+    assert 'password_hash' not in str(users)
+    assert response.headers['Cache-Control']=='no-store, private'
