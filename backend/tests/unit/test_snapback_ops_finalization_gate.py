@@ -22,7 +22,11 @@ def _dt(h, m):
 def _scheduler(tmp_path, calls, *, evidence_complete=True, finalize_result=None):
     from app.services.snapback_ops_scheduler import SnapbackOpsScheduler
 
-    artifact = SimpleNamespace(db_path=tmp_path / "b.db", checksum_path=tmp_path / "b.sha")
+    artifact = SimpleNamespace(
+        db_path=tmp_path / "b.db",
+        checksum_path=tmp_path / "b.sha",
+        directory=tmp_path / "backups",
+    )
 
     def backup_fn(**kw):
         calls.append("backup")
