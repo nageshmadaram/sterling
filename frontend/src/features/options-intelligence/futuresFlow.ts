@@ -27,10 +27,16 @@ export function parseFutureQuote(contract: string, raw: unknown): FuturesObserva
   if (typeof entry.last_price !== 'number' || typeof entry.oi !== 'number') return null;
   const price = entry.last_price;
   const oi = entry.oi;
-  const asOf = parseSourceTimestamp(entry.timestamp) ?? parseSourceTimestamp(entry.last_trade_time);
+  // Last trade time is not the quote/OI observation time. Never substitute it.
+  const asOf = parseSourceTimestamp(entry.timestamp);
   if (!contract || !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(oi) ||
       oi < 0 || asOf === null) return null;
   return {contract,price,oi,asOf};
+}
+/** A recorded time must belong to the current broker snapshot window. */
+export function isFreshFutureQuote(observation: FuturesObservation, now = Date.now(), maxAgeMs = 5 * 60_000): boolean {
+  return Number.isFinite(now) && Number.isFinite(maxAgeMs) && maxAgeMs > 0 &&
+    observation.asOf <= now + 30_000 && now - observation.asOf <= maxAgeMs;
 }
 export function compareFutureQuotes(previous: FuturesObservation | undefined, current: FuturesObservation | undefined): FlowComparison | null {
   if (!previous || !current || previous.contract !== current.contract ||
