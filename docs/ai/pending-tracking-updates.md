@@ -652,7 +652,10 @@ The KITE To-do database is available only from Sterling's authenticated local ru
     "Frontend build, Vitest, Playwright, browser/device QA, runtime broker output, auth/tenant security, license counsel and live KITE To-do update: NOT RUN or UNVERIFIED in GitHub-only session.",
     "No merge, no backend deploy, no Cloudflare publication, no live execution authorization."
   ],
-  "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history."
+  "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
+  "delivery_status": "Draft PR #567 open; source branch only. No merge, deployment, Cloudflare publication or live broker approval.",
+  "ci_evidence": "GitHub Actions runs showed failure with no recorded job steps and no job logs; application execution unverified. Travis pull-request check queued at first verification."
 }
 ```
 
