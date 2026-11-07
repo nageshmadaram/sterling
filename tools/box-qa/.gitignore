@@ -1,0 +1,6 @@
+evidence/
+reports/
+repos/
+.env
+.env.*
+node_modules/
