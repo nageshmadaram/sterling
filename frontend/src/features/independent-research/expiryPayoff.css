@@ -1,0 +1,66 @@
+/* Sterling-original, stand-alone research surface. No upstream branding or UI assets. */
+.independent-payoff{
+  --ind-payoff-bg:var(--k-bg,#11151d);
+  --ind-payoff-surface:var(--k-surface-2,#1a202a);
+  --ind-payoff-border:var(--k-border,#333d4d);
+  --ind-payoff-text:var(--k-text,#edf3fa);
+  --ind-payoff-muted:var(--k-ink-5,#a0acbc);
+  --ind-payoff-line:#52a9dc;
+  color:var(--ind-payoff-text);
+  padding:clamp(12px,2vw,24px);
+  width:100%;
+  max-width:1500px;
+  margin:0 auto;
+  background:var(--ind-payoff-bg);
+}
+.independent-payoff-heading{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;margin-bottom:22px}
+.independent-payoff-eyebrow{font-size:10px;font-weight:800;letter-spacing:.12em;color:var(--ind-payoff-muted);margin:0 0 8px}
+.independent-payoff-heading h2{font-size:clamp(20px,2vw,28px);font-weight:760;letter-spacing:-.035em;margin:0 0 10px}
+.independent-payoff-heading p:last-child{font-size:12px;color:var(--ind-payoff-muted);max-width:780px;line-height:1.65;margin:0}
+.independent-payoff-tag{display:inline-flex;padding:7px 11px;border:1px solid var(--ind-payoff-border);border-radius:99px;font-size:11px;font-weight:650;color:var(--ind-payoff-muted);white-space:nowrap}
+.independent-payoff-layout{display:grid;grid-template-columns:minmax(310px,0.96fr) minmax(0,1.2fr);align-items:start;gap:14px}
+.independent-payoff-panel{background:var(--ind-payoff-surface);border:1px solid var(--ind-payoff-border);border-radius:16px;padding:clamp(12px,2vw,21px);min-width:0}
+.independent-payoff-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}
+.independent-payoff-panel-heading h3{font-size:15px;font-weight:740;margin:0}
+.independent-payoff-panel-heading span{font-size:11px;color:var(--ind-payoff-muted)}
+.independent-payoff-muted,.independent-payoff-disclaimer{font-size:11px;color:var(--ind-payoff-muted);line-height:1.7}
+.independent-payoff-disclaimer{margin:16px 0 0}
+.independent-payoff-leg{min-width:0;border:1px solid var(--ind-payoff-border);border-radius:12px;margin:15px 0 0;padding:15px}
+.independent-payoff-leg legend{font-size:11px;font-weight:770;padding:0 7px}
+.independent-payoff-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.independent-payoff-fields label,.independent-payoff-scenario label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:600;color:var(--ind-payoff-muted);min-width:0}
+.independent-payoff-fields :is(input,select),.independent-payoff-scenario input{
+  appearance:auto;box-sizing:border-box;background:var(--ind-payoff-bg);
+  border:1px solid var(--ind-payoff-border);border-radius:8px;
+  color:var(--ind-payoff-text);font:inherit;font-size:12px;
+  width:100%;min-height:39px;padding:8px 10px;
+}
+.independent-payoff :is(input,select,button):focus-visible{outline:2px solid var(--ind-payoff-line);outline-offset:3px}
+.independent-payoff :is(button){font:inherit;cursor:pointer}
+.independent-payoff :is(button:disabled){opacity:.55;cursor:not-allowed}
+.independent-payoff-remove{background:transparent;color:var(--ind-payoff-muted);border:1px solid var(--ind-payoff-border);border-radius:8px;padding:8px 11px;font-size:11px;margin-top:13px}
+.independent-payoff-add{margin-top:13px;padding:11px 14px;background:color-mix(in srgb,var(--ind-payoff-line) 13%,var(--ind-payoff-bg));color:var(--ind-payoff-text);border:1px solid var(--ind-payoff-line);border-radius:9px;font-size:12px;font-weight:720}
+.independent-payoff-empty{font-size:12px;color:var(--ind-payoff-muted);border:1px dashed var(--ind-payoff-border);padding:20px;border-radius:11px;line-height:1.65}
+.independent-payoff-errors{font-size:11px;color:var(--k-red-brick,#f29ca5);line-height:1.6;padding:12px;border:1px solid currentColor;border-radius:9px}
+.independent-payoff-errors p{margin:4px 0}
+.independent-payoff-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.independent-payoff-summary>div{background:var(--ind-payoff-bg);padding:12px;border:1px solid var(--ind-payoff-border);border-radius:10px;min-width:0;display:flex;flex-direction:column;gap:7px}
+.independent-payoff-summary small{font-size:10px;color:var(--ind-payoff-muted);line-height:1.5}
+.independent-payoff-summary strong{font-size:clamp(14px,1.45vw,19px);font-weight:740;line-height:1.3;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.independent-payoff-break-even{padding:9px 0;border-bottom:1px solid var(--ind-payoff-border)}
+.independent-payoff-break-even h4{font-size:12px;margin:3px 0 9px}
+.independent-payoff-break-even p{font-size:11px;color:var(--ind-payoff-muted);margin:5px 0;line-height:1.6}
+.independent-payoff-scenario{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-top:14px}
+.independent-payoff-scenario>label{flex:0 1 260px;min-width:175px}
+.independent-payoff-scenario>div{font-size:12px;color:var(--ind-payoff-muted);padding:7px 0}
+.independent-payoff-scenario>div strong{color:var(--ind-payoff-text);font-size:15px;font-variant-numeric:tabular-nums}
+.independent-payoff-scenario small{color:var(--ind-payoff-muted);font-size:10px;line-height:1.5;max-width:260px}
+.independent-payoff-chart{margin-top:15px;padding:14px 8px 8px;border:1px solid var(--ind-payoff-border);background:var(--ind-payoff-bg);border-radius:11px}
+.independent-payoff-chart svg{display:block;width:100%;height:auto;max-height:360px}
+.independent-payoff-chart p{font-size:10px;color:var(--ind-payoff-muted);padding:0 10px 6px;line-height:1.55}
+.independent-payoff-method-button{background:transparent;border:1px solid var(--ind-payoff-border);border-radius:9px;color:var(--ind-payoff-text);padding:10px 12px;font-size:11px;margin-top:14px}
+.independent-payoff-method{font-size:11px;color:var(--ind-payoff-muted);line-height:1.8;margin-top:12px}
+.independent-payoff-method p{margin:8px 0}
+@media(max-width:960px){.independent-payoff-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:450px){.independent-payoff-fields{grid-template-columns:minmax(0,1fr)}.independent-payoff-summary{grid-template-columns:minmax(0,1fr)}.independent-payoff-heading{gap:10px}}
+@media(prefers-reduced-motion:reduce){.independent-payoff *{animation:none!important;transition:none!important}}
