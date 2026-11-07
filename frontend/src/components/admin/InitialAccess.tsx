@@ -5,6 +5,63 @@ export type InitialAccess = {
   configuration: Record<ConfigurationSection,{visible:boolean;grants:ConfigurationGrant[]}>;
 };
 export const newAccess=():InitialAccess=>({features:{kite:false,radio:false,tv:false},visibility:{kite:true,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}}});
+/**
+ * Account types are a presentation and grant template, NOT a new JWT role.
+ * The only privileged identity remains the singleton designated administrator.
+ * All authorization continues through the server's durable feature and
+ * configuration policies. A preset never authorizes broker order routing.
+ */
+export type SterlingTier='basic'|'pro'|'pro-plus';
+export const TIER_LABELS:Record<SterlingTier,string>={
+ basic:'Sterling Basic',pro:'Sterling Pro','pro-plus':'Sterling Pro+',
+};
+export const TIER_DETAILS:Record<SterlingTier,string>={
+ basic:'Echo radio and Space television only. No Kite or configuration editing.',
+ pro:'Kite research and available workspaces, with no delegated configuration changes.',
+ 'pro-plus':'Kite and media, plus explicitly scoped editing of owned broker settings and alert recipients.',
+};
+export function presetForTier(tier:SterlingTier):InitialAccess {
+ const base=newAccess();
+ if(tier==='basic')return {
+  ...base,features:{kite:false,radio:true,tv:true},
+  visibility:{kite:false,radio:true,tv:true},
+ };
+ if(tier==='pro')return {...base,features:{kite:true,radio:true,tv:true}};
+ return {
+  ...base,features:{kite:true,radio:true,tv:true},
+  configuration:{
+   ...base.configuration,
+   brokers:{visible:true,grants:[
+    {action:'create',resource_id:'own',expires_at_ms:null},
+    {action:'update',resource_id:'own',expires_at_ms:null},
+   ]},
+   telegram:{visible:true,grants:[
+    {action:'recipients',resource_id:'own',expires_at_ms:null},
+    {action:'test',resource_id:'own',expires_at_ms:null},
+   ]},
+  },
+ };
+}
+export type TierObserved='Administrator'|'Sterling Basic'|'Sterling Pro'|'Sterling Pro+'|'Custom / restricted'|'Suspended';
+export function observedTier(
+ account:{role:'admin'|'user';active:boolean;features:{kite:boolean;radio:boolean;tv:boolean}},
+ canEdit:boolean,
+):TierObserved {
+ if(account.role==='admin')return 'Administrator';
+ if(!account.active)return 'Suspended';
+ const {kite,radio,tv}=account.features;
+ if(!kite&&!canEdit&&radio&&tv)return 'Sterling Basic';
+ if(kite&&radio&&tv&&canEdit)return 'Sterling Pro+';
+ if(kite&&radio&&tv&&!canEdit)return 'Sterling Pro';
+ return 'Custom / restricted';
+}
+export function hasDelegatedEditing(configuration:Record<string,{visible:boolean;grants:{action:string;resource_id:string;expires_at_ms:number|null}[]}>|undefined, now=Date.now()):boolean {
+ if(!configuration)return false;
+ return Object.values(configuration).some(section=>section.visible&&section.grants.some(grant=>
+  ['create','update','recipients'].includes(grant.action)&&
+  grant.resource_id==='own'&&
+  (grant.expires_at_ms===null||grant.expires_at_ms>now)));
+}
 const labels={brokers:'Broker settings',telegram:'Telegram settings',integrations:'Integration settings'};
 const actions:Record<ConfigurationSection,ConfigurationAction[]>={brokers:['create','update'],telegram:['recipients','test'],integrations:['create','update','test']};
 const actionLabels={create:'Add connections',update:'Edit own connections',test:'Test connections',recipients:'Manage alert recipients',merge:'Merge GitHub PRs',reveal:'Reveal secrets'};
