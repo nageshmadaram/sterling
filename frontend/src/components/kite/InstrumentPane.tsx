@@ -22,6 +22,7 @@ import { hasNavigatorIndicator, navigatorUnderlyingForSymbol, overlayCaveats } f
 import { useNavigatorChart } from '../../hooks/useNavigator';
 import { OIView } from './OIView';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
+import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
 const EnhancedResearchOi = React.lazy(()=>import('../../features/options-intelligence/OptionsIntelligencePane').then(m=>({default:m.OptionsIntelligencePane})));
 import { KiteLoader } from './KiteLoader';
 import type { SignalChartData } from '../../types/kiteEngine';
@@ -104,7 +105,9 @@ const TABS: { id: InstrumentTab; label: string; badge?: string }[] = [
 export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, trailTarget, signalData, onClose }: InstrumentPaneProps) {
   const [tab, setTab] = useState<InstrumentTab>(initialTab);
   // Research-display selection only: order-capable option-chain tabs stay KITE.
-  const oiVersion = useExperienceOptions(s=>s.options.featureVersions.chain);
+  const preferredOiVersion=useExperienceOptions(s=>s.options.featureVersions.chain);
+  const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
+  const oiVersion=effectiveLicensedResearchVersion('chain',preferredOiVersion,commercialUseEnabled);
   // Contract identifiers are not underlying names; do not guess a research chain.
   const oiResearchUnderlying = navigatorUnderlyingForSymbol(symbol);
 
