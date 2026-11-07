@@ -1,7 +1,7 @@
 import {createPortal} from 'react-dom';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {NavigationIcon} from './NavigationIcon';
-import {NAV_OPTIONS} from '../../store/useExperienceOptions';
+import {NAV_OPTIONS,canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
 import React, { useState, useEffect, useRef } from 'react';
 import { k } from '../../styles/kiteUI';
@@ -115,7 +115,7 @@ export function KiteCommandPalette({
     onSelect: () => onOpenChart?.(s.symbol),
   }));
 
-  const allItems = [...symbolCommands, ...commands.filter(command=>!command.id.startsWith('nav-')||!navigation.navHidden.includes(command.id.slice(4))).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
+  const allItems = [...symbolCommands, ...commands.filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation)).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
   const q = query.trim().toLowerCase();
 
   const filtered = q === ''
