@@ -31,6 +31,8 @@ export function OptionsIntelligencePane() {
   const [exchange, setExchange] = useState<'ALL' | DerivativesExchange>('ALL');
   const [shown, setShown] = useState(80);
   const [depth, setDepth] = useState(true);
+  const [tilt, setTilt] = useState(24);
+  const [yaw, setYaw] = useState(-8);
   const nfo = useQuery({queryKey:['options-intelligence','instruments','NFO'],
     queryFn:()=>getContracts('NFO'),enabled:loadUniverse && brokerResearch,staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
@@ -141,7 +143,8 @@ export function OptionsIntelligencePane() {
         <div className="options-lab-graph" data-depth={depth}>
           <h3>Open-interest geometry <small>Up to 29 near-ATM strikes · no synthetic data</small></h3>
           <div className="options-lab-legend"><span>Call OI</span><span>Put OI</span></div>
-          <div className="options-lab-bars" role="img" aria-label="Call and put open interest by strike for selected expiry">
+          {depth&&<div className="options-lab-geometry-controls"><label>Inclination <input type="range" aria-label="OI graph inclination" min="0" max="48" value={tilt} onChange={event=>setTilt(Number(event.target.value))}/>{tilt}°</label><label>Rotation <input type="range" aria-label="OI graph rotation" min="-18" max="18" value={yaw} onChange={event=>setYaw(Number(event.target.value))}/>{yaw}°</label><button type="button" className="options-lab-secondary" onClick={()=>{setTilt(24);setYaw(-8);}}>Reset view</button></div>}
+          <div className="options-lab-bars" data-depth={depth} style={{transform:depth ? 'perspective(1100px) rotateX('+tilt+'deg) rotateZ('+yaw+'deg)' : undefined}} role="img" aria-label="Call and put open interest by strike for selected expiry">
             {chartRows.map(row=><div className="options-lab-strike" key={row.strike}>
               <span className="options-lab-call" title={'Call OI '+fmt(row.callOi)} style={{height:(100*row.callOi/ceiling)+'%'}}/>
               <span className="options-lab-put" title={'Put OI '+fmt(row.putOi)} style={{height:(100*row.putOi/ceiling)+'%'}}/>
@@ -149,7 +152,7 @@ export function OptionsIntelligencePane() {
             </div>)}
           </div>
         </div>
-        <p className="options-lab-note">OI/PCR, walls and max pain use only returned strikes. Full-market GEX requires independently verified lot sizes, Greeks and convention; order flow requires synchronized futures observations. Neither is inferred from incomplete data.</p>
+        <p className="options-lab-note">The dimensional geometry shows the same underlying OI values without changing calculations; inclination and rotation are visual only. OI/PCR, walls and max pain use only returned strikes. Full-market GEX requires independently verified lot sizes, Greeks and convention; order flow requires synchronized futures observations. Neither is inferred from incomplete data.</p>
       </> : chainQuery.isSuccess && <p role="alert">No trustworthy OI metrics for this expiry. Invalid or missing inputs are rejected.</p>}
     </div>}
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
