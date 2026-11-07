@@ -188,7 +188,6 @@ def dev_identity_refusal(
             "is limited to loopback clients)",
         )
 
-    configured = _configured_origin_hosts()
     host = _host_header_name(host_header).lower()
     # A loopback TCP peer does not prove a local caller: the Cloudflare and
     # frontend reverse proxies connect to the backend over loopback too.
