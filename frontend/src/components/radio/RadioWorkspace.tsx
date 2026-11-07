@@ -1,3 +1,4 @@
+import {attachMapTileBridge} from '../media/mediaMapTiles';
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
@@ -46,6 +47,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   const commandsRef = useRef<MediaCommand[]>([]);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const activeRef=useRef(active);activeRef.current=active;
+  useEffect(()=>attachMapTileBridge(()=>frameRef.current,()=>activeRef.current),[]);
   useEffect(()=>{frameRef.current?.contentWindow?.postMessage({type:'sterling.radio.activate',active},'*');},[active]);
   const hydratedRef = useRef(false);
   const readyRef = useRef(false);

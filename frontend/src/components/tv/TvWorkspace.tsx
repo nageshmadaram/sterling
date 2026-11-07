@@ -1,3 +1,4 @@
+import {attachMapTileBridge} from '../media/mediaMapTiles';
 import {useStartupPending,hasStartupCompleted} from '../StartupCurtain';
 import {handleMediaActivity} from '../media/mediaActivityBridge';
 import {handleMediaHealth} from '../media/mediaHealthBridge';
@@ -53,6 +54,7 @@ export type TvHeaderState = {theme:MediaTheme;query:string};
 export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(value:TvHeaderState)=>void;onPlayerState?:(expanded:boolean)=>void} = {}) {
   const ref = useRef<HTMLIFrameElement>(null);
   const activeRef=useRef(active);activeRef.current=active;
+  useEffect(()=>attachMapTileBridge(()=>ref.current,()=>activeRef.current),[]);
   useEffect(()=>{ref.current?.contentWindow?.postMessage({type:'sterling.tv.activate',active},'*');},[active]);
   const stateCallback = useRef(onState); stateCallback.current = onState;
   const playerCallback = useRef(onPlayerState); playerCallback.current = onPlayerState;
