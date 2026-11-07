@@ -44,7 +44,7 @@ export function AccessTopology({users,selected,onSelect}:{
    <div className="access-topology-orbit" aria-hidden="true">
     <div className="access-topology-orbit-ring ring-outer"/>
     <div className="access-topology-orbit-ring ring-inner"/>
-    <div className="access-topology-orbit-core"><span>STERLING</span><strong>1</strong><small>Designated administrator</small></div>
+    <div className="access-topology-orbit-core"><span>STERLING</span><strong>{activeAdmin}</strong><small>Active administrators observed</small></div>
     <div className="access-topology-orbit-beacon beacon-basic">B</div>
     <div className="access-topology-orbit-beacon beacon-pro">P</div>
     <div className="access-topology-orbit-beacon beacon-plus">P+</div>
