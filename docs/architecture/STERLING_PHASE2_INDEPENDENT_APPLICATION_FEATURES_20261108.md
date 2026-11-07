@@ -1,0 +1,98 @@
+# Phase 2 — Independent Sterling application-feature programme
+
+Date: 2026-11-08  
+Source branch: `feature/sterling-independent-research-phase2-20261108`  
+Relationship: **parallel development**, independent of draft Sterling Phase 1 PR #567.  
+Release status: **not accepted; no production integration or broker order authority**.
+
+## Exact interpretation of the two workstreams
+
+| Workstream | Development | Merge and release authority |
+|---|---|---|
+| Phase 1 — Classic + Extended Sterling | Complete functional parity and acceptance of the opt-in Extended research features without changing Classic behavior | PR #567 stays draft until running CI, independent safety review, real broker QA, mobile/browser acceptance, release compatibility and relevant permissions are independently verified |
+| Phase 2 — Fully independent Sterling feature implementations | Build original application-level models, UIs, tests and documentation **now**, in a separate branch based on main | Phase 2 code stays isolated until Phase 1 contracts are accepted and the Phase 2 module has its own execution evidence, security review and source provenance |
+
+These workstreams can **develop concurrently**. They cannot be **released concurrently merely because code was written**. Phase 2 cannot silently cherry-pick or depend on unaccepted PR #567 internals. Rebase/reconcile only after Phase 1 approval, and rerun all tests on the integrated immutable SHA.
+
+"Independent Sterling-owned functionality" means original implementation of features and user workflows. It does **not** mean Sterling owns the mathematical facts, external market data, broker API, npm/Python dependencies, third-party trademarks, exchanges, or rights to copied third-party code. Feature specifications may be written from public behavior and first-principles formulas; restricted source, UI artwork, CSS, demo data and assets are not imported. Legal/data review remains a release condition, deferred in engineering prioritization but not waived.
+
+## Module implemented in this parallel branch
+
+### Independent multi-leg expiry-payoff laboratory
+
+Paths:
+- `frontend/src/features/independent-research/expiryPayoff.ts`
+- `frontend/src/features/independent-research/expiryPayoff.test.ts`
+- `frontend/src/features/independent-research/IndependentExpiryPayoffWorkbench.tsx`
+- `frontend/src/features/independent-research/IndependentExpiryPayoffWorkbench.test.tsx`
+- `frontend/src/features/independent-research/expiryPayoff.css`
+
+**Inputs:** one user-entered underlying/expiry for all legs, explicit long/short call/put direction, strike, premium per underlying unit, integer contracts, units/contract, INR entry fee for every leg; optional scenario expiry price and separately specified finite chart maximum. Input is manually supplied, not authenticated or exchange-verified.
+
+**Pure expiry model:** for underlying expiry price `S >= 0`, strike `K`, premium `P`, units `Q = contracts * unitsPerContract`, and explicitly entered total fees `F`:
+- call intrinsic `max(S-K,0)`; put intrinsic `max(K-S,0)`
+- long-leg P&L `Q*(intrinsic-P)-F`; short-leg P&L `Q*(P-intrinsic)-F`
+- portfolio P&L is the exact finite sum of those leg P&Ls
+- analyse piecewise-affine function on `[0, every distinct strike, +infinity)` for isolated roots and constant-zero intervals, best/worst expiry P&L and asymptotically positive/negative call-side slope; therefore **short naked calls show unlimited downside even if a finite chart is positive**
+- user-specified chart range samples the pure model; never substitutes a finite plot boundary for an analytical loss bound
+
+**Scope checks:** 1–16 legs, unique IDs, finite positive strikes, finite nonnegative premiums and fees, integer lots and units, aggregate unit cap, nonnegative underlying expiry price, numerical overflow checks and range-limited graph. Invalid or incomplete manual inputs produce no calculation or chart; no synthetic prices, default lots, default fees, or broker orders are created.
+
+**Known limits:** expiration-only *intrinsic value*, not live mark-to-market, European/American exercise modelling, assignment, market depth, corporate actions, historical/replay simulation, opening/closing fills, liquidation margin, finance, tax, delivery, borrow, slippage or exchange fees beyond what the user explicitly enters. Declared underlying and expiry cannot be verified without a broker master. No strategy-selection algorithm or execution suggestion.
+
+**Tests authored, execution pending:** call/put long/short, bounded debit and credit spreads, long straddle, iron condor, exact break-evens, signed fees/lot scaling, flat-zero ranges, unbounded tails, invalid inputs, finite chart restrictions and empty UI/keyboard controls. These do not count as successful tests until a real TypeScript/Vitest/browser runner executes them.
+
+## Independent feature coverage / backlog
+
+Status vocabulary: `SOURCE-ONLY` = authored and awaiting tests; `SPEC` = defined without an implementation; `BLOCKED-DATA` = trustworthy and legally suitable data unknown. None means accepted or deployed.
+
+| Research surface | State | Next original Sterling contract and evidence |
+|---|---|---|
+| Deterministic multi-leg expiry payoff, break-evens, risk bounds | SOURCE-ONLY | Run model/UI tests; independent financial formula review and device QA |
+| Strategy parameter templates, spreads, collars, straddles and condors | SPEC | Type-safe original template expansion with explicit broker lots/fees, never imply order approval |
+| Exercise, assignment, physical settlement and capital/margin engine | SPEC | Jurisdiction/segment-specific contracts, independent financial review |
+| Scenario matrix and stress model | SPEC | Separate intrinsic value from probabilistic shock/volatility models |
+| Greeks, IV calculation and theoretical premium | SPEC | Documented rates/dividends/time conventions, self-authored numerical solver, derivative tests |
+| Implied-volatility smile/surface and rank | SPEC | Independent data/IV derivation with provenance, gaps and no fake completeness |
+| NFO/BFO stock/contract master and roll calendar | SPEC | Canonical validated broker interface after Phase 1; calendar/expiry changes verified |
+| Sector/index taxonomy and heat maps | BLOCKED-DATA | Authoritative time-versioned constituents/weights, rights and source timestamps |
+| Price/OI positioning and genuine participant-level flow | BLOCKED-DATA | Time-synchronized provider records; price+OI is not a trade-side tape |
+| Volume, PCR, OI walls, max pain, volatility skew, exposure metrics | SPEC | Original independent mathematics; complete/sampled chain labelling |
+| Multi-timeframe chart, orderbook and depth UI | SPEC | Provider-entitled data, source freshness, no copied app artwork |
+| Historical option replay and auditable backtests | BLOCKED-DATA | Time-aligned survivorship-aware historical options with provenance |
+| Portfolio exposure, paper trades, journal and replay | SPEC | Separate read-only model, owner isolation and no broker write path |
+| Research alerts, saved screens and audit exports | SPEC | Role-scoped persistence, rate limits, integrity and retention tests |
+| Accessibility, mobile and responsive visualizations | SPEC | WCAG/keyboard/reduced-motion/real-device acceptance |
+| Multi-workspace role and risk segregation | SPEC | Canonical Sterling auth, fail-closed roles and tenant tests; no new order pipeline |
+| Broker parity beyond Kite | BLOCKED-DATA | Independently authorized adapters and their data/contracts |
+| Independent security, backup and production acceptance | SPEC | Successful CI and independent tests, backup/restore and operational evidence |
+
+This list is a **working gap inventory**, not a completed clone of another app.
+
+## Integration and release dependency flow
+
+```text
+PR #567 / Phase 1 ----------> executed CI + broker/device acceptance
+                                      |
+                                      v
+                               independent safety review
+                                      |
+                                      v
+                           reviewed immutable SHA + main
+                                      |
+                                      v
+                          controlled publish + verification
+
+Phase 2 independent branch --> original source/tests + code provenance
+                                      |
+                                      +-- no imports from PR #567 unfinished code
+                                      |
+                                      +-- wait for Phase 1 contract acceptance
+                                      v
+                           reconcile/rebase and run Phase 2 tests
+                                      |
+                                      v
+                        independent review + phased rollout
+```
+
+**Hard stops:** all Phase 2 research is read-only and explicitly separated from Canonical SELL, broker order placement, risk gates, global live switch, Greeks fail-closed and SHADOW execution mode. Do not merge automatically because CI reports a status; only *executed* passing jobs and independent acceptance can authorize production change. No local Cloudflare publication is possible from a GitHub source commit alone.
