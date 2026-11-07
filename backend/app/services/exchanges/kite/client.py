@@ -1478,6 +1478,19 @@ class KiteClient(TradingExchangeAdapter):
             return []
 
     async def get_option_chain(self, instrument: InstrumentMeta) -> List[OptionSummary]:
+        """Original NFO-only option chain for strategy and risk consumers."""
+        return await self._collect_option_chain(instrument, allow_bfo=False)
+
+    async def get_research_option_chain(self, instrument: InstrumentMeta) -> List[OptionSummary]:
+        """Read-only Extended Sterling research path; BFO allowed for BSE-backed indices.
+
+        Do not call from trading selection/Greeks admission or broker order routes.
+        """
+        return await self._collect_option_chain(instrument, allow_bfo=True)
+
+    async def _collect_option_chain(
+        self, instrument: InstrumentMeta, *, allow_bfo: bool
+    ) -> List[OptionSummary]:
         if not instrument.has_options or not self._access_token:
             return []
         spot = await self.get_index_price(instrument)
@@ -1486,7 +1499,7 @@ class KiteClient(TradingExchangeAdapter):
         name_filter = str(instrument.underlying or "").upper()
         # Select the existing BFO quote/master path only for BSE-backed indices.
         option_exchange = (
-            K.EXCHANGE_BFO if str(instrument.zerodha_index_symbol or "").upper().startswith("BSE:")
+            K.EXCHANGE_BFO if allow_bfo and str(instrument.zerodha_index_symbol or "").upper().startswith("BSE:")
             else K.EXCHANGE_NFO
         )
         now = datetime.now(_IST)
