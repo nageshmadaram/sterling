@@ -429,3 +429,38 @@ User detail: Replace the old Stellar wrappers and floating docks with a dedicate
 Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
 
 Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Application source PRs #543 and #544 merged and the publisher activated 47707429e036. The atomic release pointer, build/history metadata and supervisor agree; dev is the published alias and the supervisor reports Cloudflare ready. Backend 69963c92cbbb was preserved with immutable-source proof. Independent HTTP and rendered browser verification remain restricted. Live tracker reconciliation remains pending.
+
+
+## Release control on existing Pull Requests page — 2026-11-07
+
+```sterling-work-record
+{
+  "id": "pending:release-control-workflow-20261107",
+  "status": "pending",
+  "title": "Release control within existing Pull Requests page",
+  "branch": "feat/release-control-workflow-20261107",
+  "goal": "Resolve actual current main and PR SHA; provide fail-closed CI, runtime, backup, mobile/media and review evidence without treating any dashboard field as deploy completion or production approval.",
+  "scope": "KITE > System > Pull requests, read-only GitHub ops endpoint, source/CI classification, site compatibility matrix, documentation, tests; no broker, merge or deployment mutations.",
+  "blocker": "Authenticated Sterling KITE To-do runtime and its persistent database are not accessible from the GitHub-only engineering session; no saved To-do ID or read-back is possible.",
+  "plan": [
+    "Reuse existing PR Report, Delivery Flow and admin-managed GitHub permissions.",
+    "Add current-SHA job/check diagnostic endpoint and fail-closed evidence state model.",
+    "Add blocker board, timeline, matrix, checklist, prioritized actions and targeted synthetic tests.",
+    "Obtain runtime test evidence, reconcile KITE To-do, independent review and controlled backend rollout before claiming published."
+  ],
+  "verification": [
+    "Open KITE > System > Pull requests and confirm the existing report/diagram are preserved, with Release control below.",
+    "Choose main, draft or known PR; resolve and compare its current SHA and verify stale inventory is never green.",
+    "Inspect failed workflows, job steps, GitHub check annotations and linked provider logs; verify no-runner and application-test are separate.",
+    "On phone verify responsive cards/matrix, SuperTrend, Echo and Space, then attach device QA evidence.",
+    "Perform isolated backup/restore proof and independent review; confirm live-broker remains NO-GO and no merge/deploy is triggered."
+  ],
+  "validation": [
+    "Source changes committed to isolated feature branch; GitHub create/update operations verified by returned commit SHAs.",
+    "Frontend unit test and backend synthetic unit test source added but NOT executed in this session.",
+    "No production build, browser/mobile QA, real GitHub App route check, restore rehearsal, independent reviewer, backend rollout or origin HTTP verification has been performed.",
+    "No merge or deployment requested/performed; PR must remain draft pending validation."
+  ],
+  "reconciliation": "When the authenticated KITE To-do backend is available, find or create the matching item, transfer goal/scope/plan/checklist/validation and branch/PR identity, read back the saved record, then update this pending record with real ID while preserving history."
+}
+```
