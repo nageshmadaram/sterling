@@ -11,6 +11,15 @@ const validLink=(value:string|null|undefined)=>{
  if(!value)return false;
  try{const u=new URL(value);return u.protocol==='https:'&&['github.com','app.travis-ci.com'].includes(u.hostname)&&!u.username&&!u.password&&!u.search&&!u.hash&&!u.port;}catch{return false;}
 };
+const validOrigin=(value:string|null|undefined)=>{
+ if(!value)return false;
+ try{
+  const u=new URL(value);
+  return !u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==='/'&&(
+   u.protocol==='https:'&&/^[a-z0-9-]+\\.trycloudflare\\.com$/.test(u.hostname)&&!u.port||
+   u.protocol==='http:'&&u.hostname==='127.0.0.1'&&['5174','5180'].includes(u.port));
+ }catch{return false;}
+};
 function State({state}:{state:ReleaseState}){return <span className="release-control-state" data-state={state}>{state}</span>;}
 function EvidenceLink({url,children}:{url:string|null|undefined;children:string}){
  return validLink(url)?<a target="_blank" rel="noopener noreferrer" href={url!}>{children}</a>:<span>Link unavailable</span>;
@@ -162,7 +171,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
    </table></div>
    {observations?.runtime&&<div className="release-control-sites"><strong>Independent origin probes</strong>
     {observations.runtime.sites.map(site=><div key={site.id}><span>{site.id}</span><code>{shortSha(site.sha)}</code><span>{site.verified&&!stale?'Observed build identity':'Unverified / stale'}</span>
-     {validLink(site.url)?<EvidenceLink url={site.url}>Open origin</EvidenceLink>:<span>{site.url?'Origin link not allowlisted':'URL unavailable'}</span>}</div>)}
+     {validOrigin(site.url)?<a href={site.url!} target="_blank" rel="noopener noreferrer">Open origin</a>:<span>{site.url?'Origin link not allowlisted':'URL unavailable'}</span>}</div>)}
     <p>Backend {shortSha(observations.runtime.backend_sha)} · compatibility {observations.runtime.compatibility_proof?'record supplied; exact match evaluated above':'not proven'} · no automatic rollout implied.</p>
    </div>}
   </section>
