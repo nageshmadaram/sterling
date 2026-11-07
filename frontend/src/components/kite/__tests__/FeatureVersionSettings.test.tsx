@@ -34,6 +34,22 @@ describe('Settings / Feature Versions',()=>{
     expect(readExperienceOptions().featureVersions).toEqual({pcr:'enhanced',chain:'enhanced',fno:'enhanced'});
     expect(localStorage.getItem(EXPERIENCE_KEY)).toContain('"featureVersions"');
   });
+  it('persists Commercial Use mode without changing independently selected versions',()=>{
+    render(<FeatureVersionSettings/>);
+    const checkbox=document.querySelector<HTMLInputElement>('input[name="commercial-use-mode"]');
+    if(!checkbox)throw new Error('Missing Commercial Use switch');
+    expect(checkbox.checked).toBe(false);
+    fireEvent.click(selected('pcr','enhanced'));
+    fireEvent.click(checkbox);
+    expect(useExperienceOptions.getState().options.commercialUseEnabled).toBe(true);
+    expect(readExperienceOptions().commercialUseEnabled).toBe(true);
+    expect(useExperienceOptions.getState().options.featureVersions.pcr).toBe('enhanced');
+    expect(selected('pcr','enhanced').checked).toBe(true);
+    expect(screen.getByText(/Commercial restrictions active in this browser/)).toBeTruthy();
+    fireEvent.click(checkbox);
+    expect(useExperienceOptions.getState().options.commercialUseEnabled).toBe(false);
+    expect(readExperienceOptions().commercialUseEnabled).toBe(false);
+  });
   it('supports restoring all recommended defaults',()=>{
     render(<FeatureVersionSettings/>);
     fireEvent.click(selected('pcr','enhanced'));
