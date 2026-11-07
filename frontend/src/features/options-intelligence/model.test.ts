@@ -1,28 +1,35 @@
 import {describe,expect,it} from 'vitest';
 import {analyzeVisibleChain,expectedResearchOptionExchange,futuresUniverse,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
 
+const master=(exchange:'NFO'|'BFO',instruments:Array<Record<string,unknown>>,extra:Record<string,unknown>={})=>({
+  exchange,source:'authenticated_broker_instrument_master',
+  listing_scope:'all_rows_in_returned_broker_master',
+  count:instruments.length,master_rows:instruments.length+1,
+  instruments:instruments.map(row=>({segment:exchange+'-FUT',...row})),
+  ...extra,
+});
+
 describe('Sterling independent options research math',()=>{
   it('discovers both exchanges from valid active futures and picks the nearest expiry',()=>{
     const got=futuresUniverse({
-      NFO:{count:4,instruments:[
+      NFO:master('NFO',[
         {exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYDEC',expiry:'2026-12-31'},
         {exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'},
-        {exchange:'NFO',instrument_type:'CE',name:'NIFTY',tradingsymbol:'NIFTYCE',expiry:'2026-11-26'},
         {exchange:'NFO',instrument_type:'FUT',name:'OLD',tradingsymbol:'OLD',expiry:'2026-10-01'},
-      ]},
-      BFO:{count:1,instruments:[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEXNOV',expiry:'2026-11-27'}]},
+      ]),
+      BFO:master('BFO',[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEXNOV',expiry:'2026-11-27'}]),
     },'2026-11-08');
     expect(got.complete).toBe(true);
     expect(got.items.map(x=>x.key)).toEqual(['NFO:NIFTY','BFO:SENSEX']);
     expect(got.items[0].contract).toBe('NIFTYNOV');
   });
   it('rejects malformed expiry dates and false-complete empty exchange results',()=>{
-    const bfo={count:1,instruments:[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEX26NOV',expiry:'2026-11-26'}]};
-    const badNfo={count:1,instruments:[{exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTY26NOV',expiry:'2026-13-40'}]};
+    const bfo=master('BFO',[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEX26NOV',expiry:'2026-11-26'}]);
+    const badNfo=master('NFO',[{exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTY26NOV',expiry:'2026-13-40'}]);
     const found=futuresUniverse({NFO:badNfo,BFO:bfo},'2026-11-08');
     expect(found.complete).toBe(false);
     expect(found.items.map(row=>row.underlying)).toEqual(['SENSEX']);
-    expect(futuresUniverse({NFO:{count:0,instruments:[]},BFO:bfo},'2026-11-08').complete).toBe(false);
+    expect(futuresUniverse({NFO:master('NFO',[]),BFO:bfo},'2026-11-08').complete).toBe(false);
   });
   it('does not present BFO-only futures as supported by the NFO-only chain backend',()=>{
     const bfo={key:'BFO:SENSEX',underlying:'SENSEX',exchange:'BFO' as const,expiry:'2026-11-26',contract:'SENSEXNOV'};
@@ -58,11 +65,25 @@ describe('Sterling independent options research math',()=>{
   it('never claims complete All coverage when an exchange is missing',()=>{
     expect(futuresUniverse({NFO:{count:0,instruments:[]}},'2026-11-08').complete).toBe(false);
   });
-  it('marks list reaching cap or inconsistent count as unverified',()=>{
-    const row={exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'};
-    const got=futuresUniverse({NFO:{count:1,instruments:[row]},BFO:{count:1,instruments:[]}},'2026-11-08',1);
-    expect(got.complete).toBe(false);
-    expect(got.notes.length).toBeGreaterThan(0);
+  it('rejects missing provenance, inconsistent master counts and cross-exchange/segment records',()=>{
+    const nfoRow={exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'};
+    const bfoRow={exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEXNOV',expiry:'2026-11-27'};
+    const goodNfo=master('NFO',[nfoRow]);
+    const goodBfo=master('BFO',[bfoRow]);
+    expect(futuresUniverse({NFO:goodNfo,BFO:goodBfo},'2026-11-08').complete).toBe(true);
+    for (const bad of [
+      master('NFO',[nfoRow],{source:'unverified'}),
+      master('NFO',[nfoRow],{listing_scope:'search_results'}),
+      master('NFO',[nfoRow],{exchange:'BFO'}),
+      master('NFO',[nfoRow],{count:2}),
+      master('NFO',[nfoRow],{master_rows:0}),
+      master('NFO',[{...nfoRow,segment:'NFO-OPT'}]),
+      master('NFO',[{...nfoRow,exchange:'BFO'}]),
+      master('NFO',[{...nfoRow,instrument_type:'CE'}]),
+    ]) {
+      const found=futuresUniverse({NFO:bad,BFO:goodBfo},'2026-11-08');
+      expect(found.complete).toBe(false);
+    }
   });
   it('rejects any negative, noninteger, missing-finite or duplicate-strike OI',()=>{
     expect(analyzeVisibleChain([{strike:100,call:{oi:-1},put:{oi:1}}])).toBeNull();
