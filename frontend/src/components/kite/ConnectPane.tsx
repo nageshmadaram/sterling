@@ -4,6 +4,7 @@ import { FeedTestSettings } from './FeedTestSettings';
 import { PushSettings } from './PushSettings';
 import { NotificationChannelsSettings } from './NotificationChannelsSettings';
 import { NavigationSettings } from './NavigationSettings';
+import { FeatureVersionSettings } from './FeatureVersionSettings';
 import { SpectrumSettings } from './SpectrumSettings';
 import { usePreferenceSync, flushPreferences } from '../../appearance/preferences';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -1044,6 +1045,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   markets: <Icons.Basket />,
   notifications: <Icons.Bell />,
   experience: <Icons.Settings />,
+  featureVersions: <Icons.Chart />, 
   push: <Icons.Settings />,
   alertChannels: <Icons.Bell />,
   feedTest: <Icons.Settings />,
@@ -1085,6 +1087,7 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
   { id: 'push', label: 'Push notifications', eyebrow: 'Mobile & browser alerts', group: 'Platform', pageDescription: 'Devices, permissions, quiet hours and notification categories.' },
   { id: 'experience', label: 'Experience', eyebrow: 'Themes, fonts & motion', group: 'Platform',
     pageDescription: 'Themes, typography, backgrounds, motion and workspace preferences.' },
+  { id: 'featureVersions', label: 'Feature Versions', eyebrow: 'KITE or Sterling Enhanced per feature', group: 'Platform', pageDescription: 'Choose which independently implemented version appears for each supported research feature; no broker execution changes.' },
   { id: 'dataLake', label: 'Offline Data', eyebrow: 'Where history is stored', group: 'Platform',
     pageDescription: 'Where downloaded market history is stored, and how to fetch more.' },
 ];
@@ -1383,6 +1386,7 @@ export function ConnectPane() {
               ? <SimDeniedNote what="Alert channels" why="They deliver the owner's live alerts and are set from the LIVE view." />
               : <NotificationChannelsSettings />)}
             {section === 'feedTest' && <FeedTestSettings />}
+            {section === 'featureVersions' && <FeatureVersionSettings />}
             {section === 'experience' && (
               <>
                 <section aria-label="Settings storage" style={{...S.card, padding:12}}><strong>Settings storage</strong><p role="status">{preferenceSync.state === 'saved' ? 'Saved to your account database.' : preferenceSync.state === 'error' ? preferenceSync.error : 'Saving your selections…'}</p>{preferenceSync.state === 'error' && <button onClick={() => void flushPreferences()}>Retry save</button>}</section>
