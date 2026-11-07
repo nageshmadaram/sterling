@@ -16,7 +16,7 @@ describe('Settings / Feature Versions',()=>{
     render(<FeatureVersionSettings/>);
     expect(screen.getByText('Feature Versions')).toBeTruthy();
     expect(selected('pcr','kite').checked).toBe(true);
-    expect(selected('chain','enhanced').checked).toBe(true);
+    expect(selected('chain','kite').checked).toBe(true);
     expect(selected('fno','enhanced').checked).toBe(true);
     const flow=document.querySelector<HTMLInputElement>('input[name="feature-version-flow"]:disabled');
     expect(flow).not.toBeNull();
@@ -25,11 +25,11 @@ describe('Settings / Feature Versions',()=>{
     render(<FeatureVersionSettings/>);
     fireEvent.click(selected('pcr','enhanced'));
     expect(useExperienceOptions.getState().options.featureVersions).toEqual({
-      pcr:'enhanced',chain:'enhanced',fno:'enhanced',
-    });
-    fireEvent.click(selected('chain','kite'));
-    expect(useExperienceOptions.getState().options.featureVersions).toEqual({
       pcr:'enhanced',chain:'kite',fno:'enhanced',
+    });
+    fireEvent.click(selected('chain','enhanced'));
+    expect(useExperienceOptions.getState().options.featureVersions).toEqual({
+      pcr:'enhanced',chain:'enhanced',fno:'enhanced',
     });
   });
   it('supports restoring all recommended defaults',()=>{
@@ -38,7 +38,7 @@ describe('Settings / Feature Versions',()=>{
     fireEvent.click(selected('fno','kite'));
     fireEvent.click(screen.getByRole('button',{name:'Reset recommended'}));
     expect(useExperienceOptions.getState().options.featureVersions).toEqual({
-      pcr:'kite',chain:'enhanced',fno:'enhanced',
+      pcr:'kite',chain:'kite',fno:'enhanced',
     });
   });
 });
