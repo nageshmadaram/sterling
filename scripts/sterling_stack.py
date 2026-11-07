@@ -831,7 +831,8 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
         # blocks against immutable Git blobs; never run an exporter or trust
         # generated working-tree files. Any other markup/JS delta fails closed.
         shared=('frontend/public/media/color-scheme.css',
-                'frontend/media/discovery.css','frontend/media/discovery.js')
+                'frontend/media/discovery.css','frontend/media/discovery.js',
+                'frontend/media/discovery-data.js')
         radio=('frontend/media/radio-catalog.js','frontend/media/radio-directory.js',
                'frontend/media/radio-tv-layout.js')
         television=('frontend/media/tv-discovery.js',)

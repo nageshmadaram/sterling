@@ -268,5 +268,5 @@ sb|Solomon Islands|-9.6|160|OC|`;
  function tag(value){const t=String(value||'').trim().toLowerCase().replace(/\s+/g,' ');return !t||t.length>28||NOISE.test(t)?'':t;}
  // A tag that names a language is a language, not a sound ("telugu" on AIR stations).
  const isLanguage=value=>{const t=String(value||'').trim().toLowerCase();return BASE.includes(t)||Boolean(ALIAS[t]);};
- window.SterlingDiscoveryData={isLanguage,country,countryByIso:iso=>byIso.get(String(iso||'').toLowerCase())||null,continents:CONTINENTS,flag,language,nativeName:l=>NATIVE[l]||title(l),title,tag};
+ window.SterlingDiscoveryData={countries:()=>[...byIso.values()],isLanguage,country,countryByIso:iso=>byIso.get(String(iso||'').toLowerCase())||null,continents:CONTINENTS,flag,language,nativeName:l=>NATIVE[l]||title(l),title,tag};
 })();
