@@ -627,7 +627,7 @@ The KITE To-do database is available only from Sterling's authenticated local ru
   "status": "pending",
   "title": "Independent Sterling Options Intelligence, All F&O and Commercial Use gate",
   "branch": "feature/options-intelligence-cleanroom-20261108",
-  "goal": "Build original Sterling F&O analysis and selectable KITE/Enhanced research while restricting unauthorized third-party integrations under an explicit Commercial Use mode.",
+  "goal": "Preserve Classic Sterling as default; Extended Version opt-in reveals independently built research and KITE/Enhanced choices. Commercial Use controls appear only within Extended and restrict incompatible third-party features; no restricted source is imported.",
   "scope": "Sterling original All F&O futures breadth, validated broker quote snapshots, optional dimension charts, PCR and OI variants, owner-scoped Commercial Use preference, central license registry with deny-by-default runtime gating, documentation and tests. Third-party sources remain reference-only; no broker/execution backend changes.",
   "blocker": "Live KITE To-do/authenticated runtime, local typecheck/Vitest/Playwright, owner-pref round trip, independent legal/data entitlement review and runner-based CI remain unavailable in this GitHub-only session. Source reference apps are personal-use and noncommercial licensed; direct embedding is excluded.",
   "plan": [
@@ -639,23 +639,26 @@ The KITE To-do database is available only from Sterling's authenticated local ru
     "Extend the canonical broker option-chain reader for BFO only after explicit exchange-correct client fixtures, source-authorized QA and independent risk review; do not claim this parity in the draft."
   ],
   "verification": [
-    "Open KITE Settings > Feature Versions, toggle Commercial Use and reload; verify saved state and preservation of each research-version preference.",
-    "Check both commercial and personal-use configurations: reference Option Hub/Order Flow source bundles are never accessible, unknown modules remain blocked, and Sterling-original alternatives remain available.",
-    "Choose PCR Enhanced with KITE OI and vice versa; confirm one feature preference does not override another or alter original order-capable Option chain.",
+    "With Extended Version OFF by default, confirm no Commercial Use checkbox or KITE/Enhanced radios are mounted in Settings; existing KITE trading, PCR/OI and navigation remain unchanged.",
+    "Toggle Extended Version ON: Commercial Use checkbox, licence inventory, new research routes and per-feature selectors appear. Toggle Commercial Use ON and verify restricted reference modules remain unavailable.",
+    "Toggle Extended Version OFF again: Commercial Use control and new research selectors disappear; account preference, commercial restriction and version choices are saved without changing broker execution.",
+    "Re-enable Extended Version: previous Commercial Use and per-feature choices are restored; no previously selected extended-only navigation remains visible in Classic.",
+    "Verify Classic KITE activity rail, Stellar sidebar, mobile shortcut list, command palette, default startup page, browser history and deep-link events cannot surface extended-only modules.",
     "Open Options Intelligence > All F&O, load current NFO and BFO future lists, sample price/OI quote batches manually, and verify observed-only breadth counts, medians and warnings for missing/stale data.",
     "Inspect a valid underlying and option expiry; ensure unknown OI legs cannot yield false PCR/walls/max-pain. Test in broker-live and simulation contexts.",
-    "Inspect mobile 320,375,768 and desktop 1440 px, keyboard and reduced motion. Ensure no duplicate sidebar or noncanonical order path.",
     "Run TypeScript, Vitest and browser E2E on real runner, inspect backend authorization/license and market-data entitlements, obtain independent legal and safety review before any release.",
     "Select a discovered BFO-only futures name in All F&O; ensure no NFO option-chain substitute appears and explicit BFO backend gap is shown while BFO futures quotes remain accessible.",
     "In All F&O, scan a batch with stale or missing data; use Retry unavailable and verify other fresh observations remain intact."
   ],
   "validation": [
+    "Implemented Extended Version OFF-by-default in owner-scoped ExperienceOptions, plus central Classic research and navigation admission gates.",
+    "Settings feature controls are React-conditionally mounted only if Extended Version ON; the Commercial Use toggle and third-party inventory are absent from Classic.",
+    "Adjusted default startup section and navigation customization to suppress Extended-only entries in Classic while preserving stored preferences.",
+    "Added settings/component and central mode/router regression test sources, NOT EXECUTED.",
     "Verified PR #567 remains draft and source-only, unmerged/unpublished; current branch includes new original F&O breadth, license policy, and controls.",
     "Read reference LICENSE and COMMERCIAL-LICENSE: Option Hub personal-use, Order Flow PolyForm Noncommercial; source bundles are catalogued reference-only and inaccessible.",
-    "GitHub CI inspected at head 843fac89: Frontend Type Check and Vitest jobs failed with runner_id=0 and zero steps; no app tests executed. Travis queued. Root infrastructure cause unknown.",
     "No source merge, no Cloudflare publishing, no backend or broker order changes; live broker execution remains NO-GO.",
     "Original futures All F&O tile board implemented with ≤25 manual broker quote batches, observed-only medians, freshness validation, and selective failed/expired quote retry. Unit tests added, NOT RUN.",
-    "Commercial Use checkbox and deny-by-default frontend registry implemented; both third-party app code bundles remain reference-only and unavailable. Owner preference round-trip and full-app licence audit NOT VERIFIED.",
     "Identified main KITE broker client option-chain restriction to NFO-OPT and NFO quotes; BFO-only research chains now explicitly blocked in the draft instead of inventing numbers. BFO chain parity NOT IMPLEMENTED.",
     "CI at commit cda7e8d8... reported runner_id=0 and steps=[] for Frontend Type Check and Vitest. No application test run, root cause unknown.",
     "TypeScript, Vitest, Playwright, broker live data, market-data permissions and independent legal/security review remain NOT EXECUTED / UNVERIFIED.",
@@ -663,7 +666,7 @@ The KITE To-do database is available only from Sterling's authenticated local ru
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "Draft PR #567: original All F&O breadth, selective retry, commercial-restriction policy and NFO-only chain boundary committed. No merge, deploy, Cloudflare publication, broker-execution approval or complete third-party commercial licensing clearance.",
+  "delivery_status": "Draft PR #567, unmerged and not deployed. Parent Extended toggle + nested Commercial Use UX committed; frontend checks and independent review not completed. Live broker NO-GO.",
   "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
   "updated_at": "2026-11-08 IST"
 }
@@ -745,3 +748,16 @@ User detail: Missing/stale futures quotes may be selectively retried, without di
 User detail: Commercial Use setting and optional KITE/Enhanced variants remain draft, with legal/data entitlement and device tests still pending.
 Why it matters: Research breadth must not claim exchange coverage or source permission that Sterling cannot demonstrate.
 Delivery status: PR #567 draft, unmerged and unpublished. Actual CI test execution and independent review pending. Live broker execution NO-GO.
+
+
+### Extended Version parent control correction — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable — authenticated KITE To-do runtime not connected.
+
+User summary: Commercial Use belongs inside Extended Version and must not appear when Extended is off.
+User detail: Extended Version defaults to off, keeping Classic Sterling. New research, Commercial Use and variant selectors are visible only when Extended is on.
+User detail: Commercial restrictions and research selections remain saved and restore upon re-enabling Extended; restricted upstream bundles remain excluded in both modes.
+User detail: Classic navigation, app start section and configurable destination lists now omit Extended-only links. Test source added; actual CI and browser acceptance still pending.
+Why it matters: Preserve existing Sterling behavior and avoid surfacing controls that cannot affect Classic use.
+Delivery status: Draft PR #567 only, source commits, not merged or deployed. Broker execution remains NO-GO.
