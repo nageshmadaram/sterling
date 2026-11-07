@@ -33,7 +33,7 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
     // A previously verified comparison stops being current when the latest
     // broker quote expires; do not leave stale positioning labels visible.
     const latest=last?.quotes[key];
-    return isVisibleFlowComparison(comparison,latest,clock)
+    return comparison&&isVisibleFlowComparison(comparison,latest,clock)
       ?[{key,name:row.underlying,exchange:row.exchange,...comparison}]:[];
   });
   const maxAbs=Math.max(0.01,...points.map(row=>Math.abs(row.pricePct)));
