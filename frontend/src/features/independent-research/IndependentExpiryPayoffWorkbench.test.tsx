@@ -105,6 +105,39 @@ describe('Standalone Sterling independent expiry payoff workbench',()=>{
     });
     expect(screen.getByText('-₹0.00000001')).toBeTruthy();
   });
+  it('builds only empty direction skeletons without inventing prices, quantities or fees',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    fireEvent.change(screen.getByRole('combobox',{name:'Select option leg pattern'}),{
+      target:{value:'put-call-condor'},
+    });
+    fireEvent.click(screen.getByRole('button',{name:'Create empty leg pattern'}));
+    expect(screen.getAllByRole('spinbutton',{name:/strike/})).toHaveLength(4);
+    expect(screen.getByRole('spinbutton',{name:'Leg 4 strike'}).getAttribute('value')).toBe('');
+    expect(screen.getByRole('spinbutton',{name:'Leg 1 premium'}).getAttribute('value')).toBe('');
+    expect(screen.getByRole('spinbutton',{name:'Leg 4 lot size'}).getAttribute('value')).toBe('');
+    expect(screen.getByRole('combobox',{name:'Leg 1 option type'})).toHaveProperty('value','put');
+    expect(screen.getByRole('combobox',{name:'Leg 2 position'})).toHaveProperty('value','short');
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+  });
+  it('requires confirm before a leg template can overwrite entered values',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.change(screen.getByRole('combobox',{name:'Select option leg pattern'}),{
+      target:{value:'long-straddle'},
+    });
+    fireEvent.click(screen.getByRole('button',{name:'Create empty leg pattern'}));
+    expect(screen.getByRole('group',{name:'Confirm replacement of entered legs'})).toBeTruthy();
+    expect(screen.getByRole('spinbutton',{name:'Leg 1 strike'}).getAttribute('value')).toBe('100');
+    fireEvent.click(screen.getByRole('button',{name:'Cancel replacement'}));
+    expect(screen.queryByRole('group',{name:'Confirm replacement of entered legs'})).toBeNull();
+    expect(screen.getByRole('spinbutton',{name:'Leg 1 strike'}).getAttribute('value')).toBe('100');
+    fireEvent.click(screen.getByRole('button',{name:'Create empty leg pattern'}));
+    fireEvent.click(screen.getByRole('button',{name:'Confirm replace legs'}));
+    expect(screen.getAllByRole('spinbutton',{name:/strike/})).toHaveLength(2);
+    expect(screen.getByRole('spinbutton',{name:'Leg 1 strike'}).getAttribute('value')).toBe('');
+    expect(screen.getByRole('textbox',{name:'Strategy underlying'}).getAttribute('value')).toBe('NIFTY');
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+  });
   it('requires explicit common contract expiry instead of silently mixing legs',()=>{
     render(<IndependentExpiryPayoffWorkbench/>);
     configureOneCall();
