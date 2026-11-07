@@ -107,7 +107,8 @@ export function InstrumentPane({ symbol, initialTab = 'chart', onSymbolChange, t
   // Research-display selection only: order-capable option-chain tabs stay KITE.
   const preferredOiVersion=useExperienceOptions(s=>s.options.featureVersions.chain);
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
-  const oiVersion=effectiveLicensedResearchVersion('chain',preferredOiVersion,commercialUseEnabled);
+  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
+  const oiVersion=effectiveLicensedResearchVersion('chain',preferredOiVersion,commercialUseEnabled,extendedVersionEnabled);
   // Contract identifiers are not underlying names; do not guess a research chain.
   const oiResearchUnderlying = navigatorUnderlyingForSymbol(symbol);
 
