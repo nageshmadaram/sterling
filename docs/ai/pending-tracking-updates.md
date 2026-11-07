@@ -429,3 +429,42 @@ User detail: Replace the old Stellar wrappers and floating docks with a dedicate
 Why it matters: Trading, media and account tools share a consistent presentation without changing permissions or execution behavior.
 
 Delivery status: Local implementation validated; merge and local/dev/Cloudflare deployment authorized by the user. CI/CD is deferred by explicit request. Application source PRs #543 and #544 merged and the publisher activated 47707429e036. The atomic release pointer, build/history metadata and supervisor agree; dev is the published alias and the supervisor reports Cloudflare ready. Backend 69963c92cbbb was preserved with immutable-source proof. Independent HTTP and rendered browser verification remain restricted. Live tracker reconciliation remains pending.
+
+
+## Account-tier visual audit — 7 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:account-tier-visual-audit-20261107",
+  "status": "pending",
+  "title": "Sterling account tiers and interactive administration UX audit",
+  "branch": "feat/tier-access-visual-audit-nov07",
+  "goal": "Expose the single administrator and Sterling Basic/Pro/Pro+ tiers within the existing Administration and user-creation workflows, with an accessible interactive 3D-style map and no permission escalation.",
+  "scope": "Frontend Administration, user list, account create/edit, workspace grant affordances, responsive CSS depth effects, regression test source and the artifact-by-artifact authorization/UX audit document.",
+  "blocker": "KITE To-do runtime and authenticated tracking database are unavailable in this GitHub-connector-only execution environment; scripts/sterling_todo.py could not be used. No live To-do ID was fabricated.",
+  "plan": [
+    "Inspect the existing singleton admin, JWT, feature grants, scoped configuration, broker and media entry points.",
+    "Create an interactive responsive account topology that is informational only and permits accessible directory filtering.",
+    "Expose Basic, Pro, Pro+ as explicit create/edit fields without silently inferring legacy tiers; Basic starts with Echo and Space only.",
+    "Constrain UI affordances according to tier, preserve existing access editor and admin-only management, never infer brokerage/trading/release permissions.",
+    "Add synthetic React regressions, document remaining P0/P1 gates, open draft PR and depend on separately reviewed authoritative tier backend."
+  ],
+  "verification": [
+    "From candidate build, sign in as the designated Administrator and open Administration > Users. The Access architecture visualization must show one admin, three tier buttons, and unclassified users when metadata is absent.",
+    "Switch between Sterling Basic, Pro, Pro+ and All accounts. Only directory filtering changes; no grant, key, credential, order or broker action occurs.",
+    "Open Login accounts > Add user. New Basic selection must set Echo/Space grants, disable Kite and delegated configuration controls; Pro has no implicit Kite; Pro+ may request explicitly scoped editing grants.",
+    "Edit an existing user with no server tier field. The tier must remain unverified and never silently become Basic. On an old backend, tier-aware create must fail with explicit schema-compatibility feedback.",
+    "At 320/390/1440 widths, test keyboard/focus, accessible buttons, contrast, forced colors, reduced-motion behavior and the flat/depth toggle. Phone detail drilldown must not retain the large map.",
+    "Confirm admin is excluded from bulk selection and existing singleton admin, simulation, broker, media and fail-closed safety routes remain unchanged.",
+    "Before any promotion, integrate and independently verify the authoritative backend tier migration, action/expiry checks, backend/frontend compatibility, media QA and isolated restore."
+  ],
+  "validation": [
+    "Remote GitHub source files and existing relevant auth/admin/media contracts were inspected on baseline main e10dd395cfa1ce0f4722f6c1de8fe33db2fa7d17; repo tree listed approximately 5304 entries. This was targeted source review, not exhaustive runtime certification.",
+    "Created source for responsive CSS 3D access topology, admin tier filters, Basic/Pro/Pro+ creation affordances, and synthetic RTL tests. No test execution, production build, browser render or phone inspection was available in this GitHub-only execution environment.",
+    "Another actively changing branch feat/account-tiers-admin-experience-20261107 contains backend tier enforcement source; it has not been merged into this separate UI branch. This UI candidate requires a compatible server and subsequent integrated review.",
+    "No main branch merge, backend restart, live broker access, order, deployment or Cloudflare publication was performed. All acceptance and security signoff remain UNVERIFIED."
+  ],
+  "reconciliation": "When the authenticated KITE To-do runtime returns, find or create the matching real item, save goal/scope/branch/PR and actual verification, read back the saved item, then mark this exact pending record reconciled with real todo_id. Preserve historical record.",
+  "delivery_status": "Feature branch source only; no merge or deployment. Draft PR planned. Backend tier migration not included and must be reviewed and integrated separately."
+}
+```
