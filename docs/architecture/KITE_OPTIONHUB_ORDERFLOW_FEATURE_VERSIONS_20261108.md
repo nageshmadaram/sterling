@@ -90,3 +90,37 @@ This matrix is a **feature-selection specification**, not a claim that the compl
 - Never infer a valid underlying from an NFO/BFO options/futures contract for Enhanced analytics; no other symbol is substituted. The UI says why it cannot render that alternative.
 - Fixed missing-leg arithmetic: a missing call or put leg is unknown, **not zero OI**. Such returned chains cannot produce trusted PCR, walls or max-pain metrics. Explicit zero is still supported.
 - The new branch contains unit tests for independent routing, missing-leg rejection and preference-storage persistence, but TypeScript/Vitest/Playwright have not actually run successfully, and browser/server account-sync has not been E2E verified. All merge and release gates remain pending.
+
+## Commercial Use and restricted-component isolation — 8 November 2026
+
+**New Settings toggle:** `KITE → Settings → Feature Versions → Commercial Use`.
+`commercialUseEnabled` is persisted in Sterling's owner-scoped `sterling.experience.options.v1` alongside existing per-feature KITE/Enhanced preferences.
+
+### Hard engineering distinction
+
+- **Commercial mode enabled** means the application intends commercial use and must disable every *registered feature module* with a third-party licence that lacks recorded commercial integration permission. The requested mode never alters broker/risk controls.
+- **Commercial mode disabled** does **not** grant a right to include, rehost, redistribute, modify or commercially exploit either MrChartist reference application. Even personal incorporation must have permission under its actual licence and usage terms; absent a recorded integration grant, modules remain blocked.
+- **Independently implemented Sterling Enhanced** features are original local code and have no imported Option Hub/Order Flow source, CSS, fonts, branding or replay data. They remain present in either mode, but **this is not proof that broker/exchange data use, a derivative idea, or all unrelated package/asset rights have been cleared**.
+- **All software is licensed** in a technical sense. This switch is specifically designed to restrict incompatible, unapproved or restricted third-party feature integrations, not remove permissively licensed dependencies that lawfully allow the intended use.
+- A central `frontend/src/store/licensePolicy.ts` registry has explicit `implemented` versus `reference-only` status, Sterling-original versus third-party origin, and **recorded written personal/commercial integration grants**. Missing record, unknown ID, missing grant or reference-only entry = **DENY**. Both MrChartist bundles are reference-only and denied in **both** modes.
+- The PCR entry, Open Interest instrument view and Options Intelligence All/Chain/Futures pages resolve license-eligible implementations before rendering. If a selected variant becomes disallowed, the router uses a permitted counterpart; if neither is permitted, it displays an explicit block instead of silently using forbidden software. Feature preference is preserved for restoration if eligible later.
+- The frontend check is **not a security boundary**: any future protected backend feature must also enforce licensing and role checks on the server and on non-UI consumers. No new third-party licensed runtime is permitted to ship until independent legal review and explicit grant evidence.
+
+### Newly implemented All F&O slice (original Sterling)
+
+- `marketSnapshot.ts` derives strictly *observed* futures price change from current Kite provider-timestamped last price and explicit previous close; quote OI must be a nonnegative safe integer. No arbitrary simulated prices.
+- `AllFuturesBoard.tsx` adds an interactive responsive **All F&O breadth board** with observed advancers, decliners, flat count, median percentage move, top/bottom *observed* names and market tiles. Quote fetches are manual batches of ≤25 instruments, reusing canonical authenticated KITE GET. Freshness bound is 5 minutes, and missing/stale values remain excluded.
+- Coverage is marked **partial** unless instrument listings pass the established list checks **and** every listed future was attempted and returned a current validated observation. This is a snapshot, not a continuous feed or actual trade-side order-flow tape.
+- Original module source and responsive CSS were committed. The linked unit tests were authored but have **not** executed; no validated end-to-end parity with either upstream's All view is claimed.
+- Neither the user-selected licence mode nor the new breadth board creates broker order routing, background polling, exchange-data redistribution or automation.
+
+### Additional independent approval gates
+
+1. Verify every third-party installed dependency, icon, font, image, data feed, dataset and bundled asset against commercial-usage terms, including existing Sterling code outside this research module. Store provenance, licence version and written grants in a reviewable SBOM.
+2. Confirm actual distribution/hosting model and vendor agreements (Zerodha Kite Connect, NSE/BSE, other broker feeds) before commercial exposure or redistribution; this toggle does not change provider contracts.
+3. Introduce server-authoritative access-denial for any future protected backend integration. Do not rely on localStorage or hiding a tab.
+4. Validate per-owner persisted toggle across login/account changes and different devices without losing unrelated settings.
+5. Run actual TypeScript/Vitest/browser/mobile accessibility and functional tests on assigned runners. No-runner GitHub Action check failures are not application-test results.
+6. Legal counsel must approve integration, commercial operation and intended target jurisdiction before representation of legal compliance.
+
+**Delivery status:** Draft PR #567 only. Source implementation is not merged, deployed or legally certified; live broker order execution remains NO-GO.
