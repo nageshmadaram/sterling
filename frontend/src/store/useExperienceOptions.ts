@@ -5,7 +5,7 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'],
+  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'],
 ] as const;
 /** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
 export const MOBILE_BAR_ITEMS = [
