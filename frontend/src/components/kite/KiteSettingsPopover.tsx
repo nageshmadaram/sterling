@@ -1,3 +1,5 @@
+import {StellarTradeDialog} from '../stellar/StellarTradeDialog';
+import {useStellarTheme} from '../stellar/useStellarTheme';
 import { SwitchWorkspaceButton } from '../SwitchWorkspaceButton';
 import React from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,6 +22,7 @@ const TOGGLES: Array<{ key: 'showExchange' | 'showLeg'; label: string }> = [
 ];
 
 export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
+  const stellar = useStellarTheme();
   const settings = useKiteSettings();
   const queryClient = useQueryClient();
   const [exchanges, setExchanges] = React.useState<KiteExchange[]>(() => readKiteExchanges());
@@ -43,15 +46,15 @@ export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <>
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 1100 }} />
-      <div style={{ position: 'fixed', top: 60, right: 40, width: 320, maxWidth: '92vw', maxHeight: 'calc(100vh - 80px)', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 10px 44px rgba(0,0,0,0.28))', zIndex: 1101, fontFamily: k.fontFamily, padding: '16px 18px' }}>
+    <StellarTradeDialog label="Display settings" onClose={onClose} legacyBackdropStyle={{position:'fixed',inset:0,zIndex:1100}}
+      legacyStyle={{ position: 'fixed', top: 60, right: 40, width: 320, maxWidth: '92vw', maxHeight: 'calc(100vh - 80px)', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: 'var(--kite-europe-shadow-xl, 0 10px 44px rgba(0,0,0,0.28))', zIndex: 1101, fontFamily: k.fontFamily, padding: '16px 18px' }}>
+      <div className="st-display-settings">
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <h3 style={{ margin: 0, fontSize: 14, fontWeight: 500, color: 'var(--k-text)' }}>Display settings</h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 16, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
+          <button type="button" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 16, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
         </div>
 
-        <SwitchWorkspaceButton className="bac-btn" onSwitch={onClose} />
+        {!stellar && <SwitchWorkspaceButton className="bac-btn" onSwitch={onClose} />}
         <div style={{ paddingBottom: 12, marginBottom: 8, borderBottom: `1px solid ${k.border}` }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 7 }}>
             <div>
@@ -81,6 +84,6 @@ export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
           </label>
         ))}
       </div>
-    </>
+    </StellarTradeDialog>
   );
 }

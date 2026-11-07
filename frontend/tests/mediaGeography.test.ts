@@ -29,8 +29,9 @@ it('drills Asia > India > state > city, groups stations and never autoplays',()=
  expect([...canvas.querySelectorAll('.sd-places [data-iso]')].slice(0,3).map((e:any)=>e.dataset.iso)).toEqual(['in','cn','jp']);
  click('.sd-places [data-iso=in]');expect(keys()).toHaveLength(4);
  expect(canvas.querySelector('.sd-location-note').textContent).toContain('1 station has no state');
- expect([...canvas.querySelectorAll('[aria-label="Languages in this location"] button')][0].dataset.lang).toBe('telugu');
- expect(canvas.querySelectorAll('.sd-category')).toHaveLength(2);
+ expect(canvas.querySelectorAll('.sd-category,.sd-language-chips,.sd-sounds')).toHaveLength(0);
+ click('[data-toggle-filters]');expect(canvas.querySelector('[data-discovery-filter=lang]').options[1].value).toBe('telugu');
+ expect([...canvas.querySelector('[data-discovery-filter=tag]').options].map((o:any)=>o.value)).toEqual(expect.arrayContaining(['news','film']));
  click('[data-region=telangana]');expect(keys()).toEqual(expect.arrayContaining(['hy','wa']));expect(keys()).toHaveLength(2);
  click('[data-city=hyderabad]');expect(keys()).toEqual(['hy']);click('[data-place=country]');expect(keys()).toHaveLength(4);
  click('[data-place=world]');expect(canvas.querySelector('[data-zoom=AS]')).not.toBeNull();expect(play).not.toHaveBeenCalled();
@@ -76,4 +77,15 @@ it('finds countries with no loaded stations and keeps one search input across up
  expect(canvas.querySelector('input')).toBe(input);expect(keys()).toHaveLength(0);expect(canvas.querySelector('[data-iso=fi]')).not.toBeNull();click('[data-iso=fi]');expect(canvas.querySelector('.sd-empty').textContent).toContain('loaded catalogue');
  input.focus();input.dispatchEvent(new w.CompositionEvent('compositionstart',{bubbles:true}));input.value='తెలుగు';engine.catalogueChanged();await new Promise(r=>setTimeout(r,80));expect(input.value).toBe('తెలుగు');expect(canvas.querySelector('input')).toBe(input);
  input.dispatchEvent(new w.CompositionEvent('compositionend',{bubbles:true}));await new Promise(r=>setTimeout(r,120));expect(keys()).toHaveLength(3);
+});
+it('starts without station clutter and reveals language/category controls only on demand',()=>{
+ const {w,canvas,click,keys}=setup();expect(keys()).toHaveLength(0);expect(canvas.querySelectorAll('.sd-toolbar,.sd-step,.sd-category,.sd-sounds,.sd-language-chips')).toHaveLength(0);expect(canvas.querySelectorAll('.sd-places button')).toHaveLength(6);
+ click('[data-zoom=AS]');click('.sd-places [data-iso=in]');expect(canvas.querySelector('.sd-filter-panel').hidden).toBe(true);expect(canvas.querySelectorAll('.sd-geography .sd-places button').length).toBeLessThanOrEqual(7);
+ click('[data-toggle-filters]');const select=canvas.querySelector('[data-discovery-filter=lang]');expect(select.options[1].value).toBe('telugu');select.value='telugu';select.dispatchEvent(new w.Event('change',{bubbles:true}));expect(keys()).toHaveLength(3);
+ const category=canvas.querySelector('[data-discovery-filter=tag]');category.value='film';category.dispatchEvent(new w.Event('change',{bubbles:true}));expect(keys()).toHaveLength(2);
+ click('[data-toggle-filters]');expect(canvas.querySelector('.sd-filter-panel').hidden).toBe(true);expect(canvas.querySelector('.sd-active-filters').textContent).toContain('Telugu');
+});
+it('does not retain previous Orbit cards when the next country has no stations',async()=>{
+ const {w,canvas,click,keys}=setup();click('[data-zoom=AS]');click('.sd-places [data-iso=in]');click('[data-lens=orbit]');expect(keys().length).toBeGreaterThan(0);click('[data-lens=atlas]');
+ const input=canvas.querySelector('input');input.value='Finland';input.dispatchEvent(new w.Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,120));click('[data-iso=fi]');click('[data-lens=orbit]');expect(keys()).toHaveLength(0);
 });

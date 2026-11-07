@@ -24,7 +24,7 @@ vi.mock('../../kite/EnginePositionsPane', () => ({EnginePositionsPane: () => nul
 vi.mock('../../kite/KitePortfolioAnalyticsModal', () => ({KitePortfolioAnalyticsModal: () => null}));
 vi.mock('../../kite/KiteSettingsPopover', () => ({KiteSettingsPopover: () => null}));
 vi.mock('../../kite/OrderHistoryRow', () => ({OrderHistoryRow: ({orderId}: any) => <tr><td>History {orderId}</td></tr>}));
-vi.mock('../../kite/ModifyOrderModal', () => ({ModifyOrderModal: ({order}: any) => <div role="dialog">Modify {order.order_id}</div>}));
+vi.mock('../../kite/ModifyOrderModal', () => ({ModifyOrderModal: ({order}: any) => <div role="dialog" data-current-limit={order.quantity}>Modify {order.order_id}</div>}));
 vi.mock('../../kite/CreateAlertModal', () => ({CreateAlertModal: () => <div role="dialog">New alert form</div>}));
 vi.mock('../../kite/EditAlertModal', () => ({EditAlertModal: ({alert}: any) => <div role="dialog">Editing {alert.uuid}</div>}));
 vi.mock('../../kite/CreateGttModal', () => ({CreateGttModal: () => <div role="dialog">New GTT form</div>}));
@@ -44,7 +44,8 @@ beforeEach(() => {
 });
 afterEach(() => {cleanup(); vi.restoreAllMocks();});
 function show(node: React.ReactNode) {
-  return render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>{node}</QueryClientProvider>);
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  return {...render(<QueryClientProvider client={client}>{node}</QueryClientProvider>),client};
 }
 it('filters order snapshots locally, resets empty results and retains the complete summary', () => {
   show(<OrdersPane/>);
@@ -132,4 +133,36 @@ it('does not claim empty positions or alerts after a cached-empty refresh fails'
   const view=show(<PositionsPane/>);expect(screen.getByRole('alert')).toHaveTextContent('unknown');expect(screen.queryByText('No positions in this book')).toBeNull();
   view.unmount();h.alerts = {data:[],error:new Error('Offline'),refetch:h.retry};show(<AlertsPane/>);
   expect(screen.getByRole('alert')).toHaveTextContent('last known snapshot');expect(screen.queryByText('No price alerts')).toBeNull();
+});
+
+it('passes the refreshed order limit to an already open editor', () => {
+  const view=show(<OrdersPane/>);fireEvent.click(screen.getByRole('button',{name:'Modify'}));
+  expect(screen.getByRole('dialog')).toHaveAttribute('data-current-limit','4');
+  h.orders.data=[{...order,quantity:2}];view.rerender(<QueryClientProvider client={view.client}><OrdersPane/></QueryClientProvider>);
+  expect(screen.getByRole('dialog')).toHaveAttribute('data-current-limit','2');
+});
+it('provides position menu keyboard navigation, Escape and opener focus', () => {
+  show(<PositionsPane onOpenInstrument={vi.fn()}/>);const opener=screen.getByRole('button',{name:'More actions for INFY'});opener.focus();fireEvent.keyDown(opener,{key:'ArrowDown'});
+  const menu=screen.getByRole('menu',{name:'Actions for INFY'});expect(opener).toHaveAttribute('aria-expanded','true');expect(within(menu).getByRole('menuitem',{name:'Exit'})).toHaveFocus();
+  fireEvent.keyDown(menu,{key:'End'});expect(within(menu).getByRole('menuitem',{name:'Technicals'})).toHaveFocus();
+  fireEvent.keyDown(menu,{key:'Escape'});expect(screen.queryByRole('menu')).toBeNull();expect(opener).toHaveFocus();
+});
+it('shows the latest position detail and restores focus to its row action', () => {
+  const view=show(<PositionsPane/>);const opener=screen.getByRole('button',{name:'More actions for INFY'});opener.focus();fireEvent.click(opener);fireEvent.click(screen.getByText(/^(?:ⓘ )?Info$/));
+  expect(within(screen.getByRole('dialog',{name:'INFY'})).getByText('110.00')).toBeInTheDocument();
+  h.positions.data={net:[{...h.positions.data.net[0],quantity:1,last_price:115,pnl:30}],day:[]};
+  view.rerender(<QueryClientProvider client={view.client}><PositionsPane/></QueryClientProvider>);
+  expect(within(screen.getByRole('dialog',{name:'INFY'})).getByText('115.00')).toBeInTheDocument();
+  fireEvent.keyDown(document,{key:'Escape'});expect(opener).toHaveFocus();
+});
+it('dismisses an action menu when its position becomes a closed target', () => {
+  const view=show(<PositionsPane/>);fireEvent.click(screen.getByRole('button',{name:'More actions for INFY'}));
+  expect(screen.getByText(/^(?:↪ )?Exit$/)).toBeInTheDocument();
+  h.positions.data={net:[{...h.positions.data.net[0],quantity:0}],day:[]};view.rerender(<QueryClientProvider client={view.client}><PositionsPane/></QueryClientProvider>);
+  expect(screen.queryByRole('menu')).toBeNull();expect(screen.queryByText(/^(?:↪ )?Exit$/)).toBeNull();
+});
+it('clears transient position controls after the broker account changes', () => {
+  const view=show(<PositionsPane/>);fireEvent.click(screen.getByLabelText('Select INFY CNC'));fireEvent.click(screen.getByRole('button',{name:'More actions for INFY'}));fireEvent.click(screen.getByText(/^(?:ⓘ )?Info$/));
+  h.accounts={data:{active_id:'p2',accounts:[{id:'p2',is_paper:true}]}};view.rerender(<QueryClientProvider client={view.client}><PositionsPane/></QueryClientProvider>);
+  expect(screen.queryByRole('dialog')).toBeNull();expect(screen.queryByRole('button',{name:'Exit Selected (1)'})).toBeNull();
 });

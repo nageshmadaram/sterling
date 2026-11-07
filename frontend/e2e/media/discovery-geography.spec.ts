@@ -34,8 +34,8 @@ async function openPlayer(page:Page,kind:'radio'|'tv',radioConfig:Record<string,
   return frame;
 }
 
-for(const width of [390,1440])for(const preset of ['light','dark','stellar','stellar-dark'] as const){
- const scheme=['light','stellar'].includes(preset)?'light':'dark';
+for(const width of [390,1440])for(const preset of ['light','dark','grey','stellar','stellar-dark'] as const){
+ const scheme=preset==='grey'?'grey':['light','stellar'].includes(preset)?'light':'dark';
  test(`Radio Discover geography and contrast: ${preset} ${width}`,async({page})=>{
   await page.setViewportSize({width,height:900});const frame=await openPlayer(page,'radio');
   await page.locator('#player').evaluate((element,scheme)=>(element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.radio.command',action:'appearance',value:scheme},'*'),scheme);
@@ -70,8 +70,11 @@ for(const width of [390,1440])for(const preset of ['light','dark','stellar','ste
   await expect(explore.locator('.sd-places [data-iso]')).not.toHaveCount(0);
   await explore.locator('.sd-places [data-iso=in]').click();
   await expect(explore.locator('.sd-card')).toHaveCount(4);
-  await expect(explore.locator('.sd-language-chips button').first()).toHaveAttribute('data-lang','telugu');
-  await expect(explore.locator('.sd-category')).toHaveCount(2);
+  await expect(explore.locator('.sd-filter-panel')).toBeHidden();
+  await expect(explore.locator('.sd-language-chips,.sd-sounds,.sd-category')).toHaveCount(0);
+  await explore.getByRole('button',{name:'Filters',exact:true}).click();
+  expect(await explore.getByRole('combobox',{name:'Language'}).locator('option').nth(1).getAttribute('value')).toBe('telugu');
+  await explore.getByRole('button',{name:'Filters',exact:true}).click();
   await explore.locator('[data-region=telangana]').click();await expect(explore.locator('.sd-card')).toHaveCount(2);
   await explore.locator('[data-city=hyderabad]').click();await expect(explore.locator('.sd-card')).toHaveCount(1);
   await explore.locator('[data-place=country]').click();
@@ -125,23 +128,23 @@ for(const width of [390,1440])test(`Atlas search stays responsive with 50,000 st
   const content=el.querySelector('[data-discovery-content]')!;w.__renders=0;new MutationObserver(()=>w.__renders++).observe(content,{childList:true});
  });
  const search=explore.getByRole('searchbox');await search.pressSequentially('Hyderabad Telugu');
- await expect(explore.locator('.sd-card')).toHaveCount(36);
+ await expect(explore.locator('.sd-card')).toHaveCount(24);
  await expect(explore.locator('.sd-search-status')).toHaveText('Matches for “Hyderabad Telugu”');
  await expect(search).toBeFocused();
  const measures=await explore.evaluate(el=>{const w=window as any;return {sameInput:el.querySelector('input')===w.__stableSearch,maxInputMs:Math.max(...w.__inputCosts),resultLatencyMs:performance.now()-w.__lastInput,renders:w.__renders,cards:el.querySelectorAll('.sd-card').length};});
  await test.info().attach('Full catalogue search timing',{body:JSON.stringify(measures,null,2),contentType:'application/json'});
- expect(measures.sameInput).toBe(true);expect(measures.maxInputMs).toBeLessThan(50);expect(measures.renders).toBeLessThan(6);expect(measures.cards).toBe(36);expect(measures.resultLatencyMs).toBeLessThan(1200);
+ expect(measures.sameInput).toBe(true);expect(measures.maxInputMs).toBeLessThan(50);expect(measures.renders).toBeLessThan(6);expect(measures.cards).toBe(24);expect(measures.resultLatencyMs).toBeLessThan(1200);
  await expect(explore.locator('.sd-stage')).toBeHidden();
  await search.fill('Japan');await expect(explore.locator('.sd-geography [data-iso=jp]')).toBeVisible();await explore.locator('.sd-geography [data-iso=jp]').click();
  // Choosing a search match must not insert a map above the choice or move the input.
  await expect(explore.locator('.sd-stage')).toBeHidden();await expect(search).toHaveValue('');
- await explore.getByRole('button',{name:'Reset discovery'}).click();await expect(explore.locator('.sd-stage')).toBeVisible();
+ await explore.locator('[data-place=world]').click();await expect(explore.locator('.sd-stage')).toBeVisible();
  await expect(explore.locator('.sd-zoom')).toHaveCount(0);
  await explore.locator('.sd-geography [data-zoom=AS]').click();await explore.locator('.sd-geography [data-iso=in]').click();
  await explore.locator('[data-region=telangana]').click();await explore.locator('[data-city=hyderabad]').click();
  const order=await explore.evaluate(el=>{
   const stage=el.querySelector('.sd-stage')!.getBoundingClientRect(),geo=el.querySelector('.sd-geography')!.getBoundingClientRect(),results=el.querySelector('.sd-shelf')!.getBoundingClientRect();
-  const steps=[...el.querySelectorAll('.sd-step')].map(e=>e.getBoundingClientRect().top);
+  const steps=[...el.querySelectorAll('.sd-breadcrumb>button,.sd-breadcrumb>strong')].map(e=>e.getBoundingClientRect().top);
   return {stageBeforeChoices:stage.bottom<=geo.top+1,choicesBeforeResults:geo.bottom<=results.top+1,steps};
  });
  expect(order.stageBeforeChoices).toBe(true);expect(order.choicesBeforeResults).toBe(true);expect(order.steps).toEqual([...order.steps].sort((a,b)=>a-b));

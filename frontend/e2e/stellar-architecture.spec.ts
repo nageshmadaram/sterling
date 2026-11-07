@@ -170,6 +170,17 @@ for (const theme of ['stellar','stellar-dark'] as const) for (const width of [39
     await expect(page.getByText('No matching positions')).toBeVisible();await page.getByRole('button',{name:'Clear search'}).click();
     const geometry=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));expect(geometry.width).toBeLessThanOrEqual(geometry.viewport+1);
     await page.screenshot({path:info.outputPath(`${theme}-${width}-positions.png`)});await expect(page.locator(legacy)).toHaveCount(0);
+    const more=page.getByRole('button',{name:'More actions for ALPHA'});await more.focus();await page.keyboard.press('ArrowDown');
+    const actions=page.getByRole('menu',{name:'Actions for ALPHA'});await expect(actions.getByRole('menuitem',{name:'Exit',exact:true})).toBeFocused();
+    const bounds=await actions.boundingBox();expect(bounds).not.toBeNull();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(960);
+    await actions.getByRole('menuitem',{name:'Info',exact:true}).click();
+    const details=page.getByRole('dialog',{name:'ALPHA',exact:true});await expect(details).toBeVisible();await expect(details.locator('.st-depth-table')).toContainText('1,247.90');
+    await page.keyboard.press('Escape');await expect(details).toHaveCount(0);await expect(more).toBeFocused();
+    const analyze=page.getByRole('button',{name:'Analyze',exact:true});await analyze.click();await expect(page.getByRole('dialog',{name:'Positions analytics'})).toBeVisible();await page.keyboard.press('Escape');await expect(analyze).toBeFocused();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();const display=page.getByRole('dialog',{name:'Display settings'});await expect(display).toBeVisible();
+    const checkbox=display.getByRole('checkbox',{name:'Show exchange badge'});expect(await checkbox.evaluate(node=>parseFloat(getComputedStyle(node).minHeight))).toBeLessThan(34);
+    await page.keyboard.press('Escape');
+
   });
 }
 

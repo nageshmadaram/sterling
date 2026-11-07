@@ -1,3 +1,4 @@
+import {StellarTradeDialog} from '../stellar/StellarTradeDialog';
 import React from 'react';
 import { k } from '../../styles/kiteUI';
 
@@ -20,20 +21,19 @@ interface Props {
  */
 export function KitePortfolioAnalyticsModal({ view, positions, holdings, onClose }: Props) {
   return (
-    <>
-      <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.15)', zIndex: 1100 }} />
-      <div style={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: 640, maxWidth: '92vw', maxHeight: '80vh', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 1101, fontFamily: k.fontFamily }}>
+    <StellarTradeDialog label={view === 'positions' ? 'Positions analytics' : 'Holdings analytics'} onClose={onClose}
+      legacyBackdropStyle={{position:'fixed',inset:0,background:'rgba(0,0,0,0.15)',zIndex:1100}}
+      legacyStyle={{ position: 'fixed', top: 60, left: '50%', transform: 'translateX(-50%)', width: 640, maxWidth: '92vw', maxHeight: '80vh', overflowY: 'auto', background: k.bg, borderRadius: 4, boxShadow: '0 10px 44px rgba(0,0,0,0.28)', zIndex: 1101, fontFamily: k.fontFamily }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', borderBottom: '1px solid var(--k-surface-hover)' }}>
           <h3 style={{ margin: 0, fontSize: 16, fontWeight: 500, color: 'var(--k-text)' }}>
             {view === 'positions' ? 'Positions analytics' : 'Holdings analytics'}
           </h3>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 18, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
+          <button type="button" aria-label="Close dialog" onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 18, color: 'var(--k-dim)', cursor: 'pointer' }}>✕</button>
         </div>
         <div style={{ padding: 20 }}>
           {view === 'positions' ? <PositionsAnalytics positions={positions} /> : <HoldingsAnalytics holdings={holdings} />}
         </div>
-      </div>
-    </>
+    </StellarTradeDialog>
   );
 }
 
@@ -50,7 +50,7 @@ function PositionsAnalytics({ positions }: { positions: any[] }) {
   const maxAbs = Math.max(...positions.map((p) => Math.abs(num(p.pnl))), 1);
   return (
     <>
-      <div style={{ display: 'flex', gap: 24, marginBottom: 24 }}>
+      <div className="st-analytics-metrics" style={{ display: 'flex', gap: 24, marginBottom: 24 }}>
         <Stat label="Realized" value={realized} />
         <Stat label="Unrealized" value={unrealized} />
         <Stat label="Total P&L" value={total} />
@@ -76,7 +76,7 @@ function HoldingsAnalytics({ holdings }: { holdings: any[] }) {
   const dayPnl = holdings.reduce((a, h) => a + num(h.day_change) * num(h.quantity), 0);
   const overallPnl = current - investment;
   return (
-    <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+    <div className="st-analytics-metrics" style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
       <Stat label="Investment value" value={investment} plain />
       <Stat label="Current value" value={current} plain />
       <Stat label="Day's P&L" value={dayPnl} />
@@ -87,7 +87,7 @@ function HoldingsAnalytics({ holdings }: { holdings: any[] }) {
 
 function Stat({ label, value, plain }: { label: string; value: number; plain?: boolean }) {
   return (
-    <div>
+    <div className="st-analytics-stat">
       <div style={{ fontSize: 11, color: 'var(--k-dim)', marginBottom: 4 }}>{label}</div>
       <div style={{ fontSize: 18, color: plain ? 'var(--k-text)' : pnlColor(value), fontVariantNumeric: 'tabular-nums' }}>
         {!plain && value > 0 ? '+' : ''}{inr(value)}
