@@ -361,3 +361,21 @@ def github_merge_submit(number: int, body: GitHubMergeRequest, response: Respons
         return _delivery_call(lambda: github_merge.merge(user.user_id, number, body.expected_head_sha, body.manual_ci, body.reason))
     except PermissionError:
         raise HTTPException(403, "GitHub merge permission changed; refresh access") from None
+
+
+@router.get("/release-control")
+def release_control_evidence(
+    response: Response,
+    pr_number: int | None = None,
+    user: UserContext = Depends(get_current_user),
+):
+    """On-demand, read-only evidence. No browser-provided URL, SHA or repo."""
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if not _github_visible(user):
+        raise HTTPException(403, "GitHub viewing permission required")
+    if pr_number is not None and not 1 <= pr_number <= 1000000000:
+        raise HTTPException(422, "Invalid pull request number")
+    from app.services import github_release_control
+    from app.services.github_app_connection import token
+    return _delivery_call(lambda: github_release_control.collect(pr_number, token()))
