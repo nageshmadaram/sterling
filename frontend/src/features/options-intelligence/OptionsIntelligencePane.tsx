@@ -52,7 +52,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     queryFn:()=>getContracts('NFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['kite-options-intelligence','instruments','BFO'],
-    queryFn:()=>getContracts('BFO'),enabled:loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('BFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const universe = useMemo(() => futuresUniverse({NFO:nfo.data,BFO:bfo.data},undefined,REQUEST_CAP),
     [nfo.data,bfo.data]);
