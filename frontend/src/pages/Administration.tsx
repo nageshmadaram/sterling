@@ -33,7 +33,7 @@ const accountLabels:Record<AccountType,string>={
 function tierFor(person:Person){
  // An older backend cannot certify a tier: do not infer elevated access
  // from frontend state or promote a customized legacy account.
- return person.account_type&&accountLabels[person.account_type]||'Custom / restricted';
+ return person.account_type&&accountLabels[person.account_type]||'Tier unverified';
 }
 function Avatar({person}:{person:Person}){return person.photo?<img className="directory-avatar" src={person.photo} alt=""/>:<span className="directory-avatar" aria-hidden="true">{person.username.slice(0,2).toUpperCase()}</span>;}
 
@@ -104,7 +104,7 @@ export default function Administration(){
       </div>
     </section>
     <section className="admin-tier-statistics" aria-label="Observed Sterling account tiers">
-     {(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended'] as const).map(tier=>
+     {(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
       <button type="button" key={tier} onClick={()=>{setSearch('');setStatus('all');setSection('people');setPersonOpen(false);setTierFilter(tierFilter===tier?'all':tier);}}>
         <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
       </button>)}
@@ -116,7 +116,7 @@ export default function Administration(){
     <div className="directory-layout">
       <section className="directory-people" aria-label="User directory">
         <div className="directory-list-heading"><div><h2>People</h2><span>{shown.length} {shown.length===1?'account':'accounts'}</span></div><button type="button" aria-label={ascending?'Sort names descending':'Sort names ascending'} onClick={()=>setAscending(value=>!value)}>Name {ascending?'↑':'↓'}</button></div>
-        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label><label>Account tier<select value={tierFilter} onChange={e=>setTierFilter(e.target.value)}><option value="all">All tiers</option>{(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended'] as const).map(tier=><option key={tier} value={tier}>{tier}</option>)}</select></label></div>
+        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label><label>Account tier<select value={tierFilter} onChange={e=>setTierFilter(e.target.value)}><option value="all">All tiers</option>{(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=><option key={tier} value={tier}>{tier}</option>)}</select></label></div>
         <label className="directory-select-all"><input type="checkbox" disabled={bulk.isPending} checked={shown.some(user=>user.active)&&shown.filter(user=>user.active).every(user=>checked.includes(user.id))} onChange={event=>setChecked(event.target.checked?shown.filter(user=>user.active).map(user=>user.id):[])}/>Select all</label>
         {!shown.length&&<p className="admin-empty">{users.length?'No users match your search.':'No users to display.'}</p>}
         {shown.map(user=><div className={`directory-person ${selected===user.id?'selected':''}`} key={user.id}>
