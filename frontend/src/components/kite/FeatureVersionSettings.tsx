@@ -1,5 +1,6 @@
 import {useExperienceOptions, DEFAULT_FEATURE_VERSIONS, type ResearchFeature, type ResearchVersion} from '../../store/useExperienceOptions';
 import {usePreferenceSync,flushPreferences} from '../../appearance/preferences';
+import {capabilityAllowed,effectiveLicensedResearchVersion,RESEARCH_LICENSE_IDS} from '../../store/licensePolicy';
 import './featureVersionSettings.css';
 
 const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:string;difference:string;recommended:ResearchVersion}[] = [
@@ -19,9 +20,11 @@ const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:st
 
 export function FeatureVersionSettings(){
   const versions=useExperienceOptions(s=>s.options.featureVersions);
+  const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const sync=usePreferenceSync();
   const update=useExperienceOptions(s=>s.update);
   const change=(id:ResearchFeature,version:ResearchVersion)=>{
+    if(!capabilityAllowed(RESEARCH_LICENSE_IDS[id][version],commercialUseEnabled))return;
     update({featureVersions:{...versions,[id]:version}});
   };
   const reset=()=>update({featureVersions:{...DEFAULT_FEATURE_VERSIONS}});
@@ -29,27 +32,47 @@ export function FeatureVersionSettings(){
     <header>
       <div>
         <h3>Feature Versions</h3>
-        <p>Choose the existing KITE experience or the independently developed Sterling Enhanced research experience, feature by feature. Existing KITE research is the default wherever available. Changes affect presentation only; broker sessions, data permissions, orders, and execution authority are unchanged.</p>
+        <p>Choose the existing KITE experience or Sterling Enhanced research, feature by feature. Commercial Use mode restricts components based on recorded licence eligibility. It does not modify broker sessions, data permissions, orders, or execution authority.</p>
       </div>
       <button type="button" className="feature-version-reset" onClick={reset}>Reset recommended</button>
     </header>
+    <section className="feature-version-commercial" aria-label="Commercial use and licensing">
+      <div className="feature-version-commercial-head">
+        <h4>Commercial Use</h4>
+        <label className="feature-version-commercial-toggle">
+          <input type="checkbox" name="commercial-use-mode"
+            checked={commercialUseEnabled}
+            onChange={event=>update({commercialUseEnabled:event.target.checked})}/>
+          <span>{commercialUseEnabled?'Enabled — restrict incompatible features':'Disabled — personal-use configuration'}</span>
+        </label>
+      </div>
+      <p>When enabled, third-party features without recorded commercial integration permission are disabled at Sterling's registered feature entrypoints. Independently authored Sterling features remain selectable. Unknown or unreviewed third-party components are denied in either mode, rather than assumed legal for personal use.</p>
+      <p role="status" className="feature-version-commercial-status">{commercialUseEnabled
+        ?'Commercial restrictions active in this browser. No upstream Option Hub / Order Flow code bundles have been installed or authorized.'
+        :'Personal-use configuration active. This does not authorize embedding either reference repository or sharing its protected source.'}</p>
+      <p>Legal limitation: this setting is not a commercial licence or regulatory approval, cannot retroactively legalize copied code, and does not certify broker/exchange market-data rights or other Sterling dependencies. Commercial deployment requires an independent full-app inventory, permission records, and backend enforcement for any future restricted service.</p>
+    </section>
     <div role="status" className="feature-version-sync">{sync.state==='saved'?'Saved to your account database.':sync.state==='pending'?'Changes queued for account synchronization.':sync.state==='error'?sync.error:'Checking account preference synchronization…'}{sync.state==='error'&&<button type="button" onClick={()=>void flushPreferences()}>Retry save</button>}</div>
     <div className="feature-version-grid">
-      {FEATURES.map(feature=><fieldset key={feature.id} className="feature-version-card">
+      {FEATURES.map(feature=>{
+        const kiteAllowed=capabilityAllowed(RESEARCH_LICENSE_IDS[feature.id].kite,commercialUseEnabled);
+        const enhancedAllowed=capabilityAllowed(RESEARCH_LICENSE_IDS[feature.id].enhanced,commercialUseEnabled);
+        const effective=effectiveLicensedResearchVersion(feature.id,versions[feature.id],commercialUseEnabled);
+        return <fieldset key={feature.id} className="feature-version-card">
         <legend>{feature.name}</legend>
         <div className="feature-version-choices">
-          <label data-selected={versions[feature.id]==='kite'}>
-            <input type="radio" name={'feature-version-'+feature.id} value="kite" checked={versions[feature.id]==='kite'} onChange={()=>change(feature.id,'kite')}/>
+          <label data-selected={effective==='kite'} aria-disabled={!kiteAllowed}>
+            <input type="radio" name={'feature-version-'+feature.id} value="kite" checked={effective==='kite'} disabled={!kiteAllowed} onChange={()=>change(feature.id,'kite')}/>
             <span><strong>KITE · existing</strong><small>{feature.kite}</small></span>
           </label>
-          <label data-selected={versions[feature.id]==='enhanced'}>
-            <input type="radio" name={'feature-version-'+feature.id} value="enhanced" checked={versions[feature.id]==='enhanced'} onChange={()=>change(feature.id,'enhanced')}/>
+          <label data-selected={effective==='enhanced'} aria-disabled={!enhancedAllowed}>
+            <input type="radio" name={'feature-version-'+feature.id} value="enhanced" checked={effective==='enhanced'} disabled={!enhancedAllowed} onChange={()=>change(feature.id,'enhanced')}/>
             <span><strong>Sterling Enhanced · original</strong><small>{feature.enhanced}</small></span>
           </label>
         </div>
         <p className="feature-version-description">{feature.difference}</p>
-        <p className="feature-version-recommendation">Current: {versions[feature.id]==='kite'?'KITE':'Sterling Enhanced'} · Recommended: {feature.recommended==='kite'?'KITE':'Sterling Enhanced'}</p>
-      </fieldset>)}
+        <p className="feature-version-recommendation">Active: {effective===null?'Blocked by licensing':effective==='kite'?'KITE':'Sterling Enhanced'} · Preferred: {versions[feature.id]==='kite'?'KITE':'Sterling Enhanced'} · Recommended: {feature.recommended==='kite'?'KITE':'Sterling Enhanced'}</p>
+      </fieldset>})}
       <fieldset className="feature-version-card">
         <legend>Futures positioning / price + OI</legend>
         <div className="feature-version-choices">
@@ -58,13 +81,13 @@ export function FeatureVersionSettings(){
             <span><strong>KITE · not available as an equivalent</strong><small>The existing market-data tools do not provide this comparable-timestamp positioning board.</small></span>
           </label>
           <label data-selected="true">
-            <input type="radio" name="feature-version-flow" checked readOnly/>
+            <input type="radio" name="feature-version-flow" checked={capabilityAllowed('sterling-flow',commercialUseEnabled)} readOnly disabled={!capabilityAllowed('sterling-flow',commercialUseEnabled)}/>
             <span><strong>Sterling Enhanced · only implementation</strong><small>Manual, bounded broker-timestamped futures comparisons and original quadrant plot.</small></span>
           </label>
         </div>
-        <p className="feature-version-description">The unavailable KITE choice cannot be selected. This is not actual trade-side order flow, a forecast, or an order signal.</p>
+        <p className="feature-version-description">The unavailable KITE choice cannot be selected. This is independently developed research, not actual trade-side order flow, a forecast, or an order signal.</p>
       </fieldset>
     </div>
-    <p className="feature-version-legal">Legal boundary: “Sterling Enhanced” means independently developed functionality informed by public capability descriptions, not third-party licensed software, branding, charts or datasets. Exchange market-data rights and broker authorizations require separate review. Settings are saved using Sterling's existing owner-scoped experience preferences.</p>
+    <p className="feature-version-legal">Licence inventory: the original Option Hub and Order Flow source bundles are marked reference-only and blocked in both modes. Any future implementation using protected source requires written integration permission and a recorded review before access. Legal boundary: “Sterling Enhanced” means independently developed functionality informed by public capability descriptions, not third-party licensed software, branding, charts or datasets. Exchange market-data rights and broker authorizations require separate review. Settings are saved using Sterling's existing owner-scoped experience preferences.</p>
   </section>;
 }
