@@ -1,4 +1,5 @@
 import {useId,useState} from 'react';
+import {isAccountTier,type AccountTier,type TierFilter} from '../../types/accountTier';
 import './AccessTopology.css';
 
 /**
@@ -6,8 +7,6 @@ import './AccessTopology.css';
  * directory. It never grants access or derives capabilities from a tier label.
  * User actions change only the Administration page's display filter.
  */
-export type AccountTier='basic'|'pro'|'pro_plus';
-export type TierFilter=AccountTier|'all'|'unknown';
 export type TopologyUser={
  id:string;role:'admin'|'user';active:boolean;tier?:AccountTier|null;
  features:{kite:boolean;radio:boolean;tv:boolean};
@@ -18,7 +17,7 @@ const catalog:ReadonlyArray<{id:AccountTier;title:string;caption:string;symbol:s
  {id:'pro_plus',title:'Sterling Pro+',caption:'Explicit edit grants where allowed',symbol:'✧',perimeter:'Delegated editing'},
 ];
 function count(users:TopologyUser[],tier:TierFilter) {
- return users.filter(u=>u.role!=='admin'&&(tier==='unknown'?!u.tier:u.tier===tier)).length;
+ return users.filter(u=>u.role!=='admin'&&(tier==='unknown'?!isAccountTier(u.tier):u.tier===tier)).length;
 }
 export function AccessTopology({users,selected,onSelect}:{
  users:TopologyUser[];selected:TierFilter;onSelect:(value:TierFilter)=>void;
@@ -27,7 +26,7 @@ export function AccessTopology({users,selected,onSelect}:{
  const [depth,setDepth]=useState(true);
  const activeAdmin=users.filter(u=>u.role==='admin'&&u.active).length;
  const unknown=count(users,'unknown');
- const known=users.filter(u=>u.role==='user'&&!!u.tier).length;
+ const known=users.filter(u=>u.role==='user'&&isAccountTier(u.tier)).length;
  const active=users.filter(u=>u.role==='user'&&u.active).length;
  return <section className="access-topology" aria-labelledby={titleId}>
   <div className="access-topology-intro">
