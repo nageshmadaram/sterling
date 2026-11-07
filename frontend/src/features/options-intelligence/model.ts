@@ -130,6 +130,21 @@ export function futuresUniverse(
     complete, notes};
 }
 
+/** Restrict cached master rows to exchanges explicitly enabled in Kite.
+ * A disabled exchange must not reappear from an earlier React Query result.
+ * Missing exchange masters keep global completeness false.
+ */
+export function futuresUniverseForEnabledExchanges(
+  payloads:Partial<Record<DerivativesExchange,unknown>>,
+  enabled:readonly string[],
+  today=indiaMarketDate(),
+):ReturnType<typeof futuresUniverse> {
+  return futuresUniverse({
+    NFO:enabled.includes('NFO') ? payloads.NFO : undefined,
+    BFO:enabled.includes('BFO') ? payloads.BFO : undefined,
+  },today);
+}
+
 /** A BFO-only future requires BFO-specific chain provenance, not an
  * unlabelled NFO response. This is a read-only research admission guard.
  */
