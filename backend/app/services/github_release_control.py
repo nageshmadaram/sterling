@@ -47,7 +47,7 @@ def _classification(conclusion, steps, annotations):
         return "infrastructure/no-runner"
     failed = [str(s.get("name") or "").lower() for s in steps
               if s.get("conclusion") in {"failure", "timed_out"}]
-    if any(re.search(r"\b(test|vitest|pytest|playwright|jest|unit|integration|e2e)\b", name)
+    if any(re.search(r"\b(tests?|vitest|pytest|playwright|jest|unit|integration|e2e)\b", name)
            for name in failed):
         return "application-test"
     return "unclassified"
