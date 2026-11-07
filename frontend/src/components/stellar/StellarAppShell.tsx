@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useModalLayer} from '../../hooks/useModalLayer';
@@ -12,7 +12,7 @@ import {SterlingLogo} from '../SterlingLogo';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
 import type {SessionPolicy} from '../../pages/WorkspaceRouter';
 import type {NavItem} from '../kite/KiteLayout';
-import {moduleLabel, stellarModules} from './stellarNavigation';
+import {moduleLabel, stellarModules, STELLAR_NAV_GROUPS} from './stellarNavigation';
 import {useStellarPreferences} from './stellarPreferences';
 import {StellarCommandPalette, type StellarCommand} from './StellarCommandPalette';
 
@@ -25,6 +25,7 @@ function initialModule(): NavItem {
 }
 export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, verifiedAt, onNavigate, onChoose, children}: Props) {
   const preferences = useStellarPreferences();
+  const navId = useId();
   const hidden = useExperienceOptions(state => state.options.navHidden);
   const order = useExperienceOptions(state => state.options.navOrder);
   const modules = stellarModules(hidden, order);
@@ -108,8 +109,18 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     <div className="st-brand"><span className="st-brand-mark"><SterlingLogo size={27}/></span><div><strong>Sterling</strong><small>CONNECTED WORKSPACE</small></div><button className="st-icon-button st-collapse" type="button" aria-label={mobile ? 'Close navigation' : preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => mobile ? setDrawer(false) : preferences.update({collapsed:!preferences.collapsed})}><Glyph name={mobile ? 'close' : 'half'} size={17}/></button></div>
     <button type="button" className="st-workspace-switch" aria-label="Choose workspace" onClick={() => {setDrawer(false); onChoose();}} title="Switch workspace"><Glyph name="layers" size={17}/><span>{current === 'kite' ? 'KITE workspace' : current === 'radio' ? 'Echo workspace' : current === 'tv' ? 'Space workspace' : 'All workspaces'}</span><Glyph name="chevron-down" size={14}/></button>
     <button type="button" className="st-sidebar-search" aria-label="Search Sterling commands" onClick={() => {setDrawer(false); requestAnimationFrame(() => setPalette(true));}}><Glyph name="search" size={17}/><span>Quick search</span><kbd>⌘ K</kbd></button>
-    <div className="st-nav-scroll"><nav className="st-nav" aria-label="Accessible workspaces"><span className="st-nav-label">WORKSPACES</span><button type="button" title="Workspace overview" aria-current={current === 'home' ? 'page' : undefined} onClick={() => navigate(session?.administrator ? 'hub' : 'home')}><Glyph name="home" size={18}/><span>Overview</span></button>{granted.map(workspace => <button type="button" key={workspace} title={WORKSPACE_NAMES[workspace]} aria-current={current === workspace ? 'page' : undefined} onClick={() => navigate(workspace)}><Glyph name={WORKSPACE_GLYPHS[workspace]} size={18}/><span>{WORKSPACE_NAMES[workspace]}</span>{current === workspace && <i/>}</button>)}{session?.administrator && <button type="button" title="Administration" aria-current={current === 'administration' ? 'page' : undefined} onClick={() => navigate('administration')}><Glyph name="shield" size={18}/><span>Administration</span></button>}</nav>
-    {current === 'kite' && canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{['Trading','Research','System'].map(group => <div key={group}><span className="st-nav-label">{group}</span>{modules.filter(module => module.group === group).map(module => <button key={module.id} title={module.label} type="button" aria-current={activeModule === module.id ? 'page' : undefined} onClick={() => goModule(module.id)}><Glyph name={module.icon} size={17}/><span>{module.label}</span>{activeModule === module.id && <i/>}</button>)}</div>)}</nav>}</div>
+    <div className="st-nav-scroll">{current === 'kite' && canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{STELLAR_NAV_GROUPS.map(group => {
+      const items = modules.filter(module => module.group === group);
+      if (!items.length) return null;
+      const expanded = preferences.expandedGroups[group];
+      const panelId = `${navId}-${group.toLowerCase()}`;
+      return <div className="st-nav-group" key={group}>
+        <button type="button" className="st-nav-group-toggle" title={group} aria-label={group} aria-expanded={expanded} aria-controls={panelId} onClick={() => preferences.update({expandedGroups:{...preferences.expandedGroups,[group]:!expanded}})}>
+          <Glyph name={group === 'Trading' ? 'activity' : group === 'Research' ? 'search' : 'settings'} size={15}/><span className="st-nav-label">{group}</span><span className="st-nav-group-chevron" aria-hidden="true"><Glyph name="chevron-down" size={13}/></span>
+        </button>
+        <div id={panelId} className="st-nav-group-items" role="group" aria-label={`${group} modules`} hidden={!expanded}>{items.map(module => <button key={module.id} title={module.label} type="button" aria-current={activeModule === module.id ? 'page' : undefined} onClick={() => goModule(module.id)}><Glyph name={module.icon} size={17}/><span>{module.label}</span>{activeModule === module.id && <i/>}</button>)}</div>
+      </div>;
+    })}</nav>}</div>
     <div className="st-sidebar-footer"><div className="st-sidebar-note"><span className="st-status-dot" data-tone={session ? 'positive' : 'warning'}/><span>{session ? 'Authenticated session' : 'Verifying access'}</span></div><button type="button" className="st-appearance-button" aria-label="Account & appearance" title="Account appearance" onClick={() => account('appearance')}><Glyph name="settings" size={17}/><span>Account & appearance</span><small>{dark ? 'DARK' : 'LIGHT'}</small></button><div className="st-sidebar-edition"><span>STELLAR</span><span>STERLING WORKSPACE</span></div></div>
   </>;
   return <div className={enabled ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !mobile} data-density={preferences.density} data-workspace={current}>
