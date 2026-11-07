@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {marketBreadth,parseMarketQuote,retryableFutureKeys} from './marketSnapshot';
+import {marketBreadth,observedExchangeBreadth,parseMarketQuote,retryableFutureKeys} from './marketSnapshot';
 import type {FutureUnderlying} from './model';
 
 const NOW=Date.parse('2026-11-08T10:00:00+05:30');
@@ -36,6 +36,18 @@ describe('original Sterling futures breadth snapshot',()=>{
       {'NFO:TESTNOV':current,'NFO:TESTDEC':old},NOW+6*60_000))
       .toEqual(['NFO:TESTNOV','NFO:TESTDEC']);
     expect(retryableFutureKeys([row,newer,third],[],{},NOW)).toEqual([]);
+  });
+  it('splits observed futures breadth by actual exchange and excludes stale observations',()=>{
+    const nfo=parseMarketQuote(row,q(110,100),NOW)!;
+    const bfo=parseMarketQuote({...row,exchange:'BFO',contract:'TESTBFO'},q(95,100),NOW)!;
+    const parts=observedExchangeBreadth([nfo,bfo],NOW);
+    expect(parts.map(x=>x.exchange)).toEqual(['NFO','BFO']);
+    expect(parts[0].breadth.up).toBe(1);
+    expect(parts[1].breadth.down).toBe(1);
+    expect(parts[0].breadth.medianPct).toBeCloseTo(10);
+    expect(parts[1].breadth.medianPct).toBeCloseTo(-5);
+    expect(observedExchangeBreadth([nfo,bfo],NOW+600_000)).toEqual([]);
+    expect(observedExchangeBreadth([nfo],NOW).map(x=>x.exchange)).toEqual(['NFO']);
   });
   it('ranks and aggregates only fresh observed quotes, no unobserved stocks',()=>{
     const a=parseMarketQuote(row,q(110,100),NOW)!;
