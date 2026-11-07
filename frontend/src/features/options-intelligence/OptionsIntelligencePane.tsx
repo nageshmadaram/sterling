@@ -22,6 +22,7 @@ export function OptionsIntelligencePane() {
   const [screen, setScreen] = useState<Screen>('all');
   const [loadUniverse, setLoadUniverse] = useState(false);
   const [symbol, setSymbol] = useState('NIFTY 50');
+  const [symbolInput, setSymbolInput] = useState('NIFTY 50');
   const [expiryChoice, setExpiryChoice] = useState('');
   const [search, setSearch] = useState('');
   const [exchange, setExchange] = useState<'ALL' | DerivativesExchange>('ALL');
@@ -58,7 +59,7 @@ export function OptionsIntelligencePane() {
   },[chain?.atm_strike,metrics]);
   const ceiling = Math.max(1,...chartRows.map(row=>Math.max(row.callOi,row.putOi)));
   const select = (underlying: string) => {
-    setSymbol(underlying);setExpiryChoice('');setScreen('chain');
+    setSymbol(underlying);setSymbolInput(underlying);setExpiryChoice('');setScreen('chain');
   };
   return <section className="options-lab" aria-label="Sterling options intelligence">
     <header className="options-lab-hero">
@@ -110,10 +111,12 @@ export function OptionsIntelligencePane() {
     </div> : screen==='flow' ? <FuturesFlowPane universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
-        <label className="options-lab-symbol-input">Underlying<input aria-label="Underlying symbol" value={symbol}
-          maxLength={50} onChange={event=>{setSymbol(event.target.value.toUpperCase());setExpiryChoice('');}}/></label>
+        <form className="options-lab-symbol-search" onSubmit={event=>{event.preventDefault();if(validSymbol(symbolInput)){setSymbol(symbolInput);setExpiryChoice('');}}}>
+          <label className="options-lab-symbol-input">Underlying<input aria-label="Underlying symbol" value={symbolInput} maxLength={50} onChange={event=>setSymbolInput(event.target.value.toUpperCase())}/></label>
+          <button type="submit" className="options-lab-primary" disabled={!validSymbol(symbolInput)}>Inspect</button>
+        </form>
       </div>
-      {!validSymbol(symbol) && <p role="alert">Use a valid exchange underlying symbol.</p>}
+      {!validSymbol(symbolInput) && <p role="alert">Use a valid exchange underlying symbol.</p>}
       {chainQuery.isFetching && <p role="status">Fetching strikes from the connected KITE account…</p>}
       {chainQuery.isError && <p role="alert">Option chain unavailable. {chainQuery.error?.message ?? 'Broker data missing.'} No synthetic prices shown.</p>}
       {chain && <div className="options-lab-provenance">
