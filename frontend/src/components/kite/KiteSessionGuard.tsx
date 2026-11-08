@@ -16,6 +16,8 @@ import { Glyph } from '../../art/glyphs/Glyph';
 import { EgressAddressRow } from './EgressAddressRow';
 import { KiteAssistedLogin } from './KiteAssistedLogin';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
+import { KiteLogoutSafetyNotice } from './KiteLogoutSafetyNotice';
+import './KiteConnectedSheet.css';
 
 const DISMISS_KEY = 'sterling_kite_session_guard_dismissed';
 
@@ -217,11 +219,12 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   // a second credential form that misleadingly says "Sign in" by default.
   const isLoginVisible = (!connected && !savedPending) || showRelogin
     || (loginRequested && !savedPending);
+  const compactConnected = connected && !isLoginVisible;
 
   return createPortal(
-    <div className="kite-session-overlay kite-sheet-backdrop" data-leaving={leaving ? 'true' : 'false'}
+    <div className="kite-session-overlay kite-sheet-backdrop" data-layout={compactConnected ? 'compact' : 'full'} data-leaving={leaving ? 'true' : 'false'}
       role="dialog" aria-modal="true" aria-label="Zerodha Kite Status" onClick={handleDismiss}>
-      <div ref={panelRef} className="kite-session-panel kite-sheet-panel"
+      <div ref={panelRef} data-layout={compactConnected ? 'compact' : 'full'} className="kite-session-panel kite-sheet-panel"
         style={{'--kite-sheet-height':`${height}dvh`} as React.CSSProperties}
         onClick={e => e.stopPropagation()} onKeyDown={e => {
         if (e.key !== 'Tab') return;
@@ -230,7 +233,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-        <KiteSheetGrip height={height} onHeightChange={setHeight} label="Kite status window height"/>
+        {!compactConnected && <KiteSheetGrip height={height} onHeightChange={setHeight} label="Kite status window height"/>}
         <header className="kite-session-header">
           <div className="kite-session-mark" data-connected={connected}>{checking ? <KiteLoader size={22} /> : connected ? '✓' : 'K'}</div>
           <div><h2>{cardTitle}</h2><p>{status?.kite_user_id || status?.user_name || 'Broker connection'}</p></div>
@@ -267,15 +270,20 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             <small>Changing the active broker account requires Sterling's broker-exposure and pending-order safety checks. It does not enable live entries.</small>
           </div>}
           {isLoginVisible && <KiteAssistedLogin key={loginRequested ? `request-${loginAccountId || 'choose'}` : 'normal'} accountId={effectiveAccountId} autoStart={loginRequested} onSaved={onSessionSaved} />}
-          {connected && <div className="kite-session-account-actions">
-            {!loginRequested && <button type="button" onClick={() => { setShowRelogin(v => !v); logout.reset?.(); }}>{showRelogin ? 'Hide broker login' : 'Log in to another account'}</button>}
+          {connected && <div className="kite-session-account-actions kite-connected-actions">
+            {!loginRequested && <button type="button" onClick={() => { setShowRelogin(v => !v); logout.reset?.(); }}>{showRelogin ? 'Hide broker login' : 'Switch account'}</button>}
             <button type="button" disabled={logout.isPending} onClick={() => logout.mutate(undefined, { onSuccess: () => {
               setShowRelogin(false);
               notifyOrder({ kind: 'complete', title: 'Kite logged out', message: 'Your Sterling login is still active.' });
-            } })}>{logout.isPending ? <><ButtonLoader /> Logging out…</> : 'Logout of Kite'}</button>
+            } })}>{logout.isPending ? <><ButtonLoader /> Logging out…</> : 'Log out'}</button>
           </div>}
-          {connected && logout.error && <p role="alert">{logout.error.message}</p>}
-          <EgressAddressRow />
+          {connected && logout.error && <KiteLogoutSafetyNotice message={logout.error.message} onClose={handleDismiss} />}
+          {connected ? (
+            <details className="kite-connected-diagnostics">
+              <summary>Connection diagnostics</summary>
+              <div className="kite-connected-diagnostics__body"><EgressAddressRow /></div>
+            </details>
+          ) : <EgressAddressRow />}
           {isLoginVisible && <details className="kite-session-disclosure">
             <summary>Manual login & recovery</summary>
             <div className="kite-session-disclosure-body">
