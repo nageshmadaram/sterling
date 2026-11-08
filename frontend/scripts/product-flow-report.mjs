@@ -18,8 +18,10 @@ export function playwrightCases(report,suite='browser'){
 export function junitCases(xml){
  const dom=new JSDOM(xml,{contentType:'text/xml'});const doc=dom.window.document;
  if(doc.querySelector('parsererror'))throw Error('Malformed backend JUnit report');
- const cases=[...doc.querySelectorAll('testcase')].map(node=>{const name=normal(node.getAttribute('classname')).replaceAll('.','/');return {suite:'backend',file:(/^(backend|scripts)\//.test(name)?'':'backend/')+name+'.py',title:node.getAttribute('name')||'',status:node.querySelector('failure,error')?'failed':node.querySelector('skipped')?'not_run':'passed',durationMs:Number(node.getAttribute('time')||0)*1000,error:node.querySelector('failure,error')?.textContent||'',attachments:[]};});
- const errors=[...doc.querySelectorAll('testsuite>error')].map(node=>node.textContent||'Suite error');dom.window.close();return {cases,errors};
+ const cases=[...doc.querySelectorAll('testcase')].map(node=>{const name=normal(node.getAttribute('classname')).replaceAll('.','/');return {suite:'backend',file:name?(/^(backend|scripts)\//.test(name)?'':'backend/')+name+'.py':'',title:node.getAttribute('name')||'',status:node.querySelector('failure,error')?'failed':node.querySelector('skipped')?'not_run':'passed',durationMs:Number(node.getAttribute('time')||0)*1000,error:node.querySelector('failure,error')?.textContent||'',attachments:[]};});
+ const errors=[...doc.querySelectorAll('testsuite>error')].map(node=>node.textContent||'Suite error');
+ if(cases.some(item=>!item.file))errors.push('Python cases lack source labels. Check the pytest repository root; unidentified cases cannot certify a linked flow.');
+ dom.window.close();return {cases,errors};
 }
 export function vitestCases(report,root){
  const cases=[];

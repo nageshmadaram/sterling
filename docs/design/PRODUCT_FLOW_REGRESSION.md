@@ -438,6 +438,8 @@ Linked automation:
 
 Scope: Offline process fixtures and native release-gate tests. These tests never restart or control the running engine. A verified observation does not transfer ownership from systemd to the presentation manager.
 
+Python checks use the repository root so native script cases retain source labels alongside backend cases. Missing labels are explicit report errors and cannot certify a linked flow.
+
 ### F28 · Keyboard, landmarks and accessible theme layouts
 
 Area: Interface. Stable ID: `interface-accessibility`.
