@@ -954,16 +954,18 @@ The Box QA environment has no authenticated access to the live KITE To-do runtim
     "Run targeted combined frontend tests, expect 125/125.",
     "Run backend auth, release and backup safety, expect 219/219.",
     "Run synthetic Chrome browser tests, expect 20/20.",
-    "Require full release-gate, data-rights, backup restore, host publication and independent approval before promoting."
+    "Require full release-gate, data-rights, backup restore, host publication and independent approval before promoting.",
+    "Retest existing chart integration suite with React Query context and ensure default Vitest discovers its three cases without admitting Playwright e2e directory."
   ],
   "validation": [
     "Integrated main 249eff379, Phase 1 892ec7aff, Phase 2 1e4774d9 in Box only.",
     "Build and 125 frontend tests passed; 219 backend safety tests passed; 20 synthetic browser cases passed.",
     "No broker access, orders, production restart, Cloudflare release or independent approval.",
-    "GitHub Actions PR jobs had no executed steps."
+    "GitHub Actions PR jobs had no executed steps.",
+    "Broad frontend source inventory: first bounded run showed 240 PASS-marked files then exit 124 timeout; second completed 130 files/448 tests PASS; one excluded chart integration file was repaired and its 3 cases passed under default runner. All 371 inventoried files now individually exercised, not a single full CI certification."
   ],
   "reconciliation": "When the authenticated Sterling KITE To-do is available, save the evidence and read back its actual 12-character ID.",
-  "delivery_status": "Review-only integration branch. Not merged into main and not deployed. Live trading NO-GO.",
+  "delivery_status": "Draft integration PR #582 source-only; chart test harness restored; main deployment, independent review and host recovery still NO-GO.",
   "updated_at": "2026-11-08 IST"
 }
 ```
