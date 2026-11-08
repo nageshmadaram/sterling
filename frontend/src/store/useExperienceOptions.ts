@@ -5,19 +5,40 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'],
+  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'],
 ] as const;
 /** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
 export const MOBILE_BAR_ITEMS = [
   ['dashboard','Home'],['signals','Signals'],['watchlist','Watchlist'],
   ['terminal','Terminal'],['replay','Replay'],['orders','Orders'],
-  ['positions','Positions'],['holdings','Holdings'],['pcr','PCR'],
+  ['positions','Positions'],['holdings','Holdings'],['pcr','PCR'],['options-intelligence','Options'],
   ['backtest','Backtest'],['data','Data'],['more','More'],['astro','Astrology'],
   ['connect','Settings'],['help','Help'],
 ] as const;
 export type MobileBarId = typeof MOBILE_BAR_ITEMS[number][0];
 export const DEFAULT_MOBILE_BAR_VISIBLE: readonly MobileBarId[] = ['dashboard','signals','watchlist'];
 
+/** Original Sterling-KITE and independently developed research implementations.
+ * Exactly one version is active per feature; data-source and execution authority
+ * never change as a consequence of this display-only preference.
+ */
+export type ResearchVersion = 'kite'|'enhanced';
+export type ResearchFeature = 'pcr'|'fno'|'chain';
+export type FeatureVersions = Record<ResearchFeature,ResearchVersion>;
+export const DEFAULT_FEATURE_VERSIONS: FeatureVersions = {
+  pcr:'kite', // historical PcrPane stays the default
+  fno:'enhanced', // All F&O has no functionally equivalent historical KITE roster
+  chain:'kite', // preserve historical KITE instrument OI by default; Enhanced is opt-in
+};
+export function normalizeFeatureVersions(input:unknown):FeatureVersions {
+  const raw = input && typeof input==='object' && !Array.isArray(input) ?
+    input as Record<string,unknown> : {};
+  return {
+    pcr:raw.pcr==='enhanced'?'enhanced':'kite',
+    fno:raw.fno==='kite'?'kite':'enhanced',
+    chain:raw.chain==='enhanced'?'enhanced':'kite',
+  };
+}
 export type TickerContent = 'graph'|'pcr'|'both'|'badge'|'detail'|'price';
 export type SpectrumProduct = 'kite'|'simulation'|'tv'|'radio';
 export type SpectrumLayout = 'cycle'|'separate';
@@ -36,6 +57,11 @@ export type ExperienceOptions = {
   pcrMetric: 'oi'|'volume'|'changeOi';
   pcrTimestamp: boolean;
   pcrRatio: boolean;
+  featureVersions: FeatureVersions;
+  /** Opt-in additive research layer; false preserves existing Sterling UI and flows. */
+  extendedVersionEnabled: boolean;
+  /** Intended commercial-use mode restricts licence-ineligible components; never a licence grant. */
+  commercialUseEnabled: boolean;
   /** cycle = one toggle through enabled destinations; separate = side-by-side buttons. */
   spectrumLayout: SpectrumLayout;
   spectrumVisible: SpectrumVisible;
@@ -53,6 +79,9 @@ export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   mobilePnlVisible: false,
   tickerLayout: 'classic', tickerContent: 'graph',
   pcrMetric: 'oi', pcrTimestamp: true, pcrRatio: true,
+  featureVersions: {...DEFAULT_FEATURE_VERSIONS},
+  extendedVersionEnabled: false,
+  commercialUseEnabled: false,
   spectrumLayout: 'cycle',
   spectrumVisible: { kite: true, simulation: true, tv: true, radio: true },
   spectrumOrder: [...SPECTRUM_ORDER],
@@ -149,6 +178,9 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
       ? raw.pcrMetric as ExperienceOptions['pcrMetric'] : 'oi',
     pcrTimestamp: raw.pcrTimestamp !== false,
     pcrRatio: raw.pcrRatio !== false,
+    featureVersions: normalizeFeatureVersions(raw.featureVersions),
+    extendedVersionEnabled: raw.extendedVersionEnabled === true,
+    commercialUseEnabled: raw.commercialUseEnabled === true,
     spectrumLayout: raw.spectrumLayout === 'separate' ? 'separate' : 'cycle',
     spectrumVisible, spectrumOrder: order,
     spectrumHome,
@@ -176,8 +208,18 @@ export const useExperienceOptions = create<{
     return { options };
   }),
 }));
+/** Extended-only destinations are not exposed in Classic Sterling.
+ * Keep saved ordering and version choices intact so re-enabling restores them.
+ * This is a UI gate, not a backend authorization boundary.
+ */
+export const EXTENDED_NAV_DESTINATIONS:readonly string[]=['options-intelligence'];
+export function canOpenKiteNavigation(id:string,options:ExperienceOptions):boolean {
+  return NAV_OPTIONS.some(([item])=>item===id) &&
+    !options.navHidden.includes(id) &&
+    (options.extendedVersionEnabled||!EXTENDED_NAV_DESTINATIONS.includes(id));
+}
 export function orderedNavigation<T extends {id:string}>(items:T[],options:ExperienceOptions):T[] {
-  const ordered=[...items].filter(i => !options.navHidden.includes(i.id))
+  const ordered=[...items].filter(i => canOpenKiteNavigation(i.id,options))
     .sort((a,b) => options.navOrder.indexOf(a.id)-options.navOrder.indexOf(b.id));
   const changelog=ordered.find(item=>item.id==='changelog');
   const report=ordered.find(item=>item.id==='pr-report');

@@ -31,6 +31,7 @@ export interface Icons8IconProps {
 /** App icon names whose Sterling glyph has a different name. */
 const ALIASES: ReadonlyMap<string, string> = new Map([
   ['changelog', 'release-notes'],
+  ['options-intelligence', 'chart'],
   ['pull-requests', 'pr-report'],
   ['markets', 'trend-up'],
   ['echo', 'echo-mark'],

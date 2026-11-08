@@ -24,10 +24,6 @@ export function readKiteExchanges(storage: Pick<Storage, 'getItem' | 'setItem'> 
     const raw = storage.getItem(KITE_EXCHANGE_FILTER_KEY);
     if (!raw) return [...DEFAULT_KITE_EXCHANGES];
     const normalized = normalizeKiteExchanges(JSON.parse(raw));
-    // Auto-migrate legacy 2-exchange preset (NSE + NFO) to include BSE & BFO so SENSEX/BANKEX are available out of the box
-    if (normalized.length === 2 && normalized.includes('NSE') && normalized.includes('NFO')) {
-      return writeKiteExchanges(DEFAULT_KITE_EXCHANGES, storage);
-    }
     return normalized;
   } catch {
     return [...DEFAULT_KITE_EXCHANGES];
@@ -43,6 +39,9 @@ export function writeKiteExchanges(
     storage?.setItem(KITE_EXCHANGE_FILTER_KEY, JSON.stringify(normalized));
   } catch {
     // Restricted storage must not break Kite.
+  }
+  if (typeof window !== 'undefined' && storage === window.localStorage) {
+    window.dispatchEvent(new CustomEvent('kite-exchanges-changed', {detail: normalized}));
   }
   return normalized;
 }
