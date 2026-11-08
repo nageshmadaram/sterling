@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import math
 import os
 from datetime import datetime
 from typing import List, Optional, Tuple
@@ -1068,37 +1069,125 @@ async def status(user: UserContext = Depends(get_current_user)) -> KiteStatus:
     )
 
 
+class ConfirmedKiteDisconnect(BaseModel):
+    """Explicit user decision to revoke a broker session with held positions.
+
+    Ordinary logout still requires flatness. This authenticated, account-bound
+    opt-out cannot bypass Sterling's *locally managed* positions/intents.
+    """
+
+    account_id: str = Field(min_length=1, max_length=128)
+    confirmation: str = Field(pattern=r'^DISCONNECT KITE$')
+    acknowledge_unmonitored_risk: bool = Field()
+
+
+async def _confirm_known_broker_disconnect(user_id: str, acct) -> None:
+    """Require a fresh broker-identity/positions read and no local automation.
+
+    Broker-held positions are not orders placed by this action. We do not
+    close them, cancel pending orders, or claim that exchange protection exists.
+    Unknown broker state and any locally managed exposure remain fail-closed.
+    """
+    local = _local_account_exposure(user_id, str(acct.id))
+    if local:
+        raise HTTPException(
+            423,
+            "Cannot disconnect Kite while Sterling manages live exposure: "
+            + "; ".join(local[:5]),
+        )
+    try:
+        broker = await kite_accounts.acquire_client(acct)
+        if getattr(broker, "_is_paper", None) is not False:
+            raise RuntimeError("live Kite account type is unverified")
+        if str(getattr(broker, "_account_id", "") or "") != str(acct.id):
+            raise RuntimeError("Kite broker account identity mismatch")
+        positions = await broker.get_positions_raw()
+        if not isinstance(positions, dict) or not isinstance(positions.get("net"), list):
+            raise RuntimeError("Kite positions could not be verified")
+        held = False
+        for row in positions["net"]:
+            if not isinstance(row, dict):
+                raise RuntimeError("Kite returned a malformed position row")
+            try:
+                quantity = float(row.get("quantity"))
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise RuntimeError("Kite returned an invalid position quantity") from exc
+            if not math.isfinite(quantity):
+                raise RuntimeError("Kite returned a non-finite position quantity")
+            held = held or quantity != 0
+        if not held:
+            # Without a confirmed broker-held position, there is no reason
+            # to skip the standard pending-orders/GTT/ATO flatness checks.
+            await _require_account_detachable(user_id, acct, "Kite logout")
+        # Recheck after the awaited broker request. A local trade or strategy
+        # activation during validation must not silently lose monitoring.
+        if _local_account_exposure(user_id, str(acct.id)):
+            raise RuntimeError("Sterling exposure changed while checking Kite")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            423, f"Kite disconnection requires a verified account and positions read: {exc}",
+        ) from exc
+
+
 @router.post("/logout")
-async def logout(user: UserContext = Depends(get_current_user)) -> OkResponse:
+async def logout(
+    body: Optional[ConfirmedKiteDisconnect] = Body(default=None),
+    user: UserContext = Depends(get_current_user),
+) -> OkResponse:
+    """Default logout is flatness-guarded; explicit informed opt-out is separate.
+
+    This route never liquidates positions or cancels orders. When the user
+    explicitly chooses to stop Sterling's broker monitoring, an authenticated
+    confirmation can allow disconnection with independently broker-held
+    positions, provided Sterling has no locally-managed open exposure.
+    """
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
+        remote_invalidation_failed = False
         acct = kite_accounts.get_active(user.user_id)
+        if body and (not acct or str(acct.id) != body.account_id):
+            raise HTTPException(409, "Active Kite account changed. Reopen the logout confirmation.")
+        if body and body.acknowledge_unmonitored_risk is not True:
+            raise HTTPException(422, "Explicitly acknowledge loss of Sterling monitoring.")
         if acct and not acct.is_paper and not acct.connected:
-            # There is no broker authority left to revoke. Idempotent no-op:
-            # preserve account, reconciliation and local exposure information.
             return OkResponse(message="Already logged out. Reconnect to restore the broker session.")
         if acct:
-            # Logging out of a LIVE broker account is an account-detach operation:
-            # revoking the session and stopping its ticker while broker exposure,
-            # orders, GTTs or executable automation remain would orphan real-money
-            # state from Sterling's monitoring/reconciliation authority. Require the
-            # same local + broker flatness proof used by account switch/delete and
-            # credential mutation. PAPER logout remains freely available.
             if not acct.is_paper:
-                await _require_account_detachable(
-                    user.user_id, acct, "Kite logout"
-                )
+                if body:
+                    await _confirm_known_broker_disconnect(user.user_id, acct)
+                else:
+                    await _require_account_detachable(user.user_id, acct, "Kite logout")
             if acct.connected and not acct.is_paper:
                 client = kite_accounts.build_client(acct)
                 try:
                     await client.invalidate_session()
-                except Exception as _exc:# noqa: BLE001
-                    log.debug("suppressed: %s", _exc)
+                except Exception as exc:  # noqa: BLE001
+                    # The remote token may remain valid. The local session will
+                    # still be removed: report only what was actually verified.
+                    remote_invalidation_failed = True
+                    log.warning(
+                        "Kite remote token revocation not confirmed (account=%s; error=%s)",
+                        acct.id, type(exc).__name__,
+                    )
                 finally:
                     await client.close()
             kite_accounts.clear_session(user.user_id, acct.id)
             await kite_accounts.release_client(acct.id)
         await ticker_manager.stop(user.user_id)
+        if body:
+            log.warning(
+                "User-requested Kite disconnect despite broker holdings: user=%s account=%s",
+                user.user_id, body.account_id,
+            )
+            return OkResponse(
+                message=(
+                    "Kite disconnected from Sterling. Broker-held positions and orders were not changed."
+                    + (" Zerodha token invalidation could not be verified."
+                       if remote_invalidation_failed else "")
+                ),
+            )
         return OkResponse(message="Logged out")
 
 

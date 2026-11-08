@@ -163,6 +163,224 @@ def test_live_logout_refuses_broker_position_before_revoking_session(client, mon
     stop_ticker.assert_not_awaited()
 
 
+
+def _confirm_live_kite_logout(account_id: str) -> dict:
+    return {
+        "account_id": account_id,
+        "confirmation": "DISCONNECT KITE",
+        "acknowledge_unmonitored_risk": True,
+    }
+
+
+def test_explicit_kite_disconnect_allows_known_broker_position_without_trading(client, monkeypatch):
+    """An informed owner can revoke the API session while preserving positions."""
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    broker = MagicMock()
+    broker._is_paper = False
+    broker._account_id = account["id"]
+    broker.get_positions_raw = AsyncMock(return_value={
+        "net": [{"tradingsymbol": "JUBLFOOD26NOV480CE", "quantity": 1}]
+    })
+    broker.invalidate_session = AsyncMock()
+    broker.close = AsyncMock()
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    monkeypatch.setattr(kite_accounts, "build_client", MagicMock(return_value=broker))
+    monkeypatch.setattr(kite_accounts, "clear_session", clear := MagicMock())
+    monkeypatch.setattr(kite_accounts, "release_client", release := AsyncMock())
+    monkeypatch.setattr(endpoint.ticker_manager, "stop", stop := AsyncMock())
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
+
+    response = client.post(
+        "/api/v1/kite/logout", json=_confirm_live_kite_logout(account["id"])
+    )
+    assert response.status_code == 200, response.text
+    assert "positions and orders were not changed" in response.json()["message"]
+    broker.get_positions_raw.assert_awaited_once()
+    broker.invalidate_session.assert_awaited_once()
+    broker.close.assert_awaited_once()
+    clear.assert_called_once_with("default", account["id"])
+    release.assert_awaited_once_with(account["id"])
+    stop.assert_awaited_once_with("default")
+    # Never place/cancel/modify any exchange order during logout.
+    assert not any(
+        name in ("place_order", "cancel_order", "modify_order")
+        for name, _args, _kwargs in broker.method_calls
+    )
+
+
+def test_explicit_kite_disconnect_requires_confirmation_and_current_account(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    client_acquire = AsyncMock()
+    monkeypatch.setattr(kite_accounts, "acquire_client", client_acquire)
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
+    invalid_cases = [
+        (_confirm_live_kite_logout("someone-elses-account"), 409),
+        ({**_confirm_live_kite_logout(account["id"]), "confirmation": "DISCONNECT"}, 422),
+        ({**_confirm_live_kite_logout(account["id"]), "acknowledge_unmonitored_risk": False}, 422),
+    ]
+    for body, expected in invalid_cases:
+        response = client.post("/api/v1/kite/logout", json=body)
+        assert response.status_code == expected, response.text
+        client_acquire.assert_not_awaited()
+
+
+def test_explicit_kite_disconnect_refuses_sterling_managed_exposure(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    acquire = AsyncMock()
+    clear = MagicMock()
+    monkeypatch.setattr(kite_accounts, "acquire_client", acquire)
+    monkeypatch.setattr(kite_accounts, "clear_session", clear)
+    monkeypatch.setattr(
+        endpoint, "_local_account_exposure",
+        lambda *_a: ["snapback:locally managed open exposure"],
+    )
+    response = client.post(
+        "/api/v1/kite/logout", json=_confirm_live_kite_logout(account["id"])
+    )
+    assert response.status_code == 423, response.text
+    assert "Sterling manages live exposure" in response.json()["detail"]
+    acquire.assert_not_awaited()
+    clear.assert_not_called()
+
+
+def test_explicit_kite_disconnect_refuses_unknown_or_mismatched_broker(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    clear = MagicMock()
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
+    monkeypatch.setattr(kite_accounts, "clear_session", clear)
+    broker = MagicMock()
+    broker._is_paper = False
+    broker._account_id = account["id"]
+    broker.get_positions_raw = AsyncMock(side_effect=RuntimeError("Kite unavailable"))
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    body = _confirm_live_kite_logout(account["id"])
+    response = client.post("/api/v1/kite/logout", json=body)
+    assert response.status_code == 423
+    assert "requires a verified account" in response.json()["detail"]
+    clear.assert_not_called()
+
+    broker.get_positions_raw = AsyncMock(return_value={"net": []})
+    broker._account_id = "other-account"
+    response = client.post("/api/v1/kite/logout", json=body)
+    assert response.status_code == 423
+    assert "identity mismatch" in response.json()["detail"]
+    clear.assert_not_called()
+
+
+def test_explicit_kite_disconnect_rechecks_local_exposure_after_broker_read(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    broker = MagicMock()
+    broker._is_paper = False
+    broker._account_id = account["id"]
+    broker.get_positions_raw = AsyncMock(return_value={
+        "net": [{"tradingsymbol": "TESTPOSITION", "quantity": -1}]
+    })
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    counter = iter([[], ["snapback:new exposure"]])
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: next(counter))
+    clear = MagicMock()
+    monkeypatch.setattr(kite_accounts, "clear_session", clear)
+    response = client.post(
+        "/api/v1/kite/logout", json=_confirm_live_kite_logout(account["id"])
+    )
+    assert response.status_code == 423
+    clear.assert_not_called()
+
+
+def test_explicit_kite_disconnect_refuses_nonfinite_positions(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    broker = MagicMock()
+    broker._is_paper = False
+    broker._account_id = account["id"]
+    broker.get_positions_raw = AsyncMock(return_value={
+        "net": [{"tradingsymbol": "BROKEN", "quantity": "nan"}]
+    })
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    clear = MagicMock()
+    monkeypatch.setattr(kite_accounts, "clear_session", clear)
+    response = client.post(
+        "/api/v1/kite/logout", json=_confirm_live_kite_logout(account["id"])
+    )
+    assert response.status_code == 423
+    assert "non-finite" in response.json()["detail"]
+    clear.assert_not_called()
+
+
+def test_explicit_kite_disconnect_without_held_position_retains_standard_checks(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    broker = MagicMock()
+    broker._is_paper = False
+    broker._account_id = account["id"]
+    broker.get_positions_raw = AsyncMock(return_value={
+        "net": [{"tradingsymbol": "FLAT", "quantity": 0}]
+    })
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    normal = AsyncMock(side_effect=__import__("fastapi").HTTPException(
+        status_code=423, detail="broker has pending orders",
+    ))
+    monkeypatch.setattr(endpoint, "_require_account_detachable", normal)
+    clear = MagicMock()
+    monkeypatch.setattr(kite_accounts, "clear_session", clear)
+    response = client.post(
+        "/api/v1/kite/logout", json=_confirm_live_kite_logout(account["id"])
+    )
+    assert response.status_code == 423
+    assert response.json()["detail"] == "broker has pending orders"
+    normal.assert_awaited_once()
+    clear.assert_not_called()
+
+
+def test_explicit_disconnect_discloses_failed_remote_kite_revocation(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    broker = MagicMock()
+    broker._is_paper = False
+    broker._account_id = account["id"]
+    broker.get_positions_raw = AsyncMock(return_value={
+        "net": [{"tradingsymbol": "OPEN_POSITION", "quantity": 1}]
+    })
+    broker.invalidate_session = AsyncMock(side_effect=RuntimeError("remote invalidation unavailable"))
+    broker.close = AsyncMock()
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    monkeypatch.setattr(kite_accounts, "build_client", MagicMock(return_value=broker))
+    monkeypatch.setattr(kite_accounts, "clear_session", clear := MagicMock())
+    monkeypatch.setattr(kite_accounts, "release_client", AsyncMock())
+    monkeypatch.setattr(endpoint.ticker_manager, "stop", AsyncMock())
+    response = client.post(
+        "/api/v1/kite/logout", json=_confirm_live_kite_logout(account["id"])
+    )
+    assert response.status_code == 200
+    assert "disconnected from Sterling" in response.json()["message"]
+    assert "Zerodha token invalidation could not be verified" in response.json()["message"]
+    clear.assert_called_once_with("default", account["id"])
+
+
 def test_paper_logout_does_not_require_broker_flatness(client, monkeypatch):
     from app.api.v1.endpoints import kite as kite_endpoint
 
