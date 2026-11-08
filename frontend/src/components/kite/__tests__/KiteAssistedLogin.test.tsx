@@ -119,6 +119,59 @@ it('keeps app actions directly above Verify App Code in the same unbordered veri
   }
 });
 
+it('shows Resume and Cancel actions when another tab owns the broker login', async () => {
+  state.api.post.mockRejectedValueOnce(Object.assign(
+    new Error('A broker login is already running. Finish or cancel it first.'), { status: 409 },
+  ));
+  state.api.get.mockResolvedValueOnce({ attempt: {
+    id: 'owner-attempt', account_id: 'one', username: 'AA001',
+    phase: 'awaiting_totp', verification_method: 'Kite Mobile App Code', message: 'Enter code',
+  } });
+  state.api.delete.mockResolvedValueOnce(undefined);
+  show();
+  fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+  const cancel = await screen.findByRole('button', { name: 'Cancel existing login' });
+  expect(screen.getByRole('button', { name: 'Resume existing login' })).toBeEnabled();
+  expect(screen.getByRole('group', { name: 'Existing Kite login' })).toBeInTheDocument();
+  expect(state.api.get).toHaveBeenCalledWith('/api/v1/kite/assisted-login/active');
+  fireEvent.click(cancel);
+  await waitFor(() => expect(state.api.delete).toHaveBeenCalledWith('/api/v1/kite/assisted-login/owner-attempt'));
+  expect(await screen.findByText('Previous login cancelled. You can start a fresh login.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Cancel existing login' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Login with saved credentials' })).toBeEnabled();
+});
+
+it('recovers an existing code-entry attempt without starting a second login', async () => {
+  state.api.post.mockRejectedValueOnce(Object.assign(
+    new Error('A broker login is already running. Finish or cancel it first.'), { status: 409 },
+  ));
+  state.api.get.mockResolvedValueOnce({ attempt: {
+    id: 'resumable', account_id: 'one', username: 'AA001',
+    phase: 'awaiting_totp', verification_method: 'TOTP', message: 'Enter code',
+  } });
+  show();
+  fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Resume existing login' }));
+  expect(screen.getByLabelText('Kite TOTP')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Cancel broker login' })).toBeEnabled();
+  expect(state.api.post).toHaveBeenCalledTimes(1);
+});
+
+it('fails closed when an old backend cannot identify the existing login', async () => {
+  state.api.post.mockRejectedValueOnce(Object.assign(
+    new Error('A broker login is already running. Finish or cancel it first.'), { status: 409 },
+  ));
+  state.api.get.mockRejectedValueOnce(Object.assign(new Error('Login attempt not found'), { status: 404 }));
+  show();
+  fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Return there to cancel');
+  expect(screen.queryByRole('button', { name: 'Cancel existing login' })).toBeNull();
+  expect(state.api.delete).not.toHaveBeenCalled();
+});
+
 it('auto-submits six digits exactly once and waits through an in-flight submission', async () => {
   const attempt = { id: 'auto', account_id: 'one', username: 'AA001', phase: 'awaiting_totp', message: 'Enter code' };
   state.api.post.mockResolvedValueOnce(attempt).mockImplementationOnce(() => new Promise(() => {}));
