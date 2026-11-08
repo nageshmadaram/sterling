@@ -45,3 +45,12 @@ Live broker orders: NO-GO.
 - Isolated source verification on Simular Box: TypeScript `5.9.3` typecheck exit 0; Vitest `5.0.3`: **34 tests passed in four suites**, including 80 seeded payoff portfolios and UI replacement confirmation. These are real executed tests, not source-written-only claims.
 - Full Sterling TS7 build and app-level CI/Travis, authenticated broker, Playwright/mobile, finance/security independent review, and Phase 1 integration are **still pending**. No main merge, deployment, live execution or Cloudflare publication.
 - QA transcript/limitations: `docs/qa/phase2-payoff-isolated-validation-20261108.md`.
+
+## 8 November continuation — live tracking reconciled
+
+Historical unavailable-tracker statements above describe the previous session.
+The continuing scope is saved/read back as real KITE To-do `419f106ec867`.
+See `docs/qa/phase2-handover-implementation-20261108.md` for implemented JSON
+configurations, keyboard-scroll remediation, full lockfile build/tests/browser
+evidence and outstanding independent review/release gates. Draft, unmerged,
+undeployed; original records retained.

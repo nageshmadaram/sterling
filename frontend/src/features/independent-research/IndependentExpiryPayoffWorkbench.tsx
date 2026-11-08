@@ -5,6 +5,7 @@ import {
 } from './expiryPayoff';
 import {evaluateExpiryScenarioGrid,parseScenarioPrices} from './scenarioGrid';
 import {PAYOFF_TEMPLATES,payoffTemplateLegs,type PayoffTemplateId} from './payoffTemplates';
+import {exportResearchConfiguration,parseResearchConfiguration} from './researchConfiguration';
 import './expiryPayoff.css';
 
 type Draft={
@@ -52,6 +53,9 @@ export function IndependentExpiryPayoffWorkbench(){
   const [scenarioPrices,setScenarioPrices]=useState('');
   const [rangeMax,setRangeMax]=useState('');
   const [showMethod,setShowMethod]=useState(false);
+  const [configurationText,setConfigurationText]=useState('');
+  const [configurationStatus,setConfigurationStatus]=useState('');
+  const [confirmImport,setConfirmImport]=useState(false);
   const validUnderlying=/^(?=.*[A-Z0-9])[A-Z0-9 .&_/-]{1,50}$/.test(underlying);
   const validExpiry=/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)&&
     Number.isFinite(Date.parse(expiryDate+'T00:00:00Z'))&&
@@ -94,6 +98,27 @@ export function IndependentExpiryPayoffWorkbench(){
     setScenarioPrices('');
     setRangeMax('');
   };
+  const configuration=useMemo(()=>parseResearchConfiguration(configurationText),[configurationText]);
+  const exportConfiguration=()=>{
+    const text=exportResearchConfiguration({schema:'sterling-expiry-research',version:1,
+      provenance:'manual-unverified',underlying,expiry:expiryDate,legs,
+      scenarioPrices:enteredScenarioPrices??[]});
+    if(!text){setConfigurationStatus('Complete valid strategy assumptions before export.');return;}
+    setConfigurationText(text);setConfirmImport(false);
+    setConfigurationStatus('Configuration prepared. Copy or download the JSON to save it.');
+  };
+  const importConfiguration=()=>{
+    if(!configuration.ok)return;
+    const saved=configuration.value;
+    // Reassign internal UI IDs to prevent imported IDs colliding with new legs.
+    setDrafts(saved.legs.map((leg,index)=>({id:'leg-'+(nextId+index),right:leg.right,side:leg.side,
+      strike:String(leg.strike),premiumPerUnit:String(leg.premiumPerUnit),
+      contracts:String(leg.contracts),unitsPerContract:String(leg.unitsPerContract),entryFeeInr:String(leg.entryFeeInr)})));
+    setNextId(nextId+saved.legs.length);setUnderlying(saved.underlying);setExpiryDate(saved.expiry);
+    setScenarioPrices(saved.scenarioPrices.join(','));setScenarioPrice('');setRangeMax('');
+    setConfirmReplace(false);setConfirmImport(false);
+    setConfigurationStatus('Imported manual assumptions. Verify contract identity, premiums, units and fees independently.');
+  };
   const plot={
     width:760,height:280,left:64,right:24,top:24,bottom:236,
   };
@@ -128,6 +153,29 @@ export function IndependentExpiryPayoffWorkbench(){
         expiry. Neither is checked against a broker, listing or contract master.
         Do not combine instruments from different underlying assets or dates.</p>
     </section>
+    <details className="independent-payoff-config">
+      <summary>Save or restore research assumptions</summary>
+      <p>Portable JSON contains user-entered assumptions only. No broker data, credentials or browser autosave.
+        Store the file yourself; importing does not verify market data or authorize execution.</p>
+      <button type="button" onClick={exportConfiguration} disabled={!result||enteredScenarioPrices===null&&!!scenarioPrices.trim()}>Prepare configuration JSON</button>
+      <label>Configuration JSON
+        <textarea aria-label="Research configuration JSON" value={configurationText} maxLength={65_537}
+          onChange={event=>{setConfigurationText(event.target.value);setConfirmImport(false);setConfigurationStatus('');}}/>
+      </label>
+      {configurationText&&configuration.ok&&<a download="sterling-research-assumptions.json"
+        href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(configuration.value,null,2))}>Download validated assumptions JSON</a>}
+      {configurationText&&!configuration.ok&&<p role="alert">{configuration.error}</p>}
+      <button type="button" disabled={!configuration.ok} onClick={()=>{
+        if(templateWouldReplaceWork||underlying||expiryDate)setConfirmImport(true);
+        else importConfiguration();
+      }}>Import manual configuration</button>
+      {confirmImport&&<div role="group" aria-label="Confirm replacement from configuration">
+        <p>Replace current legs, identity and scenarios with this configuration? Current chart and single-price scenario will be cleared.</p>
+        <button type="button" disabled={!configuration.ok} onClick={importConfiguration}>Confirm import replacement</button>
+        <button type="button" onClick={()=>setConfirmImport(false)}>Cancel import</button>
+      </div>}
+      {configurationStatus&&<p role="status">{configurationStatus}</p>}
+    </details>
     <div className="independent-payoff-layout">
       <section className="independent-payoff-panel" aria-label="Option strategy legs">
         <div className="independent-payoff-panel-heading"><h3>Option legs</h3>
@@ -256,7 +304,7 @@ export function IndependentExpiryPayoffWorkbench(){
           {scenarioPrices.trim()&&enteredScenarioPrices===null&&
             <p role="alert">Enter up to 24 nonnegative numeric prices separated by commas. No scenarios are inferred.</p>}
           {scenarioGrid&&!scenarioGrid.ok&&<p role="alert">{scenarioGrid.error}</p>}
-          {scenarioGrid?.ok&&<div className="independent-payoff-table-wrap">
+          {scenarioGrid?.ok&&<div className="independent-payoff-table-wrap" role="region" aria-label="Scrollable scenario results" tabIndex={0}>
             <table>
               <caption>Manual expiry-price scenarios and per-leg P&amp;L attribution in INR</caption>
               <thead><tr><th scope="col">Expiry price</th>

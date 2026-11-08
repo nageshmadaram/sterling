@@ -146,4 +146,36 @@ describe('Standalone Sterling independent expiry payoff workbench',()=>{
     });
     expect(screen.queryByText('Unbounded +∞')).toBeNull();
   });
+  it('exports validated manual assumptions and confirms import replacement',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.click(screen.getByRole('button',{name:'Prepare configuration JSON'}));
+    const text=(screen.getByRole('textbox',{name:'Research configuration JSON'}) as HTMLTextAreaElement).value;
+    expect(JSON.parse(text).provenance).toBe('manual-unverified');
+    expect(screen.getByRole('link',{name:'Download validated assumptions JSON'})).toBeTruthy();
+    fireEvent.change(screen.getByRole('spinbutton',{name:'Leg 1 strike'}),{target:{value:'200'}});
+    fireEvent.click(screen.getByRole('button',{name:'Import manual configuration'}));
+    expect(screen.getByRole('spinbutton',{name:'Leg 1 strike'})).toHaveProperty('value','200');
+    fireEvent.click(screen.getByRole('button',{name:'Cancel import'}));
+    expect(screen.getByRole('spinbutton',{name:'Leg 1 strike'})).toHaveProperty('value','200');
+    fireEvent.click(screen.getByRole('button',{name:'Import manual configuration'}));
+    fireEvent.click(screen.getByRole('button',{name:'Confirm import replacement'}));
+    expect(screen.getByRole('spinbutton',{name:'Leg 1 strike'})).toHaveProperty('value','100');
+    expect(screen.getByText('₹110.00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Add option leg'}));
+    expect(screen.getAllByRole('spinbutton',{name:/strike/})).toHaveLength(2);
+  });
+  it('invalidates import confirmation when the JSON is edited and never exports incomplete scenarios',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);
+    configureOneCall();
+    fireEvent.click(screen.getByRole('button',{name:'Prepare configuration JSON'}));
+    fireEvent.click(screen.getByRole('button',{name:'Import manual configuration'}));
+    fireEvent.change(screen.getByRole('textbox',{name:'Research configuration JSON'}),{target:{value:'{"access_token":"refuse"}'}});
+    expect(screen.queryByRole('group',{name:'Confirm replacement from configuration'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Import manual configuration'})).toBeDisabled();
+    expect(screen.queryByRole('link',{name:'Download validated assumptions JSON'})).toBeNull();
+    fireEvent.change(screen.getByRole('textbox',{name:'Scenario matrix expiry prices'}),{target:{value:'100,invalid'}});
+    expect(screen.getByRole('button',{name:'Prepare configuration JSON'})).toBeDisabled();
+  });
+
 });
