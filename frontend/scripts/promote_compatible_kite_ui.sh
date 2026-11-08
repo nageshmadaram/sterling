@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-shot frontend compatibility release. Does not change local HEAD,
+# One-shot compact Broker accounts frontend compatibility release. Does not change local HEAD,
 # backend/.env, systemd, trading control files, the active backend, or tunnels.
 # The manager continues following origin/main; that may report a stale target
 # after this manual compatible UI promotion until backend deployment is safe.
@@ -7,10 +7,10 @@ set -Eeuo pipefail
 umask 077
 
 EXPECTED="${1:-}"
-BASE="5a50adbf0f8d39d98f1eb210d0eeb489875956cd"
+BASE="24190b903390839368d332c4ab1f4afb22393ab2"
 BACKEND="5c609eb1a99398b7a70246f80c7937c2330eefc3"
-MAIN="b3711a592ab02e4dc170443fd462842a7a1c0bc2"
-REF="refs/remotes/origin/release/kite-mobile-compatible-20261108"
+MAIN="a9c62f5adba508b381f9854ed06aac35fc3af9fa"
+REF="refs/remotes/origin/release/broker-account-compact-20261108"
 MANAGER_SHA256="1df6d4665ef5c89a5742537a9ec171e35168363dba3af017fdf2dc77087e27d3"
 
 [[ "$EXPECTED" =~ ^[a-f0-9]{40}$ ]] || { echo "STOP: exact candidate SHA required"; exit 2; }
@@ -23,23 +23,17 @@ cd "$ROOT"
 
 # No forced fetch, no checkout, no branch merge, no source or secret edits.
 git fetch --no-tags origin \
-  refs/heads/release/kite-mobile-compatible-20261108:"$REF"
+  refs/heads/release/broker-account-compact-20261108:"$REF"
 [[ "$(git rev-parse "$REF^{commit}")" == "$EXPECTED" ]] || {
   echo "STOP: candidate ref changed"; exit 2;
 }
-# Verify the exact reviewed, linear commit chain:
-# published UI -> UI-only payload -> isolated publisher -> this guard fix.
-# Checking only the final commit's immediate parent incorrectly rejected
-# a valid candidate containing more than one reviewed commit.
-UI_COMMIT="f7ef02525fba2a7174e0869e502b5fd007a2362b"
-PUBLISHER_COMMIT="5124c9d2f2710d790ecd93014974bc716199770f"
-[[ "$(git rev-parse "$EXPECTED^")" == "$PUBLISHER_COMMIT" &&
-   "$(git rev-parse "$PUBLISHER_COMMIT^")" == "$UI_COMMIT" &&
-   "$(git rev-parse "$UI_COMMIT^")" == "$BASE" ]] || {
-  echo "STOP: reviewed release ancestry changed"; exit 2;
+# This candidate must be the *direct child* of the exact UI currently
+# published, with no intermediate commits or unreviewed backend changes.
+[[ "$(git rev-parse "$EXPECTED^")" == "$BASE" ]] || {
+  echo "STOP: candidate is not a direct child of the reviewed published release"; exit 2;
 }
 git merge-base --is-ancestor "$BASE" "$EXPECTED" || {
-  echo "STOP: published base is not an ancestor of candidate"; exit 2;
+  echo "STOP: published UI is not an ancestor of the candidate"; exit 2;
 }
 
 # Only approved UI and UI test paths can differ from the published release.
@@ -49,6 +43,20 @@ while IFS= read -r path; do
     *) echo "STOP: non-frontend change in candidate"; exit 2 ;;
   esac
 done < <(git diff --name-only --no-renames "$BASE" "$EXPECTED")
+
+# Candidate must match the reviewed main frontend exactly, except for this
+# operator-only script which main does not carry.
+python3 - "$EXPECTED" "$MAIN" <<'PY'
+import subprocess, sys
+candidate, main = sys.argv[1:]
+paths = subprocess.check_output(
+    ['git','diff','--name-only','--no-renames',candidate,main,'--','frontend'],
+    text=True,timeout=15
+).splitlines()
+if any(p != 'frontend/scripts/promote_compatible_kite_ui.sh' for p in paths):
+    raise SystemExit('STOP: candidate frontend differs from reviewed main')
+print('Candidate frontend matches reviewed main, excluding release-only script.')
+PY
 
 # Confirm systemd owns the engine and it is still running, before building.
 systemctl --user is-active --quiet sterling-backend.service || {
@@ -125,7 +133,7 @@ p.lock_stamp=p.stage/'npm-lock.sha256'
 # source against this running SHA. If a new main or backend was detected, fail
 # before any UI pointer change.
 current_main=subprocess.check_output(['git','rev-parse','origin/main'],text=True).strip()
-if current_main!='b3711a592ab02e4dc170443fd462842a7a1c0bc2':
+if current_main!='a9c62f5adba508b381f9854ed06aac35fc3af9fa':
     raise SystemExit('STOP: main moved during release')
 if m.frontend_only_release_compatible(current_main,backend):
     raise SystemExit('STOP: main auto-publisher may race this candidate')
