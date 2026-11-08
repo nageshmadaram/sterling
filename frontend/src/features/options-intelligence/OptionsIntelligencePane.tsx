@@ -211,7 +211,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         <Suspense fallback={<p role="status">Loading observed volatility analysis…</p>}>
           <VolatilitySmilePane key={symbol+':'+expiry} rows={chain.chain[expiry]} expiry={expiry}/>
         </Suspense>}
-    </div>
+    </div>}
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
       <p>Available: interactive All F&amp;O discovery, bounded manually sampled futures breadth, exchange/search filters, per-symbol expiry selection, observed IV-by-strike visualization, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
       <p>Not yet available: continuous market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>

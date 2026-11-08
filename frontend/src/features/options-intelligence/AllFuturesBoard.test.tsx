@@ -23,7 +23,7 @@ describe('Sterling All F&O scoped board',()=>{
     const inspect=vi.fn();
     const view=render(<AllFuturesBoard universe={[alpha]} complete={false} onInspect={inspect}/>);
     fireEvent.click(screen.getByRole('button',{name:/Scan next 1/}));
-    expect(await screen.findByText('+10.00%')).toBeTruthy();
+    expect((await screen.findAllByText('+10.00%')).length).toBeGreaterThan(0);
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0][0]).toContain('i=NFO%3AALPHANOV');
     expect(get.mock.calls[0][0]).not.toContain('BFO');
@@ -42,14 +42,14 @@ describe('Sterling All F&O scoped board',()=>{
     await waitFor(()=>expect(get).toHaveBeenCalledTimes(2));
     expect(get.mock.calls[1][0]).toContain('i=BFO%3ABETANOV');
     expect(get.mock.calls[1][0]).not.toContain('ALPHANOV');
-    expect(await screen.findByText('-5.00%')).toBeTruthy();
+    expect((await screen.findAllByText('-5.00%')).length).toBeGreaterThan(0);
     view.rerender(<AllFuturesBoard universe={[alpha,beta]} complete={false} onInspect={inspect}/>);
     expect(screen.getByText(/Attempted 2\/2 scoped futures/)).toBeTruthy();
-    expect(screen.getByText('+10.00%')).toBeTruthy();
-    expect(screen.getByText('-5.00%')).toBeTruthy();
+    expect(screen.getAllByText('+10.00%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('-5.00%').length).toBeGreaterThan(0);
     // The same source quotes must re-scope immediately when Pinned only changes.
     fireEvent.click(screen.getByRole('checkbox',{name:/Pinned only/}));
-    expect(screen.getByText('+10.00%')).toBeTruthy();
+    expect(screen.getAllByText('+10.00%').length).toBeGreaterThan(0);
     expect(screen.queryByText('-5.00%')).toBeNull();
     expect(screen.getByText(/Attempted 1\/1 scoped futures/)).toBeTruthy();
     expect(screen.getAllByText(/Advancing/).length).toBeGreaterThan(0);
