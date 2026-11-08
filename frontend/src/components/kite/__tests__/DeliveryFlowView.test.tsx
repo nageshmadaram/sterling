@@ -167,3 +167,10 @@ it('shows retry when the connection API fails',async()=>{
  expect(screen.getByRole('alert')).toHaveTextContent('Connection storage is unavailable');
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
+it('removes cached deployment locations after viewing permission is revoked',async()=>{
+ client.setQueryData(['sterling-delivery-view'],sampleDelivery());view();await screen.findByText('All 3 verified');
+ mock.get.mockImplementation((path:string)=>path.endsWith('/delivery-view')?Promise.reject(Object.assign(new Error('GitHub access revoked'),{status:403})):Promise.resolve({connected:false,configured:false,access_allowed:false,can_configure:false}));
+ await client.invalidateQueries({queryKey:['sterling-delivery-view']});
+ await waitFor(()=>expect(screen.queryByText('All 3 verified')).toBeNull());
+ expect(screen.queryByText('current-tunnel.trycloudflare.com ↗')).toBeNull();
+});

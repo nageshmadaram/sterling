@@ -31,3 +31,21 @@
  .sterling-pr-report .pr-report-table td{padding:7px 0;border:0}
  .sterling-pr-report .pr-report-table td:before{content:attr(data-label);display:block;margin-bottom:3px;font-size:10px;font-weight:700;color:var(--rc-muted)}
 }
+
+/* Small links need readable ink and an unmistakable affordance. */
+.sterling-release-center.sterling-pr-report a{color:var(--rc-text);text-decoration:underline;text-underline-offset:3px}
+.sterling-pr-report .release-eyebrow{color:var(--rc-text)}
+.sterling-pr-report .pr-report-tools input::placeholder{color:var(--rc-muted);opacity:1}
+
+/* PR reports retain their own header geometry when Release Center evolves. */
+.sterling-pr-report .release-hero-title{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}
+.sterling-pr-report .release-hero-title>div:first-child{flex:1;min-width:0}
+.sterling-pr-report .release-hero-title p{margin:10px 0 0;max-width:66ch;font-size:13px;line-height:1.7;color:var(--rc-muted)}
+.sterling-pr-report .release-version{display:grid;align-content:start;gap:6px;flex:0 1 220px;min-width:0;padding-top:16px;font-size:12px;line-height:1.6}
+.sterling-pr-report .release-version small{font-size:10px;letter-spacing:.1em;color:var(--rc-muted)}
+.sterling-pr-report .release-version strong{font-size:16px}
+.sterling-pr-report .release-version a{display:inline-flex;align-items:center;min-height:44px}
+.sterling-pr-report .release-hero-footer{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:20px;padding-top:16px;border-top:1px solid var(--rc-border);font-size:12px;line-height:1.6;color:var(--rc-muted)}
+.sterling-pr-report .release-hero-footer>span{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0;overflow-wrap:anywhere}
+.sterling-pr-report .release-hero-footer strong{color:var(--rc-text);font-weight:650}
+@media(max-width:750px){.sterling-pr-report .release-hero-title{flex-direction:column;gap:12px}.sterling-pr-report .release-version{flex:none;padding-top:0}}

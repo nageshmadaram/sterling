@@ -1,5 +1,7 @@
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {test,expect} from '@playwright/test';
 import {mockGuidelinesApp} from './fixtures/guidelinesApp';
+test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
 for(const theme of ['stellar','stellar-dark'] as const)for(const width of [390,1440]){
  test(`${theme} Gamma filters align at ${width}`,async({page},info)=>{

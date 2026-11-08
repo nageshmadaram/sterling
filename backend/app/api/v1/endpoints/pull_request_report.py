@@ -175,11 +175,8 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["X-Content-Type-Options"] = "nosniff"
     uid = _user.owner_uid or _user.user_id
-    try:
-        github_visible = _github_visible(_user)
-    except HTTPException:
-        github_visible = False  # Original public-only report remains safe when policy is unavailable.
-    if github_visible and app_connection.status()["connected"]:
+    require_configuration(_user, "integrations")
+    if app_connection.status()["connected"]:
         try:
             snapshot = delivery.repository_snapshot(uid)
             return {**snapshot["inventory"], "stale": snapshot["stale"]}
@@ -282,8 +279,8 @@ def github_connection_disconnect(user: UserContext = Depends(get_current_user)):
 def delivery_view(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
     uid = user.owner_uid or user.user_id
-    visible = _github_visible(user)
-    connection = app_connection.status() if visible else {"connected": False, "configured": False, "needs_reconnect": False, "error": None}
+    require_configuration(user, "integrations")
+    connection = app_connection.status()
     repository, error = None, connection.get("error")
     if connection["connected"]:
         try:
