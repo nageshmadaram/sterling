@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useKiteAccounts } from '../../hooks/useKite';
+import { KiteMobileAppCodeHandoff } from './KiteMobileAppCodeHandoff';
 
 type Attempt = { id: string; account_id: string; username: string; phase: string; message: string; credential_status?: string; error_code?: string; stage?: string; test_only?: boolean; verification_method?: string };
 const BASE = '/api/v1/kite/assisted-login';
@@ -124,6 +125,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     }}>
       <strong>{attempt.verification_method === 'Kite Mobile App Code' ? 'Enter your Kite Mobile App Code' : 'Enter your TOTP'}</strong>
       <p style={{ margin: 0, fontSize: 12 }}>{attempt.verification_method === 'Kite Mobile App Code' ? 'Use the six-digit code shown in your Kite mobile app.' : 'Use the current six-digit code from your authenticator app.'}</p>
+      {attempt.verification_method === 'Kite Mobile App Code' && <KiteMobileAppCodeHandoff />}
       <label>{attempt.verification_method || 'TOTP'}<input autoFocus aria-label={attempt.verification_method === 'Kite Mobile App Code' ? 'Kite Mobile App Code' : 'Kite TOTP'} type="password" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => { const digits = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(digits); if (digits.length === 6) void submitCode(digits); }} /></label>
       <span className="account-caption">Submits automatically after six digits.</span>
       <button type="submit" disabled={busy || code.length !== 6}>Verify {attempt.verification_method === 'Kite Mobile App Code' ? 'App Code' : 'TOTP'}</button>
