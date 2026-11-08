@@ -44,6 +44,39 @@ async def test_attempt_ownership_concurrency_and_cancel(monkeypatch):
     assert value.phase == 'cancelled'
     assert 'password' not in str(value.public())
 
+async def test_active_attempt_lookup_is_owner_scoped_and_cancelable_after_page_refresh(monkeypatch):
+    waiting = asyncio.Event()
+    async def browser(*args):
+        await waiting.wait()
+    monkeypatch.setattr(flow, 'browser_login', browser)
+    value = flow.start('owner', 'account', 'AA001', 'password', 'version')
+    await asyncio.sleep(0)
+    owner = SimpleNamespace(user_id='owner')
+    other = SimpleNamespace(user_id='other')
+    response = Response()
+    visible = await endpoint.active_assisted(response, owner)
+    assert response.headers['cache-control'] == 'no-store, private'
+    assert visible['attempt']['id'] == value.id
+    assert visible['attempt']['phase'] == 'opening'
+    assert 'password' not in str(visible)
+    assert await endpoint.active_assisted(Response(), other) == {'attempt': None}
+    # A new browser tab has no local attempt ID. It may now recover and cancel
+    # the server-side browser using only the owner-scoped active lookup.
+    await endpoint.cancel_assisted(visible['attempt']['id'], owner)
+    assert value.phase == 'cancelled'
+    assert await endpoint.active_assisted(Response(), owner) == {'attempt': None}
+    assert flow.active_for_user('owner') is None
+
+
+async def test_active_lookup_excludes_terminal_and_expired_attempts():
+    past = flow.Attempt('stale', 'owner', 'account', 'AA001', phase='awaiting_totp')
+    past.created -= flow.TTL + 61
+    terminal = flow.Attempt('complete', 'owner', 'account', 'AA001', phase='done')
+    flow.attempts.update({past.id: past, terminal.id: terminal})
+    assert flow.active_for_user('owner') is None
+    assert (await endpoint.active_assisted(Response(), SimpleNamespace(user_id='owner'))) == {'attempt': None}
+
+
 async def test_totp_requires_owner_and_waiting_state(monkeypatch):
     value = flow.Attempt('attempt', 'owner', 'account', 'AA001')
     flow.attempts[value.id] = value
