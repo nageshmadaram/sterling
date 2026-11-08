@@ -98,7 +98,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
     chainQuery.data?.option_exchange===expectedVenue;
   const chainSourceFresh=freshResearchSourceTime(
     chainQuery.data?.oldest_quote_timestamp_ms,
-    Math.max(researchClock,chainQuery.dataUpdatedAt),
+    Math.max(Date.now(),researchClock,chainQuery.dataUpdatedAt),
   );
   const chain=chainExchangeEnabled && chainVenueValid && chainSourceFresh && !chainQuery.isError
     ?chainQuery.data:undefined;

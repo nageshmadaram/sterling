@@ -27,7 +27,7 @@ beforeEach(()=>{
     return {account_id:url.searchParams.get('account_id'),quotes:{}};
   });
 });
-afterEach(()=>{cleanup();client.clear();});
+afterEach(()=>{cleanup();client.clear();vi.restoreAllMocks();});
 const renderPane=()=>render(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
 it('reacts while mounted, excludes disabled cached exchanges, and refreshes only enabled requests',async()=>{
   renderPane();
@@ -76,4 +76,21 @@ it('hides a cached chain and disables manual refresh immediately when its venue 
   expect(screen.queryByText('2.000')).toBeNull();
   expect(screen.getByRole('button',{name:'Refresh source-timestamped research'})).toBeDisabled();
   expect(state.get).not.toHaveBeenCalled();
+});
+
+it('expires cached observations immediately when returning after the research clock was paused',()=>{
+  const now=Date.now();
+  client.setQueryData(['kite-research-option-chain','broker-a','SENSEX'],{
+    account_id:'broker-a',underlying:'SENSEX',option_exchange:'BFO',research_adapter_version:1,
+    oldest_quote_timestamp_ms:now,spot:80000,atm_strike:80000,strike_step:100,
+    expiries:[{date:'2099-11-26',label:'26 Nov',dte:1}],
+    chain:{'2099-11-26':[{strike:80000,call:{oi:100},put:{oi:200}}]},
+  });
+  render(<QueryClientProvider client={client}><OptionsIntelligencePane initialScreen="chain" initialSymbol="SENSEX"/></QueryClientProvider>);
+  expect(screen.getByText('2.000')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'All F&O',exact:true}));
+  vi.spyOn(Date,'now').mockReturnValue(now+10*60_000);
+  fireEvent.click(screen.getByRole('button',{name:'Chain & OI',exact:true}));
+  expect(screen.queryByText('2.000')).toBeNull();
+  expect(screen.getByText(/oldest returned quote timestamp is absent or expired/)).toBeTruthy();
 });

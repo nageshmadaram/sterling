@@ -313,7 +313,8 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   await screen.findByRole('heading',{name:/Welcome/});
   expect(document.querySelector('.st-hub')).not.toBeNull();
   expect(screen.getByRole('heading',{name:/Welcome/})).toBeInTheDocument();
-  expect(document.querySelector('.st-hub-summary>div:first-child strong')).toHaveTextContent('02');
+  expect(screen.getByText('2 granted workspaces')).toBeInTheDocument();
+  expect(document.querySelector('.st-hub-summary')).toBeNull();
   // Only rendered cards should occupy CSS grid tracks; hidden Kite must not
   // leave a phantom bento card or blank lower row.
   expect(document.querySelectorAll('.st-hub-grid>.st-card')).toHaveLength(2);
@@ -379,7 +380,8 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   await screen.findByRole('heading',{name:'No workspaces assigned'});
   expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
   expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
-  expect(document.querySelector('.st-hub-summary>div:first-child strong')).toHaveTextContent('00');
+  expect(screen.getByText('0 granted workspaces')).toBeInTheDocument();
+  expect(document.querySelector('.st-hub-summary')).toBeNull();
   expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
 });

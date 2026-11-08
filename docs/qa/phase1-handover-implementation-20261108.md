@@ -130,3 +130,14 @@ Logs are saved in workspace `handover-evidence-20261108/`; final exact-head reru
 are recorded in the PR and live To-do after commit. Before/after checks in this
 report describe executed candidate-source tests, not a different-SHA certificate.
 Nonfatal build chunk warnings and jsdom canvas/navigation notices are retained.
+
+## Combined-head regression follow-up
+
+Combined-head full regression found two inherited WorkspaceRouter assertions for
+the retired ordinal workspace summary. They now verify actual granted workspace
+counts and retain the hidden-workspace/access-request assertions. A separate
+source review found that returning to Chain after its timer had paused could
+admit cached quotes using the old clock until the next interval. Admission now
+uses current wall time on every render. A mounted return-after-ten-minutes
+regression passes (5/5 pane cases). Final combined SHA must be freshly tested;
+parent-head passes do not certify this change.
