@@ -18,12 +18,12 @@ describe('Sterling All F&O scoped board',()=>{
   afterEach(()=>cleanup());
 
   it('scans only the passed search/exchange scope, then retains valid earlier observations when scope changes',async()=>{
-    get.mockResolvedValueOnce({'NFO:ALPHANOV':quote(110,100)})
-      .mockResolvedValueOnce({'BFO:BETANOV':quote(95,100)});
+    get.mockResolvedValueOnce({account_id:'broker-a',quotes:{'NFO:ALPHANOV':quote(110,100)}})
+      .mockResolvedValueOnce({account_id:'broker-a',quotes:{'BFO:BETANOV':quote(95,100)}});
     const inspect=vi.fn();
-    const view=render(<AllFuturesBoard universe={[alpha]} complete={false} onInspect={inspect}/>);
+    const view=render(<AllFuturesBoard accountId="broker-a" universe={[alpha]} complete={false} onInspect={inspect}/>);
     fireEvent.click(screen.getByRole('button',{name:/Scan next 1/}));
-    expect(await screen.findByText('+10.00%')).toBeTruthy();
+    expect((await screen.findAllByText('+10.00%')).length).toBeGreaterThan(0);
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0][0]).toContain('i=NFO%3AALPHANOV');
     expect(get.mock.calls[0][0]).not.toContain('BFO');
@@ -36,27 +36,27 @@ describe('Sterling All F&O scoped board',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Inspect ALPHA futures and OI'}));
     expect(inspect).toHaveBeenCalledWith('ALPHA');
     fireEvent.click(screen.getByRole('checkbox',{name:/Pinned only/}));
-    view.rerender(<AllFuturesBoard universe={[beta]} complete={false} onInspect={inspect}/>);
+    view.rerender(<AllFuturesBoard accountId="broker-a" universe={[beta]} complete={false} onInspect={inspect}/>);
     expect(screen.getByText(/Attempted 0\/1 scoped futures/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:/Scan next 1/}));
     await waitFor(()=>expect(get).toHaveBeenCalledTimes(2));
     expect(get.mock.calls[1][0]).toContain('i=BFO%3ABETANOV');
     expect(get.mock.calls[1][0]).not.toContain('ALPHANOV');
-    expect(await screen.findByText('-5.00%')).toBeTruthy();
-    view.rerender(<AllFuturesBoard universe={[alpha,beta]} complete={false} onInspect={inspect}/>);
+    expect((await screen.findAllByText('-5.00%')).length).toBeGreaterThan(0);
+    view.rerender(<AllFuturesBoard accountId="broker-a" universe={[alpha,beta]} complete={false} onInspect={inspect}/>);
     expect(screen.getByText(/Attempted 2\/2 scoped futures/)).toBeTruthy();
-    expect(screen.getByText('+10.00%')).toBeTruthy();
-    expect(screen.getByText('-5.00%')).toBeTruthy();
+    expect(screen.getAllByText('+10.00%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('-5.00%').length).toBeGreaterThan(0);
     // The same source quotes must re-scope immediately when Pinned only changes.
     fireEvent.click(screen.getByRole('checkbox',{name:/Pinned only/}));
-    expect(screen.getByText('+10.00%')).toBeTruthy();
+    expect(screen.getAllByText('+10.00%').length).toBeGreaterThan(0);
     expect(screen.queryByText('-5.00%')).toBeNull();
     expect(screen.getByText(/Attempted 1\/1 scoped futures/)).toBeTruthy();
     expect(screen.getAllByText(/Advancing/).length).toBeGreaterThan(0);
   });
 
   it('has no synthetic observations before broker batches, even when the full universe is present',()=>{
-    render(<AllFuturesBoard universe={[alpha,beta]} complete onInspect={()=>{}}/>);
+    render(<AllFuturesBoard accountId="broker-a" universe={[alpha,beta]} complete onInspect={()=>{}}/>);
     expect(screen.getByText(/Attempted 0\/2 scoped futures/)).toBeTruthy();
     expect(screen.queryByRole('listitem')).toBeNull();
     expect(get).not.toHaveBeenCalled();

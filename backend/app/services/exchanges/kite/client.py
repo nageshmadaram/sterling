@@ -1587,7 +1587,7 @@ class KiteClient(TradingExchangeAdapter):
         if not instrument.has_options or not self._access_token:
             return []
         spot = await self.get_index_price(instrument)
-        if spot <= 0:
+        if spot <= 0 or (allow_bfo and not isfinite(spot)):
             return []
         name_filter = str(instrument.underlying or "").upper() if allow_bfo else instrument.underlying
         # Select the existing BFO quote/master path only for BSE-backed indices.
@@ -1609,6 +1609,8 @@ class KiteClient(TradingExchangeAdapter):
         filtered: List[Dict] = []
         for row in all_instruments:
             if allow_bfo:
+                if row.get("exchange") != option_exchange:
+                    continue
                 if not _research_option_matches_underlying(row, name_filter):
                     continue
             elif str(row.get("name", "")).upper() != name_filter:
@@ -1619,6 +1621,8 @@ class KiteClient(TradingExchangeAdapter):
                 continue
             try:
                 strike = float(row["strike"])
+                if allow_bfo and (not isfinite(strike) or strike <= 0):
+                    continue
                 if abs(strike - spot) > max_strike_delta:
                     continue
                 expiry_str = row.get("expiry", "")
@@ -1626,6 +1630,14 @@ class KiteClient(TradingExchangeAdapter):
                     continue
                 dt_expiry = datetime.strptime(expiry_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
                 dte = (dt_expiry - now.replace(tzinfo=timezone.utc)).days
+                if allow_bfo:
+                    # Research admits the actual expiry session until the
+                    # explicit IST settlement cutoff, never the prior midnight.
+                    cutoff = datetime.strptime(expiry_str, "%Y-%m-%d").replace(
+                        hour=15, minute=30, tzinfo=_IST)
+                    if now >= cutoff:
+                        continue
+                    dte = (cutoff.date() - now.date()).days
                 if dte < instrument.min_dte or dte > 60:
                     continue
                 filtered.append({**row, "_dte": dte, "_strike": strike})
@@ -1676,7 +1688,10 @@ class KiteClient(TradingExchangeAdapter):
                 if allow_bfo and (not isfinite(ltp) or ltp <= 0):
                     continue
                 mid = (bid + ask) / 2 if bid > 0 and ask > 0 else ltp
-                iv = float(q.get("implied_volatility") or 0.0) / 100.0
+                # Kite full quote has no documented native IV field. The
+                # research adapter must not promote an arbitrary extra field
+                # into observed IV or model Greeks. Classic behavior is retained.
+                iv = 0.0 if allow_bfo else float(q.get("implied_volatility") or 0.0) / 100.0
                 if allow_bfo and (not isfinite(iv) or iv < 0 or iv > 10):
                     # Absent/untrustworthy quote IV is unknown, not a model input.
                     iv = 0.0

@@ -7,7 +7,8 @@ import type {FutureUnderlying} from './model';
 const fmt=(value:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).format(value);
 const BATCH_SIZE=25;
 type Snapshot={at:number; quotes:Record<string,FuturesObservation>};
-export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
+export function FuturesFlowPane({accountId,universe,loaded,complete,onLoad}:{
+  accountId:string;
   universe:FutureUnderlying[];loaded:boolean;complete:boolean;onLoad:()=>void
 }){
   const [filter,setFilter]=useState('');
@@ -43,8 +44,10 @@ export function FuturesFlowPane({universe,loaded,complete,onLoad}:{
     const generation=++requestGeneration.current;
     setFetching(true);setError('');
     try {
-      const url='/api/v1/kite/quote?'+new URLSearchParams(symbols.map((value):[string,string]=>['i',value])).toString();
-      const raw=await api.get<Record<string,unknown>>(url);
+      const url='/api/v1/kite/research-quotes?account_id='+encodeURIComponent(accountId)+'&'+new URLSearchParams(symbols.map((value):[string,string]=>['i',value])).toString();
+      const reply=await api.get<{account_id:string;quotes:Record<string,unknown>}>(url);
+      if(reply.account_id!==accountId)throw new Error('Research account identity was not confirmed.');
+      const raw=reply.quotes;
       if(generation!==requestGeneration.current)return;
       const next:Snapshot={at:Date.now(),quotes:{}};
       let staleCount=0;

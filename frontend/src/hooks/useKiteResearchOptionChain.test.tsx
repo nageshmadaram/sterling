@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,renderHook,waitFor} from '@testing-library/react';
+import {act,cleanup,renderHook,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import type {ReactNode} from 'react';
 
@@ -12,9 +12,9 @@ describe('independent Sterling research-only chain hook',()=>{
   let client:QueryClient;
   beforeEach(()=>{
     get.mockReset();
-    get.mockResolvedValue({underlying:'SENSEX',option_exchange:'BFO',
+    get.mockImplementation((path:string)=>Promise.resolve({account_id:new URL(path,'https://test').searchParams.get('account_id'),underlying:'SENSEX',option_exchange:'BFO',
       research_adapter_version:1,spot:80000,atm_strike:80000,strike_step:100,
-      expiries:[],chain:{}});
+      expiries:[],chain:{}}));
     client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
   });
   afterEach(()=>{cleanup();client.clear();});
@@ -35,7 +35,7 @@ describe('independent Sterling research-only chain hook',()=>{
     await waitFor(()=>expect(view.result.current.isSuccess).toBe(true));
     expect(get).toHaveBeenCalledTimes(1);
     expect(get.mock.calls[0][0]).toBe(
-      '/api/v1/kite/research-option-chain?underlying=SENSEX',
+      '/api/v1/kite/research-option-chain?underlying=SENSEX&account_id=broker-a',
     );
     expect(client.getQueryData(['kite-research-option-chain','broker-a','SENSEX']))
       .toBeTruthy();
@@ -43,6 +43,26 @@ describe('independent Sterling research-only chain hook',()=>{
     await waitFor(()=>expect(get).toHaveBeenCalledTimes(2));
     expect(client.getQueryData(['kite-research-option-chain','broker-b','SENSEX']))
       .toBeTruthy();
+  });
+
+  it('rejects responses without matching backend account attestation',async()=>{
+    get.mockResolvedValue({account_id:'broker-b'});
+    const view=renderHook(()=>useKiteResearchOptionChain('SENSEX',true,'broker-a'),{wrapper});
+    await waitFor(()=>expect(view.result.current.isError).toBe(true));
+    expect(view.result.current.data).toBeUndefined();
+  });
+
+  it('does not publish delayed A data into the B observer',async()=>{
+    let finishA!:(value:unknown)=>void;
+    get.mockImplementationOnce(()=>new Promise(resolve=>{finishA=resolve;}))
+      .mockResolvedValueOnce({account_id:'broker-b',underlying:'SENSEX'});
+    const view=renderHook(({accountId})=>useKiteResearchOptionChain('SENSEX',true,accountId),
+      {initialProps:{accountId:'broker-a'},wrapper});
+    view.rerender({accountId:'broker-b'});
+    await waitFor(()=>expect(view.result.current.data?.account_id).toBe('broker-b'));
+    await act(async()=>{finishA({account_id:'broker-a',underlying:'A-only'});});
+    expect(view.result.current.data?.account_id).toBe('broker-b');
+    expect(view.result.current.data?.underlying).toBe('SENSEX');
   });
 
   it('requires an identified current broker account before fetching',()=>{

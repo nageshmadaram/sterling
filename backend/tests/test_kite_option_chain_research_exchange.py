@@ -401,3 +401,41 @@ async def test_extended_research_refuses_unobserved_option_greeks(monkeypatch):
     raw=await client.get_research_option_chain(instrument)
     assert len(raw)==2
     assert all(o.mark_iv==0 and o.delta==0 for o in raw)
+
+
+@pytest.mark.asyncio
+async def test_research_ignores_even_finite_undocumented_iv_and_invalid_master_strikes(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    row=_row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000)
+    rows=[row, {**row,"strike":float("nan")}, {**row,"strike":-1},
+          {**row,"exchange":"NFO"}, {**row,"strike":float("inf")}]
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=rows))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    monkeypatch.setattr(client,"get_quote",AsyncMock(return_value=_quotes("BFO","SENSEX")))
+    got=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+    assert len(got)==1
+    assert got[0].mark_iv==0 and got[0].delta==0
+
+
+@pytest.mark.asyncio
+async def test_research_expiry_session_uses_ist_cutoff_not_midnight(monkeypatch):
+    import app.services.exchanges.kite.client as adapter
+    class Clock(datetime):
+        current=datetime(2026,11,26,10,0,tzinfo=IST)
+        @classmethod
+        def now(cls,tz=None):
+            return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
+    monkeypatch.setattr(adapter,"datetime",Clock)
+    monkeypatch.setattr(adapter.time,"time",lambda:Clock.current.timestamp())
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    row=_row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry="2026-11-26",strike=80000)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[row]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    quote=_quotes("BFO","SENSEX")
+    quote['BFO:SENSEXFIXTURECE']['timestamp']=Clock.current.isoformat()
+    monkeypatch.setattr(client,"get_quote",AsyncMock(return_value=quote))
+    got=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+    assert len(got)==1 and got[0].dte==0
+    Clock.current=datetime(2026,11,26,15,30,tzinfo=IST)
+    assert await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))==[]

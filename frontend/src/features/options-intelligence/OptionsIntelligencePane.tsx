@@ -7,7 +7,7 @@ import {useExperienceOptions} from '../../store/useExperienceOptions';
 import {effectiveLicensedResearchVersion,capabilityAllowed} from '../../store/licensePolicy';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useView} from '../../store/useViewStore';
-import {readKiteExchanges} from '../../utils/kiteExchanges';
+import {useKiteExchanges} from '../../hooks/useKiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
@@ -24,11 +24,20 @@ type Screen = 'all' | 'chain' | 'flow';
 const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
 const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
 
-function getContracts(exchange: DerivativesExchange): Promise<InstrumentReply> {
-  return api.get<InstrumentReply>('/api/v1/kite/research-futures?exchange=' + exchange);
+async function getContracts(exchange: DerivativesExchange,accountId:string): Promise<InstrumentReply> {
+  const data=await api.get<InstrumentReply & {account_id?:string}>('/api/v1/kite/research-futures?exchange=' + exchange+'&account_id='+encodeURIComponent(accountId));
+  if(data.account_id!==accountId)throw new Error('Research account identity was not confirmed by this backend.');
+  return data;
 }
 
-export function OptionsIntelligencePane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:'all'|'chain'|'flow';researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
+type PaneProps={initialScreen?:Screen;researchSurface?:ResearchSurface;initialSymbol?:string};
+export function OptionsIntelligencePane(props:PaneProps={}) {
+  const broker=useKiteStatus();
+  const book=useView();
+  return <AccountResearchPane key={book+':'+(broker.data?.account_id??'')} {...props}/>;
+}
+
+function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:'all'|'chain'|'flow';researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
   const versions=useExperienceOptions(s=>s.options.featureVersions);
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
@@ -57,14 +66,14 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     return ()=>clearInterval(timer);
   },[extendedVersionEnabled,screen]);
   // A disabled exchange must neither trigger broker requests nor expose cached rows.
-  const enabledExchanges = readKiteExchanges();
+  const enabledExchanges = useKiteExchanges();
   const nfoEnabled = enabledExchanges.includes('NFO');
   const bfoEnabled = enabledExchanges.includes('BFO');
   const nfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','NFO'],
-    queryFn:()=>getContracts('NFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && nfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('NFO',brokerAccountId),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && nfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
-    queryFn:()=>getContracts('BFO'),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('BFO',brokerAccountId),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const universe = useMemo(() => futuresUniverseForEnabledExchanges(
     {NFO:nfo.data,BFO:bfo.data}, {NFO:nfoEnabled,BFO:bfoEnabled},
@@ -77,10 +86,12 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
   },[search,exchange,universe.items]);
   const expectedVenue=expectedResearchOptionExchange(symbol,universe.items);
   const bfoResearchExpected=expectedVenue==='BFO';
+  const chainExchangeEnabled=expectedVenue==='BFO'?bfoEnabled:nfoEnabled;
+  const exchangeScope=String(nfoEnabled)+':'+String(bfoEnabled);
   const chainQuery=useKiteResearchOptionChain(
     symbol,
     extendedVersionEnabled && brokerVerified && screen==='chain' &&
-      effectiveChainVersion==='enhanced' && validSymbol(symbol),
+      effectiveChainVersion==='enhanced' && chainExchangeEnabled && validSymbol(symbol),
     brokerAccountId,
   );
   const chainVenueValid=chainQuery.data?.research_adapter_version===1 &&
@@ -89,7 +100,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     chainQuery.data?.oldest_quote_timestamp_ms,
     Math.max(researchClock,chainQuery.dataUpdatedAt),
   );
-  const chain=chainVenueValid && chainSourceFresh && !chainQuery.isError
+  const chain=chainExchangeEnabled && chainVenueValid && chainSourceFresh && !chainQuery.isError
     ?chainQuery.data:undefined;
   const expiry = chain?.expiries?.some(row=>row.date===expiryChoice)
     ? expiryChoice : chain?.expiries?.[0]?.date ?? '';
@@ -131,7 +142,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
     {screen==='all' && effectiveFnoVersion===null ? <p role="alert" className="options-lab-empty">No licensed All F&amp;O implementation is available in this usage mode. Change your licence eligibility or choose an allowed feature.</p> : screen==='all' && effectiveFnoVersion==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from authenticated NFO and BFO broker instrument masters. Coverage is relative to each returned master, not certified exchange completeness.</p></div>
-        <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){void nfo.refetch();void bfo.refetch();}}}
+        <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){if(nfoEnabled)void nfo.refetch();if(bfoEnabled)void bfo.refetch();}}}
           disabled={nfo.isFetching||bfo.isFetching} className="options-lab-primary">
           <Glyph name="refresh" size={15}/>{nfo.isFetching||bfo.isFetching?'Loading instruments…':loadUniverse?'Refresh universe':'Load All F&O'}
         </button>
@@ -150,7 +161,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
         <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(broker-master listings enumerated)':'(coverage unverified)'}</div>
-        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={brokerAccountId+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
+        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={brokerAccountId+':'+exchangeScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
             className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
@@ -159,7 +170,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         {shown<names.length && <button type="button" className="options-lab-secondary" onClick={()=>setShown(value=>value+80)}>Show more ({names.length-shown} remaining)</button>}
         {universe.notes.map(note=><p className="options-lab-note" key={note}>{note}</p>)}
       </>}
-    </div> : screen==='flow' && capabilityAllowed('sterling-flow',commercialUseEnabled) ? <FuturesFlowPane key={brokerAccountId+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : screen==='flow' ? <p role="alert" className="options-lab-empty">Futures positioning is disabled in the selected usage mode because no authorized implementation is available.</p> : <div className="options-lab-workspace">
+    </div> : screen==='flow' && capabilityAllowed('sterling-flow',commercialUseEnabled) ? <FuturesFlowPane key={brokerAccountId+':'+exchangeScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : screen==='flow' ? <p role="alert" className="options-lab-empty">Futures positioning is disabled in the selected usage mode because no authorized implementation is available.</p> : <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
         <form className="options-lab-symbol-search" onSubmit={event=>{event.preventDefault();if(validSymbol(symbolInput)){setSymbol(symbolInput);setExpiryChoice('');}}}>
@@ -168,9 +179,10 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         </form>
       </div>
       {!validSymbol(symbolInput) && <p role="alert">Use a valid exchange underlying symbol.</p>}
+      {!chainExchangeEnabled&&<p role="status">The selected options exchange is disabled in Exchange Filters. Cached research is hidden.</p>}
       {effectiveChainVersion==='enhanced'&&<button type="button" className="options-lab-secondary"
         onClick={()=>{setResearchClock(Date.now());void chainQuery.refetch();}}
-        disabled={!brokerVerified||!validSymbol(symbol)||chainQuery.isFetching}>
+        disabled={!brokerVerified||!chainExchangeEnabled||!validSymbol(symbol)||chainQuery.isFetching}>
         Refresh source-timestamped research
       </button>}
       {effectiveChainVersion==='enhanced'&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The research response is missing supported adapter metadata or reports a different options exchange. No cross-venue metrics are shown.</p>}
@@ -184,7 +196,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
       {chain && <label className="options-lab-expiry">Expiry<select value={expiry} onChange={event=>setExpiryChoice(event.target.value)} aria-label="Option expiry">
         {(chain.expiries??[]).map(item=><option key={item.date} value={item.date}>{item.label} · {item.date}</option>)}
       </select></label>}
-      {bfoResearchExpected&&effectiveChainVersion==='kite' ? <p role="status">The native KITE OI view has not been verified for BFO. Select Sterling Enhanced OI to inspect an exchange-attested read-only BFO research chain without changing KITE order controls.</p> : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
+      {!chainExchangeEnabled ? null : bfoResearchExpected&&effectiveChainVersion==='kite' ? <p role="status">The native KITE OI view has not been verified for BFO. Select Sterling Enhanced OI to inspect an exchange-attested read-only BFO research chain without changing KITE order controls.</p> : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
         <div className="options-lab-metrics" data-depth={depth}>
           <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>
           <div><span>Put OI</span><strong>{fmt(metrics.putOi)}</strong></div>
@@ -211,7 +223,7 @@ export function OptionsIntelligencePane({initialScreen='all',researchSurface='ch
         <Suspense fallback={<p role="status">Loading observed volatility analysis…</p>}>
           <VolatilitySmilePane key={symbol+':'+expiry} rows={chain.chain[expiry]} expiry={expiry}/>
         </Suspense>}
-    </div>
+    </div>}
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
       <p>Available: interactive All F&amp;O discovery, bounded manually sampled futures breadth, exchange/search filters, per-symbol expiry selection, observed IV-by-strike visualization, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
       <p>Not yet available: continuous market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>

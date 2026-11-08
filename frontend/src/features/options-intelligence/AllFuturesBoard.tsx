@@ -11,7 +11,8 @@ const fmt=(n:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}).f
  * Original Sterling read-only breadth board. Progressive batches avoid
  * excessive broker requests and make incomplete observation explicit.
  */
-export function AllFuturesBoard({universe,complete,onInspect}:{
+export function AllFuturesBoard({accountId,universe,complete,onInspect}:{
+  accountId:string;
   universe:readonly FutureUnderlying[];
   complete:boolean;
   onInspect:(underlying:string)=>void;
@@ -55,7 +56,9 @@ export function AllFuturesBoard({universe,complete,onInspect}:{
     setBusy(true);setError('');
     try{
       const q=new URLSearchParams(batch.map(row=>['i',row.exchange+':'+row.contract] as [string,string]));
-      const raw=await api.get<Record<string,unknown>>('/api/v1/kite/quote?'+q.toString());
+      const reply=await api.get<{account_id:string;quotes:Record<string,unknown>}>('/api/v1/kite/research-quotes?'+q.toString()+'&account_id='+encodeURIComponent(accountId));
+      if(reply.account_id!==accountId)throw new Error('Research account identity was not confirmed.');
+      const raw=reply.quotes;
       if(generation.current!==generationAtStart)return;
       const now=Date.now();
       const updates:Record<string,MarketQuote>={};

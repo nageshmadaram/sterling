@@ -56,7 +56,7 @@ def _require_active(user: UserContext):
     return acct
 
 
-async def _run(user: UserContext, fn):
+async def _run(user: UserContext, fn, *, expected_account_id: str | None = None):
     """Build a client from the user's active account, run ``fn(client)``, and map
     Kite errors to HTTP statuses.
 
@@ -68,6 +68,8 @@ async def _run(user: UserContext, fn):
     daily login.
     """
     acct = _require_active(user)
+    if expected_account_id is not None and acct.id != expected_account_id:
+        raise HTTPException(409, "Active research account changed; verify the session and retry")
     try:
         client = await kite_accounts.acquire_client(acct)   # warm, cached per account
     except RuntimeError as exc:
@@ -1123,7 +1125,7 @@ async def instruments(exchange: str = "", query: str = "", limit: int = 50,
 
 
 @router.get("/research-futures")
-async def research_futures(exchange: str = Query(...), user: UserContext = Depends(get_current_user)):
+async def research_futures(exchange: str = Query(...), user: UserContext = Depends(get_current_user), account_id: str | None = None):
     """Extended-only, account-authenticated read of all futures in the returned
     NFO/BFO Kite instrument master. Does not authorize orders or redistribute
     the raw options/equities master.
@@ -1137,7 +1139,24 @@ async def research_futures(exchange: str = Query(...), user: UserContext = Depen
             raise HTTPException(503, "Exchange-complete futures research reader is not available on this backend")
         return await reader(exchange)
 
-    return await _run(user, _read)
+    result = await _run(user, _read, expected_account_id=account_id) if account_id is not None else await _run(user, _read)
+    return {**result, "account_id": account_id} if account_id is not None else result
+
+
+@router.get("/research-quotes")
+async def research_quotes(
+    i: List[str] = Query(...),
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+):
+    """Bounded research GET bound to the verified account; Classic /quote is unchanged."""
+    import re
+    if not 1 <= len(i) <= 25 or len(set(i)) != len(i) or any(
+        not re.fullmatch(r"(?:NFO|BFO):[A-Z0-9&._-]{1,100}", symbol) for symbol in i
+    ):
+        raise HTTPException(400, "Request 1 to 25 distinct NFO/BFO research contracts")
+    quotes = await _run(user, lambda c: c.get_quote(i), expected_account_id=account_id)
+    return {"account_id": account_id, "quotes": quotes}
 
 
 @router.get("/instruments/lots")
@@ -1232,12 +1251,16 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
 
 
 @router.get("/research-option-chain")
-async def research_option_chain(underlying: str = Query(...), user: UserContext = Depends(get_current_user)):
+async def research_option_chain(underlying: str = Query(...), user: UserContext = Depends(get_current_user), account_id: str | None = None):
     """Extended Sterling read-only chain: strict OI and source-provenance admission."""
-    return await _option_chain_payload(underlying, user, research=True)
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9 .&_/:\-]{1,50}", underlying):
+        raise HTTPException(400, "Invalid research underlying")
+    result = await _option_chain_payload(underlying, user, research=True, account_id=account_id)
+    return {**result, "account_id": account_id} if account_id is not None else result
 
 
-async def _option_chain_payload(underlying: str, user: UserContext, *, research: bool):
+async def _option_chain_payload(underlying: str, user: UserContext, *, research: bool, account_id: str | None = None):
     """Live option chain for an index/stock, grouped by expiry with CE+PE per
     strike and the full Greek vector. Reuses the client's proven get_option_chain
     (strikes within ±20% of spot, nearest 3 expiries) + BSM greek enrichment."""
@@ -1257,9 +1280,13 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
             return float(spot or 0.0), [], False
         return float(spot or 0.0), await reader(inst), True
 
-    spot, raw, supported = await _run(user, _build)
+    spot, raw, supported = await _run(user, _build, expected_account_id=account_id) if account_id is not None else await _run(user, _build)
     if research and not supported:
         raise HTTPException(503, "An exchange-aware research option-chain reader is not available on this backend")
+    if research:
+        from math import isfinite
+        if not isfinite(spot) or spot <= 0:
+            raise HTTPException(503, "Research underlying price is unavailable")
     chain = enrich_chain(raw, spot=spot) if spot > 0 else raw
 
     step = float(inst.strike_step or 50.0)

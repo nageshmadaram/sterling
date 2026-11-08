@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {analyzeVisibleChain,expectedResearchOptionExchange,freshResearchSourceTime,futuresUniverse,researchFutureUnderlying,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
+import {futuresUniverseForEnabledExchanges,analyzeVisibleChain,expectedResearchOptionExchange,freshResearchSourceTime,futuresUniverse,researchFutureUnderlying,isBfoOnlyResearchUnderlying,verifiedOptionChainVenue} from './model';
 
 const master=(exchange:'NFO'|'BFO',instruments:Array<Record<string,unknown>>,extra:Record<string,unknown>={})=>({
   exchange,source:'authenticated_broker_instrument_master',
@@ -7,6 +7,17 @@ const master=(exchange:'NFO'|'BFO',instruments:Array<Record<string,unknown>>,ext
   count:instruments.length,master_rows:instruments.length+1,
   instruments:instruments.map(row=>({segment:exchange+'-FUT',...row})),
   ...extra,
+});
+
+it('excludes disabled NFO/BFO cached masters from universe admission',()=>{
+  const NFO=master('NFO',[{exchange:'NFO',instrument_type:'FUT',name:'NIFTY',tradingsymbol:'NIFTYNOV',expiry:'2026-11-26'}]);
+  const BFO=master('BFO',[{exchange:'BFO',instrument_type:'FUT',name:'SENSEX',tradingsymbol:'SENSEXNOV',expiry:'2026-11-27'}]);
+  for(const enabled of [{NFO:true,BFO:false},{NFO:false,BFO:true},{NFO:false,BFO:false}]){
+    const result=futuresUniverseForEnabledExchanges({NFO,BFO},enabled,'2026-11-08');
+    expect(result.items.every(row=>enabled[row.exchange])).toBe(true);
+    expect(result.items).toHaveLength(Number(enabled.NFO)+Number(enabled.BFO));
+    expect(result.complete).toBe(false);
+  }
 });
 
 describe('Sterling independent options research math',()=>{

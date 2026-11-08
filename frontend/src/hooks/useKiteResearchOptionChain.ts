@@ -15,6 +15,7 @@ type ResearchRow = Omit<ChainRow,'call'|'put'> & {
 };
 export type ResearchOptionChain = Omit<KiteOptionChain,'chain'> & {
   chain:Record<string,ResearchRow[]>;
+  account_id:string;
   option_exchange:'NFO'|'BFO';
   research_adapter_version:1;
   /** Oldest broker-source timestamp among returned option legs. Null if none. */
@@ -25,8 +26,12 @@ export function useKiteResearchOptionChain(symbol:string,enabled:boolean,account
   const underlying=(symbol||'').includes(':')?symbol.split(':').slice(1).join(':'):symbol;
   return useQuery<ResearchOptionChain>({
     queryKey:['kite-research-option-chain',accountId,underlying],
-    queryFn:()=>api.get<ResearchOptionChain>(
-      '/api/v1/kite/research-option-chain?underlying='+encodeURIComponent(underlying)),
+    queryFn:async()=>{
+      const data=await api.get<ResearchOptionChain>(
+        '/api/v1/kite/research-option-chain?underlying='+encodeURIComponent(underlying)+'&account_id='+encodeURIComponent(accountId));
+      if(data.account_id!==accountId)throw new Error('Research account identity was not confirmed by this backend.');
+      return data;
+    },
     enabled:enabled&&Boolean(accountId)&&Boolean(underlying),
     retry:false,
     staleTime:30_000,
