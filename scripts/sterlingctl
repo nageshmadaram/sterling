@@ -93,6 +93,7 @@ Usage: sterlingctl <command>
   reconcile        compare local state against the broker
   backup           take a checksummed backup, with a manifest
   restore-check    restore the latest backup in isolation and verify it
+  maintenance-check BACKUP RESTORE_DIR   prove a halted maintenance restart is safe
   manifest         show the frozen release identity of all ten lanes
   freeze           write the release manifest for this build
   verify           compare the frozen manifest against what is running
@@ -617,6 +618,26 @@ if result.missing:
         print(f"  {name}")
 print()
 print("restore_test_status is UNTESTED until `sterlingctl restore-check` passes.")
+PY
+    ;;
+
+  maintenance-check)
+    [ -n "${2:-}" ] && [ -n "${3:-}" ] || {
+      echo 'usage: sterlingctl maintenance-check BACKUP_DIRECTORY ISOLATED_RESTORE_DIRECTORY' >&2
+      exit 64
+    }
+    STERLING_MAINTENANCE_BACKUP="$2" STERLING_MAINTENANCE_RESTORE="$3" run_py <<'PY'
+import json, os, sys
+from pathlib import Path
+from app.core.maintenance_release import check
+try:
+    result = check(Path(os.environ['STERLING_MAINTENANCE_BACKUP']),
+                   Path(os.environ['STERLING_MAINTENANCE_RESTORE']))
+except Exception as exc:
+    print(f'Maintenance check UNKNOWN: {type(exc).__name__}: {exc}')
+    sys.exit(2)
+print(json.dumps(result, indent=2))
+sys.exit(0 if result['maintenance_restart_allowed'] else 1)
 PY
     ;;
 
