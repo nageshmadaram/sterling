@@ -648,9 +648,12 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
     "34 focused tests passed after the fixture correction, using selected repository files fetched at the exact base plus the candidate test change in a standalone harness. Parent conftest/global fixtures and full repository suite were not executed.",
     "The unchanged dedicated evidence/finalization tests still exercised incomplete-session refusal. Missing database, artifact-gap and augmentation-exception backup regressions passed.",
     "Box HTTPS requests to the historical Cloudflare hostname failed with proxy tunnel 502. This does not establish that the origin is down.",
-    "Production restore proof, current disk/storage health, live safety state, frontend/backend/public SHAs, independent review and deployment remain unverified."
+    "Production restore proof, current disk/storage health, live safety state, frontend/backend/public SHAs, independent review and deployment remain unverified.",
+    "At candidate f47acbce0f07d512fce3ee755ff9361cb1029190, four GitHub workflow runs concluded failure. Sampled Work record, Python3.12, Regression Gate and Snapback gate jobs each had steps=[]. Remote tests are not verified as executed; standalone focused passes are not CI success."
   ],
   "reconciliation": "Reuse the real recovery item 6d7fc656512a or create a linked test-isolation item when the authenticated live tracker becomes accessible; save and read back these details, preserve this pending record and add the real todo_id.",
-  "delivery_status": "Candidate test-only change; source merge and host deployment not yet completed. No production service, safety control, broker order, credential, historical data or backup modified."
+  "delivery_status": "Test-only source correction is in PR571; its Delivery status is the canonical merge receipt. Host rollout remains blocked by unavailable Ubuntu runtime access and unverified recovery/safety state. Live tracker reconciliation remains pending; no production modification performed.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/571",
+  "validated_candidate_sha": "f47acbce0f07d512fce3ee755ff9361cb1029190"
 }
 ```
