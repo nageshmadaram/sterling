@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useKiteAccounts } from '../../hooks/useKite';
 import { KiteMobileAppCodeHandoff } from './KiteMobileAppCodeHandoff';
+import { KiteRejectedCredentialsEditor } from './KiteRejectedCredentialsEditor';
 
 type Attempt = { id: string; account_id: string; username: string; phase: string; message: string; credential_status?: string; error_code?: string; stage?: string; test_only?: boolean; verification_method?: string };
 const BASE = '/api/v1/kite/assisted-login';
@@ -237,6 +238,22 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       <p role="status" className={running && attempt.phase !== 'awaiting_totp' ? 'assisted-status-busy' : ''} style={{ padding: '0 12px 10px', margin: 0 }}>{attempt.message}</p>
     </div>}
 
+    {attempt?.phase === 'failed'
+      && attempt.error_code === 'credentials_rejected'
+      && attempt.account_id === selected
+      && !existingLogin
+      && <KiteRejectedCredentialsEditor
+        key={attempt.id}
+        accountId={attempt.account_id}
+        initialUserId={attempt.username}
+        onSaved={() => {
+          setAttempt(null);
+          setCode('');
+          setError('');
+          setNotice('Kite login details saved. Select Log in to try again.');
+          void qc.invalidateQueries({ queryKey: ['kite-login-credentials', selected] });
+        }}
+      />}
     {running && <button type="button" disabled={busy} onClick={async () => {
       setBusy(true);
       try { await api.delete(`${BASE}/${encodeURIComponent(attempt!.id)}`); setAttempt(previous => previous ? { ...previous, phase: 'cancelled', message: 'Broker login cancelled.' } : null); setCode(''); }
