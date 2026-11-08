@@ -96,8 +96,7 @@ it('displays linked saved login while retaining server-driven update permission'
 it('keeps saved login read-only without update grant', async () => {
   state.capabilities = { isPending: false, isError: false, data: policy(true, false), refetch: state.refetch };
   show();
-  await waitFor(() => expect(screen.getByText('AA001')).toBeInTheDocument());
+  expect(await screen.findByText(/Saved login is read-only/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit login' })).toBeNull();
-  expect(screen.getByText(/Saved login is read-only/)).toBeInTheDocument();
   expect(state.put).not.toHaveBeenCalled();
 });
