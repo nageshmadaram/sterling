@@ -1,5 +1,9 @@
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import { expect, test } from '@playwright/test';
+
 import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
+
+test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
 // Europe is KITE-only; Magic and Stellar each have app-wide light/dark variants.
 const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark', stellar: 'light', 'stellar-dark': 'dark' };
@@ -124,7 +128,7 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         }
         await expect(page.getByRole('heading',{name:'Access could not be verified'})).toHaveCount(0);
         // Prevent screenshotting the initial loading curtain instead of the app.
-        if (route === '/') await expect(page.locator('main.workspace-launcher')).toBeVisible({timeout:30000});
+        if (route === '/') await expect(page.locator(stellar?'main.st-hub':'main.workspace-launcher')).toBeVisible({timeout:30000});
         else if (route === '/administration') await expect(page.locator('main.administration.admin-directory')).toBeVisible({timeout:30000});
         else if (route === '/kite') await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
         else await expect(page.locator('.workspace-media-layer[data-active="true"]')).toBeVisible({timeout:30000});
@@ -132,7 +136,7 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           await expect(page.locator('.term-root,.sterling-workspace-shell,.kw-pane,.kite-activity-rail,.stellar-rail')).toHaveCount(0);
           if (route === '/') {
             await expect(page.locator('.st-hub-grid>.st-card')).toHaveCount(3);
-            await expect(page.locator('.st-hub-summary')).toBeVisible();
+            await expect(page.locator('.st-hub-account')).toBeVisible();await expect(page.locator('.st-hub-summary')).toHaveCount(0);await expect(page.locator('.st-workspace-model')).toHaveCount(3);
           } else if (route === '/kite') {
             await expect(page.locator('.st-kite')).toBeVisible();
             await expect(page.locator('.st-dashboard')).toBeVisible();
@@ -253,7 +257,7 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         // Stellar is reachable from every workspace and survives a light-to-dark change.
         if (route === '/' && mode === 'stellar') {
           await page.getByRole('button',{name:'Menu'}).click();
-          await page.getByRole('button',{name:/^Appearance/}).click();
+          await page.getByRole('dialog',{name:'Account and navigation'}).getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
           await page.getByRole('button',{name:'Apply Stellar Dark',exact:true}).click();
           await page.getByRole('button',{name:'Close profile'}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');

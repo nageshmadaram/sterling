@@ -577,7 +577,7 @@ The KITE To-do runtime is not accessible from the connected GitHub-only interfac
 ```sterling-work-record
 {
   "id": "pending:backup-ops-integrity-20261108",
-  "status": "pending",
+  "status": "reconciled",
   "title": "Reject incomplete scheduled backup recovery sets",
   "branch": "fix/backup-ops-fail-closed-20261108",
   "goal": "Do not report a daily Snapback package complete when backup augmentation failed or the required database/artifact coverage is missing.",
@@ -601,9 +601,11 @@ The KITE To-do runtime is not accessible from the connected GitHub-only interfac
     "Historical November 6 backup restore-check FAILED with missing checksum/schema/row-count evidence and an observations database checksum mismatch; no repair claimed.",
     "Release/deployment remains unverified; live broker execution stays blocked and all history remains intact."
   ],
-  "reconciliation": "When authenticated Sterling KITE To-do is reachable, find or create the matching item; save this scope, evidence, branch and PR, then read the saved record back and replace pending linkage while preserving history.",
+  "reconciliation": "Live KITE tracker available: item6d7fc656512a created and read back. Preserve pending reference and historical evidence; current recovery work remains pending controlled review.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/565",
-  "delivery_status": "PR #565 is ready for review on its feature branch, not deployed. GitHub workflows report failure with no executed job steps; source tests and live restore remain unverified."
+  "delivery_status": "PR565 merged and included in deployed PR566 release5c609eb1.33 isolated prerequisite tests passed. Actual full restore check FAILED frozen release identity mismatch; recovery remains NO-GO and is tracked in6d7fc656512a.",
+  "todo_id": "6d7fc656512a",
+  "previous_delivery_status": "PR #565 is ready for review on its feature branch, not deployed. GitHub workflows report failure with no executed job steps; source tests and live restore remain unverified."
 }
 ```
 
@@ -615,3 +617,82 @@ Why it matters: Operators will not mistake an incomplete or unverified backup fo
 
 Delivery status: PR #565 ready for review; no runtime deployment. GitHub check runs report failures with no executed job steps; application tests, independent review and fresh backup restoration remain unverified. Live trading remains blocked.
 
+
+
+## Backup regression isolation and deployment access — 8 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:backup-regression-isolation-20261108",
+  "status": "pending",
+  "title": "Isolate backup scheduler regression evidence and establish deployment truth",
+  "branch": "fix/backup-regression-isolation-20261108",
+  "goal": "Make scheduled-backup regressions deterministic without touching production evidence gates; verify source delivery and report the actual host-access blocker.",
+  "scope": "Scheduler test fixture, sentinel regression and durable work record only. Production source, safety settings, historical backups and broker state unchanged.",
+  "blocker": "This session has no Ubuntu host connection, configured operator runtime, live KITE database or SSH configuration. Box has no authenticated private Sterling checkout. Live tracker cannot be read or updated.",
+  "plan": [
+    "Resolve current main and deployment records rather than relying on the old handover.",
+    "Reproduce fixture use of the default runtime evidence probe with a fail-fast sentinel.",
+    "Inject completed synthetic evidence into the backup fixture and keep dedicated finalization refusal tests unchanged.",
+    "Validate selected exact-base source files, publish through a normal PR, and leave host rollout blocked until actual access and recovery proof exist."
+  ],
+  "verification": [
+    "Run the three scheduler/finalization/post-market isolation modules in an isolated test environment; missing backup content must remain PARTIAL_FAILURE and trigger alerts.",
+    "The sentinel must fail before the fixture correction and pass afterward without invoking default market-evidence or finalization probes.",
+    "On the Ubuntu host, run sterling.sh status, sterling.sh urls, sterlingctl safe status and inspect the existing recovery item 6d7fc656512a before any rollout. No automatic restart or re-freeze.",
+    "Check actual running backend and published build identities; a source merge is not deployment or live-trading approval."
+  ],
+  "validation": [
+    "Current base main resolved to dbe3c60aa53e1211681ff74db7daba9c91bd9f38; PR565 backup logic already merged.",
+    "Sentinel failed before correction because the helper invoked _default_session_evidence_complete.",
+    "34 focused tests passed after the fixture correction, using selected repository files fetched at the exact base plus the candidate test change in a standalone harness. Parent conftest/global fixtures and full repository suite were not executed.",
+    "The unchanged dedicated evidence/finalization tests still exercised incomplete-session refusal. Missing database, artifact-gap and augmentation-exception backup regressions passed.",
+    "Box HTTPS requests to the historical Cloudflare hostname failed with proxy tunnel 502. This does not establish that the origin is down.",
+    "Production restore proof, current disk/storage health, live safety state, frontend/backend/public SHAs, independent review and deployment remain unverified.",
+    "At candidate f47acbce0f07d512fce3ee755ff9361cb1029190, four GitHub workflow runs concluded failure. Sampled Work record, Python3.12, Regression Gate and Snapback gate jobs each had steps=[]. Remote tests are not verified as executed; standalone focused passes are not CI success."
+  ],
+  "reconciliation": "Reuse the real recovery item 6d7fc656512a or create a linked test-isolation item when the authenticated live tracker becomes accessible; save and read back these details, preserve this pending record and add the real todo_id.",
+  "delivery_status": "Test-only source correction is in PR571; its Delivery status is the canonical merge receipt. Host rollout remains blocked by unavailable Ubuntu runtime access and unverified recovery/safety state. Live tracker reconciliation remains pending; no production modification performed.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/571",
+  "validated_candidate_sha": "f47acbce0f07d512fce3ee755ff9361cb1029190"
+}
+```
+
+
+## Sterling Box QA release evidence — 8 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterling-box-main-qa-20261108",
+  "status": "pending",
+  "title": "Sterling main-only Box CI and release-evidence quality gate",
+  "branch": "ops/sterling-box-qa-main-only-20261108",
+  "goal": "Make CI and source acceptance evidence auditable and fail closed, with correct exact-commit identity, credential-free reports and no changes to live broker runtime.",
+  "scope": "Add tools/box-qa read-only GitHub collector, release matrix, source-access preflight, nine CI gate invariant tests and local documentation; no production frontend/backend changes.",
+  "blocker": "Box has permission to clone the private GitHub source, but it has no authenticated live KITE To-do runtime or deployment host, and GitHub Actions jobs still report no executed steps. A real To-do item and independent review are not yet established.",
+  "plan": [
+    "Integrate toolkit onto current main without changing live trading paths.",
+    "Use authenticated GitHub CLI to collect exact PR #567 and #568 heads and workflow jobs read-only.",
+    "Reject stale/mismatched/empty-step/paginated CI evidence and avoid false test passes.",
+    "Run all nine offline node tests and collector/release matrix; verify no credentials are included.",
+    "Keep runtime release NO-GO until independently reviewed full-suite, recovery and deployment evidence is available."
+  ],
+  "verification": [
+    "Run npm test under tools/box-qa and expect all nine unit tests to pass.",
+    "Run npm run collect with authorized Box GitHub CLI and confirm exact PR SHA and job-step evidence; inspect generated read-only report.",
+    "Run npm run audit and verify that a no-step or stale snapshot gives NO-GO; no credentials committed.",
+    "On authenticated KITE > To-do, find/create linked work item, save and read back scope, results and PR URL.",
+    "Do not deploy a source-only tooling merge and do not imply live broker or Cloudflare readiness."
+  ],
+  "validation": [
+    "Isolated Box toolkit 9/9 Node unit tests passed from original draft branch.",
+    "Authenticated Box collector successfully resolved Phase 1 and Phase 2 heads and distinguished zero-step/no-runner failures from executed failures.",
+    "GitHub CLI login verified with private repository read and write access; live To-do and user-host deployment path remain unavailable.",
+    "No broker orders, auth secrets, live mode toggles, runtime backend restarts or Cloudflare rotation were performed."
+  ],
+  "reconciliation": "When the authenticated Sterling To-do runtime is connected, create or match the live item, save scope and results, read back the 12-character ID, and mark this record reconciled.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/569",
+  "delivery_status": "Main-only QA tooling draft PR #569, prepared for source merge; no runtime deployment or production approval.",
+  "updated_at": "2026-11-08 IST"
+}
+```

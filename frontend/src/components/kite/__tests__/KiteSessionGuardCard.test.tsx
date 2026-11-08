@@ -7,6 +7,8 @@ let status: Record<string, unknown> = {};
 let ownedAccounts: Array<{ id: string; connected: boolean; token_expires_at_ms?: number }> = [];
 const openKiteLogin = vi.fn();
 const logoutKite = vi.fn();
+let logoutError: Error | null = null;
+const logoutReset = vi.fn();
 const retrySession = vi.fn();
 const resetLogin = vi.fn();
 const generateSession = vi.fn();
@@ -20,7 +22,7 @@ vi.mock('../../../hooks/useKite', () => ({
   useKiteAuthBroadcast: () => {},
   useGenerateKiteSession: () => ({ mutate: generateSession, isPending: false }),
   useOpenKiteLogin: () => ({ open: openKiteLogin, opening: loginPhase === 'waiting', phase: loginPhase, error: null, dismiss: resetLogin }),
-  useKiteLogout: () => ({ mutate: logoutKite, isPending: false, error: null }),
+  useKiteLogout: () => ({ mutate: logoutKite, isPending: false, error: logoutError, reset: logoutReset }),
   useRefreshKiteSession: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
@@ -46,6 +48,9 @@ beforeEach(() => {
   generateSession.mockClear();
   activateAccount.mockClear();
   loginPhase = 'idle';
+  logoutError = null;
+  logoutKite.mockClear();
+  logoutReset.mockClear();
   useKiteStatusCardStore.setState({ isOpen: false });
   status = { connected: false, account_id: 'a1', user_name: 'TestUser' };
   ownedAccounts = [];
@@ -96,6 +101,71 @@ describe('KiteSessionGuard floating card popover', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Logout of Kite' }));
     expect(logoutKite).toHaveBeenCalledWith(undefined, expect.objectContaining({ onSuccess: expect.any(Function) }));
   });
+  it('explains a broker open position and never bypasses protected Kite logout', () => {
+    status = { connected: true, account_id: 'a1', user_name: 'TestUser' };
+    logoutError = Object.assign(new Error(
+      'Kite logout refused because broker flatness cannot be proved: broker still holds position(s): JUBLFOOD26NOV480CE'
+    ), { status: 423 });
+    renderGuard();
+    act(() => useKiteStatusCardStore.getState().openCard());
+    const dialog = screen.getByRole('dialog', { name: 'Zerodha Kite Status' });
+    expect(dialog.querySelector('.kite-sheet-panel')).toHaveAttribute('data-compact-connected','true');
+    expect(screen.getByRole('alert', {name: 'Protected Kite logout'})).toHaveTextContent('JUBLFOOD26NOV480CE');
+    expect(screen.getByText(/Existing positions, orders, GTTs/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
+    const link = screen.getByRole('link', { name: /Review positions in Kite/ });
+    expect(link).toHaveAttribute('href','https://kite.zerodha.com/');
+    expect(link).toHaveAttribute('rel','noopener noreferrer');
+    expect(screen.queryByRole('button', {name:'Logout of Kite'})).not.toBeInTheDocument();
+    const disconnect = screen.getByRole('button', {name:'Disconnect Kite anyway'});
+    expect(disconnect).toBeDisabled();
+    expect(logoutKite).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(disconnect).toBeEnabled();
+    fireEvent.click(disconnect);
+    expect(logoutKite).toHaveBeenCalledWith(
+      {account_id:'a1', confirmation:'DISCONNECT KITE', acknowledge_unmonitored_risk:true},
+      expect.objectContaining({onSuccess:expect.any(Function)}),
+    );
+    fireEvent.click(screen.getByRole('button', { name:'Retry standard logout' }));
+    expect(logoutKite).toHaveBeenCalledTimes(2);
+    // No optimistic disconnected state after any client-side request:
+    // the backend must explicitly approve the account-scoped revocation.
+    expect(screen.getByText('Zerodha Kite Active')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name:'Close window · stay connected' }));
+    expect(useKiteStatusCardStore.getState().isOpen).toBe(false);
+  });
+  it('refuses to offer opt-out if broker holdings are unknown, preserving signout', () => {
+    status = {connected:true,account_id:'a1',user_name:'TestUser'};
+    logoutError = Object.assign(new Error(
+      'Kite logout refused because broker flatness cannot be proved: timed out reading positions'
+    ), {status:423});
+    renderGuard();
+    act(() => useKiteStatusCardStore.getState().openCard());
+    expect(screen.queryByRole('button', {name:'Disconnect Kite anyway'})).toBeNull();
+    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
+    expect(logoutKite).not.toHaveBeenCalled();
+  });
+
+  it('keeps non-exposure logout errors generic rather than inventing positions', () => {
+    status = { connected: true, account_id: 'a1', user_name:'TestUser' };
+    logoutError = Object.assign(new Error('Broker connection timed out'), { status: 503 });
+    renderGuard();
+    act(() => useKiteStatusCardStore.getState().openCard());
+    expect(screen.getByRole('alert')).toHaveTextContent('Broker connection timed out');
+    expect(screen.queryByText('JUBLFOOD26NOV480CE')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert', {name: 'Protected Kite logout'})).not.toBeInTheDocument();
+  });
+  it('hides connection diagnostics until requested on the connected compact sheet', () => {
+    status = { connected: true, account_id: 'a1', user_name:'TestUser' };
+    renderGuard();
+    act(() => useKiteStatusCardStore.getState().openCard());
+    const details = screen.getByText('Connection diagnostics').closest('details');
+    expect(details).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByText('Connection diagnostics'));
+    expect(details).toHaveAttribute('open');
+  });
+
   it('does not offer logout when disconnected', () => {
     renderGuard();
     act(() => useKiteStatusCardStore.getState().openCard());
@@ -175,10 +245,12 @@ describe('KiteSessionGuard floating card popover', () => {
     const panel=dialog.querySelector('.kite-session-panel');
     expect(panel).toHaveClass('kite-sheet-panel');
     expect(panel?.querySelector('.kite-session-body')).toBeInTheDocument();
-    expect(grip).toHaveAttribute('aria-valuenow','72');
+    expect(grip).toHaveAttribute('aria-valuenow','56');
+    expect(panel).toHaveAttribute('data-compact-connected','true');
     fireEvent.keyDown(grip,{key:'End'});
     expect(grip).toHaveAttribute('aria-valuenow','95');
     expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+    expect(panel).toHaveAttribute('data-compact-connected','false');
     expect(screen.getByText('Zerodha Kite Active')).toBeInTheDocument();
     expect(logoutKite).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button',{name:'Close broker status'}));

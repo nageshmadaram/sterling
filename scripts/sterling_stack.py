@@ -726,6 +726,7 @@ _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/test_pull_request_report.py',
     'backend/tests/unit/simulation/test_tenancy_api.py',
     'backend/tests/unit/test_route_auth_coverage.py',
+    'backend/tests/unit/test_snapback_ops_scheduler.py',  # Offline scheduler fixture; no runtime import.
 })
 _MEDIA_CSS_MIRRORS = frozenset({
     'sterling-iptv/sterling-iptv.html',

@@ -12,7 +12,7 @@ const report=evaluateSnapshot(evidence);
 await fs.writeFile(path.join(reportDir,'main-gate.json'),JSON.stringify(report,null,2)+'\n');
 const lines=[
 '# Sterling Main — Box QA Release Gate',
-'','Evidence from connected GitHub; source clone NOT available in Box.',
+'','Read-only GitHub CI snapshot; independent source-clone and source-test acceptance must be verified separately.',
 '','Source snapshot: '+report.sourceGeneratedAt,
 '','Snapshot fresh (<=15 min): '+report.sourceFresh,
 '','Main SHA: `'+report.mainSha+'`',

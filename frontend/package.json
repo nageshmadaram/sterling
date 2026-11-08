@@ -27,7 +27,8 @@
     "ui:guidelines:test": "node --test scripts/web-guidelines-rules.node-test.mjs",
     "drawings:render": "node scripts/render-dimensional-drawing.mjs",
     "sdl:tokens": "node scripts/build-sdl-tokens.mjs",
-    "e2e:stellar": "npm run build && playwright test -c playwright.stellar.config.ts"
+    "e2e:stellar": "npm run build && playwright test -c playwright.stellar.config.ts",
+    "ui:architecture": "python3 scripts/audit-architecture.py --output test-results/architecture-audit/artifact-ledger.json"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.100.8",

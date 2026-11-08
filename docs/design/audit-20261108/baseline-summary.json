@@ -1,0 +1,55 @@
+{
+  "baseline": "5c609eb1a99398b7a70246f80c7937c2330eefc3",
+  "scope": "Tracked application, tests, delivery and design artifacts. No runtime data/config credentials read. Python AST declarations; UI ledger generated separately. Path-tagged tests are candidates, not a coverage measurement. Missing files in a sparse checkout retain Git metadata only.",
+  "summary": {
+    "artifacts": 3023,
+    "python_files_parsed": 1581,
+    "route_declarations": 433,
+    "application_route_declarations": 417,
+    "parse_errors": 0
+  },
+  "domains": {
+    "identity_access": {
+      "artifacts": 126,
+      "candidate_tests_by_path": 64
+    },
+    "market_data": {
+      "artifacts": 89,
+      "candidate_tests_by_path": 42
+    },
+    "signals_research": {
+      "artifacts": 561,
+      "candidate_tests_by_path": 292
+    },
+    "execution_safety": {
+      "artifacts": 180,
+      "candidate_tests_by_path": 95
+    },
+    "portfolio_reporting": {
+      "artifacts": 86,
+      "candidate_tests_by_path": 38
+    },
+    "media": {
+      "artifacts": 218,
+      "candidate_tests_by_path": 38
+    },
+    "operations_delivery": {
+      "artifacts": 85,
+      "candidate_tests_by_path": 40
+    },
+    "design_navigation": {
+      "artifacts": 156,
+      "candidate_tests_by_path": 55
+    }
+  },
+  "ui_summary": {
+    "artifacts": 522,
+    "buttons": 937,
+    "forms": 22,
+    "inputs": 377,
+    "dialogs": 30
+  },
+  "ui_ledger": "npm --prefix frontend run ui:inventory -- test-results/architecture-audit/ui-ledger.json",
+  "artifact_ledger": "npm --prefix frontend run ui:architecture",
+  "ui_scope": "Proposed working tree including WorkspaceModel.tsx; UI site counts differ from the Git-baseline artifact ledger."
+}

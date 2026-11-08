@@ -47,7 +47,7 @@ export function evaluateSnapshot(source, now=new Date()) {
     if(emptyStepJobs) issues.push('GitHub reports '+emptyStepJobs+' jobs with zero steps; no test execution evidence for those jobs');
     if(count('EXECUTED_FAILURE')) issues.push('Application/infrastructure step failures require log-level diagnosis');
     if(!jobs.length) issues.push('No workflow job evidence');
-    issues.push('Private source not cloned in Box; no source-level acceptance');
+    issues.push('This CI snapshot does not certify source-level acceptance; validate the isolated checkout separately');
     issues.push('Required branch rules, Travis, independent safety and deployment unverified');
     output.prs.push({number:pr.number,title:pr.title,draft:pr.draft,state:pr.state,
        headSha:pr.headSha,baseSha:pr.baseSha,headMatchesMain:pr.headSha===source.mainSha,
