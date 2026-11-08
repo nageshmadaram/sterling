@@ -120,7 +120,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       <button type="button" className="account-primary" aria-label="Login with saved credentials" disabled={!selected || busy} onClick={() => start()}>{busy ? 'Starting…' : 'Log in'}</button>
       <button type="button" className="account-secondary" aria-label="Test saved credentials" disabled={!selected || busy} onClick={() => start(true)}>Test credentials</button>
     </div>}
-    {attempt?.phase === 'awaiting_totp' && <form aria-label="Enter Kite verification code" style={{ padding: 14, border: '2px solid var(--k-border)', borderRadius: 8, display: 'grid', gap: 10 }} onSubmit={async e => {
+    {attempt?.phase === 'awaiting_totp' && <form className="kite-verification-form" aria-label="Enter Kite verification code" onSubmit={async e => {
       e.preventDefault(); void submitCode(code);
     }}>
       <strong>{attempt.verification_method === 'Kite Mobile App Code' ? 'Enter your Kite Mobile App Code' : 'Enter your TOTP'}</strong>
@@ -130,7 +130,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       <KiteMobileAppCodeHandoff />
       <button type="submit" disabled={busy || code.length !== 6}>Verify {attempt.verification_method === 'Kite Mobile App Code' ? 'App Code' : 'TOTP'}</button>
     </form>}
-    {attempt && <div className="assisted-progress" data-phase={attempt.phase} aria-label="Broker login progress" style={{ border: '1px solid var(--k-border)', borderRadius: 9, overflow: 'hidden' }}>
+    {attempt && <div className="assisted-progress" data-phase={attempt.phase} aria-label="Broker login progress">
       <div style={{ padding: '10px 12px', background: 'var(--k-surface-2)' }}>
         <strong>Kite login · {attempt.username}</strong>
         {!terminal(attempt.phase) && <button type="button" aria-expanded={showPreview} onClick={() => setShowPreview(previous => !previous)} style={{ marginTop: 6, cursor: 'pointer' }}>{showPreview ? 'Hide live browser view' : 'Show live browser view'}</button>}
