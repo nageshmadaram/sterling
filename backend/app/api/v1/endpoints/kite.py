@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import math
 import os
 from datetime import datetime
 from typing import List, Optional, Tuple
@@ -1103,13 +1104,21 @@ async def _confirm_known_broker_disconnect(user_id: str, acct) -> None:
         positions = await broker.get_positions_raw()
         if not isinstance(positions, dict) or not isinstance(positions.get("net"), list):
             raise RuntimeError("Kite positions could not be verified")
+        held = False
         for row in positions["net"]:
             if not isinstance(row, dict):
                 raise RuntimeError("Kite returned a malformed position row")
             try:
-                float(row.get("quantity"))
+                quantity = float(row.get("quantity"))
             except (TypeError, ValueError, OverflowError) as exc:
                 raise RuntimeError("Kite returned an invalid position quantity") from exc
+            if not math.isfinite(quantity):
+                raise RuntimeError("Kite returned a non-finite position quantity")
+            held = held or quantity != 0
+        if not held:
+            # Without a confirmed broker-held position, there is no reason
+            # to skip the standard pending-orders/GTT/ATO flatness checks.
+            await _require_account_detachable(user_id, acct, "Kite logout")
         # Recheck after the awaited broker request. A local trade or strategy
         # activation during validation must not silently lose monitoring.
         if _local_account_exposure(user_id, str(acct.id)):
