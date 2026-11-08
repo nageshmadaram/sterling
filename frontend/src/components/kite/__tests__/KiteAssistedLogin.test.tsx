@@ -112,7 +112,7 @@ it('keeps app actions directly above Verify App Code in the same unbordered veri
     expect(actions.nextElementSibling).toBe(verify);
     expect(screen.getByRole('link', { name: 'Open Kite' })).toHaveClass('kite-verification-app-button');
     expect(screen.getByRole('link', { name: 'Open Google Authenticator' })).toHaveClass('kite-verification-app-button');
-    expect(screen.getByText('Activity').closest('details')).toHaveAttribute('open');
+    expect(screen.getByText('Activity').closest('details')).not.toHaveAttribute('open');
   } finally {
     cleanup();
     if (oldUA) Object.defineProperty(navigator, 'userAgent', oldUA);
