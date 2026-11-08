@@ -29,11 +29,12 @@ it('shows separate Google Authenticator and Kite links on Android', () => {
     const link = screen.getByRole('link', { name });
     const href = link.getAttribute('href') || '';
     expect(href).toContain(`package=${packageId}`);
-    expect(href).toContain('S.browser_fallback_url=');
-    expect(decodeURIComponent(href)).toContain('https://play.google.com/store/apps/details?id=' + packageId);
+    expect(href).not.toContain('browser_fallback_url');
+    expect(href).not.toContain('play.google.com');
+    expect(link).toHaveClass('kite-verification-app-button');
     expect(href).not.toMatch(/api_key|request_token|totp|password/i);
   }
-  expect(screen.getByText(/Return to Sterling and enter the code/)).toBeInTheDocument();
+  expect(screen.getByText(/return to Sterling/i)).toBeInTheDocument();
 });
 
 it('shows both official iOS App Store fallbacks without undocumented app schemes', () => {
