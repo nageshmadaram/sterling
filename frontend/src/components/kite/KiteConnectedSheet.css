@@ -191,8 +191,9 @@
 @media (max-width: 900px) {
   .kite-session-overlay[data-layout="compact"].kite-sheet-backdrop {
     inset: 0 !important;
-    width: 100vw !important;
-    width: 100dvw !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: auto !important;
     height: 100dvh !important;
     padding: 0 !important;
     display: flex !important;
@@ -202,7 +203,6 @@
   .kite-session-overlay[data-layout="compact"] .kite-session-panel.kite-sheet-panel {
     flex: 0 1 auto !important;
     width: 100% !important;
-    width: 100dvw !important;
     max-width: 100% !important;
     min-height: 0 !important;
     height: auto !important;
