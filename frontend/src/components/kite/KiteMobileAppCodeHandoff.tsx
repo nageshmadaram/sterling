@@ -1,14 +1,32 @@
 /**
- * A user-initiated, best-effort handoff to Kite while an App Code is requested.
- * Zerodha does not publish an app-authentication deep link for regular Kite Connect
- * clients. Chrome blocks gesture-free app launches, so we never auto-navigate.
- * The Android intent attempts the installed app and falls back to its official
- * store listing; the iOS fallback uses the official App Store listing.
- * This component never receives a password, App Code, token, or account identifier.
+ * Two mobile-only shortcuts to the operator's own verification apps.
+ *
+ * This is NOT a broker auth integration: no verification codes or credentials
+ * are sent to either link. Browser app-launch support varies. The Android
+ * intents target the installed app by package and fall back to the official
+ * app store; a browser may block the intent even if the app is installed.
+ * Do not use otpauth:// here; it would trigger account import, not code viewing.
  */
-const KITE_PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.zerodha.kite3';
-const KITE_APP_STORE = 'https://apps.apple.com/in/app/zerodha-kite-trade-invest/id1449453802';
-const KITE_ANDROID_INTENT = `intent://kite.zerodha.com/#Intent;scheme=https;package=com.zerodha.kite3;S.browser_fallback_url=${encodeURIComponent(KITE_PLAY_STORE)};end`;
+const apps = [
+  {
+    label: 'Google Authenticator',
+    androidPackage: 'com.google.android.apps.authenticator2',
+    androidStore: 'https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2',
+    iosStore: 'https://apps.apple.com/in/app/google-authenticator/id388497605',
+  },
+  {
+    label: 'Kite',
+    androidPackage: 'com.zerodha.kite3',
+    androidStore: 'https://play.google.com/store/apps/details?id=com.zerodha.kite3',
+    iosStore: 'https://apps.apple.com/in/app/zerodha-kite-trade-invest/id1449453802',
+  },
+] as const;
+
+function androidAppIntent(packageId: string, fallbackUrl: string): string {
+  // User-tap only. Some browsers require a BROWSABLE activity and will use
+  // the fallback store URL instead of opening an app's launcher activity.
+  return `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${packageId};S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
+}
 
 export function KiteMobileAppCodeHandoff() {
   const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
@@ -17,21 +35,31 @@ export function KiteMobileAppCodeHandoff() {
   if (!android && !ios) return null;
 
   return (
-    <div aria-label="Kite mobile app handoff" style={{ display: 'grid', gap: 6, padding: 10, border: '1px solid var(--k-border)', borderRadius: 8, background: 'var(--k-surface-2)' }}>
-      <div style={{ fontSize: 12 }}>Get the six-digit App Code from your Kite mobile app, then return to this Sterling tab.</div>
-      {android ? (
-        <a className="account-secondary" href={KITE_ANDROID_INTENT} target="_blank" rel="noopener noreferrer">
-          Try opening Kite app
-        </a>
-      ) : (
-        <a className="account-secondary" href={KITE_APP_STORE} target="_blank" rel="noopener noreferrer">
-          Open Kite in the App Store
-        </a>
-      )}
-      <div className="account-caption">
-        App opening depends on your phone and browser. If the link opens the store or a web page,
-        switch to the installed Kite app manually. Return to Sterling before the verification expires.
+    <div aria-label="Verification app shortcuts" style={{
+      display: 'grid', gap: 8, padding: 10,
+      border: '1px solid var(--k-border)', borderRadius: 8,
+      background: 'var(--k-surface-2)',
+    }}>
+      <span style={{ fontSize: 12 }}>Need your six-digit code? Open the app you use for Kite verification.</span>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {apps.map(app => (
+          <a
+            key={app.androidPackage}
+            className="account-secondary"
+            href={android ? androidAppIntent(app.androidPackage, app.androidStore) : app.iosStore}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${app.label}`}
+            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 40, textDecoration: 'none' }}
+          >
+            Open {app.label}
+          </a>
+        ))}
       </div>
+      <span className="account-caption">
+        App launch may not work in every browser. If the app store opens, use its Open button
+        or switch to the installed app. Return to Sterling and enter the code before it expires.
+      </span>
     </div>
   );
 }
