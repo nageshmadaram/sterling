@@ -1,0 +1,36 @@
+import {useQuery} from '@tanstack/react-query';
+import {api} from '../utils/api';
+import type {KiteOptionChain,ChainLeg,ChainRow} from './useKiteOptionChain';
+
+/**
+ * Separate read-only Extended Sterling API contract.
+ * Classic KITE continues to use useKiteOptionChain and /option-chain unchanged.
+ * The research endpoint must attest both its exchange and stricter read-only adapter contract.
+ */
+type ResearchLeg = Omit<ChainLeg,'delta'|'theta'|'vega'|'gamma'> & {
+  delta:number|null;theta:number|null;vega:number|null;gamma:number|null;
+};
+type ResearchRow = Omit<ChainRow,'call'|'put'> & {
+  call:ResearchLeg|null;put:ResearchLeg|null;
+};
+export type ResearchOptionChain = Omit<KiteOptionChain,'chain'> & {
+  chain:Record<string,ResearchRow[]>;
+  option_exchange:'NFO'|'BFO';
+  research_adapter_version:1;
+  /** Oldest broker-source timestamp among returned option legs. Null if none. */
+  oldest_quote_timestamp_ms:number|null;
+};
+
+export function useKiteResearchOptionChain(symbol:string,enabled:boolean,accountId:string) {
+  const underlying=(symbol||'').includes(':')?symbol.split(':').slice(1).join(':'):symbol;
+  return useQuery<ResearchOptionChain>({
+    queryKey:['kite-research-option-chain',accountId,underlying],
+    queryFn:()=>api.get<ResearchOptionChain>(
+      '/api/v1/kite/research-option-chain?underlying='+encodeURIComponent(underlying)),
+    enabled:enabled&&Boolean(accountId)&&Boolean(underlying),
+    retry:false,
+    staleTime:30_000,
+    refetchOnWindowFocus:false,
+    refetchInterval:false,
+  });
+}

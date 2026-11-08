@@ -5,14 +5,19 @@ const ALWAYS_VISIBLE = new Set(['connect', 'help', 'changelog', 'todo', 'pr-repo
 
 export function NavigationSettings() {
   const { options, update } = useExperienceOptions();
+  const visibleOrder=options.navOrder.filter(id=>options.extendedVersionEnabled||id!=='options-intelligence');
 
   const move = (id: string, delta: number) => {
-    const order = [...options.navOrder];
-    const current = order.indexOf(id);
-    const next = current + delta;
-    if (current < 0 || next < 0 || next >= order.length) return;
-    [order[current], order[next]] = [order[next], order[current]];
-    update({ navOrder: order });
+    const order=[...options.navOrder];
+    const current=visibleOrder.indexOf(id);
+    const next=current+delta;
+    if(current<0||next<0||next>=visibleOrder.length)return;
+    // Move only visible destinations; extended-only saved positions survive Classic.
+    const positions=order.flatMap((value,index)=>visibleOrder.includes(value)?[index]:[]);
+    const visible=[...visibleOrder];
+    [visible[current],visible[next]]=[visible[next],visible[current]];
+    positions.forEach((position,index)=>{order[position]=visible[index];});
+    update({navOrder:order});
   };
 
   return (
@@ -20,7 +25,7 @@ export function NavigationSettings() {
       <h3>Navigation &amp; shortcuts</h3>
       <p>Choose which destinations appear and their order. Settings, Help, Release notes, To-do and Pull Requests remain accessible. To-do and Pull Requests always follow Release notes.</p>
       <div className="sterling-nav-settings-list" role="list" aria-label="Navigation destinations">
-        {options.navOrder.map((id, index) => (
+        {visibleOrder.map((id, index) => (
           <div className="sterling-nav-settings-row" role="listitem" key={id}>
             <label className="sterling-nav-settings-label">
               <input
@@ -45,7 +50,7 @@ export function NavigationSettings() {
                 <NavigationIcon id="move-up" size={16} />
               </button>
               <button type="button" title="Move down" aria-label={`Move ${id} down`}
-                disabled={index === options.navOrder.length - 1 || (id === 'changelog' || id === 'todo' || id === 'pr-report')} onClick={() => move(id, 1)}>
+                disabled={index === visibleOrder.length - 1 || (id === 'changelog' || id === 'todo' || id === 'pr-report')} onClick={() => move(id, 1)}>
                 <NavigationIcon id="move-down" size={16} />
               </button>
             </div>

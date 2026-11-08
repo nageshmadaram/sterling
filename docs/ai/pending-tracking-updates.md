@@ -617,8 +617,6 @@ Why it matters: Operators will not mistake an incomplete or unverified backup fo
 
 Delivery status: PR #565 ready for review; no runtime deployment. GitHub check runs report failures with no executed job steps; application tests, independent review and fresh backup restoration remain unverified. Live trading remains blocked.
 
-
-
 ## Backup regression isolation and deployment access — 8 November 2026
 
 ```sterling-work-record
@@ -655,5 +653,240 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Test-only source correction is in PR571; its Delivery status is the canonical merge receipt. Host rollout remains blocked by unavailable Ubuntu runtime access and unverified recovery/safety state. Live tracker reconciliation remains pending; no production modification performed.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/571",
   "validated_candidate_sha": "f47acbce0f07d512fce3ee755ff9361cb1029190"
+}
+```
+
+## Options Intelligence and Futures Flow clean-room research slice — 8 November 2026
+
+The KITE To-do database is available only from Sterling's authenticated local runtime, which is not connected in this GitHub-only session. This pending record MUST be reconciled with the real To-do item once that runtime is available. This is not a saved live To-do ID or permission to deploy.
+
+```sterling-work-record
+{
+  "id": "pending:options-intelligence-cleanroom-20261108",
+  "status": "pending",
+  "title": "Sterling Phase 1 Classic + Extended original research; Phase 2 independent feature coverage",
+  "branch": "feature/options-intelligence-cleanroom-20261108",
+  "goal": "Phase 1: preserve and finish Classic Sterling plus opt-in original Sterling Extended features. Phase 2 only after acceptance: independently build any remaining reference-inspired application features, without copying restricted source. Licensing/data permissions remain external release gates.",
+  "scope": "Phase 1 Classic unchanged by default; Extended-only original All F&O broker-master enumeration, source-verified NFO/BFO futures breadth, safe empty-name futures identification, read-only BFO options, timestamp-expiring IV/OI charts, per-feature selectors, original navigation. No broker order changes.",
+  "blocker": "Live KITE To-do/authenticated runtime, local typecheck/Vitest/Playwright, owner-pref round trip, independent legal/data entitlement review and runner-based CI remain unavailable in this GitHub-only session. Source reference apps are personal-use and noncommercial licensed; direct embedding is excluded.",
+  "plan": [
+    "Complete Phase 1 Classic and Extended Sterling; preserve original KITE endpoint, hooks and nine-icon rail when Extended OFF.",
+    "Use dedicated authenticated research-futures endpoint: enumerate every returned NFO/BFO broker instrument-master row, attest source/scope and reject malformed/cross-exchange records; no text-search count can prove coverage.",
+    "Recover futures with empty Kite name only when their YY-MMM-FUT tradingsymbol suffix exactly matches the official expiry; never infer an unrecognized underlying.",
+    "Demand broker quote timestamps and OI for isolated Enhanced chains; expire the whole snapshot from oldest source timestamp within five minutes and allow manual refresh only.",
+    "Test source contracts, real KITE brokerage account isolation and NFO/BFO API readiness, TypeScript/Vitest/Python, mobile/browser E2E, backup/restore and independent safety review.",
+    "Only if all Phase 1 criteria pass for one immutable head SHA, consider merge and controlled deployment with compatibility and Cloudflare publication evidence. Never interpret UI/CI failure without runner as success.",
+    "Keep reference-code licensing and market-data rights pending release review; never copy unapproved third-party source or authorize live orders."
+  ],
+  "verification": [
+    "Run exact committed head through TypeScript, Vitest, backend pytest, security scan, identity and release-record gates, mobile browser E2E and independent reviewer.",
+    "On authenticated KITE, load NFO/BFO research-futures and compare with complete daily broker instrument master, including empty-name NIFTY futures, expiries, exchanges and malformed row failure semantics.",
+    "Verify full quote exchange `timestamp` is preserved and old/missing OI/IV snapshots disappear, even when the frontend cache has data; manual refresh cannot fabricate source fields.",
+    "Switch between KITE broker accounts; verify no old futures list, research chain, IV or quote sample remains in memory, cache or visible UI.",
+    "Confirm all original KITE navigation/order screens stay intact with Extended OFF; with Extended ON, only independent read-only visuals appear.",
+    "Verify independent risk review and live-execution NO-GO, backup/restore, release SHA/frontend/backend compatibility, Cloudflare publication, and legal/market-data approval before controlled production promotion.",
+    "Keep PR #567 draft and deployment blocked until every actual test and review passes; automation watches for verified readiness rather than bypassing gates."
+  ],
+  "validation": [
+    "Reviewed current draft PR #567 and confirmed all available GitHub Actions frontend/backend test jobs still fail before runner allocation (runner_id=0, steps=0); Travis queued. These are not executed application test outcomes.",
+    "Replaced capped search-instruments FUT request with separate authenticated GET /api/v1/kite/research-futures sourced from all returned instrument-master rows; source and count attestations constrain coverage to the broker master only.",
+    "Required NFO/BFO, exact FUT segment, source scope, positive master-row count, consistent returned counts and validated expiry; malformed rows make coverage unverified.",
+    "Updated NFO/BFO research queries to broker-account-specific cache keys and account-status readiness, with account reset tests.",
+    "Verified from official Kite Connect docs that futures instrument name may be empty; added strict YY-MMM-FUT month/year/expiry validation for missing-name underlyings.",
+    "Verified from official Kite Connect docs that full quote has timestamp and OI but not a documented implied_volatility value; the IV chart shows unavailable rather than fabricating an IV.",
+    "Added strict Extended-only quote source-time parsing and 5-minute expiry, preserved original Classic option quote path, and tested missing/future/stale source values.",
+    "Updated frontend research UI to invalidate expired oldest broker timestamps and expose manual refresh, with tests. No runtime tests or independent acceptance executed.",
+    "Created hourly Sterling Phase 1 Release Gate automation monitoring PR #567; it cannot imply approval, merge or deploy.",
+    "Source branch only, unchanged broker safety authority, PR unmerged and Cloudflare unpublished.",
+    "Box merge review of Phase 1 c664c00e into main b28c68b8: TypeScript/Vite production frontend build PASSED; 88/88 targeted frontend tests PASSED; 51/51 scoped Kite research, session and authentication backend tests PASSED offline. No full suite, independent review or host deployment evidence."
+  ],
+  "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
+  "delivery_status": "PR #572 merged into Phase 1; Phase 1 branch being reconciled against latest main. Main merge and deployment still unverified. Live broker execution NO-GO.",
+  "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
+  "updated_at": "2026-11-08 IST"
+}
+```
+
+User summary: Begin independent Sterling-native F&O discovery, option-chain positioning and futures flow research.
+
+User detail: Original read-only analytics, source-coverage warnings, timestamp checks, optional dimensional graphics and expanded/collapsed KITE nav, without transplanting third-party code or broker execution.
+
+Why it matters: A licensed-safe implementation path can improve Sterling's research functions while preventing fabricated market signals or duplicate live order flows.
+
+Delivery status: Isolated source branch only; tests, independent review, merge, deployment and runtime verification pending.
+
+
+### PR #567 continuation — feature-version selection and comparison (8 November 2026)
+
+Todo ID: pending:options-intelligence-cleanroom-20261108 (live KITE To-do runtime remains inaccessible).
+Tracking status: in progress / pending live reconciliation.
+Current branch: feature/options-intelligence-cleanroom-20261108
+PR: https://github.com/nageshmadaram/sterling/pull/567 (draft, never merged).
+
+User goal: For every capability referenced in Option Hub and Order Flow, compare with Sterling KITE; select the strongest legally eligible and operationally safe design. For any upgraded feature with two genuinely available implementations, allow the operator to choose the existing KITE behavior or independently developed Sterling Enhanced behavior in Settings.
+
+Changes:
+- Built an original Feature Versions Settings page, registered in the canonical settings section registry, with the selection stored in existing owner-scoped ExperienceOptions.
+- PCR/positioning: existing KITE PCR desk (default) or Enhanced expiry-specific chain metrics, routed from the existing PCR navigation.
+- Chain/OI: KITE's original OI component or independent Enhanced analytics; legacy sample fallback is suppressed in the research entrypoint.
+- F&O discovery: KITE's native instrument search/quotes/watchlist (not equivalent to complete 'All') or Enhanced futures-universe explorer, with exact coverage warnings.
+- Futures flow: Enhanced-only, as no proven native KITE equivalent exists. Disabled native option rather than a fake selection.
+- Expanded original selectable visualizations with independent price/OI SVG quadrant scatter, freshness gates, account query reset coverage, instrument list efficiency, and source/cross-session validation.
+- Preserved canonical backend execution, broker auth, live-entry NO-GO, original KITE defaults and historic UI state; did not copy either upstream application's source or graphics.
+- Added source-audit decision register: docs/architecture/KITE_OPTIONHUB_ORDERFLOW_FEATURE_VERSIONS_20261108.md.
+- Added unit/component tests for version normalization, settings toggles, quadrant coordinates, account-scoped query clearing and invalid OI/futures data.
+
+Verification blockers:
+- No local TypeScript build or Vitest/Playwright executed by the GitHub-only tool session.
+- GitHub Actions showed rapidly failed jobs with no attached execution steps; Travis PR check previously queued. Distinguish no-runner infrastructure from application failure only after actual logs available.
+- Visual/device QA, data entitlements, legal review, owner-scoped preference round-trip, backend/rate-limiter behavior and independent safety review remain UNVERIFIED.
+- Do not merge/deploy/publish or enable live broker execution before release gates pass.
+
+
+### PR #567 follow-up QA fix — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+
+User summary: Preserve original KITE workflows while allowing independently selected Enhanced research views.
+User detail: Mixed PCR and OI version selections now route independently; native Open Interest can opt in, while option-chain order controls remain KITE.
+User detail: Unreported legs are unknown, not zero OI; contract identifiers cannot be substituted for a verified underlying.
+User detail: Added regression tests for router and preference persistence, but runner-based tests and release acceptance remain unverified.
+Why it matters: Research customization must never silently change trading controls or publish false numerical conclusions.
+
+Delivery status: PR #567 draft, unmerged and unpublished. GitHub CI failed before runner execution, browser QA/legal review still pending.
+
+
+### Commercial Use settings and All F&O breadth — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable (authenticated local KITE To-do cannot be reached through GitHub connector).
+Tracking record: docs/ai/pending-tracking-updates.md
+
+User summary: Add selectable commercial-use restrictions without importing restricted source and expand original All F&O with validated quote-only breadth.
+User detail: Commercial Use enables a deny-by-default registry for unapproved third-party modules, while keeping Sterling-original research choices.
+User detail: The two MrChartist repositories remain reference-only, blocked in both modes. The switch does not confer rights, and commercial data/vendor entitlement review remains independent.
+User detail: All F&O now includes manually fetched fresh-quote futures tiles and observed-only breadth metrics. No live order path or market data import was added.
+Why it matters: Prevent unlicensed source integrations and misleading or fabricated market-wide claims while retaining independently engineered research features.
+
+Delivery status: Draft PR #567 only. Tests, full-app licence/SBOM review, legal clearance, merge, deployment and Cloudflare publication pending. Broker live execution NO-GO.
+
+
+### All F&O deep-audit checkpoint — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable; KITE To-do local runtime inaccessible.
+User summary: Correct All F&O quote retry and disallow false BFO chain parity.
+User detail: The existing broker option-chain reader only loads NFO-OPT and NFO quote keys, so BFO-only symbols now report an explicit unsupported research adapter instead of fabricating OI metrics.
+User detail: Missing/stale futures quotes may be selectively retried, without discarding valid sampled rows.
+User detail: Commercial Use setting and optional KITE/Enhanced variants remain draft, with legal/data entitlement and device tests still pending.
+Why it matters: Research breadth must not claim exchange coverage or source permission that Sterling cannot demonstrate.
+Delivery status: PR #567 draft, unmerged and unpublished. Actual CI test execution and independent review pending. Live broker execution NO-GO.
+
+
+### Extended Version parent control correction — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable — authenticated KITE To-do runtime not connected.
+
+User summary: Commercial Use belongs inside Extended Version and must not appear when Extended is off.
+User detail: Extended Version defaults to off, keeping Classic Sterling. New research, Commercial Use and variant selectors are visible only when Extended is on.
+User detail: Commercial restrictions and research selections remain saved and restore upon re-enabling Extended; restricted upstream bundles remain excluded in both modes.
+User detail: Classic navigation, app start section and configurable destination lists now omit Extended-only links. Test source added; actual CI and browser acceptance still pending.
+Why it matters: Preserve existing Sterling behavior and avoid surfacing controls that cannot affect Classic use.
+Delivery status: Draft PR #567 only, source commits, not merged or deployed. Broker execution remains NO-GO.
+
+
+### All F&O visual and data-integrity continuation — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: pending live To-do reconciliation
+User summary: Continue original Extended-only Sterling All F&O research rather than working on deferred licensing review.
+User detail: Search/exchange scope now applies consistently to instrument discovery and broker quote breadth, with source-labeled heatmap and NFO/BFO observed summaries.
+User detail: Added temporary observed-future pins and fixed a pinned-only data filter bug that previously retained unrelated quotes.
+User detail: Future positioning quadrants and table classifications expire with source timestamps; BFO master query now respects the Extended Version gate.
+Why it matters: Filters, visual summaries and risk-relevant research interpretations must not present data outside their declared scope or temporal validity.
+Delivery status: Draft GitHub source only; TypeScript/Vitest/browser/mobile and independent acceptance remain UNVERIFIED. Not merged or published. Legal review deferred until release gate.
+
+
+### Two-phase Sterling original implementation checkpoint — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable (KITE To-do runtime not connected; durable record updated here).
+User summary: Complete Classic + Extended Sterling as phase 1; pursue full original Sterling feature independence only as phase 2 after acceptance.
+User detail: BFO options-chain research was isolated behind an exchange-specific GET reader; existing NFO-only trading/risk chain method preserved. API and frontend reject mismatched exchange sources.
+User detail: BFO unknown OI is not treated as zero; offline backend/frontend regression source added but not executed.
+User detail: Third-party app source is not ported. Legal/market-data/licence approval is deferred, not bypassed by rewriting.
+Why it matters: Independent feature authorship requires correct source provenance and preserves trading-system risk authority while advancing feature completeness.
+Delivery status: Draft PR #567, source-only, tests and independent acceptance pending; not merged or deployed. Live broker execution NO-GO.
+
+
+### Classic isolation + observed-IV continuation — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: unavailable; live KITE To-do cannot be edited via GitHub connector.
+User summary: Continue Phase 1 Sterling + Extended while keeping Phase 2 fully independent feature work separate.
+User detail: Restored the Classic six-key /option-chain endpoint and original KITE hook; independent /research-option-chain serves Enhanced OI/PCR with exchange and adapter version, read-only.
+User detail: Classic KITE rail now uses original nine icons; full collapsible menu only when Extended is on.
+User detail: Introduced independently developed observed IV call/put strike plot with no interpolation, and tests for route, venue, broker account, graph gaps and navigation.
+Why it matters: Independent research must not alter native trading paths, mix accounts/exchanges or imply unavailable observations.
+Delivery status: Draft PR #567 only; tests not executed on a runner, no merge, deployment, Cloudflare or live broker authorization. Legal/data review deferred, not waived.
+
+
+### Phase 1 authenticated All F&O and conditional release update — 8 November 2026
+
+Todo ID: pending:options-intelligence-cleanroom-20261108
+Tracking status: pending authenticated KITE To-do reconciliation.
+User summary: Continue Sterling Phase 1; merge and deploy only once implementation and all independent acceptance criteria pass.
+User detail: Added full returned broker-master NFO/BFO FUT enumeration, source/scope/count proof and invalid-row fail-closed handling; scoped to broker accounts.
+User detail: Broker docs permit empty FUT names; only verified year/month/expiry tradingsymbol fallback is used.
+User detail: Added strict broker-source timestamps for Extended chain quotes and automatic five-minute expiry of cached metrics with manual refresh.
+User detail: GitHub CI frontend/backend jobs currently show no runner and no executed steps; Travis queued. An hourly Phase 1 release gate watch is active, but will not automatically merge or deploy unverified code.
+Why it matters: The features must not confuse broker search truncation, omitted futures symbols, missing provider fields or stale quotes with full live-market evidence.
+Delivery status: PR #567 draft, unmerged and unpublished; validation, independent safety, market-data entitlement, broker and device verification pending. Live orders remain unauthorized.
+
+
+## Phase 1 Options Intelligence build-gate repair — 8 November 2026
+
+The Box QA environment has no authenticated access to the live KITE To-do runtime. This pending work record is not a saved KITE task.
+
+```sterling-work-record
+{
+  "id": "pending:phase1-options-build-gate-20261108",
+  "status": "pending",
+  "title": "Repair Sterling Phase 1 Options Intelligence compile and scoped UI acceptance",
+  "branch": "fix/phase1-options-intelligence-build-20261108",
+  "goal": "Restore executable TypeScript build and deterministic frontend regression checks for Phase 1 without weakening licensing or live broker controls.",
+  "scope": "OptionsIntelligencePane JSX; settings-section exhaustive test; broker futures percentage rendering test; React experience/profile test. No order paths or independent Phase 2 code changed.",
+  "blocker": "Box can clone source, but it has no authenticated connection to the live Sterling KITE To-do runtime/database. A real 12-character To-do ID cannot be read or saved from here; GitHub CI jobs show no execution evidence and no independent reviewer has approved release.",
+  "plan": [
+    "Preserve immutable PR #567 head and create isolated draft repair PR targeting its branch rather than main.",
+    "Close the unterminated Options Intelligence JSX conditional without changing feature routing or gates.",
+    "Update the exhaustive settings registry test for the existing featureVersions section.",
+    "Replace ambiguous multi-view percentage selectors with assertions for observed values and synchronize React external-store changes inside act.",
+    "Represent oversized profile image test input with a declared File size rather than allocating a 10 MB string.",
+    "Run TypeScript/Vite, targeted frontend Vitest, isolated Python tests; maintain NO-GO until full acceptance is independently reviewed."
+  ],
+  "verification": [
+    "In the PR branch run frontend npm run build: TypeScript must compile and Vite must produce a bundle.",
+    "Run frontend options-intelligence, experience, registry, scope and license tests: failures should be zero on the exact committed SHA.",
+    "Run backend Kite read-only research, production auth and route auth tests with network disabled: failures should be zero.",
+    "On a synthetic frontend verify Extended OFF retains Classic and does not open unauthorized options modules; Extended ON shows only permitted research and no trade action.",
+    "Before any merge verify required checks, independent licensing/security review, backend and browser acceptance, recovery drill, release SHA compatibility, and deployment verification.",
+    "On authenticated KITE > To-do, reconcile this pending record into an actual saved 12-character ID and read back its scope and evidence."
+  ],
+  "validation": [
+    "Baseline PR #567 at 7f19cca35122: TypeScript build failed with unterminated JSX in OptionsIntelligencePane and a missing featureVersions key in registry.sections.test.ts.",
+    "Isolated Python 3.12 tests: 40/40 passed on unmodified PR #567, without outbound network or broker credentials.",
+    "After local repair: TypeScript/Vite production frontend build passed. Focused UI test suite: 88/88 passed across 16 test files. No live execution or publish.",
+    "Independent draft PR #568 has separately passed 34/34 frontend tests and build, but Phase 2 source remains unchanged and is not included in this repair.",
+    "React test output still includes a nonfatal act warning in another scenario; full CI, independent approval, browser acceptance, broker entitlement and deployment are unverified."
+  ],
+  "reconciliation": "When authenticated Sterling KITE To-do becomes available, find/create the corresponding item, persist branch/PR/evidence and scope, read it back, mark this pending record reconciled, and use the real saved To-do ID in later work.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/572",
+  "delivery_status": "Repair PR #572 merged into Phase 1 branch c664c00e; Phase 1 main-line acceptance pending. No production deployment.",
+  "updated_at": "2026-11-08 IST"
 }
 ```

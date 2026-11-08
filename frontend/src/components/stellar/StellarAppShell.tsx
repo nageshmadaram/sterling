@@ -5,7 +5,7 @@ import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useAppearance} from '../../appearance/store';
 import {useSetTheme} from '../../store/useStore';
-import {useExperienceOptions} from '../../store/useExperienceOptions';
+import {useExperienceOptions,canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useKiteSettings} from '../../store/useKiteSettings';
 import {AccountMenu} from '../AccountMenu';
 import {SterlingLogo} from '../SterlingLogo';
@@ -20,15 +20,17 @@ export type StellarDestination = Workspace | 'home' | 'hub' | 'administration';
 type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; session?: SessionPolicy; allowed: boolean; verifiedAt: number; onNavigate: (next: StellarDestination) => boolean | void; onChoose: () => void; children: ReactNode};
 const workspaceOrder: Workspace[] = ['kite','radio','tv'];
 function initialModule(): NavItem {
-  try {const saved = JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav') || 'null'); if (stellarModules([]).some(module => module.id === saved)) return saved;} catch {}
-  return useKiteSettings.getState().defaultSection || 'dashboard';
+  try {const saved = JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav') || 'null'); if (stellarModules([],undefined,useExperienceOptions.getState().options.extendedVersionEnabled).some(module => module.id === saved)) return saved;} catch {}
+  const saved=useKiteSettings.getState().defaultSection || 'dashboard';
+  return canOpenKiteNavigation(saved,useExperienceOptions.getState().options)?saved:'dashboard';
 }
 export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, verifiedAt, onNavigate, onChoose, children}: Props) {
   const preferences = useStellarPreferences();
   const navId = useId();
   const hidden = useExperienceOptions(state => state.options.navHidden);
   const order = useExperienceOptions(state => state.options.navOrder);
-  const modules = stellarModules(hidden, order);
+  const extendedVersionEnabled=useExperienceOptions(state => state.options.extendedVersionEnabled);
+  const modules = stellarModules(hidden, order,extendedVersionEnabled);
   const [activeModule, setActiveModule] = useState<NavItem>(initialModule);
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 960px)').matches ?? false);
   const [drawer, setDrawer] = useState(false);
@@ -51,7 +53,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     return () => query?.removeEventListener('change', update);
   }, []);
   useLayoutEffect(() => {
-    const update = (event: Event) => {const id = (event as CustomEvent).detail; if (stellarModules([]).some(module => module.id === id)) setActiveModule(id);};
+    const update = (event: Event) => {const id = (event as CustomEvent).detail; if (canOpenKiteNavigation(id,useExperienceOptions.getState().options)) setActiveModule(id);};
     window.addEventListener('kite-page-changed', update);
     return () => window.removeEventListener('kite-page-changed', update);
   }, []);
@@ -77,9 +79,10 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     window.addEventListener('message',mediaKey);
     return () => {window.removeEventListener('keydown', key); window.removeEventListener('kite-open-command-palette', open); window.removeEventListener('message',mediaKey);};
   }, [enabled,current,allowed]);
+  useEffect(()=>{if(!extendedVersionEnabled&&activeModule==='options-intelligence')setActiveModule('dashboard');},[extendedVersionEnabled,activeModule]);
   const navigate = (destination: StellarDestination) => {setDrawer(false); onNavigate(destination);};
   const goModule = useCallback((id: NavItem) => {
-    if (!canKite || hidden.includes(id)) return;
+    if (!canKite || !canOpenKiteNavigation(id,useExperienceOptions.getState().options)) return;
     if (current !== 'kite') {
       if (onNavigate('kite') === false) return;
       try {sessionStorage.setItem('sterling.page.workspace.nav', JSON.stringify(id));} catch {}

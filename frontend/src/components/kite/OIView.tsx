@@ -62,7 +62,7 @@ function buildPlaceholder(): { spot: number; atm: number; rows: OiRow[] } {
 }
 const PLACEHOLDER = buildPlaceholder();
 
-export function OIView({ symbol, mode }: { symbol: string; mode: Mode }) {
+export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string; mode: Mode; allowPlaceholder?: boolean }) {
   const [expiry, setExpiry] = useState(0);
   const { data: live } = useKiteOptionChain(symbol);
   const [baseline, setBaseline] = useState<Baseline | null>(null);
@@ -178,6 +178,8 @@ export function OIView({ symbol, mode }: { symbol: string; mode: Mode }) {
       {signed && v > 0 ? '+' : ''}{v.toFixed(2)}
     </span>
   );
+
+  if (!isLive && !allowPlaceholder) return <p role="status" style={{padding:16,color:k.dim}}>No verified KITE option-chain data available for this underlying. Original sample mode is disabled in research views.</p>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily }}>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useKiteSettings } from '../../store/useKiteSettings';
+import {useExperienceOptions} from '../../store/useExperienceOptions';
 import type { NavItem } from './KiteLayout';
 import { useUnsavedDraftGuard } from './config/unsavedDraftGuard';
 import { notifyOrder } from '../../store/useKiteNotifications';
@@ -11,6 +12,7 @@ const OPTIONS: Array<{ value: NavItem; label: string; desc: string }> = [
   { value: 'holdings', label: 'Holdings', desc: 'Long-term portfolio & equity holdings' },
   { value: 'astro', label: 'Astrology', desc: 'Financial astrology & planetary cycles' },
   { value: 'pcr', label: 'PCR', desc: 'Put-Call Ratio analysis' },
+  { value: 'options-intelligence', label: 'Options Intelligence', desc: 'Options chain, All F&O and futures research' },
   { value: 'backtest', label: 'Backtest', desc: 'Historical candle & strategy backtest' },
   { value: 'data', label: 'Data', desc: 'Offline data lake & downloads' },
   { value: 'connect', label: 'Connect', desc: 'Kite & TrueData credentials & settings' },
@@ -19,6 +21,7 @@ const OPTIONS: Array<{ value: NavItem; label: string; desc: string }> = [
 ];
 
 export function DefaultSectionSettings() {
+  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
   const defaultSection = useKiteSettings((s) => s.defaultSection || 'dashboard');
   const setDefaultSection = useKiteSettings((s) => s.setDefaultSection);
 
@@ -35,7 +38,9 @@ export function DefaultSectionSettings() {
     return () => window.removeEventListener('sterling-highlight-draft-bar', onHighlight);
   }, []);
 
-  const current = draft ?? defaultSection;
+  const visibleOptions=OPTIONS.filter(item=>extendedVersionEnabled||item.value!=='options-intelligence');
+  const requestedCurrent=draft ?? defaultSection;
+  const current=!extendedVersionEnabled&&requestedCurrent==='options-intelligence'?'dashboard':requestedCurrent;
   const dirty = draft !== null && draft !== defaultSection;
 
   useUnsavedDraftGuard('experience', dirty);
@@ -166,7 +171,7 @@ export function DefaultSectionSettings() {
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(176px, 1fr))', gap: 8 }}>
-        {OPTIONS.map((option) => {
+        {visibleOptions.map((option) => {
           const selected = option.value === current;
           return (
             <label

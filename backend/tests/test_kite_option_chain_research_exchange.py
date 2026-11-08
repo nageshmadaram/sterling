@@ -1,0 +1,403 @@
+"""Offline contract tests for exchange-correct Kite option-chain research.
+
+Never sends requests to Zerodha and never enables an order path. Fixture
+quotes are explicit test data; no runtime synthetic option prices.
+"""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from fastapi import HTTPException
+
+import pytest
+
+from app.schemas.instruments import InstrumentMeta
+from app.services.exchanges.kite.client import KiteClient, _research_option_matches_underlying
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _index(*, underlying: str, spot_symbol: str) -> InstrumentMeta:
+    return InstrumentMeta(
+        underlying=underlying,
+        index_name=underlying,
+        zerodha_index_symbol=spot_symbol,
+        exchange="zerodha",
+        exchange_currency="INR",
+        tick_size=0.05,
+        strike_step=100.0,
+        has_options=True,
+        min_dte=0,
+    )
+
+
+def _row(*, underlying: str, option_exchange: str, side: str, expiry: str, strike: float):
+    return {
+        "name": underlying,
+        "exchange": option_exchange,
+        "segment": option_exchange + "-OPT",
+        "instrument_type": side,
+        "tradingsymbol": underlying + "FIXTURE" + side,
+        "expiry": expiry,
+        "strike": strike,
+    }
+
+
+def _quotes(exchange: str, underlying: str):
+    timestamp=datetime.now(IST).isoformat(sep=" ",timespec="seconds")
+    return {
+        f"{exchange}:{underlying}FIXTURECE": {
+            "timestamp":timestamp,
+            "last_price": 100.0,
+            "oi": 1000,
+            "volume": 50,
+            "implied_volatility": 16.0,
+            "depth": {"buy": [{"price": 99.5}], "sell": [{"price": 100.5}]},
+        },
+        f"{exchange}:{underlying}FIXTUREPE": {
+            "timestamp":timestamp,
+            "last_price": 90.0,
+            "oi": 800,
+            "volume": 40,
+            "implied_volatility": 17.0,
+            "depth": {"buy": [{"price": 89.5}], "sell": [{"price": 90.5}]},
+        },
+    }
+
+
+@pytest.mark.asyncio
+async def test_bfo_chain_uses_bfo_master_and_quote_symbols_not_nfo(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    load=AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="NFO",side="CE",expiry=expiry,strike=80000),
+    ])
+    load_nfo=AsyncMock(return_value=[])
+    get_quote=AsyncMock(return_value=_quotes("BFO","SENSEX"))
+    monkeypatch.setattr(client._instruments,"load",load)
+    monkeypatch.setattr(client,"_load_nfo_instruments",load_nfo)
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    monkeypatch.setattr(client,"get_quote",get_quote)
+
+    result=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+
+    load.assert_awaited_once_with("BFO")
+    load_nfo.assert_not_awaited()
+    get_quote.assert_awaited_once()
+    supplied=get_quote.await_args.args[0]
+    assert set(supplied)=={"BFO:SENSEXFIXTURECE","BFO:SENSEXFIXTUREPE"}
+    assert all(symbol.startswith("BFO:") for symbol in supplied)
+    assert len(result)==2
+    assert {row.option_type for row in result}=={"call","put"}
+    assert {row.open_interest for row in result}=={1000.0,800.0}
+
+
+@pytest.mark.asyncio
+async def test_nfo_chain_keeps_original_nfo_instrument_and_quote_path(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    load=AsyncMock()
+    load_nfo=AsyncMock(return_value=[
+        _row(underlying="NIFTY",option_exchange="NFO",side="CE",expiry=expiry,strike=25000),
+        _row(underlying="NIFTY",option_exchange="NFO",side="PE",expiry=expiry,strike=25000),
+    ])
+    get_quote=AsyncMock(return_value=_quotes("NFO","NIFTY"))
+    monkeypatch.setattr(client._instruments,"load",load)
+    monkeypatch.setattr(client,"_load_nfo_instruments",load_nfo)
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=25000.0))
+    monkeypatch.setattr(client,"get_quote",get_quote)
+
+    result=await client.get_option_chain(_index(underlying="NIFTY",spot_symbol="NSE:NIFTY 50"))
+
+    load.assert_not_awaited()
+    load_nfo.assert_awaited_once()
+    supplied=get_quote.await_args.args[0]
+    assert set(supplied)=={"NFO:NIFTYFIXTURECE","NFO:NIFTYFIXTUREPE"}
+    assert len(result)==2
+
+
+@pytest.mark.asyncio
+async def test_bfo_missing_or_cross_exchanged_options_fail_closed(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="NFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="OTHER",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+    ]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    quote=AsyncMock(return_value=_quotes("NFO","SENSEX"))
+    monkeypatch.setattr(client,"get_quote",quote)
+
+    result=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+
+    assert result==[]
+    quote.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_existing_trading_chain_remains_nfo_only_for_bse_instrument(monkeypatch):
+    """The explicit BFO research extension must not alter strategy/risk data."""
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    nfo=AsyncMock(return_value=[])
+    bfo=AsyncMock()
+    quote=AsyncMock()
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    monkeypatch.setattr(client,"_load_nfo_instruments",nfo)
+    monkeypatch.setattr(client._instruments,"load",bfo)
+    monkeypatch.setattr(client,"get_quote",quote)
+
+    original=await client.get_option_chain(_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+
+    assert original==[]
+    nfo.assert_awaited_once()
+    bfo.assert_not_awaited()
+    quote.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_bfo_research_does_not_fill_missing_open_interest_with_zero(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+    ]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    quotes=_quotes("BFO","SENSEX")
+    quotes["BFO:SENSEXFIXTURECE"].pop("oi")
+    monkeypatch.setattr(client,"get_quote",AsyncMock(return_value=quotes))
+
+    rows=await client.get_research_option_chain(_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    assert len(rows)==1
+    assert rows[0].option_type=="put"
+    assert rows[0].open_interest==800.0
+
+    for missing_oi in (None,-1,1.2,float("nan"),float("inf"),2**65):
+        bad=_quotes("BFO","SENSEX")
+        bad["BFO:SENSEXFIXTURECE"]["oi"]=missing_oi
+        bad["BFO:SENSEXFIXTUREPE"]["oi"]=missing_oi
+        monkeypatch.setattr(client,"get_quote",AsyncMock(return_value=bad))
+        assert await client.get_research_option_chain(_index(
+            underlying="SENSEX",spot_symbol="BSE:SENSEX"
+        ))==[]
+
+
+@pytest.mark.asyncio
+async def test_research_quotes_require_fresh_provider_timestamp_not_server_receipt(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+    ]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    original_quote=_quotes("BFO","SENSEX")
+    get_quote=AsyncMock(return_value=original_quote)
+    monkeypatch.setattr(client,"get_quote",get_quote)
+    current=await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))
+    assert len(current)==2
+    oldest=int((datetime.now(IST)-timedelta(minutes=6)).timestamp()*1000)
+    for bad_timestamp in (None, "", "not-a-time",
+                          (datetime.now(IST)-timedelta(minutes=6)).isoformat(sep=" "),
+                          (datetime.now(IST)+timedelta(minutes=3)).isoformat(sep=" ")):
+        bad=_quotes("BFO","SENSEX")
+        for value in bad.values():
+            value["timestamp"]=bad_timestamp
+        get_quote.return_value=bad
+        assert await client.get_research_option_chain(_index(underlying="SENSEX",spot_symbol="BSE:SENSEX"))==[]
+    assert oldest<min(row.last_updated_ms for row in current)
+    assert all(row.last_updated_ms<=int(datetime.now(IST).timestamp()*1000) for row in current)
+
+
+def test_research_empty_option_names_require_exact_monthly_contract_identity():
+    expiry="2026-11-26"
+    row=_row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000)
+    row.update(name="",tradingsymbol="SENSEX26NOV80000CE")
+    assert _research_option_matches_underlying(row,"SENSEX")
+    assert not _research_option_matches_underlying(row,"SENSEX50")
+    assert not _research_option_matches_underlying({**row,"expiry":"2026-12-24"},"SENSEX")
+    assert not _research_option_matches_underlying({**row,"strike":81000},"SENSEX")
+    assert not _research_option_matches_underlying({**row,"tradingsymbol":"SENSEX26N2680000CE"},"SENSEX")
+    assert not _research_option_matches_underlying({**row,"tradingsymbol":"SENSEX26NOV80000PE"},"SENSEX")
+
+
+@pytest.mark.asyncio
+async def test_bfo_research_uses_validated_monthly_option_symbols_when_broker_name_blank(monkeypatch):
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    fragment=datetime.strptime(expiry,"%Y-%m-%d").strftime("%y%b").upper()
+    ce="SENSEX"+fragment+"80000CE"
+    pe="SENSEX"+fragment+"80000PE"
+    rows=[]
+    for side,symbol in (("CE",ce),("PE",pe)):
+        record=_row(underlying="SENSEX",option_exchange="BFO",
+                    side=side,expiry=expiry,strike=80000)
+        record.update(name="",tradingsymbol=symbol)
+        rows.append(record)
+    # A similarly-prefixed different underlying must not be admitted.
+    extra=_row(underlying="SENSEX50",option_exchange="BFO",
+               side="CE",expiry=expiry,strike=80000)
+    extra.update(name="",tradingsymbol="SENSEX50"+fragment+"80000CE")
+    rows.append(extra)
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=rows))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    sample=_quotes("BFO","SENSEX")
+    buy=sample.pop("BFO:SENSEXFIXTURECE")
+    sell=sample.pop("BFO:SENSEXFIXTUREPE")
+    get_quote=AsyncMock(return_value={"BFO:"+ce:buy,"BFO:"+pe:sell})
+    monkeypatch.setattr(client,"get_quote",get_quote)
+    result=await client.get_research_option_chain(_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    assert len(result)==2
+    assert {r.instrument_name for r in result}=={ce,pe}
+    supplied=get_quote.await_args.args[0]
+    assert set(supplied)=={"BFO:"+ce,"BFO:"+pe}
+
+
+@pytest.mark.asyncio
+async def test_authenticated_read_endpoint_uses_separate_bfo_research_reader(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    bfo=AsyncMock(return_value=[])
+    original=AsyncMock(return_value=[])
+    fake=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=80000.0),
+        get_option_chain=original,
+        get_research_option_chain=bfo,
+    )
+
+    async def _run_fake(_user,build):
+        return await build(fake)
+
+    monkeypatch.setattr(endpoint,"_run",_run_fake)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    response=await endpoint.research_option_chain(underlying="SENSEX",user=object())
+    assert response["option_exchange"]=="BFO"
+    assert response["research_adapter_version"] == 1
+    assert response["expiries"]==[]
+    bfo.assert_awaited_once()
+    original.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_bfo_endpoint_without_research_capability_fails_closed(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    original=AsyncMock(return_value=[])
+    fake=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=80000.0),
+        get_option_chain=original,
+    )
+
+    async def _run_fake(_user,build):
+        return await build(fake)
+
+    monkeypatch.setattr(endpoint,"_run",_run_fake)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    with pytest.raises(HTTPException) as exc:
+        await endpoint.research_option_chain(underlying="SENSEX",user=object())
+    assert exc.value.status_code == 503
+    original.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_original_kite_option_chain_keeps_its_legacy_reader_and_shape(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    original=AsyncMock(return_value=[])
+    research=AsyncMock(return_value=[])
+    client=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=80000.0),
+        get_option_chain=original,
+        get_research_option_chain=research,
+    )
+
+    async def fake_run(_user, fn):
+        return await fn(client)
+
+    monkeypatch.setattr(endpoint,"_run",fake_run)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="SENSEX",spot_symbol="BSE:SENSEX"
+    ))
+    legacy=await endpoint.option_chain(underlying="SENSEX",user=object())
+    assert set(legacy)=={
+        "underlying","spot","atm_strike","strike_step","expiries","chain",
+    }
+    assert "option_exchange" not in legacy
+    assert "research_adapter_version" not in legacy
+    original.assert_awaited_once()
+    research.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_nfo_research_does_not_call_classic_chain_reader(monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    original=AsyncMock(return_value=[])
+    research=AsyncMock(return_value=[])
+    client=SimpleNamespace(
+        get_index_price=AsyncMock(return_value=25000.0),
+        get_option_chain=original,
+        get_research_option_chain=research,
+    )
+    async def fake_run(_user, fn):
+        return await fn(client)
+    monkeypatch.setattr(endpoint,"_run",fake_run)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:_index(
+        underlying="NIFTY",spot_symbol="NSE:NIFTY 50"
+    ))
+    payload=await endpoint.research_option_chain(underlying="NIFTY",user=object())
+    assert payload["option_exchange"]=="NFO"
+    assert payload["research_adapter_version"] == 1
+    research.assert_awaited_once()
+    original.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_extended_research_refuses_unobserved_option_greeks(monkeypatch):
+    """Research-only: missing quote IV cannot manufacture directional delta."""
+    from app.api.v1.endpoints import kite as endpoint
+
+    expiry=(datetime.now(IST).date()+timedelta(days=10)).isoformat()
+    client=KiteClient(api_key="offline-test",access_token="offline-test",is_paper=True)
+    monkeypatch.setattr(client._instruments,"load",AsyncMock(return_value=[
+        _row(underlying="SENSEX",option_exchange="BFO",side="CE",expiry=expiry,strike=80000),
+        _row(underlying="SENSEX",option_exchange="BFO",side="PE",expiry=expiry,strike=80000),
+    ]))
+    monkeypatch.setattr(client,"get_index_price",AsyncMock(return_value=80000.0))
+    quotes=_quotes("BFO","SENSEX")
+    for quote in quotes.values():
+        quote.pop("implied_volatility")
+    get_quote=AsyncMock(return_value=quotes)
+    monkeypatch.setattr(client,"get_quote",get_quote)
+
+    instrument=_index(underlying="SENSEX",spot_symbol="BSE:SENSEX")
+    raw=await client.get_research_option_chain(instrument)
+    assert len(raw)==2
+    assert all(o.mark_iv==0 and o.delta==0 for o in raw)
+
+    async def fake_run(_user, fn):
+        return await fn(client)
+    monkeypatch.setattr(endpoint,"_run",fake_run)
+    monkeypatch.setattr(endpoint,"_resolve_chain_instrument",lambda _symbol:instrument)
+    result=await endpoint.research_option_chain(underlying="SENSEX",user=object())
+    rows=next(iter(result["chain"].values()))
+    assert len(rows)==1
+    for leg in (rows[0]["call"],rows[0]["put"]):
+        assert leg is not None
+        assert leg["oi"]>0
+        assert leg["iv"]==0
+        assert all(leg[greek] is None for greek in ("delta","theta","vega","gamma"))
+
+    # Even nonfinite upstream IV values must not turn into finite-looking Greeks.
+    for quote in quotes.values():
+        quote["implied_volatility"]=float("nan")
+    raw=await client.get_research_option_chain(instrument)
+    assert len(raw)==2
+    assert all(o.mark_iv==0 and o.delta==0 for o in raw)
