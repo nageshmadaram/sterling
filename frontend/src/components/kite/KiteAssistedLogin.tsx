@@ -23,6 +23,8 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [existingLogin, setExistingLogin] = useState<Attempt | null>(null);
   const [preview, setPreview] = useState<{ image: string; captured_at_ms: number } | null>(null);
   const [previewError, setPreviewError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
@@ -89,10 +91,61 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     return () => { active = false; clearTimeout(timer); clearInterval(clock); };
   }, [attempt?.id, previewActive]);
   const start = async (testOnly = false) => {
-    setBusy(true); setError(''); setCode(''); setPreview(null); setPreviewError(''); setShowPreview(false);
-    try { setAttempt(await api.post<Attempt>(BASE, { account_id: selected, ...(testOnly ? { test_only: true } : {}) })); }
-    catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); }
+    setBusy(true); setError(''); setNotice(''); setExistingLogin(null);
+    setCode(''); setPreview(null); setPreviewError(''); setShowPreview(false);
+    try {
+      setAttempt(await api.post<Attempt>(BASE, { account_id: selected, ...(testOnly ? { test_only: true } : {}) }));
+    } catch (cause) {
+      const failure = cause as Error & { status?: number };
+      if (failure.status === 409 && /broker login is already running/i.test(failure.message)) {
+        try {
+          const result = await api.get<{ attempt: Attempt | null }>(`${BASE}/active`);
+          if (result.attempt && !terminal(result.attempt.phase)) {
+            setExistingLogin(result.attempt);
+            setError('A Kite login is already running. Resume it or cancel it below.');
+          } else {
+            setError('The earlier login has finished. Try again.');
+          }
+        } catch {
+          // Older backends have no active-attempt endpoint. Do not guess an ID
+          // or send an unscoped cancellation request.
+          setError('A login is running in another tab. Return there to cancel it, or retry after it expires.');
+        }
+      } else {
+        setError(failure.message);
+      }
+    } finally { setBusy(false); }
+  };
+
+  const resumeExistingLogin = () => {
+    if (!existingLogin) return;
+    setSelected(existingLogin.account_id);
+    setAttempt(existingLogin);
+    setExistingLogin(null);
+    setError('');
+    setNotice('Resumed your pending Kite login. Complete verification or cancel below.');
+  };
+
+  const cancelExistingLogin = async () => {
+    if (!existingLogin || busy) return;
+    const id = existingLogin.id;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await api.delete(`${BASE}/${encodeURIComponent(id)}`);
+      setExistingLogin(null);
+      setCode('');
+      setNotice('Previous login cancelled. You can start a fresh login.');
+    } catch (cause) {
+      const failure = cause as Error & { status?: number };
+      if (failure.status === 404) {
+        setExistingLogin(null);
+        setError('That login has already finished or expired. Try again.');
+      } else {
+        setError('Could not cancel the existing login. Check the other tab and retry.');
+      }
+    } finally { setBusy(false); }
   };
   useEffect(() => {
     if (!autoStart || autoStarted.current || !selected || !accounts.data?.accounts.some(a => a.id === selected)) return;
@@ -109,14 +162,24 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
   return <section aria-label="Assisted broker login" className={`assisted-login${hideSelectorHeading ? ' assisted-login--embedded' : ''}`}>
     {!hideSelectorHeading && <>
       <div className="account-section-heading"><strong>Broker login</strong><span className="account-caption">Saved credentials</span></div>
-      <label>Broker account<select aria-label="Broker account" disabled={running || busy} value={selected} onChange={e => { setSelected(e.target.value); setAttempt(null); setError(''); }}>
+      <label>Broker account<select aria-label="Broker account" disabled={running || busy} value={selected} onChange={e => { setSelected(e.target.value); setAttempt(null); setExistingLogin(null); setError(''); setNotice(''); }}>
         <option value="">Choose a saved broker account</option>
         {accounts.data?.accounts.map(a => <option key={a.id} value={a.id}>{a.label || 'Kite'}{a.kite_user_id ? ` · ${a.kite_user_id}` : ''}</option>)}
       </select></label>
       {accounts.error && <p role="alert">{accounts.error.message}</p>}
     </>}
 
-    {!running && attempt?.phase !== 'done' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+    {existingLogin && !running && <div className="kite-existing-login" role="group" aria-label="Existing Kite login">
+      <strong>Existing Kite login</strong>
+      <p>The previous verification is still pending. You can continue it or cancel this browser login without affecting orders.</p>
+      <div className="kite-existing-login__actions">
+        <button type="button" className="account-primary" disabled={busy} onClick={resumeExistingLogin}>Resume existing login</button>
+        <button type="button" className="account-secondary" disabled={busy} onClick={() => void cancelExistingLogin()}>
+          {busy ? 'Cancelling…' : 'Cancel existing login'}
+        </button>
+      </div>
+    </div>}
+    {!running && !existingLogin && attempt?.phase !== 'done' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       <button type="button" className="account-primary" aria-label="Login with saved credentials" disabled={!selected || busy} onClick={() => start()}>{busy ? 'Starting…' : 'Log in'}</button>
       <button type="button" className="account-secondary" aria-label="Test saved credentials" disabled={!selected || busy} onClick={() => start(true)}>Test credentials</button>
     </div>}
@@ -165,6 +228,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       try { await api.delete(`${BASE}/${encodeURIComponent(attempt!.id)}`); setAttempt(previous => previous ? { ...previous, phase: 'cancelled', message: 'Broker login cancelled.' } : null); setCode(''); }
       catch (e) { setError((e as Error).message); } finally { setBusy(false); }
     }}>Cancel broker login</button>}
+    {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }
