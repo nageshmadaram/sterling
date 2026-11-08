@@ -15,6 +15,16 @@ export type ReleaseExplanation={
 };
 
 const REVIEWED:Record<number,Omit<ReleaseExplanation,'provenance'>>={
+  580:{
+    title:'Choose browser sign-out or confirmed Kite disconnect',
+    summary:'The compact Kite status sheet separates signing out of Sterling from disconnecting its broker API session.',
+    points:[
+      'Signing out of Sterling preserves broker monitoring. Ordinary Kite logout keeps its existing flatness checks.',
+      'For a known broker-held position, an explicit acknowledgement can request account-bound disconnection only when Sterling has no managed exposure and fresh broker identity and positions are readable.',
+      'Positions and orders are unchanged. Sterling reports when remote token invalidation could not be confirmed.',
+    ],
+    significance:'A broker-held position does not trap the browser session, and disconnecting requires an informed choice.',
+  },
   464:{
     title:'Clearer explanations when an update is blocked',
     summary:'Sterling now explains which safety check prevented an interface-only update from being published. Previously, the update process could stop with a general error that did not identify the reason.',
