@@ -125,7 +125,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     }}>
       <strong>{attempt.verification_method === 'Kite Mobile App Code' ? 'Enter your Kite Mobile App Code' : 'Enter your TOTP'}</strong>
       <p style={{ margin: 0, fontSize: 12 }}>{attempt.verification_method === 'Kite Mobile App Code' ? 'Use the six-digit code shown in your Kite mobile app.' : 'Use the current six-digit code from your authenticator app.'}</p>
-      {attempt.verification_method === 'Kite Mobile App Code' && <KiteMobileAppCodeHandoff />}
+      <KiteMobileAppCodeHandoff />
       <label>{attempt.verification_method || 'TOTP'}<input autoFocus aria-label={attempt.verification_method === 'Kite Mobile App Code' ? 'Kite Mobile App Code' : 'Kite TOTP'} type="password" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => { const digits = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(digits); if (digits.length === 6) void submitCode(digits); }} /></label>
       <span className="account-caption">Submits automatically after six digits.</span>
       <button type="submit" disabled={busy || code.length !== 6}>Verify {attempt.verification_method === 'Kite Mobile App Code' ? 'App Code' : 'TOTP'}</button>
