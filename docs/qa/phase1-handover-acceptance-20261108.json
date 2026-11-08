@@ -19,7 +19,8 @@
     "production_restore": "UNVERIFIED",
     "integrated_current_main": "UNVERIFIED",
     "deployment": "NOT ATTEMPTED",
-    "cloudflare_draft_publication": "NOT ATTEMPTED"
+    "cloudflare_draft_publication": "NOT ATTEMPTED",
+    "combined_head_revalidation": "UNVERIFIED"
   },
   "blockers": [
     "REL-01",
@@ -32,5 +33,7 @@
     "UI-01",
     "V2-01"
   ],
-  "evidence_scope": "Candidate-source executions; final exact head reruns and immutable SHAs recorded in PR and live To-do. Not independent approval."
+  "evidence_scope": "Candidate-source executions; final exact head reruns and immutable SHAs recorded in PR and live To-do. Not independent approval.",
+  "reconciled_remote_head": "d4d1adf0db008abc86e04d6dcc983ee17f0ffab8",
+  "integrated_main": "b28c68b8786eba1ccf8f621ffbaa920df4e89459"
 }

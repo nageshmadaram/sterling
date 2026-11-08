@@ -73,6 +73,21 @@ def get(user_id, attempt_id):
     return value
 
 
+
+def active_for_user(user_id: str) -> Attempt | None:
+    """Only return this operator's still-running browser attempt.
+
+    No credential or OTP is read. The same TTL window used by start() is
+    respected; an expired abandoned browser must not be resumable.
+    """
+    now = time.monotonic()
+    for value in attempts.values():
+        if (value.user_id == user_id and value.phase not in TERMINAL
+                and now - value.created <= TTL + 60):
+            return value
+    return None
+
+
 def start(user_id, account_id, username, password, credential_version, *, test_only=False):
     # A single pending browser per owner, including double-clicks and other tabs.
     for ident, value in list(attempts.items()):

@@ -102,7 +102,9 @@ describe('Experience controls',()=>{
   const input=screen.getByLabelText('Choose profile picture');
   fireEvent.change(input,{target:{files:[new File(['<svg />'],'unsafe.svg',{type:'image/svg+xml'})]}});
   expect(await screen.findByText('Choose a PNG, JPEG or WebP up to 10 MB.')).toBeInTheDocument();
-  fireEvent.change(input,{target:{files:[new File(['x'.repeat(10000001)],'large.png',{type:'image/png'})]}});
+  const large=new File(['x'],'large.png',{type:'image/png'});
+  Object.defineProperty(large,'size',{value:10_000_001});
+  fireEvent.change(input,{target:{files:[large]}});
   expect(screen.getByRole('img',{name:'No profile picture'})).toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();
  });

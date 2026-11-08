@@ -1,4 +1,7 @@
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {expect,test} from '@playwright/test';
+
+test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
 for(const scenario of ['offline','empty','failed','partial','verified'] as const){
  test(`Dashboard data ${scenario}`,async({page},info)=>{

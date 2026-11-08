@@ -111,6 +111,20 @@ def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
     assert stack.frontend_only_release_compatible(target,old) is True
 
 
+def test_snapback_scheduler_offline_test_never_masks_runtime_change(history):
+    repo, old, _ = history
+    test_path = 'backend/tests/unit/test_snapback_ops_scheduler.py'
+    write(repo, test_path, '# offline unit test update; not imported by backend\\n')
+    safe = commit(repo, 'frontend and offline scheduler test only')
+    assert stack.frontend_only_release_compatible(safe, old) is True
+
+    # A mixed change must still be blocked. The exemption is exact-path,
+    # never the whole backend/tests directory or the running backend.
+    write(repo, 'backend/app/services/snapback_ops_scheduler.py', 'UNREVIEWED=True\\n')
+    unsafe = commit(repo, 'runtime scheduler also changed')
+    assert stack.frontend_only_release_compatible(unsafe, old) is False
+
+
 def test_test_change_never_masks_runtime_change(history):
     repo,old,_=history
     write(repo,'backend/tests/test_pull_request_report.py','# test update\n')

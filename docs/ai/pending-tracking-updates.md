@@ -577,7 +577,7 @@ The KITE To-do runtime is not accessible from the connected GitHub-only interfac
 ```sterling-work-record
 {
   "id": "pending:backup-ops-integrity-20261108",
-  "status": "pending",
+  "status": "reconciled",
   "title": "Reject incomplete scheduled backup recovery sets",
   "branch": "fix/backup-ops-fail-closed-20261108",
   "goal": "Do not report a daily Snapback package complete when backup augmentation failed or the required database/artifact coverage is missing.",
@@ -601,9 +601,11 @@ The KITE To-do runtime is not accessible from the connected GitHub-only interfac
     "Historical November 6 backup restore-check FAILED with missing checksum/schema/row-count evidence and an observations database checksum mismatch; no repair claimed.",
     "Release/deployment remains unverified; live broker execution stays blocked and all history remains intact."
   ],
-  "reconciliation": "When authenticated Sterling KITE To-do is reachable, find or create the matching item; save this scope, evidence, branch and PR, then read the saved record back and replace pending linkage while preserving history.",
+  "reconciliation": "Live KITE tracker available: item6d7fc656512a created and read back. Preserve pending reference and historical evidence; current recovery work remains pending controlled review.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/565",
-  "delivery_status": "PR #565 is ready for review on its feature branch, not deployed. GitHub workflows report failure with no executed job steps; source tests and live restore remain unverified."
+  "delivery_status": "PR565 merged and included in deployed PR566 release5c609eb1.33 isolated prerequisite tests passed. Actual full restore check FAILED frozen release identity mismatch; recovery remains NO-GO and is tracked in6d7fc656512a.",
+  "todo_id": "6d7fc656512a",
+  "previous_delivery_status": "PR #565 is ready for review on its feature branch, not deployed. GitHub workflows report failure with no executed job steps; source tests and live restore remain unverified."
 }
 ```
 
@@ -615,7 +617,44 @@ Why it matters: Operators will not mistake an incomplete or unverified backup fo
 
 Delivery status: PR #565 ready for review; no runtime deployment. GitHub check runs report failures with no executed job steps; application tests, independent review and fresh backup restoration remain unverified. Live trading remains blocked.
 
+## Backup regression isolation and deployment access — 8 November 2026
 
+```sterling-work-record
+{
+  "id": "pending:backup-regression-isolation-20261108",
+  "status": "pending",
+  "title": "Isolate backup scheduler regression evidence and establish deployment truth",
+  "branch": "fix/backup-regression-isolation-20261108",
+  "goal": "Make scheduled-backup regressions deterministic without touching production evidence gates; verify source delivery and report the actual host-access blocker.",
+  "scope": "Scheduler test fixture, sentinel regression and durable work record only. Production source, safety settings, historical backups and broker state unchanged.",
+  "blocker": "This session has no Ubuntu host connection, configured operator runtime, live KITE database or SSH configuration. Box has no authenticated private Sterling checkout. Live tracker cannot be read or updated.",
+  "plan": [
+    "Resolve current main and deployment records rather than relying on the old handover.",
+    "Reproduce fixture use of the default runtime evidence probe with a fail-fast sentinel.",
+    "Inject completed synthetic evidence into the backup fixture and keep dedicated finalization refusal tests unchanged.",
+    "Validate selected exact-base source files, publish through a normal PR, and leave host rollout blocked until actual access and recovery proof exist."
+  ],
+  "verification": [
+    "Run the three scheduler/finalization/post-market isolation modules in an isolated test environment; missing backup content must remain PARTIAL_FAILURE and trigger alerts.",
+    "The sentinel must fail before the fixture correction and pass afterward without invoking default market-evidence or finalization probes.",
+    "On the Ubuntu host, run sterling.sh status, sterling.sh urls, sterlingctl safe status and inspect the existing recovery item 6d7fc656512a before any rollout. No automatic restart or re-freeze.",
+    "Check actual running backend and published build identities; a source merge is not deployment or live-trading approval."
+  ],
+  "validation": [
+    "Current base main resolved to dbe3c60aa53e1211681ff74db7daba9c91bd9f38; PR565 backup logic already merged.",
+    "Sentinel failed before correction because the helper invoked _default_session_evidence_complete.",
+    "34 focused tests passed after the fixture correction, using selected repository files fetched at the exact base plus the candidate test change in a standalone harness. Parent conftest/global fixtures and full repository suite were not executed.",
+    "The unchanged dedicated evidence/finalization tests still exercised incomplete-session refusal. Missing database, artifact-gap and augmentation-exception backup regressions passed.",
+    "Box HTTPS requests to the historical Cloudflare hostname failed with proxy tunnel 502. This does not establish that the origin is down.",
+    "Production restore proof, current disk/storage health, live safety state, frontend/backend/public SHAs, independent review and deployment remain unverified.",
+    "At candidate f47acbce0f07d512fce3ee755ff9361cb1029190, four GitHub workflow runs concluded failure. Sampled Work record, Python3.12, Regression Gate and Snapback gate jobs each had steps=[]. Remote tests are not verified as executed; standalone focused passes are not CI success."
+  ],
+  "reconciliation": "Reuse the real recovery item 6d7fc656512a or create a linked test-isolation item when the authenticated live tracker becomes accessible; save and read back these details, preserve this pending record and add the real todo_id.",
+  "delivery_status": "Test-only source correction is in PR571; its Delivery status is the canonical merge receipt. Host rollout remains blocked by unavailable Ubuntu runtime access and unverified recovery/safety state. Live tracker reconciliation remains pending; no production modification performed.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/571",
+  "validated_candidate_sha": "f47acbce0f07d512fce3ee755ff9361cb1029190"
+}
+```
 
 ## Options Intelligence and Futures Flow clean-room research slice — 8 November 2026
 
@@ -659,11 +698,12 @@ The KITE To-do database is available only from Sterling's authenticated local ru
     "Updated frontend research UI to invalidate expired oldest broker timestamps and expose manual refresh, with tests. No runtime tests or independent acceptance executed.",
     "Created hourly Sterling Phase 1 Release Gate automation monitoring PR #567; it cannot imply approval, merge or deploy.",
     "Source branch only, unchanged broker safety authority, PR unmerged and Cloudflare unpublished.",
-    "2026-11-08 continuation: live To-do419f106ec867 saved/read back; local implementation and executed validation in docs/qa/phase1-handover-implementation-20261108.md. Historical blockers above are retained; release remains NO-GO."
+    "2026-11-08 continuation: live To-do419f106ec867 saved/read back; local implementation and executed validation in docs/qa/phase1-handover-implementation-20261108.md. Historical blockers above are retained; release remains NO-GO.",
+    "Box merge review of Phase 1 c664c00e into main b28c68b8: TypeScript/Vite production frontend build PASSED; 88/88 targeted frontend tests PASSED; 51/51 scoped Kite research, session and authentication backend tests PASSED offline. No full suite, independent review or host deployment evidence."
   ],
   "reconciliation": "Open the real authenticated KITE > To-do when available, find/create the matching item, save the scope/evidence/current branch and PR, read back the saved record and replace pending status with the actual 12-character ID while retaining history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/567",
-  "delivery_status": "Draft PR #567, source commits only. All F&O enumeration, empty broker FUT-name parsing and source quote freshness improved; tests authored but not executed due CI runner failures. Travis queued. Hourly release-readiness watch created. Unmerged, undeployed, unpublished; live execution NO-GO.",
+  "delivery_status": "PR #572 merged into Phase 1; Phase 1 branch being reconciled against latest main. Main merge and deployment still unverified. Live broker execution NO-GO.",
   "ci_evidence": "Head cda7e8d86164 CI workflow 42413919333 had no assigned runners/steps for frontend checks. Latest head after these commits requires recheck. Travis PR check queued; real test executions unverified.",
   "updated_at": "2026-11-08 IST",
   "todo_id": "419f106ec867"
@@ -808,3 +848,47 @@ User detail: Added strict broker-source timestamps for Extended chain quotes and
 User detail: GitHub CI frontend/backend jobs currently show no runner and no executed steps; Travis queued. An hourly Phase 1 release gate watch is active, but will not automatically merge or deploy unverified code.
 Why it matters: The features must not confuse broker search truncation, omitted futures symbols, missing provider fields or stale quotes with full live-market evidence.
 Delivery status: PR #567 draft, unmerged and unpublished; validation, independent safety, market-data entitlement, broker and device verification pending. Live orders remain unauthorized.
+
+
+## Phase 1 Options Intelligence build-gate repair — 8 November 2026
+
+The Box QA environment has no authenticated access to the live KITE To-do runtime. This pending work record is not a saved KITE task.
+
+```sterling-work-record
+{
+  "id": "pending:phase1-options-build-gate-20261108",
+  "status": "pending",
+  "title": "Repair Sterling Phase 1 Options Intelligence compile and scoped UI acceptance",
+  "branch": "fix/phase1-options-intelligence-build-20261108",
+  "goal": "Restore executable TypeScript build and deterministic frontend regression checks for Phase 1 without weakening licensing or live broker controls.",
+  "scope": "OptionsIntelligencePane JSX; settings-section exhaustive test; broker futures percentage rendering test; React experience/profile test. No order paths or independent Phase 2 code changed.",
+  "blocker": "Box can clone source, but it has no authenticated connection to the live Sterling KITE To-do runtime/database. A real 12-character To-do ID cannot be read or saved from here; GitHub CI jobs show no execution evidence and no independent reviewer has approved release.",
+  "plan": [
+    "Preserve immutable PR #567 head and create isolated draft repair PR targeting its branch rather than main.",
+    "Close the unterminated Options Intelligence JSX conditional without changing feature routing or gates.",
+    "Update the exhaustive settings registry test for the existing featureVersions section.",
+    "Replace ambiguous multi-view percentage selectors with assertions for observed values and synchronize React external-store changes inside act.",
+    "Represent oversized profile image test input with a declared File size rather than allocating a 10 MB string.",
+    "Run TypeScript/Vite, targeted frontend Vitest, isolated Python tests; maintain NO-GO until full acceptance is independently reviewed."
+  ],
+  "verification": [
+    "In the PR branch run frontend npm run build: TypeScript must compile and Vite must produce a bundle.",
+    "Run frontend options-intelligence, experience, registry, scope and license tests: failures should be zero on the exact committed SHA.",
+    "Run backend Kite read-only research, production auth and route auth tests with network disabled: failures should be zero.",
+    "On a synthetic frontend verify Extended OFF retains Classic and does not open unauthorized options modules; Extended ON shows only permitted research and no trade action.",
+    "Before any merge verify required checks, independent licensing/security review, backend and browser acceptance, recovery drill, release SHA compatibility, and deployment verification.",
+    "On authenticated KITE > To-do, reconcile this pending record into an actual saved 12-character ID and read back its scope and evidence."
+  ],
+  "validation": [
+    "Baseline PR #567 at 7f19cca35122: TypeScript build failed with unterminated JSX in OptionsIntelligencePane and a missing featureVersions key in registry.sections.test.ts.",
+    "Isolated Python 3.12 tests: 40/40 passed on unmodified PR #567, without outbound network or broker credentials.",
+    "After local repair: TypeScript/Vite production frontend build passed. Focused UI test suite: 88/88 passed across 16 test files. No live execution or publish.",
+    "Independent draft PR #568 has separately passed 34/34 frontend tests and build, but Phase 2 source remains unchanged and is not included in this repair.",
+    "React test output still includes a nonfatal act warning in another scenario; full CI, independent approval, browser acceptance, broker entitlement and deployment are unverified."
+  ],
+  "reconciliation": "When authenticated Sterling KITE To-do becomes available, find/create the corresponding item, persist branch/PR/evidence and scope, read it back, mark this pending record reconciled, and use the real saved To-do ID in later work.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/572",
+  "delivery_status": "Repair PR #572 merged into Phase 1 branch c664c00e; Phase 1 main-line acceptance pending. No production deployment.",
+  "updated_at": "2026-11-08 IST"
+}
+```

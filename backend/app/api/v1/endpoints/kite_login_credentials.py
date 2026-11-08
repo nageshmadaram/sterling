@@ -119,6 +119,20 @@ async def start_assisted(body: AssistedStart, response: Response, user: UserCont
         return value.public()
 
 
+
+@router.get('/assisted-login/active')
+async def active_assisted(response: Response, user: UserContext = Depends(get_current_user)):
+    """Recover a pending browser after a refresh/another tab without sharing it.
+
+    Uses the authenticated owner identity only. This does not alter a broker
+    session, place orders, or disclose a credential or verification code.
+    """
+    from app.services.exchanges.kite import assisted_login
+    value = assisted_login.active_for_user(user.user_id)
+    response.headers['Cache-Control'] = 'no-store, private'
+    return {'attempt': value.public() if value is not None else None}
+
+
 @router.get('/assisted-login/{attempt_id}')
 async def assisted_status(attempt_id: str, response: Response, user: UserContext = Depends(get_current_user)):
     from app.services.exchanges.kite import assisted_login

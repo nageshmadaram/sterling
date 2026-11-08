@@ -126,7 +126,7 @@
 .admin-model-slab-pro{top:65px;transform:translateZ(49px)}
 .admin-model-slab-plus{top:35px;transform:translateZ(80px);background:color-mix(in srgb,var(--k-brand) 18%,var(--k-bg))}
 .admin-model-core{left:39%;width:24%;height:53px;top:0;transform:translateZ(110px);border-radius:14px;
- background:var(--k-brand);color:var(--k-bg);font-size:11px;letter-spacing:.09em;font-weight:850}
+ background:color-mix(in srgb,var(--k-brand) 18%,var(--k-bg));color:var(--k-text);font-size:11px;letter-spacing:.09em;font-weight:850}
 .admin-tier-statistics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin:0 0 24px}
 .admin-tier-statistics button{display:grid;gap:7px;text-align:left;min-width:0;min-height:78px;padding:14px;
  border:1px solid var(--k-border);border-radius:13px;background:var(--k-surface-2);color:var(--k-text);

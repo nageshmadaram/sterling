@@ -56,6 +56,7 @@ import { KiteLoginModal } from './KiteLoginModal';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
 import { useIsSimulation } from '../../store/useViewStore';
 import { SimDeniedNote } from '../sim/SimDeniedNote';
+import './BrokerAccountCompact.css';
 
 const S: Record<string, React.CSSProperties> = {
   card: { background: 'var(--k-bg)', border: `1px solid var(--k-border)`, borderRadius: 9, padding: 18, marginBottom: 16, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' },
@@ -444,7 +445,7 @@ function initials(s: string): string {
 }
 
 /** Unified broker account card — all controls integrated in one expandable card. */
-function AccountCard({ acc }: { acc: KiteAccount }) {
+export function AccountCard({ acc }: { acc: KiteAccount }) {
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
   const canConfigure = configurationAllowed(configuration, 'brokers');
@@ -537,6 +538,28 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
   const hasCred = acc.has_credentials;
   const hasAutoLogin = savedCred.data?.automatic_login_available ?? false;
 
+  function closeLoginEditor() {
+    setEditingLogin(false);
+    setLoginPass('');
+    setLoginPassRepeat('');
+    setLoginPassVisible(false);
+    setLoginError('');
+    saveCred.reset();
+  }
+
+  function toggleAccountCard() {
+    if (expanded) {
+      closeLoginEditor();
+      setReqToken('');
+      setApiKey('');
+      setApiSecret('');
+      setEditingKeys(false);
+      revealGen.current += 1;
+      setRevealed({});
+    }
+    setExpanded(!expanded);
+  }
+
   async function revealKey(field: 'api_key' | 'api_secret') {
     if (revealed[field] !== undefined) {
       setRevealed((prev) => { const n = { ...prev }; delete n[field]; return n; });
@@ -554,15 +577,15 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
   }
 
   return (
-    <div className="bac-card">
+    <div className="bac-card bac-compact">
 
       {/* ── Header (always visible, click to expand) ── */}
       <div
         className="bac-header"
         role="button" tabIndex={0} aria-expanded={expanded}
         aria-label={`Manage ${displayName}`}
-        onClick={() => setExpanded((v) => !v)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded((v) => !v); } }}
+        onClick={toggleAccountCard}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleAccountCard(); } }}
       >
         <div className="bac-avatar">{initials(displayName)}</div>
         <div className="bac-header-text">
@@ -586,7 +609,7 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
         <div className="bac-body">
 
           {/* §1+2 Session + Saved login — unified when connected, separate when offline */}
-          <div className="bac-section">
+          <div className="bac-primary">
             {/* Session row — only when connected */}
             {connected && (
               <>
@@ -614,14 +637,30 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
               </>
             )}
 
-            {canConfigure && <>
-            {/* Saved login */}
+            {/* Always show the section title. Previously a failed/denied
+                capabilities query silently removed the entire Saved login
+                section and left a blank gap above Manual login. This notice
+                never exposes credentials or grants permission. */}
             <div className="bac-sl-row">
               <span className="bac-sl">Saved login</span>
-              {canUpdate && !editingLogin && savedCred.data && !savedCred.data.username && (
+              {canConfigure && canUpdate && !editingLogin && savedCred.data && !savedCred.data.username && (
                 <button className="bac-btn bac-btn-ghost" onClick={() => { setLoginUser(''); setLoginPass(''); setLoginPassRepeat(''); setLoginError(''); saveCred.reset(); setEditingLogin(true); }}>+ Add</button>
               )}
             </div>
+            {!canConfigure && (
+              <div className="bac-muted" role={capabilities.isError ? 'alert' : 'status'} aria-label="Saved login access status">
+                {capabilities.isPending
+                  ? 'Checking your access to saved Kite login…'
+                  : capabilities.isError
+                    ? 'Could not check saved login permissions. Your saved login has not been removed.'
+                    : !configuration?.active
+                      ? 'Saved login is unavailable because this Sterling user is not active.'
+                      : 'Saved login is unavailable for this Sterling user. A designated administrator must enable Brokers visibility and update access for this account.'}
+                {capabilities.isError && <button type="button" className="bac-btn bac-btn-ghost"
+                  onClick={() => void capabilities.refetch()}>Retry access check</button>}
+              </div>
+            )}
+            {canConfigure && <>
             {savedCred.isLoading && <p className="bac-muted">Loading…</p>}
             {savedCred.error && <p className="bac-err">✗ {savedCred.error.message}</p>}
             {savedCred.data?.username && !editingLogin && (
@@ -647,6 +686,9 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
                 </div>}
               </div>
             )}
+            {!canUpdate && savedCred.data && (
+              <p className="bac-muted">Saved login is read-only. Ask a designated administrator to enable Brokers update access for this account.</p>
+            )}
             {canUpdate && editingLogin && (
               <form className="bac-form" onSubmit={(e) => { e.preventDefault(); if (loginPass !== loginPassRepeat) { setLoginError('Passwords do not match.'); return; } setLoginError(''); saveCred.mutate(); }}>
                 <label className="bac-label">Kite user ID
@@ -667,7 +709,7 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
                 {(loginError || saveCred.error) && <p className="bac-err">✗ {loginError || saveCred.error?.message}</p>}
                 <div className="bac-row-gap">
                   <button type="submit" className="bac-btn bac-btn-primary" disabled={saveCred.isPending}>{saveCred.isPending ? 'Saving…' : 'Save login'}</button>
-                  <button type="button" className="bac-btn" onClick={() => { setEditingLogin(false); saveCred.reset(); }}>Cancel</button>
+                  <button type="button" className="bac-btn" onClick={closeLoginEditor}>Cancel</button>
                 </div>
               </form>
             )}
@@ -677,63 +719,73 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
             )}
           </div>
 
-          {/* §3 Manual login & callback recovery */}
+          {/* Manual sign-in is an alternative, not a competing primary section. */}
           {hasCred && (
-            <div className="bac-section">
-              <div className="bac-sl-row">
-                <span className="bac-sl">Manual login</span>
-                <button className="bac-btn bac-btn-primary" disabled={kiteLogin.opening} onClick={kiteLogin.open}>
+            <details className="bac-manual-alternative">
+              <summary>Use manual login instead</summary>
+              <div className="bac-manual-content">
+                <button type="button" className="bac-btn bac-btn-secondary" disabled={kiteLogin.opening} onClick={kiteLogin.open}>
                   {kiteLogin.opening ? 'Opening…' : 'Open Kite ↗'}
                 </button>
+                {kiteLogin.error && <p role="alert" className="bac-err">{kiteLogin.error}</p>}
+                {kiteLogin.loginUrl && (kiteLogin.phase === 'failed' || kiteLogin.phase === 'waiting') && (
+                  <KiteLoginLinkFallback url={kiteLogin.loginUrl} onContinue={kiteLogin.waitForLogin} />
+                )}
               </div>
-              {kiteLogin.error && <p className="bac-err">{kiteLogin.error}</p>}
-              {kiteLogin.loginUrl && (kiteLogin.phase === 'failed' || kiteLogin.phase === 'waiting') && (
-                <KiteLoginLinkFallback url={kiteLogin.loginUrl} onContinue={kiteLogin.waitForLogin} />
-              )}
-              {/* Auto-connect redirect URL + callback token — collapsed by default */}
-              <details className="bac-disclosure">
+            </details>
+          )}
+
+          {/* Advanced controls stay available without filling the primary view. */}
+          <details className="bac-advanced" data-testid="broker-advanced" onToggle={(event) => {
+            if (event.target !== event.currentTarget || event.currentTarget.open) return;
+            setReqToken('');
+            setApiKey(''); setApiSecret('');
+            setEditingKeys(false);
+            revealGen.current += 1;
+            setRevealed({});
+          }}>
+            <summary>Advanced options</summary>
+            <div className="bac-advanced-content">
+              {hasCred && <details className="bac-disclosure bac-recovery-options">
                 <summary>Recovery &amp; redirect URL</summary>
                 <div className="bac-disclosure-body">
                   <AutoConnectHint redirectUri={kiteLogin.redirectUri} />
-                  <label className="bac-label" style={{ marginTop: 10 }}>Callback URL or request_token
+                  <label className="bac-label">Callback URL or request_token
                     <div className="bac-input-row">
-                      <input
-                        className="bac-input" value={reqToken}
+                      <input className="bac-input" value={reqToken}
                         placeholder="Full callback URL or request_token"
                         autoCapitalize="none" autoCorrect="off" spellCheck={false}
                         onChange={(e) => setReqToken(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && reqToken.trim() && !gen.isPending) gen.mutate({ request_token: reqToken.trim(), account_id: acc.id }, { onSuccess: () => setReqToken('') }); }}
                       />
-                      <button className="bac-btn bac-btn-primary" disabled={!reqToken.trim() || gen.isPending}
+                      <button className="bac-btn bac-btn-secondary" type="button" disabled={!reqToken.trim() || gen.isPending}
                         onClick={() => gen.mutate({ request_token: reqToken.trim(), account_id: acc.id }, { onSuccess: () => setReqToken('') })}>
                         {gen.isPending ? <ButtonLoader /> : 'Connect'}
                       </button>
                     </div>
                   </label>
                   {gen.isSuccess && <p className="bac-ok">✓ Connected{gen.data?.user_name ? ` — ${gen.data.user_name}` : ''}</p>}
-                  {gen.error && (
-                    <p className="bac-err">✗ {gen.error.message}
-                      {kiteErrorHelp(gen.error.message) && <> · <span className="bac-hint">{kiteErrorHelp(gen.error.message)}</span></>}
-                    </p>
-                  )}
+                  {gen.error && <p role="alert" className="bac-err">✗ {gen.error.message}
+                    {kiteErrorHelp(gen.error.message) && <> · <span className="bac-hint">{kiteErrorHelp(gen.error.message)}</span></>}
+                  </p>}
                 </div>
-              </details>
-            </div>
-          )}
-
+              </details>}
           {/* §4 API Keys — collapsed behind disclosure */}
-          {canConfigure && <div className="bac-section">
+          {canConfigure && <div className="bac-advanced-keys">
             <details className="bac-disclosure">
-              <summary>
-                <span style={{ flex: 1 }}>API Keys</span>
-                {canUpdate && (!editingKeys
-                  ? <button className="bac-btn bac-btn-ghost" style={{ marginLeft: 'auto', pointerEvents: 'auto' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAccountLabel(cleanLabel); setApiKey(''); setApiSecret(''); update.reset(); setEditingKeys(true); (e.currentTarget.closest('details') as HTMLDetailsElement).open = true; }}>Edit</button>
-                  : <button className="bac-btn bac-btn-ghost" style={{ marginLeft: 'auto', pointerEvents: 'auto' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingKeys(false); update.reset(); }}>Cancel</button>
-                )}
-              </summary>
+              <summary>API keys</summary>
               <div className="bac-disclosure-body">
+                {canUpdate && <div className="bac-advanced-toolbar">
+                  {!editingKeys ? (
+                    <button className="bac-btn bac-btn-ghost" type="button" onClick={() => {
+                      setAccountLabel(cleanLabel); setApiKey(''); setApiSecret(''); update.reset(); setEditingKeys(true);
+                    }}>Edit API keys</button>
+                  ) : (
+                    <button className="bac-btn bac-btn-ghost" type="button" onClick={() => {
+                      setEditingKeys(false); setApiKey(''); setApiSecret(''); update.reset();
+                    }}>Cancel API key edit</button>
+                  )}
+                </div>}
                 <div className="bac-key-grid">
                   {(['api_key', 'api_secret'] as const).map((field) => {
                     const label = field === 'api_key' ? 'API key' : 'API secret';
@@ -791,6 +843,7 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
             </details>
           </div>}
 
+
           {/* ── Footer: utility actions ── */}
           <div className="bac-footer">
             <div className="bac-row-gap">
@@ -820,6 +873,9 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
               Remove
             </button>}
           </div>
+
+            </div>
+          </details>
 
         </div>
       )}
@@ -1045,7 +1101,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   markets: <Icons.Basket />,
   notifications: <Icons.Bell />,
   experience: <Icons.Settings />,
-  featureVersions: <Icons.Chart />, 
+  featureVersions: <Icons.Chart />,
   push: <Icons.Settings />,
   alertChannels: <Icons.Bell />,
   feedTest: <Icons.Settings />,

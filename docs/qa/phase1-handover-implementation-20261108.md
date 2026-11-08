@@ -2,7 +2,16 @@
 
 PR #567, branch `feature/options-intelligence-cleanroom-20261108`.
 Initial immutable head `7f19cca35122f4b14f342de73438fa734df54827`.
-PR base reported `5c609eb1a99398b7a70246f80c7937c2330eefc3`.
+PR base initially reported `5c609eb1a99398b7a70246f80c7937c2330eefc3`.
+
+Concurrent remote Phase 1 update `d4d1adf0db008abc86e04d6dcc983ee17f0ffab8`
+contains another contributor's compile repair and main
+`b28c68b8786eba1ccf8f621ffbaa920df4e89459`. The first push correctly rejected a
+non-fast-forward. This merge preserves that contribution and our account/exchange
+fixes. Four overlapping test/tracking conflicts were resolved with account-aware
+tests, equivalent act/registry fixes and both tracking histories. Earlier passes
+remain scoped to their tested parents; fresh combined-head checks are mandatory.
+
 
 ## Implemented corrections
 
@@ -95,7 +104,7 @@ acceptance remain open. No restricted reference-app source/assets were imported.
 | OPS-01 | Critical / runtime compatibility | Read-only runtime probe returned backend `5c609eb1a99398b7a70246f80c7937c2330eefc3`; drafts require additional research endpoints. Frontend-only promotion is insufficient. Manager also reported `BACKEND_OWNERSHIP_UNVERIFIED`. Establish backend ownership, compatibility and approved rollback before release. |
 | OPS-02 | High / production recovery | Disposable SQLite restore-mechanics/coverage tests do not certify an actual production backup. Demonstrate isolated restoration of the intended release's complete backup, including row counts and secret-safe coverage, before promotion. |
 | CI-01 | High / infrastructure | GitHub check `128558704184`, run `42424151454`, reports jobs not started because recent payments failed or spending limit needs increase. Runner 0 / no steps is infrastructure failure, not test success. Travis build `279146299` was queued. Account billing owner must restore runners or independently accept local evidence under repository policy. No checks disabled. |
-| MAIN-01 | High / target integration | Initial main `dbe3c60aa53e1211681ff74db7daba9c91bd9f38` advanced during work through `b28c68b8786eba1ccf8f621ffbaa920df4e89459`. Neither PR branch was force-updated/rebased onto concurrent work. Pin a stable target, integrate and rerun applicable tests before acceptance. |
+| MAIN-01 | High / target integration | Initial main `dbe3c60aa53e1211681ff74db7daba9c91bd9f38` advanced during work through `b28c68b8786eba1ccf8f621ffbaa920df4e89459`. Phase 1 now includes that pinned main via remote d4d1adf0; combined-head tests are mandatory. Phase 2 remains independent on its original base until shared contracts are accepted. No force push. |
 | UI-01 | Medium / full product acceptance | Research Chromium fixture tests are not authenticated full-app browser/device or screen-reader acceptance. Firefox/WebKit, real broker UI, Telegram, stream reliability and operator workflow acceptance remain unverified. |
 | V2-01 | High / cross-repository integration | V2 main `c9deda989272198d2e15bbe37545a15c7e1ffec9`, draft #15 `725f7ebbfd0ee7e5b52174375525a759e5696e23`, #21 `49a58f018815f865698a720f1972f91a6c28e601`, #29 `cdf10851d5995a7d1f60714ee3ff5ad381aeafc1`, #30 `92e9f05fc791bf1a293d52907d4de4aaccfa27dd` inspected. CanonicalExecutionService/SELL/global live gate exist; V2 drafts contain separate role/normalization/migration work. No V2 changes imported or certified here. Reconcile accepted contracts without a second execution authority. |
 

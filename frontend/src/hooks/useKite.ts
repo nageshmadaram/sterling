@@ -520,10 +520,18 @@ export function useKiteAuthBroadcast() {
 }
 
 
+export type KiteDisconnectAcknowledgement = {
+  account_id: string;
+  confirmation: 'DISCONNECT KITE';
+  acknowledge_unmonitored_risk: true;
+};
+
 export function useKiteLogout() {
   const qc = useQueryClient();
-  return useMutation<{ ok: boolean }, Error, void>({
-    mutationFn: () => api.post(`${K}/logout`),
+  return useMutation<{ ok: boolean; message?: string }, Error, KiteDisconnectAcknowledgement | void>({
+    mutationFn: (consent) => consent
+      ? api.post(`${K}/logout`, consent)
+      : api.post(`${K}/logout`),
     onSuccess: () => {
       void resetBrokerAccountQueries(qc);
       qc.setQueryData<KiteStatus>(['kite-status'], (previous) => previous ? {
