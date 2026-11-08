@@ -220,3 +220,64 @@
     transition: none;
   }
 }
+
+.kite-session-overlay .kite-session-panel .kite-logout-local-signout,
+.kite-session-overlay .kite-session-panel .kite-logout-explicit-disconnect {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  white-space: normal;
+  line-height: 1.35;
+}
+.kite-session-overlay .kite-session-panel .kite-logout-local-signout {
+  border: 1px solid var(--k-border,#d6dce4);
+  background: var(--k-bg,#fff);
+  color: var(--k-text,#202935);
+}
+.kite-session-overlay .kite-session-panel .kite-logout-explicit-disconnect {
+  border: 1px solid var(--k-red-brick,#a23a2b);
+  background: transparent;
+  color: var(--k-red-brick,#a23a2b);
+}
+.kite-session-overlay .kite-session-panel .kite-logout-explicit-disconnect:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.kite-session-overlay .kite-session-panel .kite-logout-acknowledge {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--k-text,#202935);
+}
+.kite-session-overlay .kite-session-panel .kite-logout-acknowledge input {
+  flex: 0 0 19px;
+  width: 19px;
+  min-width: 19px;
+  height: 19px;
+  min-height: 19px;
+  margin: 0;
+  accent-color: var(--k-red-brick,#a23a2b);
+}
+.kite-session-overlay .kite-session-panel .kite-logout-acknowledge span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kite-session-overlay .kite-session-panel .kite-logout-acknowledge:focus-within,
+.kite-session-overlay .kite-session-panel .kite-logout-explicit-disconnect:focus-visible,
+.kite-session-overlay .kite-session-panel .kite-logout-local-signout:focus-visible {
+  outline: 2px solid var(--k-brand-fill,#b94714);
+  outline-offset: 2px;
+}
