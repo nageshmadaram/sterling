@@ -306,12 +306,12 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
                 account_id: effectiveAccountId,
                 confirmation: 'DISCONNECT KITE',
                 acknowledge_unmonitored_risk: true,
-              }, { onSuccess: () => {
+              }, { onSuccess: (result) => {
                 setShowRelogin(false);
                 notifyOrder({
                   kind: 'info',
-                  title: 'Kite API disconnected',
-                  message: 'Broker positions and orders remain at Kite. Sterling monitoring stopped; manage broker exposure directly.',
+                  title: 'Kite disconnected from Sterling',
+                  message: result.message || 'Broker positions and orders remain at Kite. Manage broker exposure directly.',
                 });
               } });
             }}
