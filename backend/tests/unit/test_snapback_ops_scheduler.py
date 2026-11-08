@@ -102,11 +102,31 @@ def _scheduler(tmp_path, calls, **overrides):
         health_fn=health_fn,
         dispatcher=FakeDispatcher(),
         is_trading_day_fn=lambda d: d == date(2026, 9, 16),
+        # Backup tests start from completed synthetic market evidence. Exercise
+        # the real evidence/finalization gate in its dedicated test module.
+        session_evidence_complete_fn=lambda _d: True,
+        finalize_session_fn=lambda _d: pytest.fail("healthy fixture must not finalize runtime evidence"),
     )
 
     defaults.update(overrides)
 
     return SnapbackOpsScheduler(**defaults)
+
+
+def test_injected_scheduler_fixture_never_reads_runtime_market_evidence(tmp_path, monkeypatch):
+    def runtime_probe(_session_date):
+        pytest.fail("backup unit fixture reached the runtime evidence warehouse")
+
+    monkeypatch.setattr(
+        SnapbackOpsScheduler, "_default_session_evidence_complete", staticmethod(runtime_probe)
+    )
+    monkeypatch.setattr(
+        SnapbackOpsScheduler, "_default_finalize_session", staticmethod(runtime_probe)
+    )
+    calls = []
+    result = _scheduler(tmp_path, calls).run_due(now_ist=_dt(15, 40))
+    assert result.status == "COMPLETE"
+    assert calls == ["backup", "verify", "report", "health"]
 
 
 def test_before_post_market_window_does_nothing(tmp_path):
@@ -412,3 +432,4 @@ def test_health_poll_dispatches_operational_fault_without_waiting_for_close(
     }
 
     assert "broker_disconnected" in codes
+
