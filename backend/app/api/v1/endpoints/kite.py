@@ -1145,6 +1145,7 @@ async def logout(
     """
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
+        remote_invalidation_failed = False
         acct = kite_accounts.get_active(user.user_id)
         if body and (not acct or str(acct.id) != body.account_id):
             raise HTTPException(409, "Active Kite account changed. Reopen the logout confirmation.")
@@ -1165,6 +1166,7 @@ async def logout(
                 except Exception as exc:  # noqa: BLE001
                     # The remote token may remain valid. The local session will
                     # still be removed: report only what was actually verified.
+                    remote_invalidation_failed = True
                     log.warning(
                         "Kite remote token revocation not confirmed (account=%s; error=%s)",
                         acct.id, type(exc).__name__,
@@ -1180,7 +1182,11 @@ async def logout(
                 user.user_id, body.account_id,
             )
             return OkResponse(
-                message="Kite disconnected from Sterling. Broker-held positions and orders were not changed.",
+                message=(
+                    "Kite disconnected from Sterling. Broker-held positions and orders were not changed."
+                    + (" Zerodha token invalidation could not be verified."
+                       if remote_invalidation_failed else "")
+                ),
             )
         return OkResponse(message="Logged out")
 
