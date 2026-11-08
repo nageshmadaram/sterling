@@ -175,6 +175,12 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   useModalLayer(isOpen&&mounted,panelRef,handleDismiss);
 
   const [showRelogin, setShowRelogin] = useState(false);
+  // The broker may reconnect while this sheet is already open. Keep its
+  // slider value in sync with the content-first connected presentation,
+  // but never override a height deliberately selected by the operator.
+  useEffect(() => {
+    if (isOpen && !userResized && !showRelogin) setHeight(connected ? 56 : 95);
+  }, [isOpen, connected, userResized, showRelogin, setHeight]);
   useEffect(() => { logout.reset?.(); }, [connected, status?.account_id]);
 
   if (!mounted || typeof document === 'undefined') return null;
