@@ -154,3 +154,20 @@ Static broker fixtures now load the actual SDL definitions. Five broker-layout
 browser cases across portrait/landscape/keyboard viewports and 52 focused
 design/rail/login/session tests pass on candidate source. Full exact-head
 regression/build/browser reruns are required after source publication.
+
+## Current main reconciliation
+
+Remote Phase 1 advanced to `892ec7affcec938fa977c3fb427df3bc64ab179a` while
+this continuation was paused; its sign-out and QA-tooling changes are retained.
+Main was freshly pinned at `2c1cf2eeb4e1c23576effb88249e584d185b57b3` and
+merged into this development branch. Media conflicts retain main's stronger
+visible-control palette and separate navigation/browse geometry assertions.
+Workspace tests retain current permission and hidden-destination coverage.
+New theme/GitHub CSS uses existing tokens; unchanged budgets remain satisfied
+(fonts2311/2312, radii1133/1133). Candidate build and 94 targeted regressions
+passed before this merge commit. Final immutable-head build/full frontend,
+backend/auth safety, broker/research browser and media results are saved in
+the PR, live To-do and SHA-bound workspace manifests. Earlier passes certify
+only their own source. Runtime values above are historical observations; use
+the final handoff probe for current compatibility. No production action was
+authorized by this development-branch merge.

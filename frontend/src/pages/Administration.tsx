@@ -4,7 +4,7 @@ import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {api} from '../utils/api';
 import {useConfigurationCapabilities} from '../hooks/useConfigurationCapabilities';
 import {GitHubSetupHelp} from '../components/github/GitHubSetupHelp';
-import {GitHubConnections,AssignedGitHub} from '../components/admin/GitHubConnections';
+import {GitHubConnections,AssignedGitHub,GitHubAccessSummary} from '../components/admin/GitHubConnections';
 import {AccessEditor} from '../components/admin/AccessEditor';
 import {AccessRequests,type AccessRequest} from '../components/admin/AccessRequests';
 import {CentralConnections,BrokerCard} from '../components/admin/CentralConnections';
@@ -47,6 +47,7 @@ export default function Administration(){
   const [selected,setSelected]=useState(''),[checked,setChecked]=useState<string[]>([]);
   const [ascending,setAscending]=useState(true),[tierFilter,setTierFilter]=useState<string>('all'),[modelExpanded,setModelExpanded]=useState(false);
   const [search,setSearch]=useState(''),[status,setStatus]=useState('all'),[creating,setCreating]=useState(false),[createKey,setCreateKey]=useState(0);
+  const [focusGitHub,setFocusGitHub]=useState(false);
   const [section,setSection]=useState<Section>('people'),[detail,setDetail]=useState<Detail>('overview'),[personOpen,setPersonOpen]=useState(false);
   const users=directory.data?.users||[],person=users.find(user=>user.id===selected);
   const shown=users.filter(user=>(tierFilter==='all'||tierFor(user)===tierFilter)&&(status==='all'||(status==='active'?user.active:!user.active))&&[user.username,user.id,...user.brokers.map(b=>b.kite_user_id||b.label)].join(' ').toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>(ascending?1:-1)*a.username.localeCompare(b.username));
@@ -63,7 +64,7 @@ export default function Administration(){
   async function chooseUser(id:string){if((id!==selected||detail!=='overview')&&!await leave())return;setSelected(id);setDetail('overview');setPersonOpen(true);}
   async function openCreate(){if(!await leave())return;setCreating(true);setCreateKey(key=>key+1);setSection('accounts');}
   async function chooseSection(next:Section){if((next!==section||next==='people')&&!await leave())return;setSection(next);setCreating(false);if(next==='people'){setPersonOpen(false);setDetail('overview');}}
-  async function chooseDetail(next:Detail){if(next!==detail&&!await leave())return;setDetail(next);}
+  async function chooseDetail(next:Detail,focus=false){if(next!==detail&&!await leave())return;setFocusGitHub(next==='access'&&focus);setDetail(next);}
   async function chooseTier(tier:string){
     if(!await leave())return;
     setSearch('');setStatus('all');setSection('people');setCreating(false);setPersonOpen(false);setDetail('overview');
@@ -139,14 +140,14 @@ export default function Administration(){
           {pending.some(request=>request.user_id===person.id)&&<AccessRequests requests={pending.filter(request=>request.user_id===person.id)}/>}
           {detail==='overview'&&<div className="directory-overview">
             <dl className="directory-facts"><div><dt>Last login</dt><dd>{time(person.last_login_ms)}</dd></div><div><dt>Last active</dt><dd>{time(person.activity[0]?.last_seen_ms||null)}</dd></div><div><dt>Browser / device</dt><dd>{person.activity[0]?[person.activity[0].browser,person.activity[0].device].join(' · '):'Not recorded'}</dd></div><div><dt>IP / country</dt><dd>{person.activity[0]?[person.activity[0].ip,person.activity[0].country].filter(Boolean).join(' · '):'Not recorded'}</dd></div></dl>
-            <section><div className="directory-section-heading"><h3>Access</h3><button onClick={()=>void chooseDetail('access')}>Edit access</button></div><div className="directory-access-summary">{features.map(feature=><span key={feature} data-enabled={person.features[feature]}>{names[feature]}<strong>{person.features[feature]?'Enabled':'Disabled'}</strong></span>)}</div></section>
+            <section><div className="directory-section-heading"><h3>Access</h3><button onClick={()=>void chooseDetail('access')}>Edit access</button></div><div className="directory-access-summary">{features.map(feature=><span key={feature} data-enabled={person.features[feature]}>{names[feature]}<strong>{person.features[feature]?'Enabled':'Disabled'}</strong></span>)}<GitHubAccessSummary userId={person.id} onEdit={()=>void chooseDetail('access',true)} onConfigure={()=>void chooseSection('github')}/></div></section>
             <section><div className="directory-section-heading"><h3>Broker connections</h3><button onClick={()=>void chooseDetail('brokers')}>Manage assignments</button></div>{person.brokers.length?person.brokers.map(broker=><article className="directory-broker-summary" key={broker.id}><strong>{broker.label}</strong><span>{broker.kite_user_id||'Identity not verified'}</span><span>{broker.connected?'Session stored':'Disconnected'}</span><span>Assigned to {person.username}</span></article>):<p>None assigned</p>}</section>
             <section><div className="directory-section-heading"><h3>Telegram</h3><button onClick={()=>void chooseDetail('telegram')}>Manage destinations</button></div><p>{person.telegram.length} destinations</p></section>
           </div>}
-          {detail==='access'&&<AccessEditor key={person.id} userId={person.id}/>}
+          {detail==='access'&&<AccessEditor key={person.id} userId={person.id} focusGitHub={focusGitHub}/>}
           {detail==='brokers'&&<div>{directory.data?.brokers.map(broker=><BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}{!directory.data?.brokers.length&&<p>No broker connections.</p>}</div>}
           {detail==='telegram'&&<>{person.id==='default'&&<SystemTelegramBot/>}<BotLink/><UserTelegram key={person.id} userId={person.id}/></>}
-          {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person} currentUserId={directory.data?.current_user_id} onAccess={()=>void chooseDetail('access')}/>:<><p>This account is inactive. Activate the account before granting GitHub viewing access.</p><GitHubSetupHelp audience="admin"/></>)}
+          {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person} currentUserId={directory.data?.current_user_id} onAccess={()=>void chooseDetail('access',true)}/>:<><p>This account is inactive. Activate the account before granting GitHub viewing access.</p><GitHubSetupHelp audience="admin"/></>)}
           {detail==='activity'&&(person.activity.length?<div className="directory-activity">{person.activity.map((activity,index)=><article key={index}><strong>{activity.browser} · {activity.os} · {activity.device}</strong><span>{activity.online?'Online':'Last seen '+time(activity.last_seen_ms)}</span><span>{activity.ip}{activity.country?' · '+activity.country:''}</span><span>Login {time(activity.last_login_ms)}</span></article>)}</div>:<p>No activity recorded.</p>)}
         </>}
       </section>

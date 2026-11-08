@@ -16,15 +16,15 @@ import {moduleLabel, stellarModules, STELLAR_NAV_GROUPS} from './stellarNavigati
 import {useStellarPreferences} from './stellarPreferences';
 import {StellarCommandPalette, type StellarCommand} from './StellarCommandPalette';
 
-export type StellarDestination = Workspace | 'home' | 'hub' | 'administration';
-type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; session?: SessionPolicy; allowed: boolean; verifiedAt: number; onNavigate: (next: StellarDestination) => boolean | void; onChoose: () => void; children: ReactNode};
+export type StellarDestination = Workspace | 'home' | 'hub' | 'administration' | 'github';
+type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; session?: SessionPolicy; allowed: boolean; githubAllowed?:boolean; verifiedAt: number; onNavigate: (next: StellarDestination) => boolean | void; onChoose: () => void; children: ReactNode};
 const workspaceOrder: Workspace[] = ['kite','radio','tv'];
 function initialModule(): NavItem {
   try {const saved = JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav') || 'null'); if (stellarModules([],undefined,useExperienceOptions.getState().options.extendedVersionEnabled).some(module => module.id === saved)) return saved;} catch {}
   const saved=useKiteSettings.getState().defaultSection || 'dashboard';
   return canOpenKiteNavigation(saved,useExperienceOptions.getState().options)?saved:'dashboard';
 }
-export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, verifiedAt, onNavigate, onChoose, children}: Props) {
+export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, githubAllowed=false, verifiedAt, onNavigate, onChoose, children}: Props) {
   const preferences = useStellarPreferences();
   const navId = useId();
   const hidden = useExperienceOptions(state => state.options.navHidden);
@@ -45,7 +45,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const dark = appearance.settings.preset === 'stellar-dark';
   const granted = workspaceOrder.filter(workspace => session?.features[workspace] && session.visibility?.[workspace] !== false);
   const canKite = granted.includes('kite');
-  const title = current === 'kite' ? moduleLabel(activeModule) : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : WORKSPACE_NAMES[current as Workspace] || 'Sterling';
+  const title = current === 'kite' ? moduleLabel(activeModule) : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'GitHub': WORKSPACE_NAMES[current as Workspace] || 'Sterling';
   useEffect(() => {
     const query = window.matchMedia?.('(max-width: 960px)');
     const update = () => {setMobile(query?.matches ?? false); setDrawer(false);};
@@ -95,6 +95,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const commands: StellarCommand[] = session ? [
     {id:'home', title:'Workspace overview', description:'Your accessible Sterling workspaces', group:'Workspaces', icon:'home', run:() => navigate(session.administrator ? 'hub' : 'home')},
     ...granted.map(workspace => ({id:workspace,title:WORKSPACE_NAMES[workspace],description:workspace === 'kite' ? 'Trading and market research' : workspace === 'radio' ? 'Stations, library and listening' : 'Channels, guide and viewing',group:'Workspaces',icon:WORKSPACE_GLYPHS[workspace],run:() => navigate(workspace)})),
+    ...(githubAllowed ? [{id:'github',title:'GitHub',description:'Pull requests, checks and delivery',group:'Workspaces',icon:'connect',run:()=>navigate('github')}] : []),
     ...(session.administrator ? [{id:'administration',title:'Administration',description:'People, access and service connections',group:'Workspaces',icon:'shield',run:() => navigate('administration')}] : []),
     ...(canKite ? modules.map(module => ({id:`module-${module.id}`,title:module.label,description:module.description,group:'KITE modules',icon:module.icon,run:() => goModule(module.id)})) : []),
     ...(canKite && current === 'kite' && allowed ? [
@@ -112,6 +113,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     <div className="st-brand"><span className="st-brand-mark"><SterlingLogo size={27}/></span><div><strong>Sterling</strong><small>CONNECTED WORKSPACE</small></div><button className="st-icon-button st-collapse" type="button" aria-label={mobile ? 'Close navigation' : preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => mobile ? setDrawer(false) : preferences.update({collapsed:!preferences.collapsed})}><Glyph name={mobile ? 'close' : 'half'} size={17}/></button></div>
     <button type="button" className="st-workspace-switch" aria-label="Choose workspace" onClick={() => {setDrawer(false); onChoose();}} title="Switch workspace"><Glyph name="layers" size={17}/><span>{current === 'kite' ? 'KITE workspace' : current === 'radio' ? 'Echo workspace' : current === 'tv' ? 'Space workspace' : 'All workspaces'}</span><Glyph name="chevron-down" size={14}/></button>
     <button type="button" className="st-sidebar-search" aria-label="Search Sterling commands" onClick={() => {setDrawer(false); requestAnimationFrame(() => setPalette(true));}}><Glyph name="search" size={17}/><span>Quick search</span><kbd>⌘ K</kbd></button>
+    {githubAllowed&&<button type="button" className="st-sidebar-search" onClick={()=>navigate('github')}><Glyph name="connect" size={17}/><span>GitHub</span></button>}
     <div className="st-nav-scroll">{current === 'kite' && canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{STELLAR_NAV_GROUPS.map(group => {
       const items = modules.filter(module => module.group === group);
       if (!items.length) return null;

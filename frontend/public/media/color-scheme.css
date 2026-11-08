@@ -380,3 +380,9 @@ body #app-workspace #main-scroll {
   html:is([data-material="stellar"],[data-material="stellar-dark"])
   body.mode-library #library-app main.sp-canvas-bg {border:0}
 }
+
+/* Category changes keep text/background contrast stable instead of interpolating
+   both colours through a muddy intermediate state. Motion remains optional. */
+body :is([id^="sp-chip-"],[id^="sp-mchip-"],.radio-header-chips button){
+  transition-property:transform,border-color,box-shadow!important;
+}

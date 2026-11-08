@@ -183,3 +183,10 @@
 /* Expansion must keep every authority layer visible inside the illustration. */
 .admin-model-stage[data-expanded="true"]{transform:translateY(65px) scale(.72) rotateX(51deg) rotateZ(-28deg)}
 @media(max-width:680px){.admin-model-stage[data-expanded="true"]{transform:translateY(45px) scale(.6) rotateX(51deg) rotateZ(-28deg)}}
+
+.directory-access-summary{grid-template-columns:repeat(4,minmax(0,1fr))}.directory-github-access{min-width:0}.directory-github-access button{font-size:var(--sdl-type-caption-size);min-height:44px;border:0;background:transparent;color:var(--k-text);padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px}
+.admin-workspace-access-grid,.admin-workspace-access-row{min-width:0}.admin-section{min-width:0}.admin-action-options{flex-wrap:wrap}.admin-section label{overflow-wrap:anywhere}.directory-section-heading{gap:12px;flex-wrap:wrap}
+
+.directory-access-summary>span{align-content:start}.admin-section>label{display:flex;align-items:center;gap:10px;min-height:44px}.admin-workspace-access-row>label{min-height:44px;display:grid;place-items:center}
+
+@media(max-width:700px){.directory-access-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}

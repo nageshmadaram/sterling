@@ -155,6 +155,11 @@
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .stellar-account-discard{grid-column:1/-1;grid-row:1/-1;align-self:center;justify-self:center;max-width:520px;padding:30px}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .profile-error-banner{grid-column:1/-1;background:var(--k-tint-red);padding:10px;border-radius:var(--st-radius-control);color:var(--k-danger-ink);font-size:var(--st-type-body)}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) :is(.account-menu,.workspace-dialog,.cdlg-panel){border:1px solid var(--border-default)!important;background:var(--bg-floating)!important;color:var(--text-primary)!important;border-radius:var(--st-radius-card)!important;box-shadow:var(--shadow-xl)!important}
+/* The portalled chooser shares its theme's surfaces and matching text. */
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .workspace-dialog-reference .workspace-chooser-reference{color:var(--text-primary)}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .workspace-dialog-reference .workspace-chooser-reference :is(.chooser-option,.chooser-management){background:var(--bg-card)!important;border-color:var(--border-default)!important;color:var(--text-primary)!important}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .workspace-dialog-reference .workspace-chooser-reference :is(h1,strong){color:var(--text-primary)!important}
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .workspace-dialog-reference .workspace-chooser-reference :is(small,.chooser-status){color:var(--text-secondary)!important}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .account-menu{font:var(--st-type-body) var(--st-font);max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .am-row{min-height:39px!important;border-radius:var(--st-radius-control)!important;font-size:var(--st-type-body)!important;background:transparent;color:var(--text-primary)}
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .am-row:hover{background:var(--bg-subtle)}
@@ -182,19 +187,7 @@
 
 /* Workspace models illustrate destinations; they never stand in for live metrics. */
 .st-hub-account{margin:-6px 0 22px;color:var(--text-muted);font-size:var(--st-type-caption)}
-.st-workspace-model{position:relative;height:178px;overflow:hidden;isolation:isolate;background-image:none;perspective:850px}
-.st-model-object{position:relative;z-index:1;transform:rotateX(var(--model-x,0deg)) rotateY(var(--model-y,0deg));transform-style:preserve-3d;transition:transform .18s ease-out}
-.st-model-platform{position:absolute;bottom:23px;width:110px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--st-accent) 9%,transparent);filter:blur(4px)}
-.st-model-fallback{width:164px;height:164px;display:grid;place-items:center;transform:rotateX(12deg) rotateY(-12deg);filter:drop-shadow(8px 12px 9px #0002)}
-.st-workspace-journey{margin:14px 18px 0;border-top:1px solid var(--border-subtle);padding-top:10px}
-.st-workspace-journey summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;min-height:34px;color:var(--text-secondary);font-size:var(--st-type-caption)}
-.st-workspace-journey summary::-webkit-details-marker{display:none}.st-workspace-journey[open] summary>svg{transform:rotate(180deg)}
-.st-journey-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:7px}
-.st-journey-steps button{position:relative;border:0;border-top:2px solid var(--border-subtle);padding:9px 1px;background:transparent;color:var(--text-muted);font:inherit;font-size:11px;min-height:36px;cursor:pointer}
-.st-journey-steps button[aria-pressed=true]{border-color:var(--st-accent);color:var(--text-primary)}
-.st-journey-detail{font-size:var(--st-type-caption);color:var(--text-secondary);line-height:1.65;margin:8px 0 0;min-height:5em}
-@media(prefers-reduced-motion:reduce){.st-model-object{transition:none;transform:none!important}}
-html[data-appearance-motion=off] .st-model-object{transition:none;transform:none!important}
-@media(max-width:760px){.st-workspace-model{height:150px}.st-model-object{scale:.9}.st-hub-account{margin-top:-10px}}
 
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .profile-hero-avatar>.profile-hero-initials{background:var(--bg-subtle);color:var(--text-primary)}
+
+.st-hub-tools{margin:0 0 24px}.st-hub-tools .st-button{width:100%;justify-content:flex-start;flex-wrap:wrap;padding:16px}.st-hub-tools .st-button>span{font-weight:400;color:var(--text-muted);flex:1;text-align:left}

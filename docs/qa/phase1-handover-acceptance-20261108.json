@@ -33,7 +33,7 @@
     "UI-01",
     "V2-01"
   ],
-  "evidence_scope": "Candidate-source executions; final exact head reruns and immutable SHAs recorded in PR and live To-do. Not independent approval.",
-  "reconciled_remote_head": "d4d1adf0db008abc86e04d6dcc983ee17f0ffab8",
-  "integrated_main": "b28c68b8786eba1ccf8f621ffbaa920df4e89459"
+  "evidence_scope": "Candidate/historical checks are scoped in the report; final exact SHA reruns and runtime probes are in PR567, live To-do and SHA-bound workspace manifests. No independent release approval.",
+  "reconciled_remote_head": "892ec7affcec938fa977c3fb427df3bc64ab179a",
+  "integrated_main": "2c1cf2eeb4e1c23576effb88249e584d185b57b3"
 }

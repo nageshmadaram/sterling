@@ -3,7 +3,9 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Glyph } from '../art/glyphs/Glyph';
 
-export type Workspace = 'kite' | 'radio' | 'tv';
+import {WorkspaceModel,WorkspaceJourney} from './stellar/WorkspaceModel';
+import {WORKSPACE_NAMES,WORKSPACE_GLYPHS,type Workspace} from './workspaces/workspaceCatalog';
+export {WORKSPACE_NAMES,WORKSPACE_GLYPHS,type Workspace} from './workspaces/workspaceCatalog';
 
 /** Exact illustration family used in the compact workspace dialog.
  * Keep this independent of the optional icon pack: navigation must remain
@@ -38,9 +40,9 @@ function WorkspaceDialogIcon({ workspace }: { workspace: Workspace }) {
 function WorkspaceArrow() {
   return <Glyph name="arrow-up-right" size={15} />;
 }
-export const WORKSPACE_NAMES = { kite: 'Kite', radio: 'Echo', tv: 'Space' };
+
 /** Sterling glyph that identifies each workspace on its chooser card. */
-export const WORKSPACE_GLYPHS: Record<Workspace, string> = { kite: 'kite', radio: 'radio', tv: 'tv' };
+
 const options: Array<{ id: Workspace; detail: string }> = [
   { id: 'kite', detail: 'Markets, portfolios and trading' },
   { id: 'radio', detail: 'Radio, music and live stations' },
@@ -56,9 +58,9 @@ function WorkspaceDestination({href,onNavigate,children,className,'aria-label':l
     event.preventDefault(); onNavigate();
   }}>{children}</a> : <button type="button" className={className} aria-label={label} aria-current={current} onClick={onNavigate}>{children}</button>;
 }
-export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, onHome, dialogMode = false, currentWorkspace, showHeading = true }: {
+export function WorkspaceChooser({ features, visibility, administrator, onSelect, onAdmin, onHome, dialogMode = false, currentWorkspace, showHeading = true, githubAllowed=false, onGitHub }: {
   features: Record<Workspace, boolean>; visibility?: Record<Workspace, boolean>; administrator: boolean; onSelect: (id: Workspace) => void; onAdmin: () => void; onHome?: () => void;
-  dialogMode?: boolean; currentWorkspace?: Workspace; showHeading?: boolean;
+  dialogMode?: boolean; currentWorkspace?: Workspace; showHeading?: boolean; githubAllowed?:boolean;onGitHub?:()=>void;
 }) {
   return (
     <div className={`workspace-chooser${dialogMode ? ' workspace-chooser-reference' : ''}`}>
@@ -69,13 +71,21 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
       <div className="chooser-options">
         {options.filter(option => visibility?.[option.id] !== false).map(option => {
           const isAllowed = !!features[option.id];
+          if(!dialogMode) return <article key={option.id} className={`chooser-workspace-card chooser-${option.id} ${isAllowed?'is-available':'is-restricted'}`}>
+            <header className="chooser-card-top"><span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true"><Glyph name={WORKSPACE_GLYPHS[option.id]} size={24}/></span><strong>{WORKSPACE_NAMES[option.id]}</strong></header>
+            {isAllowed?<WorkspaceModel workspace={option.id}/>:<div className="chooser-unavailable-art" aria-hidden="true"><Glyph name="shield" size={48}/></div>}
+            <div className="chooser-copy"><small className={`chooser-detail${option.id==='kite'&&!isAllowed?' chooser-detail--blurred':''}`} aria-hidden={option.id==='kite'&&!isAllowed?true:undefined}>{option.detail}</small>{!isAllowed&&<span className="chooser-status">{administrator?'Manage access':'Request access'}</span>}</div>
+            <WorkspaceDestination href={isAllowed?`/${option.id}`:undefined} className="chooser-enter" aria-label={`${isAllowed?'Open':administrator?'Manage access to':'Request access to'} ${WORKSPACE_NAMES[option.id]}`} onNavigate={()=>!isAllowed&&administrator?onAdmin():onSelect(option.id)}>
+              {isAllowed?'Open':administrator?'Manage access to':'Request access to'} {WORKSPACE_NAMES[option.id]}<WorkspaceArrow/>
+            </WorkspaceDestination>
+            {isAllowed&&<WorkspaceJourney workspace={option.id}/>}
+          </article>;
           return (
-            <WorkspaceDestination
+            <div key={option.id} className="chooser-dialog-card"><WorkspaceDestination
               href={isAllowed ? `/${option.id}` : undefined}
               key={option.id}
               className={`chooser-option chooser-${option.id} ${isAllowed ? 'is-available' : 'is-restricted'}${dialogMode && currentWorkspace === option.id ? ' is-current' : ''}`}
               onNavigate={() => !isAllowed && administrator ? onAdmin() : onSelect(option.id)}
-              aria-label={`${isAllowed ? 'Open' : administrator ? 'Manage access to' : 'Request access to'} ${WORKSPACE_NAMES[option.id]}`}
               aria-current={dialogMode && currentWorkspace === option.id ? 'page' : undefined}
             >
               <div className="chooser-card-top">
@@ -92,7 +102,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
                 <small
                   className={`chooser-detail${option.id === 'kite' && !isAllowed ? ' chooser-detail--blurred' : ''}`}
                   aria-hidden={option.id === 'kite' && !isAllowed ? true : undefined}
-                >{option.detail}</small>
+                >{option.id==='kite'&&!isAllowed?'':option.detail}</small>
                 {!isAllowed && (
                   <span className="chooser-status">{administrator ? 'Manage access' : 'Request access'}</span>
                 )}
@@ -104,17 +114,18 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
                     <span>{isAllowed?'Enter workspace':''}</span>
                     <WorkspaceArrow />
                   </span>}
-            </WorkspaceDestination>
+            </WorkspaceDestination></div>
           );
         })}
       </div>
+      {githubAllowed && onGitHub && <WorkspaceDestination href="/github" className="chooser-management" onNavigate={onGitHub}><div className="chooser-management-content"><Glyph name="connect" size={20}/><div><strong>Open GitHub</strong><small>Pull requests, checks and delivery</small></div></div></WorkspaceDestination>}
       {onHome && (
-        <WorkspaceDestination href="/hub" className="chooser-management chooser-hub-link" onNavigate={onHome} aria-label="Open Stellar Home">
+        <WorkspaceDestination href="/hub" className="chooser-management chooser-hub-link" onNavigate={onHome}>
           <div className="chooser-management-content">
             <span className="chooser-management-icon" aria-hidden="true">
               <Glyph name="workspace-switch" size={20} />
             </span>
-            <div><strong>Stellar Home</strong><small>Redesigned workspace overview</small></div>
+            <div><strong>Open workspace overview</strong><small>Your available workspaces</small></div>
           </div>
         </WorkspaceDestination>
       )}

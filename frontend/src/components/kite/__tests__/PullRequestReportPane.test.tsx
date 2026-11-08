@@ -77,3 +77,10 @@ it('rejects repo confusion or malformed payloads',()=>{
  expect(reportIsValid({...sample,open_count:20})).toBe(false);
  expect(reportIsValid(sample)).toBe(true);
 });
+it('hides a cached report immediately after GitHub viewing is refused',async()=>{
+ client.setQueryData(['sterling-pr-report'],sample);view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ mock.get.mockRejectedValue(Object.assign(new Error('GitHub access revoked'),{status:403}));
+ await client.invalidateQueries({queryKey:['sterling-pr-report']});
+ await waitFor(()=>expect(screen.queryByRole('link',{name:'Open PR #437 on GitHub'})).toBeNull());
+ expect(screen.queryByLabelText('Pull request totals')).toBeNull();
+});

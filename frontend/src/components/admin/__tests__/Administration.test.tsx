@@ -15,7 +15,7 @@ beforeEach(()=>{vi.resetAllMocks();api.get.mockImplementation(async(url:string)=
  if(url==='/api/v1/auth/users')return {current_user_id:'admin',users:[member]};
  if(url==='/api/v1/admin/access-requests')return {requests:[]};
  if(url.endsWith('/features'))return {user_id:'member',revision:3,features:member.features};
- if(url.endsWith('/configuration-access'))return {...capabilities,administrator:false};
+ if(url.endsWith('/configuration-access'))return {...capabilities,user_id:'member',administrator:false};
  throw Error(url);
 });});
 afterEach(()=>{cleanup();resetDraftGuard();vi.restoreAllMocks();});
@@ -23,6 +23,31 @@ function show(){render(<QueryClientProvider client={new QueryClient({defaultOpti
 it('shows access and connection ownership beside a selectable user, without a user combobox',async()=>{show();await screen.findByRole('heading',{name:'Member'});expect(screen.getByRole('combobox',{name:'Account status'})).toBeVisible();expect(screen.getByText('None assigned')).toBeVisible();fireEvent.click(screen.getByRole('button',{name:'Activity'}));expect(await screen.findByText('No activity recorded.')).toBeVisible();expect(api.get.mock.calls.every(([url])=>!url.includes('/kite'))).toBe(true);});
 it('submits a bulk grant with the observed policy revision',async()=>{api.patch.mockResolvedValue({updated:1});show();fireEvent.click(await screen.findByLabelText('Select Member'));fireEvent.click(screen.getAllByRole('button',{name:'Enable'})[0]);await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('/api/v1/admin/directory/access',{users:[{user_id:'member',expected_revision:3}],features:{kite:true}}));});
 it('denies ordinary users before fetching the directory',async()=>{api.get.mockResolvedValue({...capabilities,administrator:false});show();await screen.findByRole('alert');expect(api.get).not.toHaveBeenCalledWith('/api/v1/admin/directory');});
+
+it('shows actual GitHub viewing status and opens that user’s access editor',async()=>{
+ show();await screen.findByRole('heading',{name:'Member'});
+ const summary=document.querySelector('.directory-github-access')! as HTMLElement;
+ await waitFor(()=>expect(within(summary).getByText('Disabled')).toBeVisible());
+ fireEvent.click(within(summary).getByRole('button',{name:'Edit GitHub access'}));
+ expect(await screen.findByRole('checkbox',{name:'Allow GitHub viewing'})).not.toBeChecked();
+ expect(api.put).not.toHaveBeenCalled();
+});
+it('reports an inactive GitHub account before administrator status',async()=>{
+ const original=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>url.endsWith('/configuration-access')
+  ?{...capabilities,user_id:'member',active:false}:original(url));
+ show();await screen.findByRole('heading',{name:'Member'});
+ await waitFor(()=>expect(document.querySelector('.directory-github-access')).toHaveTextContent('Inactive'));
+ expect(document.querySelector('.directory-github-access')).toHaveAttribute('data-enabled','false');
+});
+it('refuses another user’s cached GitHub policy as the selected user’s status',async()=>{
+ const original=api.get.getMockImplementation()!;
+ api.get.mockImplementation(async(url:string)=>url.endsWith('/configuration-access')
+  ?{...capabilities,user_id:'another-user'}:original(url));
+ show();await screen.findByRole('heading',{name:'Member'});
+ await waitFor(()=>expect(document.querySelector('.directory-github-access')).toHaveTextContent('Unavailable'));
+ expect(screen.getByRole('button',{name:'Retry GitHub access'})).toBeVisible();
+});
 
 it('opens creation with access controls directly from the directory',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Add user'}));expect(await screen.findByRole('form',{name:'Create Sterling user'})).toBeVisible();expect(screen.getByLabelText('Allow tv access')).toBeVisible();expect(screen.getByLabelText('Telegram settings')).toBeVisible();});
 it('filters users by name and exposes an empty search state',async()=>{show();fireEvent.change(await screen.findByRole('searchbox',{name:'Find a user'}),{target:{value:'no-such-member'}});expect(screen.queryByLabelText('Select Member')).toBeNull();expect(screen.getByText('No users match your search.')).toBeVisible();});

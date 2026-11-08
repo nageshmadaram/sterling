@@ -1,3 +1,4 @@
+import {useConfigurationCapabilities,configurationAllowed} from '../hooks/useConfigurationCapabilities';
 import {useLayoutEffect} from 'react';
 import { syncBrowserChrome } from '../utils/browserChrome';
 import {useAppearance, applyAppearance} from '../appearance/store';
@@ -25,11 +26,12 @@ import '../styles/workspace.css';
 import '../styles/copilotSystem.css';
 const KiteRuntime = lazy(() => import('./KiteRuntime'));
 const Administration = lazy(() => import('./Administration'));
+const GitHubWorkspace = lazy(() => import('./GitHubWorkspace'));
 export type Feature = Workspace;
-type Destination = Feature | 'home' | 'hub' | 'administration';
+type Destination = Feature | 'home' | 'hub' | 'administration' | 'github';
 export type SessionPolicy = { user_id: string; username: string; role: string; administrator: boolean; account_type?: string; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
 const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
-function readDestination(): Destination { const path = window.location.pathname; return path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
+function readDestination(): Destination { const path = window.location.pathname; return path === '/github' ? 'github' : path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
   const [radioNavDepth,setRadioNavDepth]=useState(0);
@@ -61,8 +63,10 @@ export function WorkspaceRouter() {
   useMobileBackLayer(destination==='radio'&&radioNavDepth>0,mediaBack,`echo-nav-${radioNavDepth}`);
   useMobileBackLayer(destination==='tv'&&tvNavDepth>0,mediaBack,`tv-nav-${tvNavDepth}`);
   const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: () => api.get<SessionPolicy>('/api/v1/auth/me'), staleTime: 5000, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
+  const capabilities=useConfigurationCapabilities();
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
+  const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&configurationAllowed(capabilities.data,'integrations');
   // Administrators land in management; feature grants never determine management authority.
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
@@ -76,14 +80,14 @@ export function WorkspaceRouter() {
     if (FEATURES.includes(current as Feature)) {
       try { localStorage.setItem('sterling_current_workspace', current); } catch {}
     }
-    const title = current === 'kite' ? 'KITE' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : '';
+    const title = current === 'kite' ? 'KITE' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '';
     document.title = appearance.interfaceGuidelines && title ? `${title} | Sterling` : 'Sterling';
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
     return () => window.cancelAnimationFrame(frame);
   }, [appearance, theme, current]);
   const navigate = useCallback((next: Destination) => {
-    if (!['home', 'hub', 'administration', ...FEATURES].includes(next)) return false;
+    if (!['home', 'hub', 'administration', 'github', ...FEATURES].includes(next)) return false;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return false;
     window.dispatchEvent(new Event('sterling-home'));
     const url = new URL(window.location.href); url.pathname = next === 'home' ? '/' : '/' + next;
@@ -108,32 +112,33 @@ export function WorkspaceRouter() {
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
   const stellarLayout = isActiveStellarAppearance(appearance.preset, theme);
-  const onStellarHub = stellarLayout && session?.administrator ? () => navigate('hub') : undefined;
-  const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={onStellarHub} />;
+  const onWorkspaceHome = session ? () => navigate('hub') : undefined;
+  const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} />;
   // Modal uses the reference design; keep the full workspace hub on /.
   const dialogChooser = session && <WorkspaceChooser
     features={session.features} visibility={session.visibility}
     administrator={session.administrator} onSelect={navigate}
-    onAdmin={() => navigate('administration')} onHome={onStellarHub} dialogMode
+    onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} dialogMode
     currentWorkspace={FEATURES.includes(current as Feature) ? current as Feature : undefined}
   />;
   // Both grants and visibility gate mounting a workspace. Visibility is
   // not just a chooser/navigation filter: a hidden, otherwise-granted route
   // must fail closed even when entered directly or via browser history.
   const allowed = current === 'home' ||
-    (current === 'administration' ? !!session?.administrator :
+    (current === 'github' ? githubAllowed : current === 'administration' ? !!session?.administrator :
       !!session?.features[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
   const page = <>
-    {policy.isLoading ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
+    {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
+      current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
-      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>Administrator access required</h1><button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
+      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'GitHub viewing access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub in Access settings.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
-          ? <StellarHub session={session} onNavigate={navigate}/>
-          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : 'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+          ? <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>
+          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'GitHub':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above
@@ -142,9 +147,9 @@ export function WorkspaceRouter() {
     <WorkspaceDialog open={chooserOpen} onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceDialog>
   </>;
   return <StellarAppShell enabled={stellarLayout} current={current} session={session}
-    allowed={allowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
+    allowed={allowed} githubAllowed={githubAllowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
     onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">STERLING</span></button>
-      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : ''}</span>
+      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : ''}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;
 }
