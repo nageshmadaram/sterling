@@ -164,6 +164,8 @@
     bottom: 0 !important;
     width: 100vw !important;
     width: 100dvw !important;
+    height: 100dvh !important;
+    max-height: none !important;
     min-width: 0 !important;
     max-width: none !important;
     padding: 0 !important;
