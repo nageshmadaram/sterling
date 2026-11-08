@@ -1,65 +1,65 @@
+import { useState } from 'react';
+import './KiteVerificationLayout.css';
+
 /**
- * Two mobile-only shortcuts to the operator's own verification apps.
- *
- * This is NOT a broker auth integration: no verification codes or credentials
- * are sent to either link. Browser app-launch support varies. The Android
- * intents target the installed app by package and fall back to the official
- * app store; a browser may block the intent even if the app is installed.
- * Do not use otpauth:// here; it would trigger account import, not code viewing.
+ * These are user-initiated *attempts* to switch to installed apps.
+ * The web cannot invoke an unexported Android launcher activity. Chromium
+ * requires a BROWSABLE activity and an actual user gesture. Never route a
+ * failed attempt to Play Store: the user already has the app installed.
+ * Neither link receives or sends a credential, code, or account identifier.
  */
 const apps = [
   {
     label: 'Google Authenticator',
+    initial: 'G',
     androidPackage: 'com.google.android.apps.authenticator2',
-    androidStore: 'https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2',
     iosStore: 'https://apps.apple.com/in/app/google-authenticator/id388497605',
   },
   {
     label: 'Kite',
+    initial: 'K',
     androidPackage: 'com.zerodha.kite3',
-    androidStore: 'https://play.google.com/store/apps/details?id=com.zerodha.kite3',
     iosStore: 'https://apps.apple.com/in/app/zerodha-kite-trade-invest/id1449453802',
   },
 ] as const;
 
-function androidAppIntent(packageId: string, fallbackUrl: string): string {
-  // User-tap only. Some browsers require a BROWSABLE activity and will use
-  // the fallback store URL instead of opening an app's launcher activity.
-  return `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${packageId};S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
+function androidAppIntent(packageId: string): string {
+  // No browser_fallback_url: never silently send an installed-app user to
+  // Play Store. Android browsers can still refuse this unsupported intent.
+  return `intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${packageId};end`;
 }
 
 export function KiteMobileAppCodeHandoff() {
   const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent;
   const android = /Android/i.test(userAgent);
   const ios = /iPhone|iPad|iPod/i.test(userAgent);
+  const [attempted, setAttempted] = useState<string | null>(null);
   if (!android && !ios) return null;
 
   return (
-    <div aria-label="Verification app shortcuts" style={{
-      display: 'grid', gap: 8, padding: 10,
-      border: '1px solid var(--k-border)', borderRadius: 8,
-      background: 'var(--k-surface-2)',
-    }}>
-      <span style={{ fontSize: 12 }}>Need your six-digit code? Open the app you use for Kite verification.</span>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+    <div className="kite-verification-shortcuts" role="group" aria-label="Verification app shortcuts">
+      <div className="kite-verification-shortcuts__label">Get a verification code</div>
+      <div className="kite-verification-shortcuts__actions">
         {apps.map(app => (
           <a
             key={app.androidPackage}
-            className="account-secondary"
-            href={android ? androidAppIntent(app.androidPackage, app.androidStore) : app.iosStore}
-            target="_blank"
+            className="kite-verification-app-button"
+            href={android ? androidAppIntent(app.androidPackage) : app.iosStore}
             rel="noopener noreferrer"
             aria-label={`Open ${app.label}`}
-            style={{ display: 'inline-flex', alignItems: 'center', minHeight: 40, textDecoration: 'none' }}
+            onClick={() => setAttempted(app.label)}
           >
-            Open {app.label}
+            <span className="kite-verification-app-button__icon" aria-hidden="true">{app.initial}</span>
+            <span>Open {app.label}</span>
+            <span className="kite-verification-app-button__arrow" aria-hidden="true">↗</span>
           </a>
         ))}
       </div>
-      <span className="account-caption">
-        App launch may not work in every browser. If the app store opens, use its Open button
-        or switch to the installed app. Return to Sterling and enter the code before it expires.
-      </span>
+      <small className="kite-verification-shortcuts__hint" role={attempted ? 'status' : undefined}>
+        {attempted
+          ? `If ${attempted} did not open, switch to its installed app manually using your phone's recent apps. Return here to enter the code.`
+          : 'Tap the app you use, then return to Sterling. Browser security may prevent direct app opening.'}
+      </small>
     </div>
   );
 }
