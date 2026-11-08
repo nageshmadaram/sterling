@@ -88,9 +88,9 @@ it('expires cached observations immediately when returning after the research cl
   });
   render(<QueryClientProvider client={client}><OptionsIntelligencePane initialScreen="chain" initialSymbol="SENSEX"/></QueryClientProvider>);
   expect(screen.getByText('2.000')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'All F&O',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
   vi.spyOn(Date,'now').mockReturnValue(now+10*60_000);
-  fireEvent.click(screen.getByRole('button',{name:'Chain & OI',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Chain & OI'}));
   expect(screen.queryByText('2.000')).toBeNull();
   expect(screen.getByText(/oldest returned quote timestamp is absent or expired/)).toBeTruthy();
 });
