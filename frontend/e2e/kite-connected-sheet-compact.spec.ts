@@ -8,12 +8,15 @@ const compactCss = readFileSync(new URL('../src/components/kite/KiteConnectedShe
 function fixture(protectedLogout: boolean): string {
   const warning = protectedLogout
     ? `<section class="kite-logout-protected" role="alert" aria-label="Protected Kite logout">
-         <strong>Logout blocked: broker position open</strong>
-         <p>Sterling kept your Kite session connected because the broker-flatness check did not pass. Logging out would stop this connection's monitoring.</p>
+         <strong>Broker position still open</strong>
          <p class="kite-logout-position">Broker-reported position: <code>JUBLFOOD26NOV480CE</code></p>
-         <p>Review your positions, pending orders, and GTTs directly in Kite. Retry only after verifying that no broker exposure remains.</p>
-         <div class="kite-logout-recovery-actions"><a href="https://kite.zerodha.com/">Review in Kite ↗</a>
-           <button>Retry protected logout</button></div><button class="kite-logout-dismiss">Close window · stay connected</button>
+         <p>Your broker position stays open when you sign out. You can sign out of Sterling now, without disconnecting its Kite monitoring.</p>
+         <button class="kite-logout-local-signout">Sign out of Sterling</button>
+         <p>You can also disconnect the Kite API while keeping your broker position. Sterling will stop monitoring this account. Existing positions, orders, GTTs and their protection must be managed directly in Kite.</p>
+         <label class="kite-logout-acknowledge"><input type="checkbox" aria-label="Acknowledge risk"/><span>I understand Sterling will stop monitoring and managing this Kite account, even though positions remain open.</span></label>
+         <button class="kite-logout-explicit-disconnect" disabled>Disconnect Kite anyway</button>
+         <div class="kite-logout-recovery-actions"><a href="https://kite.zerodha.com/">Review positions in Kite ↗</a>
+           <button>Retry standard logout</button></div><button class="kite-logout-dismiss">Close window · stay connected</button>
        </section>`
     : '';
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
