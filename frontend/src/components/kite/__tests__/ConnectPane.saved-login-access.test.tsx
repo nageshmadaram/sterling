@@ -111,7 +111,7 @@ it('uses one unsegmented broker surface with manual and advanced options collaps
   const advanced = screen.getByText('Advanced options').closest('details');
   expect(manual).not.toHaveAttribute('open');
   expect(advanced).not.toHaveAttribute('open');
-  expect(card?.querySelector('.bac-footer')).toBeContainedBy(advanced!);
+  expect(advanced?.contains(card?.querySelector('.bac-footer') ?? null)).toBe(true);
   expect(screen.queryByRole('button', { name: /Open Kite/ })).toBeNull();
   fireEvent.click(screen.getByText('Use manual login instead'));
   expect(manual).toHaveAttribute('open');
