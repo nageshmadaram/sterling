@@ -126,7 +126,7 @@ it('shows Resume and Cancel actions when another tab owns the broker login', asy
   state.api.get.mockResolvedValueOnce({ attempt: {
     id: 'owner-attempt', account_id: 'one', username: 'AA001',
     phase: 'awaiting_totp', verification_method: 'Kite Mobile App Code', message: 'Enter code',
-  } });
+  } }).mockResolvedValueOnce({ id: 'owner-attempt', phase: 'cancelled', message: 'Cancelled' });
   state.api.delete.mockResolvedValueOnce(undefined);
   show();
   fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
@@ -140,6 +140,23 @@ it('shows Resume and Cancel actions when another tab owns the broker login', asy
   expect(await screen.findByText('Previous login cancelled. You can start a fresh login.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Cancel existing login' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Login with saved credentials' })).toBeEnabled();
+});
+
+it('does not falsely claim cancellation when the login finishes during DELETE', async () => {
+  state.api.post.mockRejectedValueOnce(Object.assign(
+    new Error('A broker login is already running. Finish or cancel it first.'), { status: 409 },
+  ));
+  state.api.get.mockResolvedValueOnce({ attempt: {
+    id: 'race', account_id: 'one', username: 'AA001',
+    phase: 'awaiting_totp', verification_method: 'TOTP', message: 'Enter code',
+  } }).mockResolvedValueOnce({ id: 'race', phase: 'done', message: 'Broker session saved.' });
+  state.api.delete.mockResolvedValueOnce(undefined);
+  show();
+  fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel existing login' }));
+  expect(await screen.findByText('The login completed before cancellation. Check your Kite connection.')).toBeInTheDocument();
+  expect(screen.queryByText('Previous login cancelled. You can start a fresh login.')).toBeNull();
 });
 
 it('recovers an existing code-entry attempt without starting a second login', async () => {
