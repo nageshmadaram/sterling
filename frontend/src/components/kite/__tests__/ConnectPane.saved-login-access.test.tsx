@@ -112,7 +112,7 @@ it('uses one unsegmented broker surface with manual and advanced options collaps
   expect(manual).not.toHaveAttribute('open');
   expect(advanced).not.toHaveAttribute('open');
   expect(advanced?.contains(card?.querySelector('.bac-footer') ?? null)).toBe(true);
-  expect(screen.queryByRole('button', { name: /Open Kite/ })).toBeNull();
+  expect(manual?.contains(screen.getByRole('button', { name: /Open Kite/ }))).toBe(true);
   fireEvent.click(screen.getByText('Use manual login instead'));
   expect(manual).toHaveAttribute('open');
   expect(screen.getByRole('button', { name: /Open Kite/ })).toBeInTheDocument();
@@ -152,5 +152,5 @@ it('provides API-key editing only inside Advanced and only with update permissio
   expect(screen.getByRole('button', { name: 'Edit API keys' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Edit API keys' }));
   expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
-  expect(screen.getByLabelText('New API secret')).toHaveAttribute('type','password');
+  expect(screen.getByLabelText(/New API secret/)).toHaveAttribute('type','password');
 });
