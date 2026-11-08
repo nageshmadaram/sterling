@@ -92,6 +92,33 @@ it('shows both app shortcuts for mobile external TOTP without replacing code ent
   }
 });
 
+it('keeps app actions directly above Verify App Code in the same unbordered verification form', async () => {
+  const oldUA = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 16; Mobile)' });
+  try {
+    state.api.post.mockResolvedValue({
+      id: 'layout', account_id: 'one', username: 'AA001', phase: 'awaiting_totp',
+      verification_method: 'Kite Mobile App Code', message: 'Enter code',
+    });
+    show();
+    fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+    const form = await screen.findByRole('form', { name: 'Enter Kite verification code' });
+    const actions = screen.getByRole('group', { name: 'Verification app shortcuts' });
+    const verify = screen.getByRole('button', { name: 'Verify App Code' });
+    expect(form).toHaveClass('kite-verification-form');
+    expect(form).toContainElement(actions);
+    expect(form).toContainElement(verify);
+    expect(actions.nextElementSibling).toBe(verify);
+    expect(screen.getByRole('link', { name: 'Open Kite' })).toHaveClass('kite-verification-app-button');
+    expect(screen.getByRole('link', { name: 'Open Google Authenticator' })).toHaveClass('kite-verification-app-button');
+    expect(screen.getByText('Activity').closest('details')).toHaveAttribute('open');
+  } finally {
+    cleanup();
+    if (oldUA) Object.defineProperty(navigator, 'userAgent', oldUA);
+  }
+});
+
 it('auto-submits six digits exactly once and waits through an in-flight submission', async () => {
   const attempt = { id: 'auto', account_id: 'one', username: 'AA001', phase: 'awaiting_totp', message: 'Enter code' };
   state.api.post.mockResolvedValueOnce(attempt).mockImplementationOnce(() => new Promise(() => {}));
