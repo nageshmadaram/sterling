@@ -585,7 +585,7 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
         <div className="bac-body">
 
           {/* §1+2 Session + Saved login — unified when connected, separate when offline */}
-          <div className="bac-section">
+          <div className="bac-primary">
             {/* Session row — only when connected */}
             {connected && (
               <>
@@ -695,63 +695,66 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
             )}
           </div>
 
-          {/* §3 Manual login & callback recovery */}
+          {/* Manual sign-in is an alternative, not a competing primary section. */}
           {hasCred && (
-            <div className="bac-section">
-              <div className="bac-sl-row">
-                <span className="bac-sl">Manual login</span>
-                <button className="bac-btn bac-btn-primary" disabled={kiteLogin.opening} onClick={kiteLogin.open}>
+            <details className="bac-manual-alternative">
+              <summary>Use manual login instead</summary>
+              <div className="bac-manual-content">
+                <button type="button" className="bac-btn bac-btn-secondary" disabled={kiteLogin.opening} onClick={kiteLogin.open}>
                   {kiteLogin.opening ? 'Opening…' : 'Open Kite ↗'}
                 </button>
+                {kiteLogin.error && <p role="alert" className="bac-err">{kiteLogin.error}</p>}
+                {kiteLogin.loginUrl && (kiteLogin.phase === 'failed' || kiteLogin.phase === 'waiting') && (
+                  <KiteLoginLinkFallback url={kiteLogin.loginUrl} onContinue={kiteLogin.waitForLogin} />
+                )}
               </div>
-              {kiteLogin.error && <p className="bac-err">{kiteLogin.error}</p>}
-              {kiteLogin.loginUrl && (kiteLogin.phase === 'failed' || kiteLogin.phase === 'waiting') && (
-                <KiteLoginLinkFallback url={kiteLogin.loginUrl} onContinue={kiteLogin.waitForLogin} />
-              )}
-              {/* Auto-connect redirect URL + callback token — collapsed by default */}
-              <details className="bac-disclosure">
+            </details>
+          )}
+
+          {/* Advanced controls stay available without filling the primary view. */}
+          <details className="bac-advanced" data-testid="broker-advanced">
+            <summary>Advanced options</summary>
+            <div className="bac-advanced-content">
+              {hasCred && <details className="bac-disclosure bac-recovery-options">
                 <summary>Recovery &amp; redirect URL</summary>
                 <div className="bac-disclosure-body">
                   <AutoConnectHint redirectUri={kiteLogin.redirectUri} />
-                  <label className="bac-label" style={{ marginTop: 10 }}>Callback URL or request_token
+                  <label className="bac-label">Callback URL or request_token
                     <div className="bac-input-row">
-                      <input
-                        className="bac-input" value={reqToken}
+                      <input className="bac-input" value={reqToken}
                         placeholder="Full callback URL or request_token"
                         autoCapitalize="none" autoCorrect="off" spellCheck={false}
                         onChange={(e) => setReqToken(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && reqToken.trim() && !gen.isPending) gen.mutate({ request_token: reqToken.trim(), account_id: acc.id }, { onSuccess: () => setReqToken('') }); }}
                       />
-                      <button className="bac-btn bac-btn-primary" disabled={!reqToken.trim() || gen.isPending}
+                      <button className="bac-btn bac-btn-secondary" type="button" disabled={!reqToken.trim() || gen.isPending}
                         onClick={() => gen.mutate({ request_token: reqToken.trim(), account_id: acc.id }, { onSuccess: () => setReqToken('') })}>
                         {gen.isPending ? <ButtonLoader /> : 'Connect'}
                       </button>
                     </div>
                   </label>
                   {gen.isSuccess && <p className="bac-ok">✓ Connected{gen.data?.user_name ? ` — ${gen.data.user_name}` : ''}</p>}
-                  {gen.error && (
-                    <p className="bac-err">✗ {gen.error.message}
-                      {kiteErrorHelp(gen.error.message) && <> · <span className="bac-hint">{kiteErrorHelp(gen.error.message)}</span></>}
-                    </p>
-                  )}
+                  {gen.error && <p role="alert" className="bac-err">✗ {gen.error.message}
+                    {kiteErrorHelp(gen.error.message) && <> · <span className="bac-hint">{kiteErrorHelp(gen.error.message)}</span></>}
+                  </p>}
                 </div>
-              </details>
-            </div>
-          )}
-
+              </details>}
           {/* §4 API Keys — collapsed behind disclosure */}
-          {canConfigure && <div className="bac-section">
+          {canConfigure && <div className="bac-advanced-keys">
             <details className="bac-disclosure">
-              <summary>
-                <span style={{ flex: 1 }}>API Keys</span>
-                {canUpdate && (!editingKeys
-                  ? <button className="bac-btn bac-btn-ghost" style={{ marginLeft: 'auto', pointerEvents: 'auto' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAccountLabel(cleanLabel); setApiKey(''); setApiSecret(''); update.reset(); setEditingKeys(true); (e.currentTarget.closest('details') as HTMLDetailsElement).open = true; }}>Edit</button>
-                  : <button className="bac-btn bac-btn-ghost" style={{ marginLeft: 'auto', pointerEvents: 'auto' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingKeys(false); update.reset(); }}>Cancel</button>
-                )}
-              </summary>
+              <summary>API keys</summary>
               <div className="bac-disclosure-body">
+                {canUpdate && <div className="bac-advanced-toolbar">
+                  {!editingKeys ? (
+                    <button className="bac-btn bac-btn-ghost" type="button" onClick={() => {
+                      setAccountLabel(cleanLabel); setApiKey(''); setApiSecret(''); update.reset(); setEditingKeys(true);
+                    }}>Edit API keys</button>
+                  ) : (
+                    <button className="bac-btn bac-btn-ghost" type="button" onClick={() => {
+                      setEditingKeys(false); setApiKey(''); setApiSecret(''); update.reset();
+                    }}>Cancel API key edit</button>
+                  )}
+                </div>}
                 <div className="bac-key-grid">
                   {(['api_key', 'api_secret'] as const).map((field) => {
                     const label = field === 'api_key' ? 'API key' : 'API secret';
@@ -809,6 +812,7 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
             </details>
           </div>}
 
+
           {/* ── Footer: utility actions ── */}
           <div className="bac-footer">
             <div className="bac-row-gap">
@@ -838,6 +842,9 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
               Remove
             </button>}
           </div>
+
+            </div>
+          </details>
 
         </div>
       )}
