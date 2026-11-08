@@ -188,7 +188,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     }}>
       <strong>{attempt.verification_method === 'Kite Mobile App Code' ? 'Enter your Kite Mobile App Code' : 'Enter your TOTP'}</strong>
       <p style={{ margin: 0, fontSize: 12 }}>{attempt.verification_method === 'Kite Mobile App Code' ? 'Use the six-digit code shown in your Kite mobile app.' : 'Use the current six-digit code from your authenticator app.'}</p>
-      <label>{attempt.verification_method || 'TOTP'}<input autoFocus aria-label={attempt.verification_method === 'Kite Mobile App Code' ? 'Kite Mobile App Code' : 'Kite TOTP'} type="password" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => { const digits = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(digits); if (digits.length === 6) void submitCode(digits); }} /></label>
+      <label>{attempt.verification_method || 'TOTP'}<input autoFocus={typeof navigator === 'undefined' || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)} aria-label={attempt.verification_method === 'Kite Mobile App Code' ? 'Kite Mobile App Code' : 'Kite TOTP'} type="password" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => { const digits = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(digits); if (digits.length === 6) void submitCode(digits); }} /></label>
       <span className="account-caption">Submits automatically after six digits.</span>
       <KiteMobileAppCodeHandoff />
       <button type="submit" disabled={busy || code.length !== 6}>Verify {attempt.verification_method === 'Kite Mobile App Code' ? 'App Code' : 'TOTP'}</button>
@@ -205,7 +205,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
           <p style={{ color: 'var(--k-dim)', fontSize: 10, margin: '6px 0 0' }}><span className={previewClock - preview.captured_at_ms > 5000 ? 'preview-paused' : 'preview-heartbeat'}>{previewClock - preview.captured_at_ms > 5000 ? 'Update delayed' : 'Refreshing every second'}</span> · {new Date(preview.captured_at_ms).toLocaleTimeString()} · Password and OTP fields hidden</p>
         </> : <p style={{ color: 'var(--k-dim)', fontSize: 11, margin: 8 }}>{previewError || 'Connecting to the Kite page preview…'}</p>}
       </div>}
-      <details className="account-recovery" open><summary>Activity</summary>
+      <details className="account-recovery"><summary>Activity</summary>
       <ol aria-label="Login steps" style={{ padding: '8px 12px', margin: 0, listStyle: 'none', display: 'grid', gap: 7 }}>
         {steps.map(([phase, label], index) => {
           const failedPhase = ({ browser_start: 'opening', opening_page: 'opening', filling_credentials: 'submitting_password', waiting_totp: 'awaiting_totp', verification_input: 'verifying_totp', verification_submit: 'verifying_totp', verification_callback: 'verifying_totp' } as Record<string, string>)[attempt.stage || ''] || attempt.stage;
