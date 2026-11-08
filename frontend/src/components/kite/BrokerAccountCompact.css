@@ -264,3 +264,23 @@
   .bac-compact .bac-advanced-content { padding-left: 7px; }
   .bac-compact .bac-disclosure-body { padding-left: 7px; }
 }
+
+/* The add-account affordance belongs to the card collection, not another
+   dashed, bordered panel. This overrides the legacy workspace rule only
+   for the broker settings surface. */
+.account-hub > button.account-add {
+  min-height: 44px !important;
+  height: auto !important;
+  padding: 7px 8px !important;
+  border: 0 !important;
+  border-style: none !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--k-dim, #697383) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+.account-hub > button.account-add:focus-visible {
+  outline: 2px solid var(--k-brand-fill, #b94714);
+  outline-offset: 2px;
+}
