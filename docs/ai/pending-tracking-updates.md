@@ -806,3 +806,47 @@ User detail: Added strict broker-source timestamps for Extended chain quotes and
 User detail: GitHub CI frontend/backend jobs currently show no runner and no executed steps; Travis queued. An hourly Phase 1 release gate watch is active, but will not automatically merge or deploy unverified code.
 Why it matters: The features must not confuse broker search truncation, omitted futures symbols, missing provider fields or stale quotes with full live-market evidence.
 Delivery status: PR #567 draft, unmerged and unpublished; validation, independent safety, market-data entitlement, broker and device verification pending. Live orders remain unauthorized.
+
+
+## Phase 1 Options Intelligence build-gate repair — 8 November 2026
+
+The Box QA environment has no authenticated access to the live KITE To-do runtime. This pending work record is not a saved KITE task.
+
+```sterling-work-record
+{
+  "id": "pending:phase1-options-build-gate-20261108",
+  "status": "pending",
+  "title": "Repair Sterling Phase 1 Options Intelligence compile and scoped UI acceptance",
+  "branch": "fix/phase1-options-intelligence-build-20261108",
+  "goal": "Restore executable TypeScript build and deterministic frontend regression checks for Phase 1 without weakening licensing or live broker controls.",
+  "scope": "OptionsIntelligencePane JSX; settings-section exhaustive test; broker futures percentage rendering test; React experience/profile test. No order paths or independent Phase 2 code changed.",
+  "blocker": "Box can clone source, but it has no authenticated connection to the live Sterling KITE To-do runtime/database. A real 12-character To-do ID cannot be read or saved from here; GitHub CI jobs show no execution evidence and no independent reviewer has approved release.",
+  "plan": [
+    "Preserve immutable PR #567 head and create isolated draft repair PR targeting its branch rather than main.",
+    "Close the unterminated Options Intelligence JSX conditional without changing feature routing or gates.",
+    "Update the exhaustive settings registry test for the existing featureVersions section.",
+    "Replace ambiguous multi-view percentage selectors with assertions for observed values and synchronize React external-store changes inside act.",
+    "Represent oversized profile image test input with a declared File size rather than allocating a 10 MB string.",
+    "Run TypeScript/Vite, targeted frontend Vitest, isolated Python tests; maintain NO-GO until full acceptance is independently reviewed."
+  ],
+  "verification": [
+    "In the PR branch run frontend npm run build: TypeScript must compile and Vite must produce a bundle.",
+    "Run frontend options-intelligence, experience, registry, scope and license tests: failures should be zero on the exact committed SHA.",
+    "Run backend Kite read-only research, production auth and route auth tests with network disabled: failures should be zero.",
+    "On a synthetic frontend verify Extended OFF retains Classic and does not open unauthorized options modules; Extended ON shows only permitted research and no trade action.",
+    "Before any merge verify required checks, independent licensing/security review, backend and browser acceptance, recovery drill, release SHA compatibility, and deployment verification.",
+    "On authenticated KITE > To-do, reconcile this pending record into an actual saved 12-character ID and read back its scope and evidence."
+  ],
+  "validation": [
+    "Baseline PR #567 at 7f19cca35122: TypeScript build failed with unterminated JSX in OptionsIntelligencePane and a missing featureVersions key in registry.sections.test.ts.",
+    "Isolated Python 3.12 tests: 40/40 passed on unmodified PR #567, without outbound network or broker credentials.",
+    "After local repair: TypeScript/Vite production frontend build passed. Focused UI test suite: 88/88 passed across 16 test files. No live execution or publish.",
+    "Independent draft PR #568 has separately passed 34/34 frontend tests and build, but Phase 2 source remains unchanged and is not included in this repair.",
+    "React test output still includes a nonfatal act warning in another scenario; full CI, independent approval, browser acceptance, broker entitlement and deployment are unverified."
+  ],
+  "reconciliation": "When authenticated Sterling KITE To-do becomes available, find/create the corresponding item, persist branch/PR/evidence and scope, read it back, mark this pending record reconciled, and use the real saved To-do ID in later work.",
+  "pr_url": "PENDING_REPAIR_PR_CREATION",
+  "delivery_status": "Isolated source-level repair under review. Not merged, not deployed. Live execution remains unauthorized.",
+  "updated_at": "2026-11-08 IST"
+}
+```
