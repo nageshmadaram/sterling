@@ -27,8 +27,19 @@ git fetch --no-tags origin \
 [[ "$(git rev-parse "$REF^{commit}")" == "$EXPECTED" ]] || {
   echo "STOP: candidate ref changed"; exit 2;
 }
-[[ "$(git rev-parse "$EXPECTED^")" == "$BASE" ]] || {
-  echo "STOP: candidate did not fork from the published release"; exit 2;
+# Verify the exact reviewed, linear commit chain:
+# published UI -> UI-only payload -> isolated publisher -> this guard fix.
+# Checking only the final commit's immediate parent incorrectly rejected
+# a valid candidate containing more than one reviewed commit.
+UI_COMMIT="f7ef02525fba2a7174e0869e502b5fd007a2362b"
+PUBLISHER_COMMIT="5124c9d2f2710d790ecd93014974bc716199770f"
+[[ "$(git rev-parse "$EXPECTED^")" == "$PUBLISHER_COMMIT" &&
+   "$(git rev-parse "$PUBLISHER_COMMIT^")" == "$UI_COMMIT" &&
+   "$(git rev-parse "$UI_COMMIT^")" == "$BASE" ]] || {
+  echo "STOP: reviewed release ancestry changed"; exit 2;
+}
+git merge-base --is-ancestor "$BASE" "$EXPECTED" || {
+  echo "STOP: published base is not an ancestor of candidate"; exit 2;
 }
 
 # Only approved UI and UI test paths can differ from the published release.
