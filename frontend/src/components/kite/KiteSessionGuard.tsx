@@ -61,7 +61,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const notifiedRef = useRef(false);
   const graceTimer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const {height,setHeight}=useKiteSheetHeight();
+  const {height,setHeight}=useKiteSheetHeight(95);
 
   const hasAccount = !!effectiveAccountId;
   const unknown = !!status?.transient || !!statusError;
@@ -87,7 +87,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
 
   useEffect(() => {
     if (isOpen) {
-      setHeight(72);
+      setHeight(95);
       setMounted(true);
       setLeaving(false);
       return;
