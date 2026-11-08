@@ -408,3 +408,17 @@ Linked automation:
 - `backend` · `backend/tests/unit/test_maintenance_release.py`
 
 Scope: Pure blocker contract tests. No live maintenance, freeze, backup, broker inventory request or restart is performed by this regression runner.
+
+### F26 · Regression report readability and filters
+
+Area: Operations. Stable ID: `regression-report`.
+
+1. Open the generated report at320/390/1440px in light and dark mode.
+2. Expand long test names and failure traces; the page must stay within the viewport.
+3. Select failed, incomplete and passed filters. Empty filters must explicitly explain that no matching flows are recorded.
+
+Linked automation:
+
+- `browser` · `frontend/e2e/product-flow-report.spec.ts`
+
+Scope: Synthetic report fixtures verify presentation and filtering. Actual run status comes from recorded source and test reports.

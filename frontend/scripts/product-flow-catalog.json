@@ -616,6 +616,24 @@
         "Verify the same service and source identity after maintenance; this never permits new trading entries."
       ],
       "acceptance": "Pure blocker contract tests. No live maintenance, freeze, backup, broker inventory request or restart is performed by this regression runner."
+    },
+    {
+      "id": "regression-report",
+      "title": "Regression report readability and filters",
+      "area": "Operations",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flow-report.spec.ts",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Open the generated HTML report on phone and desktop.",
+        "Expand long case names and stack traces; the page stays inside the viewport.",
+        "Filter failed, incomplete and passed flows; empty filters explicitly explain that no matching flows are recorded."
+      ],
+      "acceptance": "Synthetic report fixtures verify presentation and filtering. Actual run status comes from the recorded source and test reports."
     }
   ]
 }
