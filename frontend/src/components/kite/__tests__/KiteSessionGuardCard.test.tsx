@@ -111,19 +111,42 @@ describe('KiteSessionGuard floating card popover', () => {
     const dialog = screen.getByRole('dialog', { name: 'Zerodha Kite Status' });
     expect(dialog.querySelector('.kite-sheet-panel')).toHaveAttribute('data-compact-connected','true');
     expect(screen.getByRole('alert', {name: 'Protected Kite logout'})).toHaveTextContent('JUBLFOOD26NOV480CE');
-    expect(screen.getByText(/Review your positions, pending orders, and GTTs/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Review in Kite/ })).toHaveAttribute('href','https://kite.zerodha.com/');
-    expect(screen.getByRole('link', { name: /Review in Kite/ })).toHaveAttribute('rel','noopener noreferrer');
+    expect(screen.getByText(/Existing positions, orders, GTTs/)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
+    const link = screen.getByRole('link', { name: /Review positions in Kite/ });
+    expect(link).toHaveAttribute('href','https://kite.zerodha.com/');
+    expect(link).toHaveAttribute('rel','noopener noreferrer');
     expect(screen.queryByRole('button', {name:'Logout of Kite'})).not.toBeInTheDocument();
+    const disconnect = screen.getByRole('button', {name:'Disconnect Kite anyway'});
+    expect(disconnect).toBeDisabled();
     expect(logoutKite).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name:'Retry protected logout' }));
-    expect(logoutKite).toHaveBeenCalledTimes(1);
-    // Backend is still the only authority; no unsafe client override or
-    // optimistic disconnected state after retry.
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(disconnect).toBeEnabled();
+    fireEvent.click(disconnect);
+    expect(logoutKite).toHaveBeenCalledWith(
+      {account_id:'a1', confirmation:'DISCONNECT KITE', acknowledge_unmonitored_risk:true},
+      expect.objectContaining({onSuccess:expect.any(Function)}),
+    );
+    fireEvent.click(screen.getByRole('button', { name:'Retry standard logout' }));
+    expect(logoutKite).toHaveBeenCalledTimes(2);
+    // No optimistic disconnected state after any client-side request:
+    // the backend must explicitly approve the account-scoped revocation.
     expect(screen.getByText('Zerodha Kite Active')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name:'Close window · stay connected' }));
     expect(useKiteStatusCardStore.getState().isOpen).toBe(false);
   });
+  it('refuses to offer opt-out if broker holdings are unknown, preserving signout', () => {
+    status = {connected:true,account_id:'a1',user_name:'TestUser'};
+    logoutError = Object.assign(new Error(
+      'Kite logout refused because broker flatness cannot be proved: timed out reading positions'
+    ), {status:423});
+    renderGuard();
+    act(() => useKiteStatusCardStore.getState().openCard());
+    expect(screen.queryByRole('button', {name:'Disconnect Kite anyway'})).toBeNull();
+    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
+    expect(logoutKite).not.toHaveBeenCalled();
+  });
+
   it('keeps non-exposure logout errors generic rather than inventing positions', () => {
     status = { connected: true, account_id: 'a1', user_name:'TestUser' };
     logoutError = Object.assign(new Error('Broker connection timed out'), { status: 503 });
