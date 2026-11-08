@@ -67,7 +67,7 @@ it('explains hidden broker configuration instead of leaving an empty account sec
   expect(screen.getByText('Saved login')).toBeInTheDocument();
   expect(screen.getByRole('status', { name: 'Saved login access status' }))
     .toHaveTextContent('administrator must enable Brokers visibility and update access');
-  expect(screen.getByText('Manual login')).toBeInTheDocument();
+  expect(screen.getByText('Use manual login instead')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit login' })).toBeNull();
   expect(state.get).not.toHaveBeenCalled();
 });
@@ -99,4 +99,58 @@ it('keeps saved login read-only without update grant', async () => {
   expect(await screen.findByText(/Saved login is read-only/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit login' })).toBeNull();
   expect(state.put).not.toHaveBeenCalled();
+});
+
+it('uses one unsegmented broker surface with manual and advanced options collapsed by default', () => {
+  show();
+  const card = document.querySelector('.bac-card.bac-compact');
+  expect(card).not.toBeNull();
+  expect(card?.querySelectorAll('.bac-primary')).toHaveLength(1);
+  expect(card?.querySelectorAll('.bac-section')).toHaveLength(0);
+  const manual = screen.getByText('Use manual login instead').closest('details');
+  const advanced = screen.getByText('Advanced options').closest('details');
+  expect(manual).not.toHaveAttribute('open');
+  expect(advanced).not.toHaveAttribute('open');
+  expect(card?.querySelector('.bac-footer')).toBeContainedBy(advanced!);
+  expect(screen.queryByRole('button', { name: /Open Kite/ })).toBeNull();
+  fireEvent.click(screen.getByText('Use manual login instead'));
+  expect(manual).toHaveAttribute('open');
+  expect(screen.getByRole('button', { name: /Open Kite/ })).toBeInTheDocument();
+  fireEvent.click(screen.getByText('Advanced options'));
+  expect(advanced).toHaveAttribute('open');
+  expect(screen.getByText('Recovery & redirect URL')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Check session' })).toBeInTheDocument();
+});
+it('keeps credential editor editable but clears typed passwords on Cancel and card collapse', async () => {
+  state.capabilities = { isPending: false, isError: false, data: policy(true, true), refetch: state.refetch };
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit login' }));
+  const pass = screen.getByLabelText('New password (blank = keep)') as HTMLInputElement;
+  const repeat = screen.getByLabelText('Repeat password') as HTMLInputElement;
+  expect(pass).toHaveAttribute('type', 'password');
+  fireEvent.change(pass, { target: { value: 'temporary-pass-123' } });
+  fireEvent.change(repeat, { target: { value: 'temporary-pass-123' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(screen.queryByText('temporary-pass-123')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit login' }));
+  expect(screen.getByLabelText('New password (blank = keep)')).toHaveValue('');
+  fireEvent.change(screen.getByLabelText('New password (blank = keep)'), { target: { value: 'other-secret' } });
+  fireEvent.click(screen.getByRole('button', { name: /Manage Kite/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Manage Kite/ }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit login' }));
+  expect(screen.getByLabelText('New password (blank = keep)')).toHaveValue('');
+  expect(state.put).not.toHaveBeenCalled();
+});
+it('provides API-key editing only inside Advanced and only with update permission', async () => {
+  state.capabilities = { isPending: false, isError: false, data: policy(true, true), refetch: state.refetch };
+  show();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Edit login' })).toBeInTheDocument());
+  const advanced = screen.getByText('Advanced options').closest('details')!;
+  expect(advanced).not.toHaveAttribute('open');
+  fireEvent.click(screen.getByText('Advanced options'));
+  fireEvent.click(screen.getByText('API keys'));
+  expect(screen.getByRole('button', { name: 'Edit API keys' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit API keys' }));
+  expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+  expect(screen.getByLabelText('New API secret')).toHaveAttribute('type','password');
 });
