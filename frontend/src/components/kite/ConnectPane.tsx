@@ -735,7 +735,14 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
           )}
 
           {/* Advanced controls stay available without filling the primary view. */}
-          <details className="bac-advanced" data-testid="broker-advanced">
+          <details className="bac-advanced" data-testid="broker-advanced" onToggle={(event) => {
+            if (event.target !== event.currentTarget || event.currentTarget.open) return;
+            setReqToken('');
+            setApiKey(''); setApiSecret('');
+            setEditingKeys(false);
+            revealGen.current += 1;
+            setRevealed({});
+          }}>
             <summary>Advanced options</summary>
             <div className="bac-advanced-content">
               {hasCred && <details className="bac-disclosure bac-recovery-options">
