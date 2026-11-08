@@ -136,7 +136,21 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       await api.delete(`${BASE}/${encodeURIComponent(id)}`);
       setExistingLogin(null);
       setCode('');
-      setNotice('Previous login cancelled. You can start a fresh login.');
+      // A successful DELETE can race with a login that already completed.
+      // Verify the actual terminal phase before claiming cancellation.
+      try {
+        const result = await api.get<Attempt>(`${BASE}/${encodeURIComponent(id)}`);
+        if (result.phase === 'cancelled') {
+          setNotice('Previous login cancelled. You can start a fresh login.');
+        } else if (result.phase === 'done') {
+          setNotice('The login completed before cancellation. Check your Kite connection.');
+          void qc.invalidateQueries({ queryKey: ['kite-status'] });
+        } else {
+          setError('Cancellation result is not confirmed. Check login status before trying again.');
+        }
+      } catch {
+        setNotice('Cancellation requested, but its final status is unknown. Check the broker connection before retrying.');
+      }
     } catch (cause) {
       const failure = cause as Error & { status?: number };
       if (failure.status === 404) {
