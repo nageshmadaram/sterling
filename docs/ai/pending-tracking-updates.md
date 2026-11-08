@@ -930,3 +930,40 @@ The Box QA environment has no authenticated access to the live KITE To-do runtim
   "updated_at": "2026-11-08 IST"
 }
 ```
+
+
+## Sterling Phase 1 and Phase 2 source integration — 8 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterling-phase1-phase2-source-integration-20261108",
+  "status": "pending",
+  "title": "Sterling Phase 1 and independent Phase 2 integrated research source",
+  "branch": "integration/sterling-phase1-phase2-20261108",
+  "goal": "Combine research branches in a clean review candidate without live order authorization or assumed deployment.",
+  "scope": "Read-only Kite research plus independent manual payoff tools; resolve collision between Playwright research suites.",
+  "blocker": "Incomplete independent security/data-rights/finance/recovery verification, GitHub job execution evidence, and no authenticated Ubuntu/Cloudflare host.",
+  "plan": [
+    "Keep integrated source on isolated review branch.",
+    "Test frontend, backend and browser with network isolated.",
+    "Retain Classic defaults and fail-closed live-trading gates.",
+    "Require independent production review and exact host SHA proof before deployment."
+  ],
+  "verification": [
+    "Build TypeScript/Vite frontend and require success.",
+    "Run targeted combined frontend tests, expect 125/125.",
+    "Run backend auth, release and backup safety, expect 219/219.",
+    "Run synthetic Chrome browser tests, expect 20/20.",
+    "Require full release-gate, data-rights, backup restore, host publication and independent approval before promoting."
+  ],
+  "validation": [
+    "Integrated main 249eff379, Phase 1 892ec7aff, Phase 2 1e4774d9 in Box only.",
+    "Build and 125 frontend tests passed; 219 backend safety tests passed; 20 synthetic browser cases passed.",
+    "No broker access, orders, production restart, Cloudflare release or independent approval.",
+    "GitHub Actions PR jobs had no executed steps."
+  ],
+  "reconciliation": "When the authenticated Sterling KITE To-do is available, save the evidence and read back its actual 12-character ID.",
+  "delivery_status": "Review-only integration branch. Not merged into main and not deployed. Live trading NO-GO.",
+  "updated_at": "2026-11-08 IST"
+}
+```
