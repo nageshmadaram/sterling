@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api } from '../../utils/api';
 
@@ -22,6 +22,7 @@ export function KiteRejectedCredentialsEditor({ accountId, initialUserId, onSave
   const [password, setPassword] = useState('');
   const [repeatPassword, setRepeatPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
   const [error, setError] = useState('');
 
   const clearPasswords = () => {
@@ -35,7 +36,7 @@ export function KiteRejectedCredentialsEditor({ accountId, initialUserId, onSave
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (saving.current) return;
     setError('');
     const nextUserId = username.trim().toUpperCase();
     if (!/^[A-Z0-9]{1,64}$/.test(nextUserId)) {
@@ -48,6 +49,7 @@ export function KiteRejectedCredentialsEditor({ accountId, initialUserId, onSave
       clearPasswords();
       return;
     }
+    saving.current = true;
     setBusy(true);
     try {
       await api.put(
@@ -69,6 +71,7 @@ export function KiteRejectedCredentialsEditor({ accountId, initialUserId, onSave
             : 'Could not save these login details. Check your connection and try again.');
       clearPasswords();
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
