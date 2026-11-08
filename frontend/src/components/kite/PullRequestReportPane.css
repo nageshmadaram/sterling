@@ -31,3 +31,8 @@
  .sterling-pr-report .pr-report-table td{padding:7px 0;border:0}
  .sterling-pr-report .pr-report-table td:before{content:attr(data-label);display:block;margin-bottom:3px;font-size:10px;font-weight:700;color:var(--rc-muted)}
 }
+
+/* Small links need readable ink and an unmistakable affordance. */
+.sterling-release-center.sterling-pr-report a{color:var(--rc-text);text-decoration:underline;text-underline-offset:3px}
+.sterling-pr-report .release-eyebrow{color:var(--rc-text)}
+.sterling-pr-report .pr-report-tools input::placeholder{color:var(--rc-muted);opacity:1}

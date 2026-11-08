@@ -36,6 +36,8 @@ for(const theme of themes)for(const width of [390,1440]){
   await page.setViewportSize({width,height:1000});const state=await mockProductAccess(page,theme,{github:true,kite:false});await page.goto('/hub');await page.getByRole('button',{name:/^Open GitHub(?:$|\s)/}).or(page.getByRole('link',{name:/^Open GitHub(?:$|\s)/})).click();
   await expect(page.getByRole('heading',{name:'GitHub',exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Live delivery view'})).toBeVisible();
   expect(state.reportReads).toBeGreaterThan(0);await expect(page.locator('.term-root')).toHaveCount(0);await expect(page.getByLabel('GitHub App private-key file (.pem)')).toHaveCount(0);
+  const contrast=await page.evaluate(auditVisibleThemeContrast);expect(contrast.violations).toEqual([]);
+  const audit=await new AxeBuilder({page}).include('.github-workspace').analyze();expect(audit.violations.filter(v=>v.impact==='serious'||v.impact==='critical')).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.screenshot({path:info.outputPath(`${theme}-${width}-github.png`)});
  });
 }
