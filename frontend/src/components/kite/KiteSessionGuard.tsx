@@ -17,6 +17,8 @@ import { EgressAddressRow } from './EgressAddressRow';
 import { KiteAssistedLogin } from './KiteAssistedLogin';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
 import { KiteProtectedLogout, brokerLogoutBlocked } from './KiteProtectedLogout';
+import { signOutThisBrowser } from '../../utils/signOut';
+import { disconnectPushDevice } from './PushSettings';
 import './KiteConnectedSheet.css';
 
 const DISMISS_KEY = 'sterling_kite_session_guard_dismissed';
@@ -298,6 +300,24 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             message={logout.error?.message || ''}
             isPending={logout.isPending}
             onRetry={() => logout.mutate()}
+            onDisconnect={() => {
+              if (!effectiveAccountId) return;
+              logout.mutate({
+                account_id: effectiveAccountId,
+                confirmation: 'DISCONNECT KITE',
+                acknowledge_unmonitored_risk: true,
+              }, { onSuccess: () => {
+                setShowRelogin(false);
+                notifyOrder({
+                  kind: 'info',
+                  title: 'Kite API disconnected',
+                  message: 'Broker positions and orders remain at Kite. Sterling monitoring stopped; manage broker exposure directly.',
+                });
+              } });
+            }}
+            onSignOutSterling={() => {
+              void signOutThisBrowser(disconnectPushDevice).then(() => window.location.reload());
+            }}
             onDismiss={handleDismiss}
           />}
           {connected && logout.error && !protectedLogout && <p role="alert" className="kite-session-error">{logout.error.message}</p>}
