@@ -1,0 +1,240 @@
+/* Connected Kite sessions are informational, not full-height login forms.
+   Scope all overrides to data-layout=compact so the unverified/login state
+   retains its own scrollable resizeable sheet. */
+.kite-session-overlay[data-layout="compact"] {
+  position: fixed !important;
+  inset: 0 !important;
+  box-sizing: border-box !important;
+  width: 100% !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  overflow: hidden !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+  margin: 0 !important;
+}
+.kite-session-overlay[data-layout="compact"] .kite-session-panel.kite-sheet-panel {
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  width: min(520px, 100%) !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: calc(100dvh - 32px) !important;
+  margin: 0 !important;
+  transform: none !important;
+  overflow: hidden !important;
+  border-radius: 16px !important;
+}
+.kite-session-overlay[data-layout="compact"] .kite-session-header {
+  flex: 0 0 auto !important;
+  min-width: 0;
+  padding: 16px 18px 9px !important;
+  gap: 10px;
+}
+.kite-session-overlay[data-layout="compact"] .kite-session-body {
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: flex-start !important;
+  align-content: flex-start !important;
+  gap: 12px !important;
+  flex: 0 1 auto !important;
+  width: 100%;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding: 10px 18px 18px !important;
+  scrollbar-gutter: auto !important;
+}
+.kite-session-overlay[data-layout="compact"] .kite-session-summary {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0;
+}
+.kite-session-overlay[data-layout="compact"] .kite-session-summary p {
+  line-height: 1.45;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-actions {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 9px;
+  min-width: 0;
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-actions button {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  height: auto;
+  padding: 10px 11px;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-actions button:last-child {
+  color: var(--k-red-brick, #bc4e39);
+}
+.kite-logout-blocker {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 11px 12px;
+  margin: 0;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--k-amber, #eab150) 13%, var(--k-bg, #fff));
+  color: var(--k-text, #263241);
+  overflow-wrap: anywhere;
+}
+.kite-logout-blocker > strong {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.kite-logout-blocker p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.48;
+}
+.kite-logout-blocker__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+  margin-top: 2px;
+}
+.kite-session-overlay .kite-session-panel .kite-logout-blocker__actions > a,
+.kite-session-overlay .kite-session-panel .kite-logout-blocker__actions > button {
+  box-sizing: border-box;
+  min-height: 44px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 11px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--k-text, #263241);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--k-text, #263241) 18%, transparent);
+  border-radius: 9px;
+  text-decoration: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.kite-session-overlay .kite-session-panel .kite-logout-blocker__actions > a {
+  color: var(--k-brand, #b94714);
+}
+.kite-session-overlay .kite-session-panel .kite-logout-blocker__actions > :focus-visible {
+  outline: 2px solid var(--k-brand, #b94714);
+  outline-offset: 2px;
+}
+.kite-connected-error {
+  overflow-wrap: anywhere;
+  color: var(--k-red-brick, #bc4e39);
+  font-size: 12px;
+  margin: 0;
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-diagnostics {
+  display: block;
+  flex: 0 0 auto;
+  margin: 0;
+  min-width: 0;
+  color: var(--k-dim, #657282);
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-diagnostics > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-diagnostics > summary::-webkit-details-marker { display: none; }
+.kite-session-overlay[data-layout="compact"] .kite-connected-diagnostics > summary::before {
+  content: '›';
+  font-size: 17px;
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-diagnostics[open] > summary::before {
+  transform: rotate(90deg);
+}
+.kite-session-overlay[data-layout="compact"] .kite-connected-diagnostics__body {
+  min-width: 0;
+  padding: 4px 0 2px 12px;
+}
+.kite-session-overlay[data-layout="compact"] .egress-address-section {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+@media (max-width: 900px) {
+  .kite-session-overlay[data-layout="compact"].kite-sheet-backdrop {
+    inset: 0 !important;
+    width: 100vw !important;
+    width: 100dvw !important;
+    height: 100dvh !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: stretch !important;
+  }
+  .kite-session-overlay[data-layout="compact"] .kite-session-panel.kite-sheet-panel {
+    flex: 0 1 auto !important;
+    width: 100% !important;
+    width: 100dvw !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px) !important;
+    border: 0 !important;
+    border-radius: 18px 18px 0 0 !important;
+    margin: 0 !important;
+    transform: none !important;
+  }
+  .kite-session-overlay[data-layout="compact"] .kite-session-body {
+    padding: 9px 16px calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  .kite-session-overlay[data-layout="compact"] .kite-session-header {
+    padding: 14px 16px 9px !important;
+  }
+}
+@media (max-width: 360px) {
+  .kite-session-overlay[data-layout="compact"] .kite-connected-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kite-session-overlay[data-layout="compact"] .kite-session-body {
+    padding-inline: 12px !important;
+  }
+  .kite-session-overlay[data-layout="compact"] .kite-session-header {
+    padding-inline: 12px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kite-session-overlay[data-layout="compact"] .kite-session-panel {
+    animation: none !important;
+    transition: none !important;
+  }
+}
