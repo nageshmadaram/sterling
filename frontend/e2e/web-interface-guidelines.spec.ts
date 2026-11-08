@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mockGuidelinesApp, type GuidelineTheme } from './fixtures/guidelinesApp';
 import { serveStellarBuild } from './fixtures/serveStellarBuild';
+import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 
 test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
@@ -101,6 +102,23 @@ test('terminal filters open, select, scroll and dismiss using the keyboard',asyn
  const bounds=await list.boundingBox();expect(bounds).toBeTruthy();expect(bounds!.y).toBeGreaterThanOrEqual(0);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(740);
  await page.keyboard.press('Escape');await expect(list).toHaveCount(0);await expect(source).toBeFocused();
  await expect(page.getByRole('option')).toHaveCount(0);
+});
+
+for(const theme of ['light','dark'] as const)test(`pane Retry remains readable while refresh settles in ${theme}`,async({page})=>{
+ await page.setViewportSize({width:1440,height:960});
+ await mockGuidelinesApp(page,theme,false,false,true,{
+  sterling_appearance_v1:JSON.stringify({interfaceGuidelines:true,base:theme,preset:'',motion:'calm',background:'plain',corners:'preset',accent:'',favorites:[]}),
+ });
+ await page.goto('/kite');await expect(page.locator('html')).toHaveAttribute('data-startup','ready');
+ const retry=page.getByRole('button',{name:/^Refresh Watchlist\./});await expect(retry).toHaveText('Retry');
+ await retry.click();let observedError=false;
+ for(let frame=0;frame<16;frame++){
+  const report=await page.evaluate(auditVisibleThemeContrast);
+  expect(report.violations.filter(item=>item.selector.includes('pane-freshness'))).toEqual([]);
+  observedError ||= await retry.getAttribute('data-state')==='error';
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
+ }
+ await expect(retry).toHaveText('Retry');expect(observedError).toBe(true);
 });
 
 

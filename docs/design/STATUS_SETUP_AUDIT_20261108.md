@@ -26,6 +26,9 @@ A fixed Cloudflare URL is unnecessary for the shared App connection.
   actual controls.
 - Stellar's browser-bar colour uses its actual app surface. The horizontally
   scrollable system-status strip is keyboard reachable.
+- Pane freshness text retains full contrast while fetching and returning to an
+  error state. Colour changes apply immediately, including calm-motion themes;
+  the loading control remains disabled while its status stays readable.
 - The regression catalogue grows from 26 to 28 families. Native release/process
   checks and seven-theme phone/desktop accessibility checks join the report.
   Mixed backend/scripts JUnit cases retain their actual source paths. Legacy

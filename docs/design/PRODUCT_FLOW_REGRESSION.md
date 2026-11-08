@@ -447,6 +447,7 @@ Area: Interface. Stable ID: `interface-accessibility`.
 3. Check account-dialog focus, phone arrow-key tabs, reduced-motion sign-in and the enhanced-interface setting.
 4. Status and Replay are actions outside the mobile pane tab group. Their configured visual positions remain unchanged.
 5. Open terminal filters using the keyboard. Arrow keys, Home/End, Enter and Escape must work; closed controls must not expose hidden options, and open menus must fit inside the viewport.
+6. Refresh an unavailable pane. Updating/Retry text must remain readable throughout the state change, including calm-motion appearance.
 
 Linked automation:
 
