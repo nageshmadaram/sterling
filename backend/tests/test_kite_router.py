@@ -353,6 +353,34 @@ def test_explicit_kite_disconnect_without_held_position_retains_standard_checks(
     clear.assert_not_called()
 
 
+def test_explicit_disconnect_discloses_failed_remote_kite_revocation(client, monkeypatch):
+    from app.api.v1.endpoints import kite as endpoint
+    account = _add_account(client, paper=False)
+    acct = kite_accounts.get("default", account["id"])
+    acct.access_token_enc = "synthetic-session"
+    broker = MagicMock()
+    broker._is_paper = False
+    broker._account_id = account["id"]
+    broker.get_positions_raw = AsyncMock(return_value={
+        "net": [{"tradingsymbol": "OPEN_POSITION", "quantity": 1}]
+    })
+    broker.invalidate_session = AsyncMock(side_effect=RuntimeError("remote invalidation unavailable"))
+    broker.close = AsyncMock()
+    monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
+    monkeypatch.setattr(kite_accounts, "acquire_client", AsyncMock(return_value=broker))
+    monkeypatch.setattr(kite_accounts, "build_client", MagicMock(return_value=broker))
+    monkeypatch.setattr(kite_accounts, "clear_session", clear := MagicMock())
+    monkeypatch.setattr(kite_accounts, "release_client", AsyncMock())
+    monkeypatch.setattr(endpoint.ticker_manager, "stop", AsyncMock())
+    response = client.post(
+        "/api/v1/kite/logout", json=_confirm_live_kite_logout(account["id"])
+    )
+    assert response.status_code == 200
+    assert "disconnected from Sterling" in response.json()["message"]
+    assert "Zerodha token invalidation could not be verified" in response.json()["message"]
+    clear.assert_called_once_with("default", account["id"])
+
+
 def test_paper_logout_does_not_require_broker_flatness(client, monkeypatch):
     from app.api.v1.endpoints import kite as kite_endpoint
 
