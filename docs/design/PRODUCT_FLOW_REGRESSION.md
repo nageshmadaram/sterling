@@ -2,7 +2,7 @@
 
 Date: 8 November 2026, Asia/Kolkata. Tracking: `201913831feb`.
 
-The catalogue covers the main application flow families with concrete expected outcomes. It combines real built-interface browser fixtures, mounted HTTP permission tests, controlled React tests, server safety contracts and private media-template fixtures. Every flow lists its evidence boundary. A server contract test is not described as a complete browser-to-real-broker journey.
+The catalogue covers 28 application flow families with concrete expected outcomes. It combines real built-interface browser fixtures, mounted HTTP permission tests, controlled React tests, server safety contracts, native UI publication/process-observation tests and private media-template fixtures. Every flow lists its evidence boundary. A server contract test is not described as a complete browser-to-real-broker journey.
 
 Run the selected regression set from `frontend`:
 
@@ -422,3 +422,39 @@ Linked automation:
 - `browser` · `frontend/e2e/product-flow-report.spec.ts`
 
 Scope: Synthetic report fixtures verify presentation and filtering. Actual run status comes from recorded source and test reports.
+
+### F27 · Backend observation and independent UI publication
+
+Area: Delivery. Stable ID: `runtime-status`.
+
+1. Inspect backend status after a separately authorized service restart.
+2. A healthy, same-user engine from this checkout must refresh its observed PID and clear a stale recovery warning.
+3. A missing, ambiguous, unrelated or unhealthy process must remain unverified. Other warnings remain visible.
+4. Publish compatible UI using the existing gate; incompatible backend/API changes must stay blocked.
+
+Linked automation:
+
+- `backend` · `scripts/tests/test_frontend_only_promotion.py`
+
+Scope: Offline process fixtures and native release-gate tests. These tests never restart or control the running engine. A verified observation does not transfer ownership from systemd to the presentation manager.
+
+### F28 · Keyboard, landmarks and accessible theme layouts
+
+Area: Interface. Stable ID: `interface-accessibility`.
+
+1. Open all seven themes at 390px and 1440px on the chooser, Kite, Administration, sign-in, TV and Radio.
+2. Use Tab and the skip link to reach main content. Check readable controls, landmarks and accessible names.
+3. Check account-dialog focus, phone arrow-key tabs, reduced-motion sign-in and the enhanced-interface setting.
+4. Status and Replay are actions outside the mobile pane tab group. Their configured visual positions remain unchanged.
+5. Open terminal filters using the keyboard. Arrow keys, Home/End, Enter and Escape must work; closed controls must not expose hidden options, and open menus must fit inside the viewport.
+
+Linked automation:
+
+- `browser` · `frontend/e2e/web-interface-guidelines.spec.ts`
+- `ui` · `frontend/src/components/kite/__tests__/KiteLayout.workspace.test.tsx`
+- `ui` · `frontend/src/components/kite/__tests__/KiteLayout.footerPnl.test.tsx`
+- `ui` · `frontend/src/components/kite/__tests__/MobileFooterToggle.health.test.ts`
+- `ui` · `frontend/src/components/kite/__tests__/EngineTerminal.footer.test.tsx`
+- `ui` · `frontend/src/components/__tests__/WebGuidelinesApp.test.tsx`
+
+Scope: Built application with synthetic API responses. Physical handset, screen-reader and provider acceptance remain separate. Wait for startup readiness before exercising keyboard focus.

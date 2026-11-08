@@ -927,10 +927,9 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         <div ref={workspaceRef} data-testid="kite-workspace" style={{ position: 'relative', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
           {deliveryPage ? <div className="delivery-page-host" style={{height:'100%',width:'100%',minWidth:0,minHeight:0,overflow:'hidden'}}>{content}</div> : mobile ? <>
             <div className="mobile-pane-tabs" data-scrollable={visibleMobileBar.length>5}
-              data-pnl-enabled={mobileNavOptions.mobilePnlVisible}
-              role={enhanced ? undefined : "tablist"} aria-label={enhanced ? undefined : "Workspace panes"}>
+              data-pnl-enabled={mobileNavOptions.mobilePnlVisible}>
               <div className="mobile-pane-shortcuts" data-scrollable={visibleMobileBar.length>5}>
-              <div role={enhanced ? "tablist" : undefined} aria-label={enhanced ? "Workspace panes" : undefined}
+              <div role="tablist" aria-label="Workspace panes"
                 style={{display:'contents'}} onKeyDown={event=>{
                   if(!enhanced||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
                   const tabs=[...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
@@ -940,26 +939,17 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                   const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
                   tabs[next]?.focus();tabs[next]?.click();
                 }}>
-                {mobileBarWithFooter.map(id=>{
-                  if(id==='footer')return <MobileFooterToggle key="footer" expanded={footerExpanded}
-                    onToggle={()=>setFooterExpanded(open=>!open)}/>;
+                {visibleMobileBar.filter(id=>id!=='replay').map(id=>{
                   const isPane=id==='dashboard'||id==='signals'||id==='watchlist'||id==='terminal';
-                  const active=id==='replay' ? useReplayOpenValue :
-                    isPane ? mobilePane===id : activeNav===id&&mobilePane==='dashboard';
+                  const active=isPane ? mobilePane===id : activeNav===id&&mobilePane==='dashboard';
                   const label=id==='dashboard'?(stellarNavigation?'Overview':'Home'):id.charAt(0).toUpperCase()+id.slice(1);
                   const displayLabel=id==='pcr'?'PCR':label;
                   return <button key={id} id={`mobile-pane-tab-${id}`} type="button"
-                    role={id==='replay'?'button':'tab'}
-                    tabIndex={enhanced&&id!=='replay'?(active?0:-1):undefined}
-                    aria-label={id==='replay'?'Open replay':undefined}
-                    aria-pressed={id==='replay'?useReplayOpenValue:undefined}
-                    aria-selected={id==='replay'?undefined:active}
-                    aria-controls={isPane?`mobile-pane-${id}`:id==='replay'?undefined:'mobile-pane-dashboard'}
+                    role="tab"
+                    tabIndex={enhanced?(active?0:-1):undefined}
+                    aria-selected={active}
+                    aria-controls={isPane?`mobile-pane-${id}`:'mobile-pane-dashboard'}
                     onClick={()=>{
-                      if(id==='replay'){
-                        useReplayStore.getState().setOpen(!useReplayStore.getState().open);
-                        return;
-                      }
                       if(isPane){
                         const pane=id as WorkspacePaneId;
                         if(!available.includes(pane)){
@@ -978,12 +968,19 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                         setMobilePane('dashboard');
                         onNavClick(id as NavItem);
                       }
-                    }} style={{textDecoration:'none',borderBottom:'none'}}>
+                    }} style={{textDecoration:'none',borderBottom:'none',order:mobileBarWithFooter.indexOf(id)}}>
                     {isPane?<PaneGlyph pane={id as WorkspacePaneId} size={20}/>:<NavigationIcon id={id} size={20}/>}
                     <span>{displayLabel}</span>
                   </button>;
                 })}
               </div>
+              {visibleMobileBar.includes('replay')&&<button id="mobile-pane-tab-replay" type="button" aria-label="Open replay"
+                aria-pressed={useReplayOpenValue} onClick={()=>useReplayStore.getState().setOpen(!useReplayStore.getState().open)}
+                style={{textDecoration:'none',borderBottom:'none',order:mobileBarWithFooter.indexOf('replay')}}>
+                <NavigationIcon id="replay" size={20}/><span>Replay</span>
+              </button>}
+              <MobileFooterToggle expanded={footerExpanded} order={mobileBarWithFooter.indexOf('footer')}
+                onToggle={()=>setFooterExpanded(open=>!open)}/>
               </div>
               {mobileNavOptions.mobilePnlVisible && <div className="mobile-pnl-dock"
                 role="group" aria-label="Mobile Live P&L" data-testid="mobile-pnl-dock">

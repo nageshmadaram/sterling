@@ -634,6 +634,70 @@
         "Filter failed, incomplete and passed flows; empty filters explicitly explain that no matching flows are recorded."
       ],
       "acceptance": "Synthetic report fixtures verify presentation and filtering. Actual run status comes from the recorded source and test reports."
+    },
+    {
+      "id": "runtime-status",
+      "title": "Backend observation and independent UI publication",
+      "area": "Delivery",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "scripts/tests/test_frontend_only_promotion.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Inspect backend status after a separately authorized service restart.",
+        "A healthy, same-user engine from this checkout must refresh its observed PID and clear a stale recovery warning.",
+        "A missing, ambiguous, unrelated or unhealthy process must remain unverified.",
+        "Publish compatible UI using the existing gate; incompatible backend/API changes must stay blocked."
+      ],
+      "acceptance": "Offline process fixtures and native release-gate tests; these tests never restart or control the running engine."
+    },
+    {
+      "id": "interface-accessibility",
+      "title": "Keyboard, landmarks and accessible theme layouts",
+      "area": "Interface",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/web-interface-guidelines.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/KiteLayout.workspace.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/KiteLayout.footerPnl.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/MobileFooterToggle.health.test.ts",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/EngineTerminal.footer.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/__tests__/WebGuidelinesApp.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Open each theme on phone and desktop widths.",
+        "Use Tab and the skip link to reach main content.",
+        "Check account-dialog focus, keyboard tabs and reduced-motion sign-in.",
+        "Check landmark structure, readable controls and accessibility assertions on workspace, admin, sign-in and media screens.",
+        "Use the terminal filter button, arrow keys, Enter and Escape; only an open menu exposes its options, and the menu fits within the viewport."
+      ],
+      "acceptance": "Built application with synthetic API responses. Physical handset, screen-reader and provider acceptance remain separate."
     }
   ]
 }

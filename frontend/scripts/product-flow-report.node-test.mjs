@@ -12,6 +12,10 @@ test('every linked scope must execute, and unmatched files never certify a flow'
 test('backend collection errors, assertions and skips remain distinct',()=>{
  const r=junitCases('<testsuites><testsuite><testcase classname="tests.test_a" name="pass"/><testcase classname="tests.test_a" name="fail"><failure>wrong</failure></testcase><testcase classname="tests.test_a" name="skip"><skipped/></testcase><error>collection</error></testsuite></testsuites>');assert.deepEqual(r.cases.map(c=>c.status),['passed','failed','not_run']);assert.deepEqual(r.errors,['collection']);
 });
+test('mixed backend and native publisher reports link to their real source files',()=>{
+ const parsed=junitCases('<testsuites><testsuite><testcase classname="tests.test_a" name="a"/><testcase classname="backend.tests.test_b" name="b"/><testcase classname="scripts.tests.test_frontend_only_promotion" name="c"/></testsuite></testsuites>');
+ assert.deepEqual(parsed.cases.map(c=>c.file),['backend/tests/test_a.py','backend/tests/test_b.py','scripts/tests/test_frontend_only_promotion.py']);
+});
 test('failure content is escaped in the portable report',()=>{const flows=summariseFlows(catalog,[{suite:'browser',file:'e2e/flow.spec.ts',title:'case',status:'failed',error:'<img src=x onerror=alert(1)>'}]);const html=renderReport({flows,errors:[],current:true,context:{sha:'test'}});assert(html.includes('&lt;img'));assert(!html.includes('<img src=x'));});
 test('a retry-only success remains a regression to investigate',()=>{
  const report={suites:[{specs:[{file:'e2e/flow.spec.ts',title:'case',tests:[{status:'flaky',results:[{status:'failed'},{status:'passed'}]}]}]}]};

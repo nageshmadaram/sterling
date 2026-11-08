@@ -1,6 +1,6 @@
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {DeliveryFlowView,deliveryStages,validDelivery,type DeliverySnapshot} from '../DeliveryFlowView';
 
@@ -24,6 +24,62 @@ beforeEach(()=>{
  mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{connected:true,configured:true,can_configure:true,error:null}));
 });
 afterEach(()=>{cleanup();client.clear();vi.restoreAllMocks();});
+
+it('prepares admin setup without a fixed URL or a reader Kite requirement',async()=>{
+ view();await screen.findByLabelText('GitHub App client ID');
+ fireEvent.click(screen.getByText('Registration and installation checklist'));
+ expect(screen.getByText(/A fixed Cloudflare URL is not needed/)).toBeVisible();
+ expect(screen.getByText(/Readers can open the GitHub reports page without Kite access/)).toBeVisible();
+ expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();
+ expect(mock.put).not.toHaveBeenCalled();
+});
+
+it.each(['success','failure'])('ignores an older file read after a new selection (%s)',async outcome=>{
+ let finish!:(value:string)=>void,fail!:(reason:Error)=>void;
+ const slow=new Promise<string>((resolve,reject)=>{finish=resolve;fail=reject;});
+ mock.put.mockResolvedValue({configured:true});view();
+ fireEvent.change(await screen.findByLabelText('GitHub App client ID'),{target:{value:'Iv1.syntheticClient'}});
+ const file=screen.getByLabelText('GitHub App private-key file (.pem)');
+ fireEvent.change(file,{target:{files:[{name:'old.pem',size:10,text:()=>slow}]}});
+ fireEvent.change(file,{target:{files:[{name:'new.pem',size:10,text:async()=>'new-synthetic-key'}]}});
+ const save=screen.getByRole('button',{name:'Test & save shared connection'});
+ await waitFor(()=>expect(save).toBeEnabled());
+ await act(async()=>{if(outcome==='success')finish('old-synthetic-key');else fail(Error('Old file read failed'));});
+ expect(screen.queryByRole('alert')).toBeNull();fireEvent.click(save);
+ await waitFor(()=>expect(mock.put).toHaveBeenCalledWith('/api/v1/ops/github-connection/config',{client_id:'Iv1.syntheticClient',private_key:'new-synthetic-key'}));
+});
+
+it('keeps both setup inputs fixed while the server tests the connection',async()=>{
+ let finish!:(value:unknown)=>void;mock.put.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
+ view();const input=await screen.findByLabelText('GitHub App client ID');
+ fireEvent.change(input,{target:{value:'Iv1.syntheticClient'}});
+ const file=screen.getByLabelText('GitHub App private-key file (.pem)');
+ fireEvent.change(file,{target:{files:[{name:'synthetic.pem',size:10,text:async()=>'synthetic-key'}]}});
+ const save=screen.getByRole('button',{name:'Test & save shared connection'});
+ await waitFor(()=>expect(save).toBeEnabled());fireEvent.click(save);
+ expect(input).toBeDisabled();expect(file).toBeDisabled();
+ await act(async()=>finish({configured:true}));
+ expect(input).toBeEnabled();expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();
+});
+
+it('rejects an empty key file without contacting GitHub',async()=>{
+ view();await screen.findByLabelText('GitHub App client ID');
+ fireEvent.change(screen.getByLabelText('GitHub App private-key file (.pem)'),{target:{files:[{name:'empty.pem',size:1,text:async()=>' '}]}});
+ expect(await screen.findByRole('alert')).toHaveTextContent('The selected file is empty');
+ expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();expect(mock.put).not.toHaveBeenCalled();
+});
+
+it('discards an unfinished key read when setup permission is revoked',async()=>{
+ let finish!:(value:string)=>void;const pending=new Promise<string>(resolve=>{finish=resolve;});
+ view();await screen.findByLabelText('GitHub App client ID');
+ fireEvent.change(screen.getByLabelText('GitHub App private-key file (.pem)'),{target:{files:[{name:'synthetic.pem',size:10,text:()=>pending}]}});
+ await act(async()=>{client.setQueryData(['sterling-github-connection'],{connected:false,configured:false,can_configure:false,access_allowed:false});});
+ await screen.findByText(/Ask your administrator to enable/);
+ await act(async()=>finish('stale-synthetic-key'));
+ await act(async()=>{client.setQueryData(['sterling-github-connection'],{connected:false,configured:false,can_configure:true,access_allowed:true});});
+ fireEvent.change(await screen.findByLabelText('GitHub App client ID'),{target:{value:'Iv1.syntheticClient'}});
+ expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();expect(mock.put).not.toHaveBeenCalled();
+});
 
 it('shows independently observed running locations and persists both layout choices',async()=>{
  view();await screen.findByText('All 3 verified');

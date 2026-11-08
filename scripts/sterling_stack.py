@@ -499,6 +499,35 @@ def _backend_http_ready():
         return False
 
 
+def _is_own_backend_process(pid, *, proc_root=Path('/proc')):
+    """Identify this checkout's engine without taking control of its supervisor."""
+    if not sys.platform.startswith('linux') or pid <= 1:
+        return False
+    try:
+        proc=proc_root/str(pid)
+        if proc.stat().st_uid != os.getuid():
+            return False
+        argv=[part.decode('utf-8','replace') for part in
+              (proc/'cmdline').read_bytes().split(b'\x00') if part]
+        if (proc/'cwd').resolve(strict=True) != (ROOT/'backend').resolve(strict=True):
+            return False
+        if not argv or not re.fullmatch(r'python(?:\d+(?:\.\d+)?)?',Path(argv[0]).name):
+            return False
+        return (argv[1:4] == ['-m','uvicorn','main:app'] or
+                (len(argv)>2 and Path(argv[1]).name=='uvicorn' and argv[2]=='main:app'))
+    except (OSError,ValueError,RuntimeError):
+        return False
+
+
+def _verified_backend_listener_pids():
+    """A missing or ambiguous process observation is never ownership proof."""
+    pids=_gateway_listener_pids(8000)
+    return pids if len(pids)==1 and _is_own_backend_process(pids[0]) else []
+
+
+_TRANSIENT_BACKEND_ERRORS={'BACKEND_OWNERSHIP_UNVERIFIED','EXTERNAL_SUPERVISOR_RECOVERY_PENDING'}
+
+
 def desired_publisher_config():
     """Return the presentation-only ref and fetch mode selected by the operator."""
     release_ref=os.environ.get('STERLING_PUBLISH_REF') or 'origin/main'
@@ -589,6 +618,12 @@ def live_presentation_status(state, running):
     reported['urls_consistent']=consistency=='consistent'
     if backend_ready and reported.get('backend_error')=='EXTERNAL_SUPERVISOR_RECOVERY_PENDING':
         reported.pop('backend_error')
+    if running and isinstance(state.get('manager_pid'),int) and state['manager_pid']>1:
+        pids=_verified_backend_listener_pids() if backend_ready else []
+        reported['backend_process_verified']=bool(pids)
+        reported['backend_listener_pids']=pids
+        if pids and reported.get('backend_error') in _TRANSIENT_BACKEND_ERRORS:
+            reported.pop('backend_error')
     return reported
 
 
@@ -1403,6 +1438,17 @@ class Stack:
         """Compare the backend's loaded commit with the UI actually served."""
         backend=backend_runtime_sha()
         self.backend_observation=(backend,backend_ui_skew(self.publisher.current(),backend))
+        pids=_verified_backend_listener_pids()
+        verified=bool(pids and _backend_http_ready())
+        self.status['backend_process_verified']=verified
+        self.status['backend_listener_pids']=pids if verified else []
+        if verified:
+            # A systemd restart changes the engine PID. Refresh the observed
+            # process only; do not adopt authority to stop or replace it.
+            if not self.backend_owned:
+                self.adopted_backend_pids=pids
+            if self.status.get('backend_error') in _TRANSIENT_BACKEND_ERRORS:
+                self.status.pop('backend_error')
 
     def report_backend_skew(self):
         backend,skew=self.backend_observation

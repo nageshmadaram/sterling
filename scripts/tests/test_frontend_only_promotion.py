@@ -14,6 +14,59 @@ spec=importlib.util.spec_from_file_location("ui_only_publisher_test",SOURCE)
 stack=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stack)
 
+
+@pytest.mark.parametrize('variant',['entrypoint','module','wrong-cwd','wrong-uid','wrong-app','other-command','missing','ambiguous'])
+def test_backend_process_observation_requires_this_checkout_and_uid(tmp_path,monkeypatch,variant):
+    repo=tmp_path/'repo';(repo/'backend').mkdir(parents=True)
+    proc_root=tmp_path/'proc';proc=proc_root/'123';proc.mkdir(parents=True)
+    (proc/'cwd').symlink_to(repo/'backend' if variant!='wrong-cwd' else tmp_path)
+    argv=['/runtime/bin/python3.12','/runtime/bin/uvicorn','main:app','--port','8000']
+    if variant=='module':argv=['/runtime/bin/python','-m','uvicorn','main:app']
+    if variant=='wrong-app':argv[2]='other:app'
+    if variant=='other-command':argv=['node','main:app']
+    (proc/'cmdline').write_bytes(b'\x00'.join(part.encode() for part in argv)+b'\x00')
+    monkeypatch.setattr(stack,'ROOT',repo)
+    if variant=='wrong-uid':monkeypatch.setattr(stack.os,'getuid',lambda:proc.stat().st_uid+1)
+    if variant=='missing':(proc/'cmdline').unlink()
+    monkeypatch.setattr(stack,'_gateway_listener_pids',lambda port:[123,124] if variant=='ambiguous' else [123])
+    original=stack._is_own_backend_process
+    monkeypatch.setattr(stack,'_is_own_backend_process',lambda pid:original(pid,proc_root=proc_root))
+    assert stack._verified_backend_listener_pids()==([123] if variant in {'entrypoint','module'} else [])
+
+
+@pytest.mark.parametrize('verified,healthy,error',[
+    (True,True,'BACKEND_OWNERSHIP_UNVERIFIED'),
+    (True,True,'EXTERNAL_SUPERVISOR_RECOVERY_PENDING'),
+    (True,True,'OTHER_BACKEND_WARNING'),
+    (False,True,'BACKEND_OWNERSHIP_UNVERIFIED'),
+    (True,False,'BACKEND_OWNERSHIP_UNVERIFIED'),
+])
+def test_backend_observation_refreshes_pid_without_supervisor_authority(monkeypatch,verified,healthy,error):
+    manager=object.__new__(stack.Stack)
+    manager.status={'backend_error':error};manager.backend_owned=False;manager.adopted_backend_pids=[122]
+    manager.publisher=type('Publisher',(),{'current':lambda self:'ui-sha'})()
+    monkeypatch.setattr(stack,'backend_runtime_sha',lambda:'backend-sha')
+    monkeypatch.setattr(stack,'backend_ui_skew',lambda *args:False)
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[123] if verified else [])
+    monkeypatch.setattr(stack,'_backend_http_ready',lambda:healthy)
+    manager.observe_backend()
+    assert manager.backend_owned is False
+    assert manager.status['backend_process_verified'] is (verified and healthy)
+    assert manager.adopted_backend_pids==([123] if verified and healthy else [122])
+    assert manager.status.get('backend_error')==(None if verified and healthy and error in stack._TRANSIENT_BACKEND_ERRORS else error)
+
+
+@pytest.mark.parametrize('verified,healthy,running',[(True,True,True),(False,True,True),(True,False,True),(True,True,False)])
+def test_live_status_rechecks_backend_ownership_warning(monkeypatch,verified,healthy,running):
+    monkeypatch.setattr(stack,'_managed_web_owns_port',lambda state:False)
+    monkeypatch.setattr(stack,'_backend_listener_present',lambda:True)
+    monkeypatch.setattr(stack,'_backend_http_ready',lambda:healthy)
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[123] if verified else [])
+    state={'manager_pid':1234,'backend_error':'BACKEND_OWNERSHIP_UNVERIFIED','phase':'ready'}
+    result=stack.live_presentation_status(state,running)
+    assert result.get('backend_error')==(None if verified and healthy and running else 'BACKEND_OWNERSHIP_UNVERIFIED')
+    assert state['backend_error']=='BACKEND_OWNERSHIP_UNVERIFIED'
+
 CONTRACT_FILES=[
  "frontend/vite.config.ts",
  "frontend/buildBackendFingerprint.ts",
