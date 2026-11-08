@@ -1,3 +1,4 @@
+import '../../styles/workspaceModels.css';
 import {useIcons8Experience} from '../../store/useIcons8Experience';
 import {useRef,useState,type PointerEvent} from 'react';
 import {ClayView} from '../../art/clay/ClayView';
@@ -5,7 +6,7 @@ import {kiteDashboard} from '../../art/clay/scenes/kite/dashboard';
 import {radioPlayer} from '../../art/clay/scenes/radio/player';
 import {tvCouch} from '../../art/clay/scenes/tv/couch';
 import {Glyph} from '../../art/glyphs/Glyph';
-import {WORKSPACE_GLYPHS,type Workspace} from '../WorkspaceChooser';
+import {WORKSPACE_GLYPHS,type Workspace} from '../workspaces/workspaceCatalog';
 
 const scenes={kite:kiteDashboard,radio:radioPlayer,tv:tvCouch};
 const journeys:Record<Workspace,Array<{name:string;detail:string}>>={

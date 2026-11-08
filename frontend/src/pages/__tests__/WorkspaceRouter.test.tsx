@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../../utils/api', () => ({ api }));
 vi.mock('../KiteRuntime', () => ({ default: () => <div>Kite runtime mounted</div> }));
 vi.mock('../MediaWorkspace', () => ({ default: ({ feature }: { feature: string }) => <div>{feature} runtime mounted</div> }));
+vi.mock('../GitHubWorkspace',()=>({default:()=> <div>Independent GitHub workspace mounted</div>}));
 vi.mock('../Administration', () => ({ default: () => <div>Central administration mounted</div> }));
 vi.mock('../../components/auth/PreferenceGate', () => ({ PreferenceGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('../../components/kite/ThemeToggle', () => ({ ThemeToggle: () => <button>Theme</button> }));
@@ -37,7 +38,7 @@ for (let mask = 0; mask < 8; mask++) it(`offers granted workspaces and access re
 });
 it('revokes a mounted feature without sending a request until explicitly clicked', async () => {
   const policy = { ...base, features: { kite: false, tv: true, radio: false } }; const client = show(policy);
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Space' })); await screen.findByText('tv runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Space|Space Live television and your library)$/ })); await screen.findByText('tv runtime mounted');
   act(() => client.setQueryData(['sterling-session-policy'], { ...policy, features: base.features }));
   await screen.findByRole('heading', { name: 'Space is not enabled for your account' });
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
@@ -64,8 +65,8 @@ it('does not expose hidden Kite in the chooser, including direct URL requests', 
   show(policy);
   await screen.findByRole('heading',{name:'Choose your workspace'});
   expect(screen.queryByRole('button',{name:/Kite/})).toBeNull();
-  expect(screen.getByRole('link',{name:'Open Echo'})).toBeInTheDocument();
-  expect(screen.getByRole('link',{name:'Open Space'})).toBeInTheDocument();
+  expect(screen.getByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/})).toBeInTheDocument();
+  expect(screen.getByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeInTheDocument();
   act(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
   await screen.findByRole('heading',{name:'Workspace unavailable'});
   expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
@@ -84,7 +85,7 @@ it('makes the Stellar hub available to admins without changing their default man
   expect(window.location.pathname).toBe('/');
   expect(screen.queryByRole('heading',{name:/Welcome/})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
-  fireEvent.click(screen.getByRole('link',{name:'Open Stellar Home'}));
+  fireEvent.click(screen.getByRole('link',{name:/^Open workspace overview/}));
   expect(window.location.pathname).toBe('/hub');
   expect(await screen.findByRole('heading',{name:/Welcome/})).toBeInTheDocument();
   expect(screen.queryByText('Central administration mounted')).toBeNull();
@@ -102,7 +103,7 @@ it('makes Stellar Home reachable through the chooser even when mobile navigation
   await screen.findByText('Central administration mounted');
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
   expect(screen.getByRole('dialog',{name:'Choose your workspace'})).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('link',{name:'Open Stellar Home'}));
+  fireEvent.click(screen.getByRole('link',{name:/^Open workspace overview/}));
   expect(window.location.pathname).toBe('/hub');
   expect(await screen.findByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
@@ -122,28 +123,28 @@ it('reopens the Stellar admin hub from a direct URL after a browser refresh',asy
 
 it('uses an overlay to switch and removes the duplicate header in Kite', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' })); await screen.findByText('Kite runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ })); await screen.findByText('Kite runtime mounted');
   expect(document.querySelector('.workspace-header')).toBeNull();
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
   expect(screen.getByRole('dialog', { name: 'Choose your workspace' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('link', { name: 'Open Echo' })); await screen.findByText('radio runtime mounted');
+  fireEvent.click(screen.getByRole('link', { name: /^(?:Open Echo|Echo Radio, music and live stations)$/ })); await screen.findByText('radio runtime mounted');
   expect(screen.queryByText('Kite runtime mounted')).toBeNull();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByRole('navigation', { name: 'Workspace navigation' })).toBeNull();
 });
 it('preserves a settings draft when selecting another UI is cancelled', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' })); await screen.findByText('Kite runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ })); await screen.findByText('Kite runtime mounted');
   setDraftDirty('workspace-test', true); vi.spyOn(window, 'confirm').mockReturnValue(false);
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
-  fireEvent.click(screen.getByRole('link', { name: 'Open Echo' }));
+  fireEvent.click(screen.getByRole('link', { name: /^(?:Open Echo|Echo Radio, music and live stations)$/ }));
   expect(screen.getByText('Kite runtime mounted')).toBeInTheDocument(); expect(window.location.pathname).toBe('/kite');
 });
 
 it('preserves a selected photo and mounted workspace through a transient policy poll failure', async () => {
   const policy = { ...base, features: { kite: true, tv: true, radio: true } };
   const client = show(policy);
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' }));
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-open-profile')));
   fireEvent.change(await screen.findByLabelText('Choose profile picture'), {
@@ -163,10 +164,10 @@ it('preserves a selected photo and mounted workspace through a transient policy 
 
 it('shows a passive Space label after switching from Kite or Echo, never a Space button', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('link', { name: 'Open Kite' }));
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
-  fireEvent.click(screen.getByRole('link', { name: 'Open Space' }));
+  fireEvent.click(screen.getByRole('link', { name: /^(?:Open Space|Space Live television and your library)$/ }));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();
@@ -174,12 +175,12 @@ it('shows a passive Space label after switching from Kite or Echo, never a Space
 
   // Switch back to Echo through the explicit chooser, then enter Space again.
   fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
-  fireEvent.click(screen.getByRole('link', { name: 'Open Echo' }));
+  fireEvent.click(screen.getByRole('link', { name: /^(?:Open Echo|Echo Radio, music and live stations)$/ }));
   await screen.findByText('radio runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Echo');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Echo' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Choose workspace' }));
-  fireEvent.click(screen.getByRole('link', { name: 'Open Space' }));
+  fireEvent.click(screen.getByRole('link', { name: /^(?:Open Space|Space Live television and your library)$/ }));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   expect(screen.queryByRole('button', { name: 'Switch workspace from Space' })).toBeNull();
@@ -188,7 +189,7 @@ it('shows a passive Space label after switching from Kite or Echo, never a Space
 
 it('cycles Echo and Space only through permitted destinations while retaining the header', async () => {
   show({ ...base, features: { kite: false, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
+  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/}));
   await screen.findByText('radio runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('tv runtime mounted');
@@ -202,7 +203,7 @@ it('cycles Echo and Space only through permitted destinations while retaining th
 it('Android Back from Echo stays in Radio rather than reopening previously visited Space',async()=>{
   vi.stubGlobal('innerWidth',390);
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('link',{name:'Open Space'}));
+  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/}));
   await screen.findByText('tv runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('radio runtime mounted');
@@ -221,7 +222,7 @@ it('phone Back from Space after visiting Echo stays in TV',async()=>{
   vi.stubGlobal('innerWidth',390);
   vi.stubGlobal('matchMedia',vi.fn(()=>({matches:true,addEventListener(){},removeEventListener(){}})));
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
+  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/}));
   await screen.findByText('radio runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-cycle-workspace')));
   await screen.findByText('tv runtime mounted');
@@ -244,7 +245,7 @@ it('phone Back from Space after visiting Echo stays in TV',async()=>{
 it('TV inner navigation closes one layer without routing back to Echo',async()=>{
   vi.stubGlobal('innerWidth',390);
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('link',{name:'Open Space'}));
+  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/}));
   await screen.findByText('tv runtime mounted');
   const command=vi.fn();window.addEventListener('sterling-tv-command',command);
   act(()=>window.dispatchEvent(new CustomEvent('sterling-tv-nav',{detail:1})));
@@ -268,7 +269,7 @@ it('TV inner navigation closes one layer without routing back to Echo',async()=>
 it('lets an Echo inner view consume Back before crossing the workspace boundary',async()=>{
   vi.stubGlobal('innerWidth',390);
   show({...base,features:{kite:false,tv:true,radio:true}});
-  fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));
+  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/}));
   await screen.findByText('radio runtime mounted');
   const back=vi.fn();
   window.addEventListener('sterling-radio-command',back);
@@ -289,7 +290,7 @@ it('lets an Echo inner view consume Back before crossing the workspace boundary'
 
 it.each([401,403])('closes the workspace immediately on authoritative denial %s',async status=>{
  const client=show({...base,features:{kite:true,tv:true,radio:true}});
- fireEvent.click(await screen.findByRole('link',{name:'Open Echo'}));await screen.findByText('radio runtime mounted');
+ fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/}));await screen.findByText('radio runtime mounted');
  api.get.mockRejectedValue(Object.assign(new Error('Access denied'),{status}));
  await act(async()=>{await client.refetchQueries({queryKey:['sterling-session-policy']});});
  await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
@@ -297,7 +298,7 @@ it.each([401,403])('closes the workspace immediately on authoritative denial %s'
 
 it('keeps native workspace links for modified clicks without routing the current page', async () => {
   show({...base,features:{kite:true,tv:true,radio:true}});
-  const link=await screen.findByRole('link',{name:'Open Kite'});
+  const link=await screen.findByRole('link',{name:/^(?:Open Kite|Kite Markets, portfolios and trading)$/});
   expect(link).toHaveAttribute('href','/kite');
   fireEvent.click(link,{ctrlKey:true});
   expect(window.location.pathname).toBe('/');
@@ -313,7 +314,7 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   await screen.findByRole('heading',{name:/Welcome/});
   expect(document.querySelector('.st-hub')).not.toBeNull();
   expect(screen.getByRole('heading',{name:/Welcome/})).toBeInTheDocument();
-  expect(document.querySelector('.st-hub-summary>div:first-child strong')).toHaveTextContent('02');
+  expect(document.querySelector('.st-hub-summary')).toBeNull();
   // Only rendered cards should occupy CSS grid tracks; hidden Kite must not
   // leave a phantom bento card or blank lower row.
   expect(document.querySelectorAll('.st-hub-grid>.st-card')).toHaveLength(2);
@@ -325,9 +326,9 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
   const chooser=within(screen.getByRole('dialog',{name:'Choose your workspace'}));
-  expect(chooser.queryByRole('link',{name:'Open Kite'})).toBeNull();
-  expect(chooser.getByRole('link',{name:'Open Echo'})).toBeInTheDocument();
-  expect(chooser.getByRole('link',{name:'Open Space'})).toBeInTheDocument();
+  expect(chooser.queryByRole('link',{name:/^(?:Open Kite|Kite Markets, portfolios and trading)$/})).toBeNull();
+  expect(chooser.getByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/})).toBeInTheDocument();
+  expect(chooser.getByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
   useStore.getState().setTheme('dark');
 });
@@ -379,7 +380,7 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   await screen.findByRole('heading',{name:'No workspaces assigned'});
   expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
   expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
-  expect(document.querySelector('.st-hub-summary>div:first-child strong')).toHaveTextContent('00');
+  expect(document.querySelector('.st-hub-summary')).toBeNull();
   expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
 });
@@ -401,8 +402,8 @@ it('refuses granted-but-hidden direct workspace URLs until visibility is restore
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
   const chooser=within(screen.getByRole('dialog',{name:'Choose your workspace'}));
-  expect(chooser.queryByRole('link',{name:'Open Space'})).toBeNull();
-  expect(chooser.getByRole('link',{name:'Open Echo'})).toBeInTheDocument();
+  expect(chooser.queryByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeNull();
+  expect(chooser.getByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/})).toBeInTheDocument();
   fireEvent.click(chooser.getByRole('button',{name:'Close workspace selector'}));
   expect(api.post).not.toHaveBeenCalled();
 
@@ -411,6 +412,22 @@ it('refuses granted-but-hidden direct workspace URLs until visibility is restore
   }));
   await screen.findByText('tv runtime mounted');
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
-  expect(within(screen.getByRole('dialog',{name:'Choose your workspace'})).getByRole('link',{name:'Open Space'})).toBeInTheDocument();
+  expect(within(screen.getByRole('dialog',{name:'Choose your workspace'})).getByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
+});
+it('mounts GitHub independently of Kite and removes it when viewing is revoked',async()=>{
+ window.history.replaceState({},'','/github');
+ const policy={...base,features:{kite:false,radio:true,tv:true}};
+ const caps={user_id:'member',administrator:false,active:true,revision:1,sections:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:true,grants:[]}}};
+ api.get.mockImplementation(async(path:string)=>path==='/api/v1/auth/me'?policy:path==='/api/v1/settings/capabilities'?caps:{});
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
+ await screen.findByText('Independent GitHub workspace mounted');expect(screen.queryByText('Kite runtime mounted')).toBeNull();
+ act(()=>client.setQueryData(['sterling-configuration-capabilities'],{...caps,sections:{...caps.sections,integrations:{visible:false,grants:[]}}}));
+ await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+});
+it('does not reuse a different account’s cached GitHub capability',async()=>{
+ window.history.replaceState({},'','/github');
+ api.get.mockImplementation(async(path:string)=>path==='/api/v1/auth/me'?base:{user_id:'other',active:true,administrator:true,sections:{integrations:{visible:true,grants:[]}}});
+ const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
+ await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });

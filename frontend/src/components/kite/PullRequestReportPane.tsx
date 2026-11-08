@@ -71,12 +71,14 @@ export function PullRequestReportPane(){
    if(!reportIsValid(response))throw new Error('Invalid PR report response');
    return response;
   },
+  retry:false,
   staleTime:90_000,
   refetchInterval:60_000,
   refetchIntervalInBackground:false,
   refetchOnWindowFocus:true,
  });
- const data=query.data;
+ const denied=[401,403].includes((query.error as Error&{status?:number}|null)?.status||0);
+ const data=denied?undefined:query.data;
  const prs=useMemo(()=>data?.pull_requests.filter(p=>{
   if(filter==='draft'&&!p.draft)return false;
   if(filter==='failed'&&!(p.ci.failed!==null&&p.ci.failed>0))return false;
@@ -142,7 +144,7 @@ export function PullRequestReportPane(){
       </tr>)}</tbody>
      </table></div>
      :<div className="release-message" role="status">{data.open_count===0?'No open pull requests.':'No pull requests match the selected filters.'}</div>}
-    <p className="release-disclaimer">Read-only report for {PR_REPO}. Connected GitHub snapshots are cached up to 60 seconds; the unauthenticated public fallback can be up to 30 minutes old. Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
+    <p className="release-disclaimer">Read-only report for {PR_REPO}. Connected GitHub snapshots are cached up to 60 seconds; the GitHub public-API fallback can be up to 30 minutes old. Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
    </>}
   </div>
  </section>;

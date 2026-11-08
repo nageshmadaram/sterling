@@ -299,10 +299,15 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   const legacyHeight=await all.evaluate(el=>el.getBoundingClientRect().height);
   expect(legacyHeight).toBeGreaterThanOrEqual(44);
   const legacyScheme=(await frame.locator('html').getAttribute('data-color-scheme'))||'dark';
-  const discovery=frame.locator('#radio-explore .sd-head');
-  const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,
-    text:getComputedStyle(el.querySelector('h2')!).color}));
+  // Explore mounts lazily. Measure a visible control, not the retired heading.
+  await frame.locator('#sp-mchip-discover').click();
+  const discovery=frame.locator('#radio-explore [data-open-search]');
+  await expect(discovery).toBeVisible();
+  const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}));
+  await frame.locator('#sp-mchip-all').click();
   const tokens=preset==='stellar'?STELLAR_LIGHT_TOKENS:STELLAR_DARK_TOKENS;
+  const resolvedColor=(value:string)=>frame.locator('html').evaluate((html,color)=>{const probe=document.createElement('span');probe.style.color=color;html.append(probe);const result=getComputedStyle(probe).color;probe.remove();return result;},value);
+  const canvasColor=await resolvedColor(tokens['bg-base']),surfaceColor=await resolvedColor(tokens['bg-card']);
   await page.locator('#player').evaluate((element,{preset,tokens})=>{
     (element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.radio.command',action:'appearance',value:preset==='stellar'?'light':'dark'},'*');
     (element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.media.material',preset,tokens:{
@@ -312,8 +317,12 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   },{preset,tokens});
   await expect(frame.locator('html')).toHaveAttribute('data-material',preset);
   await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',preset==='stellar'?'light':'dark');
-  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color',preset==='stellar'?'rgb(247, 245, 241)':'rgb(12, 12, 13)');
-  await expect(discovery).toHaveCSS('background-color',preset==='stellar'?'rgb(255, 254, 250)':'rgb(28, 27, 29)');
+  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color',canvasColor);
+  await frame.locator('#sp-mchip-discover').click();
+  await expect(discovery).toBeVisible();
+  await expect(discovery).toHaveCSS('background-color',surfaceColor);
+  expect(await discovery.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await frame.locator('#sp-mchip-all').click();
   const contrast=await frame.locator('html').evaluate(auditVisibleThemeContrast);
   await test.info().attach('Real-player contrast',{body:JSON.stringify(contrast,null,2),contentType:'application/json'});
   expect(contrast.checked).toBeGreaterThan(100);
@@ -349,8 +358,8 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   },legacyScheme);
   await expect(frame.locator('html')).not.toHaveAttribute('data-material');
   expect(await all.evaluate(el=>el.getBoundingClientRect().height)).toBe(legacyHeight);
-  expect(await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,
-    text:getComputedStyle(el.querySelector('h2')!).color}))).toEqual(legacyDiscovery);
+  await frame.locator('#sp-mchip-discover').click();
+  expect(await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}))).toEqual(legacyDiscovery);
 });
 
 test('TV queue order matches next, previous and explicit queued selection',async({page})=>{
@@ -1437,8 +1446,8 @@ for(const mode of ['library','ytmusic'])test(`Radio follows the TV watch layout 
   await expect(frame.locator('.solid-sp-mob-nav button:visible')).toHaveCount(4);
   await page.setViewportSize({width:1440,height:900});
   await expect(frame.locator('#radio-watch-scene')).toBeVisible();
-  const geometry=await frame.locator('#radio-watch-stage').evaluate(el=>{const r=el.getBoundingClientRect(),queue=document.querySelector('.radio-watch-queue')!.getBoundingClientRect(),browse=document.querySelector('.radio-desktop-chips')!.getBoundingClientRect();return {ratio:r.width/r.height,right:r.right,queueLeft:queue.left,browseTop:browse.top,height:innerHeight};});
-  expect(geometry.ratio).toBeCloseTo(16/9,1);expect(geometry.queueLeft).toBeGreaterThan(geometry.right);expect(geometry.browseTop).toBeGreaterThanOrEqual(geometry.height);
+  const geometry=await frame.locator('#radio-watch-stage').evaluate(el=>{const r=el.getBoundingClientRect(),queue=document.querySelector('.radio-watch-queue')!.getBoundingClientRect(),nav=document.querySelector('.radio-desktop-chips')!.getBoundingClientRect(),browse=document.querySelector('#sp-recents-section')!.getBoundingClientRect();return {ratio:r.width/r.height,right:r.right,top:r.top,queueLeft:queue.left,navBottom:nav.bottom,browseTop:browse.top,height:innerHeight};});
+  expect(geometry.ratio).toBeCloseTo(16/9,1);expect(geometry.queueLeft).toBeGreaterThan(geometry.right);expect(geometry.navBottom).toBeLessThanOrEqual(geometry.top);expect(geometry.browseTop).toBeGreaterThanOrEqual(geometry.height);
   const next=frame.locator('.radio-watch-queue .sd-queue .sd-row').first();await expect(next).toBeVisible();const title=await next.locator('strong').innerText();await next.click();await expect(frame.locator('#sp-np-title')).toHaveText(title);
   await frame.locator('[data-queue-kind="liked"]').click();await expect(frame.locator('.radio-queue-items')).toContainText('Save a station');
   await frame.locator('#sp-np-like').click();await expect(frame.locator('.radio-queue-items')).toContainText(title);

@@ -39,6 +39,9 @@ def _source(path: str):
 
 @pytest.fixture(autouse=True)
 def fresh_cache(monkeypatch):
+    # Cache tests use an already-admitted GitHub viewer; HTTP scopes have separate tests.
+    monkeypatch.setattr(report, "require_configuration", lambda *a, **kw: None)
+    monkeypatch.setattr(report.app_connection, "status", lambda: {"connected": False, "configured": False})
     monkeypatch.setattr(report, "time", SimpleNamespace(monotonic=lambda: 10_000.0))
     monkeypatch.setattr(report, "_CACHE", {"at": 0.0, "report": None, "failed_until": 0.0})
     monkeypatch.setattr(report, "_get_json", _source)

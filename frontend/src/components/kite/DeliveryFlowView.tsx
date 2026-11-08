@@ -114,7 +114,7 @@ export function GitHubConnection(){
  };
  if(status.isLoading)return <div className="delivery-connection github-connection-surface"><p role="status">Loading shared GitHub connection…</p></div>;
  if(status.isError)return <div className="delivery-connection github-connection-surface"><p role="alert">{gitHubSetupError(status.error,'Could not load the shared GitHub connection.')}</p><button type="button" onClick={()=>void status.refetch()}>Retry connection</button></div>;
- if(status.data?.access_allowed===false)return <div className="delivery-connection github-connection-surface"><p>Ask your administrator to enable Users → Access → Integration settings → Visible. Your Sterling login is all you need; no GitHub sign-in is required.</p></div>;
+ if(status.data?.access_allowed===false)return <div className="delivery-connection github-connection-surface"><p>Ask your administrator to enable Users → Access → GitHub & integrations → Allow GitHub viewing. Your Sterling login is all you need; no GitHub sign-in is required.</p></div>;
  return <div className="delivery-connection github-connection-surface">
   <div><strong>{status.data?.connected?'GitHub connected · managed by admin':'GitHub setup needed · managed by admin'}</strong>
    <p>One shared connection for nageshmadaram/sterling. Permitted users can view PRs and CI with their Sterling login. Only the designated administrator can configure GitHub or merge.</p></div>
@@ -151,7 +151,8 @@ export function DeliveryFlowView(){
   if(!validDelivery(result))throw new Error('Delivery observation unavailable');
   return result;
  },refetchInterval:15_000,refetchIntervalInBackground:false,refetchOnWindowFocus:true,staleTime:10_000,retry:false});
- const data=query.data;
+ const denied=[401,403].includes((query.error as Error&{status?:number}|null)?.status||0);
+ const data=denied?undefined:query.data;
  const changeLayout=(value:typeof layout)=>{setLayout(value);try{localStorage.setItem('sterling.delivery-layout',value);}catch{/* View preference is optional. */}};
  const observationsOld=!!data&&(query.isError||Date.now()-Date.parse(data.runtime.observed_at)>45_000);
  const stages=data?deliveryStages(data,selection).map(stage=>observationsOld?
@@ -170,7 +171,7 @@ export function DeliveryFlowView(){
    <span>{data?`Runtime checked ${new Date(data.runtime.observed_at).toLocaleTimeString()}${observationsOld?' · last snapshot, refresh unavailable':''}`:'Waiting for runtime observations'}</span>
    <span>Refresh every 15s · GitHub cached up to 60s</span><button type="button" disabled={query.isFetching} onClick={()=>void query.refetch()}>{query.isFetching?'Refreshing…':'Refresh view'}</button>
   </div>
-  {!data&&<p className="delivery-empty" role="status">{query.isError?'Live delivery data is not available on this backend yet. Update the backend separately to enable this view; no progress is inferred.':'Reading delivery evidence…'}</p>}
+  {!data&&<p className="delivery-empty" role="status">{query.isError?(denied?'GitHub viewing access is not available for this account. Ask your administrator to review Access settings.':'Live delivery data is not available on this backend yet. Update the backend separately to enable this view; no progress is inferred.'):'Reading delivery evidence…'}</p>}
   {data&&<>
    {data.github_error&&<p className="delivery-error" role="status">{data.github_error}</p>}
    {data.github?.stale&&<p className="delivery-error" role="status">GitHub could not refresh. Showing its last snapshot from {new Date(data.github.fetched_at).toLocaleString()}; repository stages are not live.</p>}

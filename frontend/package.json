@@ -28,7 +28,10 @@
     "drawings:render": "node scripts/render-dimensional-drawing.mjs",
     "sdl:tokens": "node scripts/build-sdl-tokens.mjs",
     "e2e:stellar": "npm run build && playwright test -c playwright.stellar.config.ts",
-    "ui:architecture": "python3 scripts/audit-architecture.py --output test-results/architecture-audit/artifact-ledger.json"
+    "ui:architecture": "python3 scripts/audit-architecture.py --output test-results/architecture-audit/artifact-ledger.json",
+    "check:flows": "node scripts/run-product-flows.mjs",
+    "check:flows:report": "node scripts/run-product-flows.mjs --suite=report",
+    "check:flows:test": "node --test scripts/product-flow-report.node-test.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.100.8",

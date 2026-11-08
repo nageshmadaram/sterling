@@ -40,7 +40,7 @@ describe('Workspace chooser presentation and access cues',()=>{
     expect(within(kite).getByText('Markets, portfolios and trading')).toHaveClass('chooser-detail--blurred');
     expect(within(kite).getByText('Markets, portfolios and trading')).toHaveAttribute('aria-hidden','true');
     expect(within(kite).getByText('Manage access')).toBeVisible();
-    fireEvent.click(kite);
+    fireEvent.click(within(kite).getByRole('button',{name:'Manage access to Kite'}));
     expect(actions.onAdmin).toHaveBeenCalledTimes(1);
   });
 
@@ -62,7 +62,7 @@ describe('Workspace chooser presentation and access cues',()=>{
     expect(enabled).toHaveClass('is-available');
     expect(within(enabled).getByText('Markets, portfolios and trading')).not.toHaveClass('chooser-detail--blurred');
     expect(within(enabled).queryByText('Request access')).toBeNull();
-    fireEvent.click(enabled);
+    fireEvent.click(within(enabled).getByRole('button',{name:'Open Kite'}));
     expect(actions.onSelect).toHaveBeenCalledWith('kite');
   });
 
@@ -79,7 +79,7 @@ describe('Workspace chooser presentation and access cues',()=>{
     expectWorkspaceGlyph(container.querySelector('.chooser-management-icon svg'),'settings');
   });
 
-  it('keeps all card icons beside their text using one predictable row structure',()=>{
+  it('keeps icons, decorative models and copy in one predictable card structure',()=>{
     const {container}=render(
       <WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={false}
         onSelect={vi.fn()} onAdmin={vi.fn()}/>
@@ -87,9 +87,10 @@ describe('Workspace chooser presentation and access cues',()=>{
     for(const id of ['kite','radio','tv']){
       const card=container.querySelector(`.chooser-${id}`)!;
       expect(card.firstElementChild).toHaveClass('chooser-card-top');
-      expect(card.children[1]).toHaveClass('chooser-copy');
+      expect(card.children[1]).toHaveClass('st-workspace-model');
+      expect(card.children[2]).toHaveClass('chooser-copy');
       expect(card.querySelector('.chooser-card-top .chooser-icon svg')).not.toBeNull();
-      expect(card.querySelector('.chooser-copy > strong')).not.toBeNull();
+      expect(card.querySelector('.chooser-card-top > strong')).not.toBeNull();
       expect(card.querySelector('.chooser-copy > small.chooser-detail')).not.toBeNull();
     }
     expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(0);
