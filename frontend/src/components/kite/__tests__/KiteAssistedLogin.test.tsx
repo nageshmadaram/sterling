@@ -74,6 +74,24 @@ it('labels the current Kite Mobile App Code challenge instead of asking for the 
   expect(screen.queryByText('Waiting for your TOTP…')).toBeNull();
 });
 
+it('shows both app shortcuts for mobile external TOTP without replacing code entry', async () => {
+  const oldUA = Object.getOwnPropertyDescriptor(navigator, 'userAgent');
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Mozilla/5.0 (Linux; Android 16; Mobile)' });
+  try {
+    state.api.post.mockResolvedValue({ id: 'app-links', account_id: 'one', username: 'AA001',
+      phase: 'awaiting_totp', verification_method: 'TOTP', message: 'Enter code' });
+    show();
+    fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+    expect(await screen.findByRole('link', { name: 'Open Google Authenticator' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Kite' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Kite TOTP')).toBeInTheDocument();
+  } finally {
+    cleanup();
+    if (oldUA) Object.defineProperty(navigator, 'userAgent', oldUA);
+  }
+});
+
 it('auto-submits six digits exactly once and waits through an in-flight submission', async () => {
   const attempt = { id: 'auto', account_id: 'one', username: 'AA001', phase: 'awaiting_totp', message: 'Enter code' };
   state.api.post.mockResolvedValueOnce(attempt).mockImplementationOnce(() => new Promise(() => {}));
