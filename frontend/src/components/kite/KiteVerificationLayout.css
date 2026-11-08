@@ -1,0 +1,304 @@
+/* Sterling broker verification: responsive, content-first, no nested card chrome.
+   This stylesheet is intentionally scoped to broker dialogs, not the trading desk. */
+.kite-verification-shortcuts {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  margin: 2px 0 0;
+  box-sizing: border-box;
+}
+.kite-verification-shortcuts__label {
+  color: var(--k-dim);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.kite-verification-shortcuts__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.kite-verification-app-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 52px;
+  padding: 9px 10px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 11px;
+  background: var(--k-surface-2);
+  color: var(--k-text);
+  text-decoration: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+.kite-verification-app-button:hover {
+  background: color-mix(in srgb, var(--k-blue-kite, #3675bd) 11%, var(--k-surface-2));
+}
+.kite-verification-app-button:active { transform: scale(.985); }
+.kite-verification-app-button:focus-visible {
+  outline: 2px solid var(--k-brand, #f15a24);
+  outline-offset: 2px;
+}
+.kite-verification-app-button__icon {
+  flex: 0 0 27px;
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--k-bg);
+  color: var(--k-text);
+  font-size: 13px;
+  font-weight: 750;
+}
+.kite-verification-app-button__arrow {
+  flex-shrink: 0;
+  margin-left: auto;
+  opacity: .45;
+  font-size: 14px;
+}
+.kite-verification-shortcuts__hint {
+  color: var(--k-dim);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+/* Avoid grid min-content expansion from a long account name or status. */
+.kite-session-overlay .kite-session-panel,
+.kite-session-overlay .kite-session-panel *,
+.kite-session-overlay .kite-session-body,
+.kite-session-overlay .assisted-login,
+.kite-session-overlay .assisted-login > form {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.kite-session-overlay .kite-session-panel .kite-session-header {
+  border-bottom: 0;
+  padding-bottom: 11px !important;
+}
+.kite-session-overlay .kite-session-panel .kite-session-header h2 {
+  font-size: 16px !important;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+  overflow-wrap: anywhere;
+}
+.kite-session-overlay .kite-session-panel .kite-session-header > div:nth-child(2) {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.kite-session-overlay .kite-session-panel .kite-session-body {
+  overflow-x: hidden;
+  gap: 12px !important;
+  padding-bottom: max(24px, env(safe-area-inset-bottom, 0px)) !important;
+  scrollbar-gutter: stable;
+}
+.kite-session-overlay .kite-session-panel .kite-session-body > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.kite-session-overlay .kite-session-panel .assisted-login {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  gap: 12px !important;
+  width: 100%;
+}
+.kite-session-overlay .kite-session-panel .assisted-login > form.kite-verification-form {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > strong {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -.01em;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > p {
+  font-size: 12px !important;
+  line-height: 1.5;
+  color: var(--k-dim);
+  margin: -5px 0 0 !important;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 0;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > label input {
+  display: block;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100%;
+  min-height: 54px !important;
+  padding-inline: 12px !important;
+  border: 1px solid var(--k-border);
+  border-radius: 11px !important;
+  background: var(--k-bg);
+  box-shadow: none;
+  font-size: 22px !important;
+  letter-spacing: .15em !important;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > label input:focus-visible {
+  border-color: var(--k-brand, #f15a24);
+  outline: 2px solid color-mix(in srgb, var(--k-brand, #f15a24) 33%, transparent);
+  outline-offset: 0;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > .account-caption {
+  margin-top: -7px;
+  font-size: 11px;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > button[type="submit"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 11px 15px;
+  border: 0;
+  border-radius: 11px !important;
+  font-size: 13px !important;
+  font-weight: 700;
+  color: var(--k-on-accent, #fff);
+  background: var(--k-blue-kite-fill, #407fc3);
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > button[type="submit"]:disabled {
+  opacity: .55;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress {
+  border: 0 !important;
+  border-radius: 0 !important;
+  overflow: visible !important;
+  background: transparent;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress > div:first-child {
+  padding: 4px 0 !important;
+  background: transparent !important;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress > [role="status"] {
+  padding: 6px 0 !important;
+  margin: 0 !important;
+  color: var(--k-dim);
+  overflow-wrap: anywhere;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress .account-recovery {
+  border: 0 !important;
+  padding: 2px 0 !important;
+  background: transparent !important;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress .account-recovery > summary {
+  color: var(--k-dim);
+  font-size: 11px;
+}
+.kite-session-overlay .kite-session-panel .kite-session-disclosure {
+  border-top: 0 !important;
+}
+.kite-session-overlay .kite-session-panel .kite-session-summary > span {
+  border: 0;
+  background: var(--k-surface-2);
+}
+.kite-session-overlay .kite-session-panel .kite-session-summary p {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+/* A narrow phone is still a full-width sheet; only its inner scrolling body
+   moves when the keyboard changes the visual viewport. */
+@media (max-width: 900px) {
+  .kite-session-overlay.kite-sheet-backdrop {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    padding: 0 !important;
+    padding-top: env(safe-area-inset-top, 0px) !important;
+    place-items: end stretch !important;
+  }
+  .kite-session-overlay .kite-session-panel.kite-sheet-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    height: var(--kite-sheet-height, 95dvh) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px)) !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 20px 20px 0 0 !important;
+  }
+  .kite-session-overlay .kite-session-panel .kite-session-header {
+    flex: 0 0 auto;
+    padding: 13px 16px 11px !important;
+    gap: 9px !important;
+  }
+  .kite-session-overlay .kite-session-panel .kite-session-body {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    padding: 10px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .kite-session-overlay .kite-session-panel :is(select, input):not([type="checkbox"]) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+@media (max-width: 340px) {
+  .kite-verification-shortcuts__actions { grid-template-columns: minmax(0, 1fr); }
+  .kite-verification-app-button { min-height: 46px; }
+  .kite-session-overlay .kite-session-panel .kite-session-header {
+    padding-inline: 12px !important;
+  }
+  .kite-session-overlay .kite-session-panel .kite-session-body {
+    padding-inline: 12px !important;
+  }
+  .kite-session-overlay .kite-session-panel .kite-verification-form > label input {
+    font-size: 19px !important;
+    letter-spacing: .11em !important;
+  }
+}
+/* Sideways phones with short visual viewports: keep the form scrollable
+   and reduce fixed header space without moving any verification action. */
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 540px) {
+  .kite-session-overlay .kite-session-panel.kite-sheet-panel {
+    height: calc(100dvh - env(safe-area-inset-top, 0px)) !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px)) !important;
+    border-radius: 12px 12px 0 0 !important;
+  }
+  .kite-session-overlay .kite-session-panel .kite-session-header {
+    padding-block: 6px !important;
+  }
+  .kite-session-overlay .kite-session-panel .kite-session-body {
+    padding-block: 6px 14px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kite-verification-app-button { transition: none; }
+  .kite-verification-app-button:active { transform: none; }
+}
