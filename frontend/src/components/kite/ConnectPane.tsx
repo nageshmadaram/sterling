@@ -443,7 +443,7 @@ function initials(s: string): string {
 }
 
 /** Unified broker account card — all controls integrated in one expandable card. */
-function AccountCard({ acc }: { acc: KiteAccount }) {
+export function AccountCard({ acc }: { acc: KiteAccount }) {
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
   const canConfigure = configurationAllowed(configuration, 'brokers');
@@ -613,14 +613,30 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
               </>
             )}
 
-            {canConfigure && <>
-            {/* Saved login */}
+            {/* Always show the section title. Previously a failed/denied
+                capabilities query silently removed the entire Saved login
+                section and left a blank gap above Manual login. This notice
+                never exposes credentials or grants permission. */}
             <div className="bac-sl-row">
               <span className="bac-sl">Saved login</span>
-              {canUpdate && !editingLogin && savedCred.data && !savedCred.data.username && (
+              {canConfigure && canUpdate && !editingLogin && savedCred.data && !savedCred.data.username && (
                 <button className="bac-btn bac-btn-ghost" onClick={() => { setLoginUser(''); setLoginPass(''); setLoginPassRepeat(''); setLoginError(''); saveCred.reset(); setEditingLogin(true); }}>+ Add</button>
               )}
             </div>
+            {!canConfigure && (
+              <div className="bac-muted" role={capabilities.isError ? 'alert' : 'status'} aria-label="Saved login access status">
+                {capabilities.isPending
+                  ? 'Checking your access to saved Kite login…'
+                  : capabilities.isError
+                    ? 'Could not check saved login permissions. Your saved login has not been removed.'
+                    : !configuration?.active
+                      ? 'Saved login is unavailable because this Sterling user is not active.'
+                      : 'Saved login is unavailable for this Sterling user. A designated administrator must enable Brokers visibility and update access for this account.'}
+                {capabilities.isError && <button type="button" className="bac-btn bac-btn-ghost"
+                  onClick={() => void capabilities.refetch()}>Retry access check</button>}
+              </div>
+            )}
+            {canConfigure && <>
             {savedCred.isLoading && <p className="bac-muted">Loading…</p>}
             {savedCred.error && <p className="bac-err">✗ {savedCred.error.message}</p>}
             {savedCred.data?.username && !editingLogin && (
@@ -645,6 +661,9 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
                   </details>
                 </div>}
               </div>
+            )}
+            {!canUpdate && savedCred.data && (
+              <p className="bac-muted">Saved login is read-only. Ask a designated administrator to enable Brokers update access for this account.</p>
             )}
             {canUpdate && editingLogin && (
               <form className="bac-form" onSubmit={(e) => { e.preventDefault(); if (loginPass !== loginPassRepeat) { setLoginError('Passwords do not match.'); return; } setLoginError(''); saveCred.mutate(); }}>

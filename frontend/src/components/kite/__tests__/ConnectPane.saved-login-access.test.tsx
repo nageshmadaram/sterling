@@ -1,0 +1,102 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import React from 'react';
+import { AccountCard } from '../ConnectPane';
+import type { KiteAccount } from '../../../types/kite';
+
+const state = vi.hoisted(() => ({
+  capabilities: {} as any,
+  refetch: vi.fn(),
+  get: vi.fn(),
+  put: vi.fn(),
+}));
+
+vi.mock('../../../hooks/useConfigurationCapabilities', async importOriginal => {
+  const real = await importOriginal<typeof import('../../../hooks/useConfigurationCapabilities')>();
+  return { ...real, useConfigurationCapabilities: () => state.capabilities };
+});
+vi.mock('../../../utils/api', () => ({
+  api: { get: state.get, put: state.put, post: vi.fn(), delete: vi.fn() },
+}));
+vi.mock('../../../hooks/useKite', () => ({
+  useKiteStatus: () => ({ data: { connected: false } }),
+  useOpenKiteLogin: () => ({ opening: false, open: vi.fn(), loginUrl: null }),
+  useActivateKiteAccount: () => ({ mutate: vi.fn() }),
+  useDeleteKiteAccount: () => ({ mutate: vi.fn() }),
+  useTestKiteAccount: () => ({ mutate: vi.fn(), isPending: false }),
+  useUpdateKiteAccount: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false }),
+  useGenerateKiteSession: () => ({ mutate: vi.fn(), isPending: false }),
+  useKiteLogout: () => ({ mutate: vi.fn() }),
+  useRefreshKiteSession: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+vi.mock('../KiteAssistedLogin', () => ({
+  KiteAssistedLogin: () => <div>Assisted login active</div>,
+}));
+vi.mock('../ConfirmDialog', () => ({
+  useConfirm: () => vi.fn(),
+}));
+const account = {
+  id: 'account-1', label: 'Kite', kite_user_id: 'AA001',
+  is_active: true, connected: false, has_credentials: true,
+  has_refresh_token: false,
+} as KiteAccount;
+const policy = (visible: boolean, update: boolean) => ({
+  user_id: 'owner', revision: 1, administrator: false, active: true,
+  sections: {
+    brokers: { visible, grants: update ? [{ action: 'update', resource_id: 'account-1', expires_at_ms: null }] : [] },
+    integrations: { visible: false, grants: [] },
+    telegram: { visible: false, grants: [] },
+  },
+});
+function show() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><AccountCard acc={account}/></QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button', { name: /Manage Kite/ }));
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.capabilities = { isPending: false, isError: false, data: policy(false, false), refetch: state.refetch };
+  state.get.mockResolvedValue({ username: 'AA001', password_saved: true, automatic_login_available: true });
+});
+afterEach(cleanup);
+
+it('explains hidden broker configuration instead of leaving an empty account section', () => {
+  show();
+  expect(screen.getByText('Saved login')).toBeInTheDocument();
+  expect(screen.getByRole('status', { name: 'Saved login access status' }))
+    .toHaveTextContent('administrator must enable Brokers visibility and update access');
+  expect(screen.getByText('Manual login')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit login' })).toBeNull();
+  expect(state.get).not.toHaveBeenCalled();
+});
+it('labels permission loading without claiming denial', () => {
+  state.capabilities = { isPending: true, isError: false, data: undefined, refetch: state.refetch };
+  show();
+  expect(screen.getByRole('status', { name: 'Saved login access status' })).toHaveTextContent('Checking your access');
+  expect(screen.queryByText('administrator must enable')).toBeNull();
+});
+it('offers a retry when the capability request fails', () => {
+  state.capabilities = { isPending: false, isError: true, data: undefined, refetch: state.refetch };
+  show();
+  expect(screen.getByRole('alert', { name: 'Saved login access status' }))
+    .toHaveTextContent('Could not check saved login permissions');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry access check' }));
+  expect(state.refetch).toHaveBeenCalledTimes(1);
+  expect(state.get).not.toHaveBeenCalled();
+});
+it('displays linked saved login while retaining server-driven update permission', async () => {
+  state.capabilities = { isPending: false, isError: false, data: policy(true, true), refetch: state.refetch };
+  show();
+  expect(screen.getByText('Saved login')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Edit login' })).toBeInTheDocument());
+  expect(state.get).toHaveBeenCalledWith('/api/v1/kite/accounts/account-1/login-credentials');
+});
+it('keeps saved login read-only without update grant', async () => {
+  state.capabilities = { isPending: false, isError: false, data: policy(true, false), refetch: state.refetch };
+  show();
+  expect(await screen.findByText(/Saved login is read-only/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Edit login' })).toBeNull();
+  expect(state.put).not.toHaveBeenCalled();
+});
