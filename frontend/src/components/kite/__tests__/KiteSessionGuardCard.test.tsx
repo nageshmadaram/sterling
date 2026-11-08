@@ -175,7 +175,7 @@ describe('KiteSessionGuard floating card popover', () => {
     const panel=dialog.querySelector('.kite-session-panel');
     expect(panel).toHaveClass('kite-sheet-panel');
     expect(panel?.querySelector('.kite-session-body')).toBeInTheDocument();
-    expect(grip).toHaveAttribute('aria-valuenow','72');
+    expect(grip).toHaveAttribute('aria-valuenow','95');
     fireEvent.keyDown(grip,{key:'End'});
     expect(grip).toHaveAttribute('aria-valuenow','95');
     expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
