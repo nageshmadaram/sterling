@@ -1,0 +1,206 @@
+/* Broker verification — quiet, content-first mobile layout.
+   Scoped to Kite, independent of global theme colors and trading surfaces. */
+.kite-verification-shortcuts {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin: 2px 0 0;
+}
+.kite-verification-shortcuts__label {
+  color: var(--k-dim);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .01em;
+}
+.kite-verification-shortcuts__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  min-width: 0;
+}
+.kite-verification-app-button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 9px 11px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 12px;
+  background: var(--k-surface-2);
+  color: var(--k-text);
+  text-decoration: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .15s ease, transform .15s ease;
+}
+.kite-verification-app-button:hover {
+  background: color-mix(in srgb, var(--k-blue-kite, #3675bd) 10%, var(--k-surface-2));
+}
+.kite-verification-app-button:active { transform: scale(.985); }
+.kite-verification-app-button:focus-visible {
+  outline: 2px solid var(--k-brand, #f15a24);
+  outline-offset: 3px;
+}
+.kite-verification-app-button__icon {
+  flex: 0 0 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--k-bg);
+  color: var(--k-text);
+  font-size: 13px;
+  font-weight: 800;
+}
+.kite-verification-app-button__arrow { margin-left: auto; font-size: 14px; opacity: .45; flex-shrink: 0; }
+.kite-verification-shortcuts__hint { font-size: 11px; color: var(--k-dim); line-height: 1.45; }
+
+/* Remove the nested cards/ruled sections in the assisted-login state only.
+   Preserve visual hierarchy with spacing, not multiple outlines. */
+.kite-session-overlay .kite-session-panel.kite-sheet-panel {
+  border-color: transparent;
+  box-shadow: 0 -12px 48px rgb(0 0 0 / .16);
+}
+.kite-session-overlay .kite-session-panel .kite-session-header {
+  border-bottom: 0;
+  padding-bottom: 11px !important;
+}
+.kite-session-overlay .kite-session-panel .kite-session-header h2 {
+  font-size: 16px !important;
+  line-height: 1.3;
+  letter-spacing: -.015em;
+}
+.kite-session-overlay .kite-session-panel .kite-session-body {
+  gap: 13px !important;
+}
+.kite-session-overlay .kite-session-panel .assisted-login {
+  min-width: 0;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  gap: 12px !important;
+}
+.kite-session-overlay .kite-session-panel .assisted-login > form.kite-verification-form {
+  display: grid;
+  gap: 11px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  min-width: 0;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > strong {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > p {
+  font-size: 12px !important;
+  line-height: 1.5;
+  color: var(--k-dim);
+  margin: -5px 0 0 !important;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > label input {
+  border: 1px solid var(--k-border);
+  border-radius: 12px !important;
+  box-shadow: none;
+  min-height: 54px !important;
+  font-size: 23px !important;
+  letter-spacing: .2em;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > label input:focus-visible {
+  border-color: var(--k-brand, #f15a24);
+  outline: 2px solid color-mix(in srgb, var(--k-brand, #f15a24) 32%, transparent);
+  outline-offset: 0;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > .account-caption {
+  margin-top: -7px;
+  font-size: 11px;
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > button[type="submit"] {
+  min-height: 48px;
+  padding: 11px 16px;
+  width: 100%;
+  border: 0;
+  border-radius: 11px !important;
+  font-size: 13px !important;
+  font-weight: 700;
+  background: var(--k-blue-kite-fill, #407fc3);
+  color: var(--k-on-accent, #fff);
+}
+.kite-session-overlay .kite-session-panel .kite-verification-form > button[type="submit"]:disabled {
+  opacity: .55;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent;
+  overflow: visible !important;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress > div:first-child {
+  background: transparent !important;
+  padding: 5px 0 !important;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress > [role="status"] {
+  padding: 6px 0 !important;
+  margin: 0 !important;
+  color: var(--k-dim);
+}
+.kite-session-overlay .kite-session-panel .assisted-progress .account-recovery {
+  border: 0 !important;
+  padding: 2px 0 !important;
+  background: transparent;
+}
+.kite-session-overlay .kite-session-panel .assisted-progress .account-recovery > summary {
+  color: var(--k-dim);
+  font-size: 11px;
+}
+.kite-session-overlay .kite-session-panel .kite-session-disclosure {
+  border-top: 0 !important;
+}
+.kite-session-overlay .kite-session-panel .kite-session-summary {
+  gap: 8px;
+}
+.kite-session-overlay .kite-session-panel .kite-session-summary > span {
+  border: 0;
+  padding: 4px 7px;
+  background: var(--k-surface-2);
+}
+.kite-session-overlay .kite-session-panel .kite-session-summary p {
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .kite-session-overlay.kite-sheet-backdrop .kite-session-panel.kite-sheet-panel {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: var(--kite-sheet-height, 95dvh) !important;
+    max-height: calc(95dvh - env(safe-area-inset-top, 0px)) !important;
+    border-radius: 20px 20px 0 0 !important;
+  }
+  .kite-session-overlay .kite-session-panel .kite-session-body {
+    padding: 10px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+@media (max-width: 380px) {
+  .kite-verification-app-button { padding: 9px 8px; gap: 6px; font-size: 11px; }
+  .kite-verification-app-button__icon { flex-basis: 24px; height: 24px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kite-verification-app-button { transition: none; }
+}
