@@ -23,6 +23,27 @@ async function openRecovery() {
   fireEvent.click(trigger);
   return screen.getByRole('form', { name: 'Update rejected Kite login' });
 }
+
+it('shows inline recovery when explicit rejection arrives from the asynchronous status poll', async () => {
+  state.api.post.mockResolvedValueOnce({ ...rejected, phase: 'opening', error_code: '', message: 'Opening Kite' });
+  state.api.get.mockResolvedValueOnce(rejected);
+  show();
+  fireEvent.change(screen.getByLabelText('Broker account'), { target: { value: 'one' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+  expect(screen.queryByRole('button', { name: 'Update saved Kite login' })).toBeNull();
+  expect(await screen.findByRole('button', { name: 'Update saved Kite login' }, { timeout: 3000 })).toBeInTheDocument();
+  expect(state.api.get).toHaveBeenCalledWith('/api/v1/kite/assisted-login/rejected-login');
+});
+it('prevents duplicate credential saves on rapid consecutive submissions', async () => {
+  state.api.post.mockResolvedValueOnce(rejected);
+  state.api.put.mockImplementationOnce(() => new Promise(() => {}));
+  const form = await openRecovery();
+  fireEvent.change(screen.getByLabelText('Recovery new Kite password'), { target: { value: 'synthetic-secret-123' } });
+  fireEvent.change(screen.getByLabelText('Recovery confirm Kite password'), { target: { value: 'synthetic-secret-123' } });
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(state.api.put).toHaveBeenCalledTimes(1);
+});
 it('shows editable masked credentials inside the same window only after a rejected login', async () => {
   state.api.post.mockResolvedValueOnce(rejected);
   const form = await openRecovery();
