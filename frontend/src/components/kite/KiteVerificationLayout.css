@@ -367,3 +367,96 @@
     transform: none !important;
   }
 }
+
+/* Failed broker password: one inline recovery flow, no extra modal or card. */
+.kite-rejected-credentials {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  gap: 10px;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__trigger {
+  min-height: 46px;
+  width: 100%;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--k-blue-kite-fill, #407fc3);
+  color: var(--k-on-accent, #fff);
+  font-size: 13px;
+  font-weight: 650;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 8px 0 0 !important;
+  margin: 0;
+  gap: 11px;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__form > strong {
+  font-size: 15px;
+  letter-spacing: -.01em;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__form > p {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  color: var(--k-dim);
+  overflow-wrap: anywhere;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__form > label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+  color: var(--k-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__form > label input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--k-border);
+  border-radius: 10px;
+  font-size: 16px !important;
+  background: var(--k-bg);
+  color: var(--k-text);
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .65fr);
+  gap: 9px;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__actions button {
+  min-width: 0;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.kite-session-overlay .kite-session-panel .kite-rejected-credentials__actions .account-primary {
+  background: var(--k-blue-kite-fill, #407fc3);
+  border-color: transparent;
+  color: var(--k-on-accent, #fff);
+}
+@media (max-width: 340px) {
+  .kite-session-overlay .kite-session-panel .kite-rejected-credentials__actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
