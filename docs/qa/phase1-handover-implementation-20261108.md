@@ -141,3 +141,16 @@ admit cached quotes using the old clock until the next interval. Admission now
 uses current wall time on every render. A mounted return-after-ten-minutes
 regression passes (5/5 pane cases). Final combined SHA must be freshly tested;
 parent-head passes do not certify this change.
+
+## Main broker-style design gate remediation
+
+Final 23e1cedc regression ran 3326 frontend tests: 3325 passed and the SDL
+literal ratchet failed. No full-suite pass is claimed for that head. Main's new
+verification/account styles exceeded the existing font/radius limits. Converted
+those sizes to existing tokens, keeping broker inputs at least 16px and preserving
+44px touch controls. Three existing 8px rail radii use the same 8px token/fallback.
+The budget is unchanged: font literals 2312/2312 and radius literals 1132/1133.
+Static broker fixtures now load the actual SDL definitions. Five broker-layout
+browser cases across portrait/landscape/keyboard viewports and 52 focused
+design/rail/login/session tests pass on candidate source. Full exact-head
+regression/build/browser reruns are required after source publication.

@@ -7,12 +7,13 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+const sdlCss = readFileSync(new URL('../src/sdl/tokens.css', import.meta.url), 'utf8');
 const globals = readFileSync(new URL('../src/styles/globals.css', import.meta.url), 'utf8');
 const overrides = readFileSync(new URL('../src/components/kite/KiteVerificationLayout.css', import.meta.url), 'utf8');
 
 const fixture = `<!doctype html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<style>${globals}\n${overrides}</style></head><body style="margin:0">
+<style>${sdlCss}\n${globals}\n${overrides}</style></head><body style="margin:0">
 <div class="kite-session-overlay kite-sheet-backdrop" style="position:fixed;inset:0">
   <div class="kite-session-panel kite-sheet-panel" style="--kite-sheet-height:95dvh">
     <button class="kite-sheet-grip" role="slider" aria-label="Kite status window height"><span></span></button>

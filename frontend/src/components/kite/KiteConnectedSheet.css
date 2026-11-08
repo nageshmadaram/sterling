@@ -36,7 +36,7 @@
 .kite-session-overlay .kite-session-panel .kite-session-tools {
   min-width: 0;
   margin: 0;
-  font-size: 12px;
+  font-size:var(--sdl-type-footnote-size);
   color: var(--k-dim,#687586);
 }
 .kite-session-overlay .kite-session-panel .kite-session-tools > summary {
@@ -49,7 +49,7 @@
   gap: 8px;
   cursor: pointer;
   list-style: none;
-  font-size: 12px;
+  font-size:var(--sdl-type-footnote-size);
   font-weight: 550;
   white-space: normal;
 }
@@ -58,7 +58,7 @@
 }
 .kite-session-overlay .kite-session-panel .kite-session-tools > summary::before {
   content: '›';
-  font-size: 16px;
+  font-size:var(--sdl-type-title-size);
   font-weight: 500;
   transition: transform .15s;
 }
@@ -83,14 +83,14 @@
   color: var(--k-text,#202935);
 }
 .kite-session-overlay .kite-session-panel .kite-logout-protected > strong {
-  font-size: 13px;
+  font-size:var(--sdl-type-body-size);
   font-weight: 700;
   line-height: 1.35;
   color: var(--k-red-brick,#a23a2b);
 }
 .kite-session-overlay .kite-session-panel .kite-logout-protected p {
   margin: 0;
-  font-size: 12px;
+  font-size:var(--sdl-type-footnote-size);
   line-height: 1.5;
   color: var(--k-dim,#687586);
   white-space: normal;
@@ -119,11 +119,11 @@
   min-height: 44px;
   padding: 9px 10px;
   border: 1px solid var(--k-border,#d6dce4);
-  border-radius: 10px;
+  border-radius:var(--sdl-radius-md);
   box-sizing: border-box;
   background: var(--k-bg,#fff);
   color: var(--k-text,#202935);
-  font-size: 12px;
+  font-size:var(--sdl-type-footnote-size);
   font-weight: 620;
   line-height: 1.35;
   text-align: center;
@@ -146,7 +146,7 @@
   border-radius: 0;
   background: transparent;
   color: var(--k-dim,#687586);
-  font-size: 12px;
+  font-size:var(--sdl-type-footnote-size);
 }
 .kite-session-overlay .kite-session-panel .kite-logout-recovery-actions :is(a,button):focus-visible,
 .kite-session-overlay .kite-session-panel .kite-session-tools > summary:focus-visible,
@@ -183,7 +183,7 @@
     border-left: 0 !important;
     border-right: 0 !important;
     border-bottom: 0 !important;
-    border-radius: 18px 18px 0 0 !important;
+    border-radius:var(--sdl-radius-lg) 18px 0 0 !important;
     overflow-x: hidden !important;
   }
   /* Connected status needs only content height unless the user elects
@@ -231,8 +231,8 @@
   justify-content: center;
   box-sizing: border-box;
   padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 12px;
+  border-radius:var(--sdl-radius-md);
+  font-size:var(--sdl-type-footnote-size);
   font-weight: 700;
   text-align: center;
   white-space: normal;
@@ -258,7 +258,7 @@
   gap: 9px;
   min-width: 0;
   padding: 8px 0;
-  font-size: 12px;
+  font-size:var(--sdl-type-footnote-size);
   line-height: 1.4;
   color: var(--k-text,#202935);
 }
