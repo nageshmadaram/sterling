@@ -55,6 +55,7 @@ import { KiteLoginModal } from './KiteLoginModal';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
 import { useIsSimulation } from '../../store/useViewStore';
 import { SimDeniedNote } from '../sim/SimDeniedNote';
+import './BrokerAccountCompact.css';
 
 const S: Record<string, React.CSSProperties> = {
   card: { background: 'var(--k-bg)', border: `1px solid var(--k-border)`, borderRadius: 9, padding: 18, marginBottom: 16, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' },
@@ -553,7 +554,7 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
   }
 
   return (
-    <div className="bac-card">
+    <div className="bac-card bac-compact">
 
       {/* ── Header (always visible, click to expand) ── */}
       <div
