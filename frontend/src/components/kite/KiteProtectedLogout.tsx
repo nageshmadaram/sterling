@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 /**
  * Human-readable, non-mutating explanation of the server's broker-flatness
@@ -20,29 +20,46 @@ function reportedPosition(message: string): string | null {
 }
 
 export function KiteProtectedLogout({
-  message, isPending, onRetry, onDismiss,
+  message, isPending, onRetry, onDisconnect, onSignOutSterling, onDismiss,
 }: {
   message: string;
   isPending: boolean;
   onRetry: () => void;
+  onDisconnect: () => void;
+  onSignOutSterling: () => void;
   onDismiss: () => void;
 }) {
   const position = reportedPosition(message);
+  const [acknowledged, setAcknowledged] = useState(false);
   return (
     <section className="kite-logout-protected" role="alert" aria-label="Protected Kite logout">
-      <strong>{position ? 'Logout blocked: broker position open' : 'Logout blocked: exposure unverified'}</strong>
-      <p>
-        Sterling kept your Kite session connected because the broker-flatness
-        check did not pass. Logging out would stop this connection's monitoring.
-      </p>
+      <strong>{position ? 'Broker position still open' : 'Broker exposure unverified'}</strong>
       {position && <p className="kite-logout-position">Broker-reported position: <code>{position}</code></p>}
-      <p>Review your positions, pending orders, and GTTs directly in Kite. Retry only after verifying that no broker exposure remains.</p>
+      <p>
+        Your broker position stays open when you sign out. You can sign out of
+        Sterling now, without disconnecting its Kite monitoring.
+      </p>
+      <button type="button" className="kite-logout-local-signout" onClick={onSignOutSterling}>
+        Sign out of Sterling
+      </button>
+      {position && <>
+        <p>You can also disconnect the Kite API while keeping your broker position. Sterling will stop monitoring this account. Existing positions, orders, GTTs and their protection must be managed directly in Kite.</p>
+        <label className="kite-logout-acknowledge">
+          <input type="checkbox" checked={acknowledged}
+            onChange={event => setAcknowledged(event.target.checked)}/>
+          <span>I understand Sterling will stop monitoring and managing this Kite account, even though positions remain open.</span>
+        </label>
+        <button type="button" className="kite-logout-explicit-disconnect"
+          disabled={!acknowledged || isPending} onClick={onDisconnect}>
+          {isPending ? 'Disconnecting…' : 'Disconnect Kite anyway'}
+        </button>
+      </>}
       <div className="kite-logout-recovery-actions">
         <a href="https://kite.zerodha.com/" target="_blank" rel="noopener noreferrer">
-          Review in Kite <span aria-hidden="true">↗</span>
+          Review positions in Kite <span aria-hidden="true">↗</span>
         </a>
         <button type="button" disabled={isPending} onClick={onRetry}>
-          {isPending ? 'Checking…' : 'Retry protected logout'}
+          {isPending ? 'Checking…' : 'Retry standard logout'}
         </button>
       </div>
       <button type="button" className="kite-logout-dismiss" onClick={onDismiss}>
