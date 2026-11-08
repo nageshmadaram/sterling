@@ -657,3 +657,42 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "validated_candidate_sha": "f47acbce0f07d512fce3ee755ff9361cb1029190"
 }
 ```
+
+
+## Sterling Box QA release evidence — 8 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterling-box-main-qa-20261108",
+  "status": "pending",
+  "title": "Sterling main-only Box CI and release-evidence quality gate",
+  "branch": "ops/sterling-box-qa-main-only-20261108",
+  "goal": "Make CI and source acceptance evidence auditable and fail closed, with correct exact-commit identity, credential-free reports and no changes to live broker runtime.",
+  "scope": "Add tools/box-qa read-only GitHub collector, release matrix, source-access preflight, nine CI gate invariant tests and local documentation; no production frontend/backend changes.",
+  "blocker": "Box has permission to clone the private GitHub source, but it has no authenticated live KITE To-do runtime or deployment host, and GitHub Actions jobs still report no executed steps. A real To-do item and independent review are not yet established.",
+  "plan": [
+    "Integrate toolkit onto current main without changing live trading paths.",
+    "Use authenticated GitHub CLI to collect exact PR #567 and #568 heads and workflow jobs read-only.",
+    "Reject stale/mismatched/empty-step/paginated CI evidence and avoid false test passes.",
+    "Run all nine offline node tests and collector/release matrix; verify no credentials are included.",
+    "Keep runtime release NO-GO until independently reviewed full-suite, recovery and deployment evidence is available."
+  ],
+  "verification": [
+    "Run npm test under tools/box-qa and expect all nine unit tests to pass.",
+    "Run npm run collect with authorized Box GitHub CLI and confirm exact PR SHA and job-step evidence; inspect generated read-only report.",
+    "Run npm run audit and verify that a no-step or stale snapshot gives NO-GO; no credentials committed.",
+    "On authenticated KITE > To-do, find/create linked work item, save and read back scope, results and PR URL.",
+    "Do not deploy a source-only tooling merge and do not imply live broker or Cloudflare readiness."
+  ],
+  "validation": [
+    "Isolated Box toolkit 9/9 Node unit tests passed from original draft branch.",
+    "Authenticated Box collector successfully resolved Phase 1 and Phase 2 heads and distinguished zero-step/no-runner failures from executed failures.",
+    "GitHub CLI login verified with private repository read and write access; live To-do and user-host deployment path remain unavailable.",
+    "No broker orders, auth secrets, live mode toggles, runtime backend restarts or Cloudflare rotation were performed."
+  ],
+  "reconciliation": "When the authenticated Sterling To-do runtime is connected, create or match the live item, save scope and results, read back the 12-character ID, and mark this record reconciled.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/569",
+  "delivery_status": "Main-only QA tooling draft PR #569, prepared for source merge; no runtime deployment or production approval.",
+  "updated_at": "2026-11-08 IST"
+}
+```
