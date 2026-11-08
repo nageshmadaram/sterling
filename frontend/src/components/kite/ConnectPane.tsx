@@ -537,6 +537,28 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
   const hasCred = acc.has_credentials;
   const hasAutoLogin = savedCred.data?.automatic_login_available ?? false;
 
+  function closeLoginEditor() {
+    setEditingLogin(false);
+    setLoginPass('');
+    setLoginPassRepeat('');
+    setLoginPassVisible(false);
+    setLoginError('');
+    saveCred.reset();
+  }
+
+  function toggleAccountCard() {
+    if (expanded) {
+      closeLoginEditor();
+      setReqToken('');
+      setApiKey('');
+      setApiSecret('');
+      setEditingKeys(false);
+      revealGen.current += 1;
+      setRevealed({});
+    }
+    setExpanded(!expanded);
+  }
+
   async function revealKey(field: 'api_key' | 'api_secret') {
     if (revealed[field] !== undefined) {
       setRevealed((prev) => { const n = { ...prev }; delete n[field]; return n; });
@@ -561,8 +583,8 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
         className="bac-header"
         role="button" tabIndex={0} aria-expanded={expanded}
         aria-label={`Manage ${displayName}`}
-        onClick={() => setExpanded((v) => !v)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded((v) => !v); } }}
+        onClick={toggleAccountCard}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleAccountCard(); } }}
       >
         <div className="bac-avatar">{initials(displayName)}</div>
         <div className="bac-header-text">
@@ -686,7 +708,7 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
                 {(loginError || saveCred.error) && <p className="bac-err">✗ {loginError || saveCred.error?.message}</p>}
                 <div className="bac-row-gap">
                   <button type="submit" className="bac-btn bac-btn-primary" disabled={saveCred.isPending}>{saveCred.isPending ? 'Saving…' : 'Save login'}</button>
-                  <button type="button" className="bac-btn" onClick={() => { setEditingLogin(false); saveCred.reset(); }}>Cancel</button>
+                  <button type="button" className="bac-btn" onClick={closeLoginEditor}>Cancel</button>
                 </div>
               </form>
             )}
