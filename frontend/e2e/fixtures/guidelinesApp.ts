@@ -5,7 +5,7 @@ export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin
   const base = theme === 'dark' || theme.endsWith('-dark') ? 'dark' : 'light';
   const preferences: Record<string, string> = {
     sterling_theme: base, sterling_theme_default_migrated_v1: 'true',
-    sterling_appearance_v1: JSON.stringify({ interfaceGuidelines: enhanced, base, preset: theme === 'light' || theme === 'dark' ? '' : theme,
+    sterling_appearance_v1: JSON.stringify({ startScreen: 'overview', interfaceGuidelines: enhanced, base, preset: theme === 'light' || theme === 'dark' ? '' : theme,
       font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] }),
     ...extraPreferences,
   };

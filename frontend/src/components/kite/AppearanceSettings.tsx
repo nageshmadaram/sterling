@@ -1,5 +1,6 @@
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {InterfaceGuidelinesToggle} from '../InterfaceGuidelinesToggle';
+import {Glyph} from '../../art/glyphs/Glyph';
 import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import { THEME_PRESETS, FONTS, type ThemePreset } from '../../appearance/catalog';
@@ -22,6 +23,22 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
   const shown = THEME_PRESETS;
   return <section className="appearance-settings" aria-label="Themes and appearance">
     <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Stellar, Stellar Dark, Magic, Magic Dark, Europe (KITE), and Classic. A look that stays yours across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    <fieldset className="appearance-start-screen">
+      <legend>After sign-in</legend>
+      <p>Choose your starting screen. This choice saves with your account.</p>
+      <div className="appearance-start-options">
+        {([
+          {id:'chooser',name:'Workspace chooser',badge:'Default',detail:'A simple list: Kite, Echo and Space.',icon:'workspace-switch'},
+          {id:'overview',name:'Workspace overview',badge:'New',detail:'Graphical cards, illustrations and workspace guides.',icon:'home'},
+        ] as const).map(option => <label key={option.id} className={`appearance-start-option${settings.startScreen === option.id ? ' is-selected' : ''}`}>
+          <input type="radio" name="workspace-start-screen" value={option.id} aria-label={option.name}
+            checked={settings.startScreen === option.id} onChange={() => update({startScreen:option.id})}/>
+          <Glyph name={option.icon} size={24}/>
+          <span><strong>{option.name}</strong><small>{option.detail}</small></span>
+          <span className="appearance-start-badge">{option.badge}</span>
+        </label>)}
+      </div>
+    </fieldset>
     <InterfaceGuidelinesToggle/>
     <div className="appearance-classics"><span>Classic</span>{(['light','dark','grey'] as const).map(t => <button key={t} aria-pressed={!current && base === t} onClick={() => { update({ preset: '', accent: '', base:t }); setTheme(t); }}>{t}</button>)}</div>
     <div className="appearance-grid" aria-label="Theme gallery">{shown.map(p => <article key={p.id} className="appearance-tile" style={{ background: p.bg, color: p.text, borderColor: current?.id === p.id ? p.accent : 'transparent', borderRadius: p.radius || 3 }}>
@@ -29,7 +46,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
         <span className="appearance-mini" style={{ background:p.surface }}><span style={{ background:p.accent }} /><span /><span /><i style={{ color:p.accent }}>Aa 123</i></span>
         <strong>{p.name}</strong><small>{p.family} · {p.dark ? 'Dark' : 'Light'}</small>
       </button>
-      <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)} style={{ color:p.accent }}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button></div>
+      <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button></div>
     </article>)}</div>
     <div className="appearance-options">
       <label>Typeface<select aria-label="Appearance font" value={settings.font} onChange={e => update({ font:e.target.value as typeof settings.font })}>{['preset',...Object.keys(FONTS)].map(f => <option key={f}>{f}</option>)}</select><small>Uses installed fonts with local fallbacks.</small></label>

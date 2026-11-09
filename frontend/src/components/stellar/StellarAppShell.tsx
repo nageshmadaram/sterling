@@ -90,7 +90,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   }, [canKite, current, hidden, onNavigate]);
   const account = (section: string) => {setDrawer(false); requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('sterling-open-profile', {detail:{section}})));};
   const commands: StellarCommand[] = session ? [
-    {id:'home', title:'Workspace overview', description:'Your accessible Sterling workspaces', group:'Workspaces', icon:'home', run:() => navigate(session.administrator ? 'hub' : 'home')},
+    {id:'home', title:'Workspace overview', description:'Your accessible Sterling workspaces', group:'Workspaces', icon:'home', run:() => navigate('hub')},
     ...granted.map(workspace => ({id:workspace,title:WORKSPACE_NAMES[workspace],description:workspace === 'kite' ? 'Trading and market research' : workspace === 'radio' ? 'Stations, library and listening' : 'Channels, guide and viewing',group:'Workspaces',icon:WORKSPACE_GLYPHS[workspace],run:() => navigate(workspace)})),
     ...(githubAllowed ? [{id:'github',title:'GitHub',description:'Pull requests, checks and delivery',group:'Workspaces',icon:'connect',run:()=>navigate('github')}] : []),
     ...(session.administrator ? [{id:'administration',title:'Administration',description:'People, access and service connections',group:'Workspaces',icon:'shield',run:() => navigate('administration')}] : []),

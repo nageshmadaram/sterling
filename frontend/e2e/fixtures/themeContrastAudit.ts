@@ -18,7 +18,7 @@ export type ThemeContrastReport = {
   violations: ThemeContrastFinding[];
 };
 
-export function auditVisibleThemeContrast(): ThemeContrastReport {
+export function auditVisibleThemeContrast(scope?: string): ThemeContrastReport {
   type RGB = { r: number; g: number; b: number; a: number };
   const parse = (value: string): RGB | null => {
     const match = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
@@ -88,7 +88,9 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
   };
   let checked = 0, unknown = 0, exempt = 0;
   const violations: ThemeContrastFinding[] = [];
-  const elements = Array.from(document.body.querySelectorAll('*'));
+  const root = scope ? document.querySelector(scope) : document.body;
+  if (!root) throw new Error('Contrast audit scope is missing: ' + scope);
+  const elements = [root, ...Array.from(root.querySelectorAll('*'))];
   for (const el of elements) {
     if (el.matches('script,style,noscript,svg,canvas,img,video') || el.closest('svg,canvas')) continue;
     if (!looksVisible(el)) continue;

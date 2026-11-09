@@ -2,6 +2,7 @@ import {useInterfaceGuidelines} from '../appearance/store';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Glyph } from '../art/glyphs/Glyph';
+import {useModalLayer} from '../hooks/useModalLayer';
 
 import {WorkspaceModel,WorkspaceJourney} from './stellar/WorkspaceModel';
 import {WORKSPACE_NAMES,WORKSPACE_GLYPHS,type Workspace} from './workspaces/workspaceCatalog';
@@ -83,7 +84,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
           return (
             <div key={option.id} className="chooser-dialog-card"><WorkspaceDestination
               href={isAllowed ? `/${option.id}` : undefined}
-              key={option.id}
+              aria-label={`${isAllowed ? 'Open' : administrator ? 'Manage access to' : 'Request access to'} ${WORKSPACE_NAMES[option.id]}`}
               className={`chooser-option chooser-${option.id} ${isAllowed ? 'is-available' : 'is-restricted'}${dialogMode && currentWorkspace === option.id ? ' is-current' : ''}`}
               onNavigate={() => !isAllowed && administrator ? onAdmin() : onSelect(option.id)}
               aria-current={dialogMode && currentWorkspace === option.id ? 'page' : undefined}
@@ -147,6 +148,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
 }
 export function WorkspaceDialog({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  useModalLayer(open, dialog, onClose);
   useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); else if (!open && dialog.current?.open) dialog.current.close(); }, [open]);
   if (typeof document === 'undefined') return null;
   return createPortal(<dialog className="workspace-dialog workspace-dialog-reference" ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
