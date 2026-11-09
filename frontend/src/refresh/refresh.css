@@ -6,8 +6,9 @@
   border: 0; border-radius: var(--sdl-radius-full); background: transparent; cursor: pointer;
   color: var(--_c); font: inherit; font-size: var(--sdl-type-caption-size); font-weight: 500;
   font-variant-numeric: tabular-nums; white-space: nowrap;
-  transition: background-color var(--sdl-motion-fast) var(--sdl-motion-standard), color var(--sdl-motion-fast) var(--sdl-motion-standard);
 }
+/* Status remains readable during fetching and immediate error recovery. */
+:root .pane-freshness[data-state] { color: var(--_c); opacity: 1; transition: none; }
 .pane-freshness:hover { background: var(--sdl-bg-subtle); color: var(--sdl-text-secondary); }
 .pane-freshness:focus-visible { outline: 2px solid var(--sdl-accent); outline-offset: 1px; }
 .pane-freshness__dot { width: 6px; height: 6px; border-radius: var(--sdl-radius-full); background: var(--sdl-status-ok); flex: none; }

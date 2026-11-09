@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import './DeliveryFlowView.css';
@@ -100,14 +100,21 @@ export function GitHubConnection(){
  const status=useQuery({queryKey:connectionKey,queryFn:()=>api.get<Connection>('/api/v1/ops/github-connection'),staleTime:30_000,refetchInterval:30_000,refetchIntervalInBackground:false,retry:false});
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[clientId,setClientId]=useState('');
  const [pem,setPem]=useState(''),[fileReset,setFileReset]=useState(0),[saved,setSaved]=useState(false);
+ const fileSelection=useRef(0);
+ const mayConfigure=status.data?.can_configure===true&&status.data?.access_allowed!==false&&!status.isError;
+ useEffect(()=>{if(!mayConfigure){fileSelection.current++;setPem('');setSaved(false);setFileReset(value=>value+1);}},[mayConfigure]);
+ useEffect(()=>()=>{fileSelection.current++;},[]);
  const refresh=()=>{void cache.invalidateQueries({queryKey:connectionKey});void cache.invalidateQueries({queryKey:flowKey});void cache.invalidateQueries({queryKey:['sterling-pr-report']});};
  const save=async()=>{
+  if(busy||!mayConfigure||!validGitHubClientId(clientId)||!pem)return;
+  fileSelection.current++;
   setBusy(true);setError('');setSaved(false);
   try{await api.put('/api/v1/ops/github-connection/config',{client_id:clientId.trim(),private_key:pem});setClientId('');setSaved(true);refresh();}
   catch(error){setError(gitHubSetupError(error,'Could not connect the GitHub App.'));}
   finally{setPem('');setFileReset(value=>value+1);setBusy(false);}
  };
  const disconnect=async()=>{
+  fileSelection.current++;setPem('');setFileReset(value=>value+1);setSaved(false);
   setBusy(true);setError('');
   try{await api.delete('/api/v1/ops/github-connection');cache.removeQueries({queryKey:['sterling-pr-report']});refresh();}
   catch(error){setError(gitHubSetupError(error,'Disconnect could not be saved.'));}finally{setBusy(false);}
@@ -123,12 +130,14 @@ export function GitHubConnection(){
    <GitHubSetupHelp audience="admin"/>
    {status.data.client_id&&<p>Saved public Client ID: <code>{status.data.client_id}</code></p>}
    <form className="delivery-setup-form" onSubmit={e=>{e.preventDefault();void save();}}>
-    <label>GitHub App client ID<input value={clientId} onChange={e=>setClientId(e.target.value)} autoComplete="off" spellCheck={false} placeholder="Iv1.… or Iv23…"/></label>
+    <label>GitHub App client ID<input value={clientId} disabled={busy} onChange={e=>{setClientId(e.target.value);setSaved(false);}} autoComplete="off" spellCheck={false} placeholder="Iv1.… or Iv23…"/></label>
     <label>GitHub App private-key file (.pem)<input key={fileReset} type="file" accept=".pem" disabled={busy} onChange={async e=>{
+     const selection=++fileSelection.current;
      const file=e.target.files?.[0];setPem('');setError('');setSaved(false);
      if(!file)return;
      if(file.size>20000){setError('Choose the GitHub-generated PEM file, under 20 KB.');e.target.value='';return;}
-     try{const value=await file.text();setPem(value);}catch{setError('The selected file could not be read.');}
+     try{const value=await file.text();if(selection!==fileSelection.current)return;if(!value.trim()){setError('The selected file is empty. Choose the GitHub-generated PEM file.');return;}setPem(value);}
+     catch{if(selection===fileSelection.current)setError('The selected file could not be read.');}
     }}/></label>
     <p>The key is sent securely to Sterling’s server and stored encrypted. It is never displayed or saved in browser storage. Choose the file again after each attempt.</p>
     <button type="submit" disabled={busy||!validGitHubClientId(clientId)||!pem}>{busy?'Testing connection…':'Test & save shared connection'}</button>

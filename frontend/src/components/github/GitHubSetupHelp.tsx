@@ -24,7 +24,7 @@ export function GitHubSetupHelp({audience='admin'}:{audience?:'admin'|'user'}){
    <li>Limit installation to your account. Choose Install App → nageshmadaram → Only select repositories → sterling. Approve updated permissions if reusing an App.</li>
    <li>In App settings, copy the public Client ID starting Iv1. or Iv23. Under Private keys, choose Generate a private key and download the PEM file. Do not share the key in chat.</li>
    <li>Here, enter the Client ID, choose that PEM file and click Test &amp; save shared connection. Sterling tests access before replacing a working connection and renews access automatically.</li>
-   <li>Under Users → Access → Integration settings, enable Visible for readers. They also need the Kite workspace. Add/Edit permissions do not grant GitHub configuration or merging: these stay admin-only.</li>
+   <li>Under Users → Access → GitHub &amp; integrations, enable Allow GitHub viewing. Readers can open the GitHub reports page without Kite access or their own GitHub sign-in. Configuration and merging stay admin-only.</li>
   </ol><p>GitHub records merges as App actions. Sterling records the requesting admin in its audit history. Disconnect removes Sterling’s saved App key; uninstall the App or revoke its key on GitHub to revoke access there too.</p></details>
  </div>;
 }

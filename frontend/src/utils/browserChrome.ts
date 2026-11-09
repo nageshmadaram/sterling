@@ -12,7 +12,7 @@ export function syncBrowserChrome(): void {
   probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none';
   probe.style.backgroundColor = 'var(--k-bg, var(--bg))';
   root.appendChild(probe);
-  const surface = document.querySelector<HTMLElement>('.workspace-shell, .sterling-signin');
+  const surface = document.querySelector<HTMLElement>('.workspace-shell, .stellar-app, .sterling-signin');
   const background = surface && getComputedStyle(surface).backgroundColor;
   const color = background && !['transparent', 'rgba(0, 0, 0, 0)'].includes(background)
     ? background : getComputedStyle(probe).backgroundColor;

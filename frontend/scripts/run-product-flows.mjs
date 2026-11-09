@@ -37,7 +37,7 @@ function run(label,command,args,cwd=frontend,extraEnv={}){
 if(requested==='all'||requested==='backend'){
  const python=process.env.STERLING_TEST_PYTHON||path.join(root,'backend/.venv/bin/python');
  if(!fs.existsSync(python))runErrors.push('Backend checks not run: set STERLING_TEST_PYTHON to the configured test runtime Python. No substitute database/runtime is created.');
- else run('backend',python,['-m','pytest','-p','offline_test_guard',...backendFiles.map(f=>f.replace(/^backend\//,'')),'-q','--junitxml='+path.join(output,'backend.xml')],path.join(root,'backend'),{PYTHONPATH:path.join(frontend,'scripts')+path.delimiter+(process.env.PYTHONPATH||'')});
+ else run('backend',python,['-m','pytest','-p','offline_test_guard','-c',path.join(root,'backend/pytest.ini'),'--rootdir='+root,...backendFiles.map(f=>path.relative(path.join(root,'backend'),path.join(root,f))),'-q','--junitxml='+path.join(output,'backend.xml')],path.join(root,'backend'),{PYTHONPATH:path.join(frontend,'scripts')+path.delimiter+(process.env.PYTHONPATH||'')});
 }
 if(requested==='all'||requested==='ui')run('ui','npx',['vitest','run',...new Set(uiFiles.map(f=>f.replace(/^frontend\//,''))),'--reporter=json','--outputFile='+path.join(output,'ui.json')]);
 if(requested==='all'||requested==='browser'){

@@ -67,7 +67,7 @@ const indicatorColors:Record<FooterHealthTone,string>={
 };
 
 /** Always visible in the mobile tab bar, even when the status footer is hidden. */
-export function MobileFooterToggle({expanded,onToggle}:{expanded:boolean;onToggle:()=>void}){
+export function MobileFooterToggle({expanded,onToggle,order}:{expanded:boolean;onToggle:()=>void;order?:number}){
   const kite=useKiteStatus().data;
 
   const live=useLiveStatus().data;
@@ -86,7 +86,7 @@ export function MobileFooterToggle({expanded,onToggle}:{expanded:boolean;onToggl
       data-health={health.tone} onClick={onToggle}
       aria-label={`${expanded?'Hide':'Show'} status`} aria-description={health.reason}
       title={health.reason} aria-controls="sterling-mobile-footer" aria-expanded={expanded}
-      style={{position:'relative',flexShrink:0,color:'var(--k-text)'}}>
+      style={{position:'relative',flexShrink:0,color:'var(--k-text)',order}}>
       <span aria-hidden="true" style={{display:'inline-flex',transform:expanded?'rotate(180deg)':'none',transition:'transform .16s'}}>
         <Glyph name="arrow-down" size={20} weight={2}/>
       </span>

@@ -1,10 +1,15 @@
 import { expect, test } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { mockGuidelinesApp, type GuidelineTheme } from './fixtures/guidelinesApp';
+import { serveStellarBuild } from './fixtures/serveStellarBuild';
+import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 
-for (const theme of ['light', 'dark', 'europe', 'magic-dark'] as GuidelineTheme[]) {
+test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
+
+for (const width of [390,1440]) for (const theme of ['light', 'dark', 'europe', 'magic','magic-dark','stellar','stellar-dark'] as GuidelineTheme[]) {
   for (const route of ['/', '/kite', '/administration', '/tv', '/radio', '/?sterling_login=1']) {
-    test(`${theme} ${route}: real app landmarks, keyboard, chrome and accessibility`, async ({page}, info) => {
+    test(`${theme} ${route} ${width}px: real app landmarks, keyboard, chrome and accessibility`, async ({page}, info) => {
+      await page.setViewportSize({width,height:960});
       const login = route.includes('sterling_login');
       await mockGuidelinesApp(page, theme, route === '/administration', login);
       const errors: string[] = [];
@@ -12,7 +17,7 @@ for (const theme of ['light', 'dark', 'europe', 'magic-dark'] as GuidelineTheme[
       await page.goto(route);
       if (login) await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
       else {
-        await expect(page.locator('.workspace-shell')).toBeVisible();
+        await expect(page.locator('.workspace-shell,.stellar-app')).toBeVisible();
         if (route === '/kite') await expect(page.locator('#sterling-main')).toBeVisible({timeout:30000});
         if (route === '/administration') await expect(page.getByRole('heading',{name:'Administration',exact:true})).toBeVisible();
         if (route === '/tv' || route === '/radio') await expect(page.getByTestId(`sterling-${route.slice(1)}-frame`)).toBeVisible();
@@ -32,11 +37,11 @@ for (const theme of ['light', 'dark', 'europe', 'magic-dark'] as GuidelineTheme[
       const chrome = await page.evaluate(() => ({
         meta: document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content,
         scheme: getComputedStyle(document.documentElement).colorScheme,
-        background: getComputedStyle(document.querySelector('.workspace-shell, .sterling-signin')!).backgroundColor,
+        background: getComputedStyle(document.querySelector('.workspace-shell, .stellar-app, .sterling-signin')!).backgroundColor,
       }));
-      expect(chrome.scheme).toBe(theme === 'dark' || theme === 'magic-dark' ? 'dark' : 'light');
+      expect(chrome.scheme).toBe(theme === 'dark' || theme.endsWith('-dark') ? 'dark' : 'light');
       expect(chrome.meta).toBe(chrome.background);
-      if (login && info.project.name === 'mobile-chromium') {
+      if (login && width<700) {
         const size = await page.getByLabel('Username', {exact:true}).evaluate(el => parseFloat(getComputedStyle(el).fontSize));
         expect(size).toBeGreaterThanOrEqual(16);
       }
@@ -44,6 +49,7 @@ for (const theme of ['light', 'dark', 'europe', 'magic-dark'] as GuidelineTheme[
       await info.attach('axe-results', {body:JSON.stringify(results, null, 2),contentType:'application/json'});
       expect(results.violations.map(({id,nodes}) => ({id,targets:nodes.map(n=>({target:n.target,summary:n.failureSummary,html:n.html}))}))).toEqual([]);
       expect(errors).toEqual([]);
+      if(route==='/kite'||route==='/administration')await page.screenshot({path:info.outputPath(`${theme}-${width}-${route.slice(1)}.png`)});
     });
   }
 }
@@ -51,6 +57,7 @@ for (const theme of ['light', 'dark', 'europe', 'magic-dark'] as GuidelineTheme[
 test('login validates whitespace, associates errors and recovers keyboard focus', async ({page}) => {
   await mockGuidelinesApp(page, 'light', false, true);
   await page.goto('/?sterling_login=1');
+  await expect(page.locator('html')).toHaveAttribute('data-startup','ready');
   await page.getByLabel('Username',{exact:true}).fill('   ');
   await page.getByLabel('Password',{exact:true}).fill('synthetic-test-password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
@@ -73,6 +80,7 @@ test('account dialog traps focus, changes appearance and restores its trigger', 
   await dialog.getByRole('button',{name:'Dark',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
   await expect.poll(()=>page.locator('meta[name="theme-color"]').getAttribute('content')).not.toBe('rgb(255, 255, 255)');
+  if(!await dialog.isVisible())await page.getByRole('button',{name:'Menu',exact:true}).click();
   for(let i=0;i<15;i++) await page.keyboard.press('Tab');
   expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true);
   await page.keyboard.press('Escape');
@@ -80,16 +88,53 @@ test('account dialog traps focus, changes appearance and restores its trigger', 
   await expect(page.getByRole('button',{name:'Menu',exact:true})).toBeFocused();
 });
 
+test('terminal filters open, select, scroll and dismiss using the keyboard',async({page})=>{
+ await page.setViewportSize({width:1440,height:740});await mockGuidelinesApp(page,'light');
+ await page.goto('/kite');await expect(page.locator('html')).toHaveAttribute('data-startup','ready');
+ const source=page.getByRole('button',{name:'Log source',exact:true});
+ await source.focus();await page.keyboard.press('ArrowDown');
+ const list=page.getByRole('listbox',{name:'Log source'});
+ await expect(list.getByRole('option',{name:'System',exact:true})).toBeFocused();
+ await page.keyboard.press('ArrowDown');await expect(list.getByRole('option',{name:'App',exact:true})).toBeFocused();
+ await page.keyboard.press('Enter');await expect(source).toHaveText('App');await expect(source).toBeFocused();
+ await page.keyboard.press('ArrowUp');await expect(list.getByRole('option',{name:'App',exact:true})).toBeFocused();
+ await page.keyboard.press('End');await expect(list.getByRole('option',{name:'All sources',exact:true})).toBeFocused();
+ const bounds=await list.boundingBox();expect(bounds).toBeTruthy();expect(bounds!.y).toBeGreaterThanOrEqual(0);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(740);
+ await page.keyboard.press('Escape');await expect(list).toHaveCount(0);await expect(source).toBeFocused();
+ await expect(page.getByRole('option')).toHaveCount(0);
+});
 
-test('mobile pane tabs use arrows and keep the Replay action outside the tablist', async ({page}, info) => {
-  test.skip(info.project.name !== 'mobile-chromium', 'Mobile pane navigation only');
+for(const theme of ['light','dark'] as const)test(`pane Retry remains readable while refresh settles in ${theme}`,async({page})=>{
+ await page.setViewportSize({width:1440,height:960});
+ await mockGuidelinesApp(page,theme,false,false,true,{
+  sterling_appearance_v1:JSON.stringify({interfaceGuidelines:true,base:theme,preset:'',motion:'calm',background:'plain',corners:'preset',accent:'',favorites:[]}),
+ });
+ await page.goto('/kite');await expect(page.locator('html')).toHaveAttribute('data-startup','ready');
+ const retry=page.getByRole('button',{name:/^Refresh Watchlist\./});await expect(retry).toHaveText('Retry');
+ await retry.click();let errorFrames=0;const deadline=Date.now()+8000;
+ while(errorFrames<16&&Date.now()<deadline){
+  const report=await page.evaluate(auditVisibleThemeContrast);
+  expect(report.violations.filter(item=>item.selector.includes('pane-freshness'))).toEqual([]);
+  errorFrames=await retry.getAttribute('data-state')==='error'?errorFrames+1:0;
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
+ }
+ await expect(retry).toHaveText('Retry');expect(errorFrames).toBe(16);
+});
+
+
+test('mobile pane tabs use arrows and keep Status and Replay outside the tablist', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
   await mockGuidelinesApp(page,'light');
   await page.goto('/kite');
+  await expect(page.locator('html')).toHaveAttribute('data-startup','ready');
   const list=page.getByRole('tablist',{name:'Workspace panes'});
   await expect(list).toBeVisible();
   await expect(list.getByRole('button',{name:'Open replay'})).toHaveCount(0);
+  await expect(list.getByRole('button',{name:'Show status'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Show status',exact:true})).toBeVisible();
   const tabs=list.getByRole('tab');
   await tabs.first().focus();
+  await expect(tabs.first()).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(tabs.nth(1)).toBeFocused();
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected','true');
@@ -119,7 +164,8 @@ test('enhanced interface is opt-in and settings switch applies and removes it im
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-interface-guidelines','disabled');
   await expect(page.getByRole('link',{name:'Skip to main content'})).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Open Kite',exact:true})).toBeVisible();
+  const kite=page.getByRole('button',{name:'Open Kite',exact:true}).or(page.getByRole('link',{name:'Open Kite',exact:true}));
+  await expect(kite).toBeVisible();
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   const toggle=page.getByRole('switch',{name:'Enhanced interface'});
   await expect(toggle).not.toBeChecked();
@@ -138,7 +184,7 @@ test('enhanced interface is opt-in and settings switch applies and removes it im
   await expect(page.getByRole('link',{name:'Skip to main content'})).toHaveCount(0);
   await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content','#ffffff');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button',{name:'Open Kite',exact:true})).toBeVisible();
+  await expect(kite).toBeVisible();
   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('sterling_appearance_v1')!));
   expect(saved.interfaceGuidelines).toBe(false);
 });
