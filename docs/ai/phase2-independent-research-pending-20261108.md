@@ -1,9 +1,9 @@
 # Sterling Phase 2 — independent feature implementation tracking
 
-Stable work item: `pending:sterling-independent-research-phase2-20261108`  
-GitHub workstream: draft PR #568, `feature/sterling-independent-research-phase2-20261108`  
-Upstream dependency: draft Phase 1 PR #567, but **no source or runtime imports from it**.  
-Tracking: source-only; authenticated KITE To-do runtime not available in this session.  
+Stable work item: `pending:sterling-independent-research-phase2-20261108`
+GitHub workstream: draft PR #568, `feature/sterling-independent-research-phase2-20261108`
+Upstream dependency: draft Phase 1 PR #567, but **no source or runtime imports from it**.
+Tracking: source-only; authenticated KITE To-do runtime not available in this session.
 Live broker orders: NO-GO.
 
 ## Current progress — 2026-11-08 IST

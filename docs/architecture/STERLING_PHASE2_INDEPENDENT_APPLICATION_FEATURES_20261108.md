@@ -1,8 +1,8 @@
 # Phase 2 — Independent Sterling application-feature programme
 
-Date: 2026-11-08  
-Source branch: `feature/sterling-independent-research-phase2-20261108`  
-Relationship: **parallel development**, independent of draft Sterling Phase 1 PR #567.  
+Date: 2026-11-08
+Source branch: `feature/sterling-independent-research-phase2-20261108`
+Relationship: **parallel development**, independent of draft Sterling Phase 1 PR #567.
 Release status: **not accepted; no production integration or broker order authority**.
 
 ## Exact interpretation of the two workstreams

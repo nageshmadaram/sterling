@@ -1,7 +1,7 @@
 # Phase 2 isolated payoff research verification — 8 November 2026
 
-Evidence classification: **executed isolated-source tests, not integrated release CI**  
-Scope: `feature/sterling-independent-research-phase2-20261108` source code through `a071aae9ac8736cf06888fcf169358f355cde326`.  
+Evidence classification: **executed isolated-source tests, not integrated release CI**
+Scope: `feature/sterling-independent-research-phase2-20261108` source code through `a071aae9ac8736cf06888fcf169358f355cde326`.
 Execution environment: isolated Simular Box workspace `/workspace/sterling-phase2-qa`, **not** the user's Ubuntu Sterling runtime or Cloudflare environment.
 
 ## Reproducible checks and outcome
