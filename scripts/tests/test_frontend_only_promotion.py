@@ -15,6 +15,18 @@ stack=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(stack)
 
 
+@pytest.mark.parametrize('setting,force,expected',[(None,False,True),('0',False,False),('0',True,False)])
+def test_deployment_notification_optout_prevents_dispatch(monkeypatch,setting,force,expected):
+    if setting is None:monkeypatch.delenv('STERLING_DEPLOY_NOTIFY',raising=False)
+    else:monkeypatch.setenv('STERLING_DEPLOY_NOTIFY',setting)
+    manager=object.__new__(stack.Stack);manager.python=Path('/runtime/python')
+    calls=[]
+    monkeypatch.setattr(stack.subprocess,'Popen',lambda command,**kwargs:calls.append(command))
+    manager.notify_deployment('a'*40,force=force)
+    assert bool(calls) is expected
+    if expected:assert calls[0]==[str(manager.python),str(stack.ROOT/'scripts/notify_deployment.py'),'a'*40]
+
+
 @pytest.mark.parametrize('variant',['entrypoint','module','wrong-cwd','wrong-uid','wrong-app','other-command','missing','ambiguous'])
 def test_backend_process_observation_requires_this_checkout_and_uid(tmp_path,monkeypatch,variant):
     repo=tmp_path/'repo';(repo/'backend').mkdir(parents=True)

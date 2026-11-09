@@ -1403,6 +1403,7 @@ class Stack:
         return True
 
     def notify_deployment(self, sha, force=False):
+        if os.environ.get('STERLING_DEPLOY_NOTIFY','1')=='0':return
         if not sha:return
         try:
             cmd = [str(self.python), str(ROOT/'scripts/notify_deployment.py'), sha]

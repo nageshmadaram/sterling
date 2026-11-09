@@ -61,6 +61,11 @@ that web unit after checking its process group is separate from
 `sterling-backend.service`; preserve all other unit settings and backend files.
 Verify the new manager's source, backend PID/health, observed listener ownership,
 native UI compatibility proof and new public URL before claiming activation.
+For this operator-driven update, set `STERLING_DEPLOY_NOTIFY=0` and
+`STERLING_ACCESS_NOTIFY=0` in the web-unit override so publishing does not send
+outbound deployment or address notices. Existing broker alert settings remain
+unchanged. Use the web service for subsequent presentation-manager restarts;
+keep the backend checkout pinned until separately authorized maintenance.
 
 The initial exploratory failures are retained as historical evidence. Exact
 candidate results, merge identity and live publication proof belong in the PR
