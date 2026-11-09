@@ -52,6 +52,16 @@ A fixed Cloudflare URL is unnecessary for the shared App connection.
    must stop only its web/dev/tunnel children; no backend restart is required.
    A Quick Tunnel may receive a new URL after that presentation reload.
 
+The user subsequently selected full activation with a replacement Cloudflare
+address. Keep the canonical backend checkout pinned and deploy the reviewed
+manager Git blob as a versioned presentation artifact under `scripts/`, with an
+exact local Git exclusion for that artifact. The existing `sterling-web.service`
+override selects the artifact by its verified commit and checksum. Restart only
+that web unit after checking its process group is separate from
+`sterling-backend.service`; preserve all other unit settings and backend files.
+Verify the new manager's source, backend PID/health, observed listener ownership,
+native UI compatibility proof and new public URL before claiming activation.
+
 The initial exploratory failures are retained as historical evidence. Exact
 candidate results, merge identity and live publication proof belong in the PR
 and live To-do as those stages complete. This document does not claim deployment.

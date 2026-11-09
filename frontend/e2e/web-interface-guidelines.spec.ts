@@ -111,14 +111,14 @@ for(const theme of ['light','dark'] as const)test(`pane Retry remains readable w
  });
  await page.goto('/kite');await expect(page.locator('html')).toHaveAttribute('data-startup','ready');
  const retry=page.getByRole('button',{name:/^Refresh Watchlist\./});await expect(retry).toHaveText('Retry');
- await retry.click();let observedError=false;
- for(let frame=0;frame<16;frame++){
+ await retry.click();let errorFrames=0;const deadline=Date.now()+8000;
+ while(errorFrames<16&&Date.now()<deadline){
   const report=await page.evaluate(auditVisibleThemeContrast);
   expect(report.violations.filter(item=>item.selector.includes('pane-freshness'))).toEqual([]);
-  observedError ||= await retry.getAttribute('data-state')==='error';
+  errorFrames=await retry.getAttribute('data-state')==='error'?errorFrames+1:0;
   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve())));
  }
- await expect(retry).toHaveText('Retry');expect(observedError).toBe(true);
+ await expect(retry).toHaveText('Retry');expect(errorFrames).toBe(16);
 });
 
 
