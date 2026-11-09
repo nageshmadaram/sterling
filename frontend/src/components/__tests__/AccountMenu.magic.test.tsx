@@ -116,7 +116,7 @@ it('opens the full Appearance settings directly from the Classic account menu',a
   useAppearance.getState().replace(DEFAULT_APPEARANCE);
   const listener=vi.fn();window.addEventListener('sterling-open-profile',listener);
   render(<AccountMenu/>);fireEvent.click(screen.getByRole('button',{name:'Menu'}));
-  fireEvent.click(screen.getByRole('button',{name:'Appearance',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'Appearance'}));
   await waitFor(()=>expect(listener).toHaveBeenCalled());
   expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'appearance'});
   window.removeEventListener('sterling-open-profile',listener);

@@ -73,7 +73,8 @@ for (const startScreen of ['chooser','overview'] as const) test(`@flow:workspace
   await page.route('**/api/v1/auth/preferences',async route=>{if(route.request().method()==='GET')await hold;return route.fallback();});
   await page.goto('/?sterling_login=1');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
   await page.getByLabel('Username',{exact:true}).fill('viewer');await page.getByLabel('Password',{exact:true}).fill('Synthetic-password-123');await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByText('Restoring your saved settings…',{exact:true})).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-startup','loading');
+  await expect(page.getByRole('status',{name:'Loading Sterling',exact:true})).toBeVisible();
   await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
   release();
   if(startScreen==='chooser'){
