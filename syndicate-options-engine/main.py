@@ -27,6 +27,7 @@ import pandas as pd
 from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from operator_guard import LegacyOperatorGuard, trusted_cors_origins
 from fastapi.responses import FileResponse, RedirectResponse
 from kiteconnect import KiteConnect
 
@@ -301,11 +302,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Syndicate Options Execution Engine", lifespan=lifespan)
 
+# The operational legacy API is DENY-BY-DEFAULT until an independent
+# high-entropy SYNDICATE_OPERATOR_TOKEN is configured and presented.
+# Register before CORS so the latter only handles explicit-origin preflight.
+app.add_middleware(LegacyOperatorGuard)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=trusted_cors_origins(),
+    allow_methods=["GET", "POST", "HEAD", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
