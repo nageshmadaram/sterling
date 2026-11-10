@@ -50,6 +50,8 @@ def dev_env(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_available", True)
     db.init()
     user_store._init_table()
+    from app.services.auth import mfa
+    mfa.migrate()  # Install the migration before issuing synthetic JWT fixtures.
     user_store.clear()
     user_store.add('primary', 'Synthetic-password-123', role='admin', user_id='default')
     from app.services.auth import account_policy
@@ -185,10 +187,10 @@ def test_dev_read_with_foreign_origin_is_not_blocked_by_identity_layer(dev_env):
     assert client.get("/who", headers={"Origin": "https://evil.example"}).status_code == 200
 
 
-def test_explicit_opt_out_allows_remote_dev_identity(dev_env, monkeypatch):
+def test_remote_dev_override_cannot_restore_anonymous_public_access(dev_env, monkeypatch):
     monkeypatch.setenv("STERLING_DEV_AUTH_ALLOW_REMOTE", "1")
     client = TestClient(_app(), client=LAN_PEER)
-    assert client.get("/who", headers={"Host": "192.168.29.252:8000"}).status_code == 200
+    assert client.get("/who", headers={"Host": "192.168.29.252:8000"}).status_code == 401
 
 
 def test_valid_bearer_token_works_from_lan_in_development(dev_env):
@@ -337,3 +339,13 @@ def test_anonymous_identity_requires_known_loopback_peer(dev_env, peer):
     from app.core.auth import dev_identity_refusal
     refusal = dev_identity_refusal(peer=peer, host_header='localhost:8000', origin='', method='GET')
     assert refusal is not None and refusal[0] == 401
+
+
+def test_deployable_development_runtime_never_allows_anonymous_loopback_admin(dev_env, monkeypatch):
+    """A public tunnel might forward Host: localhost and use a loopback TCP peer."""
+    monkeypatch.setattr(db, 'under_test', lambda: False)
+    monkeypatch.setenv('ENVIRONMENT', 'development')
+    monkeypatch.setenv('STERLING_DEV_AUTH_ALLOW_REMOTE', '1')
+    client = TestClient(_app(), client=('127.0.0.1', 31000))
+    assert client.get('/who', headers={'Host':'localhost:8000'}).status_code == 401
+    assert client.post('/mutate', headers={'Host':'localhost:8000'}).status_code == 401

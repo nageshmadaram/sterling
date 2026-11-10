@@ -240,6 +240,10 @@ def _production() -> bool:
 
 def _verified_ws_identity(auth_token: str) -> tuple:
     payload = tokens.decode(auth_token, expected_typ="access")
+    from app.core import runtime_env
+    from app.services import db
+    if (runtime_env.is_production() or not db.under_test()) and payload.get("mfa") is not True:
+        raise ValueError("MFA required")
     from app.services.auth import user_store
 
     user_store.bootstrap()
@@ -248,6 +252,8 @@ def _verified_ws_identity(auth_token: str) -> tuple:
         raise tokens.TokenError("user is inactive or missing")
     if int(payload.get("ver", -1)) != int(user.token_version):
         raise tokens.TokenError("token has been revoked")
+    if not db.under_test() and not user_store.session_is_current(user.id, int(payload['ver']), require_mfa=True):
+        raise tokens.TokenError("MFA enrollment or session was revoked")
     from app.services.auth import account_policy
     try:
         account_policy.require_feature(user.id, 'kite')
@@ -328,6 +334,8 @@ async def websocket_endpoint(websocket: WebSocket):
     # the access JWT in the URL query string: URLs are routinely captured by
     # reverse-proxy/access logs. Browser clients authenticate in the first frame;
     # non-browser clients may still use an Authorization: Bearer header.
+    from app.services import db
+    strict_auth = _production() or not db.under_test()
     auth_token = ""
     auth_hdr = websocket.headers.get("authorization") or ""
     if auth_hdr.lower().startswith("bearer "):
@@ -345,10 +353,10 @@ async def websocket_endpoint(websocket: WebSocket):
             return
         except Exception as exc:
             log.warning("WebSocket token verification failed: %s", exc)
-            if _production():
+            if strict_auth:
                 await websocket.close(code=4401, reason="invalid access token")
                 return
-    elif not _production():
+    elif not strict_auth:
         # Local/test compatibility only. Production never trusts this header, and
         # outside production it is honoured only for loopback peers/origins: a
         # LAN client or a cross-site page must not inherit the operator's order
@@ -394,7 +402,7 @@ async def websocket_endpoint(websocket: WebSocket):
     await stream_manager.connect(websocket)
     auth_deadline = (
         asyncio.get_running_loop().time() + 10.0
-        if _production() and conn_uid is None
+        if strict_auth and conn_uid is None
         else None
     )
 
@@ -414,9 +422,25 @@ async def websocket_endpoint(websocket: WebSocket):
                     continue  # binary frame: not part of this protocol
             else:
                 try:
-                    data = await websocket.receive_text()
+                    # Recheck JWT expiry and durable revocation even when the
+                    # browser sends no frames. Previously authenticated sockets
+                    # could stream indefinitely after logout/MFA reset.
+                    data = await asyncio.wait_for(websocket.receive_text(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    data = None
                 except KeyError:
                     continue  # binary frame: not part of this protocol
+
+            if conn_uid:
+                saved_token = getattr(websocket.state, 'sterling_access_token', '')
+                if saved_token:
+                    try:
+                        _verified_ws_identity(saved_token)
+                    except Exception:
+                        await websocket.close(code=4401, reason='session expired or revoked')
+                        return
+            if data is None:
+                continue
 
             try:
                 payload = json.loads(data)
@@ -441,7 +465,7 @@ async def websocket_endpoint(websocket: WebSocket):
                             await websocket.send_json({"type": "auth_ok", "user_id": conn_uid})
                         except PermissionError as exc:
                             await websocket.send_json({"type": "auth_error", "detail": str(exc)})
-                            if _production():
+                            if strict_auth:
                                 await websocket.close(code=4403, reason=str(exc))
                                 return
                         except Exception:
@@ -449,17 +473,17 @@ async def websocket_endpoint(websocket: WebSocket):
                                 "type": "auth_error",
                                 "detail": "invalid or expired access token",
                             })
-                            if _production():
+                            if strict_auth:
                                 await websocket.close(code=4401, reason="invalid access token")
                                 return
-                    elif _production():
+                    elif strict_auth:
                         await websocket.send_json({
                             "type": "auth_error",
                             "detail": "access token required",
                         })
                     continue
 
-                if _production() and conn_uid is None:
+                if strict_auth and conn_uid is None:
                     await websocket.send_json({
                         "type": "error",
                         "error": "authentication_required",

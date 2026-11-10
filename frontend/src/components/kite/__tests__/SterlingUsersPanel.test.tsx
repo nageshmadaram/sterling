@@ -48,3 +48,18 @@ it('sets initial workspace and settings access in the creation request',async()=
   fireEvent.click(screen.getByRole('button',{name:'Save user'}));
   await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users',expect.objectContaining({features:{kite:false,radio:true,tv:false},configuration:expect.objectContaining({brokers:{visible:true,grants:[{action:'create',resource_id:'own',expires_at_ms:null}]}})})));
 });
+
+it('shows independent MFA status and requires the administrator OTP for reset', async () => {
+  api.get.mockResolvedValue({current_user_id:'primary',users:[
+    {id:'primary',username:'Sterling',primary:true,role:'admin',active:true,password_set:true,mfa:{enrolled:true,enrollment_pending:false,last_verified_ms:1760000000000}},
+    {id:'member',username:'Member',primary:false,role:'user',active:true,password_set:true,mfa:{enrolled:true,enrollment_pending:false,last_verified_ms:null}},
+  ]});
+  api.post.mockResolvedValue({reset:true});
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Manage Member'}));
+  expect(screen.getByText('Authenticator security')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Reset authenticator'}));
+  fireEvent.change(screen.getByLabelText('Your administrator TOTP code'),{target:{value:'123456'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm reset'}));
+  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users/member/mfa/reset',{administrator_totp:'123456'}));
+});

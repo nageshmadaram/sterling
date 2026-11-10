@@ -5,7 +5,7 @@ import { loginSterling } from '../../../utils/auth';
 import { LoginGate } from '../LoginGate';
 const get = vi.hoisted(() => vi.fn());
 vi.mock('../../../utils/api', () => ({api:{get}}));
-vi.mock('../../../utils/auth', () => ({clearAuthTokens:vi.fn(),loginSterling:vi.fn(),rememberSterlingSession:vi.fn(),telegramInitData:()=>'',loginWithTelegram:vi.fn()}));
+vi.mock('../../../utils/auth', () => ({clearAuthTokens:vi.fn(),loginSterling:vi.fn(),rememberSterlingSession:vi.fn(),telegramInitData:()=>'',loginWithTelegram:vi.fn(),beginSterlingEnrollment:vi.fn(),verifySterlingTotp:vi.fn(),confirmSterlingEnrollment:vi.fn()}));
 vi.mock('../BrokerLoginEntry', () => ({BrokerLoginEntry:()=> <div>Authenticated broker entry</div>}));
 afterEach(() => {cleanup();vi.resetAllMocks();window.history.replaceState({}, '', '/');});
 it('keeps broker entry outside the identity gate after session verification', async () => {
@@ -30,9 +30,14 @@ it('Telegram sign-in explicitly asks for username and password even when a sessi
   render(<QueryClientProvider client={new QueryClient()}><LoginGate><div>App</div></LoginGate></QueryClientProvider>);
   expect(screen.getByRole('form',{name:'Sterling login'})).toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
+  vi.mocked(loginSterling).mockResolvedValue({challenge_token:'test-ticket',requires_totp:true,setup_required:false});
   fireEvent.change(screen.getByLabelText('Username'),{target:{value:'synthetic-owner'}});
   fireEvent.change(screen.getByLabelText('Password'),{target:{value:'synthetic-password'}});
   fireEvent.click(screen.getByRole('button',{name:'Sign in'}));
+  await screen.findByRole('form',{name:'Sterling authenticator verification'});
+  expect(screen.queryByText('App')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Authenticator or recovery code'),{target:{value:'123456'}});
+  fireEvent.click(screen.getByRole('button',{name:'Verify and sign in'}));
   await screen.findByText('App');
   expect(screen.queryByText('Authenticated broker entry')).toBeNull();
   expect(loginSterling).toHaveBeenCalledWith('synthetic-owner','synthetic-password');

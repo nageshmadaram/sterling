@@ -5,7 +5,7 @@ import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useIsSimulation } from '../../store/useViewStore';
-export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string;
+export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string; mfa?: {enrolled: boolean; enrollment_pending: boolean; last_verified_ms: number|null};
  account_type?: 'administrator'|'sterling_basic'|'sterling_pro'|'sterling_pro_plus'|'suspended'|'custom' };
 export type Draft = { id?: string; username: string; password: string; repeat: string; role: 'admin' | 'user'; active: boolean; primary?: boolean; access?:InitialAccess };
 
@@ -37,11 +37,13 @@ function ShieldIcon() {
 }
 
 /** Single expandable user card — same pattern as AccountCard */
-function UserCard({ user, currentId, busy, onEdit, onDelete }: {
+function UserCard({ user, currentId, busy, onEdit, onDelete, onMfaReset }: {
   user: User; currentId: string; busy: boolean;
-  onEdit: (u: User) => void; onDelete: (id: string) => void;
+  onEdit: (u: User) => void; onDelete: (id: string) => void; onMfaReset: (id: string, code: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [adminCode, setAdminCode] = useState('');
   const [imgError, setImgError]  = useState(false);
   const isYou    = user.id === currentId;
   const isPrimary = user.primary;
@@ -86,6 +88,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             </span>
             {user.primary && <span className="bac-validity">Primary</span>}
             {!user.password_set && <span className="bac-validity">No password set</span>}
+            {user.mfa && <span className="bac-validity">MFA: {user.mfa.enrolled ? "Active" : "Setup required"}</span>}
           </div>
         </div>
 
@@ -115,6 +118,23 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
               <span className="bac-key-label">Status</span>
               <span className={user.active ? 'bac-ok' : 'bac-err'}>{user.active ? 'Login enabled' : 'Login suspended'}</span>
             </div>
+          </div>
+
+          <div className="bac-section">
+            <div className="bac-sl">Authenticator security</div>
+            <div className="sup-detail-grid">
+              <span className="bac-key-label">TOTP</span><span>{user.mfa ? user.mfa.enrolled ? 'Active' : 'Setup required' : 'Unknown'}</span>
+              <span className="bac-key-label">Last verified</span><span>{user.mfa?.last_verified_ms ? new Date(user.mfa.last_verified_ms).toLocaleString() : 'Not recorded'}</span>
+            </div>
+            <p>Each user has a private authenticator. Administrators may revoke enrollment, but cannot read an enrolled key.</p>
+            {user.mfa && <button className="bac-btn" type="button" onClick={() => {setResetOpen(v => !v);setAdminCode('');}}>{resetOpen ? 'Cancel reset' : 'Reset authenticator'}</button>}
+            {resetOpen && <form onSubmit={event => {event.preventDefault();onMfaReset(user.id,adminCode);setResetOpen(false);setAdminCode('');}}>
+              <p>The user will be signed out and required to enroll a fresh authenticator on the next password login.</p>
+              <label className="bac-label">Your administrator TOTP code
+                <input className="bac-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required value={adminCode} onChange={event=>setAdminCode(event.target.value.replace(/\D/g,''))}/>
+              </label>
+              <button className="bac-btn bac-btn-danger" type="submit" disabled={busy || adminCode.length !== 6}>Confirm reset</button>
+            </form>}
           </div>
 
           {/* Footer actions */}
@@ -184,6 +204,16 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
     onError: (e: Error) => setError(e.message),
   });
 
+  const resetMfa = useMutation({
+    mutationFn: ({id, code}: {id: string; code: string}) => api.post(`${BASE}/${encodeURIComponent(id)}/mfa/reset`, {administrator_totp: code}),
+    onSuccess: () => {
+      void qc.invalidateQueries({queryKey: KEY});
+      void qc.invalidateQueries({queryKey: ['admin-directory']});
+      setNotice('Authenticator reset. Previous sessions revoked; next login requires new enrollment.');
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+
   const openEdit = (user?: User) => {
     setError(''); setNotice(''); setVisible(false);setSelectedTier(null);
     setDraft({ id: user?.id, username: user?.username || '', password: '', repeat: '',
@@ -192,7 +222,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
   useUnsavedDraftGuard('admin-user-form',!!draft&&(!!draft.username||!!draft.password||!!draft.access&&JSON.stringify(draft.access)!==JSON.stringify(newAccess())));
-  const busy  = save.isPending || remove.isPending;
+  const busy  = save.isPending || remove.isPending || resetMfa.isPending;
   const locked = draft?.id === query.data?.current_user_id
               || query.data?.users.some(u => u.id === draft?.id && u.primary);
 
@@ -233,7 +263,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               busy={busy}
               onEdit={openEdit}
               onDelete={id => remove.mutate(id)}
-            />
+             onMfaReset={(id, code) => resetMfa.mutate({id,code})} />
           ))}
         </div>
       )}
