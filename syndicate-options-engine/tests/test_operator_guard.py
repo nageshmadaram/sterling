@@ -139,12 +139,12 @@ class OperatorGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "secrets.env"
             path.write_text(
-                "# legacy settings\\n"
-                "KITE_API_KEY=local-key\\n"
-                "KITE_ACCESS_TOKEN=local-token\\n"
-                "PAPER_MODE=false\\n"
-                "SYNDICATE_OPERATOR_TOKEN=attacker-value\\n"
-                "STERLING_LIVE_EXECUTION=true\\n",
+                "# legacy settings\n"
+                "KITE_API_KEY=local-key\n"
+                "KITE_ACCESS_TOKEN=local-token\n"
+                "PAPER_MODE=false\n"
+                "SYNDICATE_OPERATOR_TOKEN=attacker-value\n"
+                "STERLING_LIVE_EXECUTION=true\n",
                 encoding="utf-8",
             )
             path.chmod(0o600)
@@ -156,7 +156,7 @@ class OperatorGateTests(unittest.TestCase):
     def test_private_credential_file_rejects_group_or_world_access(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "secrets.env"
-            path.write_text("KITE_API_KEY=local-key\\n", encoding="utf-8")
+            path.write_text("KITE_API_KEY=local-key\n", encoding="utf-8")
             path.chmod(0o644)
             with self.assertRaises(RuntimeError):
                 guard.read_private_broker_env(str(path))
@@ -164,7 +164,7 @@ class OperatorGateTests(unittest.TestCase):
     def test_private_credential_file_rejects_symlink(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "credentials"
-            source.write_text("KITE_API_KEY=local-key\\n", encoding="utf-8")
+            source.write_text("KITE_API_KEY=local-key\n", encoding="utf-8")
             source.chmod(0o600)
             link = Path(directory) / "shortcut"
             link.symlink_to(source)
@@ -179,7 +179,7 @@ class OperatorGateTests(unittest.TestCase):
             )
 
     def test_operator_header_strict_syntax_and_length(self):
-        for secret in ("x" * 31, "x" * 257, "x" * 40 + "\\n"):
+        for secret in ("x" * 31, "x" * 257, "x" * 40 + "\n"):
             with self.subTest(secret_length=len(secret)):
                 with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": secret}):
                     self.assertEqual(503, request()[0])
