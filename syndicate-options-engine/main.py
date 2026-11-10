@@ -1095,10 +1095,8 @@ async def health_check():
     return {
         "status": "ONLINE",
         "kite_authenticated": engine_state.get("kite") is not None,
-        "auth_mode": engine_state.get("auth_mode", "oauth"),
-        "user_id": engine_state.get("user_id"),
-        "user_name": engine_state.get("user_name"),
-        "available_margin": engine_state.get("available_margin", 0.0),
+        # Never disclose account identifiers, token mode or financial balances
+        # from health checks, even when an operator credential is presented.
         "paper_mode": PAPER_TRADING_MODE,
         "websocket_connected": bool(chain_mgr and getattr(chain_mgr, "kws", None) and chain_mgr.kws.is_connected()),
     }
