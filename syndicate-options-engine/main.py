@@ -27,7 +27,7 @@ import pandas as pd
 from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from operator_guard import LegacyOperatorGuard, trusted_cors_origins
+from operator_guard import LegacyOperatorGuard, trusted_cors_origins, require_paper_only
 from fastapi.responses import FileResponse, RedirectResponse
 from kiteconnect import KiteConnect
 
@@ -111,7 +111,7 @@ KITE_API_KEY = os.getenv("KITE_API_KEY", "")
 KITE_API_SECRET = os.getenv("KITE_API_SECRET", "")
 KITE_ACCESS_TOKEN = os.getenv("KITE_ACCESS_TOKEN", "")
 KITE_AUTH_MODE = os.getenv("KITE_AUTH_MODE", "oauth")
-PAPER_TRADING_MODE = os.getenv("PAPER_MODE", "true").lower() == "true"
+PAPER_TRADING_MODE = os.getenv("PAPER_MODE", "true").strip().lower() == "true"
 DB_PATH = os.getenv("DB_PATH", "syndicate_state.db")
 AUDIT_LOG_PATH = os.getenv("AUDIT_LOG_PATH", "syndicate_paper_audit.jsonl")
 TRADING_CAPITAL = float(os.getenv("TRADING_CAPITAL", "500000"))
@@ -175,7 +175,13 @@ def build_kite_client(api_key: str, access_token: str, auth_mode: str = "oauth")
 
 
 async def start_trading_pipeline(api_key: str, access_token: str, auth_mode: str = "oauth"):
-    """Initializes or restarts the KiteTicker + 5m Bar Worker once authenticated."""
+    """Initializes or restarts the paper-only KiteTicker + 5m Bar Worker."""
+    # Outside the catch-all: an unsafe mode must never be swallowed as a
+    # background connectivity failure and then continue with a live router.
+    require_paper_only(
+        configured_at_import=PAPER_TRADING_MODE,
+        runtime_setting=os.getenv("PAPER_MODE", "true"),
+    )
     try:
         kite = build_kite_client(api_key=api_key, access_token=access_token, auth_mode=auth_mode)
         engine_state["kite"] = kite
@@ -274,6 +280,11 @@ async def start_trading_pipeline(api_key: str, access_token: str, auth_mode: str
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Fail before reconnecting a Kite account or starting any worker.
+    require_paper_only(
+        configured_at_import=PAPER_TRADING_MODE,
+        runtime_setting=os.getenv("PAPER_MODE", "true"),
+    )
     saved_key = engine_state.get("api_key")
     saved_tok = engine_state.get("access_token")
     saved_mode = engine_state.get("auth_mode", "oauth")
