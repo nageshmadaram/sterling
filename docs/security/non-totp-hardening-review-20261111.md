@@ -25,6 +25,7 @@ Source audit found a separate FastAPI server in `syndicate-options-engine/main.p
 - `SYNDICATE_CORS_ORIGINS` is an explicit-origin list, empty by default, requiring HTTPS except local loopback. No wildcard origins, methods or request headers.
 - Removes legacy access-token return from the configuration API, removes API secret and access-token localStorage persistence in the legacy HTML UI, and clears previously cached browser credentials on page initialization.
 - Redacts two exception-to-client/log paths in the legacy Kite configure/auto-token handlers.
+- Sets the legacy `.env.runtime` file mode to 0600 before persisting credentials and refuses symlink redirection. The file **still contains plaintext broker credentials**; this is not encryption.
 - Security-focused isolated unit tests in `syndicate-options-engine/tests/test_operator_guard.py`; they require no broker/network connection.
 
 ## REQUIRED before any deployment
