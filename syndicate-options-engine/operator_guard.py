@@ -92,10 +92,26 @@ class LegacyOperatorGuard:
 
         path = str(scope.get("path", ""))
         method = str(scope.get("method", "GET")).upper()
+
+        async def secured_send(message: dict) -> None:
+            if message.get("type") == "http.response.start":
+                headers = list(message.get("headers") or [])
+                existing = {name.lower() for name, _ in headers}
+                for name, value in (
+                    (b"cache-control", b"no-store"),
+                    (b"x-content-type-options", b"nosniff"),
+                    (b"referrer-policy", b"no-referrer"),
+                    (b"x-frame-options", b"DENY"),
+                ):
+                    if name not in existing:
+                        headers.append((name, value))
+                message = {**message, "headers": headers}
+            await send(message)
+
         # Every operational route is protected, including /kill-switch and
         # /health. Only the non-sensitive static root can be unauthenticated.
         if path == "/" and method in {"GET", "HEAD"}:
-            await self.app(scope, receive, send)
+            await self.app(scope, receive, secured_send)
             return
 
         secret = _operator_secret()
@@ -111,7 +127,7 @@ class LegacyOperatorGuard:
         if len(auth_values) != 1 or not hmac.compare_digest(auth_values[0], expected):
             await self._deny(send, 401, b'{"detail":"Unauthorized"}')
             return
-        await self.app(scope, receive, send)
+        await self.app(scope, receive, secured_send)
 
     @staticmethod
     async def _deny(send: Any, status: int, body: bytes) -> None:
@@ -119,6 +135,9 @@ class LegacyOperatorGuard:
             (b"content-type", b"application/json"),
             (b"content-length", str(len(body)).encode("ascii")),
             (b"cache-control", b"no-store"),
+            (b"x-content-type-options", b"nosniff"),
+            (b"referrer-policy", b"no-referrer"),
+            (b"x-frame-options", b"DENY"),
         ]
         if status == 401:
             headers.append((b"www-authenticate", b"Bearer"))
