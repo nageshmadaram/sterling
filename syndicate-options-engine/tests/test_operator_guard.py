@@ -160,6 +160,45 @@ class OperatorGateTests(unittest.TestCase):
         initial(dummy, None, None, {}, paper_mode=True)
         self.assertIs(dummy.paper_mode, True)
 
+    def test_mutated_legacy_router_cannot_send_live_order(self):
+        """Execute both broker-order entrypoints with an unsafe mutated router."""
+        router_source = (MODULE_PATH.parent / "syndicate_kite_engine.py").read_text(
+            encoding="utf-8"
+        )
+        module = ast.parse(router_source)
+        cls = next(
+            n for n in module.body
+            if isinstance(n, ast.ClassDef) and n.name == "KiteOrderRouter"
+        )
+        methods = [
+            n for n in cls.body
+            if isinstance(n, ast.AsyncFunctionDef)
+            and n.name in {"execute_pegged_limit_chase", "place_exchange_sl_airbag"}
+        ]
+        self.assertEqual(2, len(methods))
+        scope = ast.Module(
+            body=[
+                ast.ImportFrom(
+                    module="__future__", names=[ast.alias(name="annotations")], level=0
+                ),
+                *methods,
+            ],
+            type_ignores=[],
+        )
+        ns = {}
+        exec(compile(ast.fix_missing_locations(scope), "<legacy-router-order-guard>", "exec"),
+             ns)
+
+        class MutatedRouter:
+            paper_mode = False
+
+        with self.assertRaises(RuntimeError):
+            asyncio.run(ns["execute_pegged_limit_chase"](
+                MutatedRouter(), "NFO", "TEST", 1, "BUY", 1, 0.2,
+            ))
+        with self.assertRaises(RuntimeError):
+            asyncio.run(ns["place_exchange_sl_airbag"](MutatedRouter(), None))
+
     def test_source_does_not_echo_broker_token(self):
         main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
         self.assertNotIn('"access_token": final_token', main_source)
