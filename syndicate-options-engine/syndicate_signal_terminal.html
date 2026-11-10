@@ -316,9 +316,12 @@
 
       document.getElementById('cfgBackendUrl').value = savedUrl;
       document.getElementById('cfgApiKey').value = localStorage.getItem('syndicate_api_key') || '';
-      document.getElementById('cfgApiSecret').value = localStorage.getItem('syndicate_api_secret') || '';
+      document.getElementById('cfgApiSecret').value = '';
       document.getElementById('cfgUserId').value = localStorage.getItem('syndicate_user_id') || '';
-      document.getElementById('cfgAccessToken').value = localStorage.getItem('syndicate_access_token') || '';
+      document.getElementById('cfgAccessToken').value = '';
+      // Remove credentials cached by earlier releases of this standalone UI.
+      localStorage.removeItem('syndicate_api_secret');
+      localStorage.removeItem('syndicate_access_token');
 
       // If browser redirected back with ?request_token=... in the URL bar, auto-exchange it
       const urlParams = new URLSearchParams(window.location.search);
@@ -462,7 +465,7 @@
 
       localStorage.setItem('syndicate_backend_url', baseUrl);
       if (apiKey) localStorage.setItem('syndicate_api_key', apiKey);
-      if (apiSecret) localStorage.setItem('syndicate_api_secret', apiSecret);
+      
       localStorage.setItem('syndicate_user_id', userId);
 
       if (btn) btn.disabled = true;
@@ -487,8 +490,7 @@
           throw new Error(data.detail || 'Token generation failed');
         }
 
-        document.getElementById('cfgAccessToken').value = data.access_token;
-        localStorage.setItem('syndicate_access_token', data.access_token);
+        document.getElementById('cfgAccessToken').value = '';
 
         const modeTag = data.auth_mode === 'enctoken' ? 'ENCTOKEN' : 'OAUTH';
         updateHeaderStatus(true, `${data.user_name} (${data.user_id}) • [${modeTag}] • Margin: ₹${Number(data.available_margin || 0).toLocaleString('en-IN')} • Saved to ${data.saved_to_disk}`);
@@ -519,8 +521,8 @@
 
       localStorage.setItem('syndicate_backend_url', baseUrl);
       if (apiKey) localStorage.setItem('syndicate_api_key', apiKey);
-      if (apiSecret) localStorage.setItem('syndicate_api_secret', apiSecret);
-      localStorage.setItem('syndicate_access_token', tokenVal);
+      
+      
 
       resBox.textContent = '⏳ Verifying token & saving to .env.runtime...';
       resBox.className = 'text-xs mono px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300';
@@ -543,10 +545,7 @@
           throw new Error(data.detail || 'Authentication failed');
         }
 
-        if (data.access_token) {
-          document.getElementById('cfgAccessToken').value = data.access_token;
-          localStorage.setItem('syndicate_access_token', data.access_token);
-        }
+        document.getElementById('cfgAccessToken').value = '';
 
         const modeTag = data.auth_mode === 'enctoken' ? 'ENCTOKEN' : 'OAUTH';
         updateHeaderStatus(true, `${data.user_name} (${data.user_id}) • [${modeTag}] • Margin: ₹${Number(data.available_margin || 0).toLocaleString('en-IN')}`);
