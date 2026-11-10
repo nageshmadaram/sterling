@@ -12,6 +12,19 @@ from urllib.parse import urlsplit
 from typing import Any
 
 
+def require_paper_only(*, configured_at_import: bool, runtime_setting: str) -> None:
+    """Refuse a second, independent live-order pipeline regardless of API auth.
+
+    Check both the snapshotted startup configuration and the current environment;
+    changing PAPER_MODE after module import must never turn paper mode into live.
+    """
+    if not configured_at_import or runtime_setting.strip().lower() != "true":
+        raise RuntimeError(
+            "Standalone Syndicate execution is restricted to PAPER_MODE=true. "
+            "Live orders require the canonical Sterling broker safety pipeline."
+        )
+
+
 def trusted_cors_origins() -> list[str]:
     """Explicit allowed origins only; same-origin needs no CORS authorization."""
     configured = os.environ.get("SYNDICATE_CORS_ORIGINS", "")
