@@ -65,7 +65,7 @@ def load_runtime_env_file(filepath: str = RUNTIME_ENV_PATH) -> Dict[str, str]:
                         os.environ[k] = v
             logger.info(f"Loaded persisted credentials from {filepath}")
         except Exception as e:
-            logger.warning(f"Failed reading {filepath}: {e}")
+            logger.warning("Legacy credential file load failed (%s)", type(e).__name__)
     return loaded
 
 
@@ -101,7 +101,7 @@ def save_runtime_env_file(
             pass
         logger.info(f"Saved active Kite credentials to {RUNTIME_ENV_PATH}")
     except Exception as e:
-        logger.error(f"Could not write {RUNTIME_ENV_PATH}: {e}")
+        logger.error("Legacy credential persistence failed (%s)", type(e).__name__)
 
 
 # Load .env.runtime before reading defaults
@@ -238,7 +238,7 @@ async def start_trading_pipeline(api_key: str, access_token: str, auth_mode: str
         try:
             chain_mgr.start_websocket_thread()
         except Exception as ws_err:
-            logger.warning(f"KiteTicker WebSocket thread warning: {ws_err}")
+            logger.warning("Kite ticker connection issue (%s)", type(ws_err).__name__)
 
         router = KiteOrderRouter(
             kite=kite,
@@ -264,7 +264,7 @@ async def start_trading_pipeline(api_key: str, access_token: str, auth_mode: str
         try:
             await bar_worker.seed_historical_bars()
         except Exception as hist_err:
-            logger.warning(f"Historical bar seeding skipped/deferred: {hist_err}")
+            logger.warning("Historical bar seeding deferred (%s)", type(hist_err).__name__)
 
         worker_task = asyncio.create_task(bar_worker.run_forever())
 
@@ -275,7 +275,7 @@ async def start_trading_pipeline(api_key: str, access_token: str, auth_mode: str
         engine_state["worker_task"] = worker_task
         logger.info("Syndicate Live Trading Pipeline initialized and running.")
     except Exception as e:
-        logger.error(f"Error starting background trading pipeline: {e}", exc_info=True)
+        logger.error("Background paper pipeline failed (%s); credentials suppressed", type(e).__name__)
 
 
 @asynccontextmanager
@@ -307,7 +307,7 @@ async def lifespan(app: FastAPI):
             asyncio.create_task(start_trading_pipeline(saved_key or "kitefront", saved_tok, saved_mode))
             logger.info(f"Auto-connected from {RUNTIME_ENV_PATH} as {engine_state['user_id']} ({saved_mode})")
         except Exception as e:
-            logger.warning(f"Saved token in {RUNTIME_ENV_PATH} expired or invalid ({e}). Generate a fresh token in UI.")
+            logger.warning("Saved broker session unavailable (%s); generate a new session", type(e).__name__)
     yield
     if engine_state.get("bar_worker"):
         engine_state["bar_worker"].running = False
@@ -546,7 +546,7 @@ def _headless_kite_token_exchange(payload: KiteAutoLoginPayload) -> Tuple[str, s
             if req_tok:
                 request_token = req_tok
                 break
-            logger.warning(f"OAuth hop connection warning on {current_url}: {e}")
+            logger.warning("OAuth redirect transport failed (%s); request URL suppressed", type(e).__name__)
             break
 
         location = resp.headers.get("Location")
@@ -561,9 +561,9 @@ def _headless_kite_token_exchange(payload: KiteAutoLoginPayload) -> Tuple[str, s
             err_msg = _extract_param_from_url(next_url, "message")
             if err_status == "error" or err_msg:
                 if enctoken:
-                    logger.warning(f"OAuth app error ({err_msg}); falling back to authenticated enctoken.")
+                    logger.warning("OAuth app rejected redirect; switching to legacy broker fallback")
                     return f"ENCTOKEN:{enctoken}", "enctoken"
-                raise ValueError(f"Kite Connect App OAuth Error: {err_msg or next_url}")
+                raise ValueError("Kite Connect authorization failed. Check redirect settings.")
 
             # Handle first-time app authorization /connect/finish?sess_id=...
             sess_id = _extract_param_from_url(next_url, "sess_id")
@@ -617,12 +617,12 @@ def _headless_kite_token_exchange(payload: KiteAutoLoginPayload) -> Tuple[str, s
     if not request_token:
         if enctoken:
             logger.warning(
-                f"OAuth redirect did not yield request_token (last URL: {visited_urls[-1]}). "
+                "OAuth redirect did not yield request_token; redirect URL suppressed. "
                 "Automatically using authenticated Zerodha enctoken fallback."
             )
             return f"ENCTOKEN:{enctoken}", "enctoken"
         raise ValueError(
-            f"Could not extract request_token from Kite OAuth flow (last URL: {visited_urls[-1]}). "
+            "Could not extract request_token from Kite OAuth flow. "
             "Check your Kite Developer App Redirect URL or leave API Key/Secret blank to use Direct Enctoken login."
         )
 
@@ -633,10 +633,10 @@ def _headless_kite_token_exchange(payload: KiteAutoLoginPayload) -> Tuple[str, s
     except Exception as e:
         if enctoken:
             logger.warning(
-                f"generate_session failed with API Secret ({e}). Falling back to authenticated Zerodha enctoken."
+                "generate_session failed; using legacy broker fallback without logging token details."
             )
             return f"ENCTOKEN:{enctoken}", "enctoken"
-        raise ValueError(f"Failed exchanging request_token with API Secret: {e}")
+        raise ValueError("Request-token exchange failed. Check Kite API configuration.")
 
 
 @app.post("/api/kite/configure")
@@ -740,7 +740,7 @@ async def configure_and_test_kite(payload: KiteConfigPayload):
                     nse = await asyncio.to_thread(kite.instruments, "NSE")
                     engine_state["full_instruments_df"] = pd.DataFrame(nfo + bfo + nse)
             except Exception as inst_err:
-                logger.warning(f"Instrument master download deferred: {inst_err}")
+                logger.warning("Instrument master download deferred (%s)", type(inst_err).__name__)
             await start_trading_pipeline(api_key, final_token, auth_mode)
 
         asyncio.create_task(_load_instruments_and_pipeline())
