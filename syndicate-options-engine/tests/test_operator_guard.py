@@ -2,6 +2,7 @@
 import asyncio
 import importlib.util
 import os
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -133,6 +134,74 @@ class OperatorGateTests(unittest.TestCase):
         self.assertNotIn("localStorage.setItem('syndicate_access_token'", page)
         self.assertNotIn("localStorage.setItem('syndicate_api_secret'", page)
         self.assertNotIn("data.access_token", page)
+
+    def test_private_credential_file_loads_only_broker_keys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "secrets.env"
+            path.write_text(
+                "# legacy settings\\n"
+                "KITE_API_KEY=local-key\\n"
+                "KITE_ACCESS_TOKEN=local-token\\n"
+                "PAPER_MODE=false\\n"
+                "SYNDICATE_OPERATOR_TOKEN=attacker-value\\n"
+                "STERLING_LIVE_EXECUTION=true\\n",
+                encoding="utf-8",
+            )
+            path.chmod(0o600)
+            self.assertEqual(
+                guard.read_private_broker_env(str(path)),
+                {"KITE_API_KEY": "local-key", "KITE_ACCESS_TOKEN": "local-token"},
+            )
+
+    def test_private_credential_file_rejects_group_or_world_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "secrets.env"
+            path.write_text("KITE_API_KEY=local-key\\n", encoding="utf-8")
+            path.chmod(0o644)
+            with self.assertRaises(RuntimeError):
+                guard.read_private_broker_env(str(path))
+
+    def test_private_credential_file_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "credentials"
+            source.write_text("KITE_API_KEY=local-key\\n", encoding="utf-8")
+            source.chmod(0o600)
+            link = Path(directory) / "shortcut"
+            link.symlink_to(source)
+            with self.assertRaises(OSError):
+                guard.read_private_broker_env(str(link))
+
+    def test_private_credential_file_absent_is_empty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(
+                {},
+                guard.read_private_broker_env(str(Path(directory) / "missing.env")),
+            )
+
+    def test_operator_header_strict_syntax_and_length(self):
+        for secret in ("x" * 31, "x" * 257, "x" * 40 + "\\n"):
+            with self.subTest(secret_length=len(secret)):
+                with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": secret}):
+                    self.assertEqual(503, request()[0])
+
+    def test_responses_have_private_cache_and_frame_headers(self):
+        with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
+            auth = (b"authorization", ("Bearer " + SECRET).encode())
+            for path, headers in (("/", []), ("/api/positions", [auth])):
+                with self.subTest(path=path):
+                    status, messages = request(path=path, method="GET", headers=headers)
+                    self.assertEqual(200, status)
+                    response_headers = dict(messages[0]["headers"])
+                    self.assertEqual(b"no-store", response_headers[b"cache-control"])
+                    self.assertEqual(b"DENY", response_headers[b"x-frame-options"])
+                    self.assertEqual(b"nosniff", response_headers[b"x-content-type-options"])
+                    self.assertEqual(b"no-referrer", response_headers[b"referrer-policy"])
+
+    def test_oauth_redirects_not_logged_with_secret_urls(self):
+        main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
+        self.assertNotIn("OAuth hop connection warning on {current_url}", main_source)
+        self.assertNotIn("last URL: {visited_urls[-1]}", main_source)
+        self.assertNotIn("Saved token in {RUNTIME_ENV_PATH} expired or invalid ({e})", main_source)
 
     def test_websocket_refused(self):
         messages = []
