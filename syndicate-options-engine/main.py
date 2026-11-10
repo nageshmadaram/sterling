@@ -732,12 +732,14 @@ async def configure_and_test_kite(payload: KiteConfigPayload):
             "user_id": user_id,
             "user_name": user_name,
             "available_margin": avail_cash,
-            "access_token": final_token,
+            # Never return raw Kite tokens to browsers or client storage.
             "saved_to_disk": RUNTIME_ENV_PATH,
         }
     except Exception as e:
-        logger.error(f"Kite configure failed: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        # Third-party errors may contain request tokens, redirect query strings
+        # or full authorization URLs. Never log or echo their raw text.
+        logger.error("Kite configure failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=400, detail="Kite configuration failed. Check broker credentials and retry.")
 
 
 @app.post("/api/kite/auto-token")
@@ -755,8 +757,8 @@ async def generate_token_from_ui(payload: KiteAutoLoginPayload):
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Auto-token login failed: {e}")
-        raise HTTPException(status_code=400, detail=str(e))
+        logger.error("Auto-token login failed (%s)", type(e).__name__)
+        raise HTTPException(status_code=400, detail="Kite authentication failed. Check user ID, password and TOTP.")
 
 
 @app.get("/api/kite/callback")
