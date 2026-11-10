@@ -1,4 +1,5 @@
 """Isolated fail-closed security tests; no Kite/network connections required."""
+import ast
 import asyncio
 import importlib.util
 import os
@@ -124,6 +125,40 @@ class OperatorGateTests(unittest.TestCase):
     def test_legacy_runtime_enforces_paper_mode_at_two_entrypoints(self):
         main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
         self.assertEqual(2, main_source.count("require_paper_only("))
+
+    def test_legacy_router_rejects_real_money_mode_without_broker_imports(self):
+        """Exercise just __init__ without importing or initializing Kite."""
+        router_source = (MODULE_PATH.parent / "syndicate_kite_engine.py").read_text(
+            encoding="utf-8"
+        )
+        module = ast.parse(router_source)
+        cls = next(
+            n for n in module.body
+            if isinstance(n, ast.ClassDef) and n.name == "KiteOrderRouter"
+        )
+        initializer = next(
+            n for n in cls.body
+            if isinstance(n, ast.FunctionDef) and n.name == "__init__"
+        )
+        isolated = ast.Module(body=[
+            ast.ImportFrom(
+                module="__future__", names=[ast.alias(name="annotations")], level=0
+            ),
+            initializer,
+        ], type_ignores=[])
+        namespace = {}
+        exec(compile(ast.fix_missing_locations(isolated), "<legacy-router-init>", "exec"),
+             namespace)
+        initial = namespace["__init__"]
+        class Dummy:
+            pass
+        for paper_mode in (False, None, 0, "true"):
+            with self.subTest(paper_mode=paper_mode):
+                with self.assertRaises(RuntimeError):
+                    initial(Dummy(), None, None, {}, paper_mode=paper_mode)
+        dummy = Dummy()
+        initial(dummy, None, None, {}, paper_mode=True)
+        self.assertIs(dummy.paper_mode, True)
 
     def test_source_does_not_echo_broker_token(self):
         main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
