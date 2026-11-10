@@ -23,6 +23,8 @@ Source audit found a separate FastAPI server in `syndicate-options-engine/main.p
 - Pure-ASGI `LegacyOperatorGuard` protects every operational HTTP path, including `/health`, `/kill-switch`, all `/api/*`, and API documentation. Only the static root page is exempt. WebSockets are refused.
 - Unset, whitespace-containing, short (<32 ASCII characters), or otherwise invalid `SYNDICATE_OPERATOR_TOKEN` fails closed with 503; incorrect or duplicate Authorization headers return 401. Constant-time comparison is used.
 - `SYNDICATE_CORS_ORIGINS` is an explicit-origin list, empty by default, requiring HTTPS except local loopback. No wildcard origins, methods or request headers.
+- Removes legacy access-token return from the configuration API, removes API secret and access-token localStorage persistence in the legacy HTML UI, and clears previously cached browser credentials on page initialization.
+- Redacts two exception-to-client/log paths in the legacy Kite configure/auto-token handlers.
 - Security-focused isolated unit tests in `syndicate-options-engine/tests/test_operator_guard.py`; they require no broker/network connection.
 
 ## REQUIRED before any deployment
@@ -60,13 +62,13 @@ Never print `SYNDICATE_OPERATOR_TOKEN`, Kite credentials, or authorization heade
 | Priority | Control | Status |
 |---|---|---|
 | P0 | Legacy execution API fail-closed guard | Implemented in draft; not validated/deployed |
-| P0 | Legacy plaintext secrets and token leakage | Open; blocker |
+| P0 | Legacy plaintext secrets and token leakage | Browser storage and response echo addressed in draft; plaintext file persistence and other logs remain open |
 | P0 | Verify all real origin ports and tunnel routing | Open |
 | P0 | Resource/tenant authorization negative tests | Open, overlaps PR #606 interfaces; integrate after MFA |
 | P0 | Cloudflare login-rate rule deployment + false positive check | Operator-managed; account evidence needed |
 | P1 | Cloudflare Access on privileged routes with callback exemptions | Not implemented; route map required |
 | P1 | Centralized audit/alerts for admin/broker anomalies | Source already logs API mutations; end-to-end delivery unverified |
-| P1 | Dependency, code and secret scanning enforcement | Not established on this branch |
+| P1 | Dependency, code and secret scanning enforcement | Existing Dependabot configuration and CI audits found; actual current execution/enforcement not verified |
 | P1 | CSRF/session/cookie protections on all supported clients | PR #606 integration/review required |
 | P1 | Independent authenticated penetration/abuse tests | Pending |
 
