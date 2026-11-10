@@ -199,6 +199,24 @@ class OperatorGateTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             asyncio.run(ns["place_exchange_sl_airbag"](MutatedRouter(), None))
 
+    def test_health_does_not_return_broker_identity_or_balances(self):
+        source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
+        module = ast.parse(source)
+        handler = next(
+            n for n in module.body
+            if isinstance(n, ast.AsyncFunctionDef) and n.name == "health_check"
+        )
+        result = next(n for n in ast.walk(handler) if isinstance(n, ast.Return))
+        self.assertIsInstance(result.value, ast.Dict)
+        keys = {
+            key.value for key in result.value.keys
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)
+        }
+        self.assertTrue({"status", "paper_mode"}.issubset(keys))
+        self.assertTrue(keys.isdisjoint({
+            "user_id", "user_name", "available_margin", "access_token", "auth_mode"
+        }))
+
     def test_source_does_not_echo_broker_token(self):
         main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
         self.assertNotIn('"access_token": final_token', main_source)
