@@ -27,7 +27,7 @@ import pandas as pd
 from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from operator_guard import LegacyOperatorGuard, trusted_cors_origins, require_paper_only
+from operator_guard import (LegacyOperatorGuard, trusted_cors_origins, require_paper_only, read_private_broker_env)
 from fastapi.responses import FileResponse, RedirectResponse
 from kiteconnect import KiteConnect
 
@@ -51,21 +51,22 @@ RUNTIME_ENV_PATH = os.getenv("RUNTIME_ENV_PATH", ".env.runtime")
 
 
 def load_runtime_env_file(filepath: str = RUNTIME_ENV_PATH) -> Dict[str, str]:
-    """Reads saved credentials from .env.runtime on disk if present."""
-    loaded: Dict[str, str] = {}
-    if os.path.exists(filepath):
-        try:
-            with open(filepath, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line and not line.startswith("#") and "=" in line:
-                        k, v = line.split("=", 1)
-                        k, v = k.strip(), v.strip()
-                        loaded[k] = v
-                        os.environ[k] = v
-            logger.info(f"Loaded persisted credentials from {filepath}")
-        except Exception as e:
-            logger.warning("Legacy credential file load failed (%s)", type(e).__name__)
+    """Load only private broker fields; explicit service environment wins.
+
+    A compromised or world-readable legacy .env.runtime must never silently
+    redefine execution mode, operator authentication, or unrelated variables.
+    """
+    try:
+        loaded = read_private_broker_env(filepath)
+    except Exception as exc:
+        raise RuntimeError(
+            "Legacy broker credential file is unsafe or unreadable; "
+            "repair ownership and permissions before startup"
+        ) from None
+    for key, value in loaded.items():
+        os.environ.setdefault(key, value)
+    if loaded:
+        logger.info("Loaded private broker credentials from configured runtime file")
     return loaded
 
 
