@@ -165,6 +165,8 @@ class KiteOrderRouter:
     async def execute_pegged_limit_chase(
         self, exchange: str, tradingsymbol: str, token: int, transaction_type: str, quantity: int, max_spread_pct: float
     ) -> Tuple[int, float]:
+        if self.paper_mode is not True:
+            raise RuntimeError("Legacy order router must remain paper-only")
         bid, ask, spread_pct = self.get_l1_book(token)
         if spread_pct > max_spread_pct and not self.paper_mode:
             return 0, 0.0
@@ -225,6 +227,8 @@ class KiteOrderRouter:
             return 0, 0.0, "UNKNOWN"
 
     async def place_exchange_sl_airbag(self, pos: ActivePosition) -> Optional[str]:
+        if self.paper_mode is not True:
+            raise RuntimeError("Legacy protective order router must remain paper-only")
         if pos.category != InstrumentCategory.INDEX_OPT or self.paper_mode:
             return "PAPER_SL_ID"
         max_opt_drop = 2.0 * pos.atr_15m * abs(pos.delta)
