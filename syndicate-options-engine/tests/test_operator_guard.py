@@ -105,6 +105,16 @@ class OperatorGateTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         guard.trusted_cors_origins()
 
+    def test_source_does_not_echo_broker_token(self):
+        main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
+        self.assertNotIn('"access_token": final_token', main_source)
+
+    def test_browser_does_not_persist_sensitive_broker_credentials(self):
+        page = (MODULE_PATH.parent / "syndicate_signal_terminal.html").read_text(encoding="utf-8")
+        self.assertNotIn("localStorage.setItem('syndicate_access_token'", page)
+        self.assertNotIn("localStorage.setItem('syndicate_api_secret'", page)
+        self.assertNotIn("data.access_token", page)
+
     def test_websocket_refused(self):
         messages = []
         async def unused(scope, receive, send):
