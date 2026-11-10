@@ -105,6 +105,25 @@ class OperatorGateTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         guard.trusted_cors_origins()
 
+    def test_paper_mode_accepts_paper_only(self):
+        for value in ("true", "TRUE", " true "):
+            with self.subTest(value=value):
+                guard.require_paper_only(configured_at_import=True, runtime_setting=value)
+
+    def test_paper_mode_rejects_live_and_unset_values(self):
+        for value in ("false", "FALSE", "0", "off", "", " true,false "):
+            with self.subTest(value=value):
+                with self.assertRaises(RuntimeError):
+                    guard.require_paper_only(configured_at_import=True, runtime_setting=value)
+
+    def test_paper_mode_rejects_post_import_flip(self):
+        with self.assertRaises(RuntimeError):
+            guard.require_paper_only(configured_at_import=False, runtime_setting="true")
+
+    def test_legacy_runtime_enforces_paper_mode_at_two_entrypoints(self):
+        main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
+        self.assertEqual(2, main_source.count("require_paper_only("))
+
     def test_source_does_not_echo_broker_token(self):
         main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
         self.assertNotIn('"access_token": final_token', main_source)
