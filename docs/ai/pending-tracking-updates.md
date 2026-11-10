@@ -736,3 +736,42 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Draft PR #606, implementation and isolated tests only; no production merge, host deployment, Cloudflare publication or live broker authorization. Independent review, real CI and release preflight remain NO-GO."
 }
 ```
+
+
+## Sterling postmerge CI work-record and SDL — 11 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:postmerge-ci-sdl-20261111",
+  "status": "pending",
+  "title": "Postmerge CI SDL ratchet and immutable feature-head work record",
+  "branch": "fix/postmerge-ci-sdl-20261111",
+  "goal": "Remove the inherited noncompliant font/radius literal counts without visual changes and correct work-record preflight for normal merge commits on main.",
+  "scope": "Replace raw 12px, 4px, 8px declarations with exact existing SDL tokens in global styles; preserve numeric budgets. Update GitHub and Travis validators to read normal merge second-parent head, retain fail-closed validation, increase checkout history only for the Work record workflow, and document safe hosted-runner recovery. No broker/backend/auth/deployment change.",
+  "blocker": "GitHub-hosted workflow jobs at merge commit 89a200d88baae886d19fd2d530d897a97de64bab fail with no runner or executed steps; underlying billing/account or infrastructure cause is unknown. Operator live KITE tracker not mounted, Travis executed evidence not accessible.",
+  "plan": [
+    "Verify exact baseline main failure and replace only pixel-identical design literals using existing SDL variables.",
+    "Extend GitHub and Travis work-record validation to verify the actual PR feature-head message behind standard GitHub merges and refuse missing metadata or malformed histories.",
+    "Run full frontend, build, UI guidance and work-record/Travis validator suites, then propose as a reviewable follow-up PR.",
+    "Investigate why GitHub-hosted jobs have no runner and no steps using workflow and account evidence. Do not change account billing or bypass required checks.",
+    "Keep merged MFA auth rollout, live trading and production safety controls unchanged until coordinated acceptance."
+  ],
+  "verification": [
+    "Run frontend npm test -- --run, expect all 3270 tests including SDL ratchet to pass.",
+    "Run production frontend build and Web Interface Guidelines unit tests; expect no changed visual dimensions or token-budget increases.",
+    "Run scripts/tests/test_work_record.py and test_travis_pr_gate.py and validate the actual PR606 merge commit via both check_work_record.py and travis_pr_gate.py.",
+    "Check exact final PR head SHA and the steps/runner evidence for GitHub workflows and Travis. A zero-step check must not count as executed.",
+    "No deploy or live execution; require independent production MFA and broker risk authorization."
+  ],
+  "validation": [
+    "Full React suite on this candidate CSS: 370 test files and 3270 tests passed; prior exact main had 3269 passed and one SDL failure.",
+    "Literal counts after token substitutions: numericFontSize 2307/2312; numericRadius 1130/1133. Original main counts were 2361 and 1157. SDL budget file unchanged.",
+    "Targeted SDL test: 3 passed. Frontend production build succeeded and Web Interface Guidelines suite passed 7 tests.",
+    "Work-record validator tests 28 passed and Travis gate tests 8 passed; actual merged SHA 89a200d88 validated by local push and Travis branch mode preflight.",
+    "GitHub Actions is enabled in repo settings, but workflow jobs still show empty runner_name and zero steps. Zero self-hosted runners are registered. This does not establish the hosted-runner failure cause or justify a CI override.",
+    "No frontend/backend/public release, CI infrastructure recovery, backup/restore approval or live broker authority is asserted."
+  ],
+  "reconciliation": "When the live authenticated Sterling KITE To-do tracker is available, create or find this CI follow-up, save verification and actual PR URL, read back the real 12-character ID, then reconcile this pending record without fabricating an ID.",
+  "delivery_status": "Local postmerge CI follow-up branch prepared for review; merged PR #606 remains source only. No deployment or CI recovery claimed."
+}
+```
