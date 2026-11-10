@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ConfigDict, StrictBool
 from app.core.auth import UserContext, get_current_user
-from app.services.auth import user_store, operator_credentials, account_policy
+from app.services.auth import user_store, operator_credentials, account_policy, mfa
 from app.services import db
 
 router=APIRouter(prefix='/users',tags=['Sterling users'])
@@ -31,7 +31,7 @@ def _photo(user_id: str) -> str:
 def public(user):
     return {'id': user.id, 'username': user.username, 'role': user.role, 'active': user.is_active,
             'password_set': bool(user.password_hash), 'primary': user.id == 'default',
-            'photo': _photo(user.id)}
+            'photo': _photo(user.id), 'mfa': mfa.status(user.id)}
 
 
 @router.get('')
@@ -96,6 +96,47 @@ async def update_user(user_id:str,body:UserEdit,user:UserContext=Depends(get_cur
     admin(user)
     if not user_store.get_by_id(user_id):raise HTTPException(404,'User not found.')
     return save(user,body,'update',user_id)
+
+
+class MFAResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    administrator_totp: str = Field(min_length=6, max_length=6, pattern=r'^[0-9]{6}$')
+
+
+@router.post('/{user_id}/mfa/reset')
+async def reset_user_mfa(user_id: str, body: MFAResetRequest, response: Response,
+                         user: UserContext = Depends(get_current_user)):
+    """Revoke enrollment and sessions; user's NEXT password login must re-enroll."""
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    if not user_store.get_by_id(user_id):
+        raise HTTPException(404, 'Account not found')
+    try:
+        mfa.reset_by_admin(user.user_id, user_id, body.administrator_totp)
+    except mfa.MFAError as exc:
+        raise HTTPException(403, str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(503, 'Authenticator service unavailable') from None
+    return {'reset': True, 'user_id': user_id, 'next_login': 'enroll_required'}
+
+
+@router.get('/{user_id}/mfa/audit')
+async def user_mfa_audit(user_id: str, response: Response,
+                         user: UserContext = Depends(get_current_user)):
+    """Read the latest redacted MFA security events for an account."""
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    if not user_store.get_by_id(user_id):
+        raise HTTPException(404, 'Account not found')
+    try:
+        with db._conn() as c:
+            events = c.execute('SELECT actor_id,event,created_ms FROM user_mfa_audit '
+                               'WHERE subject_id=? ORDER BY id DESC LIMIT 20', (user_id,)).fetchall()
+    except Exception:
+        raise HTTPException(503, 'Authenticator audit unavailable') from None
+    return {'user_id': user_id,
+            'events': [{'actor_id': e['actor_id'], 'event': e['event'],
+                        'created_ms': e['created_ms']} for e in events]}
 
 
 @router.delete('/{user_id}')

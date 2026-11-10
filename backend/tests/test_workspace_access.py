@@ -18,7 +18,12 @@ from app.services.auth import user_store, account_policy
 def workspace(tmp_path, monkeypatch):
     monkeypatch.setattr(db, '_DB_PATH', str(tmp_path / 'workspace.db'))
     assert db.init()
+    from app.core import rate_limit
+    monkeypatch.setattr(rate_limit, '_login_limiter', rate_limit.SlidingWindowRateLimiter(10, 60))
+    monkeypatch.setattr(rate_limit, '_mfa_limiter', rate_limit.SlidingWindowRateLimiter(30, 60))
     user_store._init_table()
+    from app.services.auth import mfa
+    mfa.migrate()
     monkeypatch.setattr(user_store, '_users', {})
     monkeypatch.setattr(user_store, '_loaded', True)
     user_store.add('primary', 'Synthetic-password-123', role='admin', user_id='default')
@@ -456,7 +461,14 @@ def test_tier_login_media_configuration_and_revocation_journey(workspace, monkey
         login = client.post('/api/v1/auth/login', data={
             'username': 'journey-user', 'password': 'Synthetic-journey-password-123'})
         assert login.status_code == 200, login.text
-        session = login.json()
+        from app.services.auth import mfa
+        challenge = login.json()['challenge_token']
+        enrollment = client.post('/api/v1/auth/mfa/enroll/start', json={'challenge_token':challenge})
+        assert enrollment.status_code == 200, enrollment.text
+        activated = client.post('/api/v1/auth/mfa/enroll/confirm',json={
+            'challenge_token':challenge, 'code':mfa.totp_for_test(enrollment.json()['secret'])})
+        assert activated.status_code == 200, activated.text
+        session = activated.json()['session']
         user_headers = {'Authorization': 'Bearer ' + session['access_token']}
         me = client.get('/api/v1/auth/me', headers=user_headers)
         assert me.status_code == 200 and me.json()['account_type'] == tier

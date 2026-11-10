@@ -5,6 +5,21 @@ export const AUTH_REQUEST_TIMEOUT_MS = 20_000;
 const ACCESS_KEY = 'sterling.auth.access';
 const REFRESH_KEY = 'sterling.auth.refresh';
 
+export interface SterlingChallenge {
+  challenge_token: string;
+  requires_totp: true;
+  setup_required: boolean;
+}
+export interface SterlingEnrollment {
+  secret: string;
+  otpauth_uri: string;
+  account: string;
+  issuer: string;
+}
+export interface SterlingEnrollmentComplete {
+  session: SterlingTokens;
+  recovery_codes: string[];
+}
 export interface SterlingTokens {
   access_token: string;
   refresh_token: string;
@@ -87,7 +102,7 @@ export function authenticatedFetch(input: RequestInfo | URL, init?: RequestInit)
   return fetch(input, { ...init, headers: bearerHeaders(init?.headers) });
 }
 
-export async function loginSterling(username: string, password: string, remember = false): Promise<SterlingTokens> {
+export async function loginSterling(username: string, password: string, _remember = false): Promise<SterlingChallenge> {
   const body = new URLSearchParams({ username, password });
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
     method: 'POST',
@@ -95,11 +110,10 @@ export async function loginSterling(username: string, password: string, remember
     body,
   });
   if (!response.ok) throw new Error('Invalid username or password');
-  const tokens = await response.json() as SterlingTokens;
-  if (remember) localStore()?.setItem('sterling.auth.remember', '1');
-  else localStore()?.removeItem('sterling.auth.remember');
-  setAuthTokens(tokens);
-  return tokens;
+  const challenge = await response.json() as SterlingChallenge;
+  if (!challenge.requires_totp || !challenge.challenge_token) throw new Error('Sterling server did not enforce authenticator verification');
+  // Never accept a legacy single-factor response, even if the server is outdated.
+  return challenge;
 }
 
 /** Telegram's signed launch data when Sterling is opened from the bot as a Mini App ('' otherwise). */
@@ -110,7 +124,7 @@ export function telegramInitData(): string {
 }
 
 /** Sign in with Telegram launch data; the server maps the Telegram account to its linked Sterling user. */
-export async function loginWithTelegram(initData: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function loginWithTelegram(initData: string): Promise<{ ok: true; challenge: SterlingChallenge } | { ok: false; message: string }> {
   try {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/telegram`, {
       method: 'POST',
@@ -122,11 +136,40 @@ export async function loginWithTelegram(initData: string): Promise<{ ok: true } 
       return { ok: false, message: typeof detail.detail === 'string' ? detail.detail
         : response.status === 429 ? 'Too many attempts. Please try again later.' : 'Telegram sign-in is unavailable. Sign in with your password.' };
     }
-    setAuthTokens(await response.json() as SterlingTokens);
-    return { ok: true };
+    const challenge = await response.json() as SterlingChallenge;
+    if (!challenge.requires_totp || !challenge.challenge_token) return {ok:false, message:'Sterling server did not enforce authenticator verification'};
+    return { ok: true, challenge };
   } catch {
     return { ok: false, message: 'Telegram sign-in is unavailable. Sign in with your password.' };
   }
+}
+
+
+async function mfaPost<T>(path: string, body: object): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    cache: 'no-store', body: JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const reason = await response.json().catch(() => ({})) as {detail?: string};
+    throw new Error(reason.detail || 'Authenticator verification failed');
+  }
+  return response.json() as Promise<T>;
+}
+
+export async function beginSterlingEnrollment(challenge_token: string): Promise<SterlingEnrollment> {
+  return mfaPost('/api/v1/auth/mfa/enroll/start', {challenge_token});
+}
+
+export async function confirmSterlingEnrollment(challenge_token: string, code: string): Promise<SterlingEnrollmentComplete> {
+  const result = await mfaPost<SterlingEnrollmentComplete>('/api/v1/auth/mfa/enroll/confirm', {challenge_token, code});
+  setAuthTokens(result.session);
+  return result;
+}
+
+export async function verifySterlingTotp(challenge_token: string, code: string): Promise<void> {
+  const tokens = await mfaPost<SterlingTokens>('/api/v1/auth/mfa/verify', {challenge_token, code});
+  setAuthTokens(tokens);
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
