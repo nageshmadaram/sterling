@@ -54,7 +54,7 @@ def _operator_secret() -> bytes | None:
 
 
 class LegacyOperatorGuard:
-    """Protect legacy /api/* and API documentation before route execution.
+    """Protect every operational legacy HTTP route before execution.
 
     The root HTML may still load; its AJAX calls intentionally fail until a
     reviewed token-handling or first-party session adapter is implemented.
@@ -78,11 +78,10 @@ class LegacyOperatorGuard:
             return
 
         path = str(scope.get("path", ""))
-        protected = (
-            path == "/api" or path.startswith("/api/")
-            or path in {"/docs", "/redoc", "/openapi.json"}
-        )
-        if not protected:
+        method = str(scope.get("method", "GET")).upper()
+        # Every operational route is protected, including /kill-switch and
+        # /health. Only the non-sensitive static root can be unauthenticated.
+        if path == "/" and method in {"GET", "HEAD"}:
             await self.app(scope, receive, send)
             return
 
