@@ -14,14 +14,14 @@
 
 ### Administration
 
-The existing **Administration > Login accounts** screen displays each user's MFA enrollment and last verification and supports *Reset authenticator*. The administrator must provide their **own unused current authenticator code**. Reset revokes the target's enrollment, recovery codes, pending challenges and all prior sessions, forcing fresh setup after the target's next correct password login. The administrator can create, edit, suspend and restore accounts through existing controls. **No administrator endpoint returns another user's enrolled TOTP seed**, and there is no MFA-off toggle.
+The existing **Administration > Login accounts** screen displays each user's MFA enrollment, last verification, and read-only recent security activity (20 redacted events) and supports *Reset authenticator*. The administrator must provide their **own unused current authenticator code**. Reset revokes the target's enrollment, recovery codes, pending challenges and all prior sessions, forcing fresh setup after the target's next correct password login. The administrator can create, edit, suspend and restore accounts through existing controls. **No administrator endpoint returns another user's enrolled TOTP seed**, and there is no MFA-off toggle. The Telegram **Users & access** form also authenticates the administrator with their own TOTP first; its short-lived access token is kept only in page memory.
 
 ### Cryptography and abuse controls
 
 - Each TOTP seed is generated using 160 cryptographically random bits. Verification uses HMAC-SHA1, 6 digits, 30-second step, one-step clock tolerance and per-account replay prevention.
 - Seeds are persisted encrypted with Fernet. Missing, default, equal, or short encryption/JWT signing keys fail closed for deployable MFA. Set independent, high-entropy environment-only `STERLING_SECRET_KEY` and `STERLING_JWT_SECRET` values (>=32 characters). Do **not** put them in source control or deployment logs. Preserve the encryption key in protected recovery storage; losing it prevents decrypting existing enrollments.
 - Eight 96-bit one-use recovery codes per account are stored as hashes, not plaintext. Durable per-account MFA failure limits lock after five bad attempts for five minutes, plus independent per-IP MFA transport throttling. Password and refresh throttles remain in effect.
-- Non-test runtimes require authentication even if `ENVIRONMENT=development` and a reverse proxy forwards `Host: localhost`. The old remote anonymous development override no longer enables anonymous network admin access. Explicit simulated anonymous identity in existing hermetic tests is not an authorization model for public hosts.
+- Non-test runtimes require authentication even if `ENVIRONMENT=development` and a reverse proxy forwards `Host: localhost`. The `STERLING_UNDER_TEST` environment variable alone is insufficient to activate anonymous test identities; only an isolated pytest process with a disposable database is eligible for synthetic identity fixtures. The old remote anonymous development override no longer enables anonymous network admin access. Explicit simulated anonymous identity in existing hermetic tests is not an authorization model for public hosts.
 - TOTP is not phishing-proof and does not protect stolen active session tokens, application XSS, injected JS, compromised hosts, vulnerable dependencies, or SQL injection. Longer-term hardening should consider WebAuthn/passkeys, HttpOnly cookie-backed rotating sessions, CSP, external rate limiting, and security monitoring.
 
 ## Coordinated rollout (not automatic)
@@ -49,3 +49,9 @@ PYTHONPATH=backend python -m pytest -q \
 ```
 
 Production completion requires observing the *deployed* backend release SHA, live Cloudflare URL, successful end-to-end enrollment and challenge/refresh flows, and admin-managed re-enrollment. Passing synthetic tests alone does not constitute release authorization.
+
+## Current draft-PR validation caveats
+
+- At draft PR #606, a local full React suite run completed with **3269 passed / 1 failed**. The failing inherited SDL budget check reports `numericFontSize=2361` against the repository budget `2312`; direct comparison to the exact main checkout shows **the same 2361 count** and therefore **zero new design literals in this MFA change**. Do not raise the baseline merely to make the test green.
+- GitHub Actions PR jobs have reported no runner and no executed steps. The Travis build has a failure status but detailed logs are unavailable to this cloud session. Local work-record validation and the secret scanner pass; those do not substitute for an executed CI run.
+- Source readiness alone is insufficient to deploy authentication changes. A coordinated release, admin enrollment, device compatibility, key management, backup restoration, security review, and external public-host tests remain mandatory.

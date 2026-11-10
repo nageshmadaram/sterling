@@ -181,3 +181,48 @@ def test_password_change_invalidates_pending_mfa_challenge_on_all_workers(client
     with pytest.raises(mfa.MFAError, match='challenge'):
         mfa.enroll(ticket, mfa.totp_for_test(setup['secret']))
     assert not mfa.status(user.id)['enrolled']
+
+
+def test_administrator_mfa_audit_is_authorized_and_never_discloses_seeds(client, monkeypatch):
+    user = user_store.get_by_username('admin')
+    secret, _ = _activate(user)
+    member = user_store.add('audit-member', 'Synthetic-password-123', role='user')
+    member_secret, _ = _activate(member)
+    admin_token = tokens.mint_access(user.id, user.username, user.role,
+                                     user.token_version, mfa_verified=True)
+    member_token = tokens.mint_access(member.id, member.username, member.role,
+                                      member.token_version, mfa_verified=True)
+    path = f'/api/v1/auth/users/{member.id}/mfa/audit'
+    monkeypatch.setattr(db, 'under_test', lambda: False)
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={'Authorization': 'Bearer ' + member_token}).status_code == 403
+    response = client.get(path, headers={'Authorization': 'Bearer ' + admin_token})
+    assert response.status_code == 200, response.text
+    assert response.headers['Cache-Control'] == 'no-store, private'
+    assert response.json()['events']
+    assert response.json()['events'][0]['event'] == 'enrolled'
+    assert secret not in response.text and member_secret not in response.text
+    assert 'secret_enc' not in response.text and 'code_hash' not in response.text
+
+
+def test_telegram_admin_controller_form_requires_completed_mfa(client):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.v1.endpoints import telegram_operator
+    user = user_store.get_by_username('admin')
+    _activate(user)
+    access = tokens.mint_access(user.id, user.username, user.role,
+                                user.token_version, mfa_verified=True)
+    app = FastAPI()
+    app.include_router(telegram_operator.router)
+    with TestClient(app) as operator_client:
+        assert operator_client.get('/tma/operator/data').status_code == 401
+        assert operator_client.get('/tma/operator/data', headers={'X-Telegram-Init-Data': 'forged'}).status_code == 401
+        authorized = operator_client.get('/tma/operator/data', headers={'Authorization': 'Bearer ' + access})
+        assert authorized.status_code == 200, authorized.text
+        assert authorized.json()['username'] == user.username
+        content = operator_client.get('/tma/operator').text
+        assert 'id="mfa-gate"' in content
+        assert '/api/v1/auth/mfa/verify' in content
+        assert '/api/v1/auth/mfa/enroll/confirm' in content
+        assert 'const headers=()' in content

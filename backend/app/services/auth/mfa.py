@@ -50,7 +50,8 @@ def _strong_encryption(secret: str) -> str:
 
 def migrate() -> None:
     """Migrate before serving requests; revoke legacy JWTs once."""
-    if not db.under_test():
+    from app.core.auth import _hermetic_auth_fixture
+    if not _hermetic_auth_fixture():
         require_secure_keys()
     if not db.is_available():
         raise RuntimeError('MFA database unavailable')
@@ -111,6 +112,10 @@ def totp_for_test(secret: str, now: int | None = None) -> str:
 def _audit(c, actor: str, subject: str, event: str, now: int) -> None:
     c.execute('INSERT INTO user_mfa_audit(actor_id,subject_id,event,created_ms) VALUES(?,?,?,?)',
               (actor, subject, event, now))
+    # Bound audit growth from repeated bad codes without losing recent evidence.
+    c.execute('DELETE FROM user_mfa_audit WHERE subject_id=? AND id NOT IN '
+              '(SELECT id FROM user_mfa_audit WHERE subject_id=? ORDER BY id DESC LIMIT 200)',
+              (subject, subject))
 
 
 def challenge(user) -> str:

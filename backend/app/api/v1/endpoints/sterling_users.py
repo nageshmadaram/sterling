@@ -120,6 +120,25 @@ async def reset_user_mfa(user_id: str, body: MFAResetRequest, response: Response
     return {'reset': True, 'user_id': user_id, 'next_login': 'enroll_required'}
 
 
+@router.get('/{user_id}/mfa/audit')
+async def user_mfa_audit(user_id: str, response: Response,
+                         user: UserContext = Depends(get_current_user)):
+    """Read the latest redacted MFA security events for an account."""
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    if not user_store.get_by_id(user_id):
+        raise HTTPException(404, 'Account not found')
+    try:
+        with db._conn() as c:
+            events = c.execute('SELECT actor_id,event,created_ms FROM user_mfa_audit '
+                               'WHERE subject_id=? ORDER BY id DESC LIMIT 20', (user_id,)).fetchall()
+    except Exception:
+        raise HTTPException(503, 'Authenticator audit unavailable') from None
+    return {'user_id': user_id,
+            'events': [{'actor_id': e['actor_id'], 'event': e['event'],
+                        'created_ms': e['created_ms']} for e in events]}
+
+
 @router.delete('/{user_id}')
 async def delete_user(user_id:str,user:UserContext=Depends(get_current_user)):
     admin(user)

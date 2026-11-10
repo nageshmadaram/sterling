@@ -696,3 +696,43 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "updated_at": "2026-11-08 IST"
 }
 ```
+
+
+## Mandatory Sterling authenticator MFA — 11 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:mandatory-user-totp-20261111",
+  "status": "pending",
+  "title": "Sterling mandatory per-user TOTP application authentication",
+  "branch": "feat/mandatory-user-totp-20261111",
+  "goal": "Require authenticator verification at each Sterling application sign-in for every user across web, native mobile and Telegram; give administrators auditable reset and account lifecycle controls.",
+  "scope": "Credential exchange, encrypted per-account TOTP, replay and recovery, 24-hour absolute MFA sessions, operator form, redacted admin activity, bounded security logs, test-only identity hardening, tests, and rollout documentation. No live broker execution or runtime deployment.",
+  "blocker": "Live Sterling KITE To-do tracker, verified production backup/restore, independent security and release approval, and host deployment evidence are unavailable here. GitHub Actions jobs have zero executed steps; the Travis failure log is inaccessible via unauthenticated API.",
+  "plan": [
+    "Keep PR #606 draft until exact-head CI and independent security review establish a safe coordinated backend and client release.",
+    "Audit password, Telegram, admin, refresh, WebSocket, token replay, session expiry and user reset paths with redacted test evidence.",
+    "Require separate strong encryption and signing keys, immutable backup, verified restore, deployment identity and rollback rehearsal on the actual host.",
+    "Enroll the administrator and existing users only after coordinated release readiness; keep trading authorization fail-closed."
+  ],
+  "verification": [
+    "Run isolated backend MFA, administrator, Telegram, TMA, security, workspace and WebSocket suites; require all to pass.",
+    "Run React administrator and login regressions and production build; run native mobile TypeScript and unit tests.",
+    "Run scripts/check_work_record.py and scripts/travis_pr_gate.py at exact proposed commit with a pending record, never fabricate a saved tracker identifier.",
+    "At rollout, validate encryption keys, full backend and frontend compatibility, Cloudflare public login/TOTP, backup restore, revocation, direct-route denial and broker-live NO-GO."
+  ],
+  "validation": [
+    "Selected backend security regression suites passed 176 tests after new Telegram operator and per-user audit changes; frontend selected regressions passed 28 tests. Full repository suite has not run.",
+    "The previous immutable candidate passed native mobile TypeScript, 43 mobile unit tests, and frontend production build; rerun at the new head before approval.",
+    "The Telegram controller operator form now requires its own fresh MFA session; it does not accept raw Telegram initData as private API authorization.",
+    "Administrator management reads only redacted event metadata and reset errors keep the form open. Existing TOTP seeds and one-use recovery hashes are never returned in the audit response.",
+    "GitHub Actions PR #606 sampled jobs failed with zero runner and zero executed steps, not executed failing application tests. Travis build #279164388 reports failure but its unauthenticated v3 API returned 404/insufficient access; root cause not verified.",
+    "The code is not merged or deployed and cannot establish real-world attack resistance, backup health, TLS, production keys, broker exposure or independent approval.",
+    "Full frontend suite ran: 3269 tests passed and one pre-existing SDL literal-budget failure. Exact origin/main and this branch both count numericFontSize=2361 against inherited budget=2312, with delta zero; the ratchet budget was not changed.",
+    "Credential scan passed without committed credentials; local Travis gate unit suite passed six tests, and work-record unit suite passed 25 tests. Remote Travis execution is not verified."
+  ],
+  "reconciliation": "When the authenticated live Sterling KITE To-do tracker is accessible, find or create the matching MFA release item, save this evidence, read back the actual 12-character identifier, and reconcile this pending record without discarding historic evidence.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/606",
+  "delivery_status": "Draft PR #606, implementation and isolated tests only; no production merge, host deployment, Cloudflare publication or live broker authorization. Independent review, real CI and release preflight remain NO-GO."
+}
+```

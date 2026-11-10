@@ -241,8 +241,8 @@ def _production() -> bool:
 def _verified_ws_identity(auth_token: str) -> tuple:
     payload = tokens.decode(auth_token, expected_typ="access")
     from app.core import runtime_env
-    from app.services import db
-    if (runtime_env.is_production() or not db.under_test()) and payload.get("mfa") is not True:
+    from app.core.auth import _hermetic_auth_fixture
+    if (runtime_env.is_production() or not _hermetic_auth_fixture()) and payload.get("mfa") is not True:
         raise ValueError("MFA required")
     from app.services.auth import user_store
 
@@ -252,7 +252,7 @@ def _verified_ws_identity(auth_token: str) -> tuple:
         raise tokens.TokenError("user is inactive or missing")
     if int(payload.get("ver", -1)) != int(user.token_version):
         raise tokens.TokenError("token has been revoked")
-    if not db.under_test() and not user_store.session_is_current(user.id, int(payload['ver']), require_mfa=True):
+    if not _hermetic_auth_fixture() and not user_store.session_is_current(user.id, int(payload['ver']), require_mfa=True):
         raise tokens.TokenError("MFA enrollment or session was revoked")
     from app.services.auth import account_policy
     try:
@@ -334,8 +334,8 @@ async def websocket_endpoint(websocket: WebSocket):
     # the access JWT in the URL query string: URLs are routinely captured by
     # reverse-proxy/access logs. Browser clients authenticate in the first frame;
     # non-browser clients may still use an Authorization: Bearer header.
-    from app.services import db
-    strict_auth = _production() or not db.under_test()
+    from app.core.auth import _hermetic_auth_fixture
+    strict_auth = _production() or not _hermetic_auth_fixture()
     auth_token = ""
     auth_hdr = websocket.headers.get("authorization") or ""
     if auth_hdr.lower().startswith("bearer "):

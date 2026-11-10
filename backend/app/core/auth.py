@@ -79,6 +79,17 @@ def _live_account_exists() -> bool:
         return True
 
 
+def _hermetic_auth_fixture() -> bool:
+    """Only pytest can activate synthetic anonymous login fixtures.
+
+    An environment variable alone cannot make a publicly exposed uvicorn
+    process treat arbitrary visitors as the default administrator.
+    """
+    import sys
+    from app.services import db
+    return 'pytest' in sys.modules and db.under_test() and db.is_disposable_path(db._DB_PATH)
+
+
 def _remote_dev_auth_allowed() -> bool:
     # No caller, including a test process with an opt-out flag, should be able
     # to convert a public endpoint into an anonymous administrator.
@@ -361,14 +372,12 @@ async def _authenticate(request: Request) -> UserContext:
     """Who is calling (always a REAL identity; the view is applied afterwards)."""
     token = _bearer(request)
     if token:
-        from app.services import db
-        return _context_from_access_token(token, require_mfa=not db.under_test())
+        return _context_from_access_token(token, require_mfa=not _hermetic_auth_fixture())
 
     # A public tunnel or reverse proxy may appear as loopback to the backend,
     # even if the app was launched with ENVIRONMENT=development. No deployable
     # runtime can use the historical anonymous/default-admin fallback.
-    from app.services import db
-    if _production() or not db.under_test():
+    if _production() or not _hermetic_auth_fixture():
         raise _unauthorized()
 
     refusal = dev_identity_refusal(
