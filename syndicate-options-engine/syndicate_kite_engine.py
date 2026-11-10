@@ -135,6 +135,14 @@ class QuantMathEngine:
 
 class KiteOrderRouter:
     def __init__(self, kite: KiteConnect, limiter: KiteRateLimiter, tick_cache: Dict[int, dict], paper_mode: bool = True):
+        # Independent defense-in-depth: even direct users of this legacy
+        # module cannot instantiate a non-paper broker order router. The
+        # canonical Sterling pipeline owns all live order authorization.
+        if paper_mode is not True:
+            raise RuntimeError(
+                "Legacy Syndicate broker order router is paper-only; "
+                "real-money order routing is not authorized"
+            )
         self.kite = kite
         self.limiter = limiter
         self.tick_cache = tick_cache
