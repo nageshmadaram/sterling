@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import stat
 from urllib.parse import urlsplit
 from typing import Any
 
@@ -23,6 +24,45 @@ def require_paper_only(*, configured_at_import: bool, runtime_setting: str) -> N
             "Standalone Syndicate execution is restricted to PAPER_MODE=true. "
             "Live orders require the canonical Sterling broker safety pipeline."
         )
+
+
+_BROKER_ENV_KEYS = frozenset({
+    "KITE_API_KEY", "KITE_API_SECRET", "KITE_ACCESS_TOKEN",
+    "KITE_USER_ID", "KITE_AUTH_MODE",
+})
+
+
+def read_private_broker_env(path: str) -> dict[str, str]:
+    """Read ONLY known broker fields from a private, regular non-symlink file.
+
+    Never ingest PAPER_MODE, SYNDICATE_OPERATOR_TOKEN, or arbitrary environment
+    variables from a data file. Explicit systemd/process environment wins.
+    """
+    if not os.path.lexists(path):
+        return {}
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise RuntimeError("Secure broker credential file loading unavailable")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "r", encoding="utf-8") as file:
+        info = os.fstat(file.fileno())
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or (info.st_mode & 0o077)
+            or info.st_uid != os.geteuid()
+        ):
+            raise RuntimeError(
+                "Legacy broker credential file requires a user-owned 0600 regular file"
+            )
+        data: dict[str, str] = {}
+        for line in file:
+            clean = line.strip()
+            if not clean or clean.startswith("#") or "=" not in clean:
+                continue
+            key, _, value = clean.partition("=")
+            key = key.strip()
+            if key in _BROKER_ENV_KEYS:
+                data[key] = value.strip()
+        return data
 
 
 def trusted_cors_origins() -> list[str]:
@@ -58,12 +98,11 @@ def trusted_cors_origins() -> list[str]:
 def _operator_secret() -> bytes | None:
     raw = os.environ.get("SYNDICATE_OPERATOR_TOKEN", "")
     # Empty, short, or line-breaking credentials cannot authorize API requests.
-    if len(raw) < 32 or any(char.isspace() for char in raw):
+    if not (32 <= len(raw) <= 256) or not raw.isascii() or not raw.isprintable():
         return None
-    try:
-        return raw.encode("ascii")
-    except UnicodeEncodeError:
+    if any(char.isspace() for char in raw):
         return None
+    return raw.encode("ascii")
 
 
 class LegacyOperatorGuard:
