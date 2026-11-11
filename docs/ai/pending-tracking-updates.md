@@ -1078,3 +1078,32 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
 }
 ```
+
+## MFA replay, recovery-code normalization and revocation — pending work-record (622)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-security-replay-recovery-20261111",
+  "status": "pending",
+  "title": "MFA replay, recovery-code normalization and revocation",
+  "branch": "audit/mfa-revocation-replay-acceptance-20261111",
+  "goal": "Enforce correct one-time recovery matching and verify replay/logout/reset defenses",
+  "scope": "FastAPI auth, durable SQLite, recovery hash, protected API and WebSocket admission",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "146 offline backend tests passed; offline key custody and independent production review unverified",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
