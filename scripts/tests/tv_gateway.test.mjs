@@ -67,6 +67,12 @@ test('real Node gateway retires unguarded player documents and preserves the SPA
       stdio: 'ignore',
     });
     await awaitReady(origin, child);
+    const health = await fetch(origin + '/__sterling_web_health');
+    assert.equal(health.status, 200);
+    assert.equal(health.headers.get('strict-transport-security'), 'max-age=31536000');
+    assert.equal(health.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(health.headers.get('referrer-policy'), 'no-referrer');
+    assert.match(health.headers.get('content-security-policy') || '', /default-src 'none'/);
     for (const media of ['tv', 'radio']) {
       const redirect = await fetch(origin + '/' + media + '/', { redirect: 'manual' });
       assert.equal(redirect.status, 302);
@@ -97,6 +103,12 @@ test('real Node gateway retires unguarded player documents and preserves the SPA
     const trade = await fetch(origin + '/');
     assert.equal(trade.status, 200);
     assert.equal(await trade.text(), '<html><body>TRADING APP</body></html>');
+    assert.equal(trade.headers.get('strict-transport-security'), 'max-age=31536000');
+    assert.match(trade.headers.get('permissions-policy') || '', /camera=\(\)/);
+    assert.match(trade.headers.get('permissions-policy') || '', /microphone=\(\)/);
+    // Telegram is allowed to embed the launcher through CSP frame-ancestors.
+    // Adding X-Frame-Options DENY globally would break that documented flow.
+    assert.equal(trade.headers.get('x-frame-options'), null);
     assert.match(trade.headers.get('content-security-policy') || '', /img-src 'self' data: blob:/);
     assert.doesNotMatch(trade.headers.get('content-security-policy') || '', /sandbox allow-scripts/);
     assert.doesNotMatch(trade.headers.get('content-security-policy') || '', /script-src-attr 'unsafe-inline'/);
