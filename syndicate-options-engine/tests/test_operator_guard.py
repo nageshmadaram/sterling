@@ -250,6 +250,19 @@ class OperatorGateTests(unittest.TestCase):
         self.assertNotIn("localStorage.setItem('syndicate_api_secret'", page)
         self.assertNotIn("data.access_token", page)
 
+    def test_legacy_html_cannot_collect_broker_password_or_totp(self):
+        page = (MODULE_PATH.parent / "syndicate_signal_terminal.html").read_text(
+            encoding="utf-8"
+        )
+        for forbidden in (
+            "cfgPassword", "cfgTotp", "generateTokenFromUI",
+            "/api/kite/auto-token", "totp_secret_or_code",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, page)
+        self.assertIn("openKiteBrowserOAuth()", page)
+        self.assertIn("encrypted private vault", page)
+
     def test_private_credential_file_loads_only_broker_keys(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "secrets.env"
