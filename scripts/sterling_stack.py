@@ -828,6 +828,7 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/deploy_presentation.sh',  # Operator-only reviewed wrapper, not a live runtime.
     'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.
     'scripts/tests/test_stage_immutable_ui.py',  # Offline staging regressions.
+    'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline CI scanner regression, no runtime import.
     'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
@@ -842,6 +843,7 @@ _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/unit/simulation/test_tenancy_api.py',
     'backend/tests/unit/test_route_auth_coverage.py',
     'backend/tests/unit/test_snapback_ops_scheduler.py',  # Offline scheduler fixture; no runtime import.
+    'backend/tests/test_telegram_login_upgrade.py',  # Offline Telegram/login unit tests only.
 })
 # Media documents are authenticated by the unchanged FastAPI endpoint, but
 # their HTML is re-read from disk on every authorized GET. The two reviewed
