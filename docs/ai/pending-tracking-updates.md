@@ -736,3 +736,35 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Draft PR #606, implementation and isolated tests only; no production merge, host deployment, Cloudflare publication or live broker authorization. Independent review, real CI and release preflight remain NO-GO."
 }
 ```
+
+
+```sterling-work-record
+{
+  "id": "pending:pinned-web-supervisor-process-identity-20261111",
+  "status": "pending",
+  "title": "Sterling web manager immutable systemd pin identity and lifecycle race fix",
+  "branch": "fix/pinned-web-supervisor-identity-20261111",
+  "goal": "Recognize verified canonical and immutable systemd-pinned web manager processes and avoid false unavailable gateway status.",
+  "scope": "scripts/sterling_stack.py manager PID identity and systemd-owned CLI stop interlock, isolated regression tests and deployment documentation.",
+  "blocker": "No direct access to the Zenbook for deployment validation; remote GitHub workflow jobs currently show zero executed steps, and Travis remains unverified.",
+  "plan": [
+    "Review process identity handling for active pinned and canonical systemd managers and reject untrusted scripts.",
+    "Run isolated Linux pytest process-based identity regression tests and existing supervisor tests at the exact PR SHA.",
+    "After review merge, safely update the host checkout without discarding dirty files, verify manager and gateway health, and preserve the backend compatibility block.",
+    "Reconcile the tracker when the authenticated KITE To-do record is available."
+  ],
+  "verification": [
+    "Run python -m pytest -q backend/tests/test_web_supervisor_identity.py backend/tests/test_auto_remote_publish.py backend/tests/test_backend_ui_skew.py on the exact pull request head.",
+    "Assert systemd active PID matches CLI manager and gateway health reports; verify Cloudflare public SHA separately.",
+    "Verify PR #606 backend-sensitive authentication remains blocked from frontend-only promotion, with live-entry authorization unchanged."
+  ],
+  "validation": [
+    "GitHub branch and draft PR #610 created with source, tests, and documentation; code review pending.",
+    "Remote GitHub Actions checks on initial PR commit report failure with zero executed job steps; not evidence of app test failure.",
+    "No runtime restart, production deployment, broker-order authorization or secrets modification has been performed."
+  ],
+  "reconciliation": "When the Sterling KITE To-do tracker is available, save and read back the actual 12-hex identifier for this incident; replace pending reference after confirmation.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/610",
+  "delivery_status": "Draft PR #610 code committed only; tests, merge, deployment and independent host parity checks remain unverified."
+}
+```
