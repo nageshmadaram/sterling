@@ -72,6 +72,36 @@ class CredentialVaultTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 load_broker_credentials(str(self.legacy))
 
+    def test_wrong_key_update_refused_and_vault_preserved(self):
+        save_broker_credentials(str(self.legacy), self.values)
+        original = self.enc.read_bytes()
+        with patch.dict(os.environ, {"SYNDICATE_CREDENTIAL_KEY": self.other_key}):
+            with self.assertRaises(RuntimeError):
+                save_broker_credentials(
+                    str(self.legacy),
+                    {**self.values, "KITE_ACCESS_TOKEN": "replacement-test-token"},
+                )
+        self.assertEqual(original, self.enc.read_bytes())
+        self.assertEqual(self.values, load_broker_credentials(str(self.legacy)))
+
+    def test_corrupt_vault_refuses_overwrite_and_preserves_evidence(self):
+        save_broker_credentials(str(self.legacy), self.values)
+        broken = bytearray(self.enc.read_bytes())
+        broken[len(broken) // 2] ^= 1
+        self.enc.write_bytes(broken)
+        original = self.enc.read_bytes()
+        with self.assertRaises(RuntimeError):
+            save_broker_credentials(str(self.legacy), self.values)
+        self.assertEqual(original, self.enc.read_bytes())
+
+    def test_world_readable_existing_vault_refuses_overwrite(self):
+        save_broker_credentials(str(self.legacy), self.values)
+        original = self.enc.read_bytes()
+        self.enc.chmod(0o644)
+        with self.assertRaises(RuntimeError):
+            save_broker_credentials(str(self.legacy), self.values)
+        self.assertEqual(original, self.enc.read_bytes())
+
     def test_modified_ciphertext_refused(self):
         save_broker_credentials(str(self.legacy), self.values)
         data = bytearray(self.enc.read_bytes())
