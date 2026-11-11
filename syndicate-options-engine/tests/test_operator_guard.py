@@ -91,7 +91,12 @@ class OperatorGateTests(unittest.TestCase):
     def test_cf_forwarding_headers_denied_even_when_host_is_local(self):
         with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
             auth = (b"authorization", ("Bearer " + SECRET).encode())
-            for name in (b"cf-ray", b"cf-connecting-ip", b"x-forwarded-host", b"forwarded"):
+            for name in (
+                b"cf-ray", b"cf-connecting-ip", b"x-forwarded-host",
+                b"x-forwarded-for", b"x-forwarded-proto", b"cf-visitor",
+                b"x-real-ip", b"true-client-ip", b"x-original-host",
+                b"forwarded",
+            ):
                 with self.subTest(header=name):
                     status, _ = request(headers=[auth, (name, b"public-route")])
                     self.assertEqual(403, status)
