@@ -25,6 +25,18 @@ This is an unnecessarily broad cross-origin browser trust boundary. The actual r
 5. Run focused CORS tests, full backend regression, frontend E2E, independent security review, and CI with real executed runner steps. Current repo Actions have previously failed before job steps; a red job with 0 steps is not a code-test failure.
 6. Preserve `STERLING_LIVE_EXECUTION=false` and engaged `SAFE_MODE`. No merge, service restart, production deploy, credentials rotation or broker order is performed by this PR.
 
+## Public gateway browser-response protections
+
+A read-only public-site audit before this draft was deployed showed:
+- `/`: no HSTS, the existing script-nonce CSP present (the observed `unsafe-inline` was within the **style policy**, not proof that arbitrary scripts were allowed), nosniff and no-referrer present, framing controlled by CSP for Telegram.
+- `/__sterling_web_health`: no HSTS, no CSP, no nosniff or referrer policy.
+
+This draft adds `Strict-Transport-Security: max-age=31536000` to Node gateway responses, including proxied API responses, redirects and health. Browser HSTS is enforced when the public Cloudflare HTTPS connection carries the header; local `http://127.0.0.1` developers do not gain HSTS enforcement. It deliberately excludes `includeSubDomains` and `preload` until every Sterling subdomain and recovery access path has been verified.
+
+The public release-health JSON gains `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. Static responses gain a restrictive feature `Permissions-Policy` disallowing camera, microphone, geolocation, payment and USB. Existing SPA nonce-based script CSP and backend TV/radio media document policies remain unchanged. Do **not** send `X-Frame-Options: DENY` globally: authenticated Telegram embedding uses a deliberate CSP frame-ancestors allowlist.
+
+The isolated `node --test scripts/tests/tv_gateway.test.mjs` passed at candidate `365ecbf3d259893674a0470c59263346c16236e7`, including the health, trade-shell security headers and preserved Telegram embedding behavior. `backend/tests/unit/test_canonical_cors_allowlist.py` passed 18/18. This does not prove production headers until release publication and a live response-header recheck.
+
 ## Actual-host network exposure acceptance
 
 Running this script on the user's Ubuntu host is required to verify host-local ports; running it in a cloud test container provides evidence **only for that container**.
@@ -44,6 +56,7 @@ Isolated tests (Box-compatible, not host proof):
 
 ```bash
 python3 -m unittest scripts/tests/test_security_network_preflight.py -q
+node --test scripts/tests/tv_gateway.test.mjs
 ```
 
 ## Test command
