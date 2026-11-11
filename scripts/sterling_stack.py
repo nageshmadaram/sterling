@@ -826,8 +826,10 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
     'scripts/deploy_presentation.sh',  # Operator-only reviewed wrapper, not a live runtime.
+    'scripts/activate_reviewed_presentation.sh',  # Reviewed web-only manager activation.
     'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.
     'scripts/tests/test_stage_immutable_ui.py',  # Offline staging regressions.
+    'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline scanner regression.
     'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
@@ -838,6 +840,7 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
 _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/e2e_live/machine.py',
     'backend/tests/test_backend_ui_skew.py',
+    'backend/tests/test_telegram_login_upgrade.py',  # Offline login-upgrade regression.
     'backend/tests/test_pull_request_report.py',
     'backend/tests/unit/simulation/test_tenancy_api.py',
     'backend/tests/unit/test_route_auth_coverage.py',
@@ -1025,7 +1028,14 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             # Git-controlled paths are safe to print, but keep output short.
             return reject('UNAPPROVED_SOURCE_PATH_'+path[:160])
     if not any(path.startswith('frontend/') for path in paths):
-        return reject('NO_FRONTEND_SOURCE_DELTA')
+        # A committed release may update *only* reviewed release tooling or
+        # offline tests while the installed frontend is older than the running
+        # backend. An identical complete frontend Git tree proves that no new
+        # frontend runtime source was introduced by this target commit.
+        old_tree=git('rev-parse','--verify',f'{backend_sha}:frontend')
+        new_tree=git('rev-parse','--verify',f'{ui_sha}:frontend')
+        if not old_tree or not new_tree or old_tree!=new_tree:
+            return reject('NO_FRONTEND_SOURCE_DELTA')
     print(f'Frontend-only compatibility VERIFIED: {backend_sha[:12]} -> '
           f'{ui_sha[:12]} ({len(paths)} changed paths)',flush=True)
     return True

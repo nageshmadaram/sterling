@@ -224,8 +224,10 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
 
 @pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
     '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
-    'scripts/deploy_presentation.sh', 'scripts/stage_immutable_ui.py',
-    'scripts/tests/test_stage_immutable_ui.py', 'DEPLOYMENT.md',
+    'scripts/deploy_presentation.sh', 'scripts/activate_reviewed_presentation.sh', 'scripts/stage_immutable_ui.py',
+    'scripts/tests/test_stage_immutable_ui.py',
+    'scripts/tests/test_snapback_secret_scan_redaction.py',
+    'backend/tests/test_telegram_login_upgrade.py', 'DEPLOYMENT.md',
     'scripts/tests/mfa_gateway.test.mjs',
 ])
 def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
@@ -233,6 +235,22 @@ def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
     write(repo,path,'# reviewed offline test or CI change\n')
     target=commit(repo,'test-only change alongside frontend')
     assert stack.frontend_only_release_compatible(target,old) is True
+
+
+def test_nonruntime_only_release_reuses_identical_frontend_git_tree(history):
+    repo,old,_=history
+    write(repo,'backend/tests/test_telegram_login_upgrade.py','# no runtime import\n')
+    write(repo,'scripts/tests/test_snapback_secret_scan_redaction.py','# offline scan\n')
+    new=commit(repo,'exact reviewed offline tests only')
+    assert stack.frontend_only_release_compatible(new,old)
+
+
+def test_offline_test_exemption_cannot_mask_backend_runtime_change(history):
+    repo,old,_=history
+    write(repo,'backend/tests/test_telegram_login_upgrade.py','# tests only\n')
+    write(repo,'backend/app/core/config.py','SAFE=False\n')
+    new=commit(repo,'unsafe runtime mixed with offline test')
+    assert not stack.frontend_only_release_compatible(new,old)
 
 
 def test_snapback_scheduler_offline_test_never_masks_runtime_change(history):
@@ -593,3 +611,22 @@ def test_deploy_pins_immutable_publisher_to_checked_main():
     assert 'sterling-build.json' in wrapper and 'sterling-changelog.json' in wrapper
     assert 'systemctl --user restart' not in wrapper
     assert 'touch .runtime/stack/trigger-fetch' not in wrapper
+
+
+def test_web_only_manager_activation_keeps_broker_unmodified():
+    activation=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
+    assert 'systemctl --user restart sterling-web.service' in activation
+    assert 'backend/.env' in activation
+    assert 'scripts/enable_remote_ui_updates.sh' in activation
+    assert "'$TARGET:scripts/sterling_stack.py'" not in activation  # No literal unresolved SHA in script
+    for forbidden in ('systemctl --user restart sterling-backend',
+                      'systemctl --user stop sterling-backend',
+                      'STERLING_LIVE_EXECUTION=true', 'git reset --hard',
+                      'git clean -fd', 'kill -9'):
+        assert forbidden not in activation
+
+
+def test_presentation_deployer_activates_pinned_manager_before_promotion():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    assert 'activate_reviewed_presentation.sh' in wrapper
+    assert wrapper.index('activate_reviewed_presentation.sh') < wrapper.index('scripts/promote_prebuilt_ui.sh')

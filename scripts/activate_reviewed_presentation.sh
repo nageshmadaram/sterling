@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Activate a SHA-pinned, reviewed presentation manager against origin/main.
+# Web-only service restart; never touch trading service, orders, databases or tunnels directly.
+set -Eeuo pipefail
+umask 077
+cd "$(git rev-parse --show-toplevel)"
+ROOT="$PWD"
+TARGET="${1:?usage: activate_reviewed_presentation.sh <reviewed target SHA>}"
+stop() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
+[[ "$TARGET" =~ ^[a-f0-9]{40}$ ]] || stop 'invalid commit identity'
+[[ "$(git rev-parse origin/main)" == "$TARGET" ]] || stop 'origin/main advanced during release'
+[[ -f backend/.env && ! -L backend/.env ]] || stop 'backend/.env not a regular file'
+[[ -d scripts && ! -L scripts ]] || stop 'scripts directory not trusted'
+[[ "$(systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'trading backend service inactive'
+[[ "$(systemctl --user show sterling-web.service -p ActiveState --value)" == active ]] || stop 'web supervisor service inactive'
+# Check both current service executable and named tunnel contract before altering anything.
+[[ "$(systemctl --user show sterling-web.service -p MainPID --value)" =~ ^[1-9][0-9]*$ ]] || stop 'missing web service process ID'
+BACKEND_PID="$(systemctl --user show sterling-backend.service -p MainPID --value)"
+[[ "$BACKEND_PID" =~ ^[1-9][0-9]*$ ]] || stop 'missing backend supervisor process ID'
+current_command="$(systemctl --user show sterling-web.service -p ExecStart --value)"
+[[ "$current_command" == *"$ROOT/scripts/"* && "$current_command" == *' run '* ]] || stop 'unrecognized web manager ExecStart; cannot safely replace'
+
+read_status() { ./sterling.sh status; }
+status="$(read_status)" || stop 'unable to inspect current presentation state'
+CURRENT_STATUS="$status" ROOT="$ROOT" python3 - <<'PY' || stop 'named tunnel or web-manager ownership preflight failed'
+import json, os, pathlib, sys
+from urllib.parse import urlsplit
+s=json.loads(os.environ['CURRENT_STATUS'])
+if s.get('phase') not in {'ready','degraded'} or not s.get('manager_running') or not s.get('gateway_running'):
+    sys.exit(1)
+if s.get('manager_script_kind') not in {'pinned','canonical'}:
+    sys.exit(1)
+if s.get('mode') != 'named' or not s.get('cloudflare_url'):
+    sys.exit(1)
+name=urlsplit(s['cloudflare_url']).hostname
+if not name or name != 'www.sterlinghq.me':
+    sys.exit(1)
+values={}
+for line in (pathlib.Path(os.environ['ROOT'])/'backend/.env').read_text().splitlines():
+    key,sep,value=line.partition('=')
+    if sep: values[key.strip()]=value.strip().strip('"\'')
+configured=values.get('STERLING_CLOUDFLARE_HOSTNAME','')
+if urlsplit(configured).hostname != name:
+    sys.exit(1)  # Named site must remain configured across service restarts.
+PY
+
+# An old manager can continually republish its old pinned ref after any
+# one-shot promotion. Change its *presentation-only* systemd entrypoint to
+# an immutable audited script and enroll origin/main without touching backend.
+SOURCE_BLOB="$(git rev-parse --verify "$TARGET:scripts/sterling_stack.py")" || stop 'reviewed manager missing'
+PIN="$ROOT/scripts/.sterling-web-$TARGET.py"
+if [[ ! -e "$PIN" ]]; then
+  temp="$(mktemp "$ROOT/scripts/.sterling-web-stage-XXXXXXXX.py")"
+  trap 'rm -f "$temp"' EXIT
+  git show "$TARGET:scripts/sterling_stack.py" > "$temp"
+  [[ "$(git hash-object "$temp")" == "$SOURCE_BLOB" ]] || stop 'manager source does not match immutable Git blob'
+  python3 - "$temp" <<'PY'
+import ast, pathlib, sys
+ast.parse(pathlib.Path(sys.argv[1]).read_text())
+PY
+  chmod 600 "$temp"
+  mv -n "$temp" "$PIN"
+  trap - EXIT
+fi
+[[ ! -L "$PIN" && -f "$PIN" ]] || stop 'reviewed pinned manager is not a regular file'
+[[ "$(git hash-object "$PIN")" == "$SOURCE_BLOB" ]] || stop 'pinned manager content mismatch'
+
+# The helper updates ONLY the two presentation enrollment variables in the
+# existing .env via a restricted atomic rewrite; it does not touch credentials.
+bash scripts/enable_remote_ui_updates.sh >/dev/null
+
+DROPIN_DIR="$HOME/.config/systemd/user/sterling-web.service.d"
+DROPIN="$DROPIN_DIR/zzzzzz-reviewed-presentation-main.conf"
+mkdir -p "$DROPIN_DIR"
+[[ ! -L "$DROPIN_DIR" && ! -L "$DROPIN" ]] || stop 'unsafe web drop-in location'
+if [[ -e "$DROPIN" ]]; then
+  grep -q '^# Sterling managed reviewed presentation release$' "$DROPIN" || stop 'existing operator-managed drop-in; will not overwrite'
+fi
+TMP_DROP="$(mktemp "$DROPIN_DIR/.reviewed-web-XXXXXXXX.conf")"
+trap 'rm -f "$TMP_DROP"' EXIT
+{
+  echo '# Sterling managed reviewed presentation release'
+  echo '[Service]'
+  echo 'ExecStart='
+  printf 'ExecStart=%s/backend/.venv/bin/python %s run --skip-build\n' "$ROOT" "$PIN"
+} > "$TMP_DROP"
+chmod 600 "$TMP_DROP"
+mv -f "$TMP_DROP" "$DROPIN"
+trap - EXIT
+systemctl --user daemon-reload
+loaded_command="$(systemctl --user show sterling-web.service -p ExecStart --value)"
+[[ "$loaded_command" == *"$PIN run --skip-build"* ]] || stop 'reviewed web service override was not loaded; backend unchanged'
+
+printf 'Activating reviewed web manager %s (trading backend unchanged)\n' "${TARGET:0:12}"
+systemctl --user restart sterling-web.service || stop 'web-only restart failed; inspect journalctl --user -u sterling-web.service'
+[[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend supervisor PID changed unexpectedly; verify broker health'
+[[ "$(systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'backend service no longer active'
+
+# The new supervisor must have loaded the reviewed manager and origin/main
+# enrollment before the caller attempts any one-shot promotion. Public health
+# can take longer as Cloudflare reconnects; check local release first.
+for ((check=1;check<=30;check++)); do
+  if TARGET_SHA="$TARGET" python3 - <<'PYREADY'
+import json,os,subprocess,sys,urllib.request
+try:
+    s=json.loads(subprocess.check_output(['./sterling.sh','status'],timeout=6))
+    with urllib.request.urlopen('http://127.0.0.1:5180/__sterling_web_health',timeout=3) as response:
+        h=json.load(response)
+except (OSError,ValueError,subprocess.SubprocessError):
+    sys.exit(1)
+sha=os.environ['TARGET_SHA']
+if (s.get('manager_source_sha')==sha and
+        s.get('release_ref')=='origin/main' and
+        s.get('release_auto_fetch') is True and
+        h.get('release_commit')==sha):
+    sys.exit(0)
+sys.exit(1)
+PYREADY
+  then
+    echo 'Reviewed web manager and local publication verified.'
+    exit 0
+  fi
+  sleep 2
+done
+stop 'reviewed web supervisor did not publish locally; inspect web journal; broker backend unchanged'
