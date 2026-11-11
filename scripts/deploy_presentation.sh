@@ -104,23 +104,13 @@ PYREADY
 }
 
 if ! release_ready; then
-  [[ -d .runtime/stack ]] || abort 'Presentation runtime state directory missing'
-  echo 'Requesting the existing web supervisor to stage the immutable UI build.'
-  # The running supervisor consumes this one-shot marker. Never run a second
-  # manager or take down Cloudflare to force the build.
-  touch .runtime/stack/trigger-fetch
-  for ((attempt=1; attempt<=90; attempt++)); do
-    if release_ready; then break; fi
-    if [[ "$(systemctl --user show sterling-web.service -p ActiveState --value 2>/dev/null)" != active ]]; then
-      abort 'Presentation service stopped during build; old release retained'
-    fi
-    if (( attempt%10==0 )); then
-      printf 'Immutable build not yet staged (check %d/90); previous UI remains online.\n' "$attempt"
-    fi
-    sleep 2
-  done
+  echo 'No verified prebuilt UI: staging the immutable frontend independently.'
+  # Do not rely on an old pinned web supervisor to build or accept new rules.
+  # The helper uses a distinct temporary source tree and never swaps the
+  # published pointer or stops/restarts running services.
+  python3 scripts/stage_immutable_ui.py "$target" ||     abort 'Isolated frontend staging failed; inspect .runtime/stack/isolated-stage-build.log'
 fi
-release_ready || abort 'Reviewed UI build not staged by publisher; inspect .runtime/stack/release-build.log and ./sterling.sh status'
+release_ready || abort 'Isolated staging did not produce a release matching the reviewed SHA'
 
 # Pin this publisher to the checked target even if origin/main advances during
 # its internal fetch.  No token, backend restart or Cloudflare rotation.
