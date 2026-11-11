@@ -165,85 +165,32 @@ class KiteOrderRouter:
     async def execute_pegged_limit_chase(
         self, exchange: str, tradingsymbol: str, token: int, transaction_type: str, quantity: int, max_spread_pct: float
     ) -> Tuple[int, float]:
+        """Paper fill simulation ONLY. No Kite order methods exist in this engine."""
         if self.paper_mode is not True:
             raise RuntimeError("Legacy order router must remain paper-only")
-        bid, ask, spread_pct = self.get_l1_book(token)
-        if spread_pct > max_spread_pct and not self.paper_mode:
+        if not isinstance(quantity, int) or quantity <= 0:
             return 0, 0.0
-
-        if self.paper_mode:
-            await asyncio.sleep(0.1)
-            if bid > 0 and ask > 0:
-                fill_px = round(ask + 0.05, 2) if transaction_type == "BUY" else round(max(0.05, bid - 0.05), 2)
-            else:
-                tick = self.tick_cache.get(token, {})
-                fill_px = float(tick.get("last_price", 20.0))
-            return quantity, fill_px
-
-        mid_price = round(round(((bid + ask) / 2.0) / 0.05) * 0.05, 2)
-        await self.limiter.acquire()
-        try:
-            order_id = await asyncio.to_thread(
-                self.kite.place_order, variety=self.kite.VARIETY_REGULAR, exchange=exchange,
-                tradingsymbol=tradingsymbol, transaction_type=transaction_type, quantity=quantity,
-                product=self.kite.PRODUCT_NRML, order_type=self.kite.ORDER_TYPE_LIMIT, price=mid_price
-            )
-        except KiteException as e:
-            logger.error(f"Order failed: {e}")
+        if transaction_type not in {"BUY", "SELL"}:
             return 0, 0.0
-
-        await asyncio.sleep(2.5)
-        filled_qty, avg_px, status = await self._check_order_status(order_id)
-        if status == "COMPLETE":
-            return filled_qty, avg_px
-
         bid, ask, _ = self.get_l1_book(token)
-        chase_price = round(ask + 0.05, 2) if transaction_type == "BUY" else round(max(0.05, bid - 0.05), 2)
-        if await self.limiter.acquire(order_id_for_mod=order_id):
-            try:
-                await asyncio.to_thread(
-                    self.kite.modify_order, variety=self.kite.VARIETY_REGULAR, order_id=order_id, price=chase_price
-                )
-            except KiteException:
-                pass
-
-        await asyncio.sleep(2.5)
-        filled_qty, avg_px, status = await self._check_order_status(order_id)
-        if status != "COMPLETE":
-            await self.limiter.acquire()
-            try:
-                await asyncio.to_thread(self.kite.cancel_order, variety=self.kite.VARIETY_REGULAR, order_id=order_id)
-            except KiteException:
-                pass
-            filled_qty, avg_px, _ = await self._check_order_status(order_id)
-        return filled_qty, avg_px
-
-    async def _check_order_status(self, order_id: str) -> Tuple[int, float, str]:
-        try:
-            history = await asyncio.to_thread(self.kite.order_history, order_id=order_id)
-            latest = history[-1]
-            return latest["filled_quantity"], latest["average_price"], latest["status"]
-        except KiteException:
-            return 0, 0.0, "UNKNOWN"
+        # Preserve paper execution semantics, without retaining any live
+        # broker order, modification, cancellation or history code path.
+        await asyncio.sleep(0.1)
+        if bid > 0 and ask > 0:
+            fill_px = (
+                round(ask + 0.05, 2) if transaction_type == "BUY"
+                else round(max(0.05, bid - 0.05), 2)
+            )
+        else:
+            tick = self.tick_cache.get(token, {})
+            fill_px = float(tick.get("last_price", 20.0))
+        return quantity, fill_px
 
     async def place_exchange_sl_airbag(self, pos: ActivePosition) -> Optional[str]:
+        """Paper-only synthetic protective marker, never a broker SL order."""
         if self.paper_mode is not True:
             raise RuntimeError("Legacy protective order router must remain paper-only")
-        if pos.category != InstrumentCategory.INDEX_OPT or self.paper_mode:
-            return "PAPER_SL_ID"
-        max_opt_drop = 2.0 * pos.atr_15m * abs(pos.delta)
-        trigger_px = round(max(1.0, pos.entry_opt_price - max_opt_drop), 1)
-        limit_px = round(max(0.5, trigger_px * 0.96), 1)
-        await self.limiter.acquire()
-        try:
-            return await asyncio.to_thread(
-                self.kite.place_order, variety=self.kite.VARIETY_REGULAR, exchange=pos.exchange,
-                tradingsymbol=pos.long_opt_symbol, transaction_type=self.kite.TRANSACTION_TYPE_SELL,
-                quantity=pos.quantity, product=self.kite.PRODUCT_NRML,
-                order_type=self.kite.ORDER_TYPE_SL, price=limit_px, trigger_price=trigger_px
-            )
-        except KiteException:
-            return None
+        return "PAPER_SL_ID"
 
     async def atomic_320pm_spread_lock(self, pos: ActivePosition, otm_symbol: str, otm_token: int) -> bool:
         max_otm_spread = 0.30 if pos.category == InstrumentCategory.INDEX_OPT else 0.45
@@ -261,6 +208,9 @@ class KiteOrderRouter:
         return False
 
     async def safe_close_position(self, pos: ActivePosition):
+        # Refuse before mutating state if anyone has tampered with paper mode.
+        if self.paper_mode is not True:
+            raise RuntimeError("Legacy exit simulation must remain paper-only")
         pos.state = TradeState.EXITING
         if pos.short_opt_symbol and pos.short_opt_token:
             await self.execute_pegged_limit_chase(
