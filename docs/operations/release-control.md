@@ -26,7 +26,7 @@ The page deliberately shows *five separate* commit identities and never conflate
 4. Frontend SHA actually answered by Cloudflare's anonymous `__sterling_web_health` route (observed every ~15 seconds and rejected if older than 30 seconds).
 5. Running backend SHA as observed by the manager; may legitimately differ from a frontend-only compatible release.
 
-Manager state must be no older than 15 seconds and its `/proc` command, UID and instance path must match the expected supervisor. Stale, absent or malformed evidence is shown as **unverified**. A matching public frontend SHA does **not** prove the running backend was upgraded. Build-success and a real public probe are separate evidence. A GitHub PR being merged does **not** prove any host deployed it.
+Manager state must be no older than 15 seconds and its `/proc` command, UID and instance path must match a verified canonical `scripts/sterling_stack.py` or an immutable `scripts/.sterling-web-<SHA>.py` supervisor. This mirrors the CLI's pinned-process contract; arbitrary scripts, symlinks, stale PIDs and wrong checkout directories are rejected. Stale, absent or malformed evidence is shown as **unverified**. A matching public frontend SHA does **not** prove the running backend was upgraded. Build-success and a real public probe are separate evidence. A GitHub PR being merged does **not** prove any host deployed it.
 
 ## Safe button actions
 
