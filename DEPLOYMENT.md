@@ -40,6 +40,44 @@ automatic releases. Backend, broker, database and strategy changes on main
 are **not** deployed by the frontend publisher and require their own controlled
 operator process. Auto-update does not authorize live trading.
 
+
+## Web supervisor identity and versioned systemd deployments
+
+The Sterling web service may deliberately execute an immutable script named
+`scripts/.sterling-web-<full-commit-SHA>.py`, rather than
+`scripts/sterling_stack.py`. Both are valid **presentation** supervisor
+layouts. The status CLI recognizes a pinned manager only when Linux process
+identity proves its UID, exact Python script/cwd under this checkout, and
+a live `run` process. An obsolete PID, symlink, unrelated script, or
+wrong checkout fails closed. Status exposes `manager_script_kind` and
+`manager_source_sha` separately from `release_commit`.
+
+A pinned supervisor is intentionally **not automatically upgraded** by an
+`origin/main` fetch: a new frontend release cannot silently replace
+supervisor code, and a changed backend cannot be deployed through the
+frontend-only publisher. The pin identifies supervisor provenance, not
+the backend version or an approved production release. A manager can be
+healthy while `release_stale=true` due to a required backend upgrade.
+
+For a systemd-managed web process, use the reviewed
+`sterling-web.service` lifecycle. Do not run a competing
+`./sterling.sh up` to replace it: the CLI refuses to terminate an owned,
+active systemd manager because systemd would respawn it. Verify with:
+
+```sh
+systemctl --user show sterling-web.service -p MainPID -p ExecStart -p ActiveState
+./sterling.sh status
+./sterling.sh urls
+curl --fail --max-time 5 http://127.0.0.1:5180/__sterling_web_health
+```
+
+Only a reviewed service-unit update and a presentation-only service restart
+may change the pinned supervisor. Do not change the backend service, disable
+compatibility checks, or claim deployment from systemd's `active` state alone.
+Validate local gateway ownership, public HTTPS, and release SHA parity
+independently. Historical `No space left on device` errors require fresh
+block/inode preflights; they are not evidence that the current disk is full.
+
 ## Local development
 
 ```bash
