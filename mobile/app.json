@@ -12,7 +12,12 @@
       "backgroundColor": "#07090d"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "otpauth"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {

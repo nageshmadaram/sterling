@@ -1049,3 +1049,32 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
 }
 ```
+
+## Native MFA auto verification, handoff, paste and secure logout — pending work-record (621)
+
+```sterling-work-record
+{
+  "id": "pending:native-mfa-acceptance-20261111",
+  "status": "pending",
+  "title": "Native MFA auto verification, handoff, paste and secure logout",
+  "branch": "fix/native-mfa-flow-acceptance-20261111",
+  "goal": "Validate native six-digit verification, error recovery, mobile handoff and token revocation",
+  "scope": "TypeScript, Expo runtime, authenticated logout and device-native behavior",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "49 native tests passed; iPhone/Android device acceptance and signed builds remain unverified",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
