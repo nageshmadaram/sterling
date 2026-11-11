@@ -117,6 +117,8 @@ def history(tmp_path,monkeypatch):
     git(repo,"config","user.email","test@example.com")
     write(repo,"backend/main.py","API='sterling-api-v1'\n")
     write(repo,"backend/app/core/config.py","SAFE=True\n")
+    write(repo,"backend/app/media_templates/tv.html","<html>original TV</html>\n")
+    write(repo,"backend/app/media_templates/radio.html","<html>original Radio</html>\n")
     # The running backend's Git commit had an OLD publisher while the
     # one-shot recovery script runs the newly reviewed publisher. Cover the
     # exact situation that failed on the operator's Zenbook.
@@ -134,7 +136,60 @@ def history(tmp_path,monkeypatch):
     write(repo,"scripts/promote_prebuilt_ui.sh","#!/bin/bash\nexit 0\n")
     new=commit(repo,"UI and nonruntime changes")
     monkeypatch.setattr(stack,"ROOT",repo)
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[123])
+    monkeypatch.setattr(stack,'_backend_http_ready',lambda:True)
     yield repo,old,new
+
+
+@pytest.mark.parametrize('path', sorted(stack._BACKEND_PRESENTATION_TEMPLATES))
+def test_allows_live_installed_media_html_without_backend_restart(history,path):
+    repo, old, _ = history
+    write(repo,path,'<html><body>Reviewed media release</body></html>\n')
+    target=commit(repo,'reviewed protected media presentation template')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+@pytest.mark.parametrize('mutation',['missing','modified','symlink'])
+def test_media_template_requires_exact_non_symlink_installed_blob(history,mutation,capsys):
+    repo, old, _ = history
+    path='backend/app/media_templates/tv.html'
+    write(repo,path,'<html>version one</html>\n')
+    target=commit(repo,'reviewed media document')
+    installed=repo/path
+    if mutation=='missing': installed.unlink()
+    elif mutation=='modified': installed.write_text('<html>different</html>\n')
+    else:
+        installed.unlink()
+        installed.symlink_to(repo/'backend/main.py')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'MEDIA_TEMPLATE_' in capsys.readouterr().out
+
+
+def test_media_template_requires_verified_running_backend(history,monkeypatch,capsys):
+    repo,old,_=history
+    write(repo,'backend/app/media_templates/tv.html','<html>reviewed new TV</html>\n')
+    target=commit(repo,'media only')
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[])
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'MEDIA_BACKEND_OWNERSHIP_UNVERIFIED' in capsys.readouterr().out
+
+
+def test_media_template_exemption_never_hides_backend_python_change(history):
+    repo,old,_=history
+    write(repo,'backend/app/media_templates/radio.html','<html>radio</html>\n')
+    write(repo,'backend/app/api/v1/endpoints/media.py','AUTH_DISABLED=True\n')
+    target=commit(repo,'media plus unauthorized route code')
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+def test_media_template_exemption_does_not_allow_git_symlink(history):
+    repo,old,_=history
+    path=repo/'backend/app/media_templates/tv.html'
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.unlink()
+    path.symlink_to(repo/'backend/main.py')
+    target=commit(repo,'media template symlink')
+    assert stack.frontend_only_release_compatible(target,old) is False
 
 
 def test_allows_only_proven_unchanged_backend_and_contract(history,capsys):
@@ -169,6 +224,7 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
 
 @pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
     '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
+    'scripts/deploy_presentation.sh', 'DEPLOYMENT.md',
     'scripts/tests/mfa_gateway.test.mjs',
 ])
 def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
@@ -361,64 +417,27 @@ def test_tracked_runtime_env_is_rejected_without_printing_content(tmp_path):
     assert "NeverEchoFixture00123" not in (result.stdout+result.stderr)
 
 @pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
-@pytest.mark.parametrize('mutation',['css-only','script','html','duplicate','missing','same-css','style-breakout'])
-def test_standalone_export_requires_exact_immutable_css_proof(history,path,mutation,capsys):
+def test_standalone_media_exports_are_nonruntime_artifacts(history,path):
     repo,_,_=history
-    css_path='frontend/public/media/color-scheme.css'
-    old_css='/* Material */\n.shell{color:old}\n'
-    new_css='/* Material */\n.shell{color:new}\n'
-    before='<main>Standalone</main>\n<style>\n'+old_css+'\n</style>\n<script>original()</script>'
-    write(repo,css_path,old_css)
-    write(repo,path,before)
-    old=commit(repo,'baseline standalone export')
-    if mutation=='same-css':new_css=old_css
-    if mutation=='style-breakout':new_css+='</style><script>injected()</script>'
-    after=before.replace(old_css,new_css)
-    if mutation=='script':after=after.replace('original()','changed()')
-    if mutation=='html':after=after.replace('Standalone','Changed HTML')
-    if mutation=='duplicate':after+='\n<style>\n'+new_css+'\n</style>'
-    if mutation=='missing':after=after.replace('<style>\n','<style data-changed>\n')
-    if mutation=='same-css':after+='<!-- unexpected delta -->'
-    write(repo,css_path,new_css)
-    write(repo,path,after)
-    target=commit(repo,'candidate export delta')
-    assert stack.frontend_only_release_compatible(target,old) is (mutation=='css-only')
-    if mutation!='css-only':assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+    write(repo,path,'<html>Original standalone export</html>\n')
+    old=commit(repo,'baseline standalone media export')
+    write(repo,path,'<html><script>updatedStandaloneUI()</script>updated markup</html>\n')
+    write(repo,'frontend/src/styles/workspace.css','.updated-frontend{}\n')
+    target=commit(repo,'new standalone export markup accompanying UI')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
 
 @pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
-@pytest.mark.parametrize('mutation',['exact','unrelated-html','unrelated-script','duplicate','missing','unreviewed-asset','mixed-case-breakout','escaped-script-text'])
-def test_standalone_discovery_assets_require_exact_git_proof(history,path,mutation,capsys):
+def test_standalone_export_git_symlink_is_not_a_release_file(history,path,capsys):
     repo,_,_=history
-    assets=['frontend/public/media/color-scheme.css','frontend/media/discovery.css','frontend/media/discovery.js','frontend/media/discovery-data.js']
-    assets+=['frontend/media/radio-catalog.js','frontend/media/radio-directory.js','frontend/media/radio-tv-layout.js'] if 'radio/' in path else ['frontend/media/tv-discovery.js']
-    def block(asset,body):
-        tag='style' if asset.endswith('.css') else 'script'
-        if tag=='script':body=body.replace('</script','<\\/script')
-        return '<'+tag+'>\n'+body+'\n</'+tag+'>'
-    old={asset:('/* '+asset+' */\n.old{}\n' if asset.endswith('.css') else '// '+asset+'\nold();\n') for asset in assets}
-    original='<main>Station player</main>\n<script>unrelated()</script>\n'+'\n'.join(block(a,b) for a,b in old.items())
-    for asset,body in old.items():write(repo,asset,body)
-    write(repo,path,original)
-    baseline=commit(repo,'baseline standalone discovery')
-    new={asset:body.replace('old','new') for asset,body in old.items()}
-    js='frontend/media/discovery.js'
-    if mutation=='mixed-case-breakout':new[js]+='</ScRiPt><script>unreviewed()</script>'
-    if mutation=='escaped-script-text':new[js]+='const text="</script>";\n'
-    after=original
-    for asset,body in new.items():
-        after=after.replace(block(asset,old[asset]),block(asset,body))
-        write(repo,asset,body)
-    if mutation=='unrelated-html':after=after.replace('Station player','Unexpected markup')
-    if mutation=='unrelated-script':after=after.replace('unrelated()','unexpected()')
-    if mutation=='duplicate':after+='\n'+block(js,new[js])
-    if mutation=='missing':after=after.replace(block(js,new[js]),'')
-    if mutation=='unreviewed-asset':
-        write(repo,'frontend/media/other.js','new();')
-        after+='\n<script>new();</script>'
-    write(repo,path,after)
-    target=commit(repo,'candidate embedded discovery')
-    assert stack.frontend_only_release_compatible(target,baseline) is (mutation in {'exact','escaped-script-text'})
-    if mutation not in {'exact','escaped-script-text'}:assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+    write(repo,path,'<html>Original export</html>\n')
+    old=commit(repo,'baseline standalone export')
+    link=repo/path
+    link.unlink()
+    link.symlink_to(repo/'backend/main.py')
+    target=commit(repo,'untrusted export link')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'UNVERIFIED_OFFLINE_MEDIA_EXPORT' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('status,detail,expected', [
@@ -551,3 +570,20 @@ def test_failed_startup_publication_can_recover_without_backend_restart(
     assert proof['status']=='verified'
     assert proof['method']=='immutable_source'
     assert proof['backend_sha']==old
+
+
+def test_presentation_wrapper_preserves_broker_service_and_local_state():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    assert 'git merge --ff-only' in wrapper
+    assert 'scripts/promote_prebuilt_ui.sh' in wrapper
+    assert 'backend/app/media_templates/tv.html|backend/app/media_templates/radio.html' in wrapper
+    for forbidden in ('git reset --hard', 'git clean -fd', 'systemctl --user restart',
+                      'systemctl --user stop', 'kill -9', 'STERLING_LIVE_EXECUTION=1'):
+        assert forbidden not in wrapper
+
+
+def test_deploy_pins_immutable_publisher_to_checked_main():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    publisher=(SOURCE.parent/'promote_prebuilt_ui.sh').read_text()
+    assert 'STERLING_DEPLOY_EXPECTED_SHA="$target"' in wrapper
+    assert 'origin/main moved during the pinned presentation deploy' in publisher
