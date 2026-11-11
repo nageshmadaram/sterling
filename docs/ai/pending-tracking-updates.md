@@ -835,3 +835,34 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Code proposed; full-stack MFA production rollout remains separately gated and not performed."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:mandatory-mfa-gateway-enrollment-recovery-20261111",
+  "status": "pending",
+  "title": "Repair public MFA enrollment and verification gateway access",
+  "branch": "fix/mfa-challenge-gateway-20261111",
+  "goal": "Restore challenge-based TOTP enrollment and verification after the coordinated MFA deployment without enabling a password-only session.",
+  "scope": "Node gateway exact POST/OPTIONS challenge route allowlist, isolated HTTP gateway regression and operations verification guide.",
+  "blocker": "Authenticated public TOTP enrollment and recovery-code smoke testing require live operator intervention on the Zenbook and a real authenticator; the cloud workspace cannot restart the host web service.",
+  "plan": [
+    "Verify FastAPI retains challenge signature, expiry, replay and rate-limit enforcement.",
+    "Confirm node gateway forwards exactly three MFA challenge endpoints and denies other methods and sensitive APIs.",
+    "Merge reviewed fix, fast-forward host checkout and restart only existing web service.",
+    "Verify public invalid-challenge response differs from gateway rejection and complete private browser enrollment acceptance."
+  ],
+  "verification": [
+    "node --test scripts/tests/mfa_gateway.test.mjs scripts/tests/tv_gateway.test.mjs scripts/tests/public_static_asset.test.mjs",
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/unit/test_mandatory_totp.py backend/tests/unit/test_auth_endpoint_hardening.py backend/tests/unit/test_auth_environment_hardening.py backend/tests/test_telegram_sign_in.py",
+    "Verify unauthenticated broker/API paths stay 401 and invalid signed MFA challenge stays 401 upstream."
+  ],
+  "validation": [
+    "Real public /api/v1/auth/mfa/enroll/start returned the Node gateway 401 text before patch; a real login challenge cannot carry the ordinary bearer missing at that stage.",
+    "Local isolated Node gateway tests: 8 passed, 0 failed; backend MFA/auth regression tests: 78 passed, 0 failed.",
+    "No broker orders, production service restarts, database writes or key rotations from this cloud workspace."
+  ],
+  "reconciliation": "Record a verified real KITE To-do identifier when tracker access becomes available.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "Source fix locally verified; GitHub merge and real web deployment require separate confirmation."
+}
+```

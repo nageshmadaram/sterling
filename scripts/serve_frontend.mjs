@@ -93,7 +93,13 @@ const server = http.createServer((req,res) => {
   }
   if (['/tma/','/api/v1/tma/'].includes(pathname)) { res.writeHead(302, {Location:pathname.slice(0,-1), 'Cache-Control':'no-store'}); res.end(); return; }
   if (isApi(pathname)) {
-    const anonymous = /^\/api\/v1\/auth\/(login|refresh|telegram)$/.test(pathname) || pathname === '/api/v1/kite/callback' || ['/tma','/api/v1/tma','/tma/operator'].includes(pathname) || /^\/health/.test(pathname);
+    // MFA challenges are the second half of sign-in: no ordinary bearer token
+    // exists until a short-lived, signed challenge passes FastAPI validation.
+    // Permit only these exact endpoints and verbs through the gateway; the
+    // backend still validates challenge signature, expiry, replay and rate limit.
+    const mfaChallenge = ['POST','OPTIONS'].includes(req.method) &&
+      /^\/api\/v1\/auth\/mfa\/(?:enroll\/(?:start|confirm)|verify)$/.test(pathname);
+    const anonymous = mfaChallenge || /^\/api\/v1\/auth\/(login|refresh|telegram)$/.test(pathname) || pathname === '/api/v1/kite/callback' || ['/tma','/api/v1/tma','/tma/operator'].includes(pathname) || /^\/health/.test(pathname);
     const mediaDocument = /^\/api\/v1\/media\/(tv|radio)\/document$/.test(pathname) && ['GET','HEAD'].includes(req.method);
     const miniAuth = /^\/(api\/v1\/)?tma\//.test(pathname) && req.headers['x-telegram-init-data'];
     if (!anonymous && !miniAuth && !mediaDocument && !req.headers.authorization?.startsWith('Bearer ')) {
