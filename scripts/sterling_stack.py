@@ -829,7 +829,7 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/activate_reviewed_presentation.sh',  # Reviewed web-only manager activation.
     'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.
     'scripts/tests/test_stage_immutable_ui.py',  # Offline staging regressions.
-    'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline scanner regression.
+    'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline CI scanner regression, no runtime import.
     'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
@@ -840,11 +840,11 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
 _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/e2e_live/machine.py',
     'backend/tests/test_backend_ui_skew.py',
-    'backend/tests/test_telegram_login_upgrade.py',  # Offline login-upgrade regression.
     'backend/tests/test_pull_request_report.py',
     'backend/tests/unit/simulation/test_tenancy_api.py',
     'backend/tests/unit/test_route_auth_coverage.py',
     'backend/tests/unit/test_snapback_ops_scheduler.py',  # Offline scheduler fixture; no runtime import.
+    'backend/tests/test_telegram_login_upgrade.py',  # Offline Telegram/login unit tests only.
 })
 # Media documents are authenticated by the unchanged FastAPI endpoint, but
 # their HTML is re-read from disk on every authorized GET. The two reviewed
@@ -1028,10 +1028,10 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             # Git-controlled paths are safe to print, but keep output short.
             return reject('UNAPPROVED_SOURCE_PATH_'+path[:160])
     if not any(path.startswith('frontend/') for path in paths):
-        # A committed release may update *only* reviewed release tooling or
-        # offline tests while the installed frontend is older than the running
-        # backend. An identical complete frontend Git tree proves that no new
-        # frontend runtime source was introduced by this target commit.
+        # The running backend may already contain the current frontend tree
+        # while the public release pointer is older. Permit only identical
+        # complete frontend trees together with exactly reviewed nonruntime
+        # changes; all backend/API/source checks above still apply.
         old_tree=git('rev-parse','--verify',f'{backend_sha}:frontend')
         new_tree=git('rev-parse','--verify',f'{ui_sha}:frontend')
         if not old_tree or not new_tree or old_tree!=new_tree:

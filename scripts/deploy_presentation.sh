@@ -47,7 +47,8 @@ git merge-base --is-ancestor "$backend_sha" "$target" || abort 'Running backend 
 mapfile -d '' backend_paths < <(git diff --name-only -z --no-renames "$backend_sha" "$target" -- backend)
 for path in "${backend_paths[@]}"; do
     case "$path" in
-        backend/app/media_templates/tv.html|backend/app/media_templates/radio.html|backend/tests/test_telegram_login_upgrade.py) ;;
+        backend/app/media_templates/tv.html|backend/app/media_templates/radio.html) ;;
+        backend/tests/test_telegram_login_upgrade.py) ;;  # Exact reviewed offline test only; never backend application code.
         *) abort "Backend runtime changed: $path (requires coordinated rollout)" ;;
     esac
 done
@@ -139,7 +140,8 @@ TARGET_SHA="$target" python3 - <<'PY'
 import json, os, urllib.request
 for url in ('http://127.0.0.1:5180/__sterling_web_health',
             'https://www.sterlinghq.me/__sterling_web_health'):
-    with urllib.request.urlopen(url, timeout=12) as response:
+    request=urllib.request.Request(url, headers={'User-Agent':'Sterling-Presentation-Release/1', 'Accept':'application/json'})
+    with urllib.request.urlopen(request, timeout=12) as response:
         status=json.load(response)
     published=status.get('release_commit')
     print(f'{url} : {published}')

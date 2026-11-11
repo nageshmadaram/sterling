@@ -141,6 +141,29 @@ def history(tmp_path,monkeypatch):
     yield repo,old,new
 
 
+@pytest.mark.parametrize('path', [
+    'backend/tests/test_telegram_login_upgrade.py',
+    'scripts/tests/test_snapback_secret_scan_redaction.py',
+])
+def test_reviewed_offline_test_change_is_not_a_backend_restart_gate(history,path):
+    repo, old, _ = history
+    write(repo,path, '# reviewed offline test; never imported by backend or publisher\n')
+    target=commit(repo,'offline regression test only')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+@pytest.mark.parametrize('path', [
+    'backend/tests/test_unreviewed_release_exemption.py',
+    'scripts/tests/test_unreviewed_release_exemption.py',
+])
+def test_unreviewed_test_file_still_blocks_frontend_release(history,path,capsys):
+    repo, old, _ = history
+    write(repo,path, '# unreviewed new source\n')
+    target=commit(repo,'unreviewed test candidate')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'BLOCKED' in capsys.readouterr().out
+
+
 @pytest.mark.parametrize('path', sorted(stack._BACKEND_PRESENTATION_TEMPLATES))
 def test_allows_live_installed_media_html_without_backend_restart(history,path):
     repo, old, _ = history
@@ -225,9 +248,7 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
 @pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
     '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
     'scripts/deploy_presentation.sh', 'scripts/activate_reviewed_presentation.sh', 'scripts/stage_immutable_ui.py',
-    'scripts/tests/test_stage_immutable_ui.py',
-    'scripts/tests/test_snapback_secret_scan_redaction.py',
-    'backend/tests/test_telegram_login_upgrade.py', 'DEPLOYMENT.md',
+    'scripts/tests/test_stage_immutable_ui.py', 'DEPLOYMENT.md',
     'scripts/tests/mfa_gateway.test.mjs',
 ])
 def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
@@ -611,7 +632,8 @@ def test_deploy_pins_immutable_publisher_to_checked_main():
     assert 'sterling-build.json' in wrapper and 'sterling-changelog.json' in wrapper
     assert 'systemctl --user restart' not in wrapper
     assert 'touch .runtime/stack/trigger-fetch' not in wrapper
-
+    assert 'backend/tests/test_telegram_login_upgrade.py) ;;' in wrapper
+    assert "'User-Agent':'Sterling-Presentation-Release/1'" in wrapper
 
 def test_web_only_manager_activation_keeps_broker_unmodified():
     activation=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
