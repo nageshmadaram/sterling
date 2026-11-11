@@ -254,21 +254,61 @@ def _reclaim_gateway(port):
     )
 
 
-def alive(pid):
-    """Only regard our exact, same-UID checkout's supervisor as running."""
+def _manager_script_identity(pid):
+    """Prove that a live manager belongs to this checkout, including SHA pins.
+
+    systemd may intentionally start scripts/.sterling-web-<40/64-hex>.py from
+    a reviewed commit instead of the mutable canonical launcher. Require the
+    same UID, exact checkout/cwd, a regular non-symlink script in scripts/,
+    a Python 'run' invocation, and a non-zombie process. Never trust a cached
+    PID or an arbitrary script merely containing 'sterling' in its name.
+    This is process identity only, NOT backend or release compatibility proof.
+    """
     try:
         pid=int(pid)
-        if pid<=1 or not sys.platform.startswith('linux'):return False
+        if pid<=1 or not sys.platform.startswith('linux'):return None
         proc=Path(f'/proc/{pid}')
-        if proc.stat().st_uid!=os.getuid():return False
-        if (proc/'stat').read_text().rsplit(') ',1)[-1].startswith('Z'):return False
+        if proc.stat().st_uid!=os.getuid():return None
+        if (proc/'stat').read_text().rsplit(') ',1)[-1].startswith('Z'):return None
         argv=[part.decode('utf-8','replace') for part in
               (proc/'cmdline').read_bytes().split(b'\x00') if part]
-        if str(ROOT/'scripts/sterling_stack.py') not in argv:return False
-        if (proc/'cwd').resolve()!=ROOT.resolve():return False
+        if len(argv)<3 or not Path(argv[0]).name.startswith('python') or 'run' not in argv[2:]:
+            return None
+        script=Path(argv[1])
+        if not script.is_absolute() or script.is_symlink() or not script.is_file():
+            return None
+        if script.parent.resolve(strict=True)!=(ROOT/'scripts').resolve(strict=True):
+            return None
+        if (proc/'cwd').resolve(strict=True)!=ROOT.resolve(strict=True):
+            return None
+        if script.name=='sterling_stack.py':
+            identity={'kind':'canonical','sha':''}
+        else:
+            match=re.fullmatch(r'\.sterling-web-([0-9a-f]{40}|[0-9a-f]{64})\.py',script.name)
+            if not match:return None
+            identity={'kind':'pinned','sha':match.group(1)}
         os.kill(pid,0)
-        return True
-    except (OSError,ValueError,TypeError):return False
+        return identity
+    except (OSError,ValueError,TypeError):
+        return None
+
+
+def alive(pid):
+    """Accept only a verified canonical or immutable SHA-pinned web manager."""
+    return _manager_script_identity(pid) is not None
+
+
+def _systemd_web_owns_manager(pid):
+    """Prevent a CLI 'up' from racing systemd's automatic restart of the web service."""
+    try:
+        result=subprocess.run(['systemctl','--user','show','sterling-web.service',
+                               '--property=MainPID','--property=ActiveState'],
+                              capture_output=True,text=True,timeout=4,check=False)
+        if result.returncode!=0:return False
+        values=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+        return values.get('ActiveState')=='active' and int(values.get('MainPID','0'))==int(pid)
+    except (OSError,ValueError,TypeError,subprocess.SubprocessError):
+        return False
 
 
 def _managed_web_owns_port(state):
@@ -282,19 +322,16 @@ def _managed_web_owns_port(state):
 
 
 def _stop_old_managed_presentation(pid):
-    """Gracefully replace only our old manager; never terminate its broker."""
+    """Replace only a verified manager, never systemd's process or the broker."""
     if not alive(pid):
         return
-    # status.json can outlive the process; a reused PID is never authority to kill.
-    try:
-        proc=Path(f'/proc/{pid}')
-        argv=proc.joinpath('cmdline').read_bytes().split(b'\0')
-        expected=str((ROOT/'scripts/sterling_stack.py').resolve()).encode()
-        if (proc.stat().st_uid!=os.getuid() or expected not in argv or
-                b'run' not in argv):
-            raise RuntimeError('Presentation manager identity mismatch')
-    except (OSError,ValueError) as exc:
-        raise RuntimeError('Presentation manager ownership unverified') from exc
+    # systemd will respawn its manager if a separate CLI kills it, causing
+    # two competing owners of 5180 and false gateway-ready reporting.
+    if _systemd_web_owns_manager(pid):
+        raise RuntimeError('Systemd owns the web manager; use the reviewed sterling-web.service lifecycle')
+    # Re-check immediately before signaling; saved status.json is not authority.
+    if _manager_script_identity(pid) is None:
+        raise RuntimeError('Presentation manager ownership unverified')
     os.kill(pid,signal.SIGTERM)
     # The previous launcher may wait for web/tunnel close independently.
     # Never escalate to SIGKILL if it has not drained yet.
@@ -578,9 +615,12 @@ def live_presentation_status(state, running):
     # callback URLs if the broker API fails a fresh local health check.
     live_verified={'cloudflare':bool(verified.get('cloudflare'))} if gateway and backend_ready else {}
     urls=state.get('urls') or {}
+    manager_identity=_manager_script_identity(state.get('manager_pid')) if running else None
     reported = {
         **state,
         'manager_running':bool(running),
+        'manager_script_kind':manager_identity['kind'] if manager_identity else 'unverified',
+        'manager_source_sha':manager_identity['sha'] if manager_identity else '',
         'gateway_running':gateway,
         'backend_listening':backend_listening,
         'backend_ready':backend_ready,
