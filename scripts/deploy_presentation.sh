@@ -74,6 +74,54 @@ fi
 actual_sha="$(curl -fsS --max-time 6 http://127.0.0.1:8000/api/v1/health/live | python3 -c 'import sys,json; print(json.load(sys.stdin).get("backend_sha",""))')" || abort 'Backend lost after fast-forward'
 [[ "$actual_sha" == "$backend_sha" ]] || abort 'Backend restarted during presentation update; revalidate'
 
+# The one-shot command is intentionally *prebuilt only*; it cannot stage its
+# own UI while the systemd presentation manager might be building the same SHA.
+# Ask that manager to stage the immutable release, then confirm both build
+# identity files before promoting. This avoids concurrent writes to its
+# committed-source workdir and leaves the last published release untouched.
+release_ready() {
+  TARGET_SHA="$target" python3 - <<'PYREADY'
+import json, os, pathlib, re, sys
+sha=os.environ['TARGET_SHA']
+root=pathlib.Path('.runtime/stack/releases')
+release=root/sha
+if not re.fullmatch(r'[a-f0-9]{40}',sha) or release.is_symlink() or not release.is_dir():
+    sys.exit(1)
+for filename,key in (('sterling-build.json','sha'),
+                     ('sterling-changelog.json','buildSha')):
+    file=release/filename
+    if file.is_symlink() or not file.is_file():
+        sys.exit(1)
+    try:
+        value=json.loads(file.read_text()).get(key)
+    except (OSError,ValueError,TypeError):
+        sys.exit(1)
+    if value != sha:
+        sys.exit(1)
+if (release/'index.html').is_symlink() or not (release/'index.html').is_file():
+    sys.exit(1)
+PYREADY
+}
+
+if ! release_ready; then
+  [[ -d .runtime/stack ]] || abort 'Presentation runtime state directory missing'
+  echo 'Requesting the existing web supervisor to stage the immutable UI build.'
+  # The running supervisor consumes this one-shot marker. Never run a second
+  # manager or take down Cloudflare to force the build.
+  touch .runtime/stack/trigger-fetch
+  for ((attempt=1; attempt<=90; attempt++)); do
+    if release_ready; then break; fi
+    if [[ "$(systemctl --user show sterling-web.service -p ActiveState --value 2>/dev/null)" != active ]]; then
+      abort 'Presentation service stopped during build; old release retained'
+    fi
+    if (( attempt%10==0 )); then
+      printf 'Immutable build not yet staged (check %d/90); previous UI remains online.\n' "$attempt"
+    fi
+    sleep 2
+  done
+fi
+release_ready || abort 'Reviewed UI build not staged by publisher; inspect .runtime/stack/release-build.log and ./sterling.sh status'
+
 # Pin this publisher to the checked target even if origin/main advances during
 # its internal fetch.  No token, backend restart or Cloudflare rotation.
 STERLING_DEPLOY_EXPECTED_SHA="$target" \

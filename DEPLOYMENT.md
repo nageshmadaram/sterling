@@ -17,6 +17,12 @@ git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && \
   bash -c "$(git show origin/main:scripts/deploy_presentation.sh)"
 ```
 
+The one-shot publisher requires a prebuilt release: when missing, this command
+signals the existing web supervisor to stage it first, verifies both committed
+build identities, and only then performs a one-shot promotion. No second
+publisher writes to the manager's shared build directory. If staging fails it
+reports the build log path without modifying the public release.
+
 This command preserves untracked data and a running broker backend, requires
 a clean tracked `main` checkout, fast-forwards only, and promotes the committed
 frontend. It permits *only* the backend-served `tv.html` and `radio.html` files

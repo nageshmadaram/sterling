@@ -587,3 +587,7 @@ def test_deploy_pins_immutable_publisher_to_checked_main():
     publisher=(SOURCE.parent/'promote_prebuilt_ui.sh').read_text()
     assert 'STERLING_DEPLOY_EXPECTED_SHA="$target"' in wrapper
     assert 'origin/main moved during the pinned presentation deploy' in publisher
+    assert 'touch .runtime/stack/trigger-fetch' in wrapper
+    assert 'release_ready || abort' in wrapper
+    assert 'sterling-build.json' in wrapper and 'sterling-changelog.json' in wrapper
+    assert 'systemctl --user restart' not in wrapper
