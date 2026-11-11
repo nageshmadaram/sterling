@@ -26,6 +26,7 @@
 !el.src
 !eqPop.classList.contains(
 !eqPop.contains(e.target))
+!event.currentTarget.contains(button))
 !fetchedLanguageUrls.has(langObj.m3uUrl))
 !guide
 !have.has(station.streamUrl))];}
@@ -34,6 +35,7 @@
 !hls))
 !hostAcknowledged)
 !important;
+!indian);
 !isCcEnabled);
 !isCcEnabled;
 !isFinite(audio.duration)
@@ -378,6 +380,7 @@
 #player-stage
 #player-stage,
 #player-stage{opacity:1;pointer-events:auto;overflow:visible;}
+#right-rail-chips
 #scroll-mini-dock
 #scroll-mini-dock.snapping
 #sheet-similar-block
@@ -471,6 +474,7 @@ ${activeGroup}
 ${activeLang}
 ${activeStream.freqKhz}
 ${activeStream.title}
+${active}
 ${allChannels.length.toLocaleString()}
 ${anchor.title}
 ${attr}
@@ -735,6 +739,8 @@ ${v}
 (!IS_MOBILE_VIEW())
 (!RADIO_KEYS.has(key)
 (!RADIO_KEYS.has(key))
+(!RIGHT_RAIL_MODES.includes(mode))
+(![
 (!activeChannel)
 (!activePreviewContainer)
 (!activeStream
@@ -745,12 +751,14 @@ ${v}
 (!bar.classList.contains(
 (!box)
 (!btn)
+(!button
 (!card
 (!ch
 (!ch)
 (!ch.artwork)
 (!channel)
 (!closest)
+(!currentRightRailPool.length)
 (!dock.classList.contains(
 (!document.getElementById(
 (!document.hidden)
@@ -901,7 +909,6 @@ ${v}
 (_,
 (a
 (action
-(active)
 (activeChannel
 (activeChannel)
 (activeChannel.group
@@ -1042,6 +1049,8 @@ ${v}
 (id.includes(
 (idx
 (indSubbar)
+(index
+(indian)
 (isCcEnabled)
 (isHls
 (isIndianMode
@@ -1049,6 +1058,7 @@ ${v}
 (isMultiviewActive)
 (isOpen)
 (isPlaying
+(isPlaying)
 (isSaved)
 (isSyncingSources
 (item.freqKhz)
@@ -1092,7 +1102,6 @@ ${v}
 (min-width:
 (modalMeta
 (modalName
-(mode
 (moreBtn
 (moreWrap)
 (name,label,glyph,cls=
@@ -1120,6 +1129,7 @@ ${v}
 (overrideUrl
 (p)
 (p[1])
+(panel)
 (parsed.length
 (parsed.length)
 (parts.length
@@ -1351,7 +1361,7 @@ ${v}
 ).focus();}break;
 ).forEach(b=
 ).forEach(btn
-).forEach(c
+).forEach(chip
 ).forEach(el=
 ).forEach(img=
 ).forEach(input=
@@ -2776,7 +2786,6 @@ ${v}
 3-PANE
 3.
 30
-30);
 30*60*1000)continue;
 30*60*1000)continue;stationArtworkPending.add(key);stationArtworkQueue.push(station);}pumpStationArtworkQueue();
 30*60*1000)return
@@ -3401,6 +3410,8 @@ Array.isArray(value)?value.filter(ch=
 Array.isArray(value)?value.filter(src=
 Array.isArray(values))
 ArrowDown
+ArrowLeft
+ArrowRight
 ArrowUp
 Artwork
 Asianet
@@ -3569,6 +3580,7 @@ CONFIG
 CONTEXTUAL
 CONTROLLER
 CORE
+CSP-safe
 CURATED_RADIO_POOL=[...MASTER_POOL];
 Cancel
 Canvas
@@ -4384,7 +4396,6 @@ O(n)
 OF
 OLED
 ON
-ONLY
 ONLY!
 OPAQUE
 OS
@@ -4566,6 +4577,7 @@ RIGHT-HAND
 RIGHT:
 RIGHT_RAIL_BATCH
 RIGHT_RAIL_BATCH);
+RIGHT_RAIL_MODES
 RNZ
 ROMANIA
 Raagam
@@ -4842,6 +4854,7 @@ Stream
 Streaming
 Streams
 Strictly
+String(Boolean(isPlaying)));
 String(Math.floor(offsetSec
 String(activeStream.subtitle
 String(ch.id
@@ -4854,6 +4867,7 @@ String(name).replace(/\(.*?\)|\[.*?\]/g,
 String(offsetSec
 String(p.collectionId),
 String(s.name
+String(selected));
 String(str
 String(subStyleConfig.bg
 String(t).toLowerCase().replace(/(^|[\s(&-])\w/g,m=
@@ -4864,7 +4878,6 @@ Studio
 Styling,
 Sub
 Sub-Filter
-Subbar
 Subbulakshmi
 Subrahmanyan
 Subscribe
@@ -5074,6 +5087,7 @@ Zoom
 [...TELUGU_STATIONS];
 [...VERIFIED_STREAMS,
 [...VERIFIED_STREAMS];
+[...document.querySelectorAll(
 [...langs].sort((a,b)=
 [...likedStations];
 [...localMatches,
@@ -5082,7 +5096,7 @@ Zoom
 [...radioDirectoryBase(cat)];
 [...recent,...allChannels]){if(!isChannelVisible(channel)||quickSeen.has(channel.url))continue;quickSeen.add(channel.url);quick.push(channel);if(quick.length===8)break;}
 [...recentHistory,...favorites,...VERIFIED_STREAMS])
-[...recentHistory]
+[...recentHistory];
 [...recentsList.slice(0,4),...mostPlayedList.slice(0,4),...starterStations,...CURATED_RADIO_POOL]){if(!station||quickSeen.has(station.id))continue;quickSeen.add(station.id);topSix.push(station);if(topSix.length===8)break;}
 [...sorted].reverse().find(s
 [0,
@@ -5112,6 +5126,7 @@ Zoom
 [data-band-title]
 [data-epg-head-rows]
 [data-epg-key]
+[data-indian-filter]
 [data-media-delist-placement]
 [data-radio-arg]
 [data-radio-avatar],#sp-avatar
@@ -5120,6 +5135,7 @@ Zoom
 [data-radio-click]
 [data-radio-click][role=
 [data-radio-scroll-top]
+[data-rail-mode]
 [data-rnp-play]
 [data-tm-action=
 [data-tm-action=resize-sheet]
@@ -5186,6 +5202,7 @@ Zoom
 ].includes(clean.bootBehavior))delete
 ].includes(document.documentElement.dataset.radioView);}
 ].includes(e.key)){e.preventDefault();resize(e.key===
+].includes(event.key))
 ].includes(event.key))radioAutoLoadArmed=true;});
 ].includes(kind))
 ].includes(saved.fit)){currentFitMode=saved.fit;v.classList.remove(
@@ -5269,7 +5286,6 @@ active-poster
 active-sources-badge
 active-subtitle
 active-title
-active.className
 active:()=
 active:scale-95
 active=Boolean(radioSearchQuery.trim())||Object.values(appConfig.catalogFilters||{}).some(Boolean);
@@ -5386,7 +5402,6 @@ allChannels.filter(isChannelVisible).map(shellItem),
 allChannels.find(c
 allChannels.find(c=
 allChannels.length;
-allChannels.slice(0,
 allChannels.unshift(customCh);
 allChannels[i];
 allChoices.map(ch
@@ -5531,6 +5546,7 @@ areas,
 arguments
 argus
 aria-busy
+aria-controls=
 aria-current
 aria-expanded
 aria-expanded=
@@ -5538,10 +5554,14 @@ aria-hidden
 aria-hidden=
 aria-label
 aria-label=
+aria-labelledby
 aria-labelledby=
+aria-live=
 aria-modal
 aria-pressed
 aria-pressed=
+aria-selected
+aria-selected=
 aria-valuemax
 aria-valuemin
 aria-valuenow
@@ -5980,6 +6000,7 @@ box-shadow:0
 box-shadow:none!important;
 box-sizing:
 box-sizing:border-box;width:100%;max-width:100%;
+box.appendChild(empty);
 box.appendChild(frag);
 box.appendChild(headerCard);
 box.classList.remove(
@@ -6025,6 +6046,7 @@ buffer
 bufferSec,
 bufferSec=smallScreen
 buffering
+build
 build.
 buildRadioHome(){
 buildSectionRows(cat){
@@ -6062,6 +6084,7 @@ button.append(freq,name,where);button.addEventListener(
 button.btn-circle,nav
 button.classList.add(
 button.classList.remove(
+button.dataset.indianFilter;
 button.hidden=radioGridRendered
 button.opacity-0
 button.setAttribute(
@@ -6101,7 +6124,6 @@ by=new
 c
 c&&typeof
 c));
-c.className
 c.group
 c.group)
 c.group.toLowerCase()
@@ -6176,8 +6198,10 @@ capture:
 caracol
 card
 card,
+card.addEventListener(
 card.append(title,slot);
 card.className
+card.click();
 card.dataset.tmChannel=ch.url;card.onclick=null;
 card.innerHTML
 card.onclick
@@ -6186,6 +6210,8 @@ card.onmouseleave
 card.querySelectorAll(
 card.requestFullscreen
 card.requestFullscreen({navigationUI:
+card.setAttribute(
+card.tabIndex
 card.webkitRequestFullscreen
 card.webkitRequestFullscreen();
 card=cards[i],ch=filteredChannels[i];if(!ch)continue;
@@ -6255,6 +6281,7 @@ category
 category)
 category,
 category-chips
+category.
 category:
 categoryTiles=categories.map(category=
 cbs
@@ -6396,6 +6423,10 @@ chintu
 chip
 chip.
 chip.addEventListener(
+chip.className
+chip.id
+chip.setAttribute(
+chip.tabIndex
 chip=document.createElement(
 chipKeys
 chips
@@ -6609,6 +6640,7 @@ content=Object.entries(EQ_PRESETS).map(([key,preset])=
 content=activeChannel?
 context
 context=document.getElementById(
+continue.
 continue;
 control
 control.
@@ -6722,6 +6754,7 @@ data-epg-key=
 data-eq
 data-eq=
 data-generated-art
+data-indian-filter=
 data-media-delist-placement
 data-radio-
 data-radio-arg
@@ -6733,6 +6766,7 @@ data-radio-input=
 data-radio-scroll-top
 data-radio-station=
 data-radio-view=
+data-rail-mode=
 data-rnp-id=
 data-rnp-play
 data-sps-create=
@@ -6785,6 +6819,7 @@ defensively.
 defer
 defs
 delay
+delegated
 delete
 deleteIptvSource(${escapeJsAttr(src.id)})
 deleteIptvSource(id)
@@ -7087,6 +7122,9 @@ emblemSvg:
 emptied
 empty
 empty.
+empty.className
+empty.setAttribute(
+empty.textContent
 empty.textContent=document.documentElement.dataset.radioView===
 empty=document.createElement(
 en
@@ -7230,10 +7268,12 @@ event.data.hostHeader
 event.data;
 event.data?.type!==
 event.detail?.key;
+event.key
 event.preventDefault();
 event.stopPropagation()
 event.stopPropagation();
 event.target
+event.target.closest(
 event.target.files?.[0];
 eventType
 eventType);
@@ -7357,6 +7397,7 @@ fills
 film
 filter
 filter)
+filter.
 filter:
 filter;
 filter=
@@ -8482,6 +8523,7 @@ indSubbar.classList.remove(
 indSubbar.innerHTML
 indefinitely.
 independent
+index
 index.
 index;
 index=0;while(index
@@ -8490,6 +8532,7 @@ index=ranked.findIndex(item=
 indexed=searchTextCache.get(c);
 india
 indian
+indian);
 indian-regional-Subbar
 indianLangsToSync
 indianLangsToSync)
@@ -8650,9 +8693,11 @@ item.onclick
 item.onmouseenter
 item.onmouseleave
 item.score);
+item.setAttribute(
 item.title,
 item.title.trim()&&Number.isFinite(Date.parse(item.start))&&
 item.title===
+item.type
 item=ch=
 items){
 items){const
@@ -8804,6 +8849,7 @@ langSelect.innerHTML
 langs=new
 language
 language,
+language.
 language:
 languageFilteredPool
 languageFilteredPool.forEach(c
@@ -9185,8 +9231,12 @@ meanwhile.
 media
 media-about
 media-browse-grid
+media-catalog-intro
+media-catalog-return
+media-catalog-title
 media-delist-setting
 media-horizontal-guide
+media-rail-empty
 media-scroll-copy
 media-scroll-strip
 media-settings-dialog
@@ -9727,9 +9777,11 @@ pan-y;}
 panel
 panel.addEventListener(
 panel.classList.remove(
+panel.dataset.mode
 panel.dataset.stationId=station.id;
 panel.innerHTML=
 panel.querySelector(
+panel.setAttribute(
 panel=document.createElement(
 panel=document.getElementById(
 parent
@@ -9888,6 +9940,7 @@ play
 play()
 play-circle
 play-search
+play.
 play:
 play:(id,ids)=
 play:(url,urls)=
@@ -10001,6 +10054,7 @@ policies
 policy
 policy.
 polimer
+polite
 polygon
 pool
 pool)
@@ -10462,12 +10516,13 @@ rebuild
 rebuildCombinedChannelCatalog()
 rebuildCombinedChannelCatalog();
 rebuildCombinedChannelCatalog();await
+rebuilt
 recent
 recent=(recentHistory.length?recentHistory:verifiedPool.length?verifiedPool:allChannels).filter(isChannelVisible);
 recentHistory
 recentHistory.filter(isChannelVisible).slice(0,40).map(shellItem),
-recentHistory.length
 recentShelf=recentsList.length
+recently
 recently_played
 recents
 recents:
@@ -10478,6 +10533,7 @@ recentsList.map(shellItem),
 recentsList;
 recentsList[0]
 recognition
+recommendations
 recommendations,
 recommendations.
 recommendations=ranked.map(item=
@@ -10509,6 +10565,7 @@ redraws
 ree
 referrer
 referrerpolicy=
+refine
 refresh
 refreshNowPlayingArtwork()
 refreshNowPlayingArtwork();
@@ -10619,7 +10676,6 @@ renderTvRows(){
 renderTvRows===
 renderUpNextQueue(false);
 renderUpNextQueue(resetScroll
-renderUpNextQueue(true)
 renderUpNextQueue(true);
 renderViewport()
 renderViewport();
@@ -10772,11 +10828,9 @@ right;
 rightRailIndianSubFilter
 rightRailIndianSubFilter));
 rightRailIndianSubFilter.toLowerCase());
-rightRailIndianSubFilter=
 rightRailMode
 rightSub
-rightSub.classList.add(
-rightSub.classList.remove(
+rightSub.classList.toggle(
 rightSub.innerHTML
 rnp-main
 rnp-more
@@ -11162,6 +11216,8 @@ setPlayerText(mini.querySelector(
 setPlaylistFilterMode(
 setPlaylistFilterMode(mode)
 setRightRailFilter(
+setRightRailFilter(RIGHT_RAIL_MODES[next]);
+setRightRailFilter(button.dataset.railMode);
 setRightRailFilter(mode)
 setScrollPip()
 setScrollPip();
@@ -11970,6 +12026,7 @@ subColor:
 subStyleConfig
 subStyleConfig.color
 subText
+subfilters.
 subscribed
 subscribed-list
 subtitle
@@ -12127,8 +12184,15 @@ ta_air_trichy
 taas
 tab
 tabindex=
+tablist
+tabpanel
 tabs
+tabs.indexOf(document.activeElement);
+tabs.length
+tabs.length)
+tabs.length;
 tabs.map(t
+tabs[next].focus();
 tabular-nums;
 tag
 tag-
@@ -12252,6 +12316,7 @@ thanthi
 that
 the
 theatre-full
+theatre-layout
 theatre-rail
 their
 them
@@ -12565,6 +12630,7 @@ tv-rows-holder
 tv-scroll-strip
 tv-scroll-sub
 tv-scroll-title
+tv-suggested-panel
 tv-tools-open
 tv-tools-reveal
 tv5monde
