@@ -134,9 +134,7 @@ def history(tmp_path,monkeypatch):
     write(repo,"scripts/promote_prebuilt_ui.sh","#!/bin/bash\nexit 0\n")
     new=commit(repo,"UI and nonruntime changes")
     monkeypatch.setattr(stack,"ROOT",repo)
-    stack.frontend_only_release_compatible.cache_clear()
     yield repo,old,new
-    stack.frontend_only_release_compatible.cache_clear()
 
 
 def test_allows_only_proven_unchanged_backend_and_contract(history,capsys):
@@ -462,3 +460,94 @@ def test_reviewed_mfa_gateway_blob_ids_are_exact():
     assert stack._REVIEWED_MFA_GATEWAY_OLD_BLOB == '77ba39803a20cbb6843adda7b135cbf283e3e443'
     assert stack._REVIEWED_MFA_GATEWAY_NEW_BLOB == 'ab7fe5143b30c89ecfc7dc6886c0d7c7227dd63e'
     assert stack._REVIEWED_MFA_GATEWAY_OLD_BLOB != stack._REVIEWED_MFA_GATEWAY_NEW_BLOB
+
+
+@pytest.fixture
+def gateway_startup_history(tmp_path, monkeypatch):
+    """Two immutable commits with an exact old->reviewed Node gateway patch."""
+    repo=tmp_path/'gateway-retry-repo'
+    repo.mkdir()
+    git(repo,'init','-q')
+    git(repo,'config','user.name','Test')
+    git(repo,'config','user.email','test@example.com')
+    write(repo,'backend/main.py',"API='stable'\n")
+    write(repo,'backend/app/core/config.py',"SAFE=True\n")
+    write(repo,'frontend/src/styles/workspace.css','.before{}\n')
+    for item in CONTRACT_FILES:
+        write(repo,item,'original-'+item+'\n')
+    write(repo,'scripts/sterling_stack.py','# old manager\n')
+    write(repo,'scripts/serve_frontend.mjs','// old gateway did not forward MFA challenge\n')
+    old=commit(repo,'running backend and old web gateway')
+
+    write(repo,'frontend/src/styles/workspace.css','.after{}\n')
+    write(repo,'scripts/sterling_stack.py',SOURCE.read_text())
+    write(repo,'scripts/serve_frontend.mjs','// reviewed MFA gateway forwards bearer-free challenge\n')
+    new=commit(repo,'reviewed gateway and frontend')
+
+    monkeypatch.setattr(stack,'ROOT',repo)
+    monkeypatch.setattr(stack,'_REVIEWED_MFA_GATEWAY_OLD_BLOB',
+                        git(repo,'rev-parse',f'{old}:scripts/serve_frontend.mjs'))
+    monkeypatch.setattr(stack,'_REVIEWED_MFA_GATEWAY_NEW_BLOB',
+                        git(repo,'rev-parse',f'{new}:scripts/serve_frontend.mjs'))
+    yield repo,old,new
+
+
+def test_gateway_first_check_before_listener_does_not_cache_failure(gateway_startup_history,
+                                                                        monkeypatch,capsys):
+    """Real startup order: publish fails, then web comes up, then succeeds."""
+    _,old,new=gateway_startup_history
+    gateway={'ready':False,'probes':0}
+
+    def attest():
+        gateway['probes']+=1
+        return gateway['ready']
+
+    monkeypatch.setattr(stack,'_verified_running_mfa_gateway',attest)
+    assert stack.frontend_only_release_compatible(new,old) is False
+    assert 'MFA_GATEWAY_RUNTIME_UNVERIFIED' in capsys.readouterr().out
+    assert gateway['probes']==1
+
+    gateway['ready']=True
+    assert stack.frontend_only_release_compatible(new,old) is True
+    assert 'VERIFIED' in capsys.readouterr().out
+    assert gateway['probes']==2
+
+    # A previously successful proof must not authorize publication if the
+    # verified gateway subsequently disappears or its behavior changes.
+    gateway['ready']=False
+    assert stack.frontend_only_release_compatible(new,old) is False
+    assert 'MFA_GATEWAY_RUNTIME_UNVERIFIED' in capsys.readouterr().out
+    assert gateway['probes']==3
+
+
+def test_failed_startup_publication_can_recover_without_backend_restart(
+        gateway_startup_history,monkeypatch,tmp_path):
+    """A rejected first publication keeps the old symlink; a retry promotes."""
+    _,old,new=gateway_startup_history
+    monkeypatch.setattr(stack,'STATE',tmp_path/'manager-runtime')
+    publisher=stack.CommittedFrontend('origin/main')
+    publisher.releases.mkdir(parents=True)
+    for sha in (old,new):
+        location=publisher.releases/sha
+        location.mkdir()
+        (location/'index.html').write_text('<div id="root"></div>')
+        (location/'sterling-build.json').write_text(json.dumps({'sha':sha}))
+        (location/'sterling-changelog.json').write_text(json.dumps({'buildSha':sha}))
+    publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
+    monkeypatch.setattr(publisher,'resolve_commit',lambda:new)
+    monkeypatch.setattr(stack,'backend_runtime_sha',lambda:old)
+    gateway={'ready':False}
+    monkeypatch.setattr(stack,'_verified_running_mfa_gateway',lambda:gateway['ready'])
+
+    with pytest.raises(stack.BackendSkewBlocked):
+        publisher.publish()
+    assert publisher.current()==old
+    assert not publisher.manifest.exists()
+
+    gateway['ready']=True
+    assert publisher.publish()==(new,True)
+    assert publisher.current()==new
+    proof=json.loads(publisher.manifest.read_text())['compatibility_proof']
+    assert proof['status']=='verified'
+    assert proof['method']=='immutable_source'
+    assert proof['backend_sha']==old

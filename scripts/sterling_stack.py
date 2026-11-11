@@ -2,7 +2,6 @@
 """Start, supervise and publish the Sterling web stack without changing trading controls."""
 from __future__ import annotations
 import argparse
-import functools
 import fcntl
 import hashlib
 import io
@@ -846,13 +845,14 @@ _MEDIA_CSS_MIRRORS = frozenset({
 })
 
 
-@functools.lru_cache(maxsize=64)
 def frontend_only_release_compatible(ui_sha, backend_sha):
-    """Prove frontend-only release compatibility from immutable Git sources.
+    """Recheck immutable source and *live* gateway proof every publication attempt.
 
-    All failures stay fail-closed, but return an explicit bounded reason to
-    stdout so an operator can diagnose the release gate without restarting the
-    broker or exposing secrets. No working-tree source is trusted.
+    Do not cache a failed or successful result: the first startup check may
+    run before the Node gateway is serving, and an already verified gateway
+    may subsequently go offline. Caching either result would strand the
+    publication or skip required runtime evidence. No working-tree source is
+    trusted, and every rejection remains fail-closed.
     """
     def reject(reason):
         print(f'Frontend-only compatibility BLOCKED: {reason}',flush=True)
