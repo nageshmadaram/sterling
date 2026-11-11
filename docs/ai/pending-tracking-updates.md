@@ -866,3 +866,35 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Source fix locally verified; GitHub merge and real web deployment require separate confirmation."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:mfa-login-responsive-ux-start-over-20261111",
+  "status": "pending",
+  "title": "Responsive Sterling login and MFA setup redesign with race-safe Start over",
+  "branch": "fix/mfa-clipboard-paste-20261111",
+  "goal": "Fix distorted MFA setup card, unsafe Start over auto-reentry, unstyled app opener and missing clipboard paste on mobile and desktop without weakening server MFA.",
+  "scope": "Frontend login UI, local product CSS, abortable verification requests, focused login component regression and operator acceptance document; no backend/broker/data migration.",
+  "blocker": "Physical iPhone Safari and live authenticated user acceptance require independent operator verification; cloud worktree cannot restart services on the Ubuntu host.",
+  "plan": [
+    "Run the exact front-end TypeScript checker, auth component tests and production build.",
+    "Check six responsive viewport/orientation combinations using only synthetic login/enrollment credentials.",
+    "Review, merge and verify immutable GitHub SHA, then publish frontend-only through the existing compatible promotion gate.",
+    "Verify the public release SHA and complete a real login on mobile and desktop without recording MFA secrets."
+  ],
+  "verification": [
+    "(cd frontend && npx --no-install vitest run src/components/auth/__tests__)",
+    "(cd frontend && npx --no-install tsc --noEmit)",
+    "npm run build --prefix frontend",
+    "Isolated Chromium HTTP-mocked UI: 320x568, 375x812, 390x844, 768x1024, 1440x900 and 667x375."
+  ],
+  "validation": [
+    "35 auth component tests passed, 0 failed; no TypeScript compilation errors; Vite production build passed with chunk-size advisory only.",
+    "Six viewport width/landscape checks passed, app button at least 44px, no horizontal overflow, Start over returns to explicit password form.",
+    "No changes to broker routing, auth backend, customer secrets, order pipelines or production services in this branch."
+  ],
+  "reconciliation": "Link the actual KITE To-do ID when a verified tracking record is available.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "Code and isolated UI tests verified; PR merge and physical-device/public-host deployment remain separately gated."
+}
+```

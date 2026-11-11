@@ -145,30 +145,35 @@ export async function loginWithTelegram(initData: string): Promise<{ ok: true; c
 }
 
 
-async function mfaPost<T>(path: string, body: object): Promise<T> {
+async function mfaPost<T>(path: string, body: object, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    cache: 'no-store', body: JSON.stringify(body),
+    cache: 'no-store', body: JSON.stringify(body), signal,
   });
   if (!response.ok) {
     const reason = await response.json().catch(() => ({})) as {detail?: string};
     throw new Error(reason.detail || 'Authenticator verification failed');
   }
-  return response.json() as Promise<T>;
+  const payload = await response.json() as T;
+  // A cancelled verifier must never install a newly returned session token.
+  if (signal?.aborted) throw new DOMException('Verification cancelled', 'AbortError');
+  return payload;
 }
 
 export async function beginSterlingEnrollment(challenge_token: string): Promise<SterlingEnrollment> {
   return mfaPost('/api/v1/auth/mfa/enroll/start', {challenge_token});
 }
 
-export async function confirmSterlingEnrollment(challenge_token: string, code: string): Promise<SterlingEnrollmentComplete> {
-  const result = await mfaPost<SterlingEnrollmentComplete>('/api/v1/auth/mfa/enroll/confirm', {challenge_token, code});
+export async function confirmSterlingEnrollment(challenge_token: string, code: string, signal?: AbortSignal): Promise<SterlingEnrollmentComplete> {
+  const result = await mfaPost<SterlingEnrollmentComplete>('/api/v1/auth/mfa/enroll/confirm', {challenge_token, code}, signal);
+  if (signal?.aborted) throw new DOMException('Verification cancelled', 'AbortError');
   setAuthTokens(result.session);
   return result;
 }
 
-export async function verifySterlingTotp(challenge_token: string, code: string): Promise<void> {
-  const tokens = await mfaPost<SterlingTokens>('/api/v1/auth/mfa/verify', {challenge_token, code});
+export async function verifySterlingTotp(challenge_token: string, code: string, signal?: AbortSignal): Promise<void> {
+  const tokens = await mfaPost<SterlingTokens>('/api/v1/auth/mfa/verify', {challenge_token, code}, signal);
+  if (signal?.aborted) throw new DOMException('Verification cancelled', 'AbortError');
   setAuthTokens(tokens);
 }
 
