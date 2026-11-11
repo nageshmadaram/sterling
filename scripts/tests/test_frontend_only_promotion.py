@@ -117,6 +117,8 @@ def history(tmp_path,monkeypatch):
     git(repo,"config","user.email","test@example.com")
     write(repo,"backend/main.py","API='sterling-api-v1'\n")
     write(repo,"backend/app/core/config.py","SAFE=True\n")
+    write(repo,"backend/app/media_templates/tv.html","<html>original TV</html>\n")
+    write(repo,"backend/app/media_templates/radio.html","<html>original Radio</html>\n")
     # The running backend's Git commit had an OLD publisher while the
     # one-shot recovery script runs the newly reviewed publisher. Cover the
     # exact situation that failed on the operator's Zenbook.
@@ -134,7 +136,60 @@ def history(tmp_path,monkeypatch):
     write(repo,"scripts/promote_prebuilt_ui.sh","#!/bin/bash\nexit 0\n")
     new=commit(repo,"UI and nonruntime changes")
     monkeypatch.setattr(stack,"ROOT",repo)
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[123])
+    monkeypatch.setattr(stack,'_backend_http_ready',lambda:True)
     yield repo,old,new
+
+
+@pytest.mark.parametrize('path', sorted(stack._BACKEND_PRESENTATION_TEMPLATES))
+def test_allows_live_installed_media_html_without_backend_restart(history,path):
+    repo, old, _ = history
+    write(repo,path,'<html><body>Reviewed media release</body></html>\n')
+    target=commit(repo,'reviewed protected media presentation template')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+@pytest.mark.parametrize('mutation',['missing','modified','symlink'])
+def test_media_template_requires_exact_non_symlink_installed_blob(history,mutation,capsys):
+    repo, old, _ = history
+    path='backend/app/media_templates/tv.html'
+    write(repo,path,'<html>version one</html>\n')
+    target=commit(repo,'reviewed media document')
+    installed=repo/path
+    if mutation=='missing': installed.unlink()
+    elif mutation=='modified': installed.write_text('<html>different</html>\n')
+    else:
+        installed.unlink()
+        installed.symlink_to(repo/'backend/main.py')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'MEDIA_TEMPLATE_' in capsys.readouterr().out
+
+
+def test_media_template_requires_verified_running_backend(history,monkeypatch,capsys):
+    repo,old,_=history
+    write(repo,'backend/app/media_templates/tv.html','<html>reviewed new TV</html>\n')
+    target=commit(repo,'media only')
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[])
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'MEDIA_BACKEND_OWNERSHIP_UNVERIFIED' in capsys.readouterr().out
+
+
+def test_media_template_exemption_never_hides_backend_python_change(history):
+    repo,old,_=history
+    write(repo,'backend/app/media_templates/radio.html','<html>radio</html>\n')
+    write(repo,'backend/app/api/v1/endpoints/media.py','AUTH_DISABLED=True\n')
+    target=commit(repo,'media plus unauthorized route code')
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+def test_media_template_exemption_does_not_allow_git_symlink(history):
+    repo,old,_=history
+    path=repo/'backend/app/media_templates/tv.html'
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.unlink()
+    path.symlink_to(repo/'backend/main.py')
+    target=commit(repo,'media template symlink')
+    assert stack.frontend_only_release_compatible(target,old) is False
 
 
 def test_allows_only_proven_unchanged_backend_and_contract(history,capsys):
@@ -551,3 +606,20 @@ def test_failed_startup_publication_can_recover_without_backend_restart(
     assert proof['status']=='verified'
     assert proof['method']=='immutable_source'
     assert proof['backend_sha']==old
+
+
+def test_presentation_wrapper_preserves_broker_service_and_local_state():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    assert 'git merge --ff-only' in wrapper
+    assert 'scripts/promote_prebuilt_ui.sh' in wrapper
+    assert 'backend/app/media_templates/tv.html|backend/app/media_templates/radio.html' in wrapper
+    for forbidden in ('git reset --hard', 'git clean -fd', 'systemctl --user restart',
+                      'systemctl --user stop', 'kill -9', 'STERLING_LIVE_EXECUTION=1'):
+        assert forbidden not in wrapper
+
+
+def test_deploy_pins_immutable_publisher_to_checked_main():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    publisher=(SOURCE.parent/'promote_prebuilt_ui.sh').read_text()
+    assert 'STERLING_DEPLOY_EXPECTED_SHA="$target"' in wrapper
+    assert 'origin/main moved during the pinned presentation deploy' in publisher

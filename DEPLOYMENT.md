@@ -6,6 +6,30 @@ when unset or blank, and independent runtime safety checks also apply. Explicitl
 enabling new entries can place real orders; read the first-day section before
 considering that change.
 
+## One-command presentation releases (including TV/Radio)
+
+Use the reviewed `scripts/deploy_presentation.sh` from `main` on the host that
+currently runs the Sterling services. If your local checkout predates the script:
+
+```bash
+cd ~/Sterling
+git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && \
+  bash -c "$(git show origin/main:scripts/deploy_presentation.sh)"
+```
+
+This command preserves untracked data and a running broker backend, requires
+a clean tracked `main` checkout, fast-forwards only, and promotes the committed
+frontend. It permits *only* the backend-served `tv.html` and `radio.html` files
+to change without restarting trading, because the unchanged authenticated
+media endpoint rereads these templates on each access. The publisher verifies
+the exact installed HTML blobs, process ownership, protected frontend/API
+contracts, reviewed gateway and immutable build identity. The Cloudflare URL
+is unchanged. A backend Python, dependency, trading, authorization or unknown
+source change remains a hard stop: use a separately reviewed backend rollout.
+A failed UI promotion leaves the previous published frontend online and
+reports the blocker; do not change service protection or remove untracked files
+to force a release.
+
 ## Automatic frontend publication from `main`
 
 The Sterling presentation supervisor follows `origin/main` with a bounded

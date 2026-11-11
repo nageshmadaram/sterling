@@ -839,6 +839,17 @@ _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/unit/test_route_auth_coverage.py',
     'backend/tests/unit/test_snapback_ops_scheduler.py',  # Offline scheduler fixture; no runtime import.
 })
+# Media documents are authenticated by the unchanged FastAPI endpoint, but
+# their HTML is re-read from disk on every authorized GET. The two reviewed
+# presentation templates can therefore be updated without restarting trading.
+# This does NOT exempt the media endpoint, authorization, Python, or any other
+# backend source from immutable backend identity checks.
+_BACKEND_PRESENTATION_TEMPLATES = frozenset({
+    'backend/app/media_templates/tv.html',
+    'backend/app/media_templates/radio.html',
+})
+
+
 _MEDIA_CSS_MIRRORS = frozenset({
     'sterling-iptv/sterling-iptv.html',
     'sterling-radio/sterling-radio.html',
@@ -890,6 +901,10 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
                     if kind!=b'blob' or mode not in {b'100644',b'100755'}:
                         return None  # A test exemption cannot introduce a link.
                     continue
+                if path in _BACKEND_PRESENTATION_TEMPLATES:
+                    if kind!=b'blob' or mode!=b'100644':
+                        return None  # Templates must remain regular non-executable files.
+                    continue
                 snapshot[path]=(mode,kind,object_id)
         except (ValueError,UnicodeError):
             return None
@@ -904,6 +919,38 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
         return reject('GIT_OBJECT_UNAVAILABLE_backend')
     if old_backend!=new_backend:
         return reject('SOURCE_OR_CONTRACT_CHANGED_backend')
+
+    # The running backend reads these HTML documents afresh per authenticated
+    # request, with its existing media-cookie checks and CSP nonce injection.
+    # A matching Git tree is insufficient if some OTHER backend owns port 8000.
+    media_changed=any(
+        git('rev-parse','--verify',f'{backend_sha}:{path}')!=
+        git('rev-parse','--verify',f'{ui_sha}:{path}')
+        for path in _BACKEND_PRESENTATION_TEMPLATES
+    )
+    if media_changed and (not _verified_backend_listener_pids() or not _backend_http_ready()):
+        return reject('MEDIA_BACKEND_OWNERSHIP_UNVERIFIED')
+    # Require the *actual* on-disk documents to be the exact committed release
+    # blobs before admitting their SHA difference. Otherwise a new UI could
+    # advertise assets/scripts absent from the still-served media documents.
+    # No runtime service restart, symlink, generated HTML, or mtime proof.
+    for path in sorted(_BACKEND_PRESENTATION_TEMPLATES):
+        old_blob=git('rev-parse','--verify',f'{backend_sha}:{path}')
+        new_blob=git('rev-parse','--verify',f'{ui_sha}:{path}')
+        if old_blob==new_blob:
+            continue
+        if not old_blob or not new_blob:
+            return reject('MEDIA_TEMPLATE_BLOB_UNAVAILABLE_'+path)
+        target=git('show',f'{ui_sha}:{path}')
+        actual_path=ROOT/path
+        if target is None or actual_path.is_symlink() or not actual_path.is_file():
+            return reject('MEDIA_TEMPLATE_NOT_INSTALLED_'+path)
+        try:
+            actual=actual_path.read_bytes()
+        except OSError:
+            return reject('MEDIA_TEMPLATE_UNREADABLE_'+path)
+        if actual!=target:
+            return reject('MEDIA_TEMPLATE_NOT_AT_TARGET_'+path)
 
     # The exact frontend API transport and build contracts must also match.
     required=_FRONTEND_CONTRACT_PATHS
@@ -993,6 +1040,9 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
                 return reject('UNREVIEWED_GATEWAY_CHANGE')
             if not _verified_running_mfa_gateway():
                 return reject('MFA_GATEWAY_RUNTIME_UNVERIFIED')
+            continue
+        if path in _BACKEND_PRESENTATION_TEMPLATES:
+            # Verified above against immutable Git blobs and installed HTML.
             continue
         if path in _MEDIA_CSS_MIRRORS:
             if not css_mirror_proven(path):
