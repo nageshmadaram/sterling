@@ -28,8 +28,8 @@ def _legacy_root_csp() -> str:
     """
     source = Path(__file__).resolve().parent / "syndicate_signal_terminal.html"
     content = source.read_text(encoding="utf-8")
-    scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", content, re.I | re.S)
-    styles = re.findall(r"<style\\b[^>]*>(.*?)</style>", content, re.I | re.S)
+    scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", content, re.I | re.S)
+    styles = re.findall(r"<style\b[^>]*>(.*?)</style>", content, re.I | re.S)
     if len(scripts) != 1 or len(styles) != 2:
         raise RuntimeError("Legacy UI CSP cannot be verified")
     # Inline handlers are not covered by script-src hashes; prohibit them.
