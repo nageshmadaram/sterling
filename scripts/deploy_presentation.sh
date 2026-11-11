@@ -113,8 +113,26 @@ if ! release_ready; then
 fi
 release_ready || abort 'Isolated staging did not produce a release matching the reviewed SHA'
 
-# Pin this publisher to the checked target even if origin/main advances during
-# its internal fetch.  No token, backend restart or Cloudflare rotation.
+# An older pinned supervisor may republish an obsolete branch immediately
+# after one-shot promotion. Activate a reviewed web-only manager tracking
+# origin/main before publishing the new release. Broker PID must stay stable.
+if PUBLISHER_SHA="$target" python3 - <<'PYMODE'
+import json, os, subprocess, sys
+try:
+    data=json.loads(subprocess.check_output(['./sterling.sh','status'],timeout=12))
+except (OSError,ValueError,subprocess.SubprocessError):
+    raise SystemExit('Cannot inspect publisher settings')
+if data.get('release_ref')=='origin/main' and data.get('release_auto_fetch') is True:
+    sys.exit(0)
+sys.exit(3)
+PYMODE
+then
+  echo 'Presentation supervisor already tracks origin/main.'
+else
+  bash scripts/activate_reviewed_presentation.sh "$target"
+fi
+
+# Pin the one-shot publisher to the reviewed target even if remote advances.
 STERLING_DEPLOY_EXPECTED_SHA="$target" \
     bash -c "$(git show "$target:scripts/promote_prebuilt_ui.sh")"
 

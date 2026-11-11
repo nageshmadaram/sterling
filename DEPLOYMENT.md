@@ -17,6 +17,15 @@ git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && \
   bash -c "$(git show origin/main:scripts/deploy_presentation.sh)"
 ```
 
+When the active web service is pinned to an obsolete release branch, the
+wrapper installs a SHA-pinned reviewed web supervisor, enrolls the static
+publisher to origin/main, and restarts **only sterling-web.service**. This
+briefly interrupts presentation and Cloudflare transport, but never restarts
+sterling-backend.service or authorizes new trades. The activation refuses to
+change an unrecognized systemd service or a named Cloudflare domain it cannot
+prove will remain stable. This step is not needed when the service already
+follows origin/main.
+
 The one-shot publisher requires a prebuilt release. When it is missing,
 `scripts/stage_immutable_ui.py` extracts exactly the requested Git commit into
 a separate temporary frontend tree, runs `npm ci` and the production build,
