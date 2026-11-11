@@ -1020,3 +1020,32 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
 }
 ```
+
+## MFA browser emulation across Chromium and WebKit — pending work-record (624)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-browser-emulated-acceptance-20261111",
+  "status": "pending",
+  "title": "MFA browser emulation across Chromium and WebKit",
+  "branch": "test/mfa-browser-webkit-chromium-20261111",
+  "goal": "Test six-digit verification, recovery, restart, clipboard and handoff across desktop/mobile emulations",
+  "scope": "Synthetic Playwright browser suite without real user or broker account",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "20 emulated browser cases passed; physical iPhone/Android and Telegram signed-user acceptance unverified",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
