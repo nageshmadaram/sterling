@@ -1262,11 +1262,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
             <!-- Right Rail Mode Selector: Suggested (Strict Same-Category) | Same Language | Indian Quick | Live EPG | Recent -->
             <div id="right-rail-chips" role="tablist" aria-label="Channel recommendations" class="flex items-center space-x-1.5 overflow-x-auto no-scrollbar py-1 mb-2 border-b border-white/[0.07]">
-              <button type="button" role="tab" aria-selected="true" aria-controls="up-next-container" onclick="setRightRailFilter('suggestions')" id="rchip-suggestions" class="rchip px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent)] text-white shrink-0 transition">Suggested</button>
-              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('same_lang')" id="rchip-same_lang" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Same Language</button>
-              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('epg')" id="rchip-epg" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Live EPG</button>
-              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('recently_played')" id="rchip-recently_played" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Recent History</button>
-              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('indian')" id="rchip-indian" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Indian Queue</button>
+              <button type="button" role="tab" aria-selected="true" aria-controls="up-next-container" data-rail-mode="suggestions" id="rchip-suggestions" class="rchip px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent)] text-white shrink-0 transition">Suggested</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" data-rail-mode="same_lang" id="rchip-same_lang" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Same Language</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" data-rail-mode="epg" id="rchip-epg" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Live EPG</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" data-rail-mode="recently_played" id="rchip-recently_played" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Recent History</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" data-rail-mode="indian" id="rchip-indian" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Indian Queue</button>
             </div>
 
             <!-- Contextual Sub-Filter inside Right Rail (Only shown when Indian Queue is active) -->
@@ -3784,6 +3784,19 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       }
       renderUpNextQueue(true);
     }
+    // CSP-safe delegated actions for the rail and its dynamically rebuilt subfilters.
+    document.getElementById('right-rail-chips')?.addEventListener('click', event => {
+      const button = event.target.closest('[data-rail-mode]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      setRightRailFilter(button.dataset.railMode);
+    });
+    document.getElementById('right-contextual-subbar')?.addEventListener('click', event => {
+      const button = event.target.closest('[data-indian-filter]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      rightRailIndianSubFilter = button.dataset.indianFilter;
+      renderRightIndianSubbar();
+      renderUpNextQueue(true);
+    });
     document.getElementById('right-rail-chips')?.addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       const tabs = [...document.querySelectorAll('#right-rail-chips [role="tab"]')];
@@ -3803,7 +3816,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       rightSub.innerHTML = pills.map(p => {
         const active = rightRailIndianSubFilter === p;
         return `
-          <button type="button" aria-pressed="${active}" onclick="rightRailIndianSubFilter='${p}'; renderRightIndianSubbar(); renderUpNextQueue(true)" class="px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap transition ${
+          <button type="button" aria-pressed="${active}" data-indian-filter="${p}" class="px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap transition ${
             active ? 'bg-amber-400 text-black font-bold' : 'bg-[#16161d] text-zinc-400 hover:text-white'
           }">${escapeHtml(p)}</button>
         `;
