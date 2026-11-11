@@ -50,6 +50,15 @@ test('TV recommendation tabs replace rather than overlap panels, and stay in col
   await frame.getByRole('tab',{name:'Recent History'}).click();
   await expect(legacy).toHaveAttribute('data-mode','recently_played');
   await expect(legacy).toHaveAttribute('aria-labelledby','rchip-recently_played');
+  await frame.getByRole('tab',{name:'Live EPG'}).click();
+  await expect(legacy).toHaveAttribute('data-mode','epg');
+  await expect(legacy.locator('[data-epg-head-rows]')).toHaveCount(1);
+  await frame.getByRole('tab',{name:'Indian Queue'}).click();
+  await expect(legacy).toHaveAttribute('data-mode','indian');
+  const indianFilter=frame.locator('#right-contextual-subbar');
+  await expect(indianFilter).toBeVisible();
+  await indianFilter.getByRole('button',{name:'Telugu'}).click();
+  await expect(indianFilter.getByRole('button',{name:'Telugu'})).toHaveAttribute('aria-pressed','true');
 
   await frame.getByRole('tab',{name:'Suggested'}).click();
   await expect(legacy).toBeHidden();
