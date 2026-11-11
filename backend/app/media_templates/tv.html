@@ -1261,19 +1261,19 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
             </div>
 
             <!-- Right Rail Mode Selector: Suggested (Strict Same-Category) | Same Language | Indian Quick | Live EPG | Recent -->
-            <div id="right-rail-chips" class="flex items-center space-x-1.5 overflow-x-auto no-scrollbar py-1 mb-2 border-b border-white/[0.07]">
-              <button onclick="setRightRailFilter('suggestions')" id="rchip-suggestions" class="rchip px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent)] text-white shrink-0 transition">Suggested</button>
-              <button onclick="setRightRailFilter('same_lang')" id="rchip-same_lang" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Same Language</button>
-              <button onclick="setRightRailFilter('epg')" id="rchip-epg" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Live EPG</button>
-              <button onclick="setRightRailFilter('recently_played')" id="rchip-recently_played" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Recent History</button>
-              <button onclick="setRightRailFilter('indian')" id="rchip-indian" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Indian Queue</button>
+            <div id="right-rail-chips" role="tablist" aria-label="Channel recommendations" class="flex items-center space-x-1.5 overflow-x-auto no-scrollbar py-1 mb-2 border-b border-white/[0.07]">
+              <button type="button" role="tab" aria-selected="true" aria-controls="up-next-container" onclick="setRightRailFilter('suggestions')" id="rchip-suggestions" class="rchip px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent)] text-white shrink-0 transition">Suggested</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('same_lang')" id="rchip-same_lang" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Same Language</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('epg')" id="rchip-epg" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Live EPG</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('recently_played')" id="rchip-recently_played" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Recent History</button>
+              <button type="button" role="tab" aria-selected="false" aria-controls="up-next-container" onclick="setRightRailFilter('indian')" id="rchip-indian" class="rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition">Indian Queue</button>
             </div>
 
             <!-- Contextual Sub-Filter inside Right Rail (Only shown when Indian Queue is active) -->
             <div id="right-contextual-subbar" class="hidden items-center space-x-1.5 overflow-x-auto no-scrollbar mb-2 pb-1.5 border-b border-white/[0.06]"></div>
 
             <!-- Right-Space Cards Container -->
-            <div id="up-next-container" class="flex xl:flex-col gap-1.5 overflow-x-auto xl:overflow-y-auto no-scrollbar max-h-[260px] xl:max-h-[calc(100dvh-175px)] pr-0.5"></div>
+            <div id="up-next-container" role="tabpanel" aria-label="Channel recommendations" aria-labelledby="rchip-suggestions" aria-live="polite" class="flex xl:flex-col gap-1.5 overflow-x-auto xl:overflow-y-auto no-scrollbar max-h-[260px] xl:max-h-[calc(100dvh-175px)] pr-0.5"></div>
           </aside>
 
         </div>
@@ -3751,31 +3751,43 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       }
     }
 
+    const RIGHT_RAIL_MODES = ['suggestions', 'same_lang', 'epg', 'recently_played', 'indian'];
     function setRightRailFilter(mode) {
+      if (!RIGHT_RAIL_MODES.includes(mode)) return;
       rightRailMode = mode;
-      document.querySelectorAll('.rchip').forEach(c => {
-        c.className = 'rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition';
+      document.querySelectorAll('#right-rail-chips .rchip').forEach(chip => {
+        const selected = chip.id === `rchip-${mode}`;
+        chip.className = selected
+          ? 'rchip px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent)] text-white shrink-0 transition is-active'
+          : 'rchip px-2.5 py-1 rounded-lg text-xs font-medium bg-[#1a1a22] text-zinc-300 hover:text-white shrink-0 transition';
+        chip.setAttribute('aria-selected', String(selected));
+        chip.tabIndex = selected ? 0 : -1;
       });
-      const active = document.getElementById(`rchip-${mode}`);
-      if (active) {
-        active.className = 'rchip px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--accent)] text-white shrink-0 transition';
+      const panel = document.getElementById('up-next-container');
+      if (panel) {
+        panel.setAttribute('aria-labelledby', `rchip-${mode}`);
+        panel.dataset.mode = mode;
       }
-
-      // Show Indian Subbar in Right Rail ONLY when Indian Queue tab is chosen
       const rightSub = document.getElementById('right-contextual-subbar');
       if (rightSub) {
-        if (mode === 'indian') {
-          rightSub.classList.remove('hidden');
-          rightSub.classList.add('flex');
-          renderRightIndianSubbar();
-        } else {
-          rightSub.classList.add('hidden');
-          rightSub.classList.remove('flex');
-        }
+        const indian = mode === 'indian';
+        rightSub.classList.toggle('hidden', !indian);
+        rightSub.classList.toggle('flex', indian);
+        if (indian) renderRightIndianSubbar();
       }
-
       renderUpNextQueue(true);
     }
+    document.getElementById('right-rail-chips')?.addEventListener('keydown', event => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const tabs = [...document.querySelectorAll('#right-rail-chips [role="tab"]')];
+      const index = tabs.indexOf(document.activeElement);
+      if (index < 0) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+        : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      tabs[next].focus();
+      setRightRailFilter(RIGHT_RAIL_MODES[next]);
+    });
 
     function renderRightIndianSubbar() {
       const rightSub = document.getElementById('right-contextual-subbar');
@@ -3812,7 +3824,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       // 3. RECENTLY PLAYED HISTORY
       if (rightRailMode === 'recently_played') {
         if (railTitleEl) railTitleEl.textContent = 'Recently Watched';
-        return recentHistory.length > 0 ? [...recentHistory] : allChannels.slice(0, 30);
+        return [...recentHistory];
       }
 
       // 4. INDIAN QUICK QUEUE
@@ -3868,6 +3880,21 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       }
 
       appendNextRightRailBatch();
+      if (!currentRightRailPool.length) {
+        const empty = document.createElement('div');
+        empty.className = 'media-rail-empty';
+        empty.setAttribute('role', 'status');
+        empty.textContent = rightRailMode === 'recently_played'
+          ? 'No recently watched channels yet. Play a channel to build your history.'
+          : rightRailMode === 'same_lang'
+          ? 'No other available channels match the current language.'
+          : rightRailMode === 'indian'
+          ? 'No available channels match this Indian queue filter.'
+          : rightRailMode === 'epg'
+          ? 'No channels are available for this programme category.'
+          : 'No upcoming channels in this queue. Choose a channel below to continue.';
+        box.appendChild(empty);
+      }
     }
 
     function appendNextRightRailBatch() {
@@ -3886,7 +3913,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         const epg = getChannelEpgSchedule(ch);
         const isPlaying = activeChannel && activeChannel.url === ch.url;
 
-        const item = document.createElement('div');
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.setAttribute('aria-label', `Play ${ch.name}`);
+        if (isPlaying) item.setAttribute('aria-current', 'true');
 
         if (rightRailMode === 'epg') {
           item.className = `w-64 xl:w-full shrink-0 p-2 rounded-xl border cursor-pointer transition ${
@@ -4208,6 +4238,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       const btn = document.getElementById('hud-theatre-btn');
 
       cols.classList.toggle('xl:flex-row', !isTheatreMode);
+      cols.classList.toggle('theatre-layout', isTheatreMode);
       leftCol.classList.toggle('theatre-full', isTheatreMode);
       rail.classList.toggle('theatre-rail', isTheatreMode);
       if (btn) btn.classList.toggle('text-[var(--accent)]', isTheatreMode);
