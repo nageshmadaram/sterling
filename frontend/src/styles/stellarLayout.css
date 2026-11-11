@@ -191,3 +191,9 @@
 :root:is([data-appearance="stellar"],[data-appearance="stellar-dark"]) .profile-hero-avatar>.profile-hero-initials{background:var(--bg-subtle);color:var(--text-primary)}
 
 .st-hub-tools{margin:0 0 24px}.st-hub-tools .st-button{width:100%;justify-content:flex-start;flex-wrap:wrap;padding:16px}.st-hub-tools .st-button>span{font-weight:400;color:var(--text-muted);flex:1;text-align:left}
+
+/* Stellar's 500px minimum clipped the media iframe on short phone landscape
+   screens. This overrides only compact, active media, not normal desktop. */
+@media (max-width: 960px) and (max-height: 600px) {
+  .st-stage > .workspace-media-deck[data-active=true] { min-height: 0; }
+}
