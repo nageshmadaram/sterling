@@ -1467,3 +1467,16 @@ html.radio-tv-layout .radio-queue-item:focus-visible,
 html.radio-tv-layout .radio-queue-tabs button:focus-visible {
   outline:2px solid var(--accent,#f47a3a);outline-offset:2px;
 }
+
+/* Suggested is a separate smart queue. Both panes must be mutually exclusive;
+ * Tailwind flex and .sd-queue display styles otherwise override [hidden]. */
+#watch-up-next-rail #up-next-container[hidden],
+#watch-up-next-rail .sd-queue[hidden] {display:none!important;}
+@media(min-width:1280px){
+  #watch-up-next-rail>.sd-queue:not([hidden]) {
+    display:flex;flex:1 1 auto;min-height:0;max-height:none;
+    overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+    scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+    padding:0 3px 16px 0;
+  }
+}
