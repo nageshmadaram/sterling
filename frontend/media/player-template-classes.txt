@@ -762,6 +762,7 @@ ${v}
 (!dock.classList.contains(
 (!document.getElementById(
 (!document.hidden)
+(!elementFullscreenAvailable)
 (!enabled)
 (!entered)
 (!existingUrls.has(defSrc.url))
@@ -783,6 +784,8 @@ ${v}
 (!langId
 (!line)
 (!list.length)
+(!nativeVideoAvailable
+(!nativeVideoAvailable)
 (!overrideUrl)
 (!p)
 (!pill)
@@ -943,7 +946,6 @@ ${v}
 (c.group||
 (c.verified)
 (card.requestFullscreen)
-(card.webkitRequestFullscreen)
 (cat
 (catPillsRow)
 (catSec
@@ -984,6 +986,7 @@ ${v}
 (dock.classList.contains(
 (document.exitFullscreen)
 (document.fullscreenElement
+(document.fullscreenEnabled
 (document.getElementById(
 (document.querySelector(
 (document.readyState
@@ -1105,6 +1108,7 @@ ${v}
 (nameL
 (nameL.includes(q))
 (nameL.startsWith(q))
+(nativeFullscreenControlsBefore
 (navigator.platform
 (navigator.userActivation
 (navigator.vibrate)
@@ -1244,7 +1248,7 @@ ${v}
 (video.readyState
 (video.videoHeight)
 (video.volume
-(video.webkitEnterFullscreen)
+(video.webkitDisplayingFullscreen)
 (videoSurfaceCardRef)
 (window.Hls
 (window.parent
@@ -2310,6 +2314,7 @@ ${v}
 /media/glyphs.css):
 /media/hls.min.js
 /media/interface.css
+/media/ios-safari.css
 /media/keyboard.js
 /media/library-shell.js
 /media/mobile-no-zoom.js
@@ -3339,6 +3344,7 @@ AMRUTHAVARSHINI
 ANDHRA
 ANIME
 API
+API.
 APP
 APPLICATION
 AR
@@ -3482,7 +3488,7 @@ Blue
 Bollywood
 Bombay
 Bonobo
-Boolean(document.fullscreenElement);
+Boolean(document.fullscreenElement
 Boolean(tvVideo()?.muted),setVolume:value=
 Boolean(v&&!v.paused&&!v.classList.contains(
 Boost
@@ -4336,6 +4342,7 @@ Multiview
 Multiword
 Music
 Music,
+Must
 MutationObserver(mark).observe(art,{attributes:true,attributeFilter:[
 MutationObserver(records=
 Mute
@@ -4416,6 +4423,7 @@ Open
 Optimal
 Optional
 Orchestra
+Orientation
 Other
 Ovals)
 P
@@ -4715,6 +4723,8 @@ SWISS
 SWITZERLAND
 SYSTEM
 Sacred
+Safari
+Safari.
 Safari/iOS
 Sai,
 Salad
@@ -6198,9 +6208,11 @@ card.onclick
 card.onmouseenter
 card.onmouseleave
 card.querySelectorAll(
-card.requestFullscreen({
+card.requestFullscreen
+card.requestFullscreen({navigationUI:
 card.setAttribute(
 card.tabIndex
+card.webkitRequestFullscreen
 card.webkitRequestFullscreen();
 card=cards[i],ch=filteredChannels[i];if(!ch)continue;
 card=document.createElement(
@@ -6614,10 +6626,12 @@ consistent
 consistently.
 const
 constrained
+consume
 contain
 contain-intrinsic-size:
 contain:
 contain;
+container
 content
 content-visibility:
 content:
@@ -6848,6 +6862,7 @@ different
 digvijaya
 dimensions;
 direct=terms.every(term=
+directly
 directory
 disabled
 disabled:
@@ -6943,6 +6958,7 @@ document.documentElement.dataset.radioView=cat===
 document.documentElement.style.setProperty(
 document.exitFullscreen();
 document.exitPictureInPicture();
+document.fullscreenElement
 document.getElementById(
 document.getElementById(id).open);
 document.getElementById(id).value
@@ -6953,6 +6969,8 @@ document.querySelectorAll(
 document.removeEventListener(t,go,true));
 document.webkitExitFullscreen();
 document.webkitFullscreenElement)
+document.webkitFullscreenElement);
+document.webkitFullscreenEnabled
 does
 doordarshan
 dot;}));}
@@ -7084,6 +7102,7 @@ el=document.getElementById(id);if(el)el.dataset.band=band.id;}
 electronic
 element
 element,
+elementFullscreenAvailable
 ellipse
 ellipsis
 else
@@ -7125,8 +7144,11 @@ enhanceRadioControls=root=
 enrichVisibleStationArtwork();
 enrichVisibleStationArtwork(){
 enriched;
+enterNativeVideo
+enterNativeVideo();
 enterPip=async()=
 entered
+entering
 enterpictureinpicture
 enterr10
 entertainment
@@ -7552,6 +7574,9 @@ frozen.
 fuji
 full
 full-height
+fullScreenVideo
+fullScreenVideo.addEventListener(
+fullScreenVideo.controls
 fullscreen
 fullscreen.
 fullscreenchange
@@ -8111,6 +8136,7 @@ i=favorites.findIndex(c=
 i=firstNew;i
 i=index
 i=rows.length-1;i
+iPhone
 icon
 icon.
 icon.classList.toggle(
@@ -8572,6 +8598,7 @@ into
 introduce
 invalidates
 invented
+invoking
 iptv-sources-list
 iptvSources
 iptvSources.filter(s
@@ -9029,6 +9056,7 @@ location.protocol
 locations
 lock,
 lock-screen
+locking
 lofi
 logo
 logo,
@@ -9228,6 +9256,7 @@ merely
 message
 meta
 metadata
+method:
 mh1
 miami
 mid
@@ -9377,6 +9406,9 @@ nasa
 nat
 national
 native
+nativeFullscreenControlsBefore
+nativeFullscreenControlsBefore;
+nativeVideoAvailable
 natively
 nav
 nav,
@@ -9393,7 +9425,6 @@ navigatingPlaybackQueue=false;
 navigatingPlaybackQueue=true;
 navigation
 navigation/category
-navigationUI:
 navigator))
 navigator.clipboard.writeText(activeChannel.url);
 navigator.clipboard?.writeText(
@@ -9532,6 +9563,8 @@ on
 on=b.dataset.tmAction===shellPage;b.toggleAttribute(
 on=page?(page===
 on=tvRowsMode()&&Boolean(window.SterlingRadioHome);document.body.classList.toggle(
+onElementFullscreenChange
+onElementFullscreenChange);
 onFilter:(filters,fromHome)=
 onFirstUserGesture()
 onFirstUserGesture,
@@ -10098,6 +10131,7 @@ prefix.concat(other,fallback).slice(0,limit);
 prefix=[],other=[],fallback=[];
 preload
 preload=
+presentation,
 preserveGrid=radioGridView===viewKey&&radioGridRows.length
 preserves
 preserving
@@ -10116,6 +10150,7 @@ presets.sources())if(!list.some(row=
 presets=window.SterlingRadioPresets,groupList=id=
 presets=window.SterlingRadioPresets;if(!presets||(appConfig.catalogSourcesVersion||1)
 presets[preset]
+pretend
 prev
 prev:
 prevented
@@ -10547,6 +10582,7 @@ registers
 reject
 rejected
 rejectedArtwork=new
+rejection.
 rejects
 rejects:
 rel=
@@ -10709,6 +10745,9 @@ restarting
 restarts
 restate
 restoreDefaultSources()
+restoreNativeFullscreenControls
+restoreNativeFullscreenControls();
+restoreNativeFullscreenControls);
 restoreTvPlace(place));}
 restoreTvPlace(place){
 restoreUi()
@@ -10739,6 +10778,7 @@ revision
 revision=++playbackRevision;
 revision=++podcastRevision;podcastAbort?.abort();const
 revision=++searchRevision;
+revoke
 rewrite
 rewrites
 rfi
@@ -11347,6 +11387,7 @@ shelves)
 shelves.
 shemaroo
 short
+short-lived
 shortFreq:
 shortcutSetting=
 shortcuts
@@ -11992,6 +12033,7 @@ subtitle
 subtitle-settings-popover
 subtitle:
 suburbs
+succeeded.
 suffix)?.setAttribute(
 suffix])
 suggest
@@ -12000,6 +12042,7 @@ suggestedTerms
 suggestion
 suggestions
 sun
+support.
 supported
 supports
 surface
@@ -12167,6 +12210,7 @@ tamil:
 tap
 tap-to-play
 tap.
+tap/click
 tapping.
 taps
 tarang
@@ -12540,6 +12584,7 @@ triggerPendingBootPlay();
 triggerSearchNow()
 trt
 true
+true)
 true);
 true,
 true;
@@ -12659,7 +12704,6 @@ unmutePill.classList.toggle(
 unmuted
 unrelated
 unsplash.com
-unsupported
 until
 untrusted:
 up
@@ -12845,6 +12889,7 @@ video.buffered.length
 video.classList.add(
 video.classList.remove(
 video.controls
+video.controls;
 video.currentTime);
 video.load();
 video.muted
@@ -12864,7 +12909,10 @@ video.requestPictureInPicture();else
 video.setAttribute(
 video.src
 video.volume
+video.webkitEnterFullscreen
 video.webkitEnterFullscreen();
+video.webkitExitFullscreen?.();
+video.webkitSupportsFullscreen
 video/player
 video;
 video=document.getElementById(
@@ -12980,6 +13028,9 @@ way
 we
 web-share
 webkit-playsinline
+webkitbeginfullscreen
+webkitendfullscreen
+webkitfullscreenchange
 welle
 were
 were;

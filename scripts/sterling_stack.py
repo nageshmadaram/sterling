@@ -766,6 +766,42 @@ def backend_ui_skew(ui_sha, backend_sha):
 # This deliberately narrow exception admits only presentation-only changes.
 # Any unknown commit, backend source delta, core client transport delta,
 # unreviewed manager source delta, or changed nonpresentation file fails closed.
+# Reviewed PR #615 MFA gateway repair: exact original/new Git blob IDs for
+# scripts/serve_frontend.mjs. This is not an arbitrary Node-gateway exception.
+_REVIEWED_MFA_GATEWAY_OLD_BLOB = '77ba39803a20cbb6843adda7b135cbf283e3e443'
+_REVIEWED_MFA_GATEWAY_NEW_BLOB = 'ab7fe5143b30c89ecfc7dc6886c0d7c7227dd63e'
+
+
+def _verified_running_mfa_gateway():
+    """Proof the running gateway forwards the enrollment challenge to FastAPI.
+
+    An intentionally invalid challenge, no bearer, and a specific upstream
+    error prove the signed challenge route is reachable; the old gateway
+    rejected it before reaching FastAPI. Static blob proof alone is not enough.
+    """
+    request=urllib.request.Request(
+        'http://127.0.0.1:5180/api/v1/auth/mfa/enroll/start',
+        data=b'{"challenge_token":"reviewed-release-probe-invalid"}',
+        headers={'Content-Type':'application/json',
+                 'User-Agent':'Sterling-Release-Compatibility/1'},
+        method='POST',
+    )
+    try:
+        with OPENER.open(request,timeout=5):
+            return False  # Invalid challenge must never be accepted.
+    except urllib.error.HTTPError as error:
+        if error.code!=401:
+            return False
+        try:
+            payload=json.loads(error.read(1024))
+        except (ValueError,UnicodeDecodeError,TypeError):
+            return False
+        return (isinstance(payload,dict) and
+                payload.get('detail')=='Invalid or expired authentication challenge')
+    except (OSError,TimeoutError,urllib.error.URLError):
+        return False
+
+
 _FRONTEND_CONTRACT_PATHS = (
     'frontend/vite.config.ts',
     'frontend/buildBackendFingerprint.ts',
@@ -792,6 +828,7 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/promote_prebuilt_ui.sh',
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
+    'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
 })
 # Exact reviewed test files only: never exempt backend/tests wholesale or
 # ignore backend configuration, dependencies, application code or new paths.
@@ -945,6 +982,18 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
     for path in paths:
         if not path:
             return reject('EMPTY_CHANGED_PATH')
+        if path=='scripts/serve_frontend.mjs':
+            # Exact immutable source identity and live forwarding proof are
+            # mandatory. Any new gateway change continues to fail closed.
+            original=git('rev-parse','--verify',f'{backend_sha}:{path}')
+            reviewed=git('rev-parse','--verify',f'{ui_sha}:{path}')
+            if (not original or not reviewed or
+                    original.decode().strip()!=_REVIEWED_MFA_GATEWAY_OLD_BLOB or
+                    reviewed.decode().strip()!=_REVIEWED_MFA_GATEWAY_NEW_BLOB):
+                return reject('UNREVIEWED_GATEWAY_CHANGE')
+            if not _verified_running_mfa_gateway():
+                return reject('MFA_GATEWAY_RUNTIME_UNVERIFIED')
+            continue
         if path in _MEDIA_CSS_MIRRORS:
             if not css_mirror_proven(path):
                 return reject('UNPROVEN_MEDIA_CSS_MIRROR_'+path)
