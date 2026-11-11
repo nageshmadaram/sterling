@@ -60,7 +60,7 @@ describe('Release notes',()=>{
   it('refuses notes from another build',async()=>{
     vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({...manifest,buildSha:'c'.repeat(40)})}));
     render(<ChangelogPane/>);
-    expect(await screen.findByRole('alert')).toHaveTextContent('different version');
+    expect(await screen.findByText(/These release notes belong to a different version/)).toBeInTheDocument();
     expect(screen.queryByText('Installed')).toBeNull();
   });
 });
