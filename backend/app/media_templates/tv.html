@@ -1283,7 +1283,14 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
            BELOW-PLAYER GLOBAL & REGIONAL DISCOVERY DIRECTORY
            (100% Independent from Right Rail Queue; Dynamic Language + Category)
            ===================================================================== -->
-      <section id="catalog-section" class="w-full max-w-[1740px] mx-auto px-3 sm:px-6 pt-5">
+      <section id="catalog-section" class="w-full max-w-[1740px] mx-auto px-3 sm:px-6 pt-5" aria-labelledby="media-catalog-title">
+        <header class="media-catalog-intro">
+          <div>
+            <h2 id="media-catalog-title">Explore live channels</h2>
+            <p>Choose a collection or refine by language and category. Select a card to play.</p>
+          </div>
+          <button type="button" onclick="expandPlayerAndScrollTop()" class="media-catalog-return">Back to player</button>
+        </header>
 
         <!-- Sticky Studio Discovery Toolbar -->
         <div id="sticky-chip-bar" class="sticky top-0 z-20 bg-[var(--bg-canvas)]/95 backdrop-blur-xl py-3 mb-4 border-b border-white/[0.08] flex flex-col gap-3">
