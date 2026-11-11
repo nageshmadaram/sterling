@@ -4,6 +4,9 @@ Run: python -m pytest -q scripts/tests/test_frontend_only_promotion.py
 No services, broker API or remote network are used.
 """
 import importlib.util
+import io
+import json
+import urllib.error
 import subprocess
 from pathlib import Path
 
@@ -168,6 +171,7 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
 
 @pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
     '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
+    'scripts/tests/mfa_gateway.test.mjs',
 ])
 def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
     repo,old,_=history
@@ -417,3 +421,44 @@ def test_standalone_discovery_assets_require_exact_git_proof(history,path,mutati
     target=commit(repo,'candidate embedded discovery')
     assert stack.frontend_only_release_compatible(target,baseline) is (mutation in {'exact','escaped-script-text'})
     if mutation not in {'exact','escaped-script-text'}:assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('status,detail,expected', [
+    (401, 'Invalid or expired authentication challenge', True),
+    (401, 'Sign in to Sterling or open the desk from Telegram.', False),
+    (403, 'Invalid or expired authentication challenge', False),
+    (200, 'Invalid or expired authentication challenge', False),
+    (500, 'Invalid or expired authentication challenge', False),
+])
+def test_reviewed_mfa_gateway_requires_specific_upstream_rejection(monkeypatch,status,detail,expected):
+    """No credentials; only the reviewed POST challenge proves runtime readiness."""
+    class ControlledOpener:
+        def open(self,request,timeout):
+            assert request.full_url == 'http://127.0.0.1:5180/api/v1/auth/mfa/enroll/start'
+            assert request.get_method() == 'POST'
+            assert timeout <= 5
+            assert b'reviewed-release-probe-invalid' in request.data
+            assert 'Authorization' not in request.headers
+            assert 'Cookie' not in request.headers
+            if status==200:
+                return io.BytesIO(b'{"ok":true}')
+            return_value=io.BytesIO(json.dumps({'detail':detail}).encode())
+            raise urllib.error.HTTPError(request.full_url,status,'synthetic response',{},return_value)
+    monkeypatch.setattr(stack,'OPENER',ControlledOpener())
+    assert stack._verified_running_mfa_gateway() is expected
+
+
+def test_reviewed_mfa_gateway_requires_verified_runtime(monkeypatch):
+    """Unknown/unavailable web process never authorizes backend source skew."""
+    class Unreachable:
+        def open(self,*args,**kwargs):
+            raise urllib.error.URLError('offline')
+    monkeypatch.setattr(stack,'OPENER',Unreachable())
+    assert stack._verified_running_mfa_gateway() is False
+
+
+def test_reviewed_mfa_gateway_blob_ids_are_exact():
+    """Unknown future gateway edits are not whitelisted as presentation-only."""
+    assert stack._REVIEWED_MFA_GATEWAY_OLD_BLOB == '77ba39803a20cbb6843adda7b135cbf283e3e443'
+    assert stack._REVIEWED_MFA_GATEWAY_NEW_BLOB == 'ab7fe5143b30c89ecfc7dc6886c0d7c7227dd63e'
+    assert stack._REVIEWED_MFA_GATEWAY_OLD_BLOB != stack._REVIEWED_MFA_GATEWAY_NEW_BLOB
