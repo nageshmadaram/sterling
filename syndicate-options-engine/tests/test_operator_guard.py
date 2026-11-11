@@ -208,8 +208,8 @@ class OperatorGateTests(unittest.TestCase):
         page = (MODULE_PATH.parent / "syndicate_signal_terminal.html").read_text(
             encoding="utf-8"
         )
-        scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", page, re.I | re.S)
-        styles = re.findall(r"<style\\b[^>]*>(.*?)</style>", page, re.I | re.S)
+        scripts = re.findall(r"<script\b[^>]*>(.*?)</script>", page, re.I | re.S)
+        styles = re.findall(r"<style\b[^>]*>(.*?)</style>", page, re.I | re.S)
         self.assertEqual(1, len(scripts))
         self.assertEqual(2, len(styles))
         csp = guard._legacy_root_csp()
