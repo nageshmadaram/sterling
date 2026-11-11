@@ -825,6 +825,8 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     '.gitignore',  # Ignore rules affect staging, not the running backend.
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
+    'scripts/deploy_presentation.sh',  # Operator-only reviewed wrapper, not a live runtime.
+    'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
     'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
