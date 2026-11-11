@@ -99,12 +99,12 @@ cleanup_activation() {
     systemctl --user daemon-reload || true
     systemctl --user restart sterling-web.service || true
   fi
+  if [[ -n "${TMP_DROP:-}" ]]; then rm -f -- "$TMP_DROP"; fi
   if [[ -n "$BACKUP_DROP" ]]; then rm -f -- "$BACKUP_DROP"; fi
   exit "$result"
 }
 trap cleanup_activation EXIT
 TMP_DROP="$(mktemp "$DROPIN_DIR/.reviewed-web-XXXXXXXX.conf")"
-trap 'rm -f "$TMP_DROP"' EXIT
 {
   echo '# Sterling managed reviewed presentation release'
   echo '[Service]'
