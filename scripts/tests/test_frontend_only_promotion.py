@@ -141,6 +141,29 @@ def history(tmp_path,monkeypatch):
     yield repo,old,new
 
 
+@pytest.mark.parametrize('path', [
+    'backend/tests/test_telegram_login_upgrade.py',
+    'scripts/tests/test_snapback_secret_scan_redaction.py',
+])
+def test_reviewed_offline_test_change_is_not_a_backend_restart_gate(history,path):
+    repo, old, _ = history
+    write(repo,path, '# reviewed offline test; never imported by backend or publisher\n')
+    target=commit(repo,'offline regression test only')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+@pytest.mark.parametrize('path', [
+    'backend/tests/test_unreviewed_release_exemption.py',
+    'scripts/tests/test_unreviewed_release_exemption.py',
+])
+def test_unreviewed_test_file_still_blocks_frontend_release(history,path,capsys):
+    repo, old, _ = history
+    write(repo,path, '# unreviewed new source\n')
+    target=commit(repo,'unreviewed test candidate')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'BLOCKED' in capsys.readouterr().out
+
+
 @pytest.mark.parametrize('path', sorted(stack._BACKEND_PRESENTATION_TEMPLATES))
 def test_allows_live_installed_media_html_without_backend_restart(history,path):
     repo, old, _ = history
@@ -593,3 +616,5 @@ def test_deploy_pins_immutable_publisher_to_checked_main():
     assert 'sterling-build.json' in wrapper and 'sterling-changelog.json' in wrapper
     assert 'systemctl --user restart' not in wrapper
     assert 'touch .runtime/stack/trigger-fetch' not in wrapper
+    assert 'backend/tests/test_telegram_login_upgrade.py) ;;' in wrapper
+    assert "'User-Agent':'Sterling-Presentation-Release/1'" in wrapper
