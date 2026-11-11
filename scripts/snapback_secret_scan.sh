@@ -39,7 +39,7 @@ while IFS= read -r -d '' file; do
   for pattern in "${PATTERNS[@]}"; do
     # IMPORTANT: never print the matched line. It could contain an actual
     # credential, causing the secret scan itself to leak it into CI logs.
-    if grep -qaE -- "$pattern" "$file" 2>/dev/null; then
+    if grep -qiaE -- "$pattern" "$file" 2>/dev/null; then
       printf 'SECRET PATTERN in tracked file: %q\n' "$file" >&2
       status=1
     fi
