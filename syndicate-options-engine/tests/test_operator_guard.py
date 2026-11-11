@@ -179,6 +179,26 @@ class OperatorGateTests(unittest.TestCase):
         main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
         self.assertEqual(2, main_source.count("require_paper_only("))
 
+    def test_retired_engine_has_no_mutating_kite_order_apis(self):
+        source = (MODULE_PATH.parent / "syndicate_kite_engine.py").read_text()
+        for method in (
+            "place_order", "modify_order", "cancel_order",
+            "place_gtt", "modify_gtt", "delete_gtt", "order_history",
+        ):
+            with self.subTest(method=method):
+                self.assertNotIn("self.kite." + method, source)
+        module = ast.parse(source)
+        cls = next(
+            n for n in module.body
+            if isinstance(n, ast.ClassDef) and n.name == "KiteOrderRouter"
+        )
+        close = next(
+            n for n in cls.body
+            if isinstance(n, ast.AsyncFunctionDef) and n.name == "safe_close_position"
+        )
+        self.assertIsInstance(close.body[0], ast.If)
+        self.assertIsInstance(close.body[0].test, ast.Compare)
+
     def test_legacy_router_rejects_real_money_mode_without_broker_imports(self):
         """Exercise just __init__ without importing or initializing Kite."""
         router_source = (MODULE_PATH.parent / "syndicate_kite_engine.py").read_text(
