@@ -961,6 +961,94 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
 }
 ```
 
+```sterling-work-record
+{
+  "id": "pending:mfa-gateway-startup-cache-retry-20261111",
+  "status": "pending",
+  "title": "Re-evaluate live MFA gateway attestation across presentation manager restart and release retries",
+  "branch": "release/mfa-mobile-gateway-retry-20261111",
+  "goal": "Unblock pinned mobile MFA UI publication on the physical Ubuntu host without bypassing gateway verification or restarting the trading backend.",
+  "scope": "Remove dynamic frontend_only_release_compatible cache, add fail-closed gateway retry regression tests and operator runbook; preserve backend source and previous release fallback.",
+  "blocker": "Physical host systemd web-only rollout and local/public SHA checks have not yet been performed for the new immutable commit.",
+  "plan": [
+    "Verify preflight compatibility and actual running backend SHA before modifying any presentation configuration.",
+    "Store the reviewed hotfix commit in a new immutable, pinned release branch and manager script file.",
+    "Switch the web-only systemd unit to the new manager and pin its presentation release ref; preserve the old unit and env configuration privately.",
+    "Verify the same backend PID remains live and the new frontend SHA is served locally and publicly."
+  ],
+  "verification": [
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q scripts/tests/test_frontend_only_promotion.py",
+    "Repeat source compatibility proof with the exact new immutable commit and verified runtime gateway; verify missing gateway fails closed.",
+    "After rollout, verify live runtime backend PID and exact local/public frontend commit identities."
+  ],
+  "validation": [
+    "Root cause reproduced in source: startup publisher runs before web gateway; dynamic lru_cache retained a transient negative proof.",
+    "98 offline frontend-only publication tests passed including first-failure/retry-success and previously-true/runtime-failure cases.",
+    "No release has been published to the physical Ubuntu host by the cloud mirror; existing release and backend preserved."
+  ],
+  "reconciliation": "Link verified KITE To-do identifier when known.",
+  "pr_url": "Pinned release branch to be created and reviewed.",
+  "delivery_status": "Code and offline tests complete; physical host deployment and mobile Safari acceptance remain pending."
+}
+```
+
+## MFA immutable source/runtime release parity evidence — pending work-record (623)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-immutable-release-reconciliation-20261111",
+  "status": "pending",
+  "title": "MFA immutable source/runtime release parity evidence",
+  "branch": "audit/mfa-release-reconciliation-20261111",
+  "goal": "Record exact backend/gateway/public SHA parity and reject unsafe source-skew clearance",
+  "scope": "Read-only local/public health, immutable source Git diff, 0600 redacted evidence",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "7 unit tests passed; live Ubuntu reconciliation and controlled backend migration remain pending",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
+
+## MFA browser emulation across Chromium and WebKit — pending work-record (624)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-browser-emulated-acceptance-20261111",
+  "status": "pending",
+  "title": "MFA browser emulation across Chromium and WebKit",
+  "branch": "test/mfa-browser-webkit-chromium-20261111",
+  "goal": "Test six-digit verification, recovery, restart, clipboard and handoff across desktop/mobile emulations",
+  "scope": "Synthetic Playwright browser suite without real user or broker account",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "20 emulated browser cases passed; physical iPhone/Android and Telegram signed-user acceptance unverified",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
 
 ## Native MFA auto verification, handoff, paste and secure logout — pending work-record (621)
 
