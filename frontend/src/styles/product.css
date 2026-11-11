@@ -82,3 +82,209 @@
 /* Stable route owners preserve media and form state while presentation changes. */
 .workspace-content-owner{display:contents}
 .workspace-content-owner>.admin-directory{margin:0 auto!important;align-self:stretch}
+
+/* A single, touch-size paste icon next to a Sterling verification code. */
+.sterling-signin .signin-code-entry {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.sterling-signin .signin-code-entry #sterling-mfa-code {
+  width: 100%;
+  padding-right: 58px !important;
+}
+.sterling-signin .signin-code-paste {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--k-ink-5, #596574);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sterling-signin .signin-code-paste:hover,
+.sterling-signin .signin-code-paste:focus-visible {
+  color: var(--k-kite-orange, #f06428);
+  background: var(--k-surface-2, #f6f7f8);
+}
+.sterling-signin .signin-code-paste:focus-visible {
+  outline: 2px solid var(--k-kite-orange, #f06428);
+  outline-offset: 0;
+}
+
+/* 2026-11-11: Single responsive authentication experience. The product theme
+   previously forced a 380px card while workspace.css simultaneously provided
+   a two-column grid; resolve that conflict for every MFA stage. */
+.sterling-signin {
+  display:flex !important;
+  flex-direction:column !important;
+  justify-content:center !important;
+  align-items:center !important;
+  gap:18px !important;
+  width:100%;
+  min-height:100dvh;
+  max-width:100vw;
+  padding:clamp(20px,4vw,48px) 16px !important;
+  box-sizing:border-box;
+  overflow-x:hidden;
+  overflow-y:auto;
+}
+.sterling-signin .signin-intro,
+.sterling-signin .signin-card {
+  width:min(472px,100%) !important;
+  max-width:100% !important;
+  margin-inline:auto !important;
+  box-sizing:border-box;
+}
+.sterling-signin .signin-intro { align-self:center; }
+.sterling-signin .signin-brand { font-size:12px; font-weight:800; letter-spacing:.19em; }
+.sterling-signin .signin-card {
+  padding:clamp(22px,4vw,36px) !important;
+  border:1px solid var(--k-border,#dbe1e8) !important;
+  border-radius:16px !important;
+  background:var(--k-bg,#fff) !important;
+  box-shadow:0 10px 38px #10223814 !important;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.sterling-signin .signin-card h1 {
+  margin:0 0 16px;
+  font-size:clamp(22px,3vw,27px);
+  line-height:1.25;
+  letter-spacing:-.035em;
+}
+.sterling-signin .signin-card > p { margin:0 0 18px; font-size:13px; line-height:1.65; }
+.sterling-signin .signin-card label:not(.signin-remember) {
+  display:block;
+  margin:18px 0 8px;
+  font-size:12px;
+  font-weight:650;
+}
+.sterling-signin .signin-card input:not([type=checkbox]) {
+  width:100%; min-width:0; min-height:48px; height:auto;
+  padding:11px 12px;
+  border-radius:9px; box-sizing:border-box;
+  font-size:16px;
+}
+.sterling-signin .signin-card input:not([type=checkbox]):focus,
+.sterling-signin .signin-card input:not([type=checkbox]):focus-visible {
+  outline:2px solid var(--k-kite-orange,#ed7644) !important;
+  outline-offset:1px !important;
+  border-color:var(--k-kite-orange,#ed7644) !important;
+  box-shadow:none !important;
+}
+.sterling-signin .signin-submit {
+  display:block;
+  width:100%;
+  min-height:48px;
+  margin:20px 0 0;
+  padding:11px 18px;
+  border-radius:9px;
+  font-size:14px;
+  background:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+}
+.sterling-signin :is(.signin-submit,.signin-open-app,.signin-start-over,.signin-key-copy,.signin-method-toggle button) {
+  touch-action:manipulation;
+}
+.sterling-signin .signin-progress {
+  display:flex; flex-wrap:wrap; gap:8px;
+  margin:0 0 20px; font-size:11px;
+  font-weight:650; color:var(--k-ink-5,#596574);
+}
+.sterling-signin .signin-progress span {
+  padding:6px 10px; border:1px solid var(--k-border,#dbe1e8); border-radius:999px;
+}
+.sterling-signin .signin-progress .is-current {
+  color:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+  border-color:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+}
+.sterling-signin .signin-qr-panel {
+  display:flex; flex-direction:column; align-items:center; gap:10px;
+  margin:18px 0; padding:18px; border:1px solid var(--k-border,#dbe1e8);
+  border-radius:12px; background:var(--k-surface-2,#f5f7f9);
+  color:var(--k-ink-5,#596574); font-size:11px; text-align:center;
+}
+.sterling-signin .signin-qr-panel img { display:block; max-width:100%; height:auto; padding:8px; border-radius:10px; background:#fff; }
+.sterling-signin .signin-actions { display:grid; grid-template-columns:1fr 1fr; gap:9px; margin-top:14px; }
+.sterling-signin .signin-key-copy,
+.sterling-signin .signin-open-app,
+.sterling-signin .signin-start-over {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  min-height:46px; padding:10px 12px; text-align:center;
+  font:inherit; font-size:12px; font-weight:700;
+  color:var(--k-text,#202b38); border:1px solid var(--k-border,#dbe1e8);
+  border-radius:9px; background:var(--k-surface-2,#f5f7f9);
+  text-decoration:none; cursor:pointer;
+}
+.sterling-signin .signin-open-app {
+  color:var(--k-on-accent,#fff); background:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+  border-color:transparent;
+}
+.sterling-signin .signin-start-over {
+  width:100%; min-height:48px; margin-top:10px;
+  background:transparent; border-color:transparent;
+  color:var(--k-ink-5,#596574);
+}
+.sterling-signin :is(.signin-key-copy,.signin-start-over):hover {
+  background:var(--k-surface-2,#f5f7f9);
+  border-color:var(--k-border,#dbe1e8);
+}
+.sterling-signin :is(.signin-open-app,.signin-key-copy,.signin-start-over,.signin-code-paste,.signin-help button):focus-visible {
+  outline:2px solid var(--k-kite-orange,#ed7644); outline-offset:2px;
+}
+.sterling-signin :is(.signin-copy-status,.signin-helper,.signin-wait) {
+  font-size:12px; line-height:1.55; color:var(--k-ink-5,#596574); margin:12px 0;
+}
+.sterling-signin .signin-method-toggle {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  padding:4px; gap:4px; margin:14px 0 18px;
+  border:1px solid var(--k-border,#dbe1e8); border-radius:10px;
+  background:var(--k-surface-2,#f5f7f9);
+}
+.sterling-signin .signin-method-toggle button {
+  min-height:44px; padding:8px 5px; border:0; border-radius:7px;
+  font-size:12px; font-weight:650; color:var(--k-ink-5,#596574);
+  background:transparent; cursor:pointer;
+}
+.sterling-signin .signin-method-toggle button.is-selected {
+  color:var(--k-text,#202b38); background:var(--k-bg,#fff);
+  box-shadow:0 1px 4px #1022381a;
+}
+.sterling-signin .signin-help { margin-top:12px; }
+.sterling-signin .signin-help button {
+  min-height:44px; padding:9px 0; background:transparent; border:0;
+  color:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+  text-decoration:underline; text-underline-offset:3px;
+  font-size:12px; font-weight:650; cursor:pointer;
+}
+.sterling-signin .signin-help p {
+  margin:4px 0 0; padding:12px; border:1px solid var(--k-border,#dbe1e8);
+  border-radius:9px; background:var(--k-surface-2,#f5f7f9);
+  color:var(--k-ink-5,#596574); font-size:12px; line-height:1.6;
+}
+@media(max-width:600px) {
+  .sterling-signin {
+    justify-content:flex-start !important;
+    gap:18px !important;
+    padding:max(20px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom)) !important;
+  }
+  .sterling-signin .signin-card { padding:24px 20px !important; border-radius:13px !important; }
+  .sterling-signin .signin-card h1 { font-size:23px; }
+  .sterling-signin .signin-actions { grid-template-columns:1fr; }
+}
+@media(max-width:360px) {
+  .sterling-signin { padding-inline:12px !important; }
+  .sterling-signin .signin-card { padding-inline:16px !important; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .sterling-signin * { animation:none !important; transition-duration:0s !important; }
+}
