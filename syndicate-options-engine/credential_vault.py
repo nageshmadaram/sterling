@@ -50,7 +50,12 @@ def _check_directory(path: Path) -> None:
 def _read_private_file(path: Path) -> bytes:
     if not hasattr(os, "O_NOFOLLOW"):
         raise RuntimeError("No secure no-follow file handling available")
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        # Do not expose local paths in caller-visible exceptions; symlinks,
+        # unreadable vaults and unsafe file types all fail closed.
+        raise RuntimeError("Vault cannot be opened as a trusted private file") from None
     with os.fdopen(fd, "rb") as handle:
         info = os.fstat(handle.fileno())
         if (
