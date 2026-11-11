@@ -15,7 +15,7 @@
 
  // Suggested mode of the right rail becomes the sectioned, explained queue.
  const box=document.getElementById('up-next-container');
- const smart=document.createElement('div');smart.hidden=true;
+ const smart=document.createElement('div');smart.hidden=true;smart.setAttribute('role','tabpanel');smart.setAttribute('aria-labelledby','rchip-suggestions');smart.setAttribute('aria-label','Suggested channels');smart.setAttribute('aria-live','polite');
  if(box){box.before(smart);discovery.mountQueue(smart);}
  const originalRail=renderUpNextQueue;
  renderUpNextQueue=function(...args){
