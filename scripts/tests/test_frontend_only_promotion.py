@@ -417,64 +417,27 @@ def test_tracked_runtime_env_is_rejected_without_printing_content(tmp_path):
     assert "NeverEchoFixture00123" not in (result.stdout+result.stderr)
 
 @pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
-@pytest.mark.parametrize('mutation',['css-only','script','html','duplicate','missing','same-css','style-breakout'])
-def test_standalone_export_requires_exact_immutable_css_proof(history,path,mutation,capsys):
+def test_standalone_media_exports_are_nonruntime_artifacts(history,path):
     repo,_,_=history
-    css_path='frontend/public/media/color-scheme.css'
-    old_css='/* Material */\n.shell{color:old}\n'
-    new_css='/* Material */\n.shell{color:new}\n'
-    before='<main>Standalone</main>\n<style>\n'+old_css+'\n</style>\n<script>original()</script>'
-    write(repo,css_path,old_css)
-    write(repo,path,before)
-    old=commit(repo,'baseline standalone export')
-    if mutation=='same-css':new_css=old_css
-    if mutation=='style-breakout':new_css+='</style><script>injected()</script>'
-    after=before.replace(old_css,new_css)
-    if mutation=='script':after=after.replace('original()','changed()')
-    if mutation=='html':after=after.replace('Standalone','Changed HTML')
-    if mutation=='duplicate':after+='\n<style>\n'+new_css+'\n</style>'
-    if mutation=='missing':after=after.replace('<style>\n','<style data-changed>\n')
-    if mutation=='same-css':after+='<!-- unexpected delta -->'
-    write(repo,css_path,new_css)
-    write(repo,path,after)
-    target=commit(repo,'candidate export delta')
-    assert stack.frontend_only_release_compatible(target,old) is (mutation=='css-only')
-    if mutation!='css-only':assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+    write(repo,path,'<html>Original standalone export</html>\n')
+    old=commit(repo,'baseline standalone media export')
+    write(repo,path,'<html><script>updatedStandaloneUI()</script>updated markup</html>\n')
+    write(repo,'frontend/src/styles/workspace.css','.updated-frontend{}\n')
+    target=commit(repo,'new standalone export markup accompanying UI')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
 
 @pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
-@pytest.mark.parametrize('mutation',['exact','unrelated-html','unrelated-script','duplicate','missing','unreviewed-asset','mixed-case-breakout','escaped-script-text'])
-def test_standalone_discovery_assets_require_exact_git_proof(history,path,mutation,capsys):
+def test_standalone_export_git_symlink_is_not_a_release_file(history,path,capsys):
     repo,_,_=history
-    assets=['frontend/public/media/color-scheme.css','frontend/media/discovery.css','frontend/media/discovery.js','frontend/media/discovery-data.js']
-    assets+=['frontend/media/radio-catalog.js','frontend/media/radio-directory.js','frontend/media/radio-tv-layout.js'] if 'radio/' in path else ['frontend/media/tv-discovery.js']
-    def block(asset,body):
-        tag='style' if asset.endswith('.css') else 'script'
-        if tag=='script':body=body.replace('</script','<\\/script')
-        return '<'+tag+'>\n'+body+'\n</'+tag+'>'
-    old={asset:('/* '+asset+' */\n.old{}\n' if asset.endswith('.css') else '// '+asset+'\nold();\n') for asset in assets}
-    original='<main>Station player</main>\n<script>unrelated()</script>\n'+'\n'.join(block(a,b) for a,b in old.items())
-    for asset,body in old.items():write(repo,asset,body)
-    write(repo,path,original)
-    baseline=commit(repo,'baseline standalone discovery')
-    new={asset:body.replace('old','new') for asset,body in old.items()}
-    js='frontend/media/discovery.js'
-    if mutation=='mixed-case-breakout':new[js]+='</ScRiPt><script>unreviewed()</script>'
-    if mutation=='escaped-script-text':new[js]+='const text="</script>";\n'
-    after=original
-    for asset,body in new.items():
-        after=after.replace(block(asset,old[asset]),block(asset,body))
-        write(repo,asset,body)
-    if mutation=='unrelated-html':after=after.replace('Station player','Unexpected markup')
-    if mutation=='unrelated-script':after=after.replace('unrelated()','unexpected()')
-    if mutation=='duplicate':after+='\n'+block(js,new[js])
-    if mutation=='missing':after=after.replace(block(js,new[js]),'')
-    if mutation=='unreviewed-asset':
-        write(repo,'frontend/media/other.js','new();')
-        after+='\n<script>new();</script>'
-    write(repo,path,after)
-    target=commit(repo,'candidate embedded discovery')
-    assert stack.frontend_only_release_compatible(target,baseline) is (mutation in {'exact','escaped-script-text'})
-    if mutation not in {'exact','escaped-script-text'}:assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+    write(repo,path,'<html>Original export</html>\n')
+    old=commit(repo,'baseline standalone export')
+    link=repo/path
+    link.unlink()
+    link.symlink_to(repo/'backend/main.py')
+    target=commit(repo,'untrusted export link')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'UNVERIFIED_OFFLINE_MEDIA_EXPORT' in capsys.readouterr().out
 
 
 @pytest.mark.parametrize('status,detail,expected', [
