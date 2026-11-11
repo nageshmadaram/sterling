@@ -132,3 +132,6 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
 @media(prefers-reduced-motion:reduce){
  .sd-canvas * {scroll-behavior:auto!important;transition-duration:0ms!important;}
 }
+
+/* Respect content-state visibility when author CSS sets display:flex. */
+.sd-queue[hidden],.radio-queue-items[hidden] {display:none!important;}
