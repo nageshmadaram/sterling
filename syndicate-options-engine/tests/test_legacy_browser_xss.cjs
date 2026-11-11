@@ -35,7 +35,12 @@ function createSandbox() {
       location: { protocol: "https:", hostname: "www.sterlinghq.me", origin: "https://www.sterlinghq.me" },
       addEventListener() {},
     },
-    document: { getElementById: el },
+    document: {
+      getElementById: el,
+      addEventListener(type, callback) {
+        actions["document_" + type] = callback;
+      },
+    },
     navigator: { clipboard: { writeText(text) { actions.copied.push(text); } } },
     console: { log() {}, warn() {}, error() {} },
     fetch: async (url) => {
@@ -143,4 +148,19 @@ test("API base URL ignores editable values and refuses untrusted HTTP origins", 
     protocol: "http:", hostname: "127.0.0.1", origin: "http://127.0.0.1:9000"
   };
   assert.equal(vm.runInContext("getBaseUrl()", a.context), "http://127.0.0.1:9000");
+});
+
+test("static controls bind through document listeners, not inline HTML handlers", () => {
+  const a = createSandbox();
+  assert.equal(typeof a.actions.document_click, "function");
+  assert.equal(typeof a.actions.document_input, "function");
+  assert.equal(typeof a.actions.document_change, "function");
+  assert.equal(typeof a.actions.document_keydown, "function");
+  a.context.setMode = mode => { a.actions.mode = mode; };
+  const button = { dataset: { legacyAction: "set-mode", legacyMode: "Scalping" } };
+  a.actions.document_click({ target: { closest() { return button; } } });
+  assert.equal(a.actions.mode, "Scalping");
+  button.dataset.legacyMode = "UNTRUSTED";
+  a.actions.document_click({ target: { closest() { return button; } } });
+  assert.equal(a.actions.mode, "Scalping", "invalid mode must be ignored");
 });
