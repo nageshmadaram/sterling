@@ -89,9 +89,15 @@ def _local_only_request(scope: dict) -> bool:
     headers: dict[bytes, list[bytes]] = {}
     for raw_name, value in scope.get("headers", ()):
         headers.setdefault(raw_name.lower(), []).append(value)
-    if any(key in headers for key in (
-        b"cf-ray", b"cf-connecting-ip", b"x-forwarded-host", b"forwarded"
-    )):
+    if any(
+        name.startswith(b"x-forwarded-")
+        or name.startswith(b"cf-")
+        or name in {
+            b"forwarded", b"x-real-ip", b"true-client-ip",
+            b"x-original-host", b"x-envoy-external-address",
+        }
+        for name in headers
+    ):
         return False
     hosts = headers.get(b"host", [])
     if len(hosts) != 1:
