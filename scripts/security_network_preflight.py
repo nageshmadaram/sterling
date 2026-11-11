@@ -84,11 +84,19 @@ def classify_ingress_services(services: list[str]) -> dict[str, object]:
     for service in services:
         if service in {"http_status:404", "http_status:403"}:
             continue
-        parsed = urlsplit(service)
+        try:
+            parsed = urlsplit(service)
+            host = parsed.hostname or ""
+            port = parsed.port
+        except ValueError:
+            return {
+                "status": "FAIL",
+                "finding": "Tunnel ingress has a malformed service target",
+            }
         if (
             parsed.scheme not in {"http", "https"}
-            or not is_loopback(parsed.hostname or "")
-            or parsed.port != 5180
+            or not is_loopback(host)
+            or port != 5180
             or parsed.path not in {"", "/"}
             or parsed.query
             or parsed.fragment
