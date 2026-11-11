@@ -40,30 +40,30 @@
             <label class="block text-[10px] uppercase tracking-wider text-slate-400">Capital (₹)</label>
             <input id="capitalInput" type="number" value="500000" step="50000"
               class="w-24 bg-transparent text-xs sm:text-sm font-bold text-white mono focus:outline-none border-b border-slate-700 focus:border-emerald-400"
-              oninput="renderSignals()" />
+              data-legacy-input="render-signals" />
           </div>
           <div class="pl-3 border-l border-slate-800">
             <label class="block text-[10px] uppercase tracking-wider text-slate-400">Risk (%)</label>
             <input id="riskInput" type="number" value="0.5" step="0.1" min="0.1" max="5"
               class="w-12 bg-transparent text-xs sm:text-sm font-bold text-emerald-400 mono focus:outline-none border-b border-slate-700 focus:border-emerald-400"
-              oninput="renderSignals()" />
+              data-legacy-input="render-signals" />
           </div>
         </div>
 
         <!-- Sound & Vibration Alert Toggle -->
-        <button id="soundToggleBtn" onclick="toggleSoundAlerts()"
+        <button id="soundToggleBtn" data-legacy-action="toggle-sound"
           class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 transition"
           title="Toggle Sound & Mobile Vibration Alerts on New Signals">
           🔔 Alerts: ON
         </button>
 
-        <button onclick="triggerBreakoutAlert('TEST ALERT: Sound & Vibration Working!')"
+        <button data-legacy-action="test-alert"
           class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 transition"
           title="Test Chime & Vibration">
           🔊 Test
         </button>
 
-        <button onclick="toggleSetupPanel()"
+        <button data-legacy-action="toggle-setup"
           class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition">
           ⚙️ Kite Login
         </button>
@@ -76,12 +76,12 @@
     <!-- ================= TOP VIEW SWITCHER: SIGNALS vs ACTIVE POSITIONS & P&L ================= -->
     <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 p-2 rounded-2xl">
       <div class="flex items-center gap-2">
-        <button id="tabBtnSignals" onclick="switchMainView('SIGNALS')"
+        <button id="tabBtnSignals" data-legacy-action="view-signals"
           class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white transition flex items-center gap-2">
           📡 Option Buying Signals
           <span id="signalCountBadge" class="px-2 py-0.5 text-[11px] rounded-full bg-black/30 mono">0</span>
         </button>
-        <button id="tabBtnPositions" onclick="switchMainView('POSITIONS')"
+        <button id="tabBtnPositions" data-legacy-action="view-positions"
           class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-400 hover:text-white transition flex items-center gap-2">
           💼 Active Positions & Live P&L
           <span id="posCountBadge" class="px-2 py-0.5 text-[11px] rounded-full bg-slate-800 text-slate-300 mono">0</span>
@@ -106,7 +106,7 @@
             Official Kite authorization stores the session in <span class="mono text-sky-400">an encrypted private vault</span> after authenticated connection and approved migration.
           </p>
         </div>
-        <button onclick="toggleSetupPanel()" class="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded bg-slate-800">
+        <button data-legacy-action="toggle-setup" class="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded bg-slate-800">
           Close ✕
         </button>
       </div>
@@ -138,7 +138,7 @@
           Use Zerodha's official browser OAuth authorization instead.
           Never enter a broker password or authenticator secret in this panel.
         </p>
-        <button onclick="openKiteBrowserOAuth()"
+        <button data-legacy-action="open-kite-oauth"
           class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition"
           title="Open official Zerodha OAuth authorization">
           Open official Kite OAuth login
@@ -155,11 +155,11 @@
             class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-emerald-400 mono focus:border-emerald-500 focus:outline-none" />
         </div>
         <div class="flex gap-2">
-          <button onclick="saveAndTestKiteConfig(false)"
+          <button data-legacy-action="verify-token"
             class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition">
             🔌 Verify & Save Token
           </button>
-          <button onclick="saveAndTestKiteConfig(true)"
+          <button data-legacy-action="exchange-token"
             class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-semibold text-amber-300 transition"
             title="Force exchange of a 32-char request_token using your API Secret">
             ⇄ Exchange Req Token
@@ -185,8 +185,8 @@
           </select>
           <input id="symbolSearchInput" type="text" placeholder="Search symbol & strike e.g. RELIANCE 1260 CE, NIFTY 24400 CE, TATASTEEL..."
             class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white mono focus:border-emerald-500 focus:outline-none"
-            onkeydown="if(event.key==='Enter') searchLiveSymbols()" />
-          <button onclick="searchLiveSymbols()"
+            data-legacy-keydown="search-enter" />
+          <button data-legacy-action="search-symbols"
             class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
             Search Kite
           </button>
@@ -217,20 +217,20 @@
     <div id="viewSignals" class="space-y-5">
       <section class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-wrap gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
-          <button onclick="setMode('ALL')" data-mode="ALL" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">All Modes</button>
-          <button onclick="setMode('Scalping')" data-mode="Scalping" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">⚡ Scalping (5–30m)</button>
-          <button onclick="setMode('Intraday')" data-mode="Intraday" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">📈 Intraday (Session)</button>
-          <button onclick="setMode('BTST')" data-mode="BTST" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🌙 BTST (Overnight)</button>
-          <button onclick="setMode('Swing')" data-mode="Swing" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🚀 Swing (2–10 Days)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="ALL" data-mode="ALL" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">All Modes</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="Scalping" data-mode="Scalping" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">⚡ Scalping (5–30m)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="Intraday" data-mode="Intraday" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">📈 Intraday (Session)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="BTST" data-mode="BTST" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🌙 BTST (Overnight)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="Swing" data-mode="Swing" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🚀 Swing (2–10 Days)</button>
         </div>
 
         <div class="flex items-center gap-2">
-          <select id="segmentFilter" onchange="renderSignals()" class="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-xl px-3 py-2 focus:outline-none">
+          <select id="segmentFilter" data-legacy-change="render-signals" class="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-xl px-3 py-2 focus:outline-none">
             <option value="ALL">All Segments (Index + Stocks)</option>
             <option value="INDEX">Indices Only (Nifty / Sensex)</option>
             <option value="STOCK">F&O Stocks Only</option>
           </select>
-          <button onclick="fetchLiveSignalsFromEngine()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-300 border border-slate-800 mono">
+          <button data-legacy-action="refresh-signals" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-300 border border-slate-800 mono">
             ↻ Sync
           </button>
         </div>
@@ -257,7 +257,7 @@
           </div>
         </div>
 
-        <button onclick="triggerEmergencyKillSwitch()"
+        <button data-legacy-action="emergency-halt"
           class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition shadow-lg shadow-rose-600/20">
           🚨 Emergency Kill-Switch (Exit All)
         </button>
@@ -933,6 +933,44 @@
       if (!Number.isSafeInteger(idx) || idx < 0 || idx >= renderedPositionActions.length) return;
       const position = renderedPositionActions[idx];
       if (position) squareOffPosition(position.trade_id, position.long_opt_symbol);
+    });
+
+    // Static HTML actions use registered listeners, never inline attributes.
+    // This permits a hash-based CSP and avoids evaluating markup as JavaScript.
+    document.addEventListener('click', event => {
+      const control = event.target.closest?.('[data-legacy-action]');
+      if (!control) return;
+      switch (control.dataset.legacyAction) {
+        case 'toggle-sound': toggleSoundAlerts(); break;
+        case 'test-alert': triggerBreakoutAlert('TEST ALERT: Sound & Vibration Working!'); break;
+        case 'toggle-setup': toggleSetupPanel(); break;
+        case 'view-signals': switchMainView('SIGNALS'); break;
+        case 'view-positions': switchMainView('POSITIONS'); break;
+        case 'open-kite-oauth': openKiteBrowserOAuth(); break;
+        case 'verify-token': saveAndTestKiteConfig(false); break;
+        case 'exchange-token': saveAndTestKiteConfig(true); break;
+        case 'search-symbols': searchLiveSymbols(); break;
+        case 'refresh-signals': fetchLiveSignalsFromEngine(); break;
+        case 'emergency-halt': triggerEmergencyKillSwitch(); break;
+        case 'set-mode': {
+          const value = control.dataset.legacyMode;
+          if (['ALL', 'Scalping', 'Intraday', 'BTST', 'Swing'].includes(value)) setMode(value);
+          break;
+        }
+        default: break;
+      }
+    });
+    document.addEventListener('input', event => {
+      if (event.target.dataset?.legacyInput === 'render-signals') renderSignals();
+    });
+    document.addEventListener('change', event => {
+      if (event.target.dataset?.legacyChange === 'render-signals') renderSignals();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target.dataset?.legacyKeydown === 'search-enter') {
+        event.preventDefault();
+        searchLiveSymbols();
+      }
     });
 
     function copySignal(text, mode) {
