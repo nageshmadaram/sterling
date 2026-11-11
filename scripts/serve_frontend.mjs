@@ -85,10 +85,27 @@ function cachedDesk(res) {
     res.end(shell.html); return true;
   } catch { return false; }
 }
+// Public TLS terminates at the named Cloudflare tunnel. Browsers honor HSTS
+// only when received over HTTPS; this header does not impose TLS on local
+// 127.0.0.1 developer traffic. Do not includeSubDomains/preload until all
+// first-party subdomains and recovery access are independently audited.
+const securityHeaders = {
+  'Strict-Transport-Security': 'max-age=31536000',
+};
+const documentPermissionsPolicy =
+  'camera=(), microphone=(), geolocation=(), payment=(), usb=()';
+
 const server = http.createServer((req,res) => {
+  // Covers frontend static, release health, redirects, API proxy responses and
+  // gateway-generated errors without altering upstream CSP/media framing.
+  res.setHeader('Strict-Transport-Security', securityHeaders['Strict-Transport-Security']);
   const pathname = new URL(req.url,'http://localhost').pathname;
   if (pathname === '/__sterling_web_health') {
-    res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    res.writeHead(200,{
+      'Content-Type':'application/json','Cache-Control':'no-store',
+      'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+      'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    });
     res.end(JSON.stringify({service:'sterling-web', ...servedReleaseHealth()})); return;
   }
   if (['/tma/','/api/v1/tma/'].includes(pathname)) { res.writeHead(302, {Location:pathname.slice(0,-1), 'Cache-Control':'no-store'}); res.end(); return; }
@@ -173,6 +190,7 @@ const server = http.createServer((req,res) => {
           ? 'public, max-age=31536000, immutable'
           : 'public, max-age=3600, must-revalidate',
     'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+    'Permissions-Policy':documentPermissionsPolicy,
     'Content-Security-Policy':tradingCsp});
   if (req.method==='HEAD') {res.end();return;}
   if (file.endsWith('.html')) {res.end(fs.readFileSync(file,'utf8').replace(/<script\b/g,`<script nonce="${nonce}"`));return;}
