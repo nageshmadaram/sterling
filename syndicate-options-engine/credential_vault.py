@@ -107,7 +107,11 @@ def _atomic_private_write(destination: Path, payload: bytes, *, replace: bool) -
     # and disallow overwriting a migration target.
     if os.path.lexists(destination):
         info = destination.lstat()
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid():
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or (info.st_mode & 0o077)
+        ):
             raise RuntimeError("Unsafe vault destination")
         if not replace:
             raise RuntimeError("Encrypted vault already exists; migration refused")
@@ -150,6 +154,11 @@ def save_broker_credentials(legacy_path: str, values: dict[str, str]) -> None:
     legacy, encrypted = _paths(legacy_path)
     if os.path.lexists(legacy):
         raise RuntimeError("Refusing to write while legacy plaintext credentials still exist")
+    # A wrong or rotated key must NEVER silently overwrite the only copy of a
+    # valid encrypted session. Likewise, corrupted data must remain available
+    # for forensic recovery instead of being replaced by new ciphertext.
+    if os.path.lexists(encrypted):
+        _decrypt(_read_private_file(encrypted))
     payload = _encrypt(values)
     _atomic_private_write(encrypted, payload, replace=True)
     if load_broker_credentials(legacy_path) != _validate_values(values):
