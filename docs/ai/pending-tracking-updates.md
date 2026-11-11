@@ -804,3 +804,34 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Draft PR #610 code committed only; tests, merge, deployment and independent host parity checks remain unverified."
 }
 ```
+
+
+```sterling-work-record
+{
+  "id": "pending:release-control-pinned-manager-20261111",
+  "status": "pending",
+  "title": "Release Control recognizes immutable pinned supervisor",
+  "branch": "fix/release-control-pinned-manager-20261111",
+  "goal": "Prevent the protected Release Control dashboard from falsely reporting a healthy systemd pinned web manager as unavailable.",
+  "scope": "Backend release_control process identity check, focused regression tests, operator documentation; no backend execution controls changed.",
+  "blocker": "Full-stack release to live Sterling requires separate verified MFA crypto keys, backup/restore, controlled maintenance window and broker exposure evidence; no host access or remote CI runner evidence.",
+  "plan": [
+    "Review root and process/cwd validation against current canonical and SHA-pinned web manager conventions.",
+    "Run isolated Linux identity tests and existing Release Control authorization tests on exact candidate commit.",
+    "Verify current backend source and full-stack TOTP release gates independently prior to production rollout.",
+    "Reconcile pending tracking identifier when KITE To-do tracker can be accessed."
+  ],
+  "verification": [
+    "Run PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/test_release_control_manager_identity.py backend/tests/test_release_control.py.",
+    "Verify under a real systemd pinned process that Release Control reports verified manager with a fresh snapshot and never treats unverified PIDs as trustworthy.",
+    "Preserve backend/frontend compatibility blocks and live-execution fail-closed defaults."
+  ],
+  "validation": [
+    "Repository review found the Release Control module accepted only scripts/sterling_stack.py while the proven systemd manager uses a SHA-pinned filename.",
+    "No live process, broker order, database or service change was performed; no CI passing status is asserted."
+  ],
+  "reconciliation": "Save and read back the actual 12-hex KITE To-do identifier for this incident before replacing the pending reference.",
+  "pr_url": "Pending GitHub PR creation.",
+  "delivery_status": "Code proposed; full-stack MFA production rollout remains separately gated and not performed."
+}
+```
