@@ -18,6 +18,7 @@ beforeEach(() => {
   vi.mocked(loginSterling).mockResolvedValue({
     challenge_token: 'synthetic-ticket', requires_totp: true, setup_required: false,
   });
+  vi.mocked(verifySterlingTotp).mockImplementation(() => new Promise<void>(() => {}));
 });
 afterEach(() => {
   cleanup();
@@ -42,7 +43,7 @@ function mockClipboard(readText: () => Promise<string>) {
   });
 }
 
-it('pastes a six-digit authenticator code when tapped, without submitting', async () => {
+it('pastes a six-digit authenticator code when tapped, then auto-verifies once', async () => {
   const readText = vi.fn().mockResolvedValue('12 34 56');
   mockClipboard(readText);
   await verificationScreen();
@@ -50,7 +51,7 @@ it('pastes a six-digit authenticator code when tapped, without submitting', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Paste verification code' }));
   await waitFor(() => expect(screen.getByLabelText('6-digit authenticator code')).toHaveValue('123456'));
   expect(readText).toHaveBeenCalledTimes(1);
-  expect(verifySterlingTotp).not.toHaveBeenCalled();
+  await waitFor(() => expect(verifySterlingTotp).toHaveBeenCalledTimes(1));
 });
 
 it('accepts a single 24-character recovery code', async () => {

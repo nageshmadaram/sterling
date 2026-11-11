@@ -288,3 +288,20 @@
 @media(prefers-reduced-motion:reduce) {
   .sterling-signin * { animation:none !important; transition-duration:0s !important; }
 }
+
+/* Phone-only app handoff for an already enrolled authenticator.
+   The enrollment deep link above includes the real setup URI; this launcher
+   intentionally contains no secret and cannot read codes from other apps. */
+.sterling-signin .signin-mobile-app-launch { display: flex; flex-direction: column; gap: 7px; margin: 14px 0 12px; }
+.sterling-signin .signin-mobile-app-launch .signin-open-app {
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  gap:9px;
+  padding:12px 16px;
+  min-height:48px;
+  width:100%;
+  box-sizing:border-box;
+}
+.sterling-signin .signin-mobile-app-launch .signin-helper { margin:0; }
+.sterling-signin .signin-auto-verify-hint { margin:8px 0 0; font-size:12px; line-height:1.4; color:var(--k-ink-5,#596574); }

@@ -930,3 +930,33 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Offline proof implemented and tested; merge, stage and physical publication separately unverified."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:mobile-authenticator-handoff-auto-otp-20261111",
+  "status": "pending",
+  "title": "Mobile authenticator app launch shortcut and automatic six-digit verification",
+  "branch": "feat/mobile-authenticator-autosubmit-20261111",
+  "goal": "Allow a user to jump to an installed authenticator when supported, paste the code using a touch icon and automatically validate six digits without a separate Verify click.",
+  "scope": "Frontend-only LoginGate, OS-aware app launcher helper, layout tokens and isolated MFA regression tests. Existing backend/TOTP cryptography and broker gates unchanged.",
+  "plan": [
+    "Keep QR and private setup key in enrollment; never expose an already enrolled account secret.",
+    "Provide a best-effort mobile app launcher with manual paste and OS autofill fallback.",
+    "Debounce one six-digit verification attempt, prevent duplicates and retry loops, keep recovery codes manual.",
+    "Verify full authentication component tests, TypeScript and production build, then merge and publish with immutable frontend-only gate.",
+    "Acceptance-test app handoff on physical iPhone Safari and Android Chrome."
+  ],
+  "verification": [
+    "npx --no-install vitest run src/components/auth/__tests__",
+    "npx --no-install tsc --noEmit",
+    "npm run build --prefix frontend"
+  ],
+  "validation": [
+    "43 authentication component tests passed including eight mobile auto-submit and launcher scenarios; TypeScript passed; Vite production build passed with existing chunk-size advisory.",
+    "Real Safari and Android native app handoff unverified; no production services modified or broker actions triggered."
+  ],
+  "reconciliation": "Record the verified operational tracking identifier when available.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "UI implementation and isolated tests complete, GitHub review and physical-device/public-host acceptance pending."
+}
+```
