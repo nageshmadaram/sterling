@@ -3796,7 +3796,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       rightSub.innerHTML = pills.map(p => {
         const active = rightRailIndianSubFilter === p;
         return `
-          <button onclick="rightRailIndianSubFilter='${p}'; renderRightIndianSubbar(); renderUpNextQueue(true)" class="px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap transition ${
+          <button type="button" aria-pressed="${active}" onclick="rightRailIndianSubFilter='${p}'; renderRightIndianSubbar(); renderUpNextQueue(true)" class="px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap transition ${
             active ? 'bg-amber-400 text-black font-bold' : 'bg-[#16161d] text-zinc-400 hover:text-white'
           }">${escapeHtml(p)}</button>
         `;
@@ -4336,6 +4336,16 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
         const card = document.createElement('div');
         card.className = 'channel-grid-card flex flex-col cursor-pointer group';
+        card.setAttribute('role', 'button');
+        card.tabIndex = 0;
+        card.setAttribute('aria-label', `Play ${ch.name}`);
+        card.setAttribute('aria-pressed', String(Boolean(isPlaying)));
+        card.addEventListener('keydown', event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            card.click();
+          }
+        });
         card.onmouseenter = () => startCardHoverPreview(card, ch.url);
         card.onmouseleave = () => stopCardHoverPreview();
         card.onclick = () => {
