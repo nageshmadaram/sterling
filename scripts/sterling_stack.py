@@ -826,6 +826,7 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
     'scripts/deploy_presentation.sh',  # Operator-only reviewed wrapper, not a live runtime.
+    'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.
     'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',

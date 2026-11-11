@@ -224,7 +224,7 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
 
 @pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
     '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
-    'scripts/deploy_presentation.sh', 'DEPLOYMENT.md',
+    'scripts/deploy_presentation.sh', 'scripts/stage_immutable_ui.py', 'DEPLOYMENT.md',
     'scripts/tests/mfa_gateway.test.mjs',
 ])
 def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
@@ -587,7 +587,8 @@ def test_deploy_pins_immutable_publisher_to_checked_main():
     publisher=(SOURCE.parent/'promote_prebuilt_ui.sh').read_text()
     assert 'STERLING_DEPLOY_EXPECTED_SHA="$target"' in wrapper
     assert 'origin/main moved during the pinned presentation deploy' in publisher
-    assert 'touch .runtime/stack/trigger-fetch' in wrapper
+    assert 'python3 scripts/stage_immutable_ui.py "$target"' in wrapper
     assert 'release_ready || abort' in wrapper
     assert 'sterling-build.json' in wrapper and 'sterling-changelog.json' in wrapper
     assert 'systemctl --user restart' not in wrapper
+    assert 'touch .runtime/stack/trigger-fetch' not in wrapper

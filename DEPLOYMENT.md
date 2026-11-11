@@ -17,11 +17,14 @@ git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && \
   bash -c "$(git show origin/main:scripts/deploy_presentation.sh)"
 ```
 
-The one-shot publisher requires a prebuilt release: when missing, this command
-signals the existing web supervisor to stage it first, verifies both committed
-build identities, and only then performs a one-shot promotion. No second
-publisher writes to the manager's shared build directory. If staging fails it
-reports the build log path without modifying the public release.
+The one-shot publisher requires a prebuilt release. When it is missing,
+`scripts/stage_immutable_ui.py` extracts exactly the requested Git commit into
+a separate temporary frontend tree, runs `npm ci` and the production build,
+verifies both committed build identities, and stages that artifact without
+changing the published pointer. It does not depend on an older pinned manager
+building the release or share its `committed-source` directory. Failure leaves
+the public app unchanged; diagnostics are in
+`.runtime/stack/isolated-stage-build.log`.
 
 This command preserves untracked data and a running broker backend, requires
 a clean tracked `main` checkout, fast-forwards only, and promotes the committed
