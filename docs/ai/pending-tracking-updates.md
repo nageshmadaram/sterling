@@ -960,3 +960,33 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "UI implementation and isolated tests complete, GitHub review and physical-device/public-host acceptance pending."
 }
 ```
+
+
+## MFA immutable source/runtime release parity evidence — pending work-record (623)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-immutable-release-reconciliation-20261111",
+  "status": "pending",
+  "title": "MFA immutable source/runtime release parity evidence",
+  "branch": "audit/mfa-release-reconciliation-20261111",
+  "goal": "Record exact backend/gateway/public SHA parity and reject unsafe source-skew clearance",
+  "scope": "Read-only local/public health, immutable source Git diff, 0600 redacted evidence",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "7 unit tests passed; live Ubuntu reconciliation and controlled backend migration remain pending",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
