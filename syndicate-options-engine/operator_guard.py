@@ -6,11 +6,64 @@ operator token is presented. Do not expose the legacy server publicly.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import hmac
 import os
+import re
 import stat
+from functools import lru_cache
+from pathlib import Path
 from urllib.parse import urlsplit
 from typing import Any
+
+
+@lru_cache(maxsize=1)
+def _legacy_root_csp() -> str:
+    """Hash only the static, audited inline CSS/JS distributed with this UI.
+
+    No unsafe-inline, unsafe-eval, remote script sources, untrusted connect
+    endpoints or inline handler allowances. If the HTML format changes, fail
+    closed until the security policy is reviewed and tests are adjusted.
+    """
+    source = Path(__file__).resolve().parent / "syndicate_signal_terminal.html"
+    content = source.read_text(encoding="utf-8")
+    scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", content, re.I | re.S)
+    styles = re.findall(r"<style\\b[^>]*>(.*?)</style>", content, re.I | re.S)
+    if len(scripts) != 1 or len(styles) != 2:
+        raise RuntimeError("Legacy UI CSP cannot be verified")
+    # Inline handlers are not covered by script-src hashes; prohibit them.
+    from html.parser import HTMLParser
+
+    class _ElementAudit(HTMLParser):
+        events = False
+
+        def handle_starttag(self, tag, attrs):
+            if any(name.lower().startswith("on") for name, _ in attrs):
+                self.events = True
+
+    audit = _ElementAudit()
+    audit.feed(content)
+    if audit.events:
+        raise RuntimeError("Legacy UI has inline event attributes; CSP not approved")
+
+    def hash_source(text: str) -> str:
+        value = hashlib.sha256(text.encode("utf-8")).digest()
+        return "'sha256-" + base64.b64encode(value).decode("ascii") + "'"
+
+    script_sources = " ".join(hash_source(part) for part in scripts)
+    style_sources = " ".join(hash_source(part) for part in styles)
+    return (
+        "default-src 'none'; "
+        "script-src " + script_sources + "; "
+        "style-src " + style_sources + "; "
+        "connect-src 'self'; img-src 'self' data:; font-src 'self' data:; "
+        "object-src 'none'; base-uri 'none'; form-action 'self'; "
+        "frame-ancestors 'none'; worker-src 'none'"
+    )
+
+
+_API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
 
 
 def require_paper_only(*, configured_at_import: bool, runtime_setting: str) -> None:
@@ -141,6 +194,9 @@ class LegacyOperatorGuard:
                     (b"x-content-type-options", b"nosniff"),
                     (b"referrer-policy", b"no-referrer"),
                     (b"x-frame-options", b"DENY"),
+                    (b"content-security-policy",
+                     (_legacy_root_csp() if path == "/" and method in {"GET", "HEAD"}
+                      else _API_CSP).encode("ascii")),
                 ):
                     if name not in existing:
                         headers.append((name, value))
@@ -177,6 +233,7 @@ class LegacyOperatorGuard:
             (b"x-content-type-options", b"nosniff"),
             (b"referrer-policy", b"no-referrer"),
             (b"x-frame-options", b"DENY"),
+            (b"content-security-policy", _API_CSP.encode("ascii")),
         ]
         if status == 401:
             headers.append((b"www-authenticate", b"Bearer"))
