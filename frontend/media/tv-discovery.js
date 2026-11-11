@@ -10,7 +10,7 @@
   items:()=>allChannels.filter(isChannelVisible),key:ch=>ch.url,title:ch=>ch.name,art:ch=>getChannelPoster(ch),
   country:countryOf,region:ch=>ch.region||ch.state,city:ch=>ch.city,languages:ch=>[ch.lang],tags:ch=>[ch.group].filter(Boolean),pop:ch=>(ch.verified?50:0)+(+ch.plays||0),facet:ch=>ch.group||'',
   current:()=>activeChannel,recent:()=>recentHistory,liked:()=>favorites,
-  play:(ch,list)=>{playbackQueue=list&&list.length>1?list:[ch];playQueuedChannel(ch);}});
+  play:(ch,list)=>{playbackQueue=list&&list.length>1?list:[ch];playQueuedChannel(ch);document.querySelector('[data-discovery-route="home"]')?.click();document.getElementById('main-scroll')?.scrollTo({top:0,behavior:'smooth'});}});
  window.tvDiscovery=discovery;
 
  // Suggested mode of the right rail becomes the sectioned, explained queue.
