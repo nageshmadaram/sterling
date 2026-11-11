@@ -4,6 +4,7 @@
 # Scans tracked files only: an untracked local .env is fine, a committed one is
 # not. Patterns are deliberately narrow so the gate stays actionable rather than
 # being routinely overridden.
+# Scanner reports filenames, never secret values; CI output must remain safe.
 set -uo pipefail
 
 PATTERNS=(
@@ -21,7 +22,9 @@ PATTERNS=(
 )
 
 status=0
-while IFS= read -r file; do
+# NUL-delimited paths handle unusual tracked filenames without accidentally
+# scanning fragments of a filename as separate files.
+while IFS= read -r -d '' file; do
   case "$file" in
     # This must block even if no recognizable token format is present.
     # Do not print env file contents or secret-matching lines.
@@ -34,12 +37,14 @@ while IFS= read -r file; do
     *.png|*.jpg|*.jpeg|*.gif|*.pdf|*.zip|*.db) continue ;;
   esac
   for pattern in "${PATTERNS[@]}"; do
-    if grep -HnaE "$pattern" -- "$file" 2>/dev/null; then
-      echo "SECRET PATTERN in $file" >&2
+    # IMPORTANT: never print the matched line. It could contain an actual
+    # credential, causing the secret scan itself to leak it into CI logs.
+    if grep -qaE -- "$pattern" "$file" 2>/dev/null; then
+      printf 'SECRET PATTERN in tracked file: %q\n' "$file" >&2
       status=1
     fi
   done
-done < <(git ls-files)
+done < <(git ls-files -z)
 
 if [ "$status" -ne 0 ]; then
   echo "Release blocked: credential-shaped content is committed." >&2
