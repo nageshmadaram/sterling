@@ -1537,6 +1537,8 @@ class Stack:
             while not self.release_results.empty():
                 outcome,revision,promoted=self.release_results.get()
                 self.release_running=False
+                self.status['release_check_completed_at_ms']=int(time.time()*1000)
+                self.status['release_check_result']='ready' if outcome=='ready' else 'blocked'
                 self.report_backend_skew()
                 if outcome=='ready':
                     self.status['release_commit']=revision
@@ -1561,6 +1563,7 @@ class Stack:
                 self.status['release_update_pending']=bool(target and target!=self.status['release_commit'])
             trigger_fetch=(STATE/'trigger-fetch').is_file()
             if trigger_fetch:
+                self.status['release_trigger_consumed_at_ms']=int(time.time()*1000)
                 try:(STATE/'trigger-fetch').unlink(missing_ok=True)
                 except OSError:pass
             if (trigger_fetch or now>=self.last_release_check) and not self.release_running:
@@ -1628,6 +1631,15 @@ class Stack:
                 self.status['public_errors']={'cloudflare':primary_error}
                 self.status['public_ready']={'cloudflare':primary_ready}
                 self.status['urls']={'cloudflare':primary} if primary_ready else {}
+                # Persist verified RELEASE identities, not merely a remembered
+                # successful health probe. The admin Release Control reads this
+                # without executing Git or invoking a service restart.
+                self.status['cloudflare_release_commit']=(
+                    _served_frontend_revision(primary, timeout=2.5) if primary_ready else '')
+                self.status['local_release_commit']=(
+                    _served_frontend_revision(self.status.get('local_url',''), timeout=1.5)
+                    if self.children.get('web') and self.children['web'].poll() is None else '')
+                self.status['release_identity_checked_at_ms']=int(time.time()*1000)
                 # Surface freshly verified endpoints to ./sterling.sh up NOW,
                 # before the optional Telegram-menu publication can block.
                 self.status['children']={name:proc.pid for name,proc in self.children.items()}

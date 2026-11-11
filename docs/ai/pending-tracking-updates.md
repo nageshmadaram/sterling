@@ -736,3 +736,39 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Draft PR #606, implementation and isolated tests only; no production merge, host deployment, Cloudflare publication or live broker authorization. Independent review, real CI and release preflight remain NO-GO."
 }
 ```
+
+
+## Release Control access and stale-publication recovery — 11 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:release-control-safe-20261111",
+  "status": "pending",
+  "title": "Release Control permissions and safe stale-release recovery",
+  "branch": "feat/release-control-safe-20261111",
+  "goal": "Expose verifiable GitHub, fetched, published, Cloudflare and backend identities in Sterling and let administrators control which users can read status or request a safe latest fetch.",
+  "scope": "Add a default-deny Release Control configuration section with independent view and time-bounded safe-fetch grants; new-user and admin Access Editor controls; Release notes and Administration panels; server-side authenticated status and throttled trigger; supervisor-consumed and public-build verification evidence; harden legacy deployment trigger/webhook; no broker restart or live authorization.",
+  "blocker": "The actual sterlinghq.me operator host/backend is not attached to this cloud worktree; coordinated backend and frontend rollout, secrets, tested restore, independent security and live-site acceptance remain unverified. GitHub-hosted CI jobs are failing without runner steps; Travis is not verified.",
+  "plan": [
+    "Keep source changes in a draft PR with immutable head and full local test evidence. Do not merge or deploy until the required approval and CI evidence exists.",
+    "Verify admin-only grant management, viewer isolation from Kite, grant expiry/revocation, simulation denial, stale-manager fail-closed, cross-worker fetch throttling and no backend restart routes.",
+    "After an independently reviewed backup/restore and release plan, update the production backend and frontend together, validate MFA login and release control with real public SHA evidence.",
+    "Preserve broker live routing NO-GO and use the release status page to distinguish merge from deployment; resolve runner/billing issues without bypassing checks."
+  ],
+  "verification": [
+    "Run focused backend SQLite migration, release security/trigger, MFA, production admission and GitHub viewer tests.",
+    "Run all React tests including permissions, Release notes and release status UI; run TypeScript, production frontend build, SDL ratchet and secret scan.",
+    "Run local synthetic trigger/mock manager tests, ensure queued_not_deployed never says deploy completed and no broker restart or command execution is possible.",
+    "Require exact SHA plus backup, security review, HTTPS public health and backend authentication acceptance before production rollout."
+  ],
+  "validation": [
+    "Selected backend release/account/auth/security tests passed 86 tests, five warnings, in a disposable SQLite host.",
+    "Full frontend suite passed 3,278 tests across 373 files. TypeScript check and Vite production bundle passed. SDL test passed 3 tests.",
+    "The inherited SDL baseline exceeded numeric font-size budget (2361 vs 2312) and radius budget (1157 vs 1133); exact pixel-equivalent SDL-token substitutions from the separately tested PR #609 patch reduce these to 2307 and 1130 without changing the budgets.",
+    "Legacy GitHub webhook tests now demand a configured SHA-256 HMAC; unsigned and nonmain push cannot signal deploy. Legacy manual trigger shares the new scoped safe-refresh gate.",
+    "Backend/process restart, live broker execution, compatible deployment, CI jobs with assigned runner, backup/restore, real host rollout, and independent security review have not been verified."
+  ],
+  "reconciliation": "When the authenticated Sterling KITE To-do tracker is accessible, find or create the corresponding release-control item, save its evidence, read back the actual saved identifier and reconcile this pending item without fabricating one.",
+  "delivery_status": "Implementation prepared in feature branch; review PR and actual production deployment are separate. No GitHub merge, broker action, backend restart or public publication is claimed."
+}
+```

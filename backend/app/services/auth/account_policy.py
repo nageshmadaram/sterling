@@ -165,7 +165,7 @@ def account_type(policy: Policy, configuration: dict) -> str:
 
     visible_sections: set[str] = set()
     active_grants: list[tuple[str, str, str]] = []
-    for section_name in ('brokers', 'telegram', 'integrations'):
+    for section_name in ('brokers', 'telegram', 'integrations', 'releases'):
         section = sections.get(section_name)
         if not isinstance(section, dict) or type(section.get('visible')) is not bool:
             return 'custom'
@@ -187,7 +187,7 @@ def account_type(policy: Policy, configuration: dict) -> str:
     kite = policy.features.get('kite') is True
     if not visible_sections and not active_grants:
         return 'sterling_pro' if kite else 'sterling_basic'
-    if not kite or 'integrations' in visible_sections:
+    if not kite or 'integrations' in visible_sections or 'releases' in visible_sections:
         return 'custom'
 
     allowed_actions = {'brokers': {'create', 'update'}, 'telegram': {'recipients', 'test'}}

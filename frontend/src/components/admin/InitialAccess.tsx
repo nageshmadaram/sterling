@@ -4,7 +4,7 @@ export type InitialAccess = {
   visibility: {kite:boolean;radio:boolean;tv:boolean};
   configuration: Record<ConfigurationSection,{visible:boolean;grants:ConfigurationGrant[]}>;
 };
-export const newAccess=():InitialAccess=>({features:{kite:false,radio:false,tv:false},visibility:{kite:true,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}}});
+export const newAccess=():InitialAccess=>({features:{kite:false,radio:false,tv:false},visibility:{kite:true,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]},releases:{visible:false,grants:[]}}});
 /**
  * Account types are a presentation and grant template, NOT a new JWT role.
  * The only privileged identity remains the singleton designated administrator.
@@ -62,9 +62,9 @@ export function hasDelegatedEditing(configuration:Record<string,{visible:boolean
   grant.resource_id.length>0&&!['*','global','shared'].includes(grant.resource_id)&&
   (grant.expires_at_ms===null||grant.expires_at_ms>now)));
 }
-const labels={brokers:'Broker settings',telegram:'Telegram settings',integrations:'Integration settings'};
-const actions:Record<ConfigurationSection,ConfigurationAction[]>={brokers:['create','update'],telegram:['recipients','test'],integrations:['create','update','test']};
-const actionLabels={create:'Add connections',update:'Edit own connections',test:'Test connections',recipients:'Manage alert recipients',merge:'Merge GitHub PRs',reveal:'Reveal secrets'};
+const labels={brokers:'Broker settings',telegram:'Telegram settings',integrations:'Integration settings',releases:'Release Control'};
+const actions:Record<ConfigurationSection,ConfigurationAction[]>={brokers:['create','update'],telegram:['recipients','test'],integrations:['create','update','test'],releases:['refresh']};
+const actionLabels={create:'Add connections',update:'Edit own connections',test:'Test connections',recipients:'Manage alert recipients',merge:'Merge GitHub PRs',reveal:'Reveal secrets',refresh:'Request safe release fetch'};
 export function InitialAccessFields({value,onChange}:{value:InitialAccess;onChange:(next:InitialAccess)=>void}){
   return <div className="admin-initial-access">
     <fieldset><legend>Workspaces</legend><p>Grant access independently from showing each workspace in the chooser. Hidden workspaces cannot be requested by this user.</p>
@@ -76,7 +76,7 @@ export function InitialAccessFields({value,onChange}:{value:InitialAccess;onChan
       </div>)}</div>
     </fieldset>
     <fieldset><legend>Settings permissions</legend><p>Settings access is separate from workspace access. Permissions apply to this user’s own connections.</p>
-      {(['brokers','telegram','integrations'] as const).map(section=>{
+      {(['brokers','telegram','integrations','releases'] as const).map(section=>{
         const policy=value.configuration[section];
         const update=(next:typeof policy)=>onChange({...value,configuration:{...value.configuration,[section]:next}});
         return <section className="admin-initial-section" key={section}><label><input type="checkbox" checked={policy.visible} onChange={e=>update({visible:e.target.checked,grants:e.target.checked?policy.grants:[]})}/>{labels[section]}</label>

@@ -873,6 +873,7 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
 def test_release_update_worker_reports_committed_version_without_restarting_services(monkeypatch,tmp_path):
  from types import SimpleNamespace
  monkeypatch.setattr(stack,'STATE',tmp_path)
+ monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda: [])
  manager=stack.Stack(SimpleNamespace(provider='cloudflare',hostname='',
                                      port=5180,dev=True,dev_port=5174))
  monkeypatch.setattr(manager.publisher,'publish',lambda:('c'*40,True))
@@ -1637,6 +1638,7 @@ def test_existing_runtime_needs_no_install_before_publisher_headroom_check(monke
 def test_remote_main_fetch_refuses_low_disk_and_retains_release(monkeypatch,tmp_path):
  from types import SimpleNamespace
  monkeypatch.setattr(stack,'STATE',tmp_path)
+ monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda: [])
  args=SimpleNamespace(provider='cloudflare',hostname='',port=5180,dev=False,dev_port=5174)
  manager=stack.Stack(args)
  monkeypatch.setattr(stack.shutil,'disk_usage',lambda path:SimpleNamespace(

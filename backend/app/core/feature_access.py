@@ -25,6 +25,8 @@ def route_policy(path: str, method: str) -> str:
         return 'public'
     if path.startswith(('/tma/', '/api/v1/tma/')):
         return 'telegram'
+    if path.startswith('/api/v1/deployment/control/') or path == '/api/v1/deployment/trigger':
+        return 'configuration'  # Release Control adapter enforces per-user grants.
     if path.startswith('/api/v1/admin/'):
         return 'administration'
     if (path, method) in (('/api/v1/ops/runtime', 'GET'), ('/api/v1/snapback/prospective/health', 'GET')):

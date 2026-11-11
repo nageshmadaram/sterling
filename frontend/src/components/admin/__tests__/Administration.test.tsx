@@ -6,7 +6,7 @@ import {ConfirmProvider} from '../../kite/ConfirmDialog';
 import {resetDraftGuard} from '../../kite/config/unsavedDraftGuard';
 const api=vi.hoisted(()=>({get:vi.fn(),put:vi.fn(),patch:vi.fn(),post:vi.fn(),delete:vi.fn()}));
 vi.mock('../../../utils/api',()=>({api}));
-const sections={brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}};
+const sections={brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]},releases:{visible:false,grants:[]}};
 const capabilities={administrator:true,active:true,revision:0,sections};
 const member={id:'member',username:'Member',active:true,role:'user',features:{kite:false,radio:false,tv:false},revision:3,activity:[],brokers:[],telegram:[],online:false,last_login_ms:null};
 beforeEach(()=>{vi.resetAllMocks();api.get.mockImplementation(async(url:string)=>{
