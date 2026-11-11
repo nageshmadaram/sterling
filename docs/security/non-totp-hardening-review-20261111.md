@@ -30,14 +30,35 @@ Source audit found a separate FastAPI server in `syndicate-options-engine/main.p
 - Redacts Kite redirect URLs and additional exception text in legacy broker OAuth, startup, market-data worker, configuration and auto-token logs; some third-party failure paths still require end-to-end evidence. Adds `Cache-Control: no-store`, no-sniff, frame-denial and no-referrer headers to legacy responses.
 - Removes broker user ID, user name, token mode and balance details from the guarded `/health` response; source-only regression test prevents their reintroduction.
 - Replaces runtime plaintext `.env.runtime` persistence with authenticated Fernet-encrypted `.env.runtime.enc`, under a distinct environment-only `SYNDICATE_CREDENTIAL_KEY`. The vault has explicit schema and broker-field allowlisting, private 0600 regular-file verification, atomic writes, fsync and ciphertext read-back. The old plaintext file is never auto-deleted and **blocks startup and persistence until an explicitly reviewed migration/recovery procedure retires it**. Legacy plaintext remains at rest until that separate action is performed.
-- **Defense in depth against independent broker order placement:** the standalone runtime refuses startup or background worker admission unless `PAPER_MODE=true`, and `KiteOrderRouter` refuses construction with `paper_mode=False`. The two methods that could directly place broker orders also refuse execution if the router is mutated to non-paper mode after construction. The canonical Sterling execution pipeline is unchanged.
+- **Defense in depth against independent broker order placement:** the standalone runtime refuses startup or background worker admission unless `PAPER_MODE=true`, and `KiteOrderRouter` refuses construction with `paper_mode=False`. Mutating Kite order/modification/cancellation and exchange-stop code has now been physically removed from the standalone router; paper-only methods still guard against runtime mutation. The canonical Sterling execution pipeline is unchanged.
 - Security-focused isolated unit tests in `syndicate-options-engine/tests/test_operator_guard.py`; they require no broker/network connection.
 
 ## Executed isolated security verification (not production release approval)
 
-- At candidate PR head `520630502589d49c6dbf6ff12cc27fd9f47ef921`: 50/50 Python legacy tests PASS, 5/5 Node-renderer/event tests PASS, Python compilation PASS. Browser tests cover search/signal/position XSS strings, safe event dispatch and fixed HTTPS API origin.
+- At updated candidate PR head `55d4ba35b8eca8ec6b6ebc4d282bd20cdd51c547`: 67/67 Python legacy tests PASS, 5/5 Node-renderer/event tests PASS, Python compilation PASS. Tests cover authenticated local operator recovery, exit confirmation refusal, removal of mutating Kite order APIs, search/signal/position XSS strings, safe event dispatch and fixed HTTPS API origin.
 - In a disposable local Chrome/Playwright harness serving the exact static HTML with the computed CSP header: HTTP 200, 0 inline DOM event attributes, 17 static action controls, script executed, tab navigation succeeded, 0 uncaught JS exceptions, and 0 CSP violations. This is **not** a real authenticated broker integration test.
 - No broker orders, credential migration, public deployment or production service restart occurred.
+
+## Local-only recovery interface for the retired engine
+
+The legacy HTML client deliberately remains unauthorized for protected API operations. A new `syndicate-options-engine/legacy_operator_cli.py` offers an explicit operator-only local interface for **tracked paper positions**, using a private credential entered with `getpass` (never an argument, URL, browser localStorage or saved configuration).
+
+The CLI has a fixed `127.0.0.1:9000` destination, uses no proxy or redirects, and supports:
+
+```bash
+# Run only after independent approval of the legacy paper engine on the local host:
+python3 syndicate-options-engine/legacy_operator_cli.py status
+python3 syndicate-options-engine/legacy_operator_cli.py positions
+
+# Explicit interactive actions; NO action is submitted without fresh
+# paper-mode/position evidence and an exact confirmation phrase:
+# python3 syndicate-options-engine/legacy_operator_cli.py exit --trade-id '<verified paper trade ID>'
+# python3 syndicate-options-engine/legacy_operator_cli.py exit-all
+```
+
+The `exit-all` command invokes the legacy `/kill-switch`, whose actual behavior is to square off only **tracked legacy positions**; it is not a global broker kill switch. Real broker holdings, untracked exposure, protective orders and the canonical Sterling emergency controls are **not** handled by this tool. An existing historical live position must be reconciled directly against the broker and the canonical recovery procedure before any service transition. The CLI has offline mocked-negative tests; no actual exit call or live broker test was performed.
+
+The independent standalone `KiteOrderRouter` now contains **no mutating Kite order APIs** (`place_order`, `modify_order`, `cancel_order`, etc.). Its price/size calculations are paper-only. This is a stronger invariant than a runtime flag alone. It deliberately prohibits using the legacy engine as a real-money emergency-exit mechanism; the canonical broker path owns that capability.
 
 ## REQUIRED before any deployment
 
