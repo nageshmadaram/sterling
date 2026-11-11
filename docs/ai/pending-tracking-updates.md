@@ -898,3 +898,35 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "delivery_status": "Code and isolated UI tests verified; PR merge and physical-device/public-host deployment remain separately gated."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:mfa-gateway-immutable-ui-compat-proof-20261111",
+  "status": "pending",
+  "title": "Allow reviewed MFA gateway patch in immutable frontend-only promotion without backend restart",
+  "branch": "fix/mfa-gateway-frontonly-proof-20261111",
+  "goal": "Unblock publication of the already tested and merged responsive authenticator UI without restarting the running broker backend or widening executable-source trust.",
+  "scope": "Narrow exact Git blob allowlist for PR #615's Node MFA gateway change, mandatory running-loopback challenge attestation, release regression tests and operations proof.",
+  "blocker": "Production gateway attestation and immutable built release staging must be performed on the physical Ubuntu host; current public web release remains stale.",
+  "plan": [
+    "Compare complete backend source and critical frontend API contract paths between running backend SHA and proposed UI main SHA.",
+    "Prove the exact old and reviewed Node gateway Git blobs and runtime 401 upstream-challenge signature.",
+    "Run offline release gate regressions and actual Git-history compatibility proof without network or broker orders.",
+    "Merge reviewed gate and allow the canonical immutable UI publisher to stage and promote under existing disk and safety checks.",
+    "Verify published SHA on localhost and public hostname, followed by separate iOS Safari acceptance."
+  ],
+  "verification": [
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q scripts/tests/test_frontend_only_promotion.py",
+    "Verify frontend_only_release_compatible(candidate_main, running_backend) using a mocked valid loopback response on exact immutable commits.",
+    "Read-only request to 127.0.0.1:5180/api/v1/auth/mfa/enroll/start with invalid challenge must return FastAPI 401 detail."
+  ],
+  "validation": [
+    "Existing target d889470f4d14e62c97bcd4891199b9a73faa6c98 was blocked for one reviewable Node gateway source path; no backend paths changed since 258dbe8b3a9eadfb6d52dfb5791bfd547d157e8a.",
+    "95 isolated frontend-only promotion tests passed, including wrong gateway and unavailable loopback denial.",
+    "No runtime host, trading backend, broker API, actual account credential, or production service was changed."
+  ],
+  "reconciliation": "Link actual KITE To-do record ID when verified.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "Offline proof implemented and tested; merge, stage and physical publication separately unverified."
+}
+```
