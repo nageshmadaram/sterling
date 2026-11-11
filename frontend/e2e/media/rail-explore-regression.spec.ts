@@ -17,7 +17,7 @@ async function openMedia(page:Page,kind:'tv'|'radio'){
     <script>
       const frame=document.getElementById('player');
       addEventListener('message',event=>{
-        if(event.source!==frame.contentWindow||event.origin!=='null')return;
+        if(event.source!==frame.contentWindow)return;
         if(event.data?.type==='sterling.${kind}.ready'){
           frame.contentWindow.postMessage({type:'sterling.${kind}.hydrate',hostHeader:true,
             values:${JSON.stringify(kind==='radio'
