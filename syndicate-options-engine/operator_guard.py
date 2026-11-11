@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import os
 import re
 import stat
@@ -64,6 +65,78 @@ def _legacy_root_csp() -> str:
 
 
 _API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+
+
+def _local_only_request(scope: dict) -> bool:
+    """Reject public/LAN/Cloudflare routes to the retired paper-only engine.
+
+    The canonical Sterling API is the only approved remote entry point.
+    Reverse proxies on loopback do not establish a trusted remote identity:
+    refuse public Hosts and forwarded/proxy identity headers as well.
+    """
+    peer = scope.get("client")
+    if not isinstance(peer, (tuple, list)) or not peer:
+        return False
+    try:
+        address = ipaddress.ip_address(str(peer[0]))
+        if getattr(address, "ipv4_mapped", None) is not None:
+            address = address.ipv4_mapped
+        if not address.is_loopback:
+            return False
+    except ValueError:
+        return False
+
+    headers: dict[bytes, list[bytes]] = {}
+    for raw_name, value in scope.get("headers", ()):
+        headers.setdefault(raw_name.lower(), []).append(value)
+    if any(key in headers for key in (
+        b"cf-ray", b"cf-connecting-ip", b"x-forwarded-host", b"forwarded"
+    )):
+        return False
+    hosts = headers.get(b"host", [])
+    if len(hosts) != 1:
+        return False
+    try:
+        raw_host = hosts[0].decode("ascii")
+        host_info = urlsplit("http://" + raw_host)
+        host_name = (host_info.hostname or "").lower()
+        host_port = host_info.port
+    except (UnicodeError, ValueError):
+        return False
+    if (
+        host_name not in {"localhost", "127.0.0.1", "::1"}
+        or host_info.username
+        or host_info.password
+        or host_info.path
+        or host_info.query
+        or host_info.fragment
+    ):
+        return False
+
+    origins = headers.get(b"origin", [])
+    if len(origins) > 1:
+        return False
+    if origins:
+        try:
+            origin = urlsplit(origins[0].decode("ascii"))
+            if (
+                origin.scheme not in {"http", "https"}
+                or (origin.hostname or "").lower() != host_name
+                or origin.port != host_port
+                or origin.username
+                or origin.password
+                or origin.path
+                or origin.query
+                or origin.fragment
+            ):
+                return False
+        except (UnicodeError, ValueError):
+            return False
+    if b"cross-site" in [
+        v.strip().lower() for v in headers.get(b"sec-fetch-site", [])
+    ]:
+        return False
+    return True
 
 
 def require_paper_only(*, configured_at_import: bool, runtime_setting: str) -> None:
@@ -184,6 +257,9 @@ class LegacyOperatorGuard:
 
         path = str(scope.get("path", ""))
         method = str(scope.get("method", "GET")).upper()
+        if not _local_only_request(scope):
+            await self._deny(send, 403, b'{"detail":"Legacy engine requires local access"}')
+            return
 
         async def secured_send(message: dict) -> None:
             if message.get("type") == "http.response.start":
