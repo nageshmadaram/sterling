@@ -37,7 +37,7 @@
     country:s=>s.country,region:s=>s.region,city:s=>s.city,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
     ensureCountry:iso=>radioCatalog?.loadCountry?.(iso,()=>discovery.catalogueChanged())||Promise.resolve({status:'disabled'}),
     current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
-    play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
+    play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);if(root.dataset.radioView==='discovery'){loadCategory('all');canvas.scrollTo({top:0,behavior:'smooth'});}}});
   window.radioDiscovery=discovery;
   const smartQueue=document.createElement('div');smartQueue.id='radio-suggested-panel';smartQueue.setAttribute('role','tabpanel');smartQueue.setAttribute('aria-live','polite');library.append(smartQueue);if(discovery)discovery.mountQueue(smartQueue);
   for(const [key,label] of [['suggested','Up next'],['recent','History'],['liked','Liked']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.queueKind=key;b.setAttribute('role','tab');b.setAttribute('aria-controls',key==='suggested'?'radio-suggested-panel':'radio-queue-panel');b.setAttribute('aria-selected',String(key==='suggested'));b.addEventListener('click',()=>{queueKind=key;renderQueue();});queueTabs.append(b);}
@@ -92,6 +92,7 @@
       const result=category.call(this,cat,...args),on=cat==='discover';
       for(const prefix of ['sp-chip-','sp-mchip-']){const button=$(prefix+'discover');if(button){button.setAttribute('aria-pressed',String(on));button.className=$(prefix+'te').className;}}
       if(on){if(typeof closeMobileSheet==='function')closeMobileSheet();if(typeof closeSwPlayer==='function')closeSwPlayer();root.dataset.radioView='discovery';setHeadings('Explore stations');discovery.renderCanvas();}
+      else if(root.dataset.radioView==='discovery'){root.dataset.radioView='library';}
       return result;
     };
     addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='sterling.radio.command'&&event.data.action==='explore')loadCategory('discover');});
