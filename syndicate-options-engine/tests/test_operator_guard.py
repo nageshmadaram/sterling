@@ -217,6 +217,29 @@ class OperatorGateTests(unittest.TestCase):
             "user_id", "user_name", "available_margin", "access_token", "auth_mode"
         }))
 
+    def test_headless_broker_password_and_totp_route_is_retired(self):
+        source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        route = next(
+            item for item in tree.body
+            if isinstance(item, ast.AsyncFunctionDef)
+            and item.name == "generate_token_from_ui"
+        )
+        self.assertEqual([], route.args.args)
+        self.assertNotIn("_headless_kite_token_exchange", source)
+        self.assertNotIn("KiteAutoLoginPayload", source)
+        self.assertNotIn("totp_secret_or_code", source)
+        raises = [item for item in ast.walk(route) if isinstance(item, ast.Raise)]
+        self.assertEqual(1, len(raises))
+        exception = raises[0].exc
+        self.assertIsInstance(exception, ast.Call)
+        self.assertIsInstance(exception.func, ast.Name)
+        self.assertEqual("HTTPException", exception.func.id)
+        kwargs = {kw.arg: kw.value for kw in exception.keywords}
+        self.assertIn("status_code", kwargs)
+        self.assertIsInstance(kwargs["status_code"], ast.Constant)
+        self.assertEqual(410, kwargs["status_code"].value)
+
     def test_source_does_not_echo_broker_token(self):
         main_source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
         self.assertNotIn('"access_token": final_token', main_source)
