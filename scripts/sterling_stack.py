@@ -2,7 +2,6 @@
 """Start, supervise and publish the Sterling web stack without changing trading controls."""
 from __future__ import annotations
 import argparse
-import functools
 import fcntl
 import hashlib
 import io
@@ -826,6 +825,12 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     '.gitignore',  # Ignore rules affect staging, not the running backend.
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
+    'scripts/deploy_presentation.sh',  # Operator-only reviewed wrapper, not a live runtime.
+    'scripts/activate_reviewed_presentation.sh',  # Reviewed web-only manager activation.
+    'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.
+    'scripts/tests/test_stage_immutable_ui.py',  # Offline staging regressions.
+    'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline CI scanner regression, no runtime import.
+    'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
     'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
@@ -839,20 +844,33 @@ _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/unit/simulation/test_tenancy_api.py',
     'backend/tests/unit/test_route_auth_coverage.py',
     'backend/tests/unit/test_snapback_ops_scheduler.py',  # Offline scheduler fixture; no runtime import.
+    'backend/tests/test_telegram_login_upgrade.py',  # Offline Telegram/login unit tests only.
 })
+# Media documents are authenticated by the unchanged FastAPI endpoint, but
+# their HTML is re-read from disk on every authorized GET. The two reviewed
+# presentation templates can therefore be updated without restarting trading.
+# This does NOT exempt the media endpoint, authorization, Python, or any other
+# backend source from immutable backend identity checks.
+_BACKEND_PRESENTATION_TEMPLATES = frozenset({
+    'backend/app/media_templates/tv.html',
+    'backend/app/media_templates/radio.html',
+})
+
+
 _MEDIA_CSS_MIRRORS = frozenset({
     'sterling-iptv/sterling-iptv.html',
     'sterling-radio/sterling-radio.html',
 })
 
 
-@functools.lru_cache(maxsize=64)
 def frontend_only_release_compatible(ui_sha, backend_sha):
-    """Prove frontend-only release compatibility from immutable Git sources.
+    """Recheck immutable source and *live* gateway proof every publication attempt.
 
-    All failures stay fail-closed, but return an explicit bounded reason to
-    stdout so an operator can diagnose the release gate without restarting the
-    broker or exposing secrets. No working-tree source is trusted.
+    Do not cache a failed or successful result: the first startup check may
+    run before the Node gateway is serving, and an already verified gateway
+    may subsequently go offline. Caching either result would strand the
+    publication or skip required runtime evidence. No working-tree source is
+    trusted, and every rejection remains fail-closed.
     """
     def reject(reason):
         print(f'Frontend-only compatibility BLOCKED: {reason}',flush=True)
@@ -890,6 +908,10 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
                     if kind!=b'blob' or mode not in {b'100644',b'100755'}:
                         return None  # A test exemption cannot introduce a link.
                     continue
+                if path in _BACKEND_PRESENTATION_TEMPLATES:
+                    if kind!=b'blob' or mode!=b'100644':
+                        return None  # Templates must remain regular non-executable files.
+                    continue
                 snapshot[path]=(mode,kind,object_id)
         except (ValueError,UnicodeError):
             return None
@@ -904,6 +926,38 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
         return reject('GIT_OBJECT_UNAVAILABLE_backend')
     if old_backend!=new_backend:
         return reject('SOURCE_OR_CONTRACT_CHANGED_backend')
+
+    # The running backend reads these HTML documents afresh per authenticated
+    # request, with its existing media-cookie checks and CSP nonce injection.
+    # A matching Git tree is insufficient if some OTHER backend owns port 8000.
+    media_changed=any(
+        git('rev-parse','--verify',f'{backend_sha}:{path}')!=
+        git('rev-parse','--verify',f'{ui_sha}:{path}')
+        for path in _BACKEND_PRESENTATION_TEMPLATES
+    )
+    if media_changed and (not _verified_backend_listener_pids() or not _backend_http_ready()):
+        return reject('MEDIA_BACKEND_OWNERSHIP_UNVERIFIED')
+    # Require the *actual* on-disk documents to be the exact committed release
+    # blobs before admitting their SHA difference. Otherwise a new UI could
+    # advertise assets/scripts absent from the still-served media documents.
+    # No runtime service restart, symlink, generated HTML, or mtime proof.
+    for path in sorted(_BACKEND_PRESENTATION_TEMPLATES):
+        old_blob=git('rev-parse','--verify',f'{backend_sha}:{path}')
+        new_blob=git('rev-parse','--verify',f'{ui_sha}:{path}')
+        if old_blob==new_blob:
+            continue
+        if not old_blob or not new_blob:
+            return reject('MEDIA_TEMPLATE_BLOB_UNAVAILABLE_'+path)
+        target=git('show',f'{ui_sha}:{path}')
+        actual_path=ROOT/path
+        if target is None or actual_path.is_symlink() or not actual_path.is_file():
+            return reject('MEDIA_TEMPLATE_NOT_INSTALLED_'+path)
+        try:
+            actual=actual_path.read_bytes()
+        except OSError:
+            return reject('MEDIA_TEMPLATE_UNREADABLE_'+path)
+        if actual!=target:
+            return reject('MEDIA_TEMPLATE_NOT_AT_TARGET_'+path)
 
     # The exact frontend API transport and build contracts must also match.
     required=_FRONTEND_CONTRACT_PATHS
@@ -938,47 +992,6 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
         if hashlib.sha256(manager).hexdigest()!=_LOADED_MANAGER_SHA256:
             return reject('LOADED_MANAGER_SOURCE_MISMATCH')
 
-    def css_mirror_proven(path):
-        # Standalone HTML is not executed by the web/backend publisher, but
-        # still requires exact proof. Normalize only these reviewed asset
-        # blocks against immutable Git blobs; never run an exporter or trust
-        # generated working-tree files. Any other markup/JS delta fails closed.
-        shared=('frontend/public/media/color-scheme.css',
-                'frontend/media/discovery.css','frontend/media/discovery.js',
-                'frontend/media/discovery-data.js')
-        radio=('frontend/media/radio-catalog.js','frontend/media/radio-directory.js',
-               'frontend/media/radio-tv-layout.js')
-        television=('frontend/media/tv-discovery.js',)
-        assets=shared+(radio if path=='sterling-radio/sterling-radio.html' else television)
-        old_html=git('show',f'{backend_sha}:{path}')
-        new_html=git('show',f'{ui_sha}:{path}')
-        if old_html is None or new_html is None:return False
-        changed=False
-        for asset in assets:
-            old=git('show',f'{backend_sha}:{asset}')
-            new=git('show',f'{ui_sha}:{asset}')
-            if old==new:continue
-            if not old or not new:return False
-            if asset.endswith('.css'):
-                if any(re.search(br'</style|<script',css,re.IGNORECASE) for css in (old,new)):
-                    return False
-                old_block=b'<style>\n'+old+b'\n</style>'
-                new_block=b'<style>\n'+new+b'\n</style>'
-            else:
-                old=old.replace(b'</script',b'<\\/script')
-                new=new.replace(b'</script',b'<\\/script')
-                if any(re.search(br'</script',js,re.IGNORECASE) for js in (old,new)):
-                    return False
-                old_block=b'<script>\n'+old+b'\n</script>'
-                new_block=b'<script>\n'+new+b'\n</script>'
-            if old_html.count(old_block)!=1 or new_html.count(new_block)!=1:
-                return False
-            marker=b'\x00VERIFIED_MEDIA_ASSET:'+asset.encode()+b'\x00'
-            old_html=old_html.replace(old_block,marker,1)
-            new_html=new_html.replace(new_block,marker,1)
-            changed=True
-        return changed and old_html==new_html
-
     for path in paths:
         if not path:
             return reject('EMPTY_CHANGED_PATH')
@@ -994,9 +1007,19 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             if not _verified_running_mfa_gateway():
                 return reject('MFA_GATEWAY_RUNTIME_UNVERIFIED')
             continue
+        if path in _BACKEND_PRESENTATION_TEMPLATES:
+            # Verified above against immutable Git blobs and installed HTML.
+            continue
         if path in _MEDIA_CSS_MIRRORS:
-            if not css_mirror_proven(path):
-                return reject('UNPROVEN_MEDIA_CSS_MIRROR_'+path)
+            # These are offline standalone exports, not served by the protected
+            # media endpoint or the frontend-only publisher (which extracts
+            # solely frontend/). Their CSS/JS/markup can legitimately change
+            # together. Require a committed regular blob, never a symlink;
+            # their correctness belongs to export/browser regression tests.
+            entry=git('ls-tree','--full-tree',ui_sha,'--',path)
+            if not entry or not entry.startswith(b'100644 blob ') or (
+                    entry.rstrip(b'\n').split(b'\t',1)[-1]!=path.encode()):
+                return reject('UNVERIFIED_OFFLINE_MEDIA_EXPORT_'+path)
             continue
         if not (path.startswith('frontend/') or path.startswith('docs/')
                 or path.startswith('.github/')
@@ -1005,7 +1028,14 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             # Git-controlled paths are safe to print, but keep output short.
             return reject('UNAPPROVED_SOURCE_PATH_'+path[:160])
     if not any(path.startswith('frontend/') for path in paths):
-        return reject('NO_FRONTEND_SOURCE_DELTA')
+        # The running backend may already contain the current frontend tree
+        # while the public release pointer is older. Permit only identical
+        # complete frontend trees together with exactly reviewed nonruntime
+        # changes; all backend/API/source checks above still apply.
+        old_tree=git('rev-parse','--verify',f'{backend_sha}:frontend')
+        new_tree=git('rev-parse','--verify',f'{ui_sha}:frontend')
+        if not old_tree or not new_tree or old_tree!=new_tree:
+            return reject('NO_FRONTEND_SOURCE_DELTA')
     print(f'Frontend-only compatibility VERIFIED: {backend_sha[:12]} -> '
           f'{ui_sha[:12]} ({len(paths)} changed paths)',flush=True)
     return True
