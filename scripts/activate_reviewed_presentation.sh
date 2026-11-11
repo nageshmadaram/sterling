@@ -76,6 +76,33 @@ mkdir -p "$DROPIN_DIR"
 if [[ -e "$DROPIN" ]]; then
   grep -q '^# Sterling managed reviewed presentation release$' "$DROPIN" || stop 'existing operator-managed drop-in; will not overwrite'
 fi
+# Roll back only our web-only systemd override on activation failure. The
+# original service entrypoint remains untouched; never alter the backend unit.
+HAD_DROPIN=0
+BACKUP_DROP=''
+if [[ -f "$DROPIN" ]]; then
+  HAD_DROPIN=1
+  BACKUP_DROP="$(mktemp "$DROPIN_DIR/.previous-reviewed-web-XXXXXXXX.conf")"
+  cp -p -- "$DROPIN" "$BACKUP_DROP"
+fi
+DROPIN_ACTIVATED=0
+cleanup_activation() {
+  result=$?
+  trap - EXIT
+  if (( result != 0 && DROPIN_ACTIVATED == 1 )); then
+    echo 'Web-only manager activation failed; restoring previous web service entrypoint.' >&2
+    if (( HAD_DROPIN == 1 )); then
+      cp -p -- "$BACKUP_DROP" "$DROPIN"
+    else
+      rm -f -- "$DROPIN"
+    fi
+    systemctl --user daemon-reload || true
+    systemctl --user restart sterling-web.service || true
+  fi
+  if [[ -n "$BACKUP_DROP" ]]; then rm -f -- "$BACKUP_DROP"; fi
+  exit "$result"
+}
+trap cleanup_activation EXIT
 TMP_DROP="$(mktemp "$DROPIN_DIR/.reviewed-web-XXXXXXXX.conf")"
 trap 'rm -f "$TMP_DROP"' EXIT
 {
@@ -86,7 +113,7 @@ trap 'rm -f "$TMP_DROP"' EXIT
 } > "$TMP_DROP"
 chmod 600 "$TMP_DROP"
 mv -f "$TMP_DROP" "$DROPIN"
-trap - EXIT
+DROPIN_ACTIVATED=1
 systemctl --user daemon-reload
 loaded_command="$(systemctl --user show sterling-web.service -p ExecStart --value)"
 [[ "$loaded_command" == *"$PIN run --skip-build"* ]] || stop 'reviewed web service override was not loaded; backend unchanged'
