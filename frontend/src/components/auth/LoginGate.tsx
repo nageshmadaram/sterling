@@ -12,6 +12,7 @@ import { clearAuthTokens, loginSterling, loginWithTelegram, telegramInitData, be
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
+import { verificationAppLauncher } from '../../utils/authenticatorLaunch';
 
 type Phase = 'checking' | 'login' | 'mfa' | 'backup' | 'ready';
 
@@ -43,6 +44,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const manualMode = useRef(false);
   const challengeEpoch = useRef(0);
   const verificationAbort = useRef<AbortController | null>(null);
+  const verificationInFlight = useRef(false);
+  const lastAutoAttempt = useRef('');
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
 
@@ -98,6 +101,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   async function acceptChallenge(value: SterlingChallenge) {
     const epoch = ++challengeEpoch.current;
+    lastAutoAttempt.current = '';
     setChallenge(value.challenge_token);
     setSetupRequired(value.setup_required);
     setMfaCode(''); setRecoveryMode(false); setShowHelp(false); setCopyStatus('');
@@ -123,6 +127,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
     explicitSignIn.current = true;
     telegramTried.current = true;
     challengeEpoch.current += 1;
+    verificationInFlight.current = false;
+    lastAutoAttempt.current = '';
     verificationAbort.current?.abort();
     verificationAbort.current = null;
     clearAuthTokens();
@@ -165,8 +171,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }
 
   async function pasteVerificationCode() {
-    // Read the clipboard only in response to the explicit paste-button tap.
-    // Do not log, automatically submit or persist verification credentials.
+    // Read the clipboard only in response to an explicit paste-button tap.
+    // A valid six-digit input is verified by the same debounced auto-submit
+    // handler as typed input; never log or persist clipboard credentials.
     setError('');
     if (!navigator.clipboard?.readText) {
       setError('Clipboard access is unavailable. Long-press the code field and choose Paste.');
@@ -189,22 +196,28 @@ export function LoginGate({ children }: { children: ReactNode }) {
     }
   }
 
-  async function submitTotp(event: FormEvent) {
-    event.preventDefault();
-    if (submitting || !challenge || !mfaCode.trim()) return;
+  async function verifyEnteredCode(code: string) {
+    // The synchronous ref protects against a tap arriving in the same frame
+    // as an automatic submit, before React updates `submitting`.
+    if (verificationInFlight.current || !challenge ||
+        (recoveryMode && !setupRequired ? !/^[a-f0-9]{24}$/i.test(code) : !/^[0-9]{6}$/.test(code)) ||
+        (setupRequired && !enrollment)) return;
+    verificationInFlight.current = true;
+    if (/^[0-9]{6}$/.test(code))
+      lastAutoAttempt.current = `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${code}`;
     const epoch = challengeEpoch.current;
     const controller = new AbortController();
     verificationAbort.current = controller;
     setSubmitting(true); setError('');
     try {
       if (setupRequired) {
-        const result = await confirmSterlingEnrollment(challenge, mfaCode.trim(), controller.signal);
+        const result = await confirmSterlingEnrollment(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
         setRecoveryCodes(result.recovery_codes);
         setChallenge(''); setMfaCode(''); setEnrollment(null);
         setPhase('backup');
       } else {
-        await verifySterlingTotp(challenge, mfaCode.trim(), controller.signal);
+        await verifySterlingTotp(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
         await finishSignIn();
       }
@@ -212,10 +225,39 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (!controller.signal.aborted && epoch === challengeEpoch.current)
         setError(err instanceof Error ? err.message : 'Authenticator verification failed');
     } finally {
-      if (verificationAbort.current === controller) verificationAbort.current = null;
+      if (verificationAbort.current === controller) {
+        verificationInFlight.current = false;
+        verificationAbort.current = null;
+      }
       if (epoch === challengeEpoch.current) setSubmitting(false);
     }
   }
+
+  function submitTotp(event: FormEvent) {
+    event.preventDefault();
+    void verifyEnteredCode(mfaCode.trim());
+  }
+
+  useEffect(() => {
+    // The user need not tap Verify after six digits are typed, auto-filled,
+    // or pasted. Never auto-submit recovery codes (24 digits) and never
+    // retry the same rejected six-digit code in an effect loop.
+    if (phase !== 'mfa' || recoveryMode || !challenge ||
+        (setupRequired && !enrollment)) return;
+    const code = mfaCode.trim();
+    if (!/^[0-9]{6}$/.test(code)) {
+      lastAutoAttempt.current = '';
+      return;
+    }
+    const attempt = `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${code}`;
+    if (submitting || verificationInFlight.current || lastAutoAttempt.current === attempt) return;
+    const handle = window.setTimeout(() => {
+      if (verificationInFlight.current || lastAutoAttempt.current === attempt) return;
+      lastAutoAttempt.current = attempt;
+      void verifyEnteredCode(code);
+    }, 280);
+    return () => window.clearTimeout(handle);
+  }, [phase, challenge, mfaCode, setupRequired, recoveryMode, enrollment, submitting]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -287,6 +329,16 @@ export function LoginGate({ children }: { children: ReactNode }) {
           <button type="button" aria-pressed={recoveryMode} className={recoveryMode ? 'is-selected' : ''} onClick={() => {setRecoveryMode(true);setMfaCode('');setError('');}}>Recovery code</button>
         </div>
       </>}
+      {!setupRequired && !recoveryMode && (() => {
+        const launcher = verificationAppLauncher(navigator.userAgent, navigator.maxTouchPoints);
+        return launcher && <div className="signin-mobile-app-launch">
+          <a className="signin-open-app" role="button" href={launcher.href} aria-label={launcher.title}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
+            {launcher.title}
+          </a>
+          <p className="signin-helper">Return here to paste your code, or use your phone's code autofill. App opening depends on your device and installed authenticator.</p>
+        </div>;
+      })()}
       <label htmlFor="sterling-mfa-code">{setupRequired || !recoveryMode ? '6-digit authenticator code' : '24-character recovery code'}</label>
       <div className="signin-code-entry">
         <input ref={verificationInput} id="sterling-mfa-code" type="text" inputMode={setupRequired || !recoveryMode ? 'numeric' : 'text'} autoComplete={setupRequired || !recoveryMode ? 'one-time-code' : 'off'} autoCapitalize="off" spellCheck={false} autoFocus={!setupRequired} required minLength={setupRequired || !recoveryMode ? 6 : 24} maxLength={setupRequired || !recoveryMode ? 6 : 24} pattern={setupRequired || !recoveryMode ? '[0-9]{6}' : '[0-9a-fA-F]{24}'} placeholder={setupRequired || !recoveryMode ? '000000' : 'Enter recovery code'} value={mfaCode} onChange={e => setMfaCode(e.target.value.replace(/\s/g, ''))} />
@@ -298,6 +350,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
           </svg>
         </button>
       </div>
+      {!recoveryMode && <p className="signin-auto-verify-hint" aria-live="polite">{submitting ? 'Checking your code…' : 'Verification starts automatically after six digits.'}</p>}
       {!setupRequired && <div className="signin-help"><button type="button" onClick={() => setShowHelp(value => !value)} aria-expanded={showHelp}>{showHelp ? 'Hide recovery help' : 'Lost your authenticator?'}</button>{showHelp && <p role="note">Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A Kite or Telegram code is not a Sterling authenticator code.</p>}</div>}
       {error && <p role="alert" className="signin-error">{error}</p>}
       <button className="signin-submit" type="submit" disabled={submitting || (setupRequired && !enrollment)}>{submitting ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify and sign in'}</button>
