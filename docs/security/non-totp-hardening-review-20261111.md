@@ -24,11 +24,20 @@ Source audit found a separate FastAPI server in `syndicate-options-engine/main.p
 - Unset, short (<32 printable ASCII characters), excessive (>256), whitespace-containing, or otherwise invalid `SYNDICATE_OPERATOR_TOKEN` fails closed with 503; incorrect or duplicate Authorization headers return 401. Constant-time comparison is used. Token length alone does not establish cryptographic randomness; generate it securely and keep it outside the repository.
 - `SYNDICATE_CORS_ORIGINS` is an explicit-origin list, empty by default, requiring HTTPS except local loopback. No wildcard origins, methods or request headers.
 - Removes legacy access-token return from the configuration API, removes API secret and access-token localStorage persistence in the legacy HTML UI, and clears previously cached browser credentials on page initialization.
+- The standalone browser now pins all broker credential requests to its own HTTPS origin (HTTP only for localhost/loopback); editable/saved alternate API URLs and API-key localStorage persistence are disabled.
+- HTML injection defense: every untrusted search/signal/position field is escaped before innerHTML rendering, and generated copy/order/square-off controls use delegated indexed actions instead of embedding untrusted strings inside JavaScript. Browser tests exercise executable-looking payloads without broker IO.
+- Static HTML inline event handlers have been eliminated; the root response receives a script/style SHA-256 hash-based Content Security Policy without unsafe-inline or unsafe-eval. connect-src is restricted to same-origin, with anti-framing and disallowed external resources. Static CSS/JS hash drift or reintroduction of inline events fails closed.
 - Redacts Kite redirect URLs and additional exception text in legacy broker OAuth, startup, market-data worker, configuration and auto-token logs; some third-party failure paths still require end-to-end evidence. Adds `Cache-Control: no-store`, no-sniff, frame-denial and no-referrer headers to legacy responses.
 - Removes broker user ID, user name, token mode and balance details from the guarded `/health` response; source-only regression test prevents their reintroduction.
 - Replaces runtime plaintext `.env.runtime` persistence with authenticated Fernet-encrypted `.env.runtime.enc`, under a distinct environment-only `SYNDICATE_CREDENTIAL_KEY`. The vault has explicit schema and broker-field allowlisting, private 0600 regular-file verification, atomic writes, fsync and ciphertext read-back. The old plaintext file is never auto-deleted and **blocks startup and persistence until an explicitly reviewed migration/recovery procedure retires it**. Legacy plaintext remains at rest until that separate action is performed.
 - **Defense in depth against independent broker order placement:** the standalone runtime refuses startup or background worker admission unless `PAPER_MODE=true`, and `KiteOrderRouter` refuses construction with `paper_mode=False`. The two methods that could directly place broker orders also refuse execution if the router is mutated to non-paper mode after construction. The canonical Sterling execution pipeline is unchanged.
 - Security-focused isolated unit tests in `syndicate-options-engine/tests/test_operator_guard.py`; they require no broker/network connection.
+
+## Executed isolated security verification (not production release approval)
+
+- At candidate PR head `520630502589d49c6dbf6ff12cc27fd9f47ef921`: 50/50 Python legacy tests PASS, 5/5 Node-renderer/event tests PASS, Python compilation PASS. Browser tests cover search/signal/position XSS strings, safe event dispatch and fixed HTTPS API origin.
+- In a disposable local Chrome/Playwright harness serving the exact static HTML with the computed CSP header: HTTP 200, 0 inline DOM event attributes, 17 static action controls, script executed, tab navigation succeeded, 0 uncaught JS exceptions, and 0 CSP violations. This is **not** a real authenticated broker integration test.
+- No broker orders, credential migration, public deployment or production service restart occurred.
 
 ## REQUIRED before any deployment
 
@@ -69,6 +78,7 @@ From the repo root:
 
 ```bash
 python3 -m unittest discover -s syndicate-options-engine/tests -p 'test_*.py' -v
+node --test syndicate-options-engine/tests/test_legacy_browser_xss.cjs
 # Includes tests of encrypted vault, tampering, permission refusal and migration
 python3 -m compileall -q syndicate-options-engine/operator_guard.py syndicate-options-engine/credential_vault.py syndicate-options-engine/main.py syndicate-options-engine/syndicate_kite_engine.py
 ```
