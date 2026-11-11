@@ -6,6 +6,48 @@ when unset or blank, and independent runtime safety checks also apply. Explicitl
 enabling new entries can place real orders; read the first-day section before
 considering that change.
 
+## One-command presentation releases (including TV/Radio)
+
+Use the reviewed `scripts/deploy_presentation.sh` from `main` on the host that
+currently runs the Sterling services. If your local checkout predates the script:
+
+```bash
+cd ~/Sterling
+git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && \
+  bash -c "$(git show origin/main:scripts/deploy_presentation.sh)"
+```
+
+When the active web service is pinned to an obsolete release branch, the
+wrapper installs a SHA-pinned reviewed web supervisor, enrolls the static
+publisher to origin/main, and restarts **only sterling-web.service**. This
+briefly interrupts presentation and Cloudflare transport, but never restarts
+sterling-backend.service or authorizes new trades. The activation refuses to
+change an unrecognized systemd service or a named Cloudflare domain it cannot
+prove will remain stable. This step is not needed when the service already
+follows origin/main.
+
+The one-shot publisher requires a prebuilt release. When it is missing,
+`scripts/stage_immutable_ui.py` extracts exactly the requested Git commit into
+a separate temporary frontend tree, runs `npm ci` and the production build,
+verifies both committed build identities, and stages that artifact without
+changing the published pointer. It does not depend on an older pinned manager
+building the release or share its `committed-source` directory. Failure leaves
+the public app unchanged; diagnostics are in
+`.runtime/stack/isolated-stage-build.log`.
+
+This command preserves untracked data and a running broker backend, requires
+a clean tracked `main` checkout, fast-forwards only, and promotes the committed
+frontend. It permits *only* the backend-served `tv.html` and `radio.html` files
+to change without restarting trading, because the unchanged authenticated
+media endpoint rereads these templates on each access. The publisher verifies
+the exact installed HTML blobs, process ownership, protected frontend/API
+contracts, reviewed gateway and immutable build identity. The Cloudflare URL
+is unchanged. A backend Python, dependency, trading, authorization or unknown
+source change remains a hard stop: use a separately reviewed backend rollout.
+A failed UI promotion leaves the previous published frontend online and
+reports the blocker; do not change service protection or remove untracked files
+to force a release.
+
 ## Automatic frontend publication from `main`
 
 The Sterling presentation supervisor follows `origin/main` with a bounded
