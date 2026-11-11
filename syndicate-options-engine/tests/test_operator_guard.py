@@ -199,6 +199,52 @@ class OperatorGateTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             asyncio.run(ns["place_exchange_sl_airbag"](MutatedRouter(), None))
 
+    def test_root_csp_hashes_static_code_without_inline_script_exceptions(self):
+        import base64
+        import hashlib
+        import re
+        from html.parser import HTMLParser
+
+        page = (MODULE_PATH.parent / "syndicate_signal_terminal.html").read_text(
+            encoding="utf-8"
+        )
+        scripts = re.findall(r"<script\\b[^>]*>(.*?)</script>", page, re.I | re.S)
+        styles = re.findall(r"<style\\b[^>]*>(.*?)</style>", page, re.I | re.S)
+        self.assertEqual(1, len(scripts))
+        self.assertEqual(2, len(styles))
+        csp = guard._legacy_root_csp()
+        for script_or_style in scripts + styles:
+            encoded = base64.b64encode(
+                hashlib.sha256(script_or_style.encode("utf-8")).digest()
+            ).decode("ascii")
+            self.assertIn("'sha256-" + encoded + "'", csp)
+        self.assertIn("connect-src 'self'", csp)
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertNotIn("unsafe-inline", csp)
+        self.assertNotIn("unsafe-eval", csp)
+
+        class InlineEvents(HTMLParser):
+            count = 0
+
+            def handle_starttag(self, tag, attrs):
+                self.count += sum(
+                    name.startswith("on") for name, value in attrs
+                )
+
+        parser = InlineEvents()
+        parser.feed(page)
+        self.assertEqual(0, parser.count)
+
+    def test_public_root_receives_strict_content_security_policy(self):
+        with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": ""}):
+            status, messages = request(path="/", method="GET")
+        self.assertEqual(200, status)
+        headers = dict(messages[0]["headers"])
+        csp = headers[b"content-security-policy"].decode("ascii")
+        self.assertIn("'sha256-", csp)
+        self.assertNotIn("unsafe-inline", csp)
+        self.assertIn("default-src 'none'", csp)
+
     def test_health_does_not_return_broker_identity_or_balances(self):
         source = (MODULE_PATH.parent / "main.py").read_text(encoding="utf-8")
         module = ast.parse(source)
