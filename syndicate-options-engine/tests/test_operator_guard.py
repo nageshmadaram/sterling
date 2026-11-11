@@ -16,7 +16,8 @@ SPEC.loader.exec_module(guard)
 SECRET = "a-test-only-operator-secret-with-at-least-32-characters"
 
 
-def request(path="/api/kite/order", method="POST", headers=None):
+def request(path="/api/kite/order", method="POST", headers=None,
+            peer="127.0.0.1", host="127.0.0.1:9000"):
     delivered = []
 
     async def downstream(scope, receive, send):
@@ -29,7 +30,11 @@ def request(path="/api/kite/order", method="POST", headers=None):
     async def send(message):
         delivered.append(message)
 
-    scope = {"type": "http", "path": path, "method": method, "headers": headers or []}
+    request_headers = [(b"host", host.encode("ascii")), *(headers or [])]
+    scope = {
+        "type": "http", "path": path, "method": method,
+        "client": (peer, 38000), "headers": request_headers,
+    }
     asyncio.run(guard.LegacyOperatorGuard(downstream)(scope, receive, send))
     return delivered[0]["status"], delivered
 
@@ -66,6 +71,49 @@ class OperatorGateTests(unittest.TestCase):
         with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
             status, _ = request(headers=[(b"authorization", ("Bearer " + SECRET).encode())])
         self.assertEqual(200, status)
+
+    def test_remote_peer_denied_even_with_valid_bearer(self):
+        with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
+            auth = (b"authorization", ("Bearer " + SECRET).encode())
+            for peer in ("192.168.1.22", "10.0.0.5", "2001:db8::1"):
+                with self.subTest(peer=peer):
+                    status, _ = request(peer=peer, headers=[auth])
+                    self.assertEqual(403, status)
+
+    def test_public_host_denied_even_from_loopback_proxy(self):
+        with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
+            auth = (b"authorization", ("Bearer " + SECRET).encode())
+            for host in ("www.sterlinghq.me", "192.168.1.5:9000", "evil.localhost.attacker"):
+                with self.subTest(host=host):
+                    status, _ = request(host=host, headers=[auth])
+                    self.assertEqual(403, status)
+
+    def test_cf_forwarding_headers_denied_even_when_host_is_local(self):
+        with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
+            auth = (b"authorization", ("Bearer " + SECRET).encode())
+            for name in (b"cf-ray", b"cf-connecting-ip", b"x-forwarded-host", b"forwarded"):
+                with self.subTest(header=name):
+                    status, _ = request(headers=[auth, (name, b"public-route")])
+                    self.assertEqual(403, status)
+
+    def test_cross_site_origin_and_fetch_metadata_denied(self):
+        with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
+            auth = (b"authorization", ("Bearer " + SECRET).encode())
+            for origin in (b"https://evil.example", b"null", b"http://127.0.0.1:9999"):
+                with self.subTest(origin=origin):
+                    status, _ = request(headers=[auth, (b"origin", origin)])
+                    self.assertEqual(403, status)
+            status, _ = request(headers=[auth, (b"sec-fetch-site", b"cross-site")])
+            self.assertEqual(403, status)
+            status, _ = request(headers=[
+                auth, (b"origin", b"http://127.0.0.1:9000"),
+                (b"sec-fetch-site", b"same-origin")
+            ])
+            self.assertEqual(200, status)
+
+    def test_legacy_public_root_not_exposed_on_public_host(self):
+        status, _ = request(path="/", method="GET", host="www.sterlinghq.me")
+        self.assertEqual(403, status)
 
     def test_kill_switch_requires_auth(self):
         with patch.dict(os.environ, {"SYNDICATE_OPERATOR_TOKEN": SECRET}):
