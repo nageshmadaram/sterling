@@ -429,6 +429,15 @@
       }
     }
 
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[char]));
+    }
+
+    let renderedSignalActions = [];
+    let renderedPositionActions = [];
+
     // ================= KITE AUTHENTICATION & AUTO-DISK PERSISTENCE =================
     async function saveAndTestKiteConfig(exchangeRequestToken = false) {
       const baseUrl = getBaseUrl();
@@ -528,7 +537,7 @@
       }
 
       container.classList.remove('hidden');
-      tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">Querying Zerodha Kite Instruments & Live Quotes for "${q}"...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">Querying Zerodha Kite Instruments & Live Quotes for "${escapeHtml(q)}"...</td></tr>`;
 
       try {
         const resp = await fetch(`${getBaseUrl()}/api/kite/search?q=${encodeURIComponent(q)}&exchange=${encodeURIComponent(exch)}`);
@@ -536,7 +545,7 @@
         if (!resp.ok) throw new Error(data.detail || 'Search failed');
 
         if (!data.results || data.results.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">No matching instruments found for "${q}".</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">No matching instruments found for "${escapeHtml(q)}".</td></tr>`;
           return;
         }
 
@@ -546,20 +555,20 @@
           const isOpt = item.instrument_type === 'CE' || item.instrument_type === 'PE';
           return `
             <tr class="hover:bg-slate-900/60 transition">
-              <td class="py-2.5 px-3 font-bold text-white">${item.exchange}:${item.tradingsymbol}</td>
-              <td class="py-2.5 px-3 text-slate-400">${item.instrument_token}</td>
+              <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(item.exchange)}:${escapeHtml(item.tradingsymbol)}</td>
+              <td class="py-2.5 px-3 text-slate-400">${escapeHtml(item.instrument_token)}</td>
               <td class="py-2.5 px-3">
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.instrument_type === 'CE' ? 'bg-emerald-500/15 text-emerald-400' : item.instrument_type === 'PE' ? 'bg-rose-500/15 text-rose-400' : 'bg-sky-500/15 text-sky-400'}">
-                  ${item.instrument_type} ${item.strike > 0 ? item.strike : ''}
+                  ${escapeHtml(item.instrument_type)} ${item.strike > 0 ? item.strike : ''}
                 </span>
-                <span class="text-[10px] text-slate-500 ml-1">${item.expiry || ''}</span>
+                <span class="text-[10px] text-slate-500 ml-1">${escapeHtml(item.expiry || '')}</span>
               </td>
-              <td class="py-2.5 px-3 text-slate-300">${item.lot_size}</td>
+              <td class="py-2.5 px-3 text-slate-300">${escapeHtml(item.lot_size)}</td>
               <td class="py-2.5 px-3 font-bold text-emerald-400">₹${Number(item.last_price || 0).toFixed(2)}</td>
-              <td class="py-2.5 px-3 text-slate-300">${item.bid || '—'} / ${item.ask || '—'}</td>
+              <td class="py-2.5 px-3 text-slate-300">${escapeHtml(item.bid || '—')} / ${escapeHtml(item.ask || '—')}</td>
               <td class="py-2.5 px-3 text-right">
                 ${isOpt ? `
-                  <button onclick="createSignalFromSearchIndex(${idx})"
+                  <button data-build-index="${idx}"
                     class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold">
                     + Build Signal
                   </button>
@@ -569,7 +578,7 @@
           `;
         }).join('');
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-rose-400">Error: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-rose-400">Error: ${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -706,6 +715,7 @@
       });
 
       if (filtered.length === 0) {
+        renderedSignalActions = [];
         grid.innerHTML = `
           <div class="col-span-1 md:col-span-2 bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-10 text-center space-y-3">
             <div class="text-2xl">📡</div>
@@ -718,7 +728,8 @@
         return;
       }
 
-      grid.innerHTML = filtered.map(sig => {
+      renderedSignalActions = [];
+      grid.innerHTML = filtered.map((sig, idx) => {
         const entryMid = (sig.entryLow + sig.entryHigh) / 2;
         const slPoints = Math.max(0.5, entryMid - sig.sl);
         const targetMid = (sig.targetLow + sig.targetHigh) / 2;
@@ -739,18 +750,25 @@
 
         const plainHeadline = `Buy ${sig.symbol} ${sig.strike} ${sig.optType} @ ${sig.entryLow}-${sig.entryHigh} zone stop loss ${sig.sl} target ${sig.targetLow}-${sig.targetHigh}`;
 
+        renderedSignalActions[idx] = {
+          plainHeadline, mode: sig.mode, exchange: sig.exchange || 'NFO',
+          tradingsymbol: sig.tradingsymbol || '', token: sig.instrument_token || 0,
+          quantity: totalQty, lotSize: sig.lotSize || 1,
+          underlying: sig.symbol || '', optType: sig.optType || 'CE'
+        };
+
         return `
           <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between transition hover:border-slate-700 ${glowClass}">
             <div>
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2">
                   <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slate-800 text-amber-400 border border-slate-700">
-                    ${sig.mode}
+                    ${escapeHtml(sig.mode)}
                   </span>
                   <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${badgeColor} mono">
                     ${isCE ? '▲ CALL (CE)' : '▼ PUT (PE)'}
                   </span>
-                  <span class="text-[11px] text-slate-400 mono">Lot: ${sig.lotSize}</span>
+                  <span class="text-[11px] text-slate-400 mono">Lot: ${escapeHtml(sig.lotSize)}</span>
                 </div>
                 <div class="text-[11px] mono px-2.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
                   ⏱ ${formatTime(sig.probationLeftSec)}
@@ -758,14 +776,14 @@
               </div>
 
               <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3.5 mb-4">
-                <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-1">${sig.mode}</div>
+                <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-1">${escapeHtml(sig.mode)}</div>
                 <div class="text-base sm:text-lg font-bold text-white leading-snug">
-                  Buy <span class="text-emerald-400">${sig.symbol} ${sig.strike} ${sig.optType}</span>
-                  @ <span class="mono text-amber-300">${sig.entryLow}-${sig.entryHigh}</span> zone
+                  Buy <span class="text-emerald-400">${escapeHtml(sig.symbol)} ${escapeHtml(sig.strike)} ${escapeHtml(sig.optType)}</span>
+                  @ <span class="mono text-amber-300">${escapeHtml(sig.entryLow)}-${escapeHtml(sig.entryHigh)}</span> zone
                 </div>
                 <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs sm:text-sm font-semibold mono">
-                  <span class="text-rose-400">🛑 Stop Loss: ${sig.sl}</span>
-                  <span class="text-emerald-400">🎯 Target: ${sig.targetLow}-${sig.targetHigh}</span>
+                  <span class="text-rose-400">🛑 Stop Loss: ${escapeHtml(sig.sl)}</span>
+                  <span class="text-emerald-400">🎯 Target: ${escapeHtml(sig.targetLow)}-${escapeHtml(sig.targetHigh)}</span>
                   <span class="text-slate-400 text-xs">(R:R 1:${rrRatio})</span>
                 </div>
               </div>
@@ -791,18 +809,18 @@
               <div class="text-xs text-slate-300 space-y-1 mb-4 bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
                 <div class="flex items-center justify-between">
                   <span class="text-slate-400">Spot Truth:</span>
-                  <span class="font-semibold text-sky-400 mono">${sig.spotLevel || 'Live Spot Feed'}</span>
+                  <span class="font-semibold text-sky-400 mono">${escapeHtml(sig.spotLevel || 'Live Spot Feed')}</span>
                 </div>
-                <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/70">${sig.note || ''}</p>
+                <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/70">${escapeHtml(sig.note || '')}</p>
               </div>
             </div>
 
             <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <button onclick="copySignal('${plainHeadline.replace(/'/g, "\\'")}', '${sig.mode}')"
+              <button data-signal-action="copy" data-signal-index="${idx}"
                 class="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
                 📋 Copy Signal
               </button>
-              <button onclick="executeLiveOrder('${sig.exchange || 'NFO'}', '${sig.tradingsymbol || ''}', ${sig.instrument_token || 0}, ${totalQty}, ${sig.lotSize || 1}, '${(sig.symbol || '').replace(/'/g, "\\'")}', '${sig.optType || 'CE'}')"
+              <button data-signal-action="order" data-signal-index="${idx}"
                 class="flex-1 py-2 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-xs font-semibold text-emerald-300 transition">
                 ⚡ Place Order (${recommendedLots} Lot)
               </button>
@@ -815,6 +833,7 @@
     function renderPositions() {
       const grid = document.getElementById('positionsGrid');
       if (!activePositions || activePositions.length === 0) {
+        renderedPositionActions = [];
         grid.innerHTML = `
           <div class="col-span-1 md:col-span-2 bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-10 text-center space-y-3">
             <div class="text-2xl">💼</div>
@@ -827,7 +846,8 @@
         return;
       }
 
-      grid.innerHTML = activePositions.map(pos => {
+      renderedPositionActions = activePositions.slice();
+      grid.innerHTML = activePositions.map((pos, idx) => {
         const isProfit = pos.pnl >= 0;
         const pnlColor = isProfit ? 'text-emerald-400' : 'text-rose-400';
         const pnlSign = isProfit ? '+' : '';
@@ -838,11 +858,11 @@
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2">
                   <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-800 text-sky-400 border border-slate-700 mono">
-                    ${pos.state}
+                    ${escapeHtml(pos.state)}
                   </span>
-                  <span class="text-xs font-bold text-white mono">${pos.exchange}:${pos.long_opt_symbol}</span>
+                  <span class="text-xs font-bold text-white mono">${escapeHtml(pos.exchange)}:${escapeHtml(pos.long_opt_symbol)}</span>
                 </div>
-                <span class="text-xs font-semibold text-slate-400 mono">${pos.lots} Lot (${pos.quantity} Qty)</span>
+                <span class="text-xs font-semibold text-slate-400 mono">${escapeHtml(pos.lots)} Lot (${escapeHtml(pos.quantity)} Qty)</span>
               </div>
 
               <!-- Real-time P&L Banner -->
@@ -851,35 +871,69 @@
                   <div class="text-[10px] uppercase tracking-wider text-slate-400">Unrealized P&L</div>
                   <div class="text-xl font-bold mono ${pnlColor}">
                     ${pnlSign}₹${Number(pos.pnl).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    <span class="text-xs">(${pnlSign}${pos.roi_pct}%)</span>
+                    <span class="text-xs">(${pnlSign}${escapeHtml(pos.roi_pct)}%)</span>
                   </div>
                 </div>
                 <div class="text-right mono">
-                  <div class="text-xs text-slate-400">Entry: <span class="text-white">₹${pos.entry_opt_price}</span></div>
-                  <div class="text-xs text-slate-400">LTP: <span class="text-emerald-400 font-bold">₹${pos.live_opt_ltp}</span></div>
+                  <div class="text-xs text-slate-400">Entry: <span class="text-white">₹${escapeHtml(pos.entry_opt_price)}</span></div>
+                  <div class="text-xs text-slate-400">LTP: <span class="text-emerald-400 font-bold">₹${escapeHtml(pos.live_opt_ltp)}</span></div>
                 </div>
               </div>
 
               <div class="grid grid-cols-2 gap-2 text-xs mono mb-4">
                 <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
                   <span class="text-slate-400 block text-[10px]">Underlying Spot</span>
-                  <span class="text-white font-semibold">₹${pos.live_spot}</span>
+                  <span class="text-white font-semibold">₹${escapeHtml(pos.live_spot)}</span>
                 </div>
                 <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
                   <span class="text-slate-400 block text-[10px]">Synthetic Spot SL</span>
-                  <span class="text-rose-400 font-semibold">₹${pos.synthetic_spot_sl}</span>
+                  <span class="text-rose-400 font-semibold">₹${escapeHtml(pos.synthetic_spot_sl)}</span>
                 </div>
               </div>
             </div>
 
-            <button onclick="squareOffPosition('${pos.trade_id}', '${pos.long_opt_symbol}')"
+            <button data-position-index="${idx}"
               class="w-full py-2.5 px-4 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-xs font-bold text-rose-300 transition">
-              ✕ Square Off Position (${pos.quantity} Qty)
+              ✕ Square Off Position (${escapeHtml(pos.quantity)} Qty)
             </button>
           </div>
         `;
       }).join('');
     }
+
+    document.getElementById('searchResultsBody').addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-build-index]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      const idx = Number(button.dataset.buildIndex);
+      if (!Number.isSafeInteger(idx) || idx < 0 || idx >= lastSearchResults.length) return;
+      createSignalFromSearchIndex(idx);
+    });
+
+    document.getElementById('signalsGrid').addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-signal-action][data-signal-index]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      const idx = Number(button.dataset.signalIndex);
+      if (!Number.isSafeInteger(idx) || idx < 0 || idx >= renderedSignalActions.length) return;
+      const action = renderedSignalActions[idx];
+      if (!action) return;
+      if (button.dataset.signalAction === 'copy') {
+        copySignal(action.plainHeadline, action.mode);
+      } else if (button.dataset.signalAction === 'order') {
+        executeLiveOrder(
+          action.exchange, action.tradingsymbol, action.token, action.quantity,
+          action.lotSize, action.underlying, action.optType
+        );
+      }
+    });
+
+    document.getElementById('positionsGrid').addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-position-index]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      const idx = Number(button.dataset.positionIndex);
+      if (!Number.isSafeInteger(idx) || idx < 0 || idx >= renderedPositionActions.length) return;
+      const position = renderedPositionActions[idx];
+      if (position) squareOffPosition(position.trade_id, position.long_opt_symbol);
+    });
 
     function copySignal(text, mode) {
       navigator.clipboard.writeText(`${mode}\n${text}`);
