@@ -53,16 +53,41 @@ def _record(path: Path) -> tuple[dict, int | None]:
 
 
 def _verified_manager(state: dict) -> bool:
-    """A PID and saved phase are not enough: check process owner and argv."""
+    """Verify the same checkout-owned canonical or SHA-pinned web supervisor.
+
+    The systemd web unit may deliberately run .sterling-web-<SHA>.py. A saved
+    PID or an arbitrary 'run' command is not enough. This is only process
+    identity; neither release/source parity nor broker readiness is implied.
+    """
     pid = state.get('manager_pid')
     if type(pid) is not int or pid <= 1 or not Path('/proc').is_dir():
         return False
     try:
+        root = _state().parents[1].resolve(strict=True)
         proc = Path('/proc') / str(pid)
-        cmdline = proc.joinpath('cmdline').read_bytes().split(b'\0')
-        expected = str((_state().parents[1] / 'scripts/sterling_stack.py').resolve()).encode()
-        return proc.stat().st_uid == os.getuid() and expected in cmdline and b'run' in cmdline
-    except (OSError, ValueError):
+        if proc.stat().st_uid != os.getuid():
+            return False
+        if (proc / 'stat').read_text().rsplit(') ', 1)[-1].startswith('Z'):
+            return False
+        argv = [(part.decode('utf-8', 'replace')) for part
+                in (proc / 'cmdline').read_bytes().split(b'\0') if part]
+        if (len(argv) < 3 or not Path(argv[0]).name.startswith('python')
+                or 'run' not in argv[2:]):
+            return False
+        script = Path(argv[1])
+        if not script.is_absolute() or script.is_symlink() or not script.is_file():
+            return False
+        if script.parent.resolve(strict=True) != (root / 'scripts').resolve(strict=True):
+            return False
+        if (proc / 'cwd').resolve(strict=True) != root:
+            return False
+        if (script.name != 'sterling_stack.py'
+                and not re.fullmatch(r'\.sterling-web-(?:[0-9a-f]{40}|[0-9a-f]{64})\.py',
+                                     script.name)):
+            return False
+        os.kill(pid, 0)
+        return True
+    except (OSError, ValueError, TypeError):
         return False
 
 
