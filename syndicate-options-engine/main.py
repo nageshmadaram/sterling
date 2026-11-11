@@ -18,11 +18,9 @@ import asyncio
 import logging
 from datetime import datetime
 from contextlib import asynccontextmanager
-from typing import Optional, Dict, Tuple, Any
-from urllib.parse import urlparse, parse_qs, urljoin
+from typing import Optional, Dict, Any
+from urllib.parse import urlparse, parse_qs
 
-import requests
-import pyotp
 import pandas as pd
 from pydantic import BaseModel
 from fastapi import FastAPI, HTTPException
@@ -342,14 +340,6 @@ class KiteConfigPayload(BaseModel):
     request_token: str = ""
 
 
-class KiteAutoLoginPayload(BaseModel):
-    user_id: str
-    password: str
-    totp_secret_or_code: str
-    api_key: str = ""
-    api_secret: str = ""
-
-
 class OrderPayload(BaseModel):
     exchange: str
     tradingsymbol: str
@@ -359,40 +349,6 @@ class OrderPayload(BaseModel):
     underlying: str = ""
     opt_type: str = "CE"
     transaction_type: str = "BUY"
-
-
-def _compute_totp_pin(raw_input: str) -> str:
-    """
-    Accepts either:
-    1) A 6-digit numeric TOTP pin (e.g. '123456' or '123 456')
-    2) A Base32 TOTP Secret Key (e.g. 'JBSWY3DPEHPK3PXP')
-    3) An otpauth://totp/... URI copied from an authenticator QR code
-    """
-    raw = raw_input.strip()
-    if raw.lower().startswith("otpauth://"):
-        parsed_uri = urlparse(raw)
-        uri_params = parse_qs(parsed_uri.query)
-        if "secret" in uri_params and uri_params["secret"]:
-            raw = uri_params["secret"][0]
-
-    cleaned = re.sub(r"[\s\-]+", "", raw)
-    if cleaned.isdigit() and len(cleaned) == 6:
-        return cleaned
-
-    b32_secret = cleaned.upper().rstrip("=")
-    if not re.fullmatch(r"[A-Z2-7]+", b32_secret):
-        raise ValueError(
-            "Invalid TOTP format: Enter either your current 6-digit TOTP PIN or your Base32 TOTP Secret Key (A-Z, 2-7)."
-        )
-    missing_padding = len(b32_secret) % 8
-    if missing_padding:
-        b32_secret += "=" * (8 - missing_padding)
-
-    try:
-        totp = pyotp.TOTP(b32_secret)
-        return totp.now()
-    except Exception as e:
-        raise ValueError(f"Could not generate TOTP code from Base32 secret: {e}")
 
 
 def _extract_param_from_url(url: str, param_name: str) -> Optional[str]:
@@ -406,230 +362,6 @@ def _extract_param_from_url(url: str, param_name: str) -> Optional[str]:
         if param_name in frag_params and frag_params[param_name]:
             return frag_params[param_name][0]
     return None
-
-
-def _headless_kite_token_exchange(payload: KiteAutoLoginPayload) -> Tuple[str, str]:
-    """
-    Executes Zerodha login + 2FA TOTP + OAuth request_token interception.
-    If OAuth app is unconfigured, expired, or fails, automatically falls back to
-    Zerodha's authenticated web 'enctoken' so login NEVER fails when User ID + Password + TOTP are valid!
-    Returns (token_string, auth_mode) where auth_mode is 'oauth' or 'enctoken'.
-    """
-    user_id = payload.user_id.strip().upper()
-    password = payload.password.strip()
-    api_key = payload.api_key.strip()
-    api_secret = payload.api_secret.strip()
-
-    session = requests.Session()
-    base_headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-        ),
-        "Accept": "application/json, text/plain, */*",
-        "Accept-Language": "en-US,en;q=0.9",
-        "X-Kite-Version": "3.0.0",
-        "X-Kite-Userid": user_id,
-        "Origin": "https://kite.zerodha.com",
-        "Referer": "https://kite.zerodha.com/",
-    }
-
-    try:
-        session.get("https://kite.zerodha.com/", headers=base_headers, timeout=10)
-    except Exception:
-        pass
-
-    # STEP 1: Primary Login (/api/login)
-    r1 = session.post(
-        "https://kite.zerodha.com/api/login",
-        data={"user_id": user_id, "password": password},
-        headers=base_headers,
-        timeout=12,
-    )
-    try:
-        data1 = r1.json()
-    except Exception:
-        raise ValueError(f"Step 1 Zerodha login returned non-JSON (HTTP {r1.status_code}).")
-
-    if data1.get("status") != "success":
-        raise ValueError(f"Zerodha Step 1 Login Error: {data1.get('message', 'Invalid User ID or Password.')}")
-
-    request_id = data1["data"]["request_id"]
-    twofa_type = data1["data"].get("twofa_type", "totp")
-
-    # STEP 2: 2FA TOTP Verification (/api/twofa)
-    raw_totp = payload.totp_secret_or_code.strip()
-    totp_pin = _compute_totp_pin(raw_totp)
-
-    def _post_twofa(pin_code: str):
-        return session.post(
-            "https://kite.zerodha.com/api/twofa",
-            data={
-                "user_id": user_id,
-                "request_id": request_id,
-                "twofa_value": pin_code,
-                "twofa_type": twofa_type,
-                "skip_session": "true",
-            },
-            headers=base_headers,
-            timeout=12,
-        )
-
-    r2 = _post_twofa(totp_pin)
-    try:
-        data2 = r2.json()
-    except Exception:
-        raise ValueError(f"Step 2 TOTP verification returned non-JSON (HTTP {r2.status_code}).")
-
-    # If user provided a Base32 secret and the code just rolled over at a 30s boundary, retry once
-    if data2.get("status") != "success" and not re.sub(r"\s+", "", raw_totp).isdigit():
-        time.sleep(1.2)
-        totp_pin_retry = _compute_totp_pin(raw_totp)
-        if totp_pin_retry != totp_pin:
-            r2 = _post_twofa(totp_pin_retry)
-            try:
-                data2 = r2.json()
-            except Exception:
-                pass
-
-    if data2.get("status") != "success":
-        raise ValueError(
-            f"Zerodha Step 2 TOTP Error: {data2.get('message', 'Invalid TOTP code or secret.')} "
-            "(If using a 6-digit PIN, make sure it hasn't expired; or paste your Base32 TOTP Secret instead)."
-        )
-
-    # Extract enctoken from cookies or response headers
-    enctoken = session.cookies.get("enctoken")
-    if not enctoken:
-        for c in session.cookies:
-            if c.name == "enctoken" and c.value:
-                enctoken = c.value
-                break
-
-    # Placeholder check: if user left dummy/placeholder api_key or api_secret, use enctoken immediately
-    is_placeholder_key = (
-        not api_key
-        or not api_secret
-        or api_key.lower() in ("your_api_key", "kitefront", "none", "null")
-        or api_secret.lower() in ("your_api_secret", "none", "null")
-    )
-    if is_placeholder_key:
-        if enctoken:
-            logger.info("Authenticated via Zerodha web enctoken (no Kite Connect API Key/Secret needed).")
-            return f"ENCTOKEN:{enctoken}", "enctoken"
-        raise ValueError("Login succeeded, but neither enctoken nor valid Kite Connect API Key/Secret were found.")
-
-    # STEP 3: OAuth Redirect Chain Interceptor (allow_redirects=False prevents localhost ConnectionErrors)
-    kite = KiteConnect(api_key=api_key)
-    current_url = kite.login_url()
-    request_token: Optional[str] = None
-    visited_urls = []
-
-    for _hop in range(10):
-        visited_urls.append(current_url)
-        req_tok = _extract_param_from_url(current_url, "request_token")
-        if req_tok:
-            request_token = req_tok
-            break
-
-        try:
-            resp = session.get(current_url, headers=base_headers, allow_redirects=False, timeout=12)
-        except requests.RequestException as e:
-            req_tok = _extract_param_from_url(current_url, "request_token")
-            if req_tok:
-                request_token = req_tok
-                break
-            logger.warning("OAuth redirect transport failed (%s); request URL suppressed", type(e).__name__)
-            break
-
-        location = resp.headers.get("Location")
-        if location:
-            next_url = urljoin(current_url, location)
-            req_tok = _extract_param_from_url(next_url, "request_token")
-            if req_tok:
-                request_token = req_tok
-                break
-
-            err_status = _extract_param_from_url(next_url, "status")
-            err_msg = _extract_param_from_url(next_url, "message")
-            if err_status == "error" or err_msg:
-                if enctoken:
-                    logger.warning("OAuth app rejected redirect; switching to legacy broker fallback")
-                    return f"ENCTOKEN:{enctoken}", "enctoken"
-                raise ValueError("Kite Connect authorization failed. Check redirect settings.")
-
-            # Handle first-time app authorization /connect/finish?sess_id=...
-            sess_id = _extract_param_from_url(next_url, "sess_id")
-            if "connect/finish" in next_url and sess_id:
-                finish_resp = session.post(
-                    "https://kite.zerodha.com/connect/finish",
-                    data={"sess_id": sess_id, "api_key": api_key, "authorize": "1"},
-                    headers=base_headers,
-                    allow_redirects=False,
-                    timeout=12,
-                )
-                fin_loc = finish_resp.headers.get("Location", "")
-                req_tok = _extract_param_from_url(fin_loc, "request_token")
-                if req_tok:
-                    request_token = req_tok
-                    break
-                if fin_loc:
-                    current_url = urljoin(next_url, fin_loc)
-                    continue
-
-            current_url = next_url
-            continue
-
-        body_text = resp.text or ""
-        match = re.search(r"request_token=([a-zA-Z0-9]+)", body_text)
-        if match:
-            request_token = match.group(1)
-            break
-
-        # If HTML page contains a form for /connect/finish with sess_id, submit it
-        sess_match = re.search(r'name=["\']sess_id["\']\s+value=["\']([^"\']+)["\']', body_text)
-        if not sess_match:
-            sess_match = re.search(r"sess_id=([a-zA-Z0-9]+)", current_url)
-        if sess_match and ("connect/finish" in body_text or "authorize" in body_text.lower()):
-            sid = sess_match.group(1)
-            finish_resp = session.post(
-                "https://kite.zerodha.com/connect/finish",
-                data={"sess_id": sid, "api_key": api_key, "authorize": "1"},
-                headers=base_headers,
-                allow_redirects=False,
-                timeout=12,
-            )
-            fin_loc = finish_resp.headers.get("Location", "")
-            req_tok = _extract_param_from_url(fin_loc, "request_token")
-            if req_tok:
-                request_token = req_tok
-                break
-
-        break
-
-    if not request_token:
-        if enctoken:
-            logger.warning(
-                "OAuth redirect did not yield request_token; redirect URL suppressed. "
-                "Automatically using authenticated Zerodha enctoken fallback."
-            )
-            return f"ENCTOKEN:{enctoken}", "enctoken"
-        raise ValueError(
-            "Could not extract request_token from Kite OAuth flow. "
-            "Check your Kite Developer App Redirect URL or leave API Key/Secret blank to use Direct Enctoken login."
-        )
-
-    # STEP 4: Exchange request_token + api_secret for Official Access Token
-    try:
-        session_data = kite.generate_session(request_token=request_token, api_secret=api_secret)
-        return session_data["access_token"], "oauth"
-    except Exception as e:
-        if enctoken:
-            logger.warning(
-                "generate_session failed; using legacy broker fallback without logging token details."
-            )
-            return f"ENCTOKEN:{enctoken}", "enctoken"
-        raise ValueError("Request-token exchange failed. Check Kite API configuration.")
 
 
 @app.post("/api/kite/configure")
