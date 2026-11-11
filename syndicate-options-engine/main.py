@@ -755,23 +755,17 @@ async def configure_and_test_kite(payload: KiteConfigPayload):
 
 
 @app.post("/api/kite/auto-token")
-async def generate_token_from_ui(payload: KiteAutoLoginPayload):
-    """Generates access_token (or enctoken fallback) directly from UI details, saves to .env.runtime, and starts pipeline."""
-    try:
-        access_token, _auth_mode = await asyncio.to_thread(_headless_kite_token_exchange, payload)
-        return await configure_and_test_kite(
-            KiteConfigPayload(
-                api_key=payload.api_key.strip(),
-                api_secret=payload.api_secret.strip(),
-                access_token=access_token,
-            )
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Auto-token login failed (%s)", type(e).__name__)
-        raise HTTPException(status_code=400, detail="Kite authentication failed. Check user ID, password and TOTP.")
+async def generate_token_from_ui():
+    """Retired: never accept a broker password, current TOTP code or seed.
 
+    The legacy headless workflow collected sensitive Zerodha credentials from
+    browsers and could fall back to a web enctoken. Use the reviewed official
+    Kite Connect OAuth flow instead. This is independent of Sterling user MFA.
+    """
+    raise HTTPException(
+        status_code=410,
+        detail="Legacy broker password/TOTP login is disabled. Use Kite Connect OAuth.",
+    )
 
 @app.get("/api/kite/callback")
 async def kite_oauth_callback(request_token: str = "", status: str = ""):
