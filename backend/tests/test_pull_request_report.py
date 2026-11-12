@@ -201,3 +201,55 @@ def test_unexpected_pr_body_types_do_not_inject_or_crash(monkeypatch):
     item = report._collect()['pull_requests'][0]
     assert item['body'] is None
     assert item['body_truncated'] is False
+
+
+def test_recent_merged_release_pr_remains_visible_after_github_merge(monkeypatch):
+    changelog='## Telegram and Broker Studio\n- 10 commits\n- Source merged; production deployment pending.'
+    def upstream(path):
+        if path.startswith('/pulls?state=closed'):
+            return [
+                {**_pr(644,False), 'merged_at':'2026-11-13T00:20:00Z',
+                 'body':changelog, 'title':'Release: Telegram and Broker Studio'},
+                {**_pr(643,False), 'merged_at':None,
+                 'body':'This closed PR was not merged'},
+            ]
+        return _source(path)
+    monkeypatch.setattr(report,'_get_json',upstream)
+    r=report._collect()
+    assert r['open_count']==4
+    assert r['recent_merged_count']==1
+    assert r['merged_history_available'] is True
+    assert r['draft_count']==4
+    assert r['failed_workflows']==16  # merged PRs do not inflate OPEN CI totals
+    merged=r['pull_requests'][-1]
+    assert merged['number']==644 and merged['state']=='merged'
+    assert merged['merged_at']=='2026-11-13T00:20:00Z'
+    assert merged['body']==changelog
+    assert merged['ci']['status']=='not_checked'
+    assert merged['url']=='https://github.com/nageshmadaram/sterling/pull/644'
+    assert all(p['state']=='open' for p in r['pull_requests'][:-1])
+
+
+def test_recent_merged_history_failure_is_unknown_not_false_zero(monkeypatch):
+    def upstream(path):
+        if path.startswith('/pulls?state=closed'):
+            raise report.GitHubReportUnavailable('upstream unavailable')
+        return _source(path)
+    monkeypatch.setattr(report,'_get_json',upstream)
+    r=report._collect()
+    assert r['open_count']==4
+    assert r['recent_merged_count'] is None
+    assert r['merged_history_available'] is False
+    assert r['ci_complete'] is True
+    assert len(r['pull_requests'])==4
+
+
+def test_recent_merged_history_is_bounded_and_does_not_include_unmerged_closures(monkeypatch):
+    def upstream(path):
+        if path.startswith('/pulls?state=closed'):
+            return [{**_pr(800-i,False), 'merged_at': '2026-11-13T00:20:00Z'} for i in range(18)]
+        return _source(path)
+    monkeypatch.setattr(report,'_get_json',upstream)
+    r=report._collect()
+    assert r['recent_merged_count']==report._RECENT_MERGED==8
+    assert len(r['pull_requests'])==12

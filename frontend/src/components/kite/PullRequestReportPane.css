@@ -59,3 +59,7 @@
 .sterling-pr-report .pr-report-changelog__body{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;font:inherit;line-height:1.65;max-height:580px;overflow-y:auto;margin:0;padding:14px;background:var(--rc-inset);color:var(--rc-text);border:1px solid var(--rc-border);border-radius:9px;tab-size:2}
 .sterling-pr-report .pr-report-changelog__warning{padding:8px 0;color:var(--rc-muted);font-size:11px}
 @media(max-width:750px){.sterling-pr-report .pr-report-changelog__body{max-height:460px;padding:10px}}
+
+/* Recent merged PRs share the same safe changelog viewer; no deploy badge. */
+.sterling-pr-report .pr-report-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:900px){.sterling-pr-report .pr-report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

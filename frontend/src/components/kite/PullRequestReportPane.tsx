@@ -18,10 +18,13 @@ export type ReportPR={
  url:string;mergeable:boolean|null;mergeable_state:string;ci:ReportCi;
  /** GitHub PR description in Markdown; rendered verbatim as escaped text. */
  body?:string|null;body_truncated?:boolean;
+ /** Explicit source state; merged PRs remain available for changelog history. */
+ state?:'open'|'merged';merged_at?:string|null;
 };
 export type PullRequestReport={
  repository:string;main_sha:string;fetched_at:string;stale:boolean;
  open_count:number;draft_count:number;ci_complete:boolean;
+ recent_merged_count?:number|null;merged_history_available?:boolean;
  failed_workflows:number|null;in_progress_workflows:number|null;
  pull_requests:ReportPR[];
 };
@@ -35,11 +38,19 @@ export function reportIsValid(value:unknown):value is PullRequestReport {
  typeof v.fetched_at==='string'&&Number.isFinite(Date.parse(v.fetched_at))&&
  typeof v.stale==='boolean'&&Number.isSafeInteger(v.open_count)&&Number(v.open_count)>=0&&
  Number.isSafeInteger(v.draft_count)&&Number(v.draft_count)>=0&&Number(v.draft_count)<=Number(v.open_count)&&
+ (v.recent_merged_count===undefined||v.recent_merged_count===null||(Number.isSafeInteger(v.recent_merged_count)&&v.recent_merged_count>=0))&&
+ (v.merged_history_available===undefined||typeof v.merged_history_available==='boolean')&&
  typeof v.ci_complete==='boolean'&&
  (v.failed_workflows===null||Number.isSafeInteger(v.failed_workflows))&&
  (v.in_progress_workflows===null||Number.isSafeInteger(v.in_progress_workflows))&&
- Array.isArray(v.pull_requests)&&v.pull_requests.length===v.open_count&&
+ Array.isArray(v.pull_requests)&&
+ v.pull_requests.filter(p=>p.state!=='merged').length===v.open_count&&
+ (v.recent_merged_count===undefined||v.recent_merged_count===null||
+  v.pull_requests.filter(p=>p.state==='merged').length===v.recent_merged_count)&&
  v.pull_requests.every(p=>p&&Number.isInteger(p.number)&&p.number>0&&
+ (p.state===undefined||p.state==='open'||p.state==='merged')&&
+ (p.merged_at===undefined||p.merged_at===null||(typeof p.merged_at==='string'&&Number.isFinite(Date.parse(p.merged_at))))&&
+ (p.state!=='merged'||(p.draft===false&&typeof p.merged_at==='string'))&&
  typeof p.title==='string'&&typeof p.draft==='boolean'&&
  (p.body===undefined||p.body===null||(typeof p.body==='string'&&p.body.length<=65_536))&&
  (p.body_truncated===undefined||typeof p.body_truncated==='boolean')&&
@@ -66,7 +77,7 @@ function mergeStatus(p:ReportPR){
  return 'Mergeability unknown';
 }
 export function PullRequestReportPane(){
- const [filter,setFilter]=useState<'all'|'draft'|'failed'|'active'>('all');
+ const [filter,setFilter]=useState<'all'|'open'|'merged'|'draft'|'failed'|'active'>('all');
  const [search,setSearch]=useState('');
  const query=useQuery({
   queryKey:['sterling-pr-report'],
@@ -84,7 +95,9 @@ export function PullRequestReportPane(){
  const denied=[401,403].includes((query.error as Error&{status?:number}|null)?.status||0);
  const data=denied?undefined:query.data;
  const prs=useMemo(()=>data?.pull_requests.filter(p=>{
-  if(filter==='draft'&&!p.draft)return false;
+  if(filter==='open'&&p.state==='merged')return false;
+  if(filter==='merged'&&p.state!=='merged')return false;
+  if(filter==='draft'&&(!p.draft||p.state==='merged'))return false;
   if(filter==='failed'&&!(p.ci.failed!==null&&p.ci.failed>0))return false;
   if(filter==='active'&&!(p.ci.in_progress!==null&&p.ci.in_progress>0))return false;
   return (p.title+' #'+p.number+' '+(p.body||'')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
@@ -121,15 +134,16 @@ export function PullRequestReportPane(){
     {query.isError&&<div role="alert" className="release-history-notice">Refresh failed. Last successfully retrieved report remains visible.</div>}
     <div className="pr-report-stats" aria-label="Pull request totals">
      <div className="pr-report-stat"><strong>{count(data.open_count)}</strong><span>Open PRs</span></div>
+     <div className="pr-report-stat"><strong>{data.recent_merged_count===undefined||data.recent_merged_count===null?'Unavailable':count(data.recent_merged_count)}</strong><span>Recent merged PRs</span></div>
      <div className="pr-report-stat"><strong>{count(data.draft_count)}</strong><span>Draft / Pending</span></div>
      <div className="pr-report-stat"><strong>{data.ci_complete?count(data.failed_workflows):'Unavailable'}</strong><span>Failed workflows</span></div>
      <div className="pr-report-stat"><strong>{data.ci_complete?count(data.in_progress_workflows):'Unavailable'}</strong><span>Running / Queued</span></div>
     </div>
-    <p className="pr-report-explain">{WORKFLOWS_NOTE} {data.ci_complete?'All listed PRs have workflow summaries.':'One or more workflow summaries could not be checked; aggregate CI counts are withheld.'} Mergeability reflects GitHub's verified PR detail; unknown values are not guessed.</p>
+    <p className="pr-report-explain">{WORKFLOWS_NOTE} {data.ci_complete?'All listed PRs have workflow summaries.':'One or more OPEN PR workflow summaries could not be checked; aggregate CI counts are withheld.'} Mergeability reflects GitHub's verified PR detail; unknown values are not guessed.</p>
     <div className="pr-report-tools">
      <label>Filter
       <select aria-label="Filter pull requests" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}>
-       <option value="all">All open</option><option value="draft">Draft</option><option value="failed">Failed workflows</option><option value="active">In progress / queued</option>
+       <option value="all">Open + recent merged</option><option value="open">Open</option><option value="merged">Recently merged</option><option value="draft">Draft</option><option value="failed">Failed workflows</option><option value="active">In progress / queued</option>
       </select>
      </label>
      <label className="pr-report-search">Search
@@ -145,17 +159,17 @@ export function PullRequestReportPane(){
        <td data-label="Description"><div className="pr-report-description">{p.title}</div>
         {p.body&&<details className="pr-report-changelog">
           <summary>Full PR changelog</summary>
-          <div className="pr-report-changelog__intro">GitHub PR description · proposed changes, not proof of deployment</div>
+          <div className="pr-report-changelog__intro">GitHub PR description · {p.state==='merged'?'merged into source; production deployment must be verified separately':'proposed changes, not proof of deployment'}</div>
           {p.body_truncated&&<p role="status" className="pr-report-changelog__warning">The GitHub description exceeded the display limit. Open the linked PR to read the remaining text.</p>}
           <pre className="pr-report-changelog__body">{p.body}</pre>
         </details>}
         {!p.body&&<span className="pr-report-secondary">No PR description available in this snapshot</span>}
        </td>
-       <td data-label="GitHub status"><span className="pr-report-tag">{p.draft?'Draft':'Open'}</span><span className="pr-report-secondary">Unmerged · {mergeStatus(p)}</span></td>
-       <td data-label="CI"><span className={p.ci.failed?'pr-report-failed':''}>{ciLabel(p.ci)}</span></td>
+       <td data-label="GitHub status"><span className="pr-report-tag">{p.state==='merged'?'Merged':p.draft?'Draft':'Open'}</span><span className="pr-report-secondary">{p.state==='merged'?'Merged into GitHub source · deployment unverified':'Unmerged · '+mergeStatus(p)}</span></td>
+       <td data-label="CI"><span className={p.ci.failed?'pr-report-failed':''}>{p.state==='merged'?'Not checked here':ciLabel(p.ci)}</span></td>
       </tr>)}</tbody>
      </table></div>
-     :<div className="release-message" role="status">{data.open_count===0?'No open pull requests.':'No pull requests match the selected filters.'}</div>}
+     :<div className="release-message" role="status">{data.open_count===0&&!data.recent_merged_count?'No PRs are available in the selected report window.':'No pull requests match the selected filters.'}</div>}
     <p className="release-disclaimer">Read-only report for {PR_REPO}. Connected GitHub snapshots are cached up to 60 seconds; the GitHub public-API fallback can be up to 30 minutes old. Workflow conclusions are not a substitute for executed test evidence or authorization to trade or deploy.</p>
    </>}
   </div>

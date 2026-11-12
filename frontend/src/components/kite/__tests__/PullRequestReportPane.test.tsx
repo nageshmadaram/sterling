@@ -123,3 +123,39 @@ it('rejects fabricated PR-body types and oversized descriptions',()=>{
  const injected={...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body:{html:'bad'}}:p)};
  expect(reportIsValid(injected)).toBe(false);
 });
+
+it('shows merged PR #644 with its full changelog after it disappears from open GitHub PRs',async()=>{
+ const merged={...sample.pull_requests[0],number:644,title:'Integrated Telegram and Broker Studio',draft:false,
+  state:'merged' as const,merged_at:'2026-11-13T00:20:00Z',
+  url:'https://github.com/nageshmadaram/sterling/pull/644',
+  body:'## Complete changelog\n\n- Broker Accounts Studio\n- Telegram tenant isolation\n- Production deployment pending',
+  ci:{status:'not_checked',failed:null,in_progress:null,total:null}};
+ mock.get.mockResolvedValue({...sample,recent_merged_count:1,merged_history_available:true,
+  pull_requests:[...sample.pull_requests,merged]});
+ view();
+ const link=await screen.findByRole('link',{name:'Open PR #644 on GitHub'});
+ expect(link).toHaveAttribute('href','https://github.com/nageshmadaram/sterling/pull/644');
+ expect(screen.getByLabelText('Pull request totals')).toHaveTextContent('1Recent merged PRs');
+ const row=link.closest('tr') as HTMLTableRowElement;
+ expect(within(row).getByText('Merged')).toBeVisible();
+ expect(within(row).getByText(/deployment unverified/)).toBeVisible();
+ fireEvent.click(within(row).getByText('Full PR changelog'));
+ expect(within(row).getByText(/Telegram tenant isolation/)).toBeVisible();
+ fireEvent.change(screen.getByRole('combobox',{name:'Filter pull requests'}),{target:{value:'merged'}});
+ expect(screen.getByRole('link',{name:'Open PR #644 on GitHub'})).toBeVisible();
+ expect(screen.queryByRole('link',{name:'Open PR #437 on GitHub'})).toBeNull();
+ fireEvent.change(screen.getByRole('combobox',{name:'Filter pull requests'}),{target:{value:'open'}});
+ expect(screen.queryByRole('link',{name:'Open PR #644 on GitHub'})).toBeNull();
+});
+
+it('distinguishes unavailable merged history from a count of zero',async()=>{
+ mock.get.mockResolvedValue({...sample,recent_merged_count:null,merged_history_available:false});
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ expect(screen.getByLabelText('Pull request totals')).toHaveTextContent('UnavailableRecent merged PRs');
+});
+
+it('rejects merged items with invalid GitHub merge timestamps',()=>{
+ const fake={...sample.pull_requests[0],state:'merged' as const,
+  merged_at:'invalid',draft:false};
+ expect(reportIsValid({...sample,recent_merged_count:1,pull_requests:[...sample.pull_requests,fake]})).toBe(false);
+});

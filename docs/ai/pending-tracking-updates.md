@@ -1403,3 +1403,33 @@ Before switching from assisted to official Kite login, require a confirmed `canc
   "reconciliation": "Verify approved PR body is visible and searchable for the correct PR in production after a compatible release, and that the Release Notes page still shows only installed commits."
 }
 ```
+
+## Retain merged PR changelog after integration (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:merged-pr-changelog-visible-20261113",
+  "status": "pending",
+  "title": "Keep PR #644 merged changelog visible in Sterling's PR section",
+  "branch": "fix/merged-pr-changelog-visibility-20261113",
+  "goal": "Preserve full changelog when integrated PR #644 changes from open to merged, without claiming any source merge is a live deployment.",
+  "scope": "Add bounded recent merged PR history to authorized GitHub report, preserve open-only metrics, and display search/filter/merged/deployment states in PR UI.",
+  "blocker": "Host deployment requires fresh broker-maintenance checks, protected backup and restore, frontend/backend compatibility and independent security signoff.",
+  "plan": [
+    "Fetch and validate recent merged GitHub PRs with bounded pagination and retain their submitted body.",
+    "Keep open-only CI and draft totals separate from recently merged changelog entries.",
+    "Display source merge status and warn that production deployment is unverified.",
+    "Test blocked GitHub history, closed-without-merging and completed PR #644 visibility.",
+    "Verify live publication only after coordinated backend and frontend deployment acceptance."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_pull_request_report.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/PullRequestReportPane.test.tsx && npm run build"
+  ],
+  "validation": [
+    "42 selected backend and 29 frontend/release tests passed; TypeScript and production frontend build passed.",
+    "No production broker, Telegram, publisher, main branch or host service changed at this stage."
+  ],
+  "reconciliation": "Verify #644 appears as Merged in Sterling's PR screen after deployment and its full changelog is readable, while runtime release SHA remains separately labeled."
+}
+```
