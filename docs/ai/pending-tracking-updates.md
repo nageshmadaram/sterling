@@ -1373,3 +1373,33 @@ Active Kite assisted-login cancellation now verifies the final owner-scoped atte
 ### Broker safe manual-login handoff (2026-11-13)
 
 Before switching from assisted to official Kite login, require a confirmed `cancelled` terminal state of the active owner-scoped attempt. Suppress a second login for completed or unknown outcomes. This avoids conflicting provider sessions while preserving backend-signed callback and trading restrictions. Isolated source verification: **171 backend tests, 96 React UI tests, TypeScript and frontend production build passed**; no real broker calls. PR #641 remains a dependent draft.
+
+## PR changelog visibility amendment (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:integrated-pr-changelog-ui-20261113",
+  "status": "pending",
+  "title": "Expose full GitHub PR changelog in Sterling Pull Requests screen",
+  "branch": "release/telegram-broker-studio-reviewed-20261113",
+  "goal": "Keep integrated PR #644's full change history visible in the app's Pull Requests section without falsely claiming any draft PR was installed.",
+  "scope": "Add bounded optional PR description and explicit truncation contract to authorized report, searchable escaped disclosure in PR UI, and regression tests.",
+  "blocker": "The compatible application frontend/backend has not been deployed and the production broker/Telegram safety gates have not been verified. Never confuse draft PR descriptions with installed Release Notes.",
+  "plan": [
+    "Use GitHub PR list body already retrieved by the existing authorized backend report, with no additional network permissions.",
+    "Display exact GitHub text without evaluating HTML or scripts; warn when unavailable or truncated.",
+    "Retain installed-build Release Notes as a separate source of truth from draft pull requests.",
+    "Run PR-report, authorization, Kite preference, Telegram polling, TypeScript and frontend build tests.",
+    "Require runtime compatibility and independent production release acceptance before deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_pull_request_report.py backend/tests/test_kite_login_preference.py backend/tests/test_telegram_poll_ownership.py backend/tests/test_telegram_release_preflight.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/PullRequestReportPane.test.tsx src/components/kite/__tests__/ChangelogPane.test.tsx src/components/kite/__tests__/ChangelogManifest.test.ts && npm run build"
+  ],
+  "validation": [
+    "39 selected backend tests passed; 21 targeted frontend/release tests passed; TypeScript and production build passed.",
+    "Source-only implementation; no production broker, Telegram, merge, backend restart or Cloudflare publish."
+  ],
+  "reconciliation": "Verify approved PR body is visible and searchable for the correct PR in production after a compatible release, and that the Release Notes page still shows only installed commits."
+}
+```

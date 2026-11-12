@@ -16,6 +16,8 @@ export type ReportCi={
 export type ReportPR={
  number:number;title:string;draft:boolean;head_sha:string;updated_at:string|null;
  url:string;mergeable:boolean|null;mergeable_state:string;ci:ReportCi;
+ /** GitHub PR description in Markdown; rendered verbatim as escaped text. */
+ body?:string|null;body_truncated?:boolean;
 };
 export type PullRequestReport={
  repository:string;main_sha:string;fetched_at:string;stale:boolean;
@@ -39,6 +41,8 @@ export function reportIsValid(value:unknown):value is PullRequestReport {
  Array.isArray(v.pull_requests)&&v.pull_requests.length===v.open_count&&
  v.pull_requests.every(p=>p&&Number.isInteger(p.number)&&p.number>0&&
  typeof p.title==='string'&&typeof p.draft==='boolean'&&
+ (p.body===undefined||p.body===null||(typeof p.body==='string'&&p.body.length<=65_536))&&
+ (p.body_truncated===undefined||typeof p.body_truncated==='boolean')&&
  /^https:\/\/github\.com\/nageshmadaram\/sterling\/pull\/[1-9][0-9]*$/.test(p.url)&&
  typeof p.ci?.status==='string'&&
  (p.ci.failed===null||Number.isSafeInteger(p.ci.failed))&&
@@ -83,7 +87,7 @@ export function PullRequestReportPane(){
   if(filter==='draft'&&!p.draft)return false;
   if(filter==='failed'&&!(p.ci.failed!==null&&p.ci.failed>0))return false;
   if(filter==='active'&&!(p.ci.in_progress!==null&&p.ci.in_progress>0))return false;
-  return (p.title+' #'+p.number).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
+  return (p.title+' #'+p.number+' '+(p.body||'')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
  })??[],[data,filter,search]);
  const fetchedAt=data?.fetched_at&&Number.isFinite(Date.parse(data.fetched_at))
   ?new Date(data.fetched_at).toLocaleString():null;
@@ -138,7 +142,15 @@ export function PullRequestReportPane(){
       <thead><tr><th scope="col">PR</th><th scope="col">Description</th><th scope="col">GitHub status</th><th scope="col">CI</th></tr></thead>
       <tbody>{prs.map(p=><tr key={p.number}>
        <td data-label="PR"><a href={p.url} target="_blank" rel="noopener noreferrer" aria-label={'Open PR #'+p.number+' on GitHub'}>#{p.number}</a></td>
-       <td data-label="Description">{p.title}</td>
+       <td data-label="Description"><div className="pr-report-description">{p.title}</div>
+        {p.body&&<details className="pr-report-changelog">
+          <summary>Full PR changelog</summary>
+          <div className="pr-report-changelog__intro">GitHub PR description · proposed changes, not proof of deployment</div>
+          {p.body_truncated&&<p role="status" className="pr-report-changelog__warning">The GitHub description exceeded the display limit. Open the linked PR to read the remaining text.</p>}
+          <pre className="pr-report-changelog__body">{p.body}</pre>
+        </details>}
+        {!p.body&&<span className="pr-report-secondary">No PR description available in this snapshot</span>}
+       </td>
        <td data-label="GitHub status"><span className="pr-report-tag">{p.draft?'Draft':'Open'}</span><span className="pr-report-secondary">Unmerged · {mergeStatus(p)}</span></td>
        <td data-label="CI"><span className={p.ci.failed?'pr-report-failed':''}>{ciLabel(p.ci)}</span></td>
       </tr>)}</tbody>

@@ -143,7 +143,18 @@ def _collect() -> dict:
             except GitHubReportUnavailable:
                 pass  # merge conflict status unknown, not falsely 'clean'
             checked += 1
+        # The GitHub PR-list payload already contains its submitted Markdown
+        # body. Carry it through, without additional API calls or guessing
+        # which draft changes are installed. Enforce an explicit size ceiling;
+        # do not silently claim a truncated document is complete.
+        raw_body = p.get('body')
+        pr_body = raw_body if isinstance(raw_body,str) else None
+        was_truncated = pr_body is not None and len(pr_body)>65_536
+        if was_truncated:
+            pr_body = pr_body[:65_536]
         items.append({
+            "body": pr_body,
+            "body_truncated": was_truncated,
             "number": number,
             "title": str(p.get("title") or "")[:300],
             "draft": p.get("draft") is True,

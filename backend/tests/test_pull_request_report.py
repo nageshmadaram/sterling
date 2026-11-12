@@ -156,3 +156,48 @@ def test_negative_cache_limits_failed_unauthenticated_requests(monkeypatch):
     with pytest.raises(HTTPException):
         report.pull_request_report(Response(), UserContext(user_id="owner"))
     assert len(calls) == 1
+
+
+def test_full_pr_changelog_is_included_verbatim_without_new_github_calls(monkeypatch):
+    body = ('# Full release changelog\n\n## Access controls\n'
+            '- Admin is not a Kite account owner\n'
+            '- User-owned Kite preference cannot authorize trading\n\n'
+            '## Deployment status\n- NOT DEPLOYED\n')
+    calls = []
+    def source(path):
+        calls.append(path)
+        data = _source(path)
+        if path.startswith('/pulls?'):
+            data[0]['body'] = body
+        return data
+    monkeypatch.setattr(report, '_get_json', source)
+    result = report._collect()
+    first = result['pull_requests'][0]
+    assert first['body'] == body
+    assert first['body_truncated'] is False
+    assert result['pull_requests'][1]['body'] is None
+    assert len([v for v in calls if v.startswith('/pulls/')]) == 4
+
+
+def test_oversize_pr_body_reports_truncation_instead_of_claiming_completeness(monkeypatch):
+    def source(path):
+        data = _source(path)
+        if path.startswith('/pulls?'):
+            data[0]['body'] = 'x' * 65_540
+        return data
+    monkeypatch.setattr(report, '_get_json', source)
+    item = report._collect()['pull_requests'][0]
+    assert len(item['body']) == 65_536
+    assert item['body_truncated'] is True
+
+
+def test_unexpected_pr_body_types_do_not_inject_or_crash(monkeypatch):
+    def source(path):
+        data = _source(path)
+        if path.startswith('/pulls?'):
+            data[0]['body'] = {'html': '<script>alert(1)</script>'}
+        return data
+    monkeypatch.setattr(report, '_get_json', source)
+    item = report._collect()['pull_requests'][0]
+    assert item['body'] is None
+    assert item['body_truncated'] is False
