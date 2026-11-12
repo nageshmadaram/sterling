@@ -91,7 +91,41 @@ def test_stage_rejects_invalid_sha(tmp_path, monkeypatch):
 def test_stage_refuses_moved_main_without_touching_current_release(tmp_path, monkeypatch):
     state, releases = prepare(tmp_path, monkeypatch)
     original = (state / 'published').resolve(strict=True)
-    with pytest.raises(SystemExit, match='origin/main changed'):
+    with pytest.raises(SystemExit, match='pinned staging ref advanced'):
         stager.stage('d'*40)
     assert (state / 'published').resolve(strict=True) == original
     assert not (releases / ('d'*40)).exists()
+
+
+def test_stage_allows_exact_pinned_release_ref(tmp_path, monkeypatch):
+    state, releases = prepare(tmp_path, monkeypatch)
+    ref = 'refs/remotes/origin/release/compatible-presentation-backend56-20261112'
+    monkeypatch.setenv('STERLING_STAGE_REF', ref)
+    executed = []
+
+    def checked_run(argv, **kwargs):
+        executed.append(argv)
+        return SimpleNamespace(stdout=SHA + '\n')
+
+    monkeypatch.setattr(stager.subprocess, 'run', checked_run)
+    stager.stage(SHA)
+    assert stager.build_valid(releases / SHA, SHA)
+    assert executed[0][-1] == f'{ref}^{{commit}}'
+    assert (state / 'published').resolve().name == 'b' * 40
+
+
+@pytest.mark.parametrize('ref', [
+    'HEAD', 'main', 'refs/remotes/origin/main',
+    'refs/remotes/origin/release/../main',
+    'refs/remotes/origin/release/../../evil',
+    'refs/heads/release/unreviewed',
+    'refs/remotes/origin/release/evil;echo hacked',
+])
+def test_stage_refuses_untrusted_pinned_ref(tmp_path, monkeypatch, ref):
+    state, releases = prepare(tmp_path, monkeypatch)
+    monkeypatch.setenv('STERLING_STAGE_REF', ref)
+    before = (state / 'published').resolve()
+    with pytest.raises(SystemExit, match='invalid immutable staging ref'):
+        stager.stage(SHA)
+    assert (state / 'published').resolve() == before
+    assert not (releases / SHA).exists()

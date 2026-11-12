@@ -8,11 +8,7 @@ from app.core.runtime_env import load_sterling_env
 
 def test_integration_allowlist_and_environment_precedence(tmp_path):
     f = tmp_path / '.env'
-    f.write_text(
-        'KITE_API_KEY=synthetic\n'
-        + 'KITE_API_' + 'SECRET=synthetic-secret\n'
-        + 'TELEGRAM_TOKEN=synthetic-token\nPATH=/bad\nKITE_UNKNOWN=x\n'
-    )
+    f.write_text('KITE_API_KEY=synthetic\nKITE_API_SECRET=synthetic-secret\nTELEGRAM_TOKEN=synthetic-token\nPATH=/bad\nKITE_UNKNOWN=x\n')
     env = {'KITE_API_KEY': 'external'}
     load_sterling_env(f, env)
     assert env == {'KITE_API_KEY': 'external', 'KITE_API_SECRET': 'synthetic-secret', 'TELEGRAM_TOKEN': 'synthetic-token'}

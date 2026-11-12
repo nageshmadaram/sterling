@@ -829,6 +829,17 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/activate_reviewed_presentation.sh',  # Reviewed web-only manager activation.
     'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.
     'scripts/tests/test_stage_immutable_ui.py',  # Offline staging regressions.
+    'scripts/deploy_pinned_presentation.sh',  # Operator-only pinned web release; not loaded by backend.
+    'scripts/mfa_release_evidence.py',  # Offline acceptance tool; not imported in runtime.
+    'scripts/tests/test_mfa_release_evidence.py',  # Isolated offline verifier.
+    # Exact native-mobile files: never served or imported by this web publisher.
+    'mobile/app.json',
+    'mobile/app/(tabs)/settings.tsx',
+    'mobile/src/components/LoginGate.tsx',
+    'mobile/src/services/mfaInput.ts',
+    'mobile/src/services/signOut.ts',
+    'mobile/tests/mfa-input.test.ts',
+    'mobile/tests/sign-out.test.ts',
     'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline CI scanner regression, no runtime import.
     'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
@@ -1006,6 +1017,25 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
                 return reject('UNREVIEWED_GATEWAY_CHANGE')
             if not _verified_running_mfa_gateway():
                 return reject('MFA_GATEWAY_RUNTIME_UNVERIFIED')
+            continue
+        if path in {
+            'scripts/deploy_pinned_presentation.sh',
+            'scripts/mfa_release_evidence.py',
+            'scripts/tests/test_mfa_release_evidence.py',
+            'mobile/app.json',
+            'mobile/app/(tabs)/settings.tsx',
+            'mobile/src/components/LoginGate.tsx',
+            'mobile/src/services/mfaInput.ts',
+            'mobile/src/services/signOut.ts',
+            'mobile/tests/mfa-input.test.ts',
+            'mobile/tests/sign-out.test.ts',
+        }:
+            # Non-web-runtime exclusions are limited to audited, committed
+            # regular blobs. Symlinks and executable substitutions fail closed.
+            entry=git('ls-tree','--full-tree',ui_sha,'--',path)
+            if not entry or not entry.startswith(b'100644 blob ') or (
+                    entry.rstrip(b'\n').split(b'\t',1)[-1]!=path.encode()):
+                return reject('UNTRUSTED_NONRUNTIME_ARTIFACT_'+path)
             continue
         if path in _BACKEND_PRESENTATION_TEMPLATES:
             # Verified above against immutable Git blobs and installed HTML.

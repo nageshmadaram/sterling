@@ -1107,3 +1107,28 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:pinned-compatible-presentation-release-20261112",
+  "status": "pending",
+  "title": "Separate reviewed presentation release from not-yet-loaded MFA backend update",
+  "branch": "release/compatible-presentation-backend56-20261112",
+  "goal": "Publish the latest compatible presentation release through the existing systemd web supervisor without restarting broker protection or bypassing runtime source proof.",
+  "scope": "Pinned Git ref, complete backend source equality except exact media HTML, exact non-web native/mobile and offline script allowlist, isolated immutable staging, web-only systemd activation and public SHA checks.",
+  "blocker": "Physical Ubuntu host deployment and live/local SHA verification are not available in the cloud review worktree; running backend SHA must be rechecked before activation.",
+  "plan": [
+    "Review the SHA-pinned release branch and confirm backend tree compatibility against the actual running SHA.",
+    "Stage immutable frontend assets independently of the manager lock; preserve previously served assets.",
+    "Switch only sterling-web.service to the new approved manager and pinned ref after live gateway, backend and safety checks.",
+    "Verify local and Cloudflare frontend release SHA and unchanged sterling-backend.service MainPID."
+  ],
+  "verification": [
+    "Run offline publisher, isolated stager and MFA evidence tests plus source-contract proof on the exact released commit.",
+    "Require gateway HTTP 401 challenge forwarding attestation against the actual running backend before production promotion.",
+    "Verify browser/media acceptance, physical service logs, actual public SHA and independent broker safety proof."
+  ],
+  "reconciliation": "Match production release evidence and final independent acceptance checklist to the exact deployed SHA.",
+  "delivery_status": "Source implementation and offline regression verification; no physical host deployment completed by cloud mirror."
+}
+```

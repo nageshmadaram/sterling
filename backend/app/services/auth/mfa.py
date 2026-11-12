@@ -223,13 +223,8 @@ def _complete(ticket: str, code: str, *, enroll: bool) -> tuple[object, list[str
             raise MFAError('Authenticator enrollment state changed; sign in again')
         secret = _secret(row['secret_enc'])
         step = _matching_step(secret, code, now, int(row['last_used_step']))
-        if step is None and not enroll and len(code) == 24 and code.isascii() and all(
-            character in '0123456789abcdefABCDEF' for character in code
-        ):
-            # Recovery codes are generated as lowercase hexadecimal. The UI
-            # permits uppercase transcription; canonicalize before hashing.
-            # This retains the existing stored hash and single-use atomic UPDATE.
-            digest_code = hashlib.sha256(code.lower().encode()).hexdigest()
+        if step is None and not enroll and len(code) == 24:
+            digest_code = hashlib.sha256(code.encode()).hexdigest()
             used = c.execute('UPDATE user_mfa_recovery SET used_ms=? WHERE user_id=? AND code_hash=? AND used_ms IS NULL',
                              (now, user.id, digest_code))
             if used.rowcount == 1:

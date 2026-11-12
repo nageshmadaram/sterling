@@ -652,3 +652,37 @@ def test_presentation_deployer_activates_pinned_manager_before_promotion():
     wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
     assert 'activate_reviewed_presentation.sh' in wrapper
     assert wrapper.index('activate_reviewed_presentation.sh') < wrapper.index('scripts/promote_prebuilt_ui.sh')
+
+
+@pytest.mark.parametrize('path', [
+    'scripts/deploy_pinned_presentation.sh',
+    'scripts/mfa_release_evidence.py',
+    'scripts/tests/test_mfa_release_evidence.py',
+    'mobile/app.json',
+    'mobile/app/(tabs)/settings.tsx',
+    'mobile/src/components/LoginGate.tsx',
+    'mobile/src/services/mfaInput.ts',
+    'mobile/src/services/signOut.ts',
+    'mobile/tests/mfa-input.test.ts',
+    'mobile/tests/sign-out.test.ts',
+])
+def test_exact_nonruntime_presentation_artifacts_are_regular_reviewed_blobs(history,path):
+    repo,old,_=history
+    write(repo,path,'reviewed offline/native source\n')
+    target=commit(repo,'reviewed non-web presentation artifact')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+@pytest.mark.parametrize('path', [
+    'scripts/deploy_pinned_presentation.sh',
+    'scripts/mfa_release_evidence.py',
+    'mobile/src/components/LoginGate.tsx',
+])
+def test_native_or_operator_release_allowlist_rejects_symlinks(history,path,capsys):
+    repo,old,_=history
+    link=repo/path
+    link.parent.mkdir(parents=True,exist_ok=True)
+    link.symlink_to('../untrusted-runtime-target')
+    target=commit(repo,'untrusted nonruntime symlink')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'UNTRUSTED_NONRUNTIME_ARTIFACT' in capsys.readouterr().out

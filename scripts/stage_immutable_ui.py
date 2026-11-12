@@ -104,10 +104,19 @@ def run_build(frontend: Path, sha: str) -> None:
 def stage(sha: str) -> None:
     if not SHA_RE.fullmatch(sha):
         fail('invalid commit SHA')
-    ref = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--verify', 'origin/main^{commit}'],
+    # Default to main; a reviewed operator may explicitly pin one immutable
+    # release branch. This only stages assets; it cannot publish or change
+    # service ownership, and it must never accept arbitrary local worktrees.
+    source_ref = os.environ.get('STERLING_STAGE_REF', 'origin/main')
+    if (source_ref != 'origin/main' and not re.fullmatch(
+            r'refs/remotes/origin/release/[A-Za-z0-9._/-]+', source_ref)) or any(
+            part in {'', '.', '..'} for part in source_ref.split('/')):
+        fail('invalid immutable staging ref')
+    ref = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--verify',
+                          f'{source_ref}^{{commit}}'],
                          check=True, capture_output=True, text=True).stdout.strip()
     if sha != ref:
-        fail('origin/main changed; fetch and re-run against the new SHA')
+        fail('pinned staging ref advanced; fetch and review the new SHA')
     if STATE.is_symlink() or RELEASES.is_symlink():
         fail('runtime staging directories may not be symlinks')
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
