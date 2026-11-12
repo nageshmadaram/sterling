@@ -1433,3 +1433,33 @@ Before switching from assisted to official Kite login, require a confirmed `canc
   "reconciliation": "Verify #644 appears as Merged in Sterling's PR screen after deployment and its full changelog is readable, while runtime release SHA remains separately labeled."
 }
 ```
+
+## P0 production maintenance inventory diagnosis (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:production-inventory-readiness-diagnostic-20261113",
+  "status": "pending",
+  "title": "Read-only redacted local Kite session readiness for blocked maintenance restart",
+  "branch": "fix/maintenance-inventory-diagnostics-20261113",
+  "goal": "Identify missing, expired or locally unverified Kite sessions without exposing other Sterling users' broker details or bypassing the global broker inventory gate.",
+  "scope": "Add stdlib-only SQLite read-only diagnostic from immutable backup coverage metadata, tenant-redacted aggregate statuses, no Kite API calls and no credential decryption.",
+  "blocker": "Actual provider inventory is UNKNOWN. Production host is not connected to the cloud development Box; operator-authorized Kite reads and coordinated deployment remain necessary.",
+  "plan": [
+    "Use coverage evidence to locate the canonical live journal and refuse missing or ambiguous sources.",
+    "Count live session readiness without displaying names, IDs, tokens, API keys or holdings.",
+    "Classify local expiry at the broker 06:00 IST reset without claiming live token acceptance.",
+    "Require each affected account's Sterling user to reconnect through their authorized Kite flow, not an admin impersonation.",
+    "Rerun the original maintenance gate and obtain authorized broker/rollback proof before deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/unit/test_maintenance_inventory_diagnostics.py backend/tests/unit/test_maintenance_release.py backend/tests/unit/test_external_positions.py",
+    "python3 -m py_compile scripts/diagnose_kite_inventory.py"
+  ],
+  "validation": [
+    "82 backend tests passed across maintenance, external broker exposure, local inventory and snapshots; Python compile succeeded.",
+    "No production services, sessions, database contents, broker account routing, main branch or Cloudflare publication modified."
+  ],
+  "reconciliation": "The diagnostic counts are not broker positions. Unknown full inventory remains a hard block on maintenance restart until original proof passes."
+}
+```
