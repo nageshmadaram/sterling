@@ -671,6 +671,8 @@ def test_approved_media_activation_keeps_trading_service_unchanged():
     assert 'MANAGER_SHA=e45a2607156d71fa75c9fc4ddeec581f30f9ad9e' in script
     assert 'release/presentation-tv-radio-compatible-20261112' in script
     assert 'BACKEND_SHA' in script and 'APPROVED_SHA' in script
+    assert 'git hash-object -- "$path"' in script
+    assert 'git merge-base --is-ancestor "$CURRENT_UI_SHA" "$APPROVED_SHA"' in script
     for forbidden in ('systemctl --user restart sterling-backend.service',
                       'systemctl --user stop sterling-backend.service',
                       'STERLING_LIVE_EXECUTION=true', 'git reset --hard',

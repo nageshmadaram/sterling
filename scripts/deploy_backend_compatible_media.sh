@@ -47,11 +47,28 @@ except (OSError,ValueError,TypeError):
 PY
 )" || abort 'cannot query running backend identity'
 [[ "$BACKEND_SHA" == "$APPROVED_SHA" ]] || abort "backend SHA $BACKEND_SHA is not the approved $APPROVED_SHA; do not risk MFA/backend skew"
+# Media HTML is read afresh by the running backend; the web gateway script is
+# executed afresh after web-only restart. Verify the installed bytes against
+# the approved commit (not against mutable local HEAD or remote main).
+for path in backend/app/media_templates/tv.html backend/app/media_templates/radio.html scripts/serve_frontend.mjs; do
+  [[ -f "$path" && ! -L "$path" ]] || abort "required media/gateway file is missing or symlinked: $path"
+  expected_blob="$(git rev-parse --verify "$APPROVED_SHA:$path")" || abort "approved Git source missing: $path"
+  [[ "$(git hash-object -- "$path")" == "$expected_blob" ]] || abort "installed $path differs from approved media release; preserve local changes and review"
+done
 [[ "$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')" =~ ^[0-9]+$ ]] || abort 'disk headroom unreadable'
 free_kib="$(df -Pk "$ROOT" | awk 'NR==2 {print $4}')"
 (( free_kib >= 2097152 )) || abort 'less than 2 GiB of disk headroom'
 
 BEFORE_STATUS="$(./sterling.sh status)" || abort 'cannot inspect active web gateway'
+CURRENT_UI_SHA="$(BEFORE_STATUS="$BEFORE_STATUS" python3 - <<'PYUI'
+import json,os,re
+sha=json.loads(os.environ['BEFORE_STATUS']).get('release_commit','')
+if not isinstance(sha,str) or not re.fullmatch(r'[a-f0-9]{40}',sha):
+    raise SystemExit(2)
+print(sha)
+PYUI
+)" || abort 'cannot verify currently published UI commit'
+git merge-base --is-ancestor "$CURRENT_UI_SHA" "$APPROVED_SHA" || abort 'approved media UI would downgrade or diverge from the current public release'
 BEFORE_STATUS="$BEFORE_STATUS" EXPECTED_WEB_HOST="$EXPECTED_WEB_HOST" ROOT="$ROOT" python3 - <<'PY' || abort 'current web service or hostname provenance is unverified'
 import json,os,pathlib,sys
 from urllib.parse import urlsplit
