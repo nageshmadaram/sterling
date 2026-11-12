@@ -113,6 +113,8 @@ def migrate(c: sqlite3.Connection) -> None:
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
     from app.services.auth.configuration_policy import migrate as migrate_configuration
     migrate_configuration(c)
+    from app.services.auth.telegram_user_policy import migrate as migrate_telegram_user
+    migrate_telegram_user(c)
     from app.services.auth.media_document_store import migrate as migrate_media
     migrate_media(c)
     from app.services.auth.access_requests import migrate as migrate_requests

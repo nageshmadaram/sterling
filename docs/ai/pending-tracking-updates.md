@@ -1197,3 +1197,34 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Review security diff and complete independent user-bot deployment before merging/production. This milestone does NOT claim full Telegram redesign."
 }
 ```
+
+## Separate Telegram user bot — Phase 2 (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-user-identity-approval-v2-20261112",
+  "status": "pending",
+  "title": "Separate admin/user Telegram bots with verified enrollment, per-feature grants and secure MFA guidance",
+  "branch": "feat/telegram-user-approval-bot-20261112",
+  "goal": "Redesign Telegram administration and user onboarding while preserving per-Sterling-user isolation and no implicit Kite authority",
+  "scope": "New user bot token management and independent poller; private /start proof; DB-approved users/grants/revocation; admin and user UI; admin bot platform-only command containment; MFA invitation bound to approved security-help grant",
+  "blocker": "Depends on draft PR #636 and full independent review; legacy outbound alert migration and live tenant restart safety are unverified; user bot not configured in production",
+  "plan": [
+    "Admin configures distinct BotFather user bot in guided UI.",
+    "User submits Telegram ID, proves it from the exact private Telegram sender and receives admin approval.",
+    "Server enforces per-feature, expiry and revocation checks for every bot action.",
+    "Migrate existing legacy customer alerts separately with delivery and rollback proof before backend deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_desk_owner.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_user_alerts.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_login_upgrade.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/MyTelegramCard.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "Backend base regression suite 211 passed; supplementary policy tests 12 passed.",
+    "Frontend TypeScript, production build, 22 focused UI tests passed.",
+    "No real Telegram bot/credential/broker use and no live service restart/deploy performed."
+  ],
+  "reconciliation": "Explicit review required for bot identity proof, legacy alert delivery migration, independent security approval, real device and production release gate."
+}
+```

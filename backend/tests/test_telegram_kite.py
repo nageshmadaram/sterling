@@ -126,30 +126,19 @@ def test_status_text_reports_mode_and_toggles():
     assert "ALGO" in txt and "Alerts" in txt
 
 
-async def test_callbacks_route_to_kite_module():
-    """All callbacks are delegated to the Kite command surface.
-
-    Drives `_handle_update`, the actual update-loop entry point. The private
-    `_handle_callback` hop this used to call was inlined when the crypto command
-    surface was removed — only the Kite namespace is left to route to, so the
-    dispatch no longer needs a branch of its own.
-    """
-    def _cb(data: str) -> dict:
-        return {"callback_query": {
-            "id": "cb",
-            "data": data,
-            "from": {"id": "1"},
-            "message": {"message_id": 1, "chat": {"id": "1"}},
-        }}
-
-    with patch.object(tb._tg, "TELEGRAM_CHAT_ID", "1"), patch(
-        "app.services.notifications.telegram_kite.handle_kite_callback",
-        new=AsyncMock(),
-    ) as kite_cb:
-        await tb._handle_update(_cb("ksig"))
-        await tb._handle_update(_cb("menu_kite"))
-        await tb._handle_update(_cb("menu_unknown"))
-        assert kite_cb.await_count == 3
+async def test_admin_callbacks_never_dispatch_to_kite_broker_commands():
+    def update(data: str) -> dict:
+        return {'callback_query': {
+            'id':'cb', 'data':data,
+            'from':{'id':'1'}, 'message':{'message_id':1,'chat':{'id':'1','type':'private'}}}}
+    with patch.object(tb._tg, 'TELEGRAM_CHAT_ID', '1'), patch(
+        'app.services.notifications.telegram_kite.handle_kite_callback',new=AsyncMock()) as kite_cb, patch.object(
+        tb, '_send', new=AsyncMock(return_value={'ok':True})) as send:
+        for code in ('ksig','menu_kite','menu_unknown','admin:menu'):
+            await tb._handle_update(update(code))
+        kite_cb.assert_not_awaited()
+        assert send.await_count == 4
+        assert all('Kite' not in str(x.kwargs) for x in send.await_args_list)
 
 
 async def test_control_bot_requires_an_explicit_authorized_chat():

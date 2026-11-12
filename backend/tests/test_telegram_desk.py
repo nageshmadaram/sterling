@@ -108,28 +108,20 @@ async def test_cancel_keeps_a_way_home(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("command", [c["command"] for c in bot.COMMANDS])
-async def test_every_advertised_command_has_a_screen(monkeypatch, command):
-    sent = []
-    async def capture(text, chat_id, kb=None):
+@pytest.mark.parametrize('command',[c['command'] for c in bot.COMMANDS])
+async def test_every_admin_command_is_platform_only(monkeypatch, command):
+    sent=[]
+    async def capture(text,chat_id,kb=None):
         sent.append(text)
-        return {"ok": True}
-    monkeypatch.setattr(desk, "_send", capture)
-    for name in ("build_kite_signals_text", "build_kite_positions_text", "build_kite_pnl_text", "build_kite_orders_text"):
-        monkeypatch.setattr(desk, name, AsyncMock(return_value=name))
-    for name in ("signals_kb", "positions_kb"):
-        monkeypatch.setattr(desk, name, AsyncMock(return_value={"inline_keyboard": []}))
-    monkeypatch.setattr(desk, "checked_broker_login_card", AsyncMock(return_value=("login", {})))
-    monkeypatch.setattr(desk, "_request_scan", AsyncMock())
-    monkeypatch.setattr(desk, "live_health_text", lambda: "health")
-    await desk.handle_text_command("123", "/" + command)
-    assert not any("don't know that one" in text for text in sent)
+        return {'ok':True}
+    monkeypatch.setattr(bot,'_send',capture)
+    await bot._admin_reply('123','/'+command)
+    assert sent
+    assert not any('kite login successful' in value.lower() for value in sent)
 
 
-def test_the_command_list_is_short():
-    assert len(bot.COMMANDS) <= 15
-    assert {"menu", "signals", "positions", "pnl", "orders", "markets", "controls", "panic", "help"} <= {
-        c["command"] for c in bot.COMMANDS}
+def test_admin_command_list_has_no_trading_operations():
+    assert {c['command'] for c in bot.COMMANDS} == {'menu','health','approvals','help'}
 
 
 def test_a_rejected_token_backs_off_and_alerts_the_operator_once(monkeypatch):

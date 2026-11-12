@@ -238,9 +238,8 @@ async def invite_user_mfa_setup(user_id: str, response: Response,
     Existing active authenticators require the separately MFA-gated admin reset.
     This is only available to a separately configured, reachable user bot.
     """
-    from app.services.notifications import kite_telegram_store as store
-    from app.services.notifications import telegram as admin_transport
-    from app.services.auth import account_policy
+    from app.services.notifications import telegram_user_bot as user_bot
+    from app.services.auth import account_policy, telegram_user_policy
     from app.services.auth import mfa
     from app.services import db, public_access
 
@@ -252,21 +251,20 @@ async def invite_user_mfa_setup(user_id: str, response: Response,
     if mfa.status(user_id)['enrolled']:
         raise HTTPException(409, 'Authenticator already active. A verified administrator must first reset MFA using their own authenticator.')
     origin = public_access.status().get('app_url')
-    if not origin:
+    from urllib.parse import urlsplit
+    parsed = urlsplit(str(origin or ''))
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username
+            or parsed.password or parsed.fragment):
         raise HTTPException(503, 'Verified Sterling HTTPS origin unavailable')
 
-    # No private administrator chat or bot may ever be used for user setup.
-    central_token = str(admin_transport.TELEGRAM_TOKEN or '').strip()
-    eligible = [t for t in store.list_targets(user_id)
-                if t.enabled and t.reachable and t.chat_id and not t.system_bot
-                and not t.credential_error and t.bot_token
-                and str(t.bot_token).strip() != central_token]
-    if len(eligible) != 1:
-        raise HTTPException(409, 'Connect and verify exactly one dedicated Sterling user bot destination before sending MFA invitations.')
-    destination = eligible[0]
-    if any(str(other.chat_id).strip() == str(destination.chat_id).strip()
-           for other in store.list_targets('default') if other.enabled):
-        raise HTTPException(409, 'User destination cannot be an administrator chat.')
+    # Never accept manually configured chat IDs or a successful sendMessage as
+    # identity proof. The user must have verified /start with the actual sender,
+    # and the administrator must have approved the MFA-help capability.
+    enrolled = telegram_user_policy.for_user(user_id)
+    if not enrolled or enrolled.status != 'approved' or 'mfa_help' not in enrolled.features:
+        raise HTTPException(409, 'User must verify their Telegram identity and receive administrator approval for authentication guidance.')
+    if not user_bot.public_status()['configured']:
+        raise HTTPException(503, 'Dedicated Sterling-user bot is unavailable.')
 
     # Reserve a durable 5-minute send window BEFORE network delivery, rejecting
     # concurrent duplicate requests and preventing Telegram invitation spam.
@@ -287,27 +285,26 @@ async def invite_user_mfa_setup(user_id: str, response: Response,
                 VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
                 last_sent_ms=excluded.last_sent_ms,last_actor_id=excluded.last_actor_id''', (user_id, now, user.user_id))
             account_policy.audit(connection, user.user_id, user_id, 'mfa.setup_invitation_requested',
-                                 {}, {'bot_target_id': destination.id}, now)
+                                 {}, {'channel':'sterling_user_bot'}, now)
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(503, 'MFA invitation audit unavailable; nothing sent') from None
 
     text = (
-        '🔐 <b>Sterling authenticator setup</b>\n\n'
-        'Your Sterling administrator invited you to set up your authenticator. '
-        'Open Sterling, sign in with your own Sterling credentials, and follow '
-        'the on-screen MFA setup. Your QR code and setup key appear <b>only in Sterling</b>.\n\n'
-        f'<a href="{origin}">Open Sterling securely</a>\n\n'
-        'This message contains no authentication secret or login token. '
-        'If you did not request it, contact your administrator.'
+        'Sterling authenticator setup invitation\n\n'
+        'Your administrator invited you to configure your Sterling authenticator. '
+        'Open Sterling, sign in with your own Sterling credentials and follow '
+        'the protected MFA enrollment process. Only Sterling will display your QR code and setup key.\n\n'
+        f'Open Sterling: {origin}\n\n'
+        'This is not a login token. If unexpected, contact your administrator.'
     )
     try:
-        accepted = await store.send_via(destination.bot_token, destination.chat_id, text)
+        accepted = await user_bot.send_private(user_id, text, 'mfa_help')
     except Exception:
         accepted = False
     if not accepted:
-        raise HTTPException(503, 'Telegram could not deliver the invitation. Check the dedicated user bot and chat, then retry after the rate limit.')
+        raise HTTPException(503, 'The verified user bot did not deliver the invitation. Check its configuration and try after the rate limit.')
     return {'sent': True, 'user_id': user_id, 'destination': 'verified_user_bot',
             'includes_authenticator_secret': False,
             'message': 'Invitation delivered. User signs in to view their own QR and setup key.'}

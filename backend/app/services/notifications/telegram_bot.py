@@ -1,4 +1,4 @@
-"""Telegram transport and command dispatcher for the Zerodha/Kite desk."""
+"""Private administrator-only Telegram bot: platform diagnostics, no broker actions."""
 from __future__ import annotations
 
 import asyncio
@@ -13,23 +13,12 @@ from app.services.notifications import telegram as _tg
 log = logging.getLogger(__name__)
 _API = "https://api.telegram.org"
 COMMANDS = [
-    {"command": command, "description": description}
+    {'command': command, 'description': description}
     for command, description in (
-        ("menu",      "Open the desk"),
-        ("signals",   "Signal board"),
-        ("positions", "Open positions · close one"),
-        ("pnl",       "Today's P&L"),
-        ("orders",    "Today's orders"),
-        ("markets",   "PCR, flow tapes, funds, live feed"),
-        ("controls",  "ALGO, alerts, strategies, login"),
-        ("scan",      "Run a SuperTrend scan now"),
-        ("algo",      "Turn ALGO on or off"),
-        ("alerts",    "Mute or unmute signal alerts"),
-        ("login",     "Log in to Kite: one tap, then your code"),
-        ("health",    "Desk status"),
-        ("panic",     "Emergency halt: stop entries, exit positions"),
-        ("app",       "Open the Sterling Mini App"),
-        ("help",      "How the desk works"),
+        ('menu', 'Sterling administration menu'),
+        ('health', 'Platform health summary'),
+        ('approvals', 'Telegram enrollment review count'),
+        ('help', 'Administrator bot instructions'),
     )
 ]
 _poll_status = {"state": "starting", "error_code": "", "last_poll_at_ms": None,
@@ -182,51 +171,68 @@ def _authorized_controller(chat_id: str, sender_id: str) -> bool:
     )
 
 
+async def _admin_reply(chat_id: str, action: str) -> None:
+    """No Kite broker, trading, credential or cross-tenant command path."""
+    if action in ('/start', '/menu', 'admin:menu'):
+        await _send('Sterling Administration\n\nPlatform diagnostics and Telegram approvals only. '
+                    'Use the Sterling web admin console for user changes and trading safeguards.',
+                    chat_id, {'inline_keyboard': [
+                        [_btn('Platform health', 'admin:health')],
+                        [_btn('Enrollment approvals', 'admin:approvals')],
+                        [_btn('Help', 'admin:help')],
+                    ]})
+    elif action in ('/health', 'admin:health'):
+        from app.services import db
+        ready = bool(db.is_available())
+        await _send('Sterling backend control-plane storage: ' + ('available' if ready else 'unavailable')
+                    + '. Broker positions, customer accounts and trading actions are not exposed through this bot.',
+                    chat_id)
+    elif action in ('/approvals', 'admin:approvals'):
+        try:
+            from app.services.auth import telegram_user_policy
+            users = telegram_user_policy.list_for_admin('default')
+            waiting = sum(1 for record in users if record['binding'] is not None
+                          and record['binding'].status == 'verified')
+        except Exception:
+            await _send('Telegram approval status unavailable. Open Sterling Administration.', chat_id)
+            return
+        await _send(f'Sterling user Telegram enrollments awaiting approval: {waiting}. '
+                    'Review and approve in Sterling Administration. No customer broker state is read.', chat_id)
+    else:
+        await _send('This admin bot does not manage Kite trading or customer logins. '
+                    'Open Sterling Administration or use /menu.', chat_id)
+
+
 async def _handle_update(update: dict) -> None:
-    configured_chat = str(_tg.TELEGRAM_CHAT_ID or "").strip()
+    """Strictly private administrator sender and chat; never respond to other users."""
+    configured_chat = str(_tg.TELEGRAM_CHAT_ID or '').strip()
     if not configured_chat:
         return
-
-    if "message" in update:
-        message = update["message"]
-        chat_id = str(message.get("chat", {}).get("id", ""))
-        sender_id = str(message.get("from", {}).get("id", ""))
-        if not _authorized_controller(chat_id, sender_id):
-            if chat_id and sender_id and chat_id == sender_id:
-                # A Sterling user presses Start once so the bot may message them, and
-                # learns the ID the administrator links. Never reveal the operator's chat.
-                await _send(
-                    f"👋 <b>Sterling alerts</b>\n\n"
-                    f"Your Telegram chat ID is: <code>{chat_id}</code>\n\n"
-                    f"Send it to your Sterling administrator. Once they link it, your "
-                    f"trade alerts arrive in this chat. This bot only sends alerts.",
-                    chat_id
-                )
+    if 'message' in update:
+        message = update['message']
+        if not isinstance(message, dict):
             return
-        from app.services.notifications import telegram_kite
-        text = str(message.get("text") or "").strip()
-        msg_id = message.get("message_id")
-        if text:
-            await telegram_kite.handle_text_command(chat_id, text, msg_id)
-        else:
-            await telegram_kite.handle_kite_command(chat_id)
+        chat_id = str(message.get('chat', {}).get('id', ''))
+        sender_id = str(message.get('from', {}).get('id', ''))
+        if not _authorized_controller(chat_id, sender_id):
+            return
+        raw = str(message.get('text') or '').strip().split(' ',1)[0].lower()
+        await _admin_reply(chat_id, raw)
         return
-
-    if "callback_query" in update:
-        callback = update["callback_query"]
-        chat_id = str(callback.get("message", {}).get("chat", {}).get("id", ""))
-        sender_id = str(callback.get("from", {}).get("id", ""))
-        callback_id = callback.get("id", "")
-        if not _authorized_controller(chat_id, sender_id):
-            await _answer_cb(callback_id, "🔒 Chat ID not authorized")
+    if 'callback_query' in update:
+        callback = update['callback_query']
+        if not isinstance(callback, dict):
             return
-        from app.services.notifications import telegram_kite
-        await telegram_kite.handle_kite_callback(
-            chat_id,
-            callback["message"]["message_id"],
-            callback_id,
-            callback.get("data", ""),
-        )
+        message = callback.get('message') or {}
+        chat_id = str(message.get('chat', {}).get('id', ''))
+        sender_id = str(callback.get('from', {}).get('id', ''))
+        callback_id = str(callback.get('id') or '')
+        if not _authorized_controller(chat_id, sender_id):
+            return
+        if callback_id:
+            await _answer_cb(callback_id)
+        action = str(callback.get('data') or '')
+        await _admin_reply(chat_id, action if action.startswith('admin:') else '')
 
 
 async def _poll_failure_code(response: dict) -> str:

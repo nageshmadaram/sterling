@@ -1,0 +1,148 @@
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../utils/api';
+import { SystemTelegramBot } from './CentralIntegrations';
+import './telegramAccessHub.css';
+
+type Feature = 'alerts' | 'account_health' | 'mfa_help';
+type LinkStatus = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
+type Binding = { status: LinkStatus; telegram_id: string; features: Feature[]; verified: boolean; requested_ms?: number; approved_ms?: number; revision: number; expires_ms: number | null };
+type Member = { user_id: string; username: string; active: boolean; binding: Binding };
+type BotSettings = { configured: boolean; token_set: boolean; username: string; bot_link: string; source: string; worker_state: string };
+type Directory = { users: Member[]; features: { id: Feature; label: string }[] };
+
+const ROOT = '/api/v1/admin/telegram-user';
+const FEATURES: { key: Feature; title: string; description: string }[] = [
+  { key: 'alerts', title: 'Notifications', description: 'Allow account-specific Telegram alerts when delivery is enabled.' },
+  { key: 'account_health', title: 'Account summary', description: 'Read-only, stored Kite integration count. No trading actions.' },
+  { key: 'mfa_help', title: 'Security assistance', description: 'Send secure authenticator invitations. Never send MFA secrets.' },
+];
+
+function BotSetup() {
+  const qc = useQueryClient();
+  const key = ['admin-user-bot'];
+  const query = useQuery({ queryKey: key, queryFn: () => api.get<BotSettings>(ROOT + '/settings'), retry: false });
+  const [token, setToken] = useState('');
+  const save = useMutation({ mutationFn: () => api.put<BotSettings>(ROOT + '/settings', { bot_token: token.trim() }),
+    onSuccess: value => { setToken(''); qc.setQueryData(key, value); void qc.invalidateQueries({ queryKey: ['admin-user-telegram'] }); },
+    onError: () => setToken('') });
+  const verifyEnvironment = useMutation({mutationFn: () => api.post<BotSettings>(ROOT + '/settings/verify',{}),
+    onSuccess: value => qc.setQueryData(key,value)});
+  const current = query.data;
+  return <article className="tg-console-card tg-console-bot" aria-label="Sterling user bot settings">
+    <div className="tg-console-card-head"><div><span className="tg-console-eyebrow">02 / USER WORKSPACE</span><h3>Sterling User Bot</h3></div>
+      <span className="tg-console-status" data-status={current?.configured ? 'ready' : 'pending'}>{current?.configured ? 'Configured' : 'Setup required'}</span></div>
+    <p>One shared Telegram bot for all Sterling users. Every user has an individually verified identity and administrator-approved capabilities.</p>
+    {query.isLoading && <p role="status">Checking user bot configuration…</p>}
+    {query.isError && <p role="alert">Cannot verify the user bot: {query.error.message}</p>}
+    {current && <div className="tg-console-metadata"><span>Bot</span><strong>{current.username ? '@' + current.username : 'Not connected'}</strong>
+      <span>Worker</span><strong>{current.worker_state.replaceAll('_', ' ')}</strong>
+      <span>Credential source</span><strong>{current.source}</strong></div>}
+    <form className="tg-console-form" onSubmit={event => {event.preventDefault();if (token.trim()) save.mutate();}}>
+      <label htmlFor="sterling-user-bot-token">BotFather API token</label>
+      <input id="sterling-user-bot-token" type="password" value={token} maxLength={256} autoComplete="new-password"
+        placeholder={current?.token_set ? 'Paste a new token to rotate' : 'Paste the token from BotFather'}
+        disabled={save.isPending || current?.source === 'environment'} onChange={event => setToken(event.target.value)} />
+      <small>The bot ID and username are detected automatically after Telegram verifies the token. The token is encrypted and never shown again.</small>
+      {current?.source === 'environment' && <p className="tg-console-hint">This token is configured on the server. To replace it, update that environment setting.</p>}
+      {current?.source === 'environment' && <button type="button" className="bac-btn" disabled={verifyEnvironment.isPending}
+        onClick={()=>verifyEnvironment.mutate()}>{verifyEnvironment.isPending ? 'Verifying server bot…' : 'Verify server-configured bot'}</button>}
+      {verifyEnvironment.error && <p role="alert">{verifyEnvironment.error.message}</p>}
+      {verifyEnvironment.isSuccess && <p role="status">Server bot identity verified.</p>}
+      <button className="bac-btn bac-btn-primary" type="submit" disabled={save.isPending || !token.trim() || current?.source === 'environment'}>
+        {save.isPending ? 'Verifying with Telegram…' : current?.token_set ? 'Verify and rotate user bot' : 'Verify and connect user bot'}
+      </button>
+      {save.error && <p role="alert">{save.error.message}</p>}
+      {save.isSuccess && <p role="status">User bot verified. Ask users to submit their Telegram ID for approval.</p>}
+    </form>
+    {current?.bot_link && <a className="tg-console-link" target="_blank" rel="noreferrer" href={current.bot_link}>Open @{current.username} in Telegram</a>}
+  </article>;
+}
+
+export function TelegramUserAccessCard({ userId, name }: { userId: string; name?: string }) {
+  const qc = useQueryClient();
+  const [selected, setSelected] = useState<Record<Feature, boolean> | null>(null);
+  const [expiry, setExpiry] = useState<string | null>(null);
+  const query = useQuery({queryKey: ['admin-user-telegram'], queryFn: () => api.get<Directory>(ROOT + '/users'), refetchInterval: 10_000, retry: false});
+  const item = query.data?.users.find(u => u.user_id === userId);
+  const active: Record<Feature, boolean> = {
+    alerts: selected?.alerts ?? item?.binding.features.includes('alerts') ?? false,
+    account_health: selected?.account_health ?? item?.binding.features.includes('account_health') ?? false,
+    mfa_help: selected?.mfa_help ?? item?.binding.features.includes('mfa_help') ?? false,
+  };
+  const actionUrl = ROOT + '/users/' + encodeURIComponent(userId);
+  const approve = useMutation({mutationFn: () => api.put(actionUrl + '/approval', {
+    ...active, expires_ms: (expiry ?? originalExpiry) ? new Date(expiry ?? originalExpiry).getTime() : null,
+    expected_revision: binding.revision,
+  }), onSuccess: () => {setSelected(null);setExpiry(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
+  const revoke = useMutation({mutationFn: () => api.post(actionUrl + '/revoke', {expected_revision: binding.revision}),
+    onSuccess: () => {setSelected(null);setExpiry(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
+  const sendMfa = useMutation({mutationFn: () => api.post('/api/v1/admin/users/' + encodeURIComponent(userId) + '/telegram/mfa/setup-invite', {})});
+  if (query.isLoading) return <p role="status">Loading Telegram permissions…</p>;
+  if (query.isError) return <p role="alert">Cannot load permissions: {query.error.message}</p>;
+  if (!item) return <p>Member unavailable.</p>;
+  const binding = item.binding;
+  const eligible = item.active && (binding.status === 'verified' || binding.status === 'approved');
+  const explicit = selected !== null;
+  const originalExpiry = binding.expires_ms ? new Date(binding.expires_ms - new Date(binding.expires_ms).getTimezoneOffset()*60_000).toISOString().slice(0,16) : '';
+  return <article className="tg-console-card tg-console-member" aria-label={`Telegram permissions for ${name || item.username}`}>
+    <div className="tg-console-card-head"><div><strong>{name || item.username}</strong><p className="tg-console-subtle">Telegram ID: {binding.telegram_id || 'Not submitted'}</p></div>
+      <span className="tg-console-status" data-status={binding.status === 'approved' ? 'ready' : binding.status === 'verified' ? 'pending' : 'neutral'}>{binding.status.replace('_', ' ')}</span></div>
+    {!eligible && <p className="tg-console-hint">{binding.status === 'pending' ? 'Waiting for the user to press Start using their private enrollment link.' : 'The user submits their ID in Sterling, proves it in Telegram, then awaits administrator approval.'}</p>}
+    <fieldset className="tg-console-grants" disabled={!eligible || approve.isPending}><legend>Approved bot features</legend>
+      {FEATURES.map(feature => <label key={feature.key} className="tg-console-grant">
+        <input type="checkbox" aria-label={`${feature.title} for ${item.username}`} checked={active[feature.key]}
+          onChange={event => setSelected({...active, [feature.key]:event.target.checked})} />
+        <span><strong>{feature.title}</strong><small>{feature.description}</small></span></label>)}
+    </fieldset>
+    {eligible && <div className="tg-console-actions">
+      <label className="tg-console-expiry">Permission expiration (optional)
+        <input type="datetime-local" value={expiry ?? originalExpiry} onChange={e=>setExpiry(e.target.value)} />
+      </label>
+      <button className="bac-btn bac-btn-primary" type="button" disabled={approve.isPending || ((expiry ?? originalExpiry) !== '' && new Date(expiry ?? originalExpiry).getTime() <= Date.now())}
+        onClick={()=>approve.mutate()}>{binding.status === 'approved' ? 'Save feature permissions' : 'Approve Telegram access'}</button>
+      {binding.status === 'approved' && <button className="bac-btn" type="button" disabled={revoke.isPending}
+        onClick={()=>{if(window.confirm('Revoke Telegram access for this user?')) revoke.mutate();}}>Revoke access</button>}
+      {binding.status === 'approved' && active.mfa_help && <button className="bac-btn" type="button" disabled={sendMfa.isPending || explicit}
+        onClick={()=>sendMfa.mutate()}>Send authenticator invitation</button>}
+    </div>}
+    {[approve.error, revoke.error, sendMfa.error].filter(Boolean).map((err,i)=><p role="alert" key={i}>{err?.message}</p>)}
+    {approve.isSuccess && <p role="status">Permissions saved and audited.</p>}
+    {revoke.isSuccess && <p role="status">User bot access revoked.</p>}
+    {sendMfa.isSuccess && <p role="status">Secret-free setup invitation delivered. The user signs in to Sterling to see their own QR.</p>}
+  </article>;
+}
+
+export function TelegramAccessHub() {
+  const [tab, setTab] = useState<'bots' | 'users'>('bots');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all'|'verified'|'approved'>('all');
+  const query = useQuery({queryKey:['admin-user-telegram'],queryFn:()=>api.get<Directory>(ROOT+'/users'),refetchInterval:10_000,retry:false});
+  const list = useMemo(()=>(query.data?.users||[]).filter(u=>u.active &&
+    (filter==='all' || u.binding.status===filter) &&
+    (u.username+' '+u.binding.telegram_id).toLowerCase().includes(search.trim().toLowerCase())),[query.data,filter,search]);
+  const pending = (query.data?.users || []).filter(u=>u.binding.status==='verified').length;
+  const approved = (query.data?.users || []).filter(u=>u.binding.status==='approved').length;
+  return <section className="tg-console" aria-label="Telegram administration">
+    <header className="tg-console-hero"><div><span className="tg-console-eyebrow">STERLING / INTEGRATIONS</span><h2>Telegram Control</h2>
+      <p>Two independent bots. Explicit identity verification. Every feature approved by the administrator.</p></div>
+      <div className="tg-console-metrics"><div><strong>{approved}</strong><span>Approved users</span></div><div><strong>{pending}</strong><span>Awaiting review</span></div></div></header>
+    <nav className="tg-console-tabs" aria-label="Telegram settings sections">
+      <button type="button" aria-current={tab==='bots'?'page':undefined} onClick={()=>setTab('bots')}>Bot connections</button>
+      <button type="button" aria-current={tab==='users'?'page':undefined} onClick={()=>setTab('users')}>User access {pending>0?'('+pending+')':''}</button>
+    </nav>
+    {tab==='bots' ? <div className="tg-console-bot-grid"><article className="tg-console-card tg-console-bot">
+        <span className="tg-console-eyebrow">01 / PLATFORM CONTROL</span><h3>Administrator Bot</h3>
+        <p>Private administrator operations and platform diagnostics only. No customer's Kite identity or trading permission is inherited.</p>
+        <SystemTelegramBot />
+      </article><BotSetup /></div> : <>
+      <div className="tg-console-toolbar"><label>Search users<input type="search" placeholder="Name or Telegram ID" value={search} onChange={e=>setSearch(e.target.value)} /></label>
+        <label>Access state<select value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option value="all">All users</option><option value="verified">Awaiting approval</option><option value="approved">Approved</option></select></label></div>
+      {query.isLoading && <p role="status">Loading enrollment approvals…</p>}
+      {query.isError && <p role="alert">{query.error.message}</p>}
+      {!query.isLoading && !list.length && <p className="tg-console-empty">No users match the selected filters.</p>}
+      <div className="tg-console-users">{list.map(u=><TelegramUserAccessCard key={u.user_id} userId={u.user_id} name={u.username}/>)}</div>
+    </>}
+    <footer className="tg-console-note">A verified Telegram ID does not authorize Sterling sign-in, Kite login, MFA reset, or live trading. Only independently granted, implemented bot features are available.</footer>
+  </section>;
+}

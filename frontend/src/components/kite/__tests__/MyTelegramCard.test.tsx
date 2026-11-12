@@ -1,38 +1,45 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-const get = vi.fn();
-vi.mock('../../../utils/api', () => ({ api: { get: (...a: unknown[]) => get(...a) } }));
-
+const api = vi.hoisted(() => ({get:vi.fn(),post:vi.fn()}));
+vi.mock('../../../utils/api', () => ({ api }));
 import { MyTelegramCard } from '../MyTelegramCard';
 
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MyTelegramCard /></QueryClientProvider>);
-const base = { linked: false, chat_id_masked: '', reachable: false, paused: false, bot_username: 'SterlingBot', bot_link: 'https://t.me/SterlingBot' };
+const empty = {binding:{status:'unlinked',telegram_id:'',features:[],verified:false},bot:{configured:true,username:'SterlingUserBot',bot_link:'https://t.me/SterlingUserBot'}};
+beforeEach(()=>{cleanup();vi.resetAllMocks();api.get.mockResolvedValue(empty);});
 
-beforeEach(() => { cleanup(); get.mockReset(); });
-
-describe('My Telegram alerts (read-only)', () => {
-  it('explains how to get linked, with no inputs', async () => {
-    get.mockResolvedValue(base);
+describe('Sterling user Telegram enrollment',()=>{
+  it('requests an identity-verified bot link, never the admin bot',async()=>{
+    api.post.mockResolvedValue({status:'pending',bot_link:'https://t.me/SterlingUserBot?start=private',expires_in_seconds:900});
     show();
-    expect(await screen.findByText('Telegram alerts are not set up for you.')).toBeInTheDocument();
-    expect(screen.getByText(/Request a Sterling-user bot invitation/)).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '@SterlingBot' })).toBeNull();
-    expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.queryByRole('button')).toBeNull();
+    const field = await screen.findByRole('textbox',{name:'Your numeric Telegram user ID'});
+    fireEvent.change(field,{target:{value:'1234567890'}});
+    fireEvent.click(screen.getByRole('button',{name:'Request Telegram access'}));
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/telegram-user/enrollment',{telegram_id:'1234567890'}));
+    expect(await screen.findByRole('link',{name:'Open secure Telegram invitation'})).toHaveAttribute('href','https://t.me/SterlingUserBot?start=private');
+    expect(screen.queryByText('@myalgo147bot')).toBeNull();
   });
-
-  it('shows the masked chat and who manages it', async () => {
-    get.mockResolvedValue({ ...base, linked: true, chat_id_masked: '••••1234', reachable: true });
+  it('shows pending identity status without broker information',async()=>{
+    api.get.mockResolvedValue({...empty,binding:{status:'verified',telegram_id:'••••7890',features:[],verified:true}});
     show();
-    expect(await screen.findByText('••••1234')).toBeInTheDocument();
-    expect(screen.getByText(/Managed by your administrator/)).toBeInTheDocument();
+    expect(await screen.findByText(/Waiting for your Sterling administrator/)).toBeVisible();
+    expect(screen.queryByText(/Kite account number/)).toBeNull();
   });
-
-  it('says when the administrator paused alerts', async () => {
-    get.mockResolvedValue({ ...base, linked: true, chat_id_masked: '••••1234', paused: true });
+  it('shows only server-granted user features after approval',async()=>{
+    api.get.mockResolvedValue({...empty,binding:{status:'approved',telegram_id:'••••7890',features:['alerts','mfa_help'],verified:true}});
     show();
-    expect(await screen.findByText(/they are paused/)).toBeInTheDocument();
+    expect(await screen.findByText('Your Telegram identity is approved')).toBeVisible();
+    expect(screen.getByText('Telegram alerts')).toBeVisible();
+    expect(screen.getByText('Authenticator recovery guidance')).toBeVisible();
+    expect(screen.queryByText('Linked Kite account summary')).toBeNull();
+  });
+  it('does not accept a Telegram group ID as enrollment input',async()=>{
+    show();
+    const field=await screen.findByRole('textbox',{name:'Your numeric Telegram user ID'});
+    fireEvent.change(field,{target:{value:'-1001234567890'}});
+    expect(screen.getByRole('button',{name:'Request Telegram access'})).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
   });
 });

@@ -133,15 +133,15 @@ def test_linked_chats_follow_a_rotated_system_token(configs):
     assert t.bot_token_enc == "" and t.bot_token == rotated
 
 
-def test_the_bot_tells_strangers_their_id_but_not_the_operators(configs, monkeypatch):
+def test_admin_bot_never_replies_to_unauthorized_telegram_users(configs,monkeypatch):
     import asyncio
     from app.services.notifications import telegram_bot
-    sent = AsyncMock(return_value={"ok": True})
-    monkeypatch.setattr(telegram_bot, "_send", sent)
+    sent=AsyncMock(return_value={'ok':True})
+    monkeypatch.setattr(telegram_bot,'_send',sent)
     asyncio.run(telegram_bot._handle_update(
-        {"message": {"chat": {"id": 55501234}, "from": {"id": 55501234}, "text": "/start"}}))
-    text = sent.await_args.args[0]
-    assert "55501234" in text and "4242" not in text and "administrator" in text
+        {'message':{'chat':{'id':55501234,'type':'private'},
+                    'from':{'id':55501234},'text':'/start'}}))
+    sent.assert_not_awaited()  # Only the distinct user bot helps its own users.
 
 
 def test_customer_destination_cannot_send_into_admin_controller_chat(configs):

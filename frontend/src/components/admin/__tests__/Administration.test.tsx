@@ -14,6 +14,8 @@ beforeEach(()=>{vi.resetAllMocks();api.get.mockImplementation(async(url:string)=
  if(url==='/api/v1/admin/directory')return {users:[member],brokers:[]};
  if(url==='/api/v1/auth/users')return {current_user_id:'admin',users:[member]};
  if(url==='/api/v1/admin/access-requests')return {requests:[]};
+ if(url==='/api/v1/admin/telegram-user/settings')return {configured:false,token_set:false,username:'',bot_link:'',source:'none',worker_state:'unconfigured'};
+ if(url==='/api/v1/admin/telegram-user/users')return {users:[],features:[]};
  if(url.endsWith('/features'))return {user_id:'member',revision:3,features:member.features};
  if(url.endsWith('/configuration-access'))return {...capabilities,user_id:'member',administrator:false};
  throw Error(url);
@@ -73,10 +75,11 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  fireEvent.click(screen.getByRole('button',{name:/^Telegram ·/}));
  expect(await screen.findByRole('heading',{name:'System bot'})).toBeVisible();
  expect(screen.getByRole('button',{name:'Test and save'})).toBeVisible();
- // The Telegram section lists who receives alerts, with the system bot underneath.
+ // The dedicated Telegram administration screen uses separate bot profiles.
  fireEvent.click(screen.getByRole('button',{name:'Telegram'}));
- expect(await screen.findByRole('heading',{name:'Telegram recipients'})).toBeVisible();
- expect(screen.getByRole('row',{name:/admin — Not linked/})).toBeVisible();
+ expect(await screen.findByRole('heading',{name:'Telegram Control'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'Administrator Bot'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'Sterling User Bot'})).toBeVisible();
 });
 
 
