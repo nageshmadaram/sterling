@@ -7,7 +7,7 @@ import './telegramAccessHub.css';
 type Feature = 'alerts' | 'account_health' | 'mfa_help';
 type LinkStatus = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
 type Binding = { status: LinkStatus; telegram_id: string; features: Feature[]; verified: boolean; requested_ms?: number; approved_ms?: number; revision: number; expires_ms: number | null };
-type Delivery = { mode:'legacy'|'user_bot'; confirmed_ms:number|null; activated_ms:number|null; revision:number };
+type Delivery = { mode:'legacy'|'user_bot'; confirmed_ms:number|null; activated_ms:number|null; revision:number; in_flight_legacy?:number };
 type Member = { user_id: string; username: string; active: boolean; binding: Binding; delivery: Delivery };
 type BotSettings = { configured: boolean; token_set: boolean; username: string; bot_link: string; source: string; worker_state: string };
 type Directory = { users: Member[]; features: { id: Feature; label: string }[] };
@@ -90,7 +90,7 @@ export function TelegramUserAccessCard({ userId, name }: { userId: string; name?
   const eligible = item.active && (binding.status === 'verified' || binding.status === 'approved');
   const confirmed = !!item.delivery?.confirmed_ms && Date.now() - item.delivery.confirmed_ms < 86_400_000;
   const canCutover = item.active && binding.status === 'approved' && binding.features.includes('alerts') &&
-    item.delivery.mode === 'legacy' && confirmed;
+    item.delivery.mode === 'legacy' && confirmed && (item.delivery.in_flight_legacy ?? 0) === 0;
   const explicit = selected !== null;
   const originalExpiry = binding.expires_ms ? new Date(binding.expires_ms - new Date(binding.expires_ms).getTimezoneOffset()*60_000).toISOString().slice(0,16) : '';
   return <article className="tg-console-card tg-console-member" aria-label={`Telegram permissions for ${name || item.username}`}>
@@ -115,8 +115,10 @@ export function TelegramUserAccessCard({ userId, name }: { userId: string; name?
         onClick={()=>sendMfa.mutate()}>Send authenticator invitation</button>}
       {binding.status === 'approved' && binding.features.includes('alerts') && <div className="tg-console-delivery" aria-label="Telegram alert delivery migration">
         <strong>Alert delivery: {item.delivery.mode === 'user_bot' ? 'Sterling-user bot active' : 'Legacy routing'}</strong>
-        {item.delivery.mode === 'legacy' && <p>{confirmed
-          ? 'Private Telegram delivery confirmed. Activation requires an empty trade-lifecycle queue.'
+        {item.delivery.mode === 'legacy' && <p>{(item.delivery.in_flight_legacy ?? 0) > 0
+          ? `${item.delivery.in_flight_legacy} legacy send(s) still in flight or awaiting supervised recovery. Cutover is blocked; no record is automatically cleared.`
+          : confirmed
+          ? 'Private Telegram delivery confirmed. Activation requires an empty trade-lifecycle queue and zero in-flight legacy sends.'
           : 'The user must open their user bot and choose “Confirm private alert delivery” before migration.'}</p>}
         {item.delivery.mode === 'legacy' && <button type="button" className="bac-btn" disabled={!canCutover || cutover.isPending || explicit}
           onClick={()=>cutover.mutate()}>{cutover.isPending ? 'Checking alert queue…' : 'Activate user-bot alerts'}</button>}

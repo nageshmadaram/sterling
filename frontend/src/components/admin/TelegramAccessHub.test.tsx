@@ -51,3 +51,14 @@ it('shows active migration without offering a silent legacy fallback',async()=>{
   expect(screen.getByText(/not selected/)).toBeVisible();
   expect(screen.queryByRole('button',{name:'Activate user-bot alerts'})).toBeNull();
 });
+
+it('blocks cutover while a legacy send holds a durable lease',async()=>{
+  api.get.mockResolvedValue({...base, users:[{...base.users[0],
+    delivery:{mode:'legacy',confirmed_ms:now-10000,activated_ms:null,revision:1,
+      in_flight_legacy:2}}]});
+  show();
+  const activate=await screen.findByRole('button',{name:'Activate user-bot alerts'});
+  expect(activate).toBeDisabled();
+  expect(screen.getByText(/2 legacy send\(s\) still in flight/)).toBeVisible();
+  expect(api.post).not.toHaveBeenCalled();
+});

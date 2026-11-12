@@ -165,7 +165,9 @@ class TelegramAlertSink:
                     ok = await telegram_user_bot.send_private(
                         self.user_id, html, 'alerts', html=True, require_cutover=True)
                 else:
-                    ok = await kts.send_via(target.bot_token, target.chat_id, html)
+                    from app.services.notifications import telegram_legacy_delivery_guard as guard
+                    async with guard.legacy_send(self.user_id) as permitted:
+                        ok = bool(await kts.send_via(target.bot_token, target.chat_id, html)) if permitted else False
             except Exception as exc:
                 errors.append(str(exc))
                 log.warning("Snapback alerts: Telegram delivery failed: %s", exc)

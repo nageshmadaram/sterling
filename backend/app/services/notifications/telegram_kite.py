@@ -3548,25 +3548,32 @@ async def _drain_lifecycle_locked(
                     deferred = True  # rate-limited, not failed: retry next cycle
                     continue
                 await _pace(destination_id)
-                welcome_kb = _login_status_kb() if is_login_evt else kite_menu_kb()
-                if target is None:
-                    keyboard = welcome_kb if is_welcome_evt or is_login_evt else None
-                    response = await _send(html, str(_tg.TELEGRAM_CHAT_ID), keyboard)
-                    ok = bool((response or {}).get("ok"))
-                elif getattr(target, 'user_bot_route', False):
+                if getattr(target, 'user_bot_route', False):
                     from app.services.notifications import telegram_user_bot as user_transport
                     ok = bool(await user_transport.send_private(
                         _sim_identity.owner_uid(uid), html, 'alerts',
                         html=True, require_cutover=True))
                 else:
-                    # Control buttons on the shared bot only work in the operator's chat.
-                    shared_bot_guest = getattr(target, "system_bot", False) and (
-                        str(target.chat_id) != str(_tg.TELEGRAM_CHAT_ID or "").strip())
-                    if (is_welcome_evt or is_login_evt) and not shared_bot_guest:
-                        keyboard = welcome_kb
-                        ok = bool(await kts.send_via(target.bot_token, target.chat_id, html, reply_markup=keyboard))
-                    else:
-                        ok = bool(await kts.send_via(target.bot_token, target.chat_id, html))
+                    # Register the old destination before the network request.
+                    # Admin cutover is atomic with the durable in-flight ledger.
+                    from app.services.notifications import telegram_legacy_delivery_guard as guard
+                    async with guard.legacy_send(_sim_identity.owner_uid(uid)) as permitted:
+                        if not permitted:
+                            ok = False
+                        else:
+                            welcome_kb = _login_status_kb() if is_login_evt else kite_menu_kb()
+                            if target is None:
+                                keyboard = welcome_kb if is_welcome_evt or is_login_evt else None
+                                response = await _send(html, str(_tg.TELEGRAM_CHAT_ID), keyboard)
+                                ok = bool((response or {}).get('ok'))
+                            else:
+                                shared_bot_guest = getattr(target, 'system_bot', False) and (
+                                    str(target.chat_id) != str(_tg.TELEGRAM_CHAT_ID or '').strip())
+                                if (is_welcome_evt or is_login_evt) and not shared_bot_guest:
+                                    ok = bool(await kts.send_via(target.bot_token, target.chat_id,
+                                                                  html, reply_markup=welcome_kb))
+                                else:
+                                    ok = bool(await kts.send_via(target.bot_token, target.chat_id, html))
                 if ok and is_welcome_evt:
                     _last_welcome_sent_time[destination_id] = time.time()
             except Exception as exc:  # noqa: BLE001
@@ -3757,7 +3764,9 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
                         ok = await user_transport.send_private(
                             route_uid, html, 'alerts', html=True, require_cutover=True)
                     else:
-                        ok = await kts.send_via(t.bot_token, t.chat_id, html)
+                        from app.services.notifications import telegram_legacy_delivery_guard as guard
+                        async with guard.legacy_send(route_uid) as permitted:
+                            ok = bool(await kts.send_via(t.bot_token, t.chat_id, html)) if permitted else False
                 except Exception as exc:  # noqa: BLE001
                     log.warning(
                         "Kite Telegram delivery failed for %s/%s: %s",
@@ -3782,11 +3791,13 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
             ):
                 continue
             await _pace("legacy")
-            response = await _send(
-                html,
-                str(_tg.TELEGRAM_CHAT_ID),
-                kite_menu_kb() if r.strategy == "kite_supertrend" else None,
-            )
-            if bool((response or {}).get("ok")):
+            from app.services.notifications import telegram_legacy_delivery_guard as guard
+            async with guard.legacy_send(route_uid) as permitted:
+                response = (await _send(
+                    html,
+                    str(_tg.TELEGRAM_CHAT_ID),
+                    kite_menu_kb() if r.strategy == 'kite_supertrend' else None,
+                )) if permitted else None
+            if bool((response or {}).get('ok')):
                 _alerted.add(delivery_key)
                 _save_alerted(uid)

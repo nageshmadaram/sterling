@@ -81,6 +81,13 @@ def migrate(c: sqlite3.Connection) -> None:
         activated_by TEXT,
         revision INTEGER NOT NULL DEFAULT 1
     )''')
+    c.execute('''CREATE TABLE IF NOT EXISTS telegram_alert_legacy_leases(
+        user_id TEXT NOT NULL,
+        lease_id TEXT NOT NULL PRIMARY KEY,
+        created_ms INTEGER NOT NULL
+    )''')
+    c.execute('CREATE INDEX IF NOT EXISTS ix_telegram_alert_leases_owner ON telegram_alert_legacy_leases(user_id)')
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(10,'durable in-flight legacy Telegram delivery guard')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(9,'user Telegram alert delivery cutover')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(8,'verified admin-approved Telegram-user bot identity and grants')")
 
@@ -273,10 +280,14 @@ def _alert_route(c, user_id: str):
 def alert_route_status(user_id: str) -> dict:
     with db._conn() as c:
         state = _alert_route(c, user_id)
+        in_flight = int(c.execute('SELECT COUNT(*) FROM telegram_alert_legacy_leases WHERE user_id=?',
+                                   (user_id,)).fetchone()[0])
         if state is None:
-            return {'mode':'legacy','confirmed_ms':None,'activated_ms':None,'revision':0}
+            return {'mode':'legacy','confirmed_ms':None,'activated_ms':None,
+                    'revision':0,'in_flight_legacy':in_flight}
         return {'mode':str(state['mode']), 'confirmed_ms':state['confirmed_ms'],
-                'activated_ms':state['activated_ms'],'revision':int(state['revision'])}
+                'activated_ms':state['activated_ms'],'revision':int(state['revision']),
+                'in_flight_legacy':in_flight}
 
 
 def confirm_alert_delivery(user_id: str, telegram_id: str, bot_fingerprint: str) -> None:
@@ -341,6 +352,10 @@ def activate_alert_delivery(actor_id: str, user_id: str, *, expected_binding_rev
             WHERE uid IN (?,?) AND completed=0''',(user_id, simulation_user_id)).fetchone()[0]
         if pending:
             raise InvalidBinding('Pending trade lifecycle alerts must be delivered first; no alert was discarded.')
+        in_flight=c.execute('SELECT COUNT(*) FROM telegram_alert_legacy_leases WHERE user_id=?',
+                            (user_id,)).fetchone()[0]
+        if in_flight:
+            raise InvalidBinding('Existing legacy Telegram deliveries are still in flight. Confirm worker shutdown or delivery completion before retrying cutover; no lease was removed.')
         c.execute('''UPDATE telegram_user_alert_routes SET mode='user_bot',activated_ms=?,
             activated_by=?,revision=revision+1 WHERE user_id=? AND mode='legacy' ''',
             (now,actor_id,user_id))

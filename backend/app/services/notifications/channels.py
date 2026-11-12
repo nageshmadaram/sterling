@@ -154,16 +154,24 @@ class TelegramChannel:
             return DeliveryResult(False, "No Telegram destination is configured")
         html = render_telegram_html(n)
         delivered = 0
+        from app.services.notifications import telegram_legacy_delivery_guard as guard
         if legacy:
             try:
-                delivered += int(await self._send_legacy(html))
+                async with guard.legacy_send(n.uid) as permitted:
+                    if permitted:
+                        delivered += int(await self._send_legacy(html))
             except Exception as exc:  # noqa: BLE001
-                log.warning("Telegram notification (primary bot) failed: %s", type(exc).__name__)
+                log.warning('Telegram notification (primary bot) failed: %s', type(exc).__name__)
         for target in targets:
             try:
-                delivered += int(await self._send_target(target, html))
+                if getattr(target, 'user_bot_route', False):
+                    delivered += int(await self._send_target(target, html))
+                else:
+                    async with guard.legacy_send(n.uid) as permitted:
+                        if permitted:
+                            delivered += int(await self._send_target(target, html))
             except Exception as exc:  # noqa: BLE001
-                log.warning("Telegram notification target failed: %s", type(exc).__name__)
+                log.warning('Telegram notification target failed: %s', type(exc).__name__)
         if delivered:
             return DeliveryResult(True)
         return DeliveryResult(False, "Telegram rejected the message")

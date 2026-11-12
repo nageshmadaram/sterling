@@ -21,6 +21,8 @@ def effective_targets(user_id: str, legacy_store) -> tuple[list, bool, int]:
     failures after cutover. If DB state is unreadable, this raises; caller may
     retain durable events in the outbox but must not send to an unproven chat.
     """
+    from app.services.simulation import identity as sim_identity
+    user_id = sim_identity.owner_uid(user_id)  # mandatory owner resolution for any caller
     route = policy.alert_route_status(user_id)
     if route['mode'] != 'user_bot':
         return legacy_store.enabled_targets(user_id), False, 0

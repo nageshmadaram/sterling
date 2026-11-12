@@ -329,3 +329,182 @@ def test_misconfigured_admin_bot_token_cannot_become_user_alert_transport(instal
     targets,migrated,_=route.effective_targets('owner',legacy)
     assert migrated and targets == []
     assert policy.alert_route_status('owner')['mode']=='user_bot'
+
+
+@pytest.mark.asyncio
+async def test_in_flight_legacy_delivery_blocks_admin_cutover_atomically(installed):
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    enroll_and_confirm()
+    # The worker already selected the legacy recipient. A pending outbound
+    # request must not overlap the administrator's cutover transaction.
+    async with guard.legacy_send('owner') as allowed:
+        assert allowed
+        assert guard.active_count('owner') == 1
+        state = policy.alert_route_status('owner')
+        assert state['in_flight_legacy'] == 1
+        with pytest.raises(policy.InvalidBinding,match='in flight'):
+            cutover()
+        assert policy.alert_route_status('owner')['mode']=='legacy'
+    assert guard.active_count('owner') == 0
+    assert cutover()['mode']=='user_bot'
+    async with guard.legacy_send('owner') as allowed:
+        assert not allowed  # an already-selected old target cannot start sending
+
+
+@pytest.mark.asyncio
+async def test_legacy_lease_fail_closed_when_transport_raises(installed):
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    enroll_and_confirm()
+    with pytest.raises(OSError,match='network disconnected'):
+        async with guard.legacy_send('owner') as allowed:
+            assert allowed
+            raise OSError('network disconnected')
+    assert guard.active_count('owner') == 0
+    assert cutover()['mode']=='user_bot'
+
+
+def test_crashed_legacy_sender_stays_blocked_without_unsafe_timeout(installed,monkeypatch):
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    enroll_and_confirm()
+    reserved = guard.reserve('owner')
+    assert reserved
+    # There is intentionally no automatic TTL that could incorrectly allow
+    # a very slow Telegram HTTP request to complete after cutover.
+    monkeypatch.setattr(policy,'_now',lambda:2_700_000_000_000)
+    policy.confirm_alert_delivery('owner','2222222222',FINGERPRINT)  # renew proof, not lease
+    with pytest.raises(policy.InvalidBinding,match='in flight'):
+        cutover()
+    assert guard.active_count('owner') == 1
+    guard.release('owner',reserved)  # only the owning lease id can release
+    assert guard.active_count('owner') == 0
+    # Do not cut over here because the synthetic time also expired confirmation.
+
+
+@pytest.mark.asyncio
+async def test_unrelated_customer_legacy_send_does_not_block_another_user(installed):
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    enroll_and_confirm()
+    async with guard.legacy_send('customer') as allowed:
+        assert allowed
+        assert guard.active_count('customer') == 1
+        assert guard.active_count('owner') == 0
+        assert cutover()['mode']=='user_bot'
+        assert guard.active_count('customer') == 1
+
+
+@pytest.mark.asyncio
+async def test_legacy_sender_guard_prevents_stale_recipient_dispatch_after_cutover(installed,monkeypatch):
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    enroll_and_confirm()
+    # Simulate reading a target first, then a later cutover before network send.
+    stale = legacy.enabled_targets('owner')[0]
+    assert stale.chat_id == '1111111111'
+    cutover()
+    old_send=AsyncMock(return_value=True)
+    monkeypatch.setattr(legacy,'send_via',old_send)
+    async with guard.legacy_send('owner') as allowed:
+        if allowed:
+            await legacy.send_via(stale.bot_token,stale.chat_id,'private alert')
+    old_send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_signal_with_preselected_legacy_recipient_is_refused_after_cutover(installed,monkeypatch):
+    """Deterministic interleaving: selector -> pause -> activation -> network."""
+    import time
+    enroll_and_confirm()
+    legacy_targets = legacy.enabled_targets('owner')
+    assert legacy_targets
+    chosen = asyncio.Event()
+    proceed = asyncio.Event()
+
+    async def delay_before_send(destination):
+        chosen.set()
+        await asyncio.wait_for(proceed.wait(),timeout=4)
+
+    monkeypatch.setattr(tk,'_pace',delay_before_send)
+    monkeypatch.setattr(tk,'alerts_enabled',lambda uid:True)
+    monkeypatch.setattr(tk,'_load_alerted',lambda uid:None)
+    monkeypatch.setattr(tk,'_save_alerted',lambda uid:None)
+    monkeypatch.setattr(tk,'_prune_alerted',lambda uid:False)
+    monkeypatch.setattr(tk,'_mode_label',lambda uid:'LIVE')
+    monkeypatch.setattr(tk,'_strategy_alerts',lambda uid:[tk.StrategyAlert(
+        strategy='kite_supertrend',strategy_label='SuperTrend',
+        dedupe_key='stale-selected-at-cutover',timestamp_ms=int(time.time()*1000),
+        title='NIFTY',direction='LONG')])
+    old_send=AsyncMock(return_value=True)
+    monkeypatch.setattr(legacy,'send_via',old_send)
+
+    task=asyncio.create_task(tk._push_user('owner',legacy,False,True))
+    try:
+        await asyncio.wait_for(chosen.wait(),timeout=5)
+        assert cutover()['mode']=='user_bot'
+    finally:
+        proceed.set()
+    await asyncio.wait_for(task,timeout=6)
+    old_send.assert_not_awaited()
+    assert not any(key[2]=='stale-selected-at-cutover' for key in tk._alerted)
+
+
+@pytest.mark.asyncio
+async def test_universal_router_refuses_preselected_legacy_destination_after_cutover(installed):
+    from app.services.notifications import channels
+    from app.services.notifications.notification_router import ChannelConfig, Notification
+    enroll_and_confirm()
+    invoked=AsyncMock(return_value=True)
+    adapter=channels.TelegramChannel(
+        destinations=lambda uid:([type('Target',(),{'id':'stale-old'})()],False),
+        send_target=invoked)
+    cutover()
+    n=Notification(notification_id='notification-1',uid='owner',severity='WARNING',
+                   category='broker',title='Broker status',what_happened='synthetic',
+                   trading_blocked=True,affected=(),next_action='read-only check',
+                   dedupe_key='synthetic-warning')
+    result=await adapter.send(ChannelConfig(channel_id='telegram',kind='telegram'),n)
+    assert not result.ok
+    invoked.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_snapback_refuses_stale_target_after_cutover(installed,monkeypatch):
+    from app.services.snapback_alert_telegram import TelegramAlertSink
+    import app.services.snapback_alert_telegram as snap
+    enroll_and_confirm()
+    old=legacy.enabled_targets('owner')
+    assert old
+    monkeypatch.setattr(snap,'_targets',lambda uid:old)  # deliberately stale preselection
+    old_send=AsyncMock(return_value=True)
+    monkeypatch.setattr(legacy,'send_via',old_send)
+    cutover()
+    with pytest.raises(RuntimeError,match='rejected every'):
+        await TelegramAlertSink('owner')._deliver('<b>synthetic alert</b>')
+    old_send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_simulation_alert_uses_owner_route_and_cannot_lease_old_bot(installed):
+    from app.services.simulation import identity as simulation
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    from app.services.notifications import channels
+    enroll_and_confirm()
+    sim=simulation.sim_uid('owner')
+    assert sim != 'owner'
+    # Before migration, a simulated tenant already selects its owner's
+    # recipient, not an independently invented chat registration.
+    legacy_targets,migrated,_=route.effective_targets(sim,legacy)
+    assert not migrated and len(legacy_targets)==1
+    assert legacy_targets[0].chat_id=='1111111111'
+    async with guard.legacy_send(sim) as allowed:
+        assert allowed and guard.active_count('owner')==1
+        assert guard.active_count(sim)==1
+    assert cutover()['mode']=='user_bot'
+    targets,migrated,_=route.effective_targets(sim,legacy)
+    assert migrated and len(targets)==1
+    assert targets[0].owner_uid=='owner'
+    assert targets[0].chat_id=='2222222222'
+    assert targets[0].chat_id != '1111111111'  # no owner simulation bypass
+    channel_targets,use_admin=channels._telegram_destinations(sim)
+    assert len(channel_targets)==1 and channel_targets[0].chat_id=='2222222222'
+    assert not use_admin
+    async with guard.legacy_send(sim) as allowed:
+        assert not allowed

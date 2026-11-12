@@ -1260,3 +1260,34 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Preserve historic legacy destination data; block old-binary rollback after cutover; repeat final pinned-head verification before any production approval."
 }
 ```
+
+## Durable Telegram legacy delivery leases (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-cutover-legacy-lease-20261112",
+  "status": "pending",
+  "title": "Durable per-tenant legacy Telegram delivery barrier across admin cutover",
+  "branch": "security/telegram-cutover-delivery-lease-20261112",
+  "goal": "Prevent a selected historic Telegram recipient from receiving sensitive customer messages after their administrator-approved user-bot cutover",
+  "scope": "SQLite in-flight recipient lease, atomic activation guard, owner simulation mapping, all legacy send adapters, operator count UI, crash-safe no-timeout policy and regression tests",
+  "blocker": "Independent review required. Requires stacked drafts #636, #637, #638, exact release compatibility and no prior-version workers; real live getUpdates/sendMessage and broker-safe release unverified.",
+  "plan": [
+    "Apply durable old-recipient reservation in each upgraded network-send adapter; block admin activation until every lease releases.",
+    "Map simulation identities to their real owner for routing and reservations.",
+    "Leave crash leases durable rather than guessing a timeout; require independently reviewed recovery.",
+    "Verify full Telegram/Kite account ownership regressions; prohibit pre-lease worker rollback after user-bot activation."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py backend/tests/test_telegram_welcome_clean.py backend/tests/test_telegram_recovery_20261028.py backend/tests/test_telegram_operator.py backend/tests/test_telegram_menu_recovery.py",
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_sign_in.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx && npm run build"
+  ],
+  "validation": [
+    "285 Telegram/notifications backend tests passed; 127 account-policy/Kite auth tests passed; 26 frontend UI tests plus TypeScript and build passed.",
+    "Dedicated real-SQLite lease interleaving tests demonstrate no old-recipient network call after activation.",
+    "No broker login, customer Telegram API use, production restart, merge or deploy."
+  ],
+  "reconciliation": "Hosted CI, immutable worker fleet verification, single-process Telegram polling, supervised orphan lease recovery, recipient migration checks, independently reviewed rollback and release gates remain open."
+}
+```
