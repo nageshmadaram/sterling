@@ -262,3 +262,24 @@ account is left alone, an error is logged and a critical alert is sent.
    `./scripts/sterlingctl doctor` has no FAIL.
 6. A backup exists and `restore-check` passed.
 7. You know the three ways to stop entries ([EXECUTION.md](EXECUTION.md)).
+
+## Already-published compatible media UI: no-op
+
+When the web supervisor is already serving the reviewed compatible presentation
+commit `ca2098cd95601a402bebb12292644f029884dd80` against running backend
+`56e9300fa23a6b33861dcb99431a8c5e3cf7f077`, the standard
+`scripts/deploy_presentation.sh` must print `ALREADY_DEPLOYED` and exit
+successfully **before** attempting to deploy older UI artifacts or newer
+`main` MFA backend Python changes. This is NOT an assertion that all of main
+is in production.
+
+The read-only release check verifies the approved immutable release ref, Git
+source/contract and installed media file identities, manager and backend
+runtime status, and the real local and public health/build SHA endpoints.
+Any stale, unknown or mismatched evidence rejects the no-op and continues to
+the existing fail-closed release checks. A confirmed no-op does not fast-forward
+the local checkout, restart web or backend services, retarget Cloudflare, or
+mutate broker orders and settings.
+
+See `docs/qa/PRESENTATION_CA2098_ACCEPTANCE_20261112.md` for the exercised
+Chromium/WebKit media acceptance and outstanding physical iPhone validation.
