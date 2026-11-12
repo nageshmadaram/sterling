@@ -444,8 +444,13 @@ it('keeps a safe manual login action visible while verification is awaiting a br
   const field=await screen.findByLabelText('Kite TOTP');
   expect(field).toBeInTheDocument();
   expect(screen.getByRole('navigation',{name:'Kite login journey'})).toHaveTextContent('Verify identity');
+  state.api.delete.mockResolvedValueOnce(undefined);
+  state.api.get.mockResolvedValueOnce({id:'needs-code',account_id:'one',username:'AA001',
+    phase:'cancelled',message:'Cancelled by user'});
   fireEvent.click(screen.getByRole('button',{name:/Trouble getting a code/}));
-  expect(manual).toHaveBeenCalledOnce();
+  await waitFor(()=>expect(state.api.delete).toHaveBeenCalledWith('/api/v1/kite/assisted-login/needs-code'));
+  await waitFor(()=>expect(manual).toHaveBeenCalledOnce());
+  expect(state.api.get).toHaveBeenCalledWith('/api/v1/kite/assisted-login/needs-code');
   expect(state.api.post).toHaveBeenCalledTimes(1);
 });
 
@@ -567,4 +572,40 @@ it('fails closed with a recoverable message when the current access grant cannot
   fireEvent.click(screen.getByRole('button',{name:'Retry permission check'}));
   expect(retry).toHaveBeenCalledOnce();
   expect(state.api.post).not.toHaveBeenCalled();
+});
+
+
+it('does not open a second broker login if assisted login completes before manual handoff', async()=>{
+  const manual=vi.fn();
+  state.api.post.mockResolvedValueOnce({id:'switch-race',account_id:'one',username:'AA001',
+    phase:'awaiting_totp',message:'Enter code'});
+  state.api.delete.mockResolvedValueOnce(undefined);
+  state.api.get.mockResolvedValueOnce({id:'switch-race',account_id:'one',username:'AA001',
+    phase:'done',message:'Kite connection saved'});
+  render(<QueryClientProvider client={new QueryClient()}>
+    <KiteAssistedLogin onManualLogin={manual}/>
+  </QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText('Broker account'),{target:{value:'one'}});
+  fireEvent.click(screen.getByRole('button',{name:'Login with saved credentials'}));
+  fireEvent.click(await screen.findByRole('button',{name:/Trouble getting a code/}));
+  expect(await screen.findByText(/login completed before cancellation/)).toBeVisible();
+  expect(manual).not.toHaveBeenCalled();
+  expect(state.api.delete).toHaveBeenCalledTimes(1);
+});
+
+it('does not open official Kite while the assisted cancellation outcome remains unknown', async()=>{
+  const manual=vi.fn();
+  state.api.post.mockResolvedValueOnce({id:'switch-unknown',account_id:'one',username:'AA001',
+    phase:'awaiting_totp',message:'Enter code'});
+  state.api.delete.mockResolvedValueOnce(undefined);
+  state.api.get.mockRejectedValueOnce(new Error('Backend unreachable'));
+  render(<QueryClientProvider client={new QueryClient()}>
+    <KiteAssistedLogin onManualLogin={manual}/>
+  </QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText('Broker account'),{target:{value:'one'}});
+  fireEvent.click(screen.getByRole('button',{name:'Login with saved credentials'}));
+  fireEvent.click(await screen.findByRole('button',{name:/Trouble getting a code/}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('final status is unknown');
+  expect(manual).not.toHaveBeenCalled();
+  expect(state.api.delete).toHaveBeenCalledTimes(1);
 });

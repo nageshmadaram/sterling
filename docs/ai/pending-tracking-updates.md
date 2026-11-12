@@ -1368,3 +1368,8 @@ Final source verification for hidden-field follow-up: **171 backend**, **90 Reac
 ### Broker cancellation truthfulness and permission-read failure (2026-11-13)
 
 Active Kite assisted-login cancellation now verifies the final owner-scoped attempt state before claiming success, including the case where signed broker login completes during DELETE. Unknown outcomes remain unknown. Embedded login blocks requests if permission lookup fails and offers a retry. Source verification: **171 backend** and **94 React UI** tests, TypeScript and frontend build passed; no production Kite activity. See `docs/architecture/STERLING_BROKER_ACCOUNTS_STUDIO_V1.md`.
+
+
+### Broker safe manual-login handoff (2026-11-13)
+
+Before switching from assisted to official Kite login, require a confirmed `cancelled` terminal state of the active owner-scoped attempt. Suppress a second login for completed or unknown outcomes. This avoids conflicting provider sessions while preserving backend-signed callback and trading restrictions. Isolated source verification: **171 backend tests, 96 React UI tests, TypeScript and frontend production build passed**; no real broker calls. PR #641 remains a dependent draft.
