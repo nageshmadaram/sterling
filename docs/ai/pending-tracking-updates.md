@@ -1137,3 +1137,31 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Follow-up needed for live operator verification and distinct global backend maintenance release; do not mark deployment complete."
 }
 ```
+
+## Admin Telegram tenant containment (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-admin-tenant-containment-20261112",
+  "status": "pending",
+  "title": "Eliminate customer account adoption by administrator Telegram desk",
+  "branch": "security/telegram-admin-tenant-isolation-20261112",
+  "goal": "Pin @myalgo147bot to DEFAULT_USER_ID and prevent any customer target from delivering to the admin control chat",
+  "scope": "telegram_kite controller scope, enabled alert target policy, regression tests, source-only security doc",
+  "blocker": "Production backend deployment needs separate, proven shared-service safety and rollback; old Telegram messages cannot be recalled",
+  "plan": [
+    "Refuse stored customer desk UID pins and one-customer fallback.",
+    "Restrict admin control chat fallback to administrator alone.",
+    "Refuse misconfigured customer outbound destinations aimed at admin private chat without modifying customer stored records.",
+    "Run relevant Telegram security and delivery regression suite."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_desk_owner.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py",
+    "Inspect codepaths for other cross-tenant controller fallbacks before production deploy"
+  ],
+  "validation": [
+    "70 scoped tests passed in the isolated development worktree; no customer broker connections or production service operations performed."
+  ],
+  "reconciliation": "Security source patch staged for review; independently verify deployed process and customer event audit before treating incident as mitigated."
+}
+```

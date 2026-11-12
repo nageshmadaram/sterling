@@ -43,31 +43,21 @@ UID = DEFAULT_USER_ID
 
 
 def desk_uid() -> str:
-    """The Sterling user whose live Kite account the Telegram desk shows and controls.
+    """Bind the administrator's Telegram control desk to the admin tenant only.
 
-    The operator when they have a live Kite account. Otherwise the one user who
-    does (the operator trades through another Sterling login), so Positions, P&L,
-    ALGO and the home card are not stuck on "no account". ``telegram_desk_uid``
-    in system_config pins it when several users have live accounts.
+    Never infer control identity from available Kite sessions or from the historic
+    ``telegram_desk_uid`` config. Both selected a customer's broker identity in
+    multi-tenant installations and could deliver customer lifecycle alerts to
+    the administrator's controller chat.
     """
-    from app.services import db
-    from app.services.exchanges.kite import accounts
-
-    try:
-        owners = {a.user_id for a in accounts.live_accounts() if not a.is_paper}
-    except Exception:  # noqa: BLE001 — never break the desk over account discovery
-        owners = set()
-    pinned = str(db.get_config("telegram_desk_uid", "") or "").strip()
-    if pinned and pinned in owners | {UID}:
-        return pinned
-    if UID in owners or len(owners) != 1:
-        return UID
-    return next(iter(owners))
+    return UID
 
 
 def _control_chat_uids() -> set[str]:
-    """Users whose alerts may use the control chat when they have no chat of their own."""
-    return {UID, desk_uid()}
+    """Only the designated administrator may use the controller destination."""
+    return {UID}
+
+
 IST = ZoneInfo("Asia/Kolkata")
 
 # Successful per-endpoint deliveries.

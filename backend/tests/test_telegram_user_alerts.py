@@ -142,3 +142,14 @@ def test_the_bot_tells_strangers_their_id_but_not_the_operators(configs, monkeyp
         {"message": {"chat": {"id": 55501234}, "from": {"id": 55501234}, "text": "/start"}}))
     text = sent.await_args.args[0]
     assert "55501234" in text and "4242" not in text and "administrator" in text
+
+
+def test_customer_destination_cannot_send_into_admin_controller_chat(configs):
+    from app.core.auth import DEFAULT_USER_ID
+    # A historic, otherwise enabled destination is preserved but not routable.
+    store.set_own_chat("USR-F", "4242", reachable=True)
+    assert store.list_targets("USR-F")[0].chat_id == "4242"
+    assert store.enabled_targets("USR-F") == []
+    # The real controller remains able to receive the admin's own alerts.
+    store.set_own_chat(DEFAULT_USER_ID, "4242", reachable=True)
+    assert len(store.enabled_targets(DEFAULT_USER_ID)) == 1
