@@ -1466,14 +1466,14 @@ Before switching from assisted to official Kite login, require a confirmed `canc
 
 ## Development-only release exceptions and To-do register — 13 November 2026
 
-Live Sterling To-do storage is unavailable to this GitHub-only session: no authenticated access to the operator's ~/Sterling runtime, so the user's database has not been changed.
+The operator executed the seeder against the actual Sterling runtime and pasted terminal evidence showing all 11 items created and read back. The GitHub-only session cannot directly inspect the private database; the user-supplied execution log is the reconciliation evidence.
 The feature branch adds a visible Overridden Rules tab, an idempotent seed script to write the user's real To-do database when run locally, a narrowly scoped synthetic-only dev maintenance exception, and tests.
 Existing live-mode Kite profiles on the Ubuntu host still block restarting the shared trading backend; no broker inventory or safe backend restart has been proven.
 
 ```sterling-work-record
 {
   "id": "pending:development-release-exceptions",
-  "status": "pending",
+  "status": "reconciled",
   "title": "Development-only release exceptions, audited register and scalable backend release separation",
   "branch": "feature/development-release-exceptions-20261113",
   "goal": "Track development release waivers in the real To-do and allow broker-free synthetic-only maintenance without missing-user-login dependencies.",
@@ -1497,9 +1497,25 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
   "validation": [
     "GitHub file changes committed on feature branch; no backend/frontend tests run in the operator runtime.",
     "Actual live host evidence: two live-mode profiles, one missing token, one unverified; maintenance_restart_allowed=false; prior isolated restore passed.",
-    "No broker credential access, service restart, live To-do mutation, merge, or deployment by this session."
+    "No broker credential access, service restart, live To-do mutation, merge, or deployment by this session.",
+    "Operator terminal output on 13 November 2026 confirms idempotent seeder saved 11 Overridden Rules To-do rows and independently read them back with 12-character IDs (all status later; actor AI). This verifies database registration, not build/test/deployment."
   ],
-  "reconciliation": "Use the user's configured runtime Python to run scripts/seed_overridden_rules_todos.py for the appropriate operator ID, verify list/history, then associate this pending work record with a real saved To-do ID, read it back, and mark the record reconciled without erasing history."
+  "reconciliation": "Operator ran committed seeder against their configured Sterling runtime, created 11 real To-do items and verified them through scripts/sterling_todo.py list --topic 'Overridden Rules'. Anchor saved ID ebd5b499e2ba; all other saved IDs in registered_items. GitHub session has no direct host database access; source evidence is user-supplied terminal output.",
+  "todo_id": "ebd5b499e2ba",
+  "registered_items": {
+    "ebd5b499e2ba": "Separate API/frontend lifecycle from Kite execution",
+    "73064dc81eeb": "Tenant-scoped broker session readiness",
+    "295bbefd800f": "Crash-safe worker handoff and recovery",
+    "a06dd92c2472": "Synthetic simulation isolation",
+    "009b9eec906c": "Replace global flatness gate",
+    "036e44938c39": "Broker archive versus removal",
+    "ba967e04b7be": "Time-bounded procedural waiver ledger",
+    "9ba08612f15d": "Schema compatibility and blue-green",
+    "89e4092d2ccd": "Deferred-rule observability",
+    "e5ece2ce32d5": "Production CI and approval restoration",
+    "91b6a3a50c02": "Release reconciliation"
+  }
 }
 ```
 
+**13 November 2026 tracking reconciliation:** User-provided Ubuntu output shows 11 real saved To-do entries under topic Overridden Rules with status later. Anchor: ebd5b499e2ba. Remaining IDs: 73064dc81eeb, 295bbefd800f, a06dd92c2472, 009b9eec906c, 036e44938c39, ba967e04b7be, 9ba08612f15d, 89e4092d2ccd, e5ece2ce32d5, 91b6a3a50c02. No runtime gate change or backend deployment occurred.
