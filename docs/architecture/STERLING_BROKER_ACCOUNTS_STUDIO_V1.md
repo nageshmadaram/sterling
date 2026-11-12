@@ -54,6 +54,8 @@ CONNECTED
   +-- never infer connected from a stored token alone
 ```
 
+The backend now supports the observed-source *pre-field chooser* state: after Kite explicitly accepts the saved password, the assisted-login browser can expose a known "Problem with Mobile App Code?" chooser even before a six-digit field exists. The one-time chooser action is bound to the genuine `https://kite.zerodha.com` origin and does not type, infer or submit a code. After the method is revealed, the browser waits for the field to become visible; the selector runs only once and will not toggle a second time after a successful reveal. The existing fallback still fails closed if no valid method appears. A synthetic Playwright regression tests both already-visible and initially-hidden challenge variants and validates the owner-scoped signed callback, plus untrusted-origin and repeat-click prevention checks. This is not evidence that a current live Kite page has exactly that UI state.
+
 The backend's `awaiting_totp` state is intentionally required before Sterling accepts a code. Showing a fake TOTP input when Kite has not presented a recognized challenge would be deceptive and could submit a credential to the wrong challenge. Source inspection identifies this state coupling; it **does not establish the exact live failure cause** for an affected device/session. Production browser/console evidence is required to confirm whether the failure was selector drift, a broker challenge change, networking, a timeout, authorization or stale frontend deployment.
 
 ### UX and accessibility
@@ -84,9 +86,9 @@ The backend's `awaiting_totp` state is intentionally required before Sterling ac
 
 ## Test evidence (isolated source, not production)
 
-- 160 backend tests passed across preference/CAS/permission, Kite accounts, workspace assignment, assisted login and account policy. 10 focused preference tests verified unrestricted profile count, admin exclusion, cross-user denial and no execution-account change.
+- Final combined source acceptance: 171 backend tests passed across preference/CAS/permission, Kite accounts, workspace assignment, assisted login and account policy. 10 focused preference tests verified unrestricted profile count, admin exclusion, cross-user denial and no execution-account change.
 - 90 React UI tests passed on the final source across Broker Accounts Studio, Administration user isolation, assisted Kite login, ConnectPane permissions/recovery, and simulation contexts.
-- TypeScript compilation passed; frontend production build passed. Final immutable-head tests, real-device acceptance and hosted CI remain required before release approval.
+- TypeScript compilation passed; frontend production build passed. The focused assisted-login backend suite also passed 46 synthetic tests, including chooser-first and origin/replay restrictions. Final immutable-head tests, real-device acceptance and hosted CI remain required before release approval.
 
 ## Release blockers and explicitly excluded scope
 

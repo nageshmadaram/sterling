@@ -1349,10 +1349,17 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
     "cd frontend && npm run build"
   ],
   "validation": [
-    "160 backend tests passed; 90 final UI tests passed; 10 focused account-preference security tests passed.",
+    "171 backend tests passed; 90 final UI tests passed; 10 focused account-preference security tests passed.",
     "No production broker API or login changes, merge, release or publishing performed.",
     "Pending independent real-device UX/security verification and final pinned-head test/build."
   ],
   "reconciliation": "Support only one owner per broker profile; other broker providers and true multi-user delegated brokerage access need separate broker-approved designs."
 }
 ```
+
+
+### Broker verification hidden-field follow-up (2026-11-13)
+
+This draft adds a known Kite-origin verification-method chooser transition **after positive password acceptance and before TOTP input visibility**. The code does not infer a valid broker challenge or submit a human code. `select_verification_method(..., chooser_preselected=True)` avoids toggling the method again. Synthetic regression covers hidden-field and visible-field variants, fake callback capture and untrusted origins. Live Kite mobile/desktop acceptance remains pending.
+
+Final source verification for hidden-field follow-up: **171 backend**, **90 React frontend** tests passed; TypeScript and frontend production bundle passed. Exact hosted PR-head CI, real Kite UX, privacy review, and production rollback acceptance remain unverified.
