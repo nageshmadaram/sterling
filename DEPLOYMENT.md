@@ -6,6 +6,29 @@ when unset or blank, and independent runtime safety checks also apply. Explicitl
 enabling new entries can place real orders; read the first-day section before
 considering that change.
 
+## Publishing a backend-compatible media release while main has newer MFA code
+
+When `origin/main` contains changed backend runtime modules, the normal
+frontend-only release gate correctly rejects it. A reviewed, immutable
+presentation commit may be published without changing the backend by pinning
+an approved remote release ref. The one-command operator helper:
+
+```bash
+cd ~/Sterling && git fetch --no-tags origin main && \
+  bash -c "$(git show origin/main:scripts/deploy_backend_compatible_media.sh)"
+```
+
+The currently approved media UI source is
+`56e9300fa23a6b33861dcb99431a8c5e3cf7f077`. Its frontend includes the TV/Radio
+redesign and its backend matches the running backend observed on 2026-11-12.
+The script requires exact broker-backend identity, independently stages and
+verifies both build identity files, preserves untracked data and backups, and
+pins the public web manager to a static reviewed release branch. It restarts
+only the web supervisor, verifies the local and public Cloudflare release
+SHAs, and attempts a web-only configuration rollback if activation fails.
+This does NOT deploy the newer MFA backend changes on `origin/main`, and does
+NOT change safe mode, broker protection or trading authorization.
+
 ## One-command presentation releases (including TV/Radio)
 
 Use the reviewed `scripts/deploy_presentation.sh` from `main` on the host that

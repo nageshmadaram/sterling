@@ -91,7 +91,22 @@ def test_stage_rejects_invalid_sha(tmp_path, monkeypatch):
 def test_stage_refuses_moved_main_without_touching_current_release(tmp_path, monkeypatch):
     state, releases = prepare(tmp_path, monkeypatch)
     original = (state / 'published').resolve(strict=True)
-    with pytest.raises(SystemExit, match='origin/main changed'):
+    with pytest.raises(SystemExit, match='approved presentation ref moved'):
         stager.stage('d'*40)
     assert (state / 'published').resolve(strict=True) == original
     assert not (releases / ('d'*40)).exists()
+
+
+def test_staging_approved_release_ref_rejects_wrong_sha(tmp_path, monkeypatch):
+    state,releases=prepare(tmp_path,monkeypatch)
+    with pytest.raises(SystemExit, match='approved presentation ref moved'):
+        stager.stage('d'*40,'refs/remotes/origin/release/approved-20261112')
+    assert not (releases / ('d'*40)).exists()
+
+
+@pytest.mark.parametrize('ref', ['refs/remotes/origin/main', 'refs/remotes/origin/release/../bad',
+                                  'refs/tags/latest', 'refs/remotes/origin/release/.'])
+def test_staging_rejects_unapproved_release_ref(tmp_path, monkeypatch, ref):
+    prepare(tmp_path,monkeypatch)
+    with pytest.raises(SystemExit, match='unsupported immutable presentation release ref'):
+        stager.stage(SHA,ref)

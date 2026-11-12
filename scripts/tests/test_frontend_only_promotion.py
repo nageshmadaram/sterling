@@ -652,3 +652,29 @@ def test_presentation_deployer_activates_pinned_manager_before_promotion():
     wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
     assert 'activate_reviewed_presentation.sh' in wrapper
     assert wrapper.index('activate_reviewed_presentation.sh') < wrapper.index('scripts/promote_prebuilt_ui.sh')
+
+
+def test_deploy_main_routes_mfa_runtime_changes_to_exact_compatible_release():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    assert 'backend/app/*' in wrapper
+    assert '56e9300fa23a6b33861dcb99431a8c5e3cf7f077' in wrapper
+    assert 'deploy_backend_compatible_media.sh' in wrapper
+    assert 'exec bash -c' in wrapper
+    assert 'git merge --ff-only' in wrapper  # Normal compatible main unchanged
+
+
+def test_approved_media_activation_keeps_trading_service_unchanged():
+    script=(SOURCE.parent/'deploy_backend_compatible_media.sh').read_text()
+    assert 'systemctl --user restart sterling-web.service' in script
+    assert 'refs/remotes/origin/' in script
+    assert 'STERLING_PUBLISH_REF' in script and 'STERLING_PUBLISH_FETCH' in script
+    assert 'MANAGER_SHA=e45a2607156d71fa75c9fc4ddeec581f30f9ad9e' in script
+    assert 'release/presentation-tv-radio-compatible-20261112' in script
+    assert 'BACKEND_SHA' in script and 'APPROVED_SHA' in script
+    assert 'git hash-object -- "$path"' in script
+    assert 'git merge-base --is-ancestor "$CURRENT_UI_SHA" "$APPROVED_SHA"' in script
+    for forbidden in ('systemctl --user restart sterling-backend.service',
+                      'systemctl --user stop sterling-backend.service',
+                      'STERLING_LIVE_EXECUTION=true', 'git reset --hard',
+                      'git clean -fd'):
+        assert forbidden not in script
