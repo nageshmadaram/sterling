@@ -61,7 +61,7 @@ def _audit_broker_free_exception(*, running_sha: str, backup_sha: str) -> str:
     fd = os.open(path, flags, 0o600)
     try:
         with os.fdopen(fd, "a", encoding="utf-8") as out:
-            out.write(json.dumps(record, sort_keys=True) + "\\n")
+            out.write(json.dumps(record, sort_keys=True) + chr(10))
             out.flush()
             os.fsync(out.fileno())
     except Exception:
