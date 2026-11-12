@@ -1107,3 +1107,33 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
 }
 ```
+
+## Tenant-scoped Kite inventory diagnostic — pending work-record (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:tenant-scoped-kite-diagnostic-20261112",
+  "status": "pending",
+  "title": "Add tenant-scoped read-only broker exposure diagnostic, preserving global maintenance safety",
+  "branch": "fix/tenant-scoped-kite-inventory-20261112",
+  "goal": "Show AA0595 broker inventory without querying the separate customer VWR597 broker session",
+  "scope": "scripts/sterlingctl exposure-account, three unit/contract tests, operator documentation; no modifications to global restart policy or broker account registration",
+  "blocker": "Requires operator-owned Ubuntu runtime execution for real AA0595 inventory; shared backend maintenance remains blocked by customer inventory UNKNOWN until independently resolved or service isolation implemented",
+  "plan": [
+    "Resolve exactly one active non-paper Kite account by requested broker user ID.",
+    "Call the existing account-scoped broker reader using that one internal account id, without writing global exposure or contacting other broker accounts.",
+    "Report only account-scoped external inventory counts and fail closed for missing or unreadable account.",
+    "Preserve maintenance-check global inventory and SAFE_MODE/HALT requirements."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/unit/test_operator_account_inventory_scope.py backend/tests/unit/test_exposure_isolation.py backend/tests/unit/test_external_positions.py",
+    "bash -n scripts/sterlingctl",
+    "Operator must run scripts/sterlingctl exposure-account AA0595 on the host; do not claim broker verification before it does."
+  ],
+  "validation": [
+    "52 offline tests passed in isolated worktree including customer non-contact and global regression tests.",
+    "No production broker accounts, positions, sessions or services modified."
+  ],
+  "reconciliation": "Follow-up needed for live operator verification and distinct global backend maintenance release; do not mark deployment complete."
+}
+```
