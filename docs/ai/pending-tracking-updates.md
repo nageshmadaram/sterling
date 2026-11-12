@@ -1394,3 +1394,35 @@ Final source verification for hidden-field follow-up: **171 backend**, **90 Reac
   "reconciliation": "Source-only draft PR stacked on #641; approval and deploy blocked until hosted exact-head CI, independent risk approval, coordinated rollback and owner-granted broker checks are verified."
 }
 ```
+
+## Broker stacked GitHub Actions evidence (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:broker-stacked-hosted-qa-20261113",
+  "status": "pending",
+  "title": "Credential-free GitHub Actions evidence for stacked broker/security PRs",
+  "branch": "ci/broker-stacked-review-qa-20261113",
+  "goal": "Resolve missing exact-commit hosted checks for broker account, Kite auth and preferred-login drafts without altering production or branch protection",
+  "scope": "New read-only source-integrity, broker backend and frontend QA workflow triggered by broker branch pushes and stacked PRs, with no production deployment or secret access",
+  "blocker": "GitHub Actions runner scheduling/entitlement unknown; full required main CI and independently approved broker/tenant security and rollback remain necessary.",
+  "plan": [
+    "Add narrowly scoped push/PR triggers for broker feature, security and CI branches.",
+    "Use pinned backend and frontend package locks, exact work-record and secret validation.",
+    "Report hosted test outcomes at their own SHA; never equate local tests, stale runs or missing runners with CI passing.",
+    "Do not modify branch protection, production Kite, Cloudflare, Telegram or live trading restrictions."
+  ],
+  "verification": [
+    "python3 -m unittest discover -s scripts/tests -p test_broker_review_qa_workflow.py -v",
+    "python3 -m unittest discover -s scripts/tests -p test_work_record.py -v",
+    "python3 scripts/check_work_record.py --tracking-source index (staged release commit)",
+    "Use GitHub check-runs/status/workflow-runs to verify the exact pushed SHA."
+  ],
+  "validation": [
+    "New workflow YAML parsed with PyYAML; 3 isolated jobs and 3 source-only triggers verified.",
+    "Four stdlib workflow safety contract tests passed.",
+    "Existing PR #641/#642 reported no exact-head GitHub Actions runs; real hosted execution remains unknown until this commit is pushed."
+  ],
+  "reconciliation": "Cumulative feature chain must pass standard main-target required checks and receive independent approvals before merge or deploy."
+}
+```
