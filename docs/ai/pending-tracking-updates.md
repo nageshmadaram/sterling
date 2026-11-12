@@ -1463,3 +1463,43 @@ Before switching from assisted to official Kite login, require a confirmed `canc
   "reconciliation": "The diagnostic counts are not broker positions. Unknown full inventory remains a hard block on maintenance restart until original proof passes."
 }
 ```
+
+## Development-only release exceptions and To-do register — 13 November 2026
+
+Live Sterling To-do storage is unavailable to this GitHub-only session: no authenticated access to the operator's ~/Sterling runtime, so the user's database has not been changed.
+The feature branch adds a visible Overridden Rules tab, an idempotent seed script to write the user's real To-do database when run locally, a narrowly scoped synthetic-only dev maintenance exception, and tests.
+Existing live-mode Kite profiles on the Ubuntu host still block restarting the shared trading backend; no broker inventory or safe backend restart has been proven.
+
+```sterling-work-record
+{
+  "id": "pending:development-release-exceptions",
+  "status": "pending",
+  "title": "Development-only release exceptions, audited register and scalable backend release separation",
+  "branch": "feature/development-release-exceptions-20261113",
+  "goal": "Track development release waivers in the real To-do and allow broker-free synthetic-only maintenance without missing-user-login dependencies.",
+  "scope": "TodoPane.tsx, seed_overridden_rules_todos.py, maintenance_release.py, maintenance gate tests, development exception register and the operator rollout runbook.",
+  "blocker": "Live Sterling runtime and authenticated To-do storage are on the operator Ubuntu host; this GitHub-only session cannot call scripts/sterling_todo.py against that database. No release/backend restart access.",
+  "plan": [
+    "Show an Overridden Rules view in existing per-user To-do without creating a substitute tracker.",
+    "Seed and read back remediation items on the operator's configured runtime; preserve existing edits.",
+    "Implement explicitly opted-in synthetic-only development maintenance exception with mandatory logged evidence and no real Kite account eligibility.",
+    "Keep SAFE_MODE, HALT, backup restore and trade entry guards unchanged.",
+    "Test rejected real-mode, inactive real and legacy-paper registry profiles; test auditing and restore gates.",
+    "Separately design API-worker deployment isolation and tenanted recovery before allowing live accounts to deploy independently."
+  ],
+  "verification": [
+    "On a feature branch checkout, inspect the changes and run focused backend tests and frontend TypeScript/build; note any missing dependencies.",
+    "Run the seed script with the configured Sterling backend runtime and confirm Overridden Rules rows appear in KITE > To-do and To-do > History.",
+    "Verify a broker-free synthetic-only development fixture can pass its narrow maintenance gate with explicit flag and audit record, but a live registered Kite profile cannot.",
+    "Verify SAFE_MODE/HALT/backup remain mandatory and production/realtime Kite use still fail closed.",
+    "Only after correct rollout and independent checks, verify exact running backend/frontend SHAs and local/public health endpoints."
+  ],
+  "validation": [
+    "GitHub file changes committed on feature branch; no backend/frontend tests run in the operator runtime.",
+    "Actual live host evidence: two live-mode profiles, one missing token, one unverified; maintenance_restart_allowed=false; prior isolated restore passed.",
+    "No broker credential access, service restart, live To-do mutation, merge, or deployment by this session."
+  ],
+  "reconciliation": "Use the user's configured runtime Python to run scripts/seed_overridden_rules_todos.py for the appropriate operator ID, verify list/history, then associate this pending work record with a real saved To-do ID, read it back, and mark the record reconciled without erasing history."
+}
+```
+
