@@ -101,13 +101,23 @@ def run_build(frontend: Path, sha: str) -> None:
         require_space()
 
 
-def stage(sha: str) -> None:
+def stage(sha: str, refname: str = 'origin/main') -> None:
     if not SHA_RE.fullmatch(sha):
         fail('invalid commit SHA')
-    ref = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--verify', 'origin/main^{commit}'],
-                         check=True, capture_output=True, text=True).stdout.strip()
+    # A verified remote release ref may pin an older, backend-compatible
+    # presentation without deploying newer backend Python code from main.
+    if refname != 'origin/main':
+        prefix='refs/remotes/origin/release/'
+        if not refname.startswith(prefix) or not all(
+                part and part not in {'.', '..'} for part in refname.split('/')):
+            fail('unsupported immutable presentation release ref')
+    try:
+        ref = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', '--verify', f'{refname}^{{commit}}'],
+                             check=True, capture_output=True, text=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        fail('could not resolve the approved presentation ref')
     if sha != ref:
-        fail('origin/main changed; fetch and re-run against the new SHA')
+        fail('approved presentation ref moved or mismatched requested SHA')
     if STATE.is_symlink() or RELEASES.is_symlink():
         fail('runtime staging directories may not be symlinks')
     STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -161,6 +171,6 @@ def stage(sha: str) -> None:
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
-        fail('usage: scripts/stage_immutable_ui.py <40-character-SHA>')
-    stage(sys.argv[1])
+    if len(sys.argv) not in {2,3}:
+        fail('usage: scripts/stage_immutable_ui.py <40-character-SHA> [verified-release-ref]')
+    stage(sys.argv[1], sys.argv[2] if len(sys.argv)==3 else 'origin/main')

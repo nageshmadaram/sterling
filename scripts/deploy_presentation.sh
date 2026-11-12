@@ -43,8 +43,21 @@ git merge-base --is-ancestor "$local_head" "$target" || abort 'Local branch dive
 git merge-base --is-ancestor "$backend_sha" "$target" || abort 'Running backend is not an ancestor of release'
 
 # HTML is re-read from disk on every authorized media request. Any other
-# backend change requires a separately governed backend rollout.
+# backend runtime change cannot be deployed through this main-line publisher.
+# If the active broker already runs the previously reviewed TV/Radio release,
+# select that exact older approved presentation commit instead of bringing
+# newer MFA Python code across the runtime boundary.
 mapfile -d '' backend_paths < <(git diff --name-only -z --no-renames "$backend_sha" "$target" -- backend)
+for path in "${backend_paths[@]}"; do
+  if [[ "$path" == backend/app/* && "$path" != backend/app/media_templates/tv.html && "$path" != backend/app/media_templates/radio.html ]]; then
+    if [[ "$backend_sha" == 56e9300fa23a6b33861dcb99431a8c5e3cf7f077 ]] &&
+       git cat-file -e "$target:scripts/deploy_backend_compatible_media.sh" 2>/dev/null; then
+      echo 'main includes newer backend runtime code; selecting pinned backend-compatible TV/Radio UI.'
+      exec bash -c "$(git show "$target:scripts/deploy_backend_compatible_media.sh")"
+    fi
+    abort "Backend runtime changed: $path (requires coordinated rollout)"
+  fi
+done
 for path in "${backend_paths[@]}"; do
     case "$path" in
         backend/app/media_templates/tv.html|backend/app/media_templates/radio.html) ;;
