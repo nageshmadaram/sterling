@@ -132,8 +132,21 @@ def get(user_id: str, target_id: str) -> Optional[Target]:
 
 
 def enabled_targets(user_id: str) -> List[Target]:
+    """Deliver only to this tenant's destinations, never to the admin desk chat.
+
+    Historic central recipient configuration could bind a customer destination
+    to the administrator's controller chat. Independently refuse that mapping
+    on every outbound alert path, even if the record remains in the database.
+    The administrator may still explicitly receive their own alerts.
+    """
+    from app.core.auth import DEFAULT_USER_ID
+    from app.services.notifications import telegram as transport
+
+    operator_chat = str(transport.TELEGRAM_CHAT_ID or "").strip()
     return [t for t in _load_raw(user_id)
-            if t.enabled and t.chat_id and (t.system_bot or t.bot_token_enc)]
+            if t.enabled and t.chat_id and (t.system_bot or t.bot_token_enc)
+            and (user_id == DEFAULT_USER_ID or not operator_chat
+                 or str(t.chat_id).strip() != operator_chat)]
 
 
 def add(user_id: str, *, label: str, bot_token: str, chat_id: str, enabled: bool = True) -> Target:
