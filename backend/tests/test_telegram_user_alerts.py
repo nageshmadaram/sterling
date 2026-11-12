@@ -28,6 +28,17 @@ def configs(monkeypatch):
     monkeypatch.setattr(transport, "TELEGRAM_CHAT_ID", "4242")
     monkeypatch.setattr(api, "_bot_username", AsyncMock(return_value="SterlingBot"))
     monkeypatch.setattr(admin_connections.user_store, "get_by_id", lambda uid: SimpleNamespace(is_active=True))
+    # This is the legacy chat config UI contract with a fake provider store.
+    # The actual DB-backed cutover/lease admission is tested separately.
+    from contextlib import asynccontextmanager
+    from app.services.auth import telegram_user_policy
+    from app.services.notifications import telegram_legacy_delivery_guard
+    monkeypatch.setattr(telegram_user_policy,'alert_route_status',
+                        lambda uid:{'mode':'legacy','activated_ms':None})
+    @asynccontextmanager
+    async def allow_legacy(uid):
+        yield True
+    monkeypatch.setattr(telegram_legacy_delivery_guard,'legacy_send',allow_legacy)
     return values
 
 
@@ -63,7 +74,7 @@ def test_admin_links_a_users_chat_with_no_bot_token(configs, client, expire, mon
     [t] = store.enabled_targets("USR-F")
     assert t.system_bot and t.bot_token == SYSTEM and t.bot_token_enc == "" and t.label == "Family phone"
     assert SYSTEM not in r.text
-    assert expire.call_count == 2            # the user and their simulation tenant
+    assert expire.call_count == 0            # linking must NOT discard protective events
 
 
 def test_a_chat_linked_before_start_is_kept_but_not_reachable(configs, client, expire, monkeypatch):
@@ -83,9 +94,9 @@ def test_relinking_repoints_and_an_admin_pause_survives(configs, client, expire,
     client.post(BASE, json={"label": "Family", "chat_id": "55509999"})
     [t] = store.list_targets("USR-F")
     assert t.chat_id == "55509999" and t.enabled is False
-    assert expire.call_count == 2          # first link only; still paused after re-link
+    assert expire.call_count == 0          # no event expiry during legacy chat changes
     client.patch(f"{BASE}/{tid}", json={"enabled": True})
-    assert expire.call_count == 4          # resume retires what queued during the pause
+    assert expire.call_count == 0          # resume never drops previously queued events
 
 
 def test_bad_chat_ids_and_a_missing_system_bot_are_refused(configs, client, expire, monkeypatch):

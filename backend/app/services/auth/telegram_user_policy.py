@@ -87,6 +87,22 @@ def migrate(c: sqlite3.Connection) -> None:
         created_ms INTEGER NOT NULL
     )''')
     c.execute('CREATE INDEX IF NOT EXISTS ix_telegram_alert_leases_owner ON telegram_alert_legacy_leases(user_id)')
+    # Shared-database token-hash polling ownership is separate from trader state.
+    # Every bot has one fenced poll owner for getUpdates, even across hosts
+    # that explicitly share the same canonical SQLite database.
+    c.execute('''CREATE TABLE IF NOT EXISTS telegram_poll_owners(
+        bot_fingerprint TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL,
+        epoch INTEGER NOT NULL CHECK(epoch>0),
+        expires_ms INTEGER NOT NULL,
+        updated_ms INTEGER NOT NULL
+    )''')
+    c.execute('''CREATE TABLE IF NOT EXISTS telegram_poll_offsets(
+        bot_fingerprint TEXT PRIMARY KEY,
+        next_offset INTEGER NOT NULL CHECK(next_offset>=0),
+        updated_ms INTEGER NOT NULL
+    )''')
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(11,'fenced single-owner Telegram polling')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(10,'durable in-flight legacy Telegram delivery guard')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(9,'user Telegram alert delivery cutover')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(8,'verified admin-approved Telegram-user bot identity and grants')")

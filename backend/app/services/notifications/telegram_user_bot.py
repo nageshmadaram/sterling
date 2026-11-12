@@ -232,6 +232,7 @@ async def poll_loop() -> None:
     global _status
     offset = 0
     selected = ''
+    from app.services.notifications import telegram_poll_ownership as _ownership
     while True:
         token, username, _ = config()
         from app.services.notifications import telegram as admin
@@ -240,9 +241,47 @@ async def poll_loop() -> None:
             await asyncio.sleep(15)
             continue
         if token != selected:
-            selected, offset = token, 0
+            selected = token
+            offset = await _ownership.current_offset()  # monotonic across restarts
+            await _ownership.require_current()
+            # Telegram poll mode and webhook delivery must not compete.
+            webhook = await _call(token, 'getWebhookInfo', {}, timeout=8)
+            await _ownership.require_current()
+            if not webhook.get('ok') or str((webhook.get('result') or {}).get('url') or ''):
+                _status = 'webhook_conflict_or_unknown'
+                await asyncio.sleep(20)
+                selected = ''  # recheck without deleting any provider webhook
+                continue
+            if offset is None:
+                # First boot or rotated token: old /confirmalerts and /start
+                # messages are NOT fresh proof for the new bot identity.
+                await _ownership.require_current()
+                backlog = await _call(token,'getUpdates',
+                    {'offset':-1,'timeout':0,'allowed_updates':['message','callback_query']},timeout=10)
+                await _ownership.require_current()
+                if not backlog.get('ok'):
+                    _status = 'backlog_fence_unavailable'
+                    selected = ''
+                    await asyncio.sleep(15)
+                    continue
+                latest = backlog.get('result') or []
+                if not isinstance(latest,list):
+                    _status = 'backlog_fence_unavailable'
+                    selected = ''
+                    await asyncio.sleep(15)
+                    continue
+                newest = max((u.get('update_id',-1) for u in latest
+                              if isinstance(u,dict) and type(u.get('update_id')) is int),default=-1)
+                offset = newest + 1
+                await _ownership.save_offset(offset)
+        await _ownership.require_current()
+        if token != config()[0]:
+            raise _ownership.PollOwnershipLost('User bot token changed before polling')
         _status = 'polling'
         batch = await _call(token,'getUpdates',{'offset':offset,'timeout':20,'allowed_updates':['message','callback_query']},timeout=25)
+        await _ownership.require_current()
+        if token != config()[0]:
+            raise _ownership.PollOwnershipLost('User bot token changed during polling')
         if not batch.get('ok'):
             _status = 'connection_error'
             await asyncio.sleep(10)
@@ -252,12 +291,21 @@ async def poll_loop() -> None:
             await asyncio.sleep(5)
             continue
         for update in updates[:100]:
+            await _ownership.require_current()
+            if token != config()[0]:
+                raise _ownership.PollOwnershipLost('User bot token changed before dispatch')
             if not isinstance(update,dict):
                 continue
             ident = update.get('update_id')
-            if isinstance(ident,int):
-                offset = max(offset,ident+1)
+            if not isinstance(ident,int) or ident < 0:
+                continue
+            if ident < offset:
+                continue
             try:
                 await handle_update(token,update)
             except Exception:
-                log.warning('Sterling user Telegram update rejected (detail suppressed)')
+                log.warning('Sterling user Telegram update handler failed; retaining cursor for replay')
+                raise  # retry: never confirm an update we did not handle
+            await _ownership.require_current()
+            await _ownership.save_offset(ident+1)
+            offset = max(offset,ident+1)

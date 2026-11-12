@@ -508,3 +508,62 @@ async def test_simulation_alert_uses_owner_route_and_cannot_lease_old_bot(instal
     assert not use_admin
     async with guard.legacy_send(sim) as allowed:
         assert not allowed
+
+
+@pytest.mark.asyncio
+async def test_legacy_target_admin_crud_and_test_send_blocked_after_migration(installed,monkeypatch):
+    from fastapi import HTTPException
+    from app.core.auth import UserContext
+    from app.api.v1.endpoints import admin_connections as admin_api
+    from app.api.v1.endpoints import kite_telegram as legacy_api
+    monkeypatch.setattr(admin_api,'_admin',lambda actor:None)
+    monkeypatch.setattr(admin_api,'_target',lambda uid:None)
+    monkeypatch.setattr(legacy_api,'require_configuration',lambda *args,**kwargs:None)
+    existing=legacy.list_targets('owner')
+    assert len(existing)==1
+    target_id=existing[0].id
+    enroll_and_confirm();cutover()
+    admin=UserContext(user_id='default',role='admin')
+    owner=UserContext(user_id='owner',role='user')
+    sent=AsyncMock()
+    monkeypatch.setattr(legacy,'send_via',sent)
+    calls=[
+      lambda:admin_api.create_telegram('owner',admin_api.TelegramCreate(label='other',chat_id='3333333333'),admin),
+      lambda:admin_api.update_telegram('owner',target_id,admin_api.TelegramUpdate(label='altered'),admin),
+      lambda:admin_api.test_telegram('owner',target_id,admin),
+      lambda:admin_api.remove_telegram('owner',target_id,admin),
+      lambda:legacy_api.create_target(legacy_api.TargetIn(label='another',bot_token=TOKEN,chat_id='3333333333'),owner),
+      lambda:legacy_api.update_target(target_id,legacy_api.TargetPatch(label='altered'),owner),
+      lambda:legacy_api.test_target(target_id,owner),
+      lambda:legacy_api.delete_target(target_id,owner),
+    ]
+    for invoke in calls:
+        with pytest.raises(HTTPException) as denied:
+            await invoke()
+        assert denied.value.status_code==409
+    sent.assert_not_awaited()
+    assert len(legacy.list_targets('owner'))==1
+    assert legacy.list_targets('owner')[0].chat_id=='1111111111'
+    assert policy.alert_route_status('owner')['mode']=='user_bot'
+
+
+@pytest.mark.asyncio
+async def test_legacy_chat_linking_never_discards_unread_protective_alerts(installed,monkeypatch):
+    from app.core.auth import UserContext
+    from app.api.v1.endpoints import admin_connections as admin_api
+    from app.services.notifications import telegram as transport
+    monkeypatch.setattr(admin_api,'_admin',lambda actor:None)
+    monkeypatch.setattr(admin_api,'_target',lambda uid:None)
+    monkeypatch.setattr(transport,'TELEGRAM_TOKEN',TOKEN)
+    sent=AsyncMock(return_value=True)
+    monkeypatch.setattr(legacy,'send_via',sent)
+    expire=AsyncMock()
+    monkeypatch.setattr(outbox,'expire_backlog',expire)
+    enqueue('protected-before-chat-edit')
+    assert outbox.pending_summary('owner')['pending']==1
+    await admin_api.create_telegram('owner',admin_api.TelegramCreate(
+        label='User alert legacy',chat_id='5555555555'),
+        UserContext(user_id='default',role='admin'))
+    sent.assert_awaited_once()
+    expire.assert_not_awaited()
+    assert outbox.pending_summary('owner')['pending']==1

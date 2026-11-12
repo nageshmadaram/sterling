@@ -368,10 +368,19 @@ async def _application_lifespan(app: FastAPI):
     opening_volume_task = _opening_start()
 
     # ── Telegram bot + Kite signal alerts ────────────────────────────────────
+    from app.services.notifications import telegram_poll_ownership as _tg_owner
     from app.services.notifications import telegram_bot as _tg_bot
-    tg_bot_task = asyncio.create_task(_supervise_telegram("control", _tg_bot.poll_loop))
+    tg_bot_task = asyncio.create_task(_supervise_telegram(
+        'control', lambda: _tg_owner.run_owned(
+            'control', lambda: _tg_bot._tg.TELEGRAM_TOKEN,
+            _tg_bot.poll_loop,
+            on_state=lambda state: _tg_bot._poll_status.update(state=state))))
     from app.services.notifications import telegram_user_bot as _tg_user_bot
-    tg_user_bot_task = asyncio.create_task(_supervise_telegram("sterling_user", _tg_user_bot.poll_loop))
+    tg_user_bot_task = asyncio.create_task(_supervise_telegram(
+        'sterling_user', lambda: _tg_owner.run_owned(
+            'sterling_user', lambda: _tg_user_bot.config()[0],
+            _tg_user_bot.poll_loop,
+            on_state=lambda state: setattr(_tg_user_bot, '_status', state))))
     tg_kite_alert_task = asyncio.create_task(_supervise_telegram(
         "alerts", lambda: _background_kite_alerts(interval=15)))
     log.info("Telegram control + lifecycle/signal alert workers supervised")

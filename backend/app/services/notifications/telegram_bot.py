@@ -326,7 +326,8 @@ async def poll_loop() -> None:
     menu_url = None
     next_menu_registration = 0.0
     next_menu_refresh = 0.0
-    log.info("Kite Telegram poll loop started")
+    log.info('Administrator Telegram poll loop started')
+    from app.services.notifications import telegram_poll_ownership as _ownership
     while True:
         if not _tg.TELEGRAM_TOKEN or not str(_tg.TELEGRAM_CHAT_ID or "").strip():
             _poll_status.update(state="waiting_configuration", error_code="MISSING_CONFIGURATION")
@@ -339,6 +340,7 @@ async def poll_loop() -> None:
             next_menu_refresh = 0.0
             _poll_status.update(commands_registered=False, last_poll_at_ms=None, last_update_at_ms=None)
         try:
+            await _ownership.require_current()
             if not _poll_status["commands_registered"] and time.monotonic() >= next_registration:
                 registration = await _api("setMyCommands", {"commands": COMMANDS}, timeout=10)
                 _poll_status["commands_registered"] = bool(registration.get("ok"))
@@ -355,13 +357,16 @@ async def poll_loop() -> None:
                     _poll_status["mini_app_menu_registered"] = bool(current_menu_url)
                 next_menu_registration = time.monotonic() + (0 if changed.get("ok") else 60)
             if offset is None:
+                await _ownership.require_current()
                 offset, backlog = await _skip_backlog()
+                await _ownership.require_current()
                 if offset is None:
                     _poll_status.update(state="error", error_code=await _poll_failure_code(backlog))
                     if backlog.get("status") == 401:
                         _alert_invalid_token(configuration[0])
                     await asyncio.sleep(30 if backlog.get("status") == 409 else _backoff_delay(backlog))
                     continue
+            await _ownership.require_current()
             response = await _api(
                 "getUpdates",
                 {"offset": offset, "timeout": 30, "allowed_updates": ["message", "callback_query"]},
@@ -373,16 +378,24 @@ async def poll_loop() -> None:
                     _alert_invalid_token(configuration[0])
                 await asyncio.sleep(30 if response.get("status") == 409 else _backoff_delay(response))
                 continue
-            _poll_status.update(state="polling", error_code="", last_poll_at_ms=int(time.time() * 1000))
-            for update in response.get("result", []):
+            await _ownership.require_current()
+            if configuration[0] != _tg.TELEGRAM_TOKEN:
+                raise _ownership.PollOwnershipLost('Admin bot token rotated during polling')
+            _poll_status.update(state='polling', error_code='', last_poll_at_ms=int(time.time() * 1000))
+            for update in response.get('result', []):
+                await _ownership.require_current()  # fence each update after await
+                if configuration[0] != _tg.TELEGRAM_TOKEN:
+                    raise _ownership.PollOwnershipLost('Admin bot token changed before dispatch')
                 offset = max(offset, update.get("update_id", 0) + 1)
                 _poll_status["last_update_at_ms"] = int(time.time() * 1000)
                 try:
                     await _handle_update(update)
                 except Exception as exc:
                     log.warning("Telegram update handler error: %s", type(exc).__name__)
+        except _ownership.PollOwnershipLost:
+            raise  # outer fenced supervisor cancels/re-acquires; never dispatch stale owner
         except Exception as exc:
-            _poll_status.update(state="error", error_code="HANDLER_ERROR")
+            _poll_status.update(state='error', error_code='HANDLER_ERROR')
             log.debug("Telegram getUpdates error: %s", type(exc).__name__)
             await asyncio.sleep(5)
 

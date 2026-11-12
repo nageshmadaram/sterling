@@ -134,41 +134,28 @@ async def create_telegram(user_id: str, body: TelegramCreate, user: UserContext 
     _admin(user)
     _target(user_id)
     from app.services.notifications import kite_telegram_store as store
-    from app.api.v1.endpoints.kite_telegram import _CHAT_SHAPE, _to_out, mask_chat
-    if body.bot_token.strip():
-        return _to_out(store.add(user_id, label=body.label, bot_token=body.bot_token, chat_id=body.chat_id, enabled=True))
-    from app.services.notifications import telegram as transport
-    chat = body.chat_id.strip()
-    if not _CHAT_SHAPE.match(chat):
-        raise HTTPException(400, 'A Telegram chat ID is a number, like 123456789.')
-    if not transport.TELEGRAM_TOKEN:
-        raise HTTPException(409, 'Set up the system bot first, or enter a bot token for this destination.')
-    had_destination = bool(store.enabled_targets(user_id))
-    # Saved even if the user has not pressed Start yet; the badge shows whether it reached them.
-    t = store.set_own_chat(user_id, chat, reachable=False, label=body.label)
-    _retire_backlog_on_activation(user_id, had_destination)
-    log.warning('Telegram: %s linked chat %s for %s', user.user_id, mask_chat(chat), user_id)
-    ok = await store.send_via(t.bot_token, chat, '✅ Your Sterling administrator linked this chat for Sterling alerts.')
-    return _to_out(store.set_reachable(user_id, t.id, ok) or t)
+    from app.api.v1.endpoints.kite_telegram import _CHAT_SHAPE, _to_out, mask_chat, reject_migrated_legacy_target
+    reject_migrated_legacy_target(user_id)
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Telegram migration activated; legacy recipient is read-only.')
+        if body.bot_token.strip():
+            return _to_out(store.add(user_id,label=body.label,bot_token=body.bot_token,
+                                     chat_id=body.chat_id,enabled=True))
+        from app.services.notifications import telegram as transport
+        chat=body.chat_id.strip()
+        if not _CHAT_SHAPE.match(chat):
+            raise HTTPException(400, 'A Telegram chat ID is a number, like 123456789.')
+        if not transport.TELEGRAM_TOKEN:
+            raise HTTPException(409, 'Set up the system bot first, or enter a bot token for this destination.')
+        # No automatic expiry/drop of durable lifecycle evidence on linking.
+        t=store.set_own_chat(user_id,chat,reachable=False,label=body.label)
+        log.warning('Telegram: %s linked chat %s for %s',user.user_id,mask_chat(chat),user_id)
+        ok=await store.send_via(t.bot_token,chat,
+            '✅ Your Sterling administrator linked this chat for Sterling alerts.')
+        return _to_out(store.set_reachable(user_id,t.id,ok) or t)
 
-
-
-def _retire_backlog_on_activation(user_id: str, had_destination: bool) -> None:
-    """Alerts queued while a user had no active chat are history, not news.
-
-    On the first link, or a resume after a pause, drop what is over an hour old
-    instead of delivering it as a burst.
-    """
-    from app.services.notifications import kite_telegram_store as store, telegram_lifecycle
-    from app.services.simulation import identity as sim_identity
-
-    if had_destination or not store.enabled_targets(user_id):
-        return
-    for uid in (user_id, sim_identity.sim_uid(user_id)):   # sim alerts route to the owner
-        try:
-            telegram_lifecycle.expire_backlog(uid)
-        except Exception as exc:  # noqa: BLE001 — never block the admin action on outbox health
-            log.warning('Telegram backlog for %s not retired: %s', uid, type(exc).__name__)
 
 
 class TelegramUpdate(BaseModel):
@@ -186,19 +173,22 @@ async def update_telegram(user_id: str, target_id: str, body: TelegramUpdate, us
     _admin(user)
     _target(user_id)
     from app.services.notifications import kite_telegram_store as store
-    from app.api.v1.endpoints.kite_telegram import _CHAT_SHAPE, _to_out, mask_chat
+    from app.api.v1.endpoints.kite_telegram import _CHAT_SHAPE, _to_out, mask_chat, reject_migrated_legacy_target
+    reject_migrated_legacy_target(user_id)
     current = store.get(user_id, target_id)
     if current is None:
         raise HTTPException(404, 'Telegram destination not found.')
     # Own-bot destinations may also use @channel names; Sterling-bot chats are numeric.
     if body.chat_id and current.system_bot and not body.bot_token and not _CHAT_SHAPE.match(body.chat_id.strip()):
         raise HTTPException(400, 'A Telegram chat ID is a number, like 123456789.')
-    had_destination = bool(store.enabled_targets(user_id))
-    updated = store.update(user_id, target_id, label=body.label, bot_token=body.bot_token,
-                           chat_id=body.chat_id or None, enabled=body.enabled)
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Telegram migration activated; legacy recipient is read-only.')
+        updated = store.update(user_id,target_id,label=body.label,bot_token=body.bot_token,
+                               chat_id=body.chat_id or None,enabled=body.enabled)
     if updated is None:
         raise HTTPException(404, 'Telegram destination not found.')
-    _retire_backlog_on_activation(user_id, had_destination)
     change = ('resumed' if body.enabled else 'paused') if body.enabled is not None else 'updated'
     log.warning('Telegram: %s %s chat %s for %s', user.user_id, change, mask_chat(updated.chat_id), user_id)
     return _to_out(updated)
@@ -209,13 +199,18 @@ async def test_telegram(user_id: str, target_id: str, user: UserContext = Depend
     _admin(user)
     _target(user_id)
     from app.services.notifications import kite_telegram_store as store
-    from app.api.v1.endpoints.kite_telegram import _to_out
+    from app.api.v1.endpoints.kite_telegram import _to_out, reject_migrated_legacy_target
+    reject_migrated_legacy_target(user_id)
     t = store.get(user_id, target_id)
     if t is None:
         raise HTTPException(404, 'Telegram destination not found.')
     if getattr(t, 'credential_error', ''):
         raise HTTPException(409, t.credential_error)
-    ok = await store.send_via(t.bot_token, t.chat_id, '✅ Sterling alerts connected for this user.')
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Legacy Telegram route changed during setup; message not sent.')
+        ok = await store.send_via(t.bot_token, t.chat_id, '✅ Sterling alerts connected for this user.')
     return _to_out(store.set_reachable(user_id, target_id, ok) or t)
 
 
@@ -224,7 +219,14 @@ async def remove_telegram(user_id: str, target_id: str, user: UserContext = Depe
     _admin(user)
     _target(user_id)
     from app.services.notifications import kite_telegram_store as store
-    if not store.delete(user_id, target_id):
+    from app.api.v1.endpoints.kite_telegram import reject_migrated_legacy_target
+    reject_migrated_legacy_target(user_id)
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Telegram migration activated; legacy recipient is read-only.')
+        deleted = store.delete(user_id,target_id)
+    if not deleted:
         raise HTTPException(404, 'Telegram destination not found.')
     log.warning('Telegram: %s removed destination %s for %s', user.user_id, target_id, user_id)
 

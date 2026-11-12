@@ -1291,3 +1291,36 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Hosted CI, immutable worker fleet verification, single-process Telegram polling, supervised orphan lease recovery, recipient migration checks, independently reviewed rollback and release gates remain open."
 }
 ```
+
+## Fenced Telegram polling and release compatibility (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-fenced-polling-release-20261113",
+  "status": "pending",
+  "title": "Fenced one-owner Telegram pollers, durable update offsets and rollback compatibility preflight",
+  "branch": "security/telegram-fenced-poll-rollback-20261113",
+  "goal": "Prevent duplicate admin/user getUpdates pollers, stale confirmation replay after bot token rotation, and legacy customer target mutation after user-bot cutover",
+  "scope": "Per-token fenced SQLite owner epochs and renewals; two independently supervised pollers; persisted per-token update offset; first-new-token stale queue skip; provider webhook conflict detection; legacy user/admin target CRUD guards and no destructive backlog expiry; read-only candidate rollback preflight and operator runbook",
+  "blocker": "Depends on draft PR #639 and predecessors (#638/#637/#636); separate BotFather user bot, real-device approval and alert receipt, independent security, hosted CI, single DB/worker proof, clock synchronization, rollback restore and broker-safe release remain unverified.",
+  "plan": [
+    "Block duplicate same-token pollers at a shared SQLite fence; cancel on lost lease/rotation while preserving broker runtime.",
+    "Persist user-bot update offsets, skip old provider queue on first token use, refuse stale verification replay.",
+    "Refuse legacy target mutations and provider test sends after migration and preserve every pending lifecycle event.",
+    "Fail static release checker for incompatible source, active old-send leases, active poll claims or missing DB schema; never imply release approval.",
+    "Keep all PRs draft until real Telegram, multi-host, rollback and broker maintenance proofs pass."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_poll_ownership.py backend/tests/test_telegram_release_preflight.py backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py backend/tests/test_telegram_welcome_clean.py backend/tests/test_telegram_recovery_20261028.py backend/tests/test_telegram_operator.py backend/tests/test_telegram_menu_recovery.py",
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_sign_in.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx && npm run build"
+  ],
+  "validation": [
+    "304 selected Telegram/notifications backend tests passed, 127 account/Kite authorization tests passed.",
+    "26 focused UI tests, TypeScript and production frontend build passed.",
+    "A presentation-manager identity mismatch assertion failed on both unchanged PR #639 and current branch and remains unrelated to Telegram.",
+    "No production broker/Telegram interactions or service deployment occurred."
+  ],
+  "reconciliation": "Verify exact candidate static preflight after commit, hosted CI, single polling owner across actual hosts, real identity and delivery evidence, independent security approval and compatible release/rollback before deployment."
+}
+```
