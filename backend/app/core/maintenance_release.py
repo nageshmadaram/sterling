@@ -3,7 +3,9 @@
 Unlike go-live, maintenance may retain known externally held broker positions.
 It requires no Sterling-managed exposure, a readable broker inventory without
 automation, an existing durable global halt AND SAFE_MODE, and a proved backup
-of the build actually running. Unknown evidence always refuses the restart.
+of the build actually running. Unknown live-broker evidence refuses restart;
+only a verified, explicitly opted-in synthetic-only development sandbox can
+exclude a broker-inventory read when no real broker accounts exist.
 """
 from __future__ import annotations
 
@@ -79,6 +81,10 @@ def blockers(*, exposure, safe_mode, global_control, proof, backup_sha, running_
     if external is None or external.readable is not True or not external.accounts:
         if not broker_free_development:
             failures.append('Live broker inventory is unknown')
+        elif external is not None and (
+            external.positions or external.automation or external.owned_automation
+        ):
+            failures.append('Synthetic-only sandbox has unexpected broker exposure')
     elif external.automation or external.owned_automation:
         failures.append('Broker automation still requires monitoring')
     if safe_mode.active is not True:
