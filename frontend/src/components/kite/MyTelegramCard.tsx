@@ -20,10 +20,11 @@ export function MyTelegramCard() {
     {me && !me.linked && <>
       <p>Telegram alerts are not set up for you.</p>
       <ol style={{ paddingLeft: 18, lineHeight: 1.6 }}>
-        <li>{me.bot_link ? <>Open <a href={me.bot_link} target="_blank" rel="noreferrer">@{me.bot_username}</a> in Telegram</> : 'Open the Sterling bot in Telegram (ask your administrator for the link)'} and tap <strong>Start</strong>.</li>
-        <li>The bot replies with your chat ID. Send it to your administrator.</li>
-        <li>Once they link it, your alerts arrive in that chat.</li>
+        <li>Request a Sterling-user bot invitation from your administrator. The admin bot is not your trading or authentication bot.</li>
+        <li>Open the separate user bot and press <strong>Start</strong>. Share your Telegram ID with your administrator for approval.</li>
+        <li>After approval and identity verification, only the permissions granted to your Sterling account will become available.</li>
       </ol>
+      <p>Authenticator setup QR codes, secret keys and recovery codes are never delivered in Telegram messages. Access them only after signing in to Sterling.</p>
     </>}
   </section>;
 }

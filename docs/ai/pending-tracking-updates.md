@@ -1165,3 +1165,35 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Security source patch staged for review; independently verify deployed process and customer event audit before treating incident as mitigated."
 }
 ```
+
+## Kite login delegation and Telegram MFA onboarding (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:admin-granted-kite-login-telegram-mfa-20261112",
+  "status": "pending",
+  "title": "Separate administrator-approved Kite login permission from user Telegram MFA invitation",
+  "branch": "security/admin-granted-kite-login-20261112",
+  "goal": "Authorize a Sterling user to manage only their own Kite login after explicit administrator grant, and let admin send a nonsecret MFA onboarding invitation to an approved dedicated bot destination",
+  "scope": "Persistent SQLite admin-granted expiring Kite-login permission, audited CAS mutation, all interactive login/session boundaries, Telegram admin-bot leakage containment, MFA invitation endpoint, admin/user UI, isolated tests and architecture handover",
+  "blocker": "User bot worker, verified Telegram identity enrollment and per-feature bot grants not implemented; shared production backend maintenance requires independently verified customer-safe restart evidence",
+  "plan": [
+    "Only designated admin can grant/revoke per-user Kite login management with expiry and revision; default deny and preserve protective sessions.",
+    "Require explicit permission for signed Kite callback, interactive browser login, assisted login and owner login credential management.",
+    "Restrict the existing admin Telegram controller from performing customer-assisted login and customer-targeted login reminders.",
+    "Allow rate-limited MFA setup invitation through a configured reachable dedicated non-admin Telegram bot only; no TOTP seed, QR or recovery code leaves authenticated Sterling.",
+    "Implement full two-bot system, approved Telegram identity enrollment, command-level feature gates and account-bound callbacks in later separately tested work."
+  ],
+  "verification": [
+    "173 backend focused security/login/account isolation tests passed",
+    "TypeScript strict typecheck and seven focused frontend tests passed",
+    "bash -n scripts/sterlingctl, Python compileall, git diff --check",
+    "Production bot, shared backend restart, polling and interactive user-bot acceptance NOT tested"
+  ],
+  "validation": [
+    "All changes in isolated worktree with synthetic database/bot transport; no production service or customer Kite session touched.",
+    "Current public UI still previously observed at ca2098cd9560, not this branch."
+  ],
+  "reconciliation": "Review security diff and complete independent user-bot deployment before merging/production. This milestone does NOT claim full Telegram redesign."
+}
+```

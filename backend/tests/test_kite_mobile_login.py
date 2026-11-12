@@ -73,8 +73,12 @@ def interactive_feature_policy(tmp_path, monkeypatch):
     user_store._init_table()
     user_store.add('primary', 'Synthetic-password-123', role='admin', user_id='default')
     user_store.add('member', 'Synthetic-password-123', user_id='phone-user')
+    user_store.add('owner', 'Synthetic-password-123', user_id='owner')
     for ident in ('default', 'phone-user'):
         account_policy.set_features('default', ident, dict.fromkeys(account_policy.FEATURES, True), 0)
+    account_policy.set_kite_login_access('default', 'phone-user', enabled=True, expires_at_ms=None, expected_revision=1)
+    account_policy.set_features('default','owner', dict.fromkeys(account_policy.FEATURES, True), 0)
+    account_policy.set_kite_login_access('default', 'owner', enabled=True, expires_at_ms=None, expected_revision=1)
 
 
 @pytest.fixture

@@ -37,6 +37,58 @@ function FeatureEditor({ userId }: { userId: string }) {
   </section>;
 }
 
+type KiteLoginGrant = { user_id: string; revision: number; active: boolean; enabled: boolean; expires_at_ms: number | null };
+
+/** Independent from the Kite workspace: explicit, time-bounded broker-login management. */
+function KiteLoginGrantEditor({ userId }: { userId: string }) {
+  const qc = useQueryClient();
+  const key = ['kite-login-access', userId];
+  const path = `${BASE}/${encodeURIComponent(userId)}/kite-login-access`;
+  const query = useQuery({queryKey: key, queryFn: () => api.get<KiteLoginGrant>(path), retry: false});
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [expiry, setExpiry] = useState('');
+  const current = query.data;
+  const selected = enabled ?? current?.enabled ?? false;
+  const desiredExpiry = selected && expiry ? new Date(expiry).getTime() : null;
+  const existingExpiry = current?.expires_at_ms ?? null;
+  const dirty = !!current && (selected !== current.enabled || desiredExpiry !== existingExpiry);
+  const save = useMutation({mutationFn: () => api.put<KiteLoginGrant>(path, {
+    enabled: selected, expires_at_ms: desiredExpiry, expected_revision: current?.revision,
+  }), onSuccess: data => {
+    setEnabled(null);
+    setExpiry(data.expires_at_ms ? new Date(data.expires_at_ms - new Date(data.expires_at_ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '');
+    qc.setQueryData(key, data);
+    void qc.invalidateQueries({queryKey: ['admin-features', userId]});
+    void qc.invalidateQueries({queryKey: ['sterling-session-policy']});
+  }});
+  useEffect(() => {
+    if (current && enabled === null) {
+      setExpiry(current.expires_at_ms ? new Date(current.expires_at_ms - new Date(current.expires_at_ms).getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '');
+    }
+  }, [current?.expires_at_ms, enabled]);
+  useUnsavedDraftGuard('kite-login-access:'+userId, dirty);
+  return <section className="admin-connection" aria-label="Kite login management permission">
+    <h3>Kite login management</h3>
+    <p>Separately control who can start or manage their own Zerodha login. This is not trading permission or access to another user's account.</p>
+    {query.isLoading && <p role="status">Checking login permission…</p>}
+    {query.isError && <p role="alert">Could not load the permission: {query.error.message}</p>}
+    {current && <form onSubmit={event => {event.preventDefault();if (dirty) save.mutate();}}>
+      <label><input type="checkbox" aria-label="Allow this user to manage Kite login" checked={selected} disabled={!current.active || save.isPending}
+        onChange={event => {setEnabled(event.target.checked);if (!event.target.checked) setExpiry('');}} /> Allow this user to manage their own Kite login</label>
+      {selected && <label>Permission expires (optional)
+        <input type="datetime-local" aria-label="Kite login grant expiration" value={expiry}
+          disabled={save.isPending} onChange={event => setExpiry(event.target.value)} />
+      </label>}
+      <p>Default: denied. Changes are audited. Revocation blocks new logins without disconnecting existing protective broker monitoring.</p>
+      <button className="bac-btn bac-btn-primary" type="submit" disabled={!dirty || save.isPending || (selected && desiredExpiry !== null && desiredExpiry <= Date.now())}>
+        {save.isPending ? 'Saving…' : selected ? 'Save Kite login permission' : 'Revoke Kite login permission'}
+      </button>
+      {save.isSuccess && <p role="status">Kite login access updated.</p>}
+      {save.isError && <p role="alert">{save.error.message} <button type="button" onClick={() => {save.reset();void query.refetch();}}>Reload and retry</button></p>}
+    </form>}
+  </section>;
+}
+
 function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId: string; section: ConfigurationSection; policy: ConfigurationCapabilities;focusGitHub?:boolean }) {
   const qc = useQueryClient();
   const inputRef=useRef<HTMLInputElement>(null);
@@ -91,7 +143,7 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
 
 export function AccessEditor({ userId,focusGitHub=false }: { userId: string;focusGitHub?:boolean }) {
   const query = useQuery({ queryKey: ['admin-configuration', userId], queryFn: () => api.get<ConfigurationCapabilities>(`${BASE}/${encodeURIComponent(userId)}/configuration-access`) });
-  return <div className="admin-access"><FeatureEditor userId={userId} /><h2>Settings permissions</h2>
+  return <div className="admin-access"><FeatureEditor userId={userId} />{!query.data?.administrator && <KiteLoginGrantEditor userId={userId} />}<h2>Settings permissions</h2>
     {query.isLoading && <p role="status">Loading settings access…</p>}
     {query.isError && <p role="alert">{query.error.message}</p>}
     {query.data?.administrator ? <p>The designated administrator retains configuration authority.</p> : query.data && SECTIONS.map(section =>

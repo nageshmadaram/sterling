@@ -26,6 +26,7 @@ from app.core.csp import csp_nonce
 from fastapi.responses import HTMLResponse
 
 from app.core.configuration_access import require_configuration
+from app.core.kite_login_access import require_login as require_kite_login
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
 from app.services import live_safety
@@ -393,6 +394,7 @@ class KiteTokenRevealRequest(KiteAuthenticatorCode):
 
 def _owner_token_account(user: UserContext, account_id: str):
     from app.services.simulation import identity as simulation_identity
+    require_kite_login(user)
     if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
         raise HTTPException(403, 'Broker access tokens are unavailable in simulation')
     # The section itself must be visible to the owner. The old bulk 'reveal'
@@ -612,6 +614,23 @@ async def test_account(account_id: str, user: UserContext = Depends(get_current_
         await client.close()
 
 
+@router.get('/login-management/access')
+async def own_login_management_access(user: UserContext = Depends(get_current_user)):
+    """A read-only capability for client UX, not a login authorization token."""
+    from app.services.auth import account_policy
+    from app.services.simulation import identity as simulation_identity
+    if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
+        return {'allowed': False, 'expires_at_ms': None, 'reason': 'unavailable_in_simulation'}
+    try:
+        access = account_policy.kite_login_access(user.user_id)
+        feature = account_policy.read(user.user_id)
+    except account_policy.PolicyUnavailable:
+        raise HTTPException(503, 'Kite login authorization temporarily unavailable') from None
+    allowed = bool(feature.features.get('kite') and access.enabled)
+    return {'allowed': allowed, 'expires_at_ms': access.expires_at_ms if allowed else None,
+            'reason': 'permitted' if allowed else 'administrator_permission_required'}
+
+
 # ─── Session / login ──────────────────────────────────────────────────────────
 @router.get("/login-url")
 async def login_url(user: UserContext = Depends(get_current_user), request: Request = None, account_id: str | None = None) -> LoginUrlResponse:
@@ -622,6 +641,7 @@ async def login_url(user: UserContext = Depends(get_current_user), request: Requ
     caller-supplied ``?uid=``. The registered Redirect URL therefore stays a single
     static value that works for every tenant.
     """
+    require_kite_login(user)
     acct = kite_accounts.get(user.user_id, account_id) if account_id else _require_active(user)
     if acct is None:
         raise HTTPException(404, "Kite account not found")
@@ -651,6 +671,7 @@ async def login_url(user: UserContext = Depends(get_current_user), request: Requ
 @router.post("/session")
 async def create_session(body: GenerateSessionRequest,
                          user: UserContext = Depends(get_current_user)) -> KiteSessionResult:
+    require_kite_login(user)
     acct = (kite_accounts.get(user.user_id, body.account_id) if body.account_id
             else kite_accounts.get_active(user.user_id))
     if not acct:
@@ -721,6 +742,7 @@ async def create_session(body: GenerateSessionRequest,
 async def refresh_session(body: RefreshSessionRequest,
                          user: UserContext = Depends(get_current_user)) -> KiteSessionResult:
     """Renew the access_token from a refresh_token (skips the full login redirect)."""
+    require_kite_login(user)
     acct = (kite_accounts.get(user.user_id, body.account_id) if body.account_id
             else kite_accounts.get_active(user.user_id))
     if not acct:
@@ -1020,6 +1042,13 @@ async def kite_callback(
                                  "again from Sterling to get a fresh one.")],
             note="Nothing was changed")
     user_id, account_id = bound
+    from app.core.kite_login_access import require_user_login
+    try:
+        require_user_login(user_id)
+    except HTTPException:
+        return _callback_page('Kite login not permitted', ok=False,
+            rows=[('What to do', 'Ask your administrator to enable Kite login management.')],
+            note='No broker session was changed')
     from app.core.feature_access import require_feature
     try:
         require_feature(UserContext(user_id=user_id))
@@ -1143,6 +1172,7 @@ async def logout(
     confirmation can allow disconnection with independently broker-held
     positions, provided Sterling has no locally-managed open exposure.
     """
+    require_kite_login(user)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
         remote_invalidation_failed = False

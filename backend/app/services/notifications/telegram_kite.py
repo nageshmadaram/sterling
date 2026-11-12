@@ -3011,7 +3011,7 @@ async def handle_text_command(chat_id: str, text: str, message_id: int | None = 
         parts = text.split(maxsplit=1)
         if len(parts) > 1:
             await _recover_broker_login(chat_id, parts[1].strip())
-        elif telegram_kite_login.loginable_accounts():
+        elif telegram_kite_login.loginable_accounts(desk_uid()):
             await telegram_kite_login.start(chat_id, None)
         else:   # nothing saved to log in with here: the browser login card
             text_out, keyboard = await checked_broker_login_card()

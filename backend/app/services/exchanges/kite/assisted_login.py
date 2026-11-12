@@ -89,6 +89,8 @@ def active_for_user(user_id: str) -> Attempt | None:
 
 
 def start(user_id, account_id, username, password, credential_version, *, test_only=False):
+    from app.services.auth.account_policy import require_kite_login
+    require_kite_login(user_id)
     # A single pending browser per owner, including double-clicks and other tabs.
     for ident, value in list(attempts.items()):
         if time.monotonic() - value.created > TTL + 60:

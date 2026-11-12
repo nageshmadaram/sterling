@@ -20,6 +20,7 @@ def interactive_feature_policy(tmp_path, monkeypatch):
     user_store.add('member', 'Synthetic-password-123', user_id='owner')
     for ident in ('default', 'owner'):
         account_policy.set_features('default', ident, dict.fromkeys(account_policy.FEATURES, True), 0)
+    account_policy.set_kite_login_access('default', 'owner', enabled=True, expires_at_ms=None, expected_revision=1)
 
 
 @pytest.fixture(autouse=True)

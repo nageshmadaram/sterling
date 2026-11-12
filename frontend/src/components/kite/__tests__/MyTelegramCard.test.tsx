@@ -17,7 +17,8 @@ describe('My Telegram alerts (read-only)', () => {
     get.mockResolvedValue(base);
     show();
     expect(await screen.findByText('Telegram alerts are not set up for you.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '@SterlingBot' })).toHaveAttribute('href', 'https://t.me/SterlingBot');
+    expect(screen.getByText(/Request a Sterling-user bot invitation/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '@SterlingBot' })).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
   });
