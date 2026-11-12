@@ -1363,3 +1363,34 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
 This draft adds a known Kite-origin verification-method chooser transition **after positive password acceptance and before TOTP input visibility**. The code does not infer a valid broker challenge or submit a human code. `select_verification_method(..., chooser_preselected=True)` avoids toggling the method again. Synthetic regression covers hidden-field and visible-field variants, fake callback capture and untrusted origins. Live Kite mobile/desktop acceptance remains pending.
 
 Final source verification for hidden-field follow-up: **171 backend**, **90 React frontend** tests passed; TypeScript and frontend production bundle passed. Exact hosted PR-head CI, real Kite UX, privacy review, and production rollback acceptance remain unverified.
+
+## Kite active execution account permission hardening (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:broker-active-switch-grant-20261113",
+  "status": "pending",
+  "title": "Authorize active Kite execution account switches using admin-issued per-user login grant",
+  "branch": "security/broker-active-account-grant-20261113",
+  "goal": "Prevent unauthorized Sterling users from switching the live broker account used by orders and positions",
+  "scope": "Backend pre-lock and inside-lock Kite login-grant admission; owner and safety guards unchanged; fail-closed UI status with retry; synthetic negative tests and updated regular-user broker safety fixtures",
+  "blocker": "Release requires hosted CI, independent safety approval, production worker/runtime compatibility, rollback proof, legacy test harness modernization and real-device Kite acceptance; stacked PR chain remains draft.",
+  "plan": [
+    "Enforce Kite-login grant on active-account switch before and after owner lock; reject admin/simulation identities.",
+    "Preserve current broker detachability, position and SIP checks and tenant ticker cleanup.",
+    "Disable UI execution switch until grant verified; explain denied vs unavailable permission.",
+    "Keep preferring a sign-in profile separate from execution account switching.",
+    "Require independent review of revocation, emergency-recovery and exact-head hosted CI before promotion."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_kite_active_switch_grant.py backend/tests/test_kite_login_preference.py backend/tests/test_kite_accounts.py backend/tests/test_workspace_access.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_credentials.py backend/tests/test_kite_router.py::test_active_account_switch_refuses_live_pending_order backend/tests/test_kite_router.py::test_active_account_switch_refuses_live_mutual_fund_sip backend/tests/test_kite_router.py::test_paper_idempotency_cannot_mask_later_live_order_refusal",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/BrokerAccountsStudio.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/kite/__tests__/KiteAssistedLogin.test.tsx src/components/kite/__tests__/ConnectPane.saved-login-access.test.tsx src/components/kite/__tests__/ConnectPane.navigator.test.tsx src/components/kite/__tests__/ConnectPane.settings-hub.test.tsx src/components/kite/__tests__/simulationView.denied.test.tsx && npm run build"
+  ],
+  "validation": [
+    "177 selected backend tests passed; 93 frontend tests passed; TypeScript and production build passed.",
+    "A preexisting Kite router legacy logout test fails on the unchanged parent source; its fixtures and other unverified legacy cases are tracked separately.",
+    "No live broker or production changes were performed."
+  ],
+  "reconciliation": "Source-only draft PR stacked on #641; approval and deploy blocked until hosted exact-head CI, independent risk approval, coordinated rollback and owner-granted broker checks are verified."
+}
+```
