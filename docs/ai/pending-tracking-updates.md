@@ -1363,3 +1363,8 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
 This draft adds a known Kite-origin verification-method chooser transition **after positive password acceptance and before TOTP input visibility**. The code does not infer a valid broker challenge or submit a human code. `select_verification_method(..., chooser_preselected=True)` avoids toggling the method again. Synthetic regression covers hidden-field and visible-field variants, fake callback capture and untrusted origins. Live Kite mobile/desktop acceptance remains pending.
 
 Final source verification for hidden-field follow-up: **171 backend**, **90 React frontend** tests passed; TypeScript and frontend production bundle passed. Exact hosted PR-head CI, real Kite UX, privacy review, and production rollback acceptance remain unverified.
+
+
+### Broker cancellation truthfulness and permission-read failure (2026-11-13)
+
+Active Kite assisted-login cancellation now verifies the final owner-scoped attempt state before claiming success, including the case where signed broker login completes during DELETE. Unknown outcomes remain unknown. Embedded login blocks requests if permission lookup fails and offers a retry. Source verification: **171 backend** and **94 React UI** tests, TypeScript and frontend build passed; no production Kite activity. See `docs/architecture/STERLING_BROKER_ACCOUNTS_STUDIO_V1.md`.

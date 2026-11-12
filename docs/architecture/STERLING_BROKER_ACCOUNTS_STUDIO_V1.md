@@ -97,3 +97,18 @@ The backend's `awaiting_totp` state is intentionally required before Sterling ac
 - User-visible connected status must be confirmed against fresh Kite evidence, not simply a saved token window. Existing broker flatness, SAFE_MODE/HALT, independent broker risk review and CI release gates stay in force.
 - Other broker integrations are not automatically enabled by these generic UX patterns; each requires provider-specific authentication consent, field validation, callbacks, token lifetime, reconciliation and operations safety reviews.
 - A full broker credential vault with simultaneous multi-user access and automated sharing is outside scope. No public route should expose another user's saved credentials or TOTP seed.
+
+## Follow-up: Cancellation outcome and unavailable login grant (2026-11-13)
+
+The previously implemented active-login Cancel button prematurely claimed "cancelled" on an HTTP DELETE response, even when Kite had completed its callback concurrently. The new flow reads the owner-scoped immutable attempt ID again after DELETE and differentiates:
+
+- `cancelled`: clear the six-digit code and confirm cancellation;
+- `done`: report that Kite completed first and refresh account/broker status;
+- another terminal phase: report the observed final phase without falsely asserting cancellation;
+- still active, failed read-back, or unknown state: **no success claim**; explicitly request connection review before another attempt.
+
+The existing "Cancel existing login" recovery flow already followed these rules. These additional checks align both actions without changing the backend broker cancellation API.
+
+An embedded Kite login's permission check now treats `allowed !== true` as denied while loading, unavailable, or explicitly rejected. A failed query displays **permission could not be verified** with a retry action. It does not auto-start an assisted login or test saved broker credentials on uncertain authorization. Server-side grant checks remain authoritative; the UI is additional fail-closed feedback.
+
+**Synthetic acceptance:** 171 backend tests, 94 React UI tests (including 4 additional cancel/permission cases), TypeScript and production frontend build passed. No live Kite session, account, TOTP, position, order, Telegram notification, production host, or Cloudflare deployment was accessed.

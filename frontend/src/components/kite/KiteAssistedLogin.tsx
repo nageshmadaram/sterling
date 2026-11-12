@@ -27,7 +27,7 @@ function journeyStep(phase: string): number {
   if (['awaiting_totp', 'verifying_totp', 'saving_session'].includes(phase)) return 2;
   return 1;
 }
-export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHeading = false, onSaved, onManualLogin, loginAllowed, loginAccessLoading }: { accountId?: string; autoStart?: boolean; hideSelectorHeading?: boolean; onSaved?: (accountId: string) => void; onManualLogin?: () => void; loginAllowed?:boolean; loginAccessLoading?:boolean }) {
+export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHeading = false, onSaved, onManualLogin, loginAllowed, loginAccessLoading, loginAccessError = false, onRetryLoginAccess }: { accountId?: string; autoStart?: boolean; hideSelectorHeading?: boolean; onSaved?: (accountId: string) => void; onManualLogin?: () => void; loginAllowed?:boolean; loginAccessLoading?:boolean; loginAccessError?:boolean; onRetryLoginAccess?:()=>void }) {
   const accounts = useKiteAccounts();
   const qc = useQueryClient();
   const [selected, setSelected] = useState(accountId ?? '');
@@ -245,9 +245,11 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       </div>
     </div>}
     {(loginAllowed===false || loginAccessLoading) && <div className="kite-login-journey__access" role="status">
-      <strong>{loginAccessLoading?'Checking Kite login permission…':'Kite login needs administrator approval'}</strong>
-      <p>{loginAccessLoading?'Sterling is checking this user’s approved login permission.':
+      <strong>{loginAccessLoading?'Checking Kite login permission…':loginAccessError?'Kite login permission could not be verified':'Kite login needs administrator approval'}</strong>
+      <p>{loginAccessLoading?'Sterling is checking this user’s approved login permission.':loginAccessError?
+        'Sterling could not read the current access grant. Sign-in is blocked until permissions are verified; no broker session or credentials were changed.':
         'You can view your saved broker information, but only an administrator can allow Kite login management. No broker credentials have been changed.'}</p>
+      {loginAccessError && onRetryLoginAccess && <button type="button" className="account-secondary" onClick={onRetryLoginAccess}>Retry permission check</button>}
     </div>}
     {!running && !existingLogin && attempt?.phase !== 'done' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       <button type="button" className="account-primary" aria-label="Login with saved credentials" disabled={!selected || busy || loginAccessLoading || loginAllowed===false} onClick={() => start()}>{busy ? 'Starting…' : 'Log in'}</button>
@@ -334,9 +336,39 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
         }}
       />}
     {running && <button type="button" disabled={busy} onClick={async () => {
-      setBusy(true);
-      try { await api.delete(`${BASE}/${encodeURIComponent(attempt!.id)}`); setAttempt(previous => previous ? { ...previous, phase: 'cancelled', message: 'Broker login cancelled.' } : null); setCode(''); }
-      catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      if (!attempt) return;
+      const attemptId = attempt.id;
+      setBusy(true); setError(''); setNotice('');
+      try {
+        await api.delete(`${BASE}/${encodeURIComponent(attemptId)}`);
+        // The server can complete the Kite callback between DELETE and its
+        // response. Never report cancellation until the terminal state has
+        // been read back from the exact owner-scoped attempt.
+        try {
+          const final = await api.get<Attempt>(`${BASE}/${encodeURIComponent(attemptId)}`);
+          setAttempt(previous => previous?.id === attemptId ? final : previous);
+          if (final.phase === 'cancelled') {
+            setCode('');
+            setNotice('Broker login cancelled. No new login session was created by this attempt.');
+          } else if (final.phase === 'done') {
+            setCode('');
+            setNotice('Kite login completed before cancellation. Broker connection status is being refreshed.');
+            void qc.invalidateQueries({ queryKey: ['kite-accounts'] });
+            void qc.invalidateQueries({ queryKey: ['kite-status'] });
+          } else if (terminal(final.phase)) {
+            setCode('');
+            setNotice('The earlier login finished. Review its final status before another attempt.');
+          } else {
+            setError('The cancellation result is not confirmed. Review the broker connection before retrying.');
+          }
+        } catch {
+          // A failed read-back must not be represented as a successful cancel.
+          // Stop presenting the old attempt as a verified new login state.
+          setError('Cancellation was requested, but its final status is unknown. Refresh broker status before retrying.');
+        }
+      } catch (e) {
+        setError((e as Error).message || 'Cancellation request failed.');
+      } finally { setBusy(false); }
     }}>Cancel broker login</button>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}

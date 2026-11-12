@@ -722,7 +722,10 @@ export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginP
             </>}
             {!editingLogin && hasAutoLogin && hasCred && (
               <KiteAssistedLogin accountId={acc.id} hideSelectorHeading onManualLogin={kiteLogin.open}
-                loginAllowed={loginPermission.data?.allowed} loginAccessLoading={loginPermission.isLoading} />
+                loginAllowed={loginPermission.data?.allowed === true}
+                loginAccessLoading={loginPermission.isLoading}
+                loginAccessError={loginPermission.isError}
+                onRetryLoginAccess={()=>void loginPermission.refetch()} />
             )}
           </div>
 
