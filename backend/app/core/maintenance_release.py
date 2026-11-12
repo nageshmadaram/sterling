@@ -82,7 +82,7 @@ def blockers(*, exposure, safe_mode, global_control, proof, backup_sha, running_
         if not broker_free_development:
             failures.append('Live broker inventory is unknown')
         elif external is not None and (
-            external.positions or external.automation or external.owned_automation
+            getattr(external, 'positions', ()) or external.automation or external.owned_automation
         ):
             failures.append('Synthetic-only sandbox has unexpected broker exposure')
     elif external.automation or external.owned_automation:
