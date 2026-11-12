@@ -30,6 +30,13 @@ def _target(user_id):
     return target
 
 
+def _broker_target(user_id):
+    target=_target(user_id)
+    if getattr(target,'role',None) != 'user':
+        raise HTTPException(422, 'Assign broker connections to regular Sterling users, not the administrator.')
+    return target
+
+
 def _broker(account_id):
     account = next((a for a in accounts.live_accounts() if a.id == account_id), None)
     if not account:
@@ -57,16 +64,53 @@ class BrokerEdit(BaseModel):
 async def list_brokers(response: Response, user: UserContext = Depends(get_current_user)):
     _admin(user)
     response.headers['Cache-Control'] = 'no-store, private'
-    return {'brokers': [accounts.to_response(a) for a in accounts.live_accounts()]}
+    from app.services.exchanges.kite import login_preference
+    brokers=accounts.live_accounts()
+    preferences={uid:login_preference.read(uid).public()
+                 for uid in {a.user_id for a in brokers}}
+    return {'brokers': [accounts.to_response(a) for a in brokers],
+            'preferred_login_by_user':preferences}
+
+
+class BrokerDefaultLoginRequest(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    expected_user_id: str = Field(min_length=1,max_length=128)
+    expected_updated_at_ms: int = Field(ge=0,strict=True)
+    expected_revision: int = Field(ge=0,strict=True)
+
+
+@router.post('/brokers/{account_id}/preferred-login')
+async def admin_set_preferred_login(account_id: str,body:BrokerDefaultLoginRequest,
+                                    user:UserContext=Depends(get_current_user)):
+    """Change only the owner's login picker, never the active trading identity."""
+    _admin(user)
+    from app.services.exchanges.kite import login_preference
+    async with account_lock(body.expected_user_id):
+        _admin(user)
+        account=_broker(account_id)
+        if (account.user_id != body.expected_user_id or
+                account.updated_at_ms != body.expected_updated_at_ms):
+            raise HTTPException(409,'Broker assignment changed; reload accounts.')
+        try:
+            preferred=login_preference.set_for_owner(
+                account.user_id,account.id,actor_id=user.user_id,
+                expected_revision=body.expected_revision)
+        except login_preference.PreferenceConflict as exc:
+            raise HTTPException(409,str(exc)) from None
+        except (ValueError,PermissionError) as exc:
+            raise HTTPException(403,str(exc)) from None
+        except RuntimeError:
+            raise HTTPException(503,'Broker login preference storage unavailable') from None
+    return preferred.public()
 
 
 @router.post('/brokers')
 async def create_broker(body: BrokerCreate, user: UserContext = Depends(get_current_user)):
     _admin(user)
-    _target(body.user_id)
+    _broker_target(body.user_id)
     async with account_lock(body.user_id):
         _admin(user)
-        _target(body.user_id)
+        _broker_target(body.user_id)
         try:
             account = accounts.add(body.user_id, KiteAccountCreate(label=body.label, api_key=body.api_key, api_secret=body.api_secret), audit_actor=user.user_id)
         except RuntimeError as exc:
@@ -324,7 +368,7 @@ async def assign_broker(account_id: str, body: BrokerAssignment, user: UserConte
     from contextlib import AsyncExitStack
     from app.services.auth.account_policy import PolicyConflict
     from app.api.v1.endpoints.kite import _require_account_detachable
-    _admin(user);_target(body.user_id)
+    _admin(user);_broker_target(body.user_id)
     if body.user_id==body.expected_user_id: raise HTTPException(422,'Choose another Sterling user.')
     async with AsyncExitStack() as stack:
         for uid in sorted({body.user_id,body.expected_user_id}):
@@ -333,7 +377,7 @@ async def assign_broker(account_id: str, body: BrokerAssignment, user: UserConte
         if account.user_id!=body.expected_user_id or account.updated_at_ms!=body.expected_updated_at_ms:
             raise HTTPException(409,'Broker assignment changed; reload connections.')
         await _require_account_detachable(account.user_id,account,'Broker reassignment',allow_initial_credentials=True)
-        _admin(user);_target(body.user_id)
+        _admin(user);_broker_target(body.user_id)
         try:
             changed=accounts.reassign(account_id,actor_id=user.user_id,source_user_id=body.expected_user_id,
                 target_user_id=body.user_id,expected_updated_at_ms=body.expected_updated_at_ms)

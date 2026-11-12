@@ -26,6 +26,9 @@ export interface KiteAccountList {
   accounts: KiteAccount[];
   active_id: string | null;
   count: number;
+  /** Default for sign-in chooser only, distinct from active trading account. */
+  preferred_login_id?: string | null;
+  preferred_login_revision?: number;
 }
 
 export interface KiteStatus {

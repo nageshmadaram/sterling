@@ -231,6 +231,16 @@ def _init_table() -> None:
                     )
                 """)
                 c.execute("CREATE INDEX IF NOT EXISTS ix_kite_accounts_user ON kite_accounts(user_id)")
+                # Login picker preference, NOT the active execution identity.
+                # It remains separate from is_active because changing a login
+                # preference must never reroute orders or broker protection.
+                c.execute("""CREATE TABLE IF NOT EXISTS kite_default_login (
+                    user_id TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1),
+                    actor_id TEXT NOT NULL,
+                    updated_at_ms INTEGER NOT NULL
+                )""")
                 # Append-only record of identity-affecting account events (today:
                 # the legacy simulated-mode -> live conversion). Never updated.
                 c.execute(_AUDIT_DDL)
@@ -1411,24 +1421,24 @@ def reassign(account_id: str, *, actor_id: str, source_user_id: str, target_user
     try:
         with db._conn() as c:
             c.execute('BEGIN IMMEDIATE');_admin(c,actor_id)
-            if not c.execute('SELECT 1 FROM users WHERE id=? AND is_active=1',(target_user_id,)).fetchone():
-                raise ValueError('Choose an active Sterling user.')
+            if not c.execute("SELECT 1 FROM users WHERE id=? AND is_active=1 AND role='user'",(target_user_id,)).fetchone():
+                raise ValueError('Choose an active regular Sterling user; administrator is not a broker-account owner.')
             _refuse_pending_intents(c,source_user_id,account_id)
             changed=c.execute('''UPDATE kite_accounts SET user_id=?,is_active=0,access_token_enc='',
                 refresh_token_enc='',public_token='',token_expires_at_ms=NULL,last_login_at_ms=NULL,updated_at_ms=?
                 WHERE id=? AND user_id=? AND updated_at_ms=?''',
                 (target_user_id,now,account_id,source_user_id,expected_updated_at_ms))
             if changed.rowcount!=1: raise PolicyConflict('Broker assignment changed; reload connections.')
-            # Password automation belongs to this verified broker profile; sessions never transfer.
+            # A prior Sterling user's saved broker password must not be cloned
+            # into the receiving tenant during reassignment. Fresh broker
+            # authentication and the user's own permission are mandatory.
             old_key=f'kite_login_credentials:{source_user_id}:{account_id}'
             new_key=f'kite_login_credentials:{target_user_id}:{account_id}'
-            saved=c.execute('SELECT value FROM system_config WHERE key=?',(old_key,)).fetchone()
-            if saved:
-                c.execute('INSERT INTO system_config(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(new_key,saved['value']))
-                c.execute('DELETE FROM system_config WHERE key=?',(old_key,))
+            c.execute('DELETE FROM system_config WHERE key IN (?,?)',(old_key,new_key))
             audit(c,actor_id,target_user_id,'broker.assigned',
                   {'broker_id':account_id,'user_id':source_user_id},
-                  {'broker_id':account_id,'user_id':target_user_id,'session_cleared':True},now)
+                  {'broker_id':account_id,'user_id':target_user_id,
+                   'session_cleared':True,'saved_login_cleared':True},now)
     except (PermissionError,ValueError,PolicyConflict): raise
     except Exception as exc: raise RuntimeError('Broker assignment could not be saved; ownership unchanged.') from exc
     _validated_at.pop(account_id,None)

@@ -338,15 +338,48 @@ async def _require_account_detachable(
         ) from exc
 
 
+# ─── Owner-scoped login preference (never an execution-account switch) ──────
+class PreferredLoginRequest(BaseModel):
+    account_id: str = Field(min_length=1,max_length=128)
+    expected_revision: int = Field(ge=0,strict=True)
+
+
+@router.put('/login-preference')
+async def set_preferred_login(body: PreferredLoginRequest,
+                              user: UserContext = Depends(get_current_user)) -> dict:
+    require_kite_login(user)
+    from app.services.exchanges.kite import login_preference
+    from app.services.execution_identity_lock import account_lock
+    async with account_lock(user.user_id):
+        require_kite_login(user)
+        if not kite_accounts.get(user.user_id,body.account_id):
+            raise HTTPException(404,'This broker account is not assigned to your Sterling user.')
+        try:
+            preference=login_preference.set_for_owner(
+                user.user_id,body.account_id,actor_id=user.user_id,
+                expected_revision=body.expected_revision)
+        except login_preference.PreferenceConflict as exc:
+            raise HTTPException(409,str(exc)) from None
+        except (ValueError,PermissionError) as exc:
+            raise HTTPException(403,str(exc)) from None
+        except RuntimeError:
+            raise HTTPException(503,'Broker login preference storage unavailable') from None
+    return preference.public()
+
+
 # ─── Account credentials CRUD (user-scoped) ──────────────────────────────────
 @router.get("/accounts")
 async def list_accounts(user: UserContext = Depends(get_current_user)) -> KiteAccountListResponse:
     accts = kite_accounts.list_accounts(user.user_id)
     active = kite_accounts.get_active(user.user_id)
+    from app.services.exchanges.kite import login_preference
+    preferred=login_preference.read(user.user_id)
     return KiteAccountListResponse(
         accounts=[kite_accounts.to_response(a) for a in accts],
         active_id=active.id if active else None,
         count=len(accts),
+        preferred_login_id=preferred.account_id,
+        preferred_login_revision=preferred.revision,
     )
 
 

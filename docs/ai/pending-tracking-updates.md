@@ -1324,3 +1324,35 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Verify exact candidate static preflight after commit, hosted CI, single polling owner across actual hosts, real identity and delivery evidence, independent security approval and compatible release/rollback before deployment."
 }
 ```
+
+## Broker Accounts Studio redesign (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:broker-accounts-studio-20261113",
+  "status": "pending",
+  "title": "Broker Accounts Studio with admin-preferred sign-in, owner permissions and Kite verification UX",
+  "branch": "feat/broker-accounts-studio-20261113",
+  "goal": "Redesign Sterling broker connection setup, safe owner assignment, account preference and Kite verification recovery",
+  "scope": "Responsive searchable admin connection library, add/edit/remove and existing safe reassignment, optional preferred after creation, owner-only user sign-in preference, explicit login grants, guided code/recovery, password non-transfer across tenants",
+  "blocker": "Real broker device UX acceptance, security review, provider terms, hosted exact-commit CI, broker safety/rollback and compatible release unverified. Other broker provider auth adapters outside this version.",
+  "plan": [
+    "Admin registers any number of Kite profiles assigned exclusively to regular Sterling users and may request a default sign-in preference.",
+    "Users with explicit administrator login grant select owned profiles and set preferred sign-in without changing active execution identity.",
+    "Keep official Kite login accessible when selector/auth challenge fails; do not fabricate TOTP availability.",
+    "Clear saved session and password on broker reassignment, retaining history and safety gates.",
+    "Complete accessible mobile/desktop acceptance, independent broker-security review and exact-commit CI before release."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_kite_login_preference.py backend/tests/test_kite_accounts.py backend/tests/test_workspace_access.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_credentials.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/BrokerAccountsStudio.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/kite/__tests__/KiteAssistedLogin.test.tsx src/components/kite/__tests__/ConnectPane.saved-login-access.test.tsx src/components/kite/__tests__/ConnectPane.navigator.test.tsx src/components/kite/__tests__/ConnectPane.settings-hub.test.tsx src/components/kite/__tests__/simulationView.denied.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "160 backend tests passed; 90 final UI tests passed; 10 focused account-preference security tests passed.",
+    "No production broker API or login changes, merge, release or publishing performed.",
+    "Pending independent real-device UX/security verification and final pinned-head test/build."
+  ],
+  "reconciliation": "Support only one owner per broker profile; other broker providers and true multi-user delegated brokerage access need separate broker-approved designs."
+}
+```

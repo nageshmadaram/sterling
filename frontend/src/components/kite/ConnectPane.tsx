@@ -444,7 +444,7 @@ function initials(s: string): string {
 }
 
 /** Unified broker account card — all controls integrated in one expandable card. */
-export function AccountCard({ acc }: { acc: KiteAccount }) {
+export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginPreference?: { account_id:string|null; revision:number } }) {
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
   const canConfigure = configurationAllowed(configuration, 'brokers');
@@ -464,6 +464,13 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
   const confirm = useConfirm();
 
   const [expanded, setExpanded] = useState(false);
+  const loginPermission=useQuery({queryKey:['kite-login-management-access'],
+    queryFn:()=>api.get<{allowed:boolean;reason:string}>('/api/v1/kite/login-management/access'),
+    retry:false,enabled:expanded && loginPreference !== undefined});
+  const isPreferredLogin=loginPreference?.account_id===acc.id;
+  const preferredLogin=useMutation({mutationFn:()=>api.put('/api/v1/kite/login-preference',{
+    account_id:acc.id,expected_revision:loginPreference?.revision??0,
+  }),onSuccess:()=>void qc.invalidateQueries({queryKey:['kite-accounts']})});
   const [reqToken, setReqToken] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [apiSecret, setApiSecret] = useState('');
@@ -714,7 +721,8 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
             )}
             </>}
             {!editingLogin && hasAutoLogin && hasCred && (
-              <KiteAssistedLogin accountId={acc.id} hideSelectorHeading />
+              <KiteAssistedLogin accountId={acc.id} hideSelectorHeading onManualLogin={kiteLogin.open}
+                loginAllowed={loginPermission.data?.allowed} loginAccessLoading={loginPermission.isLoading} />
             )}
           </div>
 
@@ -843,6 +851,16 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
           </div>}
 
 
+          {loginPreference && <section className="kite-account-preferred" aria-label="Preferred sign-in profile">
+            <div><strong>{isPreferredLogin ? 'Preferred sign-in' : 'Use for future sign-ins'}</strong>
+              <p>This preference affects your login choice only. It does not switch the account used for live trading or change existing positions.</p></div>
+            {isPreferredLogin ? <span className="kite-account-preferred__status">Preferred</span> :
+              <button className="bac-btn" type="button" disabled={!loginPermission.data?.allowed || preferredLogin.isPending}
+                onClick={()=>preferredLogin.mutate()}>{preferredLogin.isPending?'Saving…':'Make preferred'}</button>}
+            {!isPreferredLogin && loginPermission.data && !loginPermission.data.allowed &&
+              <p className="kite-account-preferred__notice">Ask your administrator to allow Kite login management before changing this preference.</p>}
+            {preferredLogin.error&&<p role="alert">{preferredLogin.error.message}</p>}
+          </section>}
           {/* ── Footer: utility actions ── */}
           <div className="bac-footer">
             <div className="bac-row-gap">
@@ -1338,7 +1356,8 @@ export function ConnectPane() {
 
 
                 {isLoading && <div style={S.hint}>Loading accounts…</div>}
-                {data?.accounts.map((account) => <AccountCard key={account.id} acc={account} />)}
+                {data?.accounts.map(account => <AccountCard key={account.id} acc={account}
+                  loginPreference={{ account_id:data.preferred_login_id??null,revision:data.preferred_login_revision??0 }} />)}
                 {accountsQuery.isError && <div role="alert" style={S.hint}>Broker accounts could not be loaded. <button type="button" onClick={() => void accountsQuery.refetch()}>Retry accounts</button></div>}
                 {data && data.accounts.length === 0 && <div style={{ ...S.hint, marginBottom: 10 }}>No broker account is assigned. Contact your Sterling administrator.</div>}
                 {configurationAllowed(configuration, 'brokers', 'create') && <AddAccount />}

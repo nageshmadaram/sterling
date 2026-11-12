@@ -2,10 +2,10 @@ import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { KiteAssistedLogin } from '../KiteAssistedLogin';
-const state = vi.hoisted(() => ({ accounts: [{ id: 'one', label: 'Main', kite_user_id: 'AA001' }], api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
+const state = vi.hoisted(() => ({ accounts: [{ id: 'one', label: 'Main', kite_user_id: 'AA001' }], preferred: { id: null as string | null, revision: 0 }, api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
 vi.mock('../../../utils/api', () => ({ api: state.api }));
-vi.mock('../../../hooks/useKite', () => ({ useKiteAccounts: () => ({ data: { accounts: state.accounts } }) }));
-beforeEach(() => { vi.clearAllMocks(); state.accounts = [{ id: 'one', label: 'Main', kite_user_id: 'AA001' }]; });
+vi.mock('../../../hooks/useKite', () => ({ useKiteAccounts: () => ({ data: { accounts: state.accounts, preferred_login_id: state.preferred.id, preferred_login_revision: state.preferred.revision } }) }));
+beforeEach(() => { vi.clearAllMocks(); state.accounts = [{ id: 'one', label: 'Main', kite_user_id: 'AA001' }]; state.preferred={id:null,revision:0}; });
 afterEach(cleanup);
 function show() { render(<QueryClientProvider client={new QueryClient()}><KiteAssistedLogin /></QueryClientProvider>); }
 
@@ -396,4 +396,114 @@ it('refreshes status on an immediate done response from the six-digit verificati
   expect(invalidate).toHaveBeenCalledWith({queryKey:['kite-status']});
   expect(invalidate).toHaveBeenCalledWith({queryKey:['kite-accounts']});
   expect(screen.getByText(/Broker session saved/)).toBeInTheDocument();
+});
+
+it('shows immediate three-step progress while Kite is opening, without falsely showing a TOTP field', async () => {
+  state.api.post.mockResolvedValue({ id:'slow-broker',account_id:'one',username:'AA001',
+    phase:'submitting_password',credential_status:'not_checked',message:'Submitting password' });
+  show();
+  fireEvent.change(screen.getByLabelText('Broker account'),{target:{value:'one'}});
+  fireEvent.click(screen.getByRole('button',{name:'Login with saved credentials'}));
+  const journey=await screen.findByRole('navigation',{name:'Kite login journey'});
+  expect(journey).toHaveTextContent('Open Kite');
+  expect(journey).toHaveTextContent('Verify identity');
+  expect(journey).toHaveTextContent('Connected');
+  expect(screen.getByLabelText('Kite verification progress')).toHaveTextContent('Opening the broker verification page');
+  expect(screen.queryByRole('form',{name:'Enter Kite verification code'})).toBeNull();
+  expect(screen.queryByText('Connected to Kite')).toBeNull();
+});
+
+it('shows a recovery action when the Kite TOTP challenge cannot be located', async () => {
+  const manual=vi.fn();
+  state.api.post.mockResolvedValue({id:'missing-code',account_id:'one',username:'AA001',
+    phase:'failed',error_code:'totp_form_changed',credential_status:'accepted',
+    message:'Kite accepted the password but the TOTP form changed'});
+  render(<QueryClientProvider client={new QueryClient()}>
+    <KiteAssistedLogin onManualLogin={manual} />
+  </QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText('Broker account'),{target:{value:'one'}});
+  fireEvent.click(screen.getByRole('button',{name:'Login with saved credentials'}));
+  const recovery=await screen.findByRole('region',{name:'Kite verification recovery'});
+  expect(recovery).toHaveTextContent('Your saved password is not proven incorrect');
+  expect(screen.queryByLabelText('Kite TOTP')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Continue on Kite'}));
+  expect(manual).toHaveBeenCalledOnce();
+  expect(state.api.post).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a safe manual login action visible while verification is awaiting a broker code', async () => {
+  const manual=vi.fn();
+  state.api.post.mockResolvedValue({id:'needs-code',account_id:'one',username:'AA001',
+    phase:'awaiting_totp',credential_status:'accepted',verification_method:'TOTP',
+    message:'Enter TOTP'});
+  render(<QueryClientProvider client={new QueryClient()}>
+    <KiteAssistedLogin onManualLogin={manual} />
+  </QueryClientProvider>);
+  fireEvent.change(screen.getByLabelText('Broker account'),{target:{value:'one'}});
+  fireEvent.click(screen.getByRole('button',{name:'Login with saved credentials'}));
+  const field=await screen.findByLabelText('Kite TOTP');
+  expect(field).toBeInTheDocument();
+  expect(screen.getByRole('navigation',{name:'Kite login journey'})).toHaveTextContent('Verify identity');
+  fireEvent.click(screen.getByRole('button',{name:/Trouble getting a code/}));
+  expect(manual).toHaveBeenCalledOnce();
+  expect(state.api.post).toHaveBeenCalledTimes(1);
+});
+
+
+it('selects the administrator-provided preferred sign-in when no other account is chosen', async()=>{
+  state.accounts.push({id:'two',label:'Other profile',kite_user_id:'BB002'});
+  state.preferred={id:'two',revision:4};
+  state.api.post.mockResolvedValue({id:'pref-login',account_id:'two',username:'BB002',phase:'opening',message:'Opening Kite'});
+  show();
+  await waitFor(()=>expect(screen.getByRole('combobox',{name:'Broker account'})).toHaveValue('two'));
+  expect(screen.getByText('Preferred sign-in')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Login with saved credentials'}));
+  await waitFor(()=>expect(state.api.post).toHaveBeenCalledWith('/api/v1/kite/assisted-login',{account_id:'two'}));
+});
+
+it('permits a Sterling user to prefer their own login without changing trading identity',async()=>{
+  state.accounts.push({id:'two',label:'My second profile',kite_user_id:'BB002'});
+  state.preferred={id:'one',revision:3};
+  state.api.put.mockResolvedValue({account_id:'two',revision:4});
+  show();
+  fireEvent.change(screen.getByRole('combobox',{name:'Broker account'}),{target:{value:'two'}});
+  fireEvent.click(screen.getByRole('button',{name:'Make preferred'}));
+  await waitFor(()=>expect(state.api.put).toHaveBeenCalledWith('/api/v1/kite/login-preference',{
+    account_id:'two',expected_revision:3,
+  }));
+  expect(await screen.findByText(/active trading account was not changed/)).toBeVisible();
+  expect(state.api.post).not.toHaveBeenCalled();
+});
+
+it('reports a denied preference grant without implying any account or trading change',async()=>{
+  state.api.put.mockRejectedValue(Object.assign(new Error('Administrator permission required'),{status:403}));
+  show();
+  fireEvent.change(screen.getByRole('combobox',{name:'Broker account'}),{target:{value:'one'}});
+  fireEvent.click(screen.getByRole('button',{name:'Make preferred'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Administrator permission required');
+  expect(screen.queryByText(/Preferred sign-in updated/)).toBeNull();
+  expect(state.api.post).not.toHaveBeenCalled();
+});
+
+
+it('shows the administrator permission blocker instead of starting an unauthorized login',async()=>{
+  render(<QueryClientProvider client={new QueryClient()}>
+    <KiteAssistedLogin accountId="one" loginAllowed={false} />
+  </QueryClientProvider>);
+  expect(await screen.findByRole('status')).toHaveTextContent('administrator approval');
+  expect(screen.getByRole('button',{name:'Login with saved credentials'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Test saved credentials'})).toBeDisabled();
+  expect(state.api.post).not.toHaveBeenCalled();
+});
+
+it('does not auto-start until login permission has been confirmed',async()=>{
+  const {rerender}=render(<QueryClientProvider client={new QueryClient()}>
+    <KiteAssistedLogin accountId="one" autoStart loginAccessLoading />
+  </QueryClientProvider>);
+  expect(state.api.post).not.toHaveBeenCalled();
+  state.api.post.mockResolvedValue({id:'one-attempt',account_id:'one',username:'AA001',phase:'opening',message:'Opening Kite'});
+  rerender(<QueryClientProvider client={new QueryClient()}>
+    <KiteAssistedLogin accountId="one" autoStart loginAccessLoading={false} loginAllowed />
+  </QueryClientProvider>);
+  await waitFor(()=>expect(state.api.post).toHaveBeenCalledWith('/api/v1/kite/assisted-login',{account_id:'one'}));
 });

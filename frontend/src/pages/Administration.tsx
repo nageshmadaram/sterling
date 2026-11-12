@@ -153,7 +153,15 @@ export default function Administration(){
             <section><div className="directory-section-heading"><h3>Telegram</h3><button onClick={()=>void chooseDetail('telegram')}>Manage destinations</button></div><p>{person.telegram.length} destinations</p></section>
           </div>}
           {detail==='access'&&<AccessEditor key={person.id} userId={person.id} focusGitHub={focusGitHub}/>}
-          {detail==='brokers'&&<div>{directory.data?.brokers.map(broker=><BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}{!directory.data?.brokers.length&&<p>No broker connections.</p>}</div>}
+          {detail==='brokers'&&<section aria-label={`Broker connections for ${person.username}`}>
+            <header className="directory-section-heading"><h3>{person.username} · Broker assignments</h3>
+              <button type="button" onClick={()=>void chooseSection('brokers')}>Open Broker Accounts Studio</button>
+            </header>
+            {directory.data?.brokers.filter(broker=>broker.user_id===person.id).map(broker=>
+              <BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}
+            {!directory.data?.brokers.some(broker=>broker.user_id===person.id)&&
+              <p>No broker profiles are assigned to this Sterling user. Open Broker Accounts Studio to create or reassign one.</p>}
+          </section>}
           {detail==='telegram'&&(person.id==='default'?<SystemTelegramBot/>:<TelegramUserAccessCard userId={person.id} name={person.username}/>)}
           {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person} currentUserId={directory.data?.current_user_id} onAccess={()=>void chooseDetail('access',true)}/>:<><p>This account is inactive. Activate the account before granting GitHub viewing access.</p><GitHubSetupHelp audience="admin"/></>)}
           {detail==='activity'&&(person.activity.length?<div className="directory-activity">{person.activity.map((activity,index)=><article key={index}><strong>{activity.browser} · {activity.os} · {activity.device}</strong><span>{activity.online?'Online':'Last seen '+time(activity.last_seen_ms)}</span><span>{activity.ip}{activity.country?' · '+activity.country:''}</span><span>Login {time(activity.last_login_ms)}</span></article>)}</div>:<p>No activity recorded.</p>)}

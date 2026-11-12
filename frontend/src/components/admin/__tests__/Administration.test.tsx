@@ -169,3 +169,24 @@ it('keeps an unsaved access draft when a tier shortcut is cancelled',async()=>{
  expect(within(tiers).getByRole('button',{name:/Sterling Basic/})).toHaveAttribute('aria-pressed','true');
  expect(api.put).not.toHaveBeenCalled();
 });
+
+it('shows only the selected Sterling user\'s brokers in their detail view',async()=>{
+ const base=api.get.getMockImplementation()!;
+ const own={id:'owned-kite',user_id:'member',label:'Member Kite',kite_user_id:'TEST_MEMBER',is_active:true,
+  connected:false,has_credentials:true,updated_at_ms:10};
+ const other={...own,id:'other-kite',user_id:'different-sterling-user',label:'Other User Kite',kite_user_id:'TEST_OTHER'};
+ api.get.mockImplementation(async(url:string)=>{
+   if(url==='/api/v1/admin/directory')return {users:[{...member,brokers:[own]}],brokers:[own,other]};
+   if(url==='/api/v1/admin/brokers')return {brokers:[own,other],preferred_login_by_user:{}};
+   if(url.includes('/login-credentials'))return {password_saved:false};
+   return base(url);
+ });
+ show();
+ await screen.findByRole('heading',{name:'Member'});
+ fireEvent.click(screen.getByRole('button',{name:/^Brokers · 1/}));
+ const section=await screen.findByRole('region',{name:'Broker connections for Member'});
+ expect(within(section).getByRole('article',{name:'Broker connection Member Kite'})).toBeVisible();
+ expect(within(section).queryByRole('article',{name:'Broker connection Other User Kite'})).toBeNull();
+ expect(within(section).getByRole('button',{name:'Open Broker Accounts Studio'})).toBeVisible();
+ expect(api.post).not.toHaveBeenCalled();
+});
