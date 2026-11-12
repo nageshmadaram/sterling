@@ -17,6 +17,14 @@ from app.services.snapback_alert_telegram import (
 )
 
 
+@pytest.fixture(autouse=True)
+def legacy_route_for_isolated_transport_tests(monkeypatch):
+    # Production starts the identity-policy DB before alert workers. These
+    # legacy transport unit tests deliberately use mocked targets only.
+    monkeypatch.setattr('app.services.auth.telegram_user_policy.alert_route_status',
+                        lambda uid: {'mode':'legacy','activated_ms':None})
+
+
 def _alert(code="backup_failed", severity="CRITICAL"):
     return OperationalAlert(
         code=code,

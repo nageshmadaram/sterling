@@ -79,8 +79,11 @@ async def _telegram_send_legacy(html: str) -> bool:
 
 
 async def _telegram_send_target(target, html: str) -> bool:
+    if getattr(target, 'user_bot_route', False):
+        from app.services.notifications import telegram_user_bot
+        return bool(await telegram_user_bot.send_private(
+            target.owner_uid, html, 'alerts', html=True, require_cutover=True))
     from app.services.notifications import kite_telegram_store as kts
-
     return bool(await kts.send_via(target.bot_token, target.chat_id, html))
 
 
@@ -89,8 +92,10 @@ def _telegram_destinations(uid: str) -> tuple[list, bool]:
     from app.services.notifications import kite_telegram_store as kts
     from app.services.notifications import telegram as tg
 
-    targets = kts.enabled_targets(uid)
-    legacy = uid == DEFAULT_USER_ID and not targets and bool(tg.TELEGRAM_TOKEN and tg.TELEGRAM_CHAT_ID)
+    from app.services.notifications import telegram_user_alert_route as route
+    targets, migrated, _ = route.effective_targets(uid, kts)
+    legacy = (not migrated and uid == DEFAULT_USER_ID
+              and not targets and bool(tg.TELEGRAM_TOKEN and tg.TELEGRAM_CHAT_ID))
     return targets, legacy
 
 

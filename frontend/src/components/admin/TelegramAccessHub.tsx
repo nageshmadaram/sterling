@@ -7,7 +7,8 @@ import './telegramAccessHub.css';
 type Feature = 'alerts' | 'account_health' | 'mfa_help';
 type LinkStatus = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
 type Binding = { status: LinkStatus; telegram_id: string; features: Feature[]; verified: boolean; requested_ms?: number; approved_ms?: number; revision: number; expires_ms: number | null };
-type Member = { user_id: string; username: string; active: boolean; binding: Binding };
+type Delivery = { mode:'legacy'|'user_bot'; confirmed_ms:number|null; activated_ms:number|null; revision:number };
+type Member = { user_id: string; username: string; active: boolean; binding: Binding; delivery: Delivery };
 type BotSettings = { configured: boolean; token_set: boolean; username: string; bot_link: string; source: string; worker_state: string };
 type Directory = { users: Member[]; features: { id: Feature; label: string }[] };
 
@@ -77,12 +78,19 @@ export function TelegramUserAccessCard({ userId, name }: { userId: string; name?
   }), onSuccess: () => {setSelected(null);setExpiry(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
   const revoke = useMutation({mutationFn: () => api.post(actionUrl + '/revoke', {expected_revision: binding.revision}),
     onSuccess: () => {setSelected(null);setExpiry(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
+  const cutover = useMutation({mutationFn: () => api.post(actionUrl + '/alerts/cutover', {
+    expected_binding_revision: binding.revision,
+    expected_route_revision: item?.delivery.revision,
+  }), onSuccess: () => void qc.invalidateQueries({queryKey: ['admin-user-telegram']})});
   const sendMfa = useMutation({mutationFn: () => api.post('/api/v1/admin/users/' + encodeURIComponent(userId) + '/telegram/mfa/setup-invite', {})});
   if (query.isLoading) return <p role="status">Loading Telegram permissions…</p>;
   if (query.isError) return <p role="alert">Cannot load permissions: {query.error.message}</p>;
   if (!item) return <p>Member unavailable.</p>;
   const binding = item.binding;
   const eligible = item.active && (binding.status === 'verified' || binding.status === 'approved');
+  const confirmed = !!item.delivery?.confirmed_ms && Date.now() - item.delivery.confirmed_ms < 86_400_000;
+  const canCutover = item.active && binding.status === 'approved' && binding.features.includes('alerts') &&
+    item.delivery.mode === 'legacy' && confirmed;
   const explicit = selected !== null;
   const originalExpiry = binding.expires_ms ? new Date(binding.expires_ms - new Date(binding.expires_ms).getTimezoneOffset()*60_000).toISOString().slice(0,16) : '';
   return <article className="tg-console-card tg-console-member" aria-label={`Telegram permissions for ${name || item.username}`}>
@@ -105,6 +113,17 @@ export function TelegramUserAccessCard({ userId, name }: { userId: string; name?
         onClick={()=>{if(window.confirm('Revoke Telegram access for this user?')) revoke.mutate();}}>Revoke access</button>}
       {binding.status === 'approved' && active.mfa_help && <button className="bac-btn" type="button" disabled={sendMfa.isPending || explicit}
         onClick={()=>sendMfa.mutate()}>Send authenticator invitation</button>}
+      {binding.status === 'approved' && binding.features.includes('alerts') && <div className="tg-console-delivery" aria-label="Telegram alert delivery migration">
+        <strong>Alert delivery: {item.delivery.mode === 'user_bot' ? 'Sterling-user bot active' : 'Legacy routing'}</strong>
+        {item.delivery.mode === 'legacy' && <p>{confirmed
+          ? 'Private Telegram delivery confirmed. Activation requires an empty trade-lifecycle queue.'
+          : 'The user must open their user bot and choose “Confirm private alert delivery” before migration.'}</p>}
+        {item.delivery.mode === 'legacy' && <button type="button" className="bac-btn" disabled={!canCutover || cutover.isPending || explicit}
+          onClick={()=>cutover.mutate()}>{cutover.isPending ? 'Checking alert queue…' : 'Activate user-bot alerts'}</button>}
+        {item.delivery.mode === 'user_bot' && <p>Legacy recipients are preserved for audit, but not selected. Revocation queues undelivered lifecycle alerts without reverting to the old bot.</p>}
+        {cutover.error && <p role="alert">{cutover.error.message}</p>}
+        {cutover.isSuccess && <p role="status">The user-bot route is active. Legacy recipients were not modified.</p>}
+      </div>}
     </div>}
     {[approve.error, revoke.error, sendMfa.error].filter(Boolean).map((err,i)=><p role="alert" key={i}>{err?.message}</p>)}
     {approve.isSuccess && <p role="status">Permissions saved and audited.</p>}

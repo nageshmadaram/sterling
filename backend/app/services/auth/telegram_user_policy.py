@@ -71,6 +71,17 @@ def migrate(c: sqlite3.Connection) -> None:
         PRIMARY KEY(user_id,feature)
     )''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_telegram_binding_nonce ON telegram_user_bindings(nonce_hash)')
+    c.execute('''CREATE TABLE IF NOT EXISTS telegram_user_alert_routes(
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+        mode TEXT NOT NULL CHECK(mode IN ('legacy','user_bot')),
+        confirmed_ms INTEGER,
+        confirmed_telegram_id TEXT,
+        confirmed_bot_fingerprint TEXT,
+        activated_ms INTEGER,
+        activated_by TEXT,
+        revision INTEGER NOT NULL DEFAULT 1
+    )''')
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(9,'user Telegram alert delivery cutover')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(8,'verified admin-approved Telegram-user bot identity and grants')")
 
 
@@ -247,3 +258,92 @@ def list_for_admin(actor_id: str) -> list[dict]:
         return [{ 'user_id': str(r['id']), 'username': str(r['username']),
                   'active': bool(r['is_active']), 'binding': _read(c, str(r['id']), _now())}
                 for r in rows]
+
+
+# Alert migration is independent from eligibility to see the Alerts button.
+# Historic destination records must remain intact for audit and rollback; they
+# cannot be used for silent fallback after a user-bot cutover.
+ALERT_CONFIRM_TTL_MS = 24 * 60 * 60_000
+
+
+def _alert_route(c, user_id: str):
+    return c.execute('SELECT * FROM telegram_user_alert_routes WHERE user_id=?', (user_id,)).fetchone()
+
+
+def alert_route_status(user_id: str) -> dict:
+    with db._conn() as c:
+        state = _alert_route(c, user_id)
+        if state is None:
+            return {'mode':'legacy','confirmed_ms':None,'activated_ms':None,'revision':0}
+        return {'mode':str(state['mode']), 'confirmed_ms':state['confirmed_ms'],
+                'activated_ms':state['activated_ms'],'revision':int(state['revision'])}
+
+
+def confirm_alert_delivery(user_id: str, telegram_id: str, bot_fingerprint: str) -> None:
+    """Called only after a private user-bot reply was acknowledged by Telegram."""
+    now=_now()
+    if not bot_fingerprint or len(bot_fingerprint)!=64:
+        raise InvalidBinding('Verified bot identity unavailable.')
+    with db._conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        state=_read(c,user_id,now)
+        if (state is None or state.status!='approved' or 'alerts' not in state.features
+                or state.telegram_id != str(telegram_id)):
+            raise InvalidBinding('An approved alert grant and verified private Telegram identity are required.')
+        # A rotated BotFather token for the SAME user bot invalidates the
+        # previous fingerprint. The verified user must confirm the new token's
+        # two-way channel. Keep the cutover mode (never switch to legacy).
+        c.execute('''INSERT INTO telegram_user_alert_routes(
+            user_id,mode,confirmed_ms,confirmed_telegram_id,confirmed_bot_fingerprint,revision)
+            VALUES(?,'legacy',?,?,?,1)
+            ON CONFLICT(user_id) DO UPDATE SET confirmed_ms=excluded.confirmed_ms,
+              confirmed_telegram_id=excluded.confirmed_telegram_id,
+              confirmed_bot_fingerprint=excluded.confirmed_bot_fingerprint,
+              revision=telegram_user_alert_routes.revision+1''',
+            (user_id,now,telegram_id,bot_fingerprint))
+        account_policy.audit(c,user_id,user_id,'telegram.alerts_delivery_confirmed',{},
+                             {'bot_fingerprint_last8':bot_fingerprint[-8:]},now)
+
+
+def activate_alert_delivery(actor_id: str, user_id: str, *, expected_binding_revision: int,
+                            expected_route_revision: int, bot_fingerprint: str) -> dict:
+    """Atomic per-user cutover: never silently drain a backlog to a new bot."""
+    from app.services.notifications import telegram_lifecycle
+    from app.services.simulation import identity as sim_identity
+    simulation_user_id = sim_identity.sim_uid(user_id)
+    for affected_uid in (user_id, simulation_user_id):
+        snapshot=telegram_lifecycle.pending_summary(affected_uid)
+        if not snapshot.get('readable') or snapshot.get('pending') is None or snapshot.get('spooled'):
+            raise InvalidBinding('Lifecycle outbox is unavailable or has unpersisted alerts; cutover blocked.')
+    now=_now()
+    with db._conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        _authorize_admin(c,actor_id)
+        _owner(c,user_id)
+        binding=_read(c,user_id,now)
+        if (binding is None or binding.status!='approved' or 'alerts' not in binding.features
+                or binding.revision!=expected_binding_revision):
+            raise InvalidBinding('User alert permission changed; verify and reload before cutover.')
+        state=_alert_route(c,user_id)
+        if state is None:
+            raise InvalidBinding('Telegram two-way delivery confirmation is missing.')
+        if (state['mode']!='legacy'
+                or int(state['revision'])!=expected_route_revision):
+            raise InvalidBinding('Alert route changed; reload before cutover.')
+        if (state['confirmed_telegram_id'] != binding.telegram_id
+                or state['confirmed_bot_fingerprint'] != bot_fingerprint
+                or not state['confirmed_ms']
+                or now-int(state['confirmed_ms'])>ALERT_CONFIRM_TTL_MS):
+            raise InvalidBinding('Telegram two-way confirmation is missing or expired.')
+        # Under the same durable SQLite BEGIN IMMEDIATE as route activation,
+        # prevent moving an undelivered lifecycle event to another recipient.
+        pending=c.execute('''SELECT COUNT(*) FROM telegram_lifecycle_outbox
+            WHERE uid IN (?,?) AND completed=0''',(user_id, simulation_user_id)).fetchone()[0]
+        if pending:
+            raise InvalidBinding('Pending trade lifecycle alerts must be delivered first; no alert was discarded.')
+        c.execute('''UPDATE telegram_user_alert_routes SET mode='user_bot',activated_ms=?,
+            activated_by=?,revision=revision+1 WHERE user_id=? AND mode='legacy' ''',
+            (now,actor_id,user_id))
+        account_policy.audit(c,actor_id,user_id,'telegram.alerts_cutover',
+                             {'mode':'legacy'}, {'mode':'user_bot','bot_fingerprint_last8':bot_fingerprint[-8:]},now)
+    return alert_route_status(user_id)

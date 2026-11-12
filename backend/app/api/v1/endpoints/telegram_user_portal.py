@@ -42,6 +42,12 @@ class RevokeRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     expected_revision: int = Field(strict=True,ge=1)
 
+
+class AlertCutoverRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    expected_binding_revision: int = Field(strict=True, ge=1)
+    expected_route_revision: int = Field(strict=True, ge=1)
+
 def _admin(user: UserContext) -> None:
     try:
         if not account_policy.read(user.user_id).administrator:
@@ -66,6 +72,7 @@ async def my_telegram(response: Response, user: UserContext=Depends(get_current_
     if user.view or user.owner_uid:
         raise HTTPException(403, 'Telegram linking is unavailable in simulation.')
     return {'binding':_public(policy.for_user(user.user_id),admin=False),
+            'delivery':policy.alert_route_status(user.user_id),
             'bot': {key: value for key, value in bot.public_status().items()
                     if key in ('configured','username','bot_link')}}
 
@@ -179,7 +186,8 @@ async def admin_enrollments(response: Response, user: UserContext=Depends(get_cu
     except PermissionError as exc:
         raise HTTPException(403,str(exc)) from None
     return {'users':[{'user_id':row['user_id'],'username':row['username'],
-                      'active':row['active'],'binding':_public(row['binding'],admin=True)} for row in rows],
+                      'active':row['active'],'binding':_public(row['binding'],admin=True),
+                      'delivery':policy.alert_route_status(row['user_id'])} for row in rows],
             'features':[{'id':'alerts','label':'Telegram alerts'},
                         {'id':'account_health','label':'Linked account summary'},
                         {'id':'mfa_help','label':'Authenticator recovery guidance'}]}
@@ -215,3 +223,29 @@ async def revoke_enrollment(user_id: str, body: RevokeRequest, response: Respons
     except PermissionError as exc:
         raise HTTPException(403,str(exc)) from None
     return {'binding':_public(policy.for_user(user_id),admin=True)}
+
+
+@admin_router.post('/users/{user_id}/alerts/cutover')
+async def activate_user_bot_alert_delivery(user_id: str, body: AlertCutoverRequest,
+                                           response: Response,
+                                           user: UserContext=Depends(get_current_user)):
+    """Admin-approved cutover only after private round-trip and zero backlog."""
+    _admin(user)
+    response.headers['Cache-Control']='no-store, private'
+    token, username, _ = bot.config()
+    if not token or not username:
+        raise HTTPException(409, 'Verify the separate Sterling-user bot before activation.')
+    digest=hashlib.sha256(token.encode()).hexdigest()
+    try:
+        route=policy.activate_alert_delivery(
+            user.user_id,user_id,
+            expected_binding_revision=body.expected_binding_revision,
+            expected_route_revision=body.expected_route_revision,
+            bot_fingerprint=digest)
+    except policy.InvalidBinding as exc:
+        raise HTTPException(409,str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(403,str(exc)) from None
+    except Exception:
+        raise HTTPException(503,'Alert route verification unavailable; no cutover performed.') from None
+    return {'delivery':route,'message':'User-bot routing activated. Legacy destinations preserved but no longer selected.'}

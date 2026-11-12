@@ -5,7 +5,8 @@ import './myTelegramEnrollment.css';
 
 type State = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
 type Profile = { binding: { status: State; telegram_id: string; features: string[]; verified: boolean };
-  bot: { configured: boolean; username: string; bot_link: string } };
+  bot: { configured: boolean; username: string; bot_link: string };
+  delivery?: { mode:'legacy'|'user_bot'; confirmed_ms:number|null; activated_ms:number|null } };
 type Enrollment = { status: State; bot_link: string; expires_in_seconds: number; instructions: string };
 const NAME: Record<string, string> = {
   alerts: 'Telegram alerts',
@@ -34,6 +35,9 @@ export function MyTelegramCard() {
     {query.data && <>
       {state?.status === 'approved' ? <div className="tg-enrollment-approved">
         <strong>Your Telegram identity is approved</strong><p>Telegram ID: {state.telegram_id}. Open the user bot to see your available commands.</p>
+        {state.features.includes('alerts') && <p role="status">{query.data?.delivery?.mode === 'user_bot'
+          ? 'Private Sterling-user bot alert delivery is active.'
+          : 'Your administrator can enable alert delivery after you select “Confirm private alert delivery” in the user bot.'}</p>}
         <div className="tg-enrollment-features"><strong>Enabled features</strong><ul>{state.features.length
           ? state.features.map(feature=><li key={feature}>{NAME[feature] || feature}</li>)
           : <li>No features granted yet. Contact your administrator.</li>}</ul></div>

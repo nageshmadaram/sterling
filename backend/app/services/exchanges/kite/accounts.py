@@ -1281,17 +1281,21 @@ def _alert_conversion_blocked(a: _Account, reasons: List[str]) -> None:
     )
     text = render_alert(alert)
     log.error("legacy account conversion blocked:\n%s", text)
-    try:
-        from app.services.notifications import telegram
-
-        loop = asyncio.get_running_loop()
-        task = loop.create_task(telegram.send("<pre>" + html.escape(text) + "</pre>"))
-        _background_tasks.add(task)
-        task.add_done_callback(_background_tasks.discard)
-    except RuntimeError:
-        pass                                    # no running loop (sync caller): log only
-    except Exception as exc:  # noqa: BLE001
-        log.debug("suppressed: %s", exc)
+    # A tenant's failed conversion must never disclose the owner's broker ID
+    # to the administrator's private Telegram chat. Persist it in the existing
+    # tenant-scoped lifecycle outbox; the alert worker owns private delivery.
+    from app.services.notifications import telegram_lifecycle
+    import hashlib
+    fingerprint = hashlib.sha256('|'.join(reasons).encode()).hexdigest()[:16]
+    telegram_lifecycle.enqueue_best_effort(
+        a.user_id,
+        dedupe_key=f'legacy-account-conversion:{a.id}:{fingerprint}',
+        strategy='Kite account migration',
+        event_type='LEGACY ACCOUNT CONVERSION BLOCKED',
+        title=str(a.label or a.id),
+        detail=text,
+        severity='CRITICAL',
+    )
 
 
 def migrate_legacy_paper_accounts(

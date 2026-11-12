@@ -15,6 +15,8 @@ def _acct(user_id, *, paper=False):
 def world(monkeypatch):
     config = {}
     live = []
+    monkeypatch.setattr('app.services.auth.telegram_user_policy.alert_route_status',
+                        lambda uid: {'mode':'legacy','activated_ms':None})
     monkeypatch.setattr("app.services.exchanges.kite.accounts.live_accounts", lambda: list(live))
     monkeypatch.setattr("app.services.db.get_config", lambda key, default="": config.get(key, default))
     monkeypatch.setattr("app.services.db.set_config_strict", lambda key, value: config.__setitem__(key, value))

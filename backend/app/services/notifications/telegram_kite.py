@@ -3437,8 +3437,14 @@ def schedule_broker_login_confirmation(uid: str, event_id: str | None) -> None:
 async def _deliver_broker_login_confirmation(uid: str, event_id: str) -> None:
     from app.services.notifications import kite_telegram_store as kts
 
-    targets = await asyncio.to_thread(kts.enabled_targets, uid)
-    use_legacy = uid in _control_chat_uids() and not targets and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID)
+    from app.services.notifications import telegram_user_alert_route as route
+    try:
+        targets, migrated, _ = await asyncio.to_thread(route.effective_targets, uid, kts)
+    except Exception:
+        log.warning('Login alert routing unknown for %s; keeping event queued', uid)
+        return
+    use_legacy = (not migrated and uid in _control_chat_uids()
+                  and not targets and bool(_tg.TELEGRAM_TOKEN and _tg.TELEGRAM_CHAT_ID))
     if targets or use_legacy:
         await _drain_lifecycle(uid, targets, use_legacy, event_id=event_id)
 
@@ -3547,6 +3553,11 @@ async def _drain_lifecycle_locked(
                     keyboard = welcome_kb if is_welcome_evt or is_login_evt else None
                     response = await _send(html, str(_tg.TELEGRAM_CHAT_ID), keyboard)
                     ok = bool((response or {}).get("ok"))
+                elif getattr(target, 'user_bot_route', False):
+                    from app.services.notifications import telegram_user_bot as user_transport
+                    ok = bool(await user_transport.send_private(
+                        _sim_identity.owner_uid(uid), html, 'alerts',
+                        html=True, require_cutover=True))
                 else:
                     # Control buttons on the shared bot only work in the operator's chat.
                     shared_bot_guest = getattr(target, "system_bot", False) and (
@@ -3689,12 +3700,14 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
     # time) go to its owner's destinations, so the family sees them where they already look.
     route_uid = _sim_identity.owner_uid(uid)
     try:
-        targets = kts.enabled_targets(route_uid)
+        from app.services.notifications import telegram_user_alert_route as route
+        targets, migrated, activated_ms = route.effective_targets(route_uid, kts)
     except Exception as exc:  # noqa: BLE001
-        log.warning("Kite Telegram targets unavailable for %s: %s", uid, exc)
+        log.warning('Kite Telegram route status unknown for %s: %s', uid, type(exc).__name__)
         return
 
-    use_legacy = route_uid in _control_chat_uids() and not targets and legacy_ok
+    use_legacy = (not migrated and route_uid in _control_chat_uids()
+                  and not targets and legacy_ok)
     if not targets and not use_legacy:
         _warn_undeliverable(uid)
         return
@@ -3720,6 +3733,9 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
         _save_alerted(uid)
 
     for r in rows:
+        # Do not replay a signal generated before the new destination cutover.
+        if migrated and (not activated_ms or int(r.timestamp_ms or 0) <= activated_ms):
+            continue
         signal_key = r.dedupe_key
         html = _alert_html(r, uid)
 
@@ -3736,7 +3752,12 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
                     ):
                         continue
                     await _pace(destination_id)
-                    ok = await kts.send_via(t.bot_token, t.chat_id, html)
+                    if getattr(t, 'user_bot_route', False):
+                        from app.services.notifications import telegram_user_bot as user_transport
+                        ok = await user_transport.send_private(
+                            route_uid, html, 'alerts', html=True, require_cutover=True)
+                    else:
+                        ok = await kts.send_via(t.bot_token, t.chat_id, html)
                 except Exception as exc:  # noqa: BLE001
                     log.warning(
                         "Kite Telegram delivery failed for %s/%s: %s",
@@ -3744,7 +3765,7 @@ async def _push_user(uid: str, kts, legacy_ok: bool, include_signals: bool) -> N
                     )
                     ok = False
                 try:
-                    if bool(getattr(t, "reachable", False)) != ok:
+                    if not getattr(t, 'user_bot_route', False) and bool(getattr(t, 'reachable', False)) != ok:
                         kts.set_reachable(uid, str(t.id), ok)
                 except Exception as exc:  # noqa: BLE001
                     log.debug("Kite Telegram reachability update failed: %s", exc)

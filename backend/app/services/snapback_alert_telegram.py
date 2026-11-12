@@ -21,8 +21,12 @@ _IST = timezone(timedelta(hours=5, minutes=30))
 
 def _targets(user_id: str) -> List[Any]:
     from app.services.notifications import kite_telegram_store as kts
+    from app.services.notifications import telegram_user_alert_route as route
 
-    return list(kts.enabled_targets(user_id) or [])
+    # After an explicit cutover this must never query the historic admin bot
+    # recipients, including during a Telegram outage or capability revocation.
+    targets, _, _ = route.effective_targets(user_id, kts)
+    return list(targets)
 
 
 def alert_user_id() -> str:
@@ -156,7 +160,12 @@ class TelegramAlertSink:
         errors: list[str] = []
         for target in targets:
             try:
-                ok = await kts.send_via(target.bot_token, target.chat_id, html)
+                if getattr(target, 'user_bot_route', False):
+                    from app.services.notifications import telegram_user_bot
+                    ok = await telegram_user_bot.send_private(
+                        self.user_id, html, 'alerts', html=True, require_cutover=True)
+                else:
+                    ok = await kts.send_via(target.bot_token, target.chat_id, html)
             except Exception as exc:
                 errors.append(str(exc))
                 log.warning("Snapback alerts: Telegram delivery failed: %s", exc)

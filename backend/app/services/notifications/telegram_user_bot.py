@@ -92,7 +92,8 @@ async def verify_bot_token(token: str) -> str:
     return username
 
 
-async def send_private(user_id: str, content: str, feature: str) -> bool:
+async def send_private(user_id: str, content: str, feature: str,
+                       *, html: bool = False, require_cutover: bool = False) -> bool:
     """Outbound message only to a verified, approved chat with that feature."""
     if feature not in policy.FEATURES:
         return False
@@ -102,9 +103,26 @@ async def send_private(user_id: str, content: str, feature: str) -> bool:
     token, username, _ = config()
     if not token or not username:
         return False
-    result = await _call(token, 'sendMessage', {'chat_id': access.telegram_id,
-        'text': content, 'disable_web_page_preview': True}, timeout=8)
+    if require_cutover:
+        if feature != 'alerts':
+            return False
+        from app.services.notifications.telegram_user_alert_route import effective_targets
+        target, active, _ = effective_targets(user_id, _NoLegacyStore())
+        if not active or len(target) != 1 or target[0].chat_id != access.telegram_id:
+            return False
+        if token != target[0].bot_token:
+            return False  # bot rotated since routing selection
+    payload = {'chat_id': access.telegram_id,
+               'text': content, 'disable_web_page_preview': True}
+    if html:
+        payload['parse_mode'] = 'HTML'
+    result = await _call(token, 'sendMessage', payload, timeout=8)
     return bool(result.get('ok'))
+
+
+class _NoLegacyStore:
+    def enabled_targets(self, user_id: str) -> list:
+        return []  # only used for verified user-bot cutover
 
 
 async def _message(token: str, chat_id: str, text: str, buttons: list[tuple[str,str]] | None = None) -> None:
@@ -120,6 +138,7 @@ def _menu(access: policy.Access) -> list[tuple[str,str]]:
     actions: list[tuple[str,str]] = []
     if 'alerts' in access.features:
         actions.append(('My alert access', 'user:alerts'))
+        actions.append(('Confirm private alert delivery', 'user:confirmalerts'))
     if 'account_health' in access.features:
         actions.append(('My connected account summary', 'user:accounts'))
     if 'mfa_help' in access.features:
@@ -133,7 +152,22 @@ async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) 
                        'Your Sterling Telegram workspace. Only administrator-approved features appear here.',
                        _menu(user))
     elif action == 'user:alerts' and 'alerts' in user.features:
-        await _message(token, chat_id, 'Your Telegram alert access is approved. Alert delivery activation is managed separately by Sterling.')
+        route = policy.alert_route_status(user.user_id)
+        if route['mode'] == 'user_bot':
+            await _message(token, chat_id, 'Sterling user-bot alert delivery is active for this Telegram account. Each alert is scoped to your Sterling account.')
+        else:
+            await _message(token, chat_id, 'Your alert feature is approved. Tap Confirm private alert delivery; the administrator can then activate your user-bot route when the existing alert queue is clear.')
+    elif action == 'user:confirmalerts' and 'alerts' in user.features:
+        # Explicit sender initiated this and Telegram confirms the outbound
+        # reply. Only after successful round-trip is route confirmation durable.
+        result = await _call(token, 'sendMessage', {'chat_id': chat_id,
+            'text': 'Sterling private alert destination confirmed. If already activated, the current verified bot may receive alerts; otherwise your administrator must activate delivery.'},timeout=8)
+        if result.get('ok'):
+            try:
+                policy.confirm_alert_delivery(user.user_id, user.telegram_id,
+                                              hashlib.sha256(token.encode()).hexdigest())
+            except (policy.InvalidBinding, PermissionError):
+                pass
     elif action == 'user:accounts' and 'account_health' in user.features:
         from app.services.exchanges.kite import accounts
         linked = [a for a in accounts.list_accounts(user.user_id) if a.user_id == user.user_id and not a.is_paper]
@@ -188,7 +222,9 @@ async def handle_update(token: str, update: dict) -> None:
         await _message(token,chat_id,
             'Your Telegram user ID is ' + sender_id + '. Copy it into Sterling → Telegram workspace, request access, then open the private enrollment link. The administrator will approve your features.')
         return
-    await _dispatch(token,user,chat_id,'user:menu' if text.startswith(('/start','/menu','/help')) else '')
+    action = 'user:confirmalerts' if text.split(' ',1)[0].lower() == '/confirmalerts' else (
+        'user:menu' if text.startswith(('/start','/menu','/help')) else '')
+    await _dispatch(token, user, chat_id, action)
 
 
 async def poll_loop() -> None:

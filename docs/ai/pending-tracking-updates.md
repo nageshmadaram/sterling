@@ -1228,3 +1228,35 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Explicit review required for bot identity proof, legacy alert delivery migration, independent security approval, real device and production release gate."
 }
 ```
+
+## Per-user Telegram alert migration cutover (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-alert-migration-cutover-20261112",
+  "status": "pending",
+  "title": "Proof-gated per-tenant legacy Telegram alert cutover to verified user bot",
+  "branch": "feat/telegram-user-alert-cutover-20261112",
+  "goal": "Prevent cross-user and admin-bot disclosures during customer alert migration without dropping protective lifecycle evidence",
+  "scope": "Admin CAS-activated route and user confirmation; live and simulation outbox preflight; routed lifecycle/signal/notification/Snapback adapters; customer legacy-conversion alert isolation; UI and regressions",
+  "blocker": "Depends on draft PRs #636/#637, distinct bot provisioning, independent security review, real Telegram two-way proof, live outgoing alert migration/rollback acceptance, and shared backend maintenance gate; not deployed",
+  "plan": [
+    "Verify customer bot identity and user /confirmalerts receipt; require individual admin authorization.",
+    "Activate only when both live and simulation lifecycle queues are readable and empty under a single SQLite transaction.",
+    "Route every audited sender to the verified user bot without legacy fallback after cutover; preserve old configs as audit evidence.",
+    "Retain failed lifecycle events, block old signals replay and enforce bot-token-rotation re-confirmation.",
+    "Reject rollback to any older backend binary that ignores the persisted cutover state."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "226 backend tests passed before last negative-case additions; 19 dedicated cutover tests passed afterward.",
+    "25 focused frontend tests, TypeScript and production build passed.",
+    "No live customer broker or Telegram interaction and no production restart performed."
+  ],
+  "reconciliation": "Preserve historic legacy destination data; block old-binary rollback after cutover; repeat final pinned-head verification before any production approval."
+}
+```

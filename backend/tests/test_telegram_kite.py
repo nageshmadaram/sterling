@@ -16,6 +16,8 @@ def isolate_connection_monitor(monkeypatch,tmp_path):
     from app.services import db
     monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"telegram.db"))
     assert db.init()
+    from app.services.auth import user_store
+    user_store._init_table()  # production startup migrates tenant routes before alert worker
     # Connection transition behavior is covered separately; signal transport
     # tests should not leave unrelated lifecycle notifications in the shared DB.
     monkeypatch.setattr(tk, "check_connection_alert", lambda: None)

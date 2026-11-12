@@ -43,3 +43,8 @@
 .tg-console-hint{border-left:2px solid var(--k-border-strong);padding-left:11px}
 .tg-console-empty{padding:26px;text-align:center;color:var(--k-dim)}
 @media(max-width:560px){.tg-console{padding:10px}.tg-console-hero{gap:12px}.tg-console-metrics{width:100%}.tg-console-metrics>div{flex:1}.tg-console-bot-grid,.tg-console-users{grid-template-columns:minmax(0,1fr)}.tg-console-card{padding:15px}.tg-console-tabs button{flex:1}.tg-console-toolbar>*{width:100%}}
+
+.tg-console-delivery{margin-top:16px;padding:13px;border:1px solid var(--k-border);background:var(--k-surface-sunken);border-radius:10px;display:grid;gap:6px}
+.tg-console-delivery>strong{color:var(--k-ink-1);font-size:13px}
+.tg-console-delivery>p{margin:3px 0 8px}
+.tg-console-delivery button{min-height:43px}
