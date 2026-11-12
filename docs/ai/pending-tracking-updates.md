@@ -1107,3 +1107,33 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
 }
 ```
+
+## Repair frozen release identity before maintenance deployment (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:frozen-release-restore-repair-20261112",
+  "status": "pending",
+  "title": "Repair stale frozen rollback identity before controlled MFA deployment",
+  "branch": "fix/frozen-rollback-restore-deploy-20261112",
+  "goal": "Archive historical frozen release; freeze verified running source; prove restore and maintenance before backend restart and immutable UI promotion",
+  "scope": "Operator-only fail-closed Bash helper; no automated broker entries, hidden key exports, historical backup mutation or source reset",
+  "blocker": "Physical Ubuntu host execution, verified mounted backup space, broker exposure read, independent restore and actual production publication are unverified",
+  "plan": [
+    "Verify exact running backend and current Git candidate with unchanged TV/Radio frontend.",
+    "Preserve and checksum old frozen artifacts; write a new rollback tag for exact running SHA, freeze and verify.",
+    "Take two fresh backups, prove each restores; run fresh broker maintenance gate before restarting the existing backend.",
+    "Fast-forward and restart only verified backend service; prove new health SHA, then publish compatible immutable frontend."
+  ],
+  "verification": [
+    "bash -n scripts/recover_frozen_identity_and_deploy.sh",
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q scripts/tests/test_frozen_restore_deploy_contract.py",
+    "Operator must record full live backup, restore, broker/SAFE_MODE/HALT, backend PID and local/public published identities before claiming deployment."
+  ],
+  "validation": [
+    "Four offline static/syntax checks passed; no production host contacted or restarted by these checks.",
+    "Recent Ubuntu restore-check failed on frozen release SHA and tag mismatch; original failed backup retained."
+  ],
+  "reconciliation": "Update the live operational tracking system when accessible; do not infer execution, independent approval, or deployment from this work-record."
+}
+```
